@@ -334,18 +334,24 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
-         *  This defaults to @DefaultFaultInterceptor, but can be set to 'missing' or any other fault handler. Not also - that
-         *  all interceptors can engage in fault handling. This is just meant to provide a simple one-stop-shop for how to
-         *  handle faults in one place.
+         *  \brief The interceptor that turns an exception from handling a request into its response: DefaultFaultInterceptor{},
+         *         unless set to another, or to none (nullopt)
+         *
+         *  Every interceptor can engage in fault handling (Interceptor::HandleFault); this is one place to say how faults are
+         *  handled. It is among the early interceptors (@see earlyInterceptors).
          */
-        Common::Property<optional<Interceptor>> defaultErrorHandler;
+        Common::Property<optional<Interceptor>> defaultFaultInterceptor;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use defaultFaultInterceptor")]] Common::Property<optional<Interceptor>>& defaultErrorHandler{defaultFaultInterceptor};
 
     public:
         /**
          *  Get/Set the list of interceptors early interceptors. These default to:
          *      earlyInterceptors += ServerHeadersInterceptor_{serverHeader, corsSupportMode};
-         *      if (defaultFaultHandler) {
-         *          earlyInterceptors += *defaultFaultHandler;
+         *      if (defaultFaultInterceptor) {
+         *          earlyInterceptors += *defaultFaultInterceptor;
          *      }
          * 
          *  @see beforeInterceptors, afterInterceptors, AddInterceptor, RemoveInterceptor to maintain the list of interceptors
@@ -509,7 +515,7 @@ namespace Stroika::Frameworks::WebServer {
         // the interceptor chain's parts, and the Connection::Options new connections get, derived from them: one Synchronized
         // value (fInterceptors_), so each change - and the options it implies - is one critical section
         struct Interceptors_ {
-            optional<Interceptor> fDefaultErrorHandler; // also in fEarly
+            optional<Interceptor> fDefaultFaultInterceptor; // also in fEarly
             Sequence<Interceptor> fEarly;
             Sequence<Interceptor> fBefore;
             Sequence<Interceptor> fAfter;

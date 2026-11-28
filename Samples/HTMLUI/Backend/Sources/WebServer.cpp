@@ -280,13 +280,13 @@ public:
     {
         using Stroika::Frameworks::WebServer::DefaultFaultInterceptor;
         DefaultFaultInterceptor defaultHandler;
-        fConnectionMgr_.defaultErrorHandler = DefaultFaultInterceptor{[defaultHandler] (Message& m, const exception_ptr& e) {
+        fConnectionMgr_.defaultFaultInterceptor = DefaultFaultInterceptor{[defaultHandler] (Message& m, const exception_ptr& e) {
             // Unsure if we should bother recording 404s
             DbgTrace ("faulting on request {}"_f, Characters::ToString (m.request ())); // note subtle: references return value from m.request() doesn't work with std::format, so must wrap in ToString()
             OperationalStatisticsMgr::ProcessAPICmd::NoteError ();
             defaultHandler.HandleFault (m, e);
         }};
-        auto convertAuthHeaderToIDObject    = [] (Request& request) -> optional<WebServiceIdentity> {
+        auto convertAuthHeaderToIDObject        = [] (Request& request) -> optional<WebServiceIdentity> {
             if (auto authHeader = request.headers ().authorization (); authHeader and authHeader->StartsWith ("Bearer "sv)) {
                 return WebServiceIdentity{.fBearerToken = authHeader->SubString (7).Trim ()};
             }

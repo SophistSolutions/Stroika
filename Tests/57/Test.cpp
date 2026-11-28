@@ -403,7 +403,7 @@ namespace {
             }
             {
                 ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
-                server.defaultErrorHandler        = DefaultFaultInterceptor{eShowSensitiveData};
+                server.defaultFaultInterceptor    = DefaultFaultInterceptor{eShowSensitiveData};
                 IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
                 EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
                 String body = r.GetDataTextInputStream ().ReadAll ();

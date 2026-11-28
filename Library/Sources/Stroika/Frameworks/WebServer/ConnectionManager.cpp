@@ -223,6 +223,10 @@ namespace {
     }
 }
 
+// initializes the deprecated defaultErrorHandler
+DISABLE_COMPILER_MSC_WARNING_START (4996);
+DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddresses, const Sequence<Route>& routes, const Options& options)
     : afterInterceptors{
           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
@@ -269,18 +273,18 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
         }
         return r;
     }}
-    , defaultErrorHandler{
+    , defaultFaultInterceptor{
           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<Interceptor> {
-              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultErrorHandler);
-              return thisObj->fInterceptors_.cget ()->fDefaultErrorHandler;
+              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultFaultInterceptor);
+              return thisObj->fInterceptors_.cget ()->fDefaultFaultInterceptor;
           },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& defaultErrorHandler) {
-              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultErrorHandler);
+          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& defaultFaultInterceptor) {
+              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultFaultInterceptor);
               auto           lock         = thisObj->fInterceptors_.rwget ();
               Interceptors_& interceptors = lock.rwref ();
-              if (interceptors.fDefaultErrorHandler != defaultErrorHandler) {
-                  thisObj->ReplaceInEarlyInterceptor_ (interceptors, interceptors.fDefaultErrorHandler, defaultErrorHandler);
-                  interceptors.fDefaultErrorHandler = defaultErrorHandler;
+              if (interceptors.fDefaultFaultInterceptor != defaultFaultInterceptor) {
+                  thisObj->ReplaceInEarlyInterceptor_ (interceptors, interceptors.fDefaultFaultInterceptor, defaultFaultInterceptor);
+                  interceptors.fDefaultFaultInterceptor = defaultFaultInterceptor;
               }
           }}
     , earlyInterceptors{
@@ -309,8 +313,8 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
     , fBindings_{bindAddresses}
     , fRouter_{routes, fEffectiveOptions_.fCORS}
     , fInterceptors_{[this] () {
-        Interceptor   defaultErrorHandler = DefaultFaultInterceptor{};
-        Interceptors_ interceptors{.fDefaultErrorHandler = defaultErrorHandler, .fEarly = mkEarlyInterceptors_ (defaultErrorHandler)};
+        Interceptor defaultFaultInterceptor = DefaultFaultInterceptor{};
+        Interceptors_ interceptors{.fDefaultFaultInterceptor = defaultFaultInterceptor, .fEarly = mkEarlyInterceptors_ (defaultFaultInterceptor)};
         DeriveConnectionOptions_ (interceptors);
         return interceptors;
     }()}
@@ -346,6 +350,9 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
               Characters::ToString (bindAddresses));
     fWaitForReadyConnectionThread_.Start (); // start here instead of AutoStart so a guaranteed initialized before thread main starts - see https://github.com/SophistSolutions/Stroika/issues/840 (STK-706)
 }
+DISABLE_COMPILER_MSC_WARNING_END (4996);
+DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 
 #if qStroika_Foundation_Debug_DefaultTracingOn
 ConnectionManager::~ConnectionManager ()
@@ -750,8 +757,8 @@ void ConnectionManager::RemoveInterceptor (const Interceptor& i)
     };
     [[maybe_unused]] bool found = removeFrom (interceptors.fBefore) or removeFrom (interceptors.fAfter) or removeFrom (interceptors.fEarly);
     Require (found);
-    if (interceptors.fDefaultErrorHandler == i) {
-        interceptors.fDefaultErrorHandler = nullopt; // it was the early one removed
+    if (interceptors.fDefaultFaultInterceptor == i) {
+        interceptors.fDefaultFaultInterceptor = nullopt; // it was the early one removed
     }
     DeriveConnectionOptions_ (interceptors);
 }
