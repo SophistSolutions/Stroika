@@ -93,6 +93,11 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
     auto st = std::stacktrace::current (useSkipFrames, min<size_t> (usingMaxFrames, numeric_limits<std::stacktrace::size_type>::max () - useSkipFrames));
     stringstream o;
     for (const stacktrace_entry& entry : st) {
+#if qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy
+        if (not entry) {
+            continue;
+        }
+#endif
         string eText = entry.description ();
         if (eText.empty ()) {
             // no name: its source file and line, where debug information gives them; else where its code lies

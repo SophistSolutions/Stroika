@@ -2256,6 +2256,24 @@ C:\Sandbox\claude\Stroika-dbgsrc-wt\Tests\45\Test.cpp(765): error C2679: binary 
 #endif
 
 /*
+ * qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy: std::stacktrace::current () ends with one entry past the
+ * outermost frame (_start) - an empty stacktrace_entry (operator bool false; native_handle () 0xffffffffffffffff, where the
+ * unwinder stopped) - which nothing can describe: Debug::BackTrace printed it as a bare ";"
+ *
+/home/lewis/Sandbox/Stroika-Build-Dir-Ubuntu2604_x86_64/Tests/37/Test.cpp:567: Failure
+Value of: l.Matches ("\\s*([0-9]+# *)?;"_RegEx)
+  Actual: true
+ */
+#ifndef qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy
+#if defined(_GLIBCXX_RELEASE)
+// verified broken in libstdc++ 13, 14 and 15 (with g++, and clang++ using it); fixed in libstdc++ 16
+#define qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy (_GLIBCXX_RELEASE <= 15)
+#else
+#define qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy 0
+#endif
+#endif
+
+/*
 ng Stroika Library {clang++-18-debug-libc++}:
    Building Stroika Foundation Objs {clang++-18-debug-libc++}:
       Compiling Library/Sources/Stroika/Foundation/Characters/CodeCvt.cpp ... 
