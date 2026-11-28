@@ -12,6 +12,7 @@
 
 #if qStroika_Platform_Linux
 #include <execinfo.h>
+#include <link.h>
 #include <unistd.h>
 #if defined(__GNUC__) && defined(__GLIBCXX__)
 #include <cxxabi.h>
@@ -48,17 +49,27 @@ namespace {
 #if qStroika_Platform_POSIX
     // Where a frame's call lies - "[<module>+0x<offset>]", the arguments addr2line takes - for a frame with no name; "" if
     // dladdr cannot tell. A frame's address is where its call returns to, just past the call: one byte back is in the call,
-    // whose line - and function - addr2line should give.
+    // whose line - and function - addr2line should give. On Linux the offset is from the module's load bias, as addr2line
+    // wants: how far it was loaded from where it was linked - for a shared library or a position-independent program its
+    // base, but 0 for a program linked without PIE (-no-pie). Elsewhere it is from the module's base (dli_fbase).
     [[maybe_unused]] string ModuleAndOffset_ (const void* returnAddress)
     {
         const void* call = static_cast<const std::byte*> (returnAddress) - 1;
         Dl_info     info{};
+#if qStroika_Platform_Linux
+        link_map* module = nullptr;
+        if (::dladdr1 (call, &info, reinterpret_cast<void**> (&module), RTLD_DL_LINKMAP) == 0 or module == nullptr) {
+            return string{};
+        }
+        uintptr_t loadBias = module->l_addr;
+#else
         if (::dladdr (call, &info) == 0 or info.dli_fbase == nullptr) {
             return string{};
         }
+        uintptr_t loadBias = reinterpret_cast<uintptr_t> (info.dli_fbase);
+#endif
         stringstream o;
-        o << "[" << (info.dli_fname == nullptr ? "?" : info.dli_fname) << "+0x" << hex
-          << reinterpret_cast<uintptr_t> (call) - reinterpret_cast<uintptr_t> (info.dli_fbase) << "]";
+        o << "[" << (info.dli_fname == nullptr ? "?" : info.dli_fname) << "+0x" << hex << reinterpret_cast<uintptr_t> (call) - loadBias << "]";
         return o.str ();
     }
 #endif
