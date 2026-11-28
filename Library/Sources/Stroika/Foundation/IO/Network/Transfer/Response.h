@@ -79,17 +79,15 @@ namespace Stroika::Foundation::IO::Network::Transfer {
     class Response {
     public:
         /**
-         *  This info is returned only for secure connections - and is an indicator of whether or
-         *  not the SSL connection was valid
-         *
-         *  This system allows invalid SSL certs as the target - by default - and returns that info, so its up
-         *  to the caller to decide whether or not to accept the data from an invalid SSL cert
+         *  What an HTTPS server's certificate showed, and the operating system's verdict on it (fValidationStatus) - given to a
+         *  Connection::Options::fCheckServerCertificate function, and returned with a Response when Connection::Options::fReturnSSLInfo.
          */
         struct SSLResultInfo {
             String fSubjectCommonName; // hostname declared
             String fSubjectCompanyName;
             String fStyleOfValidation; // a string saying how the cert was valid - for example 'Domain Control Validated'
             String fIssuer;
+            BLOB   fSHA256Fingerprint; // of the certificate (its DER encoding) - to recognize one certificate, as a browser shows it
 
             enum class ValidationStatus : uint8_t {
                 eNoSSL,

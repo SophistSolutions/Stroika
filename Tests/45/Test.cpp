@@ -113,7 +113,7 @@ namespace {
     }
 
     /*
-     *  The fetch failed because the server's certificate was refused (fFailConnectionIfSSLCertificateInvalid) - not for some
+     *  The fetch failed because the server's certificate was refused (fCheckServerCertificate) - not for some
      *  other reason, as the network's
      */
     bool IsCertificateError_ ([[maybe_unused]] const system_error& e)
@@ -604,40 +604,41 @@ namespace {
 }
 
 namespace {
+    // Note, this code used to use https://testssl-valid.disig.sk/index.en.html, but that site started failing (bad cert) around 2020-02-01,
+    // so switched to https://badssl.com/ (which seems to have good and bad ssl certs)
+    void T1_get_ignore_SSLNotConfigured (Connection::Options o, const URI& uri)
+    {
+        Connection::Ptr c = IO::Network::Transfer::Connection::New (o);
+        try {
+            Response r = c.GET (uri);
+            VerifyTestResultWarning (r.GetData ().size () > 1);
+        }
+        catch ([[maybe_unused]] const system_error& lce) {
+#if qStroika_HasComponent_libcurl && !qStroika_HasComponent_OpenSSL
+            if (lce.code () == error_code{CURLE_UNSUPPORTED_PROTOCOL, Transfer::LibCurl::error_category ()}) {
+                DbgTrace ("Warning - ignored exception doing LibCurl/ssl - for now probably just no SSL support with libcurl"_f);
+                return;
+            }
+#endif
+            ReThrow ();
+        }
+        catch (const RequiredComponentMissingException&) {
+#if !qStroika_HasComponent_libcurl && !qStroika_HasComponent_WinHTTP
+            // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
+            // This is more like the absence of a feature beacuse of the missing component.
+            SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+#else
+            ReThrow ();
+#endif
+        }
+        catch (...) {
+            ReThrow ();
+        }
+    }
+
     GTEST_TEST (Foundation_IO_Network_Transfer, SSLCertCheckTests_)
     {
         Debug::TraceContextBumper ctx{"{}::SSLCertCheckTests_"};
-
-        // Note, this code used to use https://testssl-valid.disig.sk/index.en.html, but that site started failing (bad cert) around 2020-02-01,
-        // so switched to https://badssl.com/ (which seems to have good and bad ssl certs)
-        auto T1_get_ignore_SSLNotConfigured = [] (Connection::Options o, const URI& uri) {
-            Connection::Ptr c = IO::Network::Transfer::Connection::New (o);
-            try {
-                Response r = c.GET (uri);
-                VerifyTestResultWarning (r.GetData ().size () > 1);
-            }
-            catch ([[maybe_unused]] const system_error& lce) {
-#if qStroika_HasComponent_libcurl && !qStroika_HasComponent_OpenSSL
-                if (lce.code () == error_code{CURLE_UNSUPPORTED_PROTOCOL, Transfer::LibCurl::error_category ()}) {
-                    DbgTrace ("Warning - ignored exception doing LibCurl/ssl - for now probably just no SSL support with libcurl"_f);
-                    return;
-                }
-#endif
-                ReThrow ();
-            }
-            catch (const RequiredComponentMissingException&) {
-#if !qStroika_HasComponent_libcurl && !qStroika_HasComponent_WinHTTP
-                // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
-                // This is more like the absence of a feature beacuse of the missing component.
-                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
-#else
-                ReThrow ();
-#endif
-            }
-            catch (...) {
-                ReThrow ();
-            }
-        };
 
         constexpr Activity  kActivity_{"running Test_5_SSLCertCheckTests_"sv};
         DeclareActivity     declareActivity{&kActivity_};
@@ -646,7 +647,7 @@ namespace {
         // GOOD SSL SITE
         const URI kGoodSite_{"https://badssl.com/"}; // ironically this is a site with good SSL cert
         try {
-            o.fFailConnectionIfSSLCertificateInvalid = true;
+            o.fCheckServerCertificate = true;
             RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
         }
         catch (const RequiredComponentMissingException&) {
@@ -660,7 +661,7 @@ namespace {
             SkipIfUnavailableElseFail_ ("badssl.com, verifying its good certificate"sv);
         }
         try {
-            o.fFailConnectionIfSSLCertificateInvalid = false;
+            o.fCheckServerCertificate = false;
             RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
         }
         catch (const RequiredComponentMissingException&) {
@@ -679,7 +680,7 @@ namespace {
 
         {
             try {
-                o.fFailConnectionIfSSLCertificateInvalid = true;
+                o.fCheckServerCertificate = true;
                 RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kBad_Expired_Site_); });
                 EXPECT_TRUE (false); // getting here means our check for invalid cert didn't work, so thats bad
             }
@@ -710,7 +711,7 @@ namespace {
                 SkipIfUnavailableElseFail_ ("expired.badssl.com, refusing its expired certificate"sv);
             }
             try {
-                o.fFailConnectionIfSSLCertificateInvalid = false;
+                o.fCheckServerCertificate = false;
                 RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kBad_Expired_Site_); });
                 // Getting here is fine - we should be able to ignore the invalid CERT
             }
@@ -723,6 +724,140 @@ namespace {
             }
             catch (...) {
                 SkipIfUnavailableElseFail_ ("expired.badssl.com, accepting its expired certificate"sv);
+            }
+
+            // refused by default too - with every backend
+            try {
+                RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (kDefaultTestOptions_, kBad_Expired_Site_); });
+                ADD_FAILURE () << "expired.badssl.com, refusing its expired certificate by default: accepted it";
+            }
+            catch (const system_error& e) {
+                if (not IsCertificateError_ (e)) {
+                    SkipIfUnavailableElseFail_ ("expired.badssl.com, refusing its expired certificate by default"sv);
+                }
+            }
+            catch (const IO::Network::HTTP::Exception& e) {
+                ADD_FAILURE () << "expired.badssl.com, refusing its expired certificate by default: it answered {}"_f(e.GetStatus ());
+            }
+            catch (const RequiredComponentMissingException&) {
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+#endif
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ ("expired.badssl.com, refusing its expired certificate by default"sv);
+            }
+        }
+    }
+
+    /*
+     *  fCheckServerCertificate a function: given what each server's certificate shows, with the operating system's verdict on
+     *  it, it decides whether the request is made
+     */
+    GTEST_TEST (Foundation_IO_Network_Transfer, CheckServerCertificateFunction_)
+    {
+        Debug::TraceContextBumper ctx{"{}::CheckServerCertificateFunction_"};
+        using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
+
+        // a lambda that captures nothing - so converts to bool, through its function pointer - is taken as the function
+        {
+            Connection::Options o;
+            o.fCheckServerCertificate = [] (const Response::SSLResultInfo&) { return false; };
+            EXPECT_TRUE (get_if<1> (&o.fCheckServerCertificate) != nullptr);
+            o.fCheckServerCertificate = false;
+            ASSERT_TRUE (get_if<0> (&o.fCheckServerCertificate) != nullptr);
+            EXPECT_FALSE (get<0> (o.fCheckServerCertificate));
+        }
+
+        // what it is given, for each kind of certificate - and accepting each, the request is made, and fReturnSSLInfo says the same
+        struct Site_ {
+            URI              fURI;
+            ValidationStatus fVerdict;
+        };
+        for (const Site_& site : initializer_list<Site_>{{URI{"https://badssl.com/"}, ValidationStatus::eSSLOK},
+                                                         {URI{"https://expired.badssl.com/"}, ValidationStatus::eCertExpired},
+                                                         {URI{"https://wrong.host.badssl.com/"}, ValidationStatus::eHostnameMismatch},
+                                                         {URI{"https://self-signed.badssl.com/"}, ValidationStatus::eSSLFailure}}) {
+            const String                      check = "{}, accepted by a function"_f(site.fURI);
+            optional<Response::SSLResultInfo> given;
+            Connection::Options               o = kDefaultTestOptions_;
+            o.fReturnSSLInfo                    = true;
+            o.fCheckServerCertificate           = [&] (const Response::SSLResultInfo& serverCertificate) {
+                given = serverCertificate;
+                return true;
+            };
+            try {
+                Response r = RetryWhileBadSSLUnavailable_ ([&] () { return Connection::New (o).GET (site.fURI); });
+                if (given) {
+                    EXPECT_EQ (given->fValidationStatus, site.fVerdict) << check << ": " << Characters::ToString (*given);
+                    EXPECT_EQ (given->fSHA256Fingerprint.size (), 32u) << check;
+                    EXPECT_FALSE (given->fSubjectCommonName.empty ()) << check;
+                    EXPECT_TRUE (r.GetSSLResultInfo () and r.GetSSLResultInfo ()->fSHA256Fingerprint == given->fSHA256Fingerprint) << check;
+                }
+                else {
+                    ADD_FAILURE () << check << ": the function was not called";
+                }
+            }
+            catch (const RequiredComponentMissingException&) {
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+                return;
+#else
+                ReThrow ();
+#endif
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ (check);
+            }
+        }
+
+        // refused, the request fails as for a bad certificate - though this one is good
+        {
+            const String        check = "badssl.com, refused by a function"sv;
+            Connection::Options o     = kDefaultTestOptions_;
+            o.fCheckServerCertificate = [] (const Response::SSLResultInfo&) { return false; };
+            try {
+                RetryWhileBadSSLUnavailable_ ([&] () { Connection::New (o).GET (URI{"https://badssl.com/"}); });
+                ADD_FAILURE () << check << ": the request was made";
+            }
+            catch (const system_error& e) {
+                if (not IsCertificateError_ (e)) {
+                    SkipIfUnavailableElseFail_ (check);
+                }
+            }
+            catch (const RequiredComponentMissingException&) {
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+#else
+                ReThrow ();
+#endif
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ (check);
+            }
+        }
+
+        // its exception is the request's
+        {
+            struct Refused_ {};
+            const String        check = "badssl.com, refused by a function's exception"sv;
+            Connection::Options o     = kDefaultTestOptions_;
+            o.fCheckServerCertificate = [] (const Response::SSLResultInfo&) -> bool { throw Refused_{}; };
+            try {
+                RetryWhileBadSSLUnavailable_ ([&] () { Connection::New (o).GET (URI{"https://badssl.com/"}); });
+                ADD_FAILURE () << check << ": the request was made";
+            }
+            catch (const Refused_&) {
+            }
+            catch (const RequiredComponentMissingException&) {
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+#else
+                ReThrow ();
+#endif
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ (check);
             }
         }
     }

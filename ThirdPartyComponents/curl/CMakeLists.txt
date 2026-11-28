@@ -84,6 +84,12 @@ endif ()
 if (CMAKE_HOST_APPLE)
     list (APPEND configure_ "LIBS=-framework Foundation -framework SystemConfiguration")
 endif ()
+# on macOS, with OpenSSL: a server's certificate that OpenSSL refuses is checked again as macOS checks it (SecTrust: the
+# Keychain's certificate authorities, with any an administrator adds). With SecTrust, configure looks for no CA bundle, so
+# macOS's own is named: OpenSSL keeps the system's certificate authorities, and its messages saying why it refused one
+if (APPLE AND NOT STROIKA_FEATURE_OpenSSL STREQUAL "no")
+    list (APPEND configure_ --with-apple-sectrust --with-ca-bundle=/etc/ssl/cert.pem)
+endif ()
 
 # make itself - not $(MAKE), which ExternalProject passes on only as a command's first word, not after cmake -E env
 find_program (make_ make REQUIRED)

@@ -8,10 +8,18 @@
 #if qStroika_HasComponent_libcurl
 #include <curl/curl.h>
 #endif
+#if qStroika_HasComponent_libcurl and qStroika_HasComponent_OpenSSL
+#include <openssl/bio.h>
+#include <openssl/evp.h>
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+#include <openssl/x509_vfy.h>
+#endif
 
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Common/TemplateUtilities.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Methods.h"
@@ -59,6 +67,36 @@ namespace {
             Verify (::curl_global_init (CURL_GLOBAL_SSL | CURL_GLOBAL_ACK_EINTR) == 0);
         });
     }
+
+#if qStroika_HasComponent_OpenSSL
+    // one entry of a certificate's name - its common name, say - or empty
+    String NameEntry_ (const X509_NAME* name, int nid)
+    {
+        int i = ::X509_NAME_get_index_by_NID (name, nid, -1);
+        if (i < 0) {
+            return String{};
+        }
+        unsigned char* utf8   = nullptr;
+        int            length = ::ASN1_STRING_to_UTF8 (&utf8, ::X509_NAME_ENTRY_get_data (::X509_NAME_get_entry (name, i)));
+        if (length < 0) {
+            return String{};
+        }
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([utf8] () noexcept { ::OPENSSL_free (utf8); });
+        return String::FromUTF8 (span{reinterpret_cast<const char*> (utf8), static_cast<size_t> (length)});
+    }
+
+    // a certificate's whole name, as RFC 2253 writes it ("CN=R11,O=Let's Encrypt,C=US"), but in UTF-8
+    String NameText_ (const X509_NAME* name)
+    {
+        unique_ptr<BIO, decltype (&::BIO_free)> bio{::BIO_new (::BIO_s_mem ()), &::BIO_free};
+        if (bio == nullptr or ::X509_NAME_print_ex (bio.get (), name, 0, XN_FLAG_RFC2253 & ~ASN1_STRFLGS_ESC_MSB) < 0) {
+            return String{};
+        }
+        char* text   = nullptr;
+        long  length = BIO_get_mem_data (bio.get (), &text);
+        return String::FromUTF8 (span<const char>{text, static_cast<size_t> (length)});
+    }
+#endif
 }
 
 /*
@@ -162,6 +200,11 @@ namespace {
                 ::curl_slist_free_all (fSavedHeaders_);
                 fSavedHeaders_ = nullptr;
             }
+#if qStroika_HasComponent_OpenSSL
+            if (fTrustedCAs_ != nullptr) {
+                ::X509_STORE_free (fTrustedCAs_);
+            }
+#endif
         }
 
     public:
@@ -228,6 +271,8 @@ namespace {
             fResponseData_.clear ();
             fResponseHeaders_.clear ();
             fCapturedCallbackException_ = nullptr;
+            fServerCertificate_         = nullopt;
+            fServerCertificateRefused_  = false;
 
             ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_USERAGENT, fOptions_.fUserAgent.AsUTF8 ().c_str ()));
 
@@ -248,16 +293,6 @@ namespace {
             if (fOptions_.fAuthentication and
                 fOptions_.fAuthentication->GetOptions () == Connection::Options::Authentication::Options::eProactivelySendAuthentication) {
                 overrideHeaders.Add (String::FromStringConstant (HeaderName::kAuthorization), fOptions_.fAuthentication->GetAuthToken ());
-            }
-            {
-                constexpr bool kDefault_FailConnectionIfSSLCertificateInvalid{false};
-                // ignore error if compiled without ssl
-                (void)::curl_easy_setopt (
-                    fCurlHandle_, CURLOPT_SSL_VERIFYPEER,
-                    fOptions_.fFailConnectionIfSSLCertificateInvalid.value_or (kDefault_FailConnectionIfSSLCertificateInvalid) ? 1L : 0L);
-                (void)::curl_easy_setopt (
-                    fCurlHandle_, CURLOPT_SSL_VERIFYHOST,
-                    fOptions_.fFailConnectionIfSSLCertificateInvalid.value_or (kDefault_FailConnectionIfSSLCertificateInvalid) ? 2L : 0L);
             }
 
             if (useRequest.fMethod == HTTP::Methods::kGet) {
@@ -320,6 +355,11 @@ namespace {
             // a callback that threw aborted the transfer itself, so its exception is the error - not whatever libcurl made of being aborted
             CURLcode performResult = ::curl_easy_perform (fCurlHandle_);
             ThrowIfCapturedCallbackException_ ();
+            if (fServerCertificateRefused_) [[unlikely]] {
+                // as libcurl reports a certificate it refuses itself
+                error_code ec{CURLE_PEER_FAILED_VERIFICATION, Transfer::LibCurl::error_category ()};
+                ThrowError (ec, "{}: refused by Connection::Options::fCheckServerCertificate"_f(String::FromNarrowSDKString (ec.message ())));
+            }
             if (performResult != CURLE_OK and fErrorBuffer_[0] != '\0') [[unlikely]] {
                 // curl's own account of what failed (OpenSSL's reason for a failed handshake, say) - the code's text is generic
                 error_code ec{performResult, Transfer::LibCurl::error_category ()};
@@ -329,7 +369,8 @@ namespace {
 
             long resultCode = 0;
             ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_RESPONSE_CODE, &resultCode));
-            Response result{fResponseData_, static_cast<HTTP::Status> (resultCode), fResponseHeaders_};
+            Response result{fResponseData_, static_cast<HTTP::Status> (resultCode), fResponseHeaders_,
+                            fOptions_.fReturnSSLInfo ? fServerCertificate_ : nullopt};
             if (fOptions_.fCache != nullptr) {
                 fOptions_.fCache->OnAfterFetch (cacheContext, &result);
             }
@@ -418,6 +459,17 @@ namespace {
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_XFERINFOFUNCTION, &s_TransferInfoHandler_));
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_XFERINFODATA, this));
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_NOPROGRESS, 0L)); // else libcurl calls no XFERINFOFUNCTION
+
+                // the server's certificate (HTTPS): libcurl checks it itself, or not at all - and PreRequestHandler_ looks at it,
+                // for a function to decide (fCheckServerCertificate) or to report it (fReturnSSLInfo)
+                const auto* check         = get_if<0> (&fOptions_.fCheckServerCertificate); // true or false; nullptr: a function decides
+                bool        libcurlChecks = check != nullptr and *check;
+                (void)::curl_easy_setopt (fCurlHandle_, CURLOPT_SSL_VERIFYPEER, libcurlChecks ? 1L : 0L); // ignore error if compiled without ssl
+                (void)::curl_easy_setopt (fCurlHandle_, CURLOPT_SSL_VERIFYHOST, libcurlChecks ? 2L : 0L);
+                if (check == nullptr or fOptions_.fReturnSSLInfo) {
+                    ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_PREREQFUNCTION, &s_PreRequestHandler_));
+                    ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_PREREQDATA, this));
+                }
 
                 if (fOptions_.fTCPKeepAlives) {
                     ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_TCP_KEEPALIVE, fOptions_.fTCPKeepAlives->fEnabled));
@@ -541,6 +593,141 @@ namespace {
         }
 
     private:
+        // libcurl calls it once a connection is made - its TLS handshake done - and before a request is sent on it: so a server
+        // whose certificate is refused here is sent nothing. Called again for each connection a redirect makes.
+        static int s_PreRequestHandler_ (void* userP, [[maybe_unused]] char* connPrimaryIP, [[maybe_unused]] char* connLocalIP,
+                                         [[maybe_unused]] int connPrimaryPort, [[maybe_unused]] int connLocalPort)
+        {
+            return static_cast<int> (Invoke_ (userP, CURL_PREREQFUNC_ABORT, [] (Rep_& rep) -> size_t { return rep.PreRequestHandler_ (); }));
+        }
+
+        nonvirtual size_t PreRequestHandler_ ()
+        {
+            const char* scheme = nullptr;
+            ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_SCHEME, &scheme));
+            if (scheme == nullptr or not String::EqualsComparer{eCaseInsensitive}(String::FromUTF8 (scheme), "https"sv)) {
+                return CURL_PREREQFUNC_OK; // no TLS, so no certificate
+            }
+            optional<Response::SSLResultInfo> serverCertificate;
+#if qStroika_HasComponent_OpenSSL
+            const curl_tlssessioninfo* tls = nullptr;
+            ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_TLS_SSL_PTR, &tls));
+            if (tls != nullptr and tls->backend == CURLSSLBACKEND_OPENSSL and tls->internals != nullptr) {
+                serverCertificate = ServerCertificateInfo_ (static_cast<SSL*> (tls->internals));
+            }
+#endif
+            if (const auto* accept = get_if<1> (&fOptions_.fCheckServerCertificate)) {
+                // libcurl checks nothing here: the function decides - so with no certificate to give it, the request fails
+                if (not serverCertificate) {
+                    static const Execution::Exception<runtime_error> kException_{
+                        "Cannot look at the server's certificate, for fCheckServerCertificate: libcurl's TLS is not OpenSSL"sv};
+                    Execution::Throw (kException_);
+                }
+                if (not(*accept) (*serverCertificate)) {
+                    fServerCertificateRefused_ = true;
+                    return CURL_PREREQFUNC_ABORT;
+                }
+            }
+            fServerCertificate_ = serverCertificate;
+            return CURL_PREREQFUNC_OK;
+        }
+
+#if qStroika_HasComponent_OpenSSL
+        // what the certificate the server sent shows, and OpenSSL's verdict on it: checked against the CA bundle libcurl
+        // trusts (TrustedCAs_), for the host the request went to
+        nonvirtual Response::SSLResultInfo ServerCertificateInfo_ (SSL* ssl)
+        {
+            using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
+            X509* certificate      = ::SSL_get1_peer_certificate (ssl); // one more reference, which the Finally drops
+            if (certificate == nullptr) {
+                static const Execution::Exception<runtime_error> kException_{"The server sent no certificate"sv};
+                Execution::Throw (kException_);
+            }
+            [[maybe_unused]] auto&& cleanup = Execution::Finally ([certificate] () noexcept { ::X509_free (certificate); });
+
+            Response::SSLResultInfo result;
+            result.fSubjectCommonName  = NameEntry_ (::X509_get_subject_name (certificate), NID_commonName);
+            result.fSubjectCompanyName = NameEntry_ (::X509_get_subject_name (certificate), NID_organizationName);
+            result.fIssuer             = NameText_ (::X509_get_issuer_name (certificate));
+            unsigned char digest[EVP_MAX_MD_SIZE];
+            unsigned int  digestLength = 0;
+            if (::X509_digest (certificate, ::EVP_sha256 (), digest, &digestLength) == 1) {
+                result.fSHA256Fingerprint = Memory::BLOB{as_bytes (span{digest, digestLength})};
+            }
+
+            unique_ptr<X509_STORE_CTX, decltype (&::X509_STORE_CTX_free)> context{::X509_STORE_CTX_new (), &::X509_STORE_CTX_free};
+            if (context == nullptr or ::X509_STORE_CTX_init (context.get (), TrustedCAs_ (), certificate, ::SSL_get_peer_cert_chain (ssl)) != 1) {
+                Execution::Throw (bad_alloc{});
+            }
+            (void)::X509_STORE_CTX_set_default (context.get (), "ssl_server");
+            {
+                // the host the request went to - a redirect's, after one
+                char* effectiveURL = nullptr;
+                ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_EFFECTIVE_URL, &effectiveURL));
+                optional<URI::Authority> authority = URI::Parse (String::FromUTF8 (effectiveURL)).GetAuthority ();
+                optional<URI::Host>      host      = authority ? authority->GetHost () : nullopt;
+                X509_VERIFY_PARAM*       param     = ::X509_STORE_CTX_get0_param (context.get ());
+                if (optional<InternetAddress> address = host ? host->AsInternetAddress () : nullopt) {
+                    (void)::X509_VERIFY_PARAM_set1_ip_asc (param, address->As<String> ().AsUTF8<string> ().c_str ());
+                }
+                else if (optional<String> name = host ? host->AsRegisteredName () : nullopt) {
+                    (void)::X509_VERIFY_PARAM_set1_host (param, name->AsUTF8<string> ().c_str (), 0);
+                }
+                else {
+                    static const Execution::Exception<runtime_error> kException_{"Cannot check the server's certificate without its host"sv};
+                    Execution::Throw (kException_);
+                }
+            }
+            if (::X509_verify_cert (context.get ()) == 1) {
+                result.fValidationStatus = ValidationStatus::eSSLOK;
+            }
+            else {
+                switch (::X509_STORE_CTX_get_error (context.get ())) {
+                    case X509_V_ERR_CERT_HAS_EXPIRED:
+                        result.fValidationStatus = ValidationStatus::eCertExpired;
+                        break;
+                    case X509_V_ERR_CERT_NOT_YET_VALID:
+                        result.fValidationStatus = ValidationStatus::eCertNotYetValid;
+                        break;
+                    case X509_V_ERR_HOSTNAME_MISMATCH:
+                    case X509_V_ERR_IP_ADDRESS_MISMATCH:
+                        result.fValidationStatus = ValidationStatus::eHostnameMismatch;
+                        break;
+                    default:
+                        result.fValidationStatus = ValidationStatus::eSSLFailure; // not from a trusted certificate authority, say
+                        break;
+                }
+            }
+            return result;
+        }
+
+        // the certificate authorities libcurl trusts: the CA bundle it was built to read - read once, as first needed
+        nonvirtual X509_STORE* TrustedCAs_ ()
+        {
+            if (fTrustedCAs_ == nullptr) {
+                X509_STORE* store = ::X509_STORE_new ();
+                if (store == nullptr) {
+                    Execution::Throw (bad_alloc{});
+                }
+                char* caFile = nullptr;
+                char* caPath = nullptr;
+#if LIBCURL_VERSION_NUM >= 0x075400 // CURLINFO_CAINFO and CURLINFO_CAPATH are libcurl 7.84's
+                (void)::curl_easy_getinfo (fCurlHandle_, CURLINFO_CAINFO, &caFile);
+                (void)::curl_easy_getinfo (fCurlHandle_, CURLINFO_CAPATH, &caPath);
+#endif
+                if (caFile == nullptr and caPath == nullptr) {
+                    (void)::X509_STORE_set_default_paths (store); // as libcurl does then
+                }
+                else {
+                    (void)::X509_STORE_load_locations (store, caFile, caPath); // none read: none trusted, as for libcurl
+                }
+                fTrustedCAs_ = store;
+            }
+            return fTrustedCAs_;
+        }
+#endif
+
+    private:
         Time::DurationSeconds   fTimeout_{Time::kInfinity};
         void*                   fCurlHandle_{nullptr};
         char                    fErrorBuffer_[CURL_ERROR_SIZE]{};
@@ -553,6 +740,12 @@ namespace {
         curl_slist*             fSavedHeaders_{nullptr};
         // a callback's exception, as thrown - so rethrown whole: a throw of *pointer-to-base would slice it
         exception_ptr fCapturedCallbackException_;
+        // the server's certificate in this transfer, as PreRequestHandler_ saw it, and whether fCheckServerCertificate refused it
+        optional<Response::SSLResultInfo> fServerCertificate_;
+        bool                              fServerCertificateRefused_{false};
+#if qStroika_HasComponent_OpenSSL
+        X509_STORE* fTrustedCAs_{nullptr};
+#endif
     };
 }
 

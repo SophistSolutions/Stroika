@@ -38,6 +38,7 @@ String Response::SSLResultInfo::ToString () const
     sb << "subjectCommonName: "sv << fSubjectCommonName << ","sv;
     sb << "subjectCompanyName: "sv << fSubjectCompanyName << ","sv;
     sb << "issuer: "sv << fIssuer << ","sv;
+    sb << "sha256Fingerprint: "sv << fSHA256Fingerprint.AsHex () << ","sv;
     sb << "validationStatus: "sv << fValidationStatus;
     sb << "}"sv;
     return sb;

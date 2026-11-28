@@ -6,6 +6,11 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <concepts>
+#include <functional>
+#include <optional>
+#include <variant>
+
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -321,23 +326,63 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
      */
     struct Options {
         /**
+         *  If true, the Response to an HTTPS request says what the server's certificate showed (Response::GetSSLResultInfo).
          */
         bool fReturnSSLInfo{false};
 
+#if qCompilerAndStdLib_variant_bool_takes_lambda_Buggy
         /**
-         *  fFailConnectionIfSSLCertificateInvalid could be because of expired CERT, or because of non-matching
-         *  host.
-         *
-         *      \note - we may want to do something more sophisticated, like a callback with stats about the remote side
-         *              and allow that to throw, indicating rejection. BUt this is good enuf for now.
-         *
-         *      \note - fFailConnectionIfSSLCertificateInvalid, because it may default on or off depending on the
-         *              the underlying http client software. For example, with embedded apps, and openssl, we may not
-         *              have access to a reliable certs file.
-         *
-         *              Specify it explicitly if you care.
+         *  \brief fCheckServerCertificate's true or false, in place of a bool, which would take a lambda too: made from a bool
+         *         alone, and converting to one
          */
-        optional<bool> fFailConnectionIfSSLCertificateInvalid;
+        struct TrueOrFalse {
+            template <same_as<bool> B>
+            constexpr TrueOrFalse (B value)
+                : fValue_{value}
+            {
+            }
+            constexpr operator bool () const
+            {
+                return fValue_;
+            }
+
+        private:
+            bool fValue_;
+        };
+#endif
+
+        /**
+         *  \brief Whether to accept the server's certificate (HTTPS) - decided once the connection is made, before anything of
+         *         the request is sent
+         *
+         *      o   true (the default): accept only a certificate the operating system trusts - within its dates, for this
+         *          host, from a trusted certificate authority
+         *      o   false: accept any - so a server pretending to be this one, too
+         *      o   a function: given what the certificate shows, with the operating system's verdict on it
+         *          (SSLResultInfo::fValidationStatus), returns whether to accept it - to accept a device's self-signed
+         *          certificate by its fSHA256Fingerprint, say. An exception it throws is the request's.
+         *
+         *  A certificate refused fails the request as a bad certificate does in that backend (LibCurl: CURLE_PEER_FAILED_VERIFICATION;
+         *  WinHTTP: ERROR_WINHTTP_SECURE_FAILURE).
+         *
+         *  The trusted certificate authorities are the operating system's: Windows' certificate store; on macOS its trust
+         *  settings (the Keychain); on Linux the CA bundle libcurl was built to read (on Debian and Ubuntu
+         *  /etc/ssl/certs/ca-certificates.crt). A system with none - a docker image without the ca-certificates package, say -
+         *  trusts no server, so with true every HTTPS request fails.
+         *
+         *  \note With LibCurl, the verdict a function is given is OpenSSL's, with that CA bundle - on macOS too, not the Keychain's.
+         *
+         *  \note Its true or false is get<0> (or get_if<0>) on every compiler: a bool - or, where
+         *        qCompilerAndStdLib_variant_bool_takes_lambda_Buggy, a TrueOrFalse, which converts to one.
+         *
+         *  \note Before Stroika v3.0d26 this was fFailConnectionIfSSLCertificateInvalid (optional<bool>), unset meaning each
+         *        backend's own default: LibCurl's did not check.
+         */
+#if qCompilerAndStdLib_variant_bool_takes_lambda_Buggy
+        variant<TrueOrFalse, function<bool (const Response::SSLResultInfo& serverCertificate)>> fCheckServerCertificate{true};
+#else
+        variant<bool, function<bool (const Response::SSLResultInfo& serverCertificate)>> fCheckServerCertificate{true};
+#endif
 
         /**
          */

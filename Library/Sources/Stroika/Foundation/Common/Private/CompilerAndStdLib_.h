@@ -2237,6 +2237,25 @@ C:\Sandbox\Stroika\DevRoot\Tests\34\Test.cpp(1796): error C3493: 'kValid_' canno
 #endif
 
 /*
+ * qCompilerAndStdLib_variant_bool_takes_lambda_Buggy: a variant with a bool alternative and a function one - variant<bool,
+ * function<...>> - cannot take a lambda that captures nothing: assigning one, or constructing from one, is ambiguous. Its
+ * function pointer converts to bool, and the compiler only warns of that narrowing (C4838, C4305) where C++20 makes it an
+ * error (P1957), so variant's converting constructor (P0608) keeps bool as a candidate. Every other compiler takes the lambda
+ * as the function.
+ *
+C:\Sandbox\claude\Stroika-dbgsrc-wt\Tests\45\Test.cpp(765): error C2679: binary '=': no operator found which takes a right-hand operand of type '`anonymous-namespace'::Foundation_IO_Network_Transfer_CheckServerCertificateFunction__Test::TestBody::<lambda_1>' (or there is no acceptable conversion)
+ */
+#ifndef qCompilerAndStdLib_variant_bool_takes_lambda_Buggy
+#if defined(_MSC_VER)
+// verified broken in _MSC_VER_2k22_17Pt14_
+// verified broken in _MSC_VER_v145_1952_
+#define qCompilerAndStdLib_variant_bool_takes_lambda_Buggy CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_MSC_VER <= _MSC_VER_v145_1952_)
+#else
+#define qCompilerAndStdLib_variant_bool_takes_lambda_Buggy 0
+#endif
+#endif
+
+/*
 ng Stroika Library {clang++-18-debug-libc++}:
    Building Stroika Foundation Objs {clang++-18-debug-libc++}:
       Compiling Library/Sources/Stroika/Foundation/Characters/CodeCvt.cpp ... 

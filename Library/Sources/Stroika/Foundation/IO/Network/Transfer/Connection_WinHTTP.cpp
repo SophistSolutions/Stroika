@@ -9,6 +9,7 @@
 #include <windows.h>
 
 #include <Winhttp.h>
+#include <wincrypt.h>
 #endif
 
 #include <list>
@@ -17,6 +18,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/STL/Utilities.h"
+#include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/Timeout.h"
@@ -68,12 +70,13 @@ CompileTimeFlagChecker_SOURCE (Stroika::Foundation::IO::Network::Transfer, qStro
 // otherwise modules linking with this code will tend to get link errors without explicitly linking
 // to this module...
 #pragma comment(lib, "Winhttp.lib")
+#pragma comment(lib, "Crypt32.lib")
 #endif
 
 #if qStroika_HasComponent_WinHTTP
 namespace {
     struct AutoWinHINTERNET_ {
-        HINTERNET fHandle;
+        HINTERNET fHandle; // nullptr once closed otherwise (ServerCertificateCheck_)
         explicit AutoWinHINTERNET_ (HINTERNET handle)
             : fHandle{handle}
         {
@@ -83,13 +86,165 @@ namespace {
         AutoWinHINTERNET_ (const AutoWinHINTERNET_&) = delete;
         ~AutoWinHINTERNET_ ()
         {
-            Verify (::WinHttpCloseHandle (fHandle));
+            if (fHandle != nullptr) {
+                Verify (::WinHttpCloseHandle (fHandle));
+            }
         }
         operator HINTERNET ()
         {
             return fHandle;
         }
         nonvirtual const AutoWinHINTERNET_& operator= (const AutoWinHINTERNET_&) = delete;
+    };
+
+    // one of a certificate's names (CertGetNameStringW's type and typePara say which), or empty
+    String CertificateName_ (PCCERT_CONTEXT certificate, DWORD type, void* typePara)
+    {
+        DWORD length = ::CertGetNameStringW (certificate, type, 0, typePara, nullptr, 0); // with its terminating 0: 1 for none
+        StackBuffer<wchar_t> name{Memory::eUninitialized, length};
+        length = ::CertGetNameStringW (certificate, type, 0, typePara, name.data (), length);
+        return length <= 1 ? String{} : String{wstring_view{name.data (), length - 1}};
+    }
+
+    // what the certificate the server sent on hRequest shows, and Windows' verdict on it: its chain checked against Windows'
+    // certificate store, for the host the request went to
+    Response::SSLResultInfo ServerCertificateInfo_ (HINTERNET hRequest)
+    {
+        using ValidationStatus     = Response::SSLResultInfo::ValidationStatus;
+        PCCERT_CONTEXT certificate = nullptr;
+        DWORD          size        = sizeof (certificate);
+        ThrowIfZeroGetLastError (::WinHttpQueryOption (hRequest, WINHTTP_OPTION_SERVER_CERT_CONTEXT, &certificate, &size));
+        [[maybe_unused]] auto&& cleanupCertificate =
+            Execution::Finally ([certificate] () noexcept { ::CertFreeCertificateContext (certificate); });
+
+        Response::SSLResultInfo result;
+        result.fSubjectCommonName  = CertificateName_ (certificate, CERT_NAME_ATTR_TYPE, const_cast<char*> (szOID_COMMON_NAME));
+        result.fSubjectCompanyName = CertificateName_ (certificate, CERT_NAME_ATTR_TYPE, const_cast<char*> (szOID_ORGANIZATION_NAME));
+        {
+            constexpr DWORD      kNameFormat_ = CERT_X500_NAME_STR | CERT_NAME_STR_REVERSE_FLAG; // CN=R11, O=Let's Encrypt, C=US
+            CERT_NAME_BLOB*      issuer       = &certificate->pCertInfo->Issuer;
+            DWORD                length       = ::CertNameToStrW (X509_ASN_ENCODING, issuer, kNameFormat_, nullptr, 0);
+            StackBuffer<wchar_t> name{Memory::eUninitialized, length};
+            length         = ::CertNameToStrW (X509_ASN_ENCODING, issuer, kNameFormat_, name.data (), length);
+            result.fIssuer = length <= 1 ? String{} : String{wstring_view{name.data (), length - 1}};
+        }
+        BYTE  digest[32];
+        DWORD digestLength = sizeof (digest);
+        if (::CertGetCertificateContextProperty (certificate, CERT_SHA256_HASH_PROP_ID, digest, &digestLength)) {
+            result.fSHA256Fingerprint = BLOB{as_bytes (span{digest, digestLength})};
+        }
+
+        // the host the request went to - a redirect's, after one
+        wstring host;
+        {
+            DWORD urlSize = 0;
+            (void)::WinHttpQueryOption (hRequest, WINHTTP_OPTION_URL, nullptr, &urlSize); // its size, in bytes
+            StackBuffer<wchar_t> url{Memory::eUninitialized, urlSize / sizeof (wchar_t) + 1};
+            ThrowIfZeroGetLastError (::WinHttpQueryOption (hRequest, WINHTTP_OPTION_URL, url.data (), &urlSize));
+            optional<URI::Authority> authority = URI::Parse (String{wstring_view{url.data (), urlSize / sizeof (wchar_t)}}).GetAuthority ();
+            optional<URI::Host>      h         = authority ? authority->GetHost () : nullopt;
+            if (optional<InternetAddress> address = h ? h->AsInternetAddress () : nullopt) {
+                host = address->As<String> ().As<wstring> ();
+            }
+            else if (optional<String> name = h ? h->AsRegisteredName () : nullopt) {
+                host = name->As<wstring> ();
+            }
+            else {
+                static const Execution::Exception<runtime_error> kException_{"Cannot check the server's certificate without its host"sv};
+                Execution::Throw (kException_);
+            }
+        }
+
+        CERT_CHAIN_PARA chainParameters{};
+        chainParameters.cbSize                                    = sizeof (chainParameters);
+        LPSTR serverAuthentication[]                              = {const_cast<LPSTR> (szOID_PKIX_KP_SERVER_AUTH)};
+        chainParameters.RequestedUsage.dwType                     = USAGE_MATCH_TYPE_AND;
+        chainParameters.RequestedUsage.Usage.cUsageIdentifier     = 1;
+        chainParameters.RequestedUsage.Usage.rgpszUsageIdentifier = serverAuthentication;
+        PCCERT_CHAIN_CONTEXT chain                                = nullptr;
+        // certificate->hCertStore holds the intermediate certificates the server sent with it
+        ThrowIfZeroGetLastError (::CertGetCertificateChain (nullptr, certificate, nullptr, certificate->hCertStore, &chainParameters, 0, nullptr, &chain));
+        [[maybe_unused]] auto&&          cleanupChain = Execution::Finally ([chain] () noexcept { ::CertFreeCertificateChain (chain); });
+        SSL_EXTRA_CERT_CHAIN_POLICY_PARA sslParameters{};
+        sslParameters.cbSize         = sizeof (sslParameters);
+        sslParameters.dwAuthType     = AUTHTYPE_SERVER;
+        sslParameters.pwszServerName = host.data ();
+        CERT_CHAIN_POLICY_PARA policyParameters{};
+        policyParameters.cbSize            = sizeof (policyParameters);
+        policyParameters.pvExtraPolicyPara = &sslParameters;
+        CERT_CHAIN_POLICY_STATUS policyStatus{};
+        policyStatus.cbSize = sizeof (policyStatus);
+        ThrowIfZeroGetLastError (::CertVerifyCertificateChainPolicy (CERT_CHAIN_POLICY_SSL, chain, &policyParameters, &policyStatus));
+        switch (static_cast<HRESULT> (policyStatus.dwError)) {
+            case S_OK:
+                result.fValidationStatus = ValidationStatus::eSSLOK;
+                break;
+            case CERT_E_EXPIRED: { // outside its dates, either way
+                FILETIME now;
+                ::GetSystemTimeAsFileTime (&now);
+                result.fValidationStatus = ::CompareFileTime (&now, &certificate->pCertInfo->NotBefore) < 0 ? ValidationStatus::eCertNotYetValid
+                                                                                                            : ValidationStatus::eCertExpired;
+            } break;
+            case CERT_E_CN_NO_MATCH:
+                result.fValidationStatus = ValidationStatus::eHostnameMismatch;
+                break;
+            default:
+                result.fValidationStatus = ValidationStatus::eSSLFailure; // not from a trusted certificate authority, say
+                break;
+        }
+        return result;
+    }
+
+    /*
+     *  With Options::fCheckServerCertificate a function, WinHTTP checks no certificate itself: the request's status callback,
+     *  on WINHTTP_CALLBACK_STATUS_SENDING_REQUEST - the connection made, the request not yet sent - gives the function what
+     *  the server's certificate shows. Refused, the request's handle is closed there, so nothing is sent, and
+     *  WinHttpSendRequest fails.
+     */
+    struct ServerCertificateCheck_ {
+        function<bool (const Response::SSLResultInfo&)> fAccept;
+        optional<Response::SSLResultInfo>               fServerCertificate; // as given fAccept
+        bool                                            fRefused{false};
+        exception_ptr                                   fException; // fAccept's, or from looking at the certificate
+        bool                                            fClosedRequest{false};
+
+        static void CALLBACK StatusCallback (HINTERNET hRequest, DWORD_PTR context, DWORD status, [[maybe_unused]] LPVOID statusInformation,
+                                             [[maybe_unused]] DWORD statusInformationLength) noexcept
+        {
+            auto* check = reinterpret_cast<ServerCertificateCheck_*> (context);
+            if (check == nullptr) {
+                return;
+            }
+            if (status == WINHTTP_CALLBACK_STATUS_SENDING_REQUEST) {
+                try {
+                    check->fServerCertificate = ServerCertificateInfo_ (hRequest);
+                    check->fRefused           = not check->fAccept (*check->fServerCertificate);
+                }
+                catch (...) {
+                    check->fException = current_exception ();
+                }
+                if (check->fRefused or check->fException != nullptr) {
+                    check->fClosedRequest = true;
+                    Verify (::WinHttpCloseHandle (hRequest));
+                }
+            }
+            else if (status == WINHTTP_CALLBACK_STATUS_REQUEST_SENT) {
+                Assert (not check->fClosedRequest); // nothing is sent to a server whose certificate was refused
+            }
+        }
+
+        // where WinHttpSendRequest failed: if StatusCallback closed the request, the failure is fAccept's exception, or its refusal
+        void ThrowIfClosedRequest (AutoWinHINTERNET_* request)
+        {
+            if (fClosedRequest) {
+                request->fHandle = nullptr; // closed already
+                if (fException != nullptr) {
+                    rethrow_exception (fException);
+                }
+                error_code ec{ERROR_WINHTTP_SECURE_FAILURE, system_category ()}; // as WinHTTP reports a certificate it refuses itself
+                Execution::ThrowError (ec, "{}: refused by Connection::Options::fCheckServerCertificate"_f(String::FromNarrowSDKString (ec.message ())));
+            }
+        }
     };
 
     class Rep_ : public Connection::IRep {
@@ -212,6 +367,12 @@ namespace {
 
             bool useSecureHTTP = fURL_.GetScheme () and fURL_.GetScheme ()->IsSecure ();
 
+            // the server's certificate (HTTPS): WinHTTP checks it itself, or not at all - and with a function to decide
+            // (fCheckServerCertificate), certificateCheck gives it the certificate before the request is sent. Declared before
+            // hRequest, so as to outlive it: its status callback may be called until hRequest is closed
+            const auto*             check = get_if<0> (&fOptions_.fCheckServerCertificate); // true or false; nullptr: a function decides
+            ServerCertificateCheck_ certificateCheck;
+
             AutoWinHINTERNET_ hRequest{::WinHttpOpenRequest (*fConnectionHandle_, useRequest.fMethod.As<wstring> ().c_str (),
                                                              fURL_.GetAuthorityRelativeResource ().As<wstring> ().c_str (), nullptr, WINHTTP_NO_REFERER,
                                                              WINHTTP_DEFAULT_ACCEPT_TYPES, useSecureHTTP ? WINHTTP_FLAG_SECURE : 0)};
@@ -229,12 +390,19 @@ namespace {
 
             // See https://github.com/SophistSolutions/Stroika/issues/576 (STK-442) - we pre-set to avoid double try on failure, but
             // we cannot IF we want to know if SSL connect failed (until I figure out how)
-            constexpr bool kDefault_FailConnectionIfSSLCertificateInvalid{true};
-            if (not fOptions_.fReturnSSLInfo and
-                not fOptions_.fFailConnectionIfSSLCertificateInvalid.value_or (kDefault_FailConnectionIfSSLCertificateInvalid)) {
+            if (check == nullptr or (not *check and not fOptions_.fReturnSSLInfo)) {
                 DWORD dwOptions = SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
                                   SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
                 Verify (::WinHttpSetOption (hRequest, WINHTTP_OPTION_SECURITY_FLAGS, &dwOptions, sizeof (dwOptions)));
+            }
+            if (check == nullptr and useSecureHTTP) {
+                certificateCheck.fAccept = get<1> (fOptions_.fCheckServerCertificate);
+                DWORD_PTR context        = reinterpret_cast<DWORD_PTR> (&certificateCheck);
+                ThrowIfZeroGetLastError (::WinHttpSetOption (hRequest, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof (context)));
+                if (::WinHttpSetStatusCallback (hRequest, &ServerCertificateCheck_::StatusCallback, WINHTTP_CALLBACK_FLAG_SEND_REQUEST, 0) ==
+                    WINHTTP_INVALID_STATUS_CALLBACK) {
+                    Execution::ThrowSystemErrNo (::GetLastError ());
+                }
             }
             if (not fOptions_.fSupportSessionCookies) {
                 /*
@@ -256,8 +424,7 @@ namespace {
             //
             // See https://github.com/SophistSolutions/Stroika/issues/576 (STK-442)
             //
-            if (fOptions_.fReturnSSLInfo and
-                not fOptions_.fFailConnectionIfSSLCertificateInvalid.value_or (kDefault_FailConnectionIfSSLCertificateInvalid) and sslExceptionProblem) {
+            if (fOptions_.fReturnSSLInfo and check != nullptr and not *check and sslExceptionProblem) {
                 DWORD dwOptions = SECURITY_FLAG_IGNORE_CERT_CN_INVALID | SECURITY_FLAG_IGNORE_CERT_DATE_INVALID |
                                   SECURITY_FLAG_IGNORE_UNKNOWN_CA | SECURITY_FLAG_IGNORE_CERT_WRONG_USAGE;
                 Verify (::WinHttpSetOption (hRequest, WINHTTP_OPTION_SECURITY_FLAGS, &dwOptions, sizeof (dwOptions)));
@@ -279,6 +446,7 @@ namespace {
                 ThrowIfZeroGetLastError (::WinHttpReceiveResponse (hRequest, nullptr));
             }
             catch (const system_error& e) {
+                certificateCheck.ThrowIfClosedRequest (&hRequest);
                 if (fOptions_.fReturnSSLInfo) {
                     bool looksLikeSSLError = Execution::Platform::Windows::IsWin32Error (e.code (), ERROR_WINHTTP_SECURE_FAILURE);
                     if (looksLikeSSLError and not sslExceptionProblem) {
@@ -379,7 +547,10 @@ namespace {
              * return that info - we could use this. BUT - we need to manually figure out if its expired or
              * whatever.
              */
-            if (useSecureHTTP and fOptions_.fReturnSSLInfo) {
+            if (certificateCheck.fServerCertificate and fOptions_.fReturnSSLInfo) {
+                serverEndpointSSLInfo = certificateCheck.fServerCertificate; // as the function was given it
+            }
+            else if (useSecureHTTP and fOptions_.fReturnSSLInfo) {
                 WINHTTP_CERTIFICATE_INFO certInfo{};
                 DWORD                    dwCertInfoSize = sizeof (certInfo);
                 certInfo.dwKeySize                      = sizeof (certInfo);
