@@ -29,6 +29,8 @@ using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Foundation::IO::Network::Transfer;
 using namespace Stroika::Foundation::Memory;
 
+using Stroika::Foundation::IO::Network::UniformResourceIdentification::UserInfo;
+
 /*
  ********************************************************************************
  ********************* Connection::Options::Authentication **********************
@@ -65,6 +67,30 @@ String Connection::Options::Authentication::ToString () const
     }
     sb << "}"sv;
     return sb;
+}
+
+namespace {
+    /*
+     */
+    String SendingActivity_ (const String& method, URI url)
+    {
+        // hide potentially sensitive parts of the url in the activity message (which may be logged, or reach a client): its query
+        // params, and the password in its user info (user:password@host) - keeping the user name
+        url.SetQuery (optional<String>{});
+        if (optional<URI::Authority> authority = url.GetAuthority (); authority and authority->GetUserInfo ()) {
+            // split as encoded, where a ':' in the user name is %-encoded
+            String userInfo = authority->GetUserInfo ()->As<String> (UserInfo::ePCTEncoded);
+            if (optional<size_t> colon = userInfo.Find (':')) {
+                optional<UserInfo> user;
+                if (*colon != 0) {
+                    user = UserInfo::Parse (userInfo.SubString (0, *colon));
+                }
+                authority->SetUserInfo (user);
+                url.SetAuthority (authority);
+            }
+        }
+        return "sending '"sv + method + "' request to "sv + Characters::ToString (url);
+    }
 }
 
 /*
@@ -149,20 +175,18 @@ Response Connection::Ptr::OPTIONS (const URI& l, const Mapping<String, String>& 
 
 Response Connection::Ptr::Send (const Request& r)
 {
-    const LazyEvalActivity activity{[&] () {
-        return "sending '"sv + r.fMethod + "' request to "sv + Characters::ToString (GetSchemeAndAuthority ().Combine (r.fAuthorityRelativeURL));
-    }};
-    DeclareActivity        declaredActivity{GetOptions ().fDeclareActivities ? &activity : nullptr};
+    const LazyEvalActivity activity{
+        [&] () { return SendingActivity_ (r.fMethod, GetSchemeAndAuthority ().Combine (r.fAuthorityRelativeURL)); }};
+    DeclareActivity declaredActivity{GetOptions ().fDeclareActivities ? &activity : nullptr};
     return fRep_->Send (r);
 }
 
 Response Connection::Ptr::SendAndThrowOnFailure (const Request& r)
 {
-    const LazyEvalActivity activity{[&] () {
-        return "sending '"sv + r.fMethod + "' request to "sv + Characters::ToString (GetSchemeAndAuthority ().Combine (r.fAuthorityRelativeURL));
-    }};
-    DeclareActivity        declaredActivity{GetOptions ().fDeclareActivities ? &activity : nullptr};
-    Response               response = fRep_->Send (r);
+    const LazyEvalActivity activity{
+        [&] () { return SendingActivity_ (r.fMethod, GetSchemeAndAuthority ().Combine (r.fAuthorityRelativeURL)); }};
+    DeclareActivity declaredActivity{GetOptions ().fDeclareActivities ? &activity : nullptr};
+    Response        response = fRep_->Send (r);
     if (not response.GetSucceeded ()) [[unlikely]] {
         Throw (Exception{response});
     }

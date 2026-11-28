@@ -1309,6 +1309,32 @@ namespace {
 #endif
         }
     }
+
+    /*
+     *  A failed request's exception names it - but without the URL's query, or a password in its user info, where a
+     *  request's secrets (an API key, a token, a password) usually go
+     */
+    GTEST_TEST (Foundation_IO_Network_Transfer, ErrorMessageLeavesOutSecrets_)
+    {
+        Debug::TraceContextBumper ctx{"{}::ErrorMessageLeavesOutSecrets_"};
+        try {
+            [[maybe_unused]] auto r = Connection::New (kDefaultTestOptions_).GET (URI{"http://user:PASSWORD@localhost:1/x?apiKey=SECRET"});
+            GTEST_SKIP () << "something answered on localhost port 1";
+        }
+        catch (const RequiredComponentMissingException&) {
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+            SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+#else
+            ReThrow ();
+#endif
+        }
+        catch (...) {
+            String message = Characters::ToString (current_exception ());
+            EXPECT_TRUE (message.Contains ("user@localhost:1/x"sv)) << message; // the request is named, with its user...
+            EXPECT_FALSE (message.Contains ("SECRET"sv)) << message;            // ...but not its query
+            EXPECT_FALSE (message.Contains ("PASSWORD"sv)) << message;          // ...or password
+        }
+    }
 }
 
 namespace {

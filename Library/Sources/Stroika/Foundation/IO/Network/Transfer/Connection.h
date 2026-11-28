@@ -350,6 +350,9 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
         /**
          *  If true, the Execution::DeclareActivity API will be used during some selected operations which will produce
          *  more detailed exception messages (mostly include url) when exceptions happen.
+         *
+         *  \note The url in those messages leaves out its query, and the password in its user info (user:password@host), where a
+         *        request's secrets (an API key, a token, a password) usually go: an exception's message may reach a log, or a client.
          */
         bool fDeclareActivities{true};
 
