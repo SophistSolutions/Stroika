@@ -371,8 +371,6 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
          *  /etc/ssl/certs/ca-certificates.crt). A system with none - a docker image without the ca-certificates package, say -
          *  trusts no server, so with true every HTTPS request fails.
          *
-         *  \note With LibCurl, the verdict a function is given is OpenSSL's, with that CA bundle - on macOS too, not the Keychain's.
-         *
          *  \note Its true or false is get<0> (or get_if<0>) on every compiler: a bool - or, where
          *        qCompilerAndStdLib_variant_bool_takes_lambda_Buggy, a TrueOrFalse, which converts to one.
          *

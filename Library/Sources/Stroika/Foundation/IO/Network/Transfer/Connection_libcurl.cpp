@@ -15,6 +15,10 @@
 #include <openssl/x509.h>
 #include <openssl/x509_vfy.h>
 #endif
+#if qStroika_HasComponent_libcurl and qStroika_HasComponent_OpenSSL and qStroika_Platform_MacOS
+#include <CoreFoundation/CoreFoundation.h>
+#include <Security/Security.h>
+#endif
 
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Common/TemplateUtilities.h"
@@ -96,6 +100,61 @@ namespace {
         long  length = BIO_get_mem_data (bio.get (), &text);
         return String::FromUTF8 (span<const char>{text, static_cast<size_t> (length)});
     }
+
+#if qStroika_Platform_MacOS
+    // a Core Foundation reference, released as it goes out of scope
+    struct CFRelease_ {
+        void operator() (CFTypeRef r) const noexcept
+        {
+            ::CFRelease (r);
+        }
+    };
+    template <typename REF>
+    using CFOwned_ = unique_ptr<remove_pointer_t<REF>, CFRelease_>;
+
+    // macOS's verdict on the certificate chain the server sent, for host: its trust settings - the Keychain's certificate
+    // authorities, with any an administrator or user adds - as libcurl's own check ends with (built --with-apple-sectrust)
+    Response::SSLResultInfo::ValidationStatus MacOSVerdict_ (SSL* ssl, const URI::Host& host)
+    {
+        using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
+        CFOwned_<CFMutableArrayRef> chain{::CFArrayCreateMutable (nullptr, 0, &kCFTypeArrayCallBacks)};
+        STACK_OF (X509)* sentChain = ::SSL_get_peer_cert_chain (ssl); // the server's certificate first, then what it sent with it
+        for (int i = 0; sentChain != nullptr and i < sk_X509_num (sentChain); ++i) {
+            unsigned char* der       = nullptr;
+            int            derLength = ::i2d_X509 (sk_X509_value (sentChain, i), &der);
+            if (derLength > 0) {
+                CFOwned_<CFDataRef> data{::CFDataCreate (nullptr, der, derLength)};
+                ::OPENSSL_free (der);
+                if (CFOwned_<SecCertificateRef> certificate{::SecCertificateCreateWithData (nullptr, data.get ())}) {
+                    ::CFArrayAppendValue (chain.get (), certificate.get ());
+                }
+            }
+        }
+        String hostName = host.AsInternetAddress () ? host.AsInternetAddress ()->As<String> () : host.AsRegisteredName ().value_or (String{});
+        CFOwned_<CFStringRef> cfHostName{::CFStringCreateWithCString (nullptr, hostName.AsUTF8<string> ().c_str (), kCFStringEncodingUTF8)};
+        CFOwned_<SecPolicyRef> policy{::SecPolicyCreateSSL (true, cfHostName.get ())};
+        SecTrustRef            trust = nullptr;
+        if (::SecTrustCreateWithCertificates (chain.get (), policy.get (), &trust) != errSecSuccess) {
+            return ValidationStatus::eSSLFailure;
+        }
+        CFOwned_<SecTrustRef> ownedTrust{trust};
+        CFErrorRef            error = nullptr;
+        if (::SecTrustEvaluateWithError (trust, &error)) {
+            return ValidationStatus::eSSLOK;
+        }
+        CFOwned_<CFErrorRef> ownedError{error};
+        switch (error == nullptr ? 0 : ::CFErrorGetCode (error)) {
+            case errSecCertificateExpired:
+                return ValidationStatus::eCertExpired;
+            case errSecCertificateNotValidYet:
+                return ValidationStatus::eCertNotYetValid;
+            case errSecHostNameMismatch:
+                return ValidationStatus::eHostnameMismatch;
+            default:
+                return ValidationStatus::eSSLFailure; // not from a trusted certificate authority, say
+        }
+    }
+#endif
 #endif
 }
 
@@ -633,12 +692,11 @@ namespace {
         }
 
 #if qStroika_HasComponent_OpenSSL
-        // what the certificate the server sent shows, and OpenSSL's verdict on it: checked against the CA bundle libcurl
-        // trusts (TrustedCAs_), for the host the request went to
+        // what the certificate the server sent shows, and the operating system's verdict on it, for the host the request went to:
+        // on macOS its trust settings (the Keychain), as libcurl's own check ends with; else OpenSSL's, with libcurl's CA bundle
         nonvirtual Response::SSLResultInfo ServerCertificateInfo_ (SSL* ssl)
         {
-            using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
-            X509* certificate      = ::SSL_get1_peer_certificate (ssl); // one more reference, which the Finally drops
+            X509* certificate = ::SSL_get1_peer_certificate (ssl); // one more reference, which the Finally drops
             if (certificate == nullptr) {
                 static const Execution::Exception<runtime_error> kException_{"The server sent no certificate"sv};
                 Execution::Throw (kException_);
@@ -654,51 +712,58 @@ namespace {
             if (::X509_digest (certificate, ::EVP_sha256 (), digest, &digestLength) == 1) {
                 result.fSHA256Fingerprint = Memory::BLOB{as_bytes (span{digest, digestLength})};
             }
+#if qStroika_Platform_MacOS
+            result.fValidationStatus = MacOSVerdict_ (ssl, RequestHost_ ());
+#else
+            result.fValidationStatus = OpenSSLVerdict_ (ssl, certificate, RequestHost_ ());
+#endif
+            return result;
+        }
 
+        // the host the request went to - a redirect's, after one
+        nonvirtual URI::Host RequestHost_ () const
+        {
+            char* effectiveURL = nullptr;
+            ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_EFFECTIVE_URL, &effectiveURL));
+            optional<URI::Authority> authority = URI::Parse (String::FromUTF8 (effectiveURL)).GetAuthority ();
+            if (optional<URI::Host> host = authority ? authority->GetHost () : nullopt) {
+                return *host;
+            }
+            static const Execution::Exception<runtime_error> kException_{"Cannot check the server's certificate without its host"sv};
+            Execution::Throw (kException_);
+        }
+
+        // OpenSSL's verdict on certificate (with the chain the server sent), for host: checked against the CA bundle libcurl trusts
+        // (TrustedCAs_)
+        nonvirtual Response::SSLResultInfo::ValidationStatus OpenSSLVerdict_ (SSL* ssl, X509* certificate, const URI::Host& host)
+        {
+            using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
             unique_ptr<X509_STORE_CTX, decltype (&::X509_STORE_CTX_free)> context{::X509_STORE_CTX_new (), &::X509_STORE_CTX_free};
             if (context == nullptr or ::X509_STORE_CTX_init (context.get (), TrustedCAs_ (), certificate, ::SSL_get_peer_cert_chain (ssl)) != 1) {
                 Execution::Throw (bad_alloc{});
             }
             (void)::X509_STORE_CTX_set_default (context.get (), "ssl_server");
-            {
-                // the host the request went to - a redirect's, after one
-                char* effectiveURL = nullptr;
-                ThrowIfError (::curl_easy_getinfo (fCurlHandle_, CURLINFO_EFFECTIVE_URL, &effectiveURL));
-                optional<URI::Authority> authority = URI::Parse (String::FromUTF8 (effectiveURL)).GetAuthority ();
-                optional<URI::Host>      host      = authority ? authority->GetHost () : nullopt;
-                X509_VERIFY_PARAM*       param     = ::X509_STORE_CTX_get0_param (context.get ());
-                if (optional<InternetAddress> address = host ? host->AsInternetAddress () : nullopt) {
-                    (void)::X509_VERIFY_PARAM_set1_ip_asc (param, address->As<String> ().AsUTF8<string> ().c_str ());
-                }
-                else if (optional<String> name = host ? host->AsRegisteredName () : nullopt) {
-                    (void)::X509_VERIFY_PARAM_set1_host (param, name->AsUTF8<string> ().c_str (), 0);
-                }
-                else {
-                    static const Execution::Exception<runtime_error> kException_{"Cannot check the server's certificate without its host"sv};
-                    Execution::Throw (kException_);
-                }
+            X509_VERIFY_PARAM* param = ::X509_STORE_CTX_get0_param (context.get ());
+            if (optional<InternetAddress> address = host.AsInternetAddress ()) {
+                (void)::X509_VERIFY_PARAM_set1_ip_asc (param, address->As<String> ().AsUTF8<string> ().c_str ());
+            }
+            else if (optional<String> name = host.AsRegisteredName ()) {
+                (void)::X509_VERIFY_PARAM_set1_host (param, name->AsUTF8<string> ().c_str (), 0);
             }
             if (::X509_verify_cert (context.get ()) == 1) {
-                result.fValidationStatus = ValidationStatus::eSSLOK;
+                return ValidationStatus::eSSLOK;
             }
-            else {
-                switch (::X509_STORE_CTX_get_error (context.get ())) {
-                    case X509_V_ERR_CERT_HAS_EXPIRED:
-                        result.fValidationStatus = ValidationStatus::eCertExpired;
-                        break;
-                    case X509_V_ERR_CERT_NOT_YET_VALID:
-                        result.fValidationStatus = ValidationStatus::eCertNotYetValid;
-                        break;
-                    case X509_V_ERR_HOSTNAME_MISMATCH:
-                    case X509_V_ERR_IP_ADDRESS_MISMATCH:
-                        result.fValidationStatus = ValidationStatus::eHostnameMismatch;
-                        break;
-                    default:
-                        result.fValidationStatus = ValidationStatus::eSSLFailure; // not from a trusted certificate authority, say
-                        break;
-                }
+            switch (::X509_STORE_CTX_get_error (context.get ())) {
+                case X509_V_ERR_CERT_HAS_EXPIRED:
+                    return ValidationStatus::eCertExpired;
+                case X509_V_ERR_CERT_NOT_YET_VALID:
+                    return ValidationStatus::eCertNotYetValid;
+                case X509_V_ERR_HOSTNAME_MISMATCH:
+                case X509_V_ERR_IP_ADDRESS_MISMATCH:
+                    return ValidationStatus::eHostnameMismatch;
+                default:
+                    return ValidationStatus::eSSLFailure; // not from a trusted certificate authority, say
             }
-            return result;
         }
 
         // the certificate authorities libcurl trusts: the CA bundle it was built to read - read once, as first needed

@@ -60,6 +60,10 @@ if (NOT STROIKA_FEATURE_LibCurl STREQUAL "no" AND NOT TARGET Stroika::curl)
 endif ()
 if (NOT STROIKA_FEATURE_LibCurl STREQUAL "no")
     list (APPEND STROIKA_FOUNDATION_DEPENDENCIES Stroika::curl)
+    # on macOS, Transfer::Connection asks macOS's trust settings (the Security framework) for its verdict on a certificate
+    if (APPLE AND NOT STROIKA_FEATURE_OpenSSL STREQUAL "no")
+        list (APPEND STROIKA_FOUNDATION_DEPENDENCIES "-framework Security" "-framework CoreFoundation")
+    endif ()
 endif ()
 if (NOT STROIKA_FEATURE_boost STREQUAL "no")
     # as Stroika's makefile builds it (link=static runtime-link=static) - else its package rejects that variant
