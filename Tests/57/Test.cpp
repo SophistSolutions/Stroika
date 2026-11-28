@@ -37,6 +37,7 @@
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 #include "Stroika/Frameworks/WebServer/ConnectionManager.h"
+#include "Stroika/Frameworks/WebServer/DefaultFaultInterceptor.h"
 #include "Stroika/Frameworks/WebServer/FileSystemRequestHandler.h"
 #include "Stroika/Frameworks/WebServer/Router.h"
 
@@ -375,6 +376,39 @@ namespace {
         try {
             EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/decline"sv, {}).GetDataTextInputStream ().ReadAll (), "the next route"sv);
             EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/take/abc"sv, {}).GetDataTextInputStream ().ReadAll (), "abc"sv);
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    /*
+     *  An unexpected exception from a handler answers 500 - with its text, which may name files, hosts or a query, only given
+     *  eShowSensitiveData (DefaultFaultInterceptor)
+     */
+    GTEST_TEST (Frameworks_WebServer, FaultHidesExceptionText_)
+    {
+        TraceContextBumper ctx{"FaultHidesExceptionText_"};
+        const Route        throws{"throws"_RegEx, [] (Request&, Response&) {
+                               static const Execution::Exception<runtime_error> kException_{"INTERNAL-DETAIL"sv};
+                               Execution::Throw (kException_);
+                                  }};
+        try {
+            {
+                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
+                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
+                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
+                String body = r.GetDataTextInputStream ().ReadAll ();
+                EXPECT_FALSE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
+            }
+            {
+                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
+                server.defaultErrorHandler        = DefaultFaultInterceptor{eShowSensitiveData};
+                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
+                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
+                String body = r.GetDataTextInputStream ().ReadAll ();
+                EXPECT_TRUE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
+            }
         }
         catch (const RequiredComponentMissingException&) {
             DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);

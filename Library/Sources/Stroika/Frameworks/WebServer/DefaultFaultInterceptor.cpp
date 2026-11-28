@@ -24,7 +24,10 @@ using namespace Stroika::Frameworks::WebServer;
  ********************************************************************************
  */
 struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
-    Rep_ () = default;
+    Rep_ (SensitiveData exceptionText)
+        : fExceptionText_{exceptionText}
+    {
+    }
     virtual void HandleFault (Message& m, const exception_ptr& e) const noexcept override
     {
         Response& response = m.rwResponse ();
@@ -51,7 +54,13 @@ struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
                 else {
                     response.status      = IO::Network::HTTP::StatusCodes::kInternalError;
                     response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                    response.writeln (Characters::ToString (e));
+                    if (fExceptionText_ == eShowSensitiveData) {
+                        response.writeln (Characters::ToString (e));
+                    }
+                    else {
+                        DbgTrace ("answering 500 for: {}"_f, e);
+                        response.writeln (IO::Network::HTTP::Exception::GetStandardTextForStatus (IO::Network::HTTP::StatusCodes::kInternalError, true));
+                    }
                 }
             }
         }
@@ -67,6 +76,7 @@ struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
     {
         return "DefaultFaultInterceptor"sv;
     }
+    SensitiveData fExceptionText_;
 };
 
 struct DefaultFaultInterceptor::Rep_Explicit_ : Interceptor::_IRep {
@@ -94,7 +104,11 @@ struct DefaultFaultInterceptor::Rep_Explicit_ : Interceptor::_IRep {
  ********************************************************************************
  */
 DefaultFaultInterceptor::DefaultFaultInterceptor ()
-    : inherited{MakeSharedPtr<Rep_> ()}
+    : DefaultFaultInterceptor{eMaskSensitiveData}
+{
+}
+DefaultFaultInterceptor::DefaultFaultInterceptor (SensitiveData exceptionText)
+    : inherited{MakeSharedPtr<Rep_> (exceptionText)}
 {
 }
 DefaultFaultInterceptor::DefaultFaultInterceptor (const function<void (Message&, const exception_ptr&)>& handleFault)
