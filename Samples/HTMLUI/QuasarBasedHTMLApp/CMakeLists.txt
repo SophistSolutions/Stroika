@@ -22,7 +22,8 @@ else ()
     endif ()
 endif ()
 if (missing_)
-    message (WARNING "Samples/HTMLUI: skipping its web app (html), as ${missing_}")
+    message (WARNING "Samples/HTMLUI: skipping its web app (html), as ${missing_} - once that is fixed, CMake's configure step "
+                     "finds it: each make build runs that step; building with cmake --build alone, run cmake --preset <configuration> first")
     # a stamp of another name than the web app's: so once node is there, the web app is built, though its sources are older
     set (stamp_ "${CMAKE_CURRENT_BINARY_DIR}/no-web-app.stamp")
     add_custom_command (
