@@ -52,49 +52,49 @@ APPLY_CONFIGS=$(or \
 			)
 
 help:
-	@$(ECHO) "Help for making Stroika:"
-	@$(ECHO) "Targets:"
-	@$(ECHO) "    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt; make -f Makefile-Legacy for make's own build, until Stroika v3.0d26 ships)"
-	@$(ECHO) "    clean:                       -    Removes what was built but not installed (objects, the third-party components' sources and build trees) - not the libraries and programs"
-	@$(ECHO) "    clobber:                     -    Removes all that was built"
-	@$(ECHO) "    distclean:"
-	@$(ECHO) "    reconfigure:                 -    Rebuild configuration files from the command-lines that built them before"
-	@$(ECHO) "    libraries:                   -    Builds Stroika foundation & frameworks, and any things it depends on (like third-party-components)"
-	@$(ECHO) "    library-clobber:             -    Stroika's own build afresh next time - its libraries, and all built on them - the third-party components kept"
-	@$(ECHO) "    tools:                       -    Builds the tools (HTMLViewCompiler)"
-	@$(ECHO) "    tests:                       -    Builds the regression tests"
-	@$(ECHO) "    format-code:                 -    Run Scripts/FormatCode (clang-format) on source code, and update it to conform to Stroika code formatting standards"
-	@$(ECHO) "    samples:                     -    Builds the samples (and their installers)"
-	@$(ECHO) "    documentation:               -    Builds the documentation (doxygen's), if doxygen is installed - needing no configuration"
-	@$(ECHO) "    third-party-components:      -    Builds the configuration's third-party components"
-	@$(ECHO) "    run-tests:                   -    Builds the regression tests, then runs them (ctest, one at a time) [REMOTE=] - eg. REMOTE=lewis@localhost;"
-	@$(ECHO) "                                      [VALGRIND=memcheck, etc] to run with valgrind"
-	@$(ECHO) "                                      (EXTRA_VALGRIND_OPTIONS= can be used with valgrind)"
-	@$(ECHO) "                                      EG: VALGRIND_SUPPRESSIONS=\"Valgrind-MemCheck-Common.supp\" make VALGRIND=memcheck run-tests"
-	@$(ECHO) "    skel-test:                   -    Builds the libraries, then a new Skel application on them - as a package manager's Stroika - and runs it"
-	@$(ECHO) "                                      (CONFIGURATION= PREFIX=: on that configuration's installation there, make install's, instead)"
-	@$(ECHO) "    install:                     -    Installs one configuration (CONFIGURATION=) in PREFIX=: its libraries, tools, headers and"
-	@$(ECHO) "                                      CMake package, with its third-party components - needing neither the source tree nor the build"
-	@$(ECHO) "    apply-configurations:        -    Writes what each configuration implies - its toolchain file, its CMake preset (which"
-	@$(ECHO) "                                      Visual Studio's File > Open > Folder lists) and VS Code's settings - making the default"
-	@$(ECHO) "                                      configurations first, if there are none. Run it before opening an IDE"
-	@$(ECHO) "    default-configurations:      -    Creates the default configurations in Configurations folder; see ./configure -help for environment variables"
-	@$(ECHO) "                                      e.g. EXTRA_CONFIGURE_ARGS='--openssl-extraargs purify --block-allocation disable' make default-configurations"
-	@$(ECHO) "                                      OR EXTRA_CONFIGURE_ARGS='--build-platform VisualStudio.Net-2022' make default-configurations"
-	@$(ECHO) "                                      OR PLATFORM='VisualStudio.Net-2022' make default-configurations"
-	@$(ECHO) "    list-configurations:         -    prints all available configurations (each can be used as arg to CONFIGURATION= make lines)"
-	@$(ECHO) "    list-configuration-tags:     -    prints a list of all configurtion tags (configuration tags impute groups of configurations)"
-	@$(ECHO) "    check-prerequisite-tools:    -    Check the tools needed to build Stroika are installed."
-	@$(ECHO) "Special Variables:               -    Extra params you can pass to the make line that may help..."
-	@$(ECHO) "    CONFIGURATION=XYZ            -    Causes only the configuration XYZ to have the targetted goal applied (e.g. make all CONFIGURATION=Debug)"
-	@$(ECHO) "    CONFIGURATION_TAGS=TAGS      -    Causes only the configurations with tags TAGS to have the targetted goal applied (e.g. make all CONFIGURATION_TAGS=Windows)"
-	@$(ECHO) "                                      NB: TAGS is a handy shortcut for CONFIGURAITON_TAGS, so you can say make all TAGS=\"Windows 64\""
-	@$(ECHO) "    MAKE_INDENT_LEVEL=0          -    Helpful to neaten formatting when multiple levels of makes calling Stroika make"
-	@$(ECHO) "    ECHO_BUILD_LINES=1, WRITE_PREPROCESSOR_OUTPUT=1, QUICK_BUILD=1 - make's own build only (make -f Makefile-Legacy)"
-	@$(ECHO) "    TEST_FAILURES_CAUSE_FAILED_MAKE=0"
-	@$(ECHO) "                                      only applies to make run-tests, and prevents test failures from stopping make (like make -k on run-tests)"
-
-	@$(ECHO) "    EXTRA_CONFIGURE_ARGS=        -    really proceeded by configure (only when its invoked); but handy to override values (eg --all-available-third-party-components --boost no)"
+	@printf '%s\n' \
+		"Help for making Stroika:" \
+		"Targets:" \
+		"    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt; make -f Makefile-Legacy for make's own build, until Stroika v3.0d26 ships)" \
+		"    clean:                       -    Removes what was built but not installed (objects, the third-party components' sources and build trees) - not the libraries and programs" \
+		"    clobber:                     -    Removes all that was built" \
+		"    distclean:" \
+		"    reconfigure:                 -    Rebuild configuration files from the command-lines that built them before" \
+		"    libraries:                   -    Builds Stroika foundation & frameworks, and any things it depends on (like third-party-components)" \
+		"    library-clobber:             -    Stroika's own build afresh next time - its libraries, and all built on them - the third-party components kept" \
+		"    tools:                       -    Builds the tools (HTMLViewCompiler)" \
+		"    tests:                       -    Builds the regression tests" \
+		"    format-code:                 -    Run Scripts/FormatCode (clang-format) on source code, and update it to conform to Stroika code formatting standards" \
+		"    samples:                     -    Builds the samples (and their installers)" \
+		"    documentation:               -    Builds the documentation (doxygen's), if doxygen is installed - needing no configuration" \
+		"    third-party-components:      -    Builds the configuration's third-party components" \
+		"    run-tests:                   -    Builds the regression tests, then runs them (ctest, one at a time) [REMOTE=] - eg. REMOTE=lewis@localhost;" \
+		"                                      [VALGRIND=memcheck, etc] to run with valgrind" \
+		"                                      (EXTRA_VALGRIND_OPTIONS= can be used with valgrind)" \
+		"                                      EG: VALGRIND_SUPPRESSIONS=\"Valgrind-MemCheck-Common.supp\" make VALGRIND=memcheck run-tests" \
+		"    skel-test:                   -    Builds the libraries, then a new Skel application on them - as a package manager's Stroika - and runs it" \
+		"                                      (CONFIGURATION= PREFIX=: on that configuration's installation there, make install's, instead)" \
+		"    install:                     -    Installs one configuration (CONFIGURATION=) in PREFIX=: its libraries, tools, headers and" \
+		"                                      CMake package, with its third-party components - needing neither the source tree nor the build" \
+		"    apply-configurations:        -    Writes what each configuration implies - its toolchain file, its CMake preset (which" \
+		"                                      Visual Studio's File > Open > Folder lists) and VS Code's settings - making the default" \
+		"                                      configurations first, if there are none. Run it before opening an IDE" \
+		"    default-configurations:      -    Creates the default configurations in Configurations folder; see ./configure -help for environment variables" \
+		"                                      e.g. EXTRA_CONFIGURE_ARGS='--openssl-extraargs purify --block-allocation disable' make default-configurations" \
+		"                                      OR EXTRA_CONFIGURE_ARGS='--build-platform VisualStudio.Net-2022' make default-configurations" \
+		"                                      OR PLATFORM='VisualStudio.Net-2022' make default-configurations" \
+		"    list-configurations:         -    prints all available configurations (each can be used as arg to CONFIGURATION= make lines)" \
+		"    list-configuration-tags:     -    prints a list of all configurtion tags (configuration tags impute groups of configurations)" \
+		"    check-prerequisite-tools:    -    Check the tools needed to build Stroika are installed." \
+		"Special Variables:               -    Extra params you can pass to the make line that may help..." \
+		"    CONFIGURATION=XYZ            -    Causes only the configuration XYZ to have the targetted goal applied (e.g. make all CONFIGURATION=Debug)" \
+		"    CONFIGURATION_TAGS=TAGS      -    Causes only the configurations with tags TAGS to have the targetted goal applied (e.g. make all CONFIGURATION_TAGS=Windows)" \
+		"                                      NB: TAGS is a handy shortcut for CONFIGURAITON_TAGS, so you can say make all TAGS=\"Windows 64\"" \
+		"    MAKE_INDENT_LEVEL=0          -    Helpful to neaten formatting when multiple levels of makes calling Stroika make" \
+		"    ECHO_BUILD_LINES=1, WRITE_PREPROCESSOR_OUTPUT=1, QUICK_BUILD=1 - make's own build only (make -f Makefile-Legacy)" \
+		"    TEST_FAILURES_CAUSE_FAILED_MAKE=0" \
+		"                                      only applies to make run-tests, and prevents test failures from stopping make (like make -k on run-tests)" \
+		"    EXTRA_CONFIGURE_ARGS=        -    really proceeded by configure (only when its invoked); but handy to override values (eg --all-available-third-party-components --boost no)"
 
 
 
@@ -335,11 +335,10 @@ $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/TOOLS_CHECKED:
 	@$(MAKE) --silent $(StroikaIntermediateFilesRoot)PREREQUISITE_TOOLS_CHECKED_COMMON check-prerequisite-tools-current-configuration --no-print-directory
 
 
-# DONT actually defaults if any configurations have already been created (but still mark as created)
+# DONT actually defaults if any configurations have already been created (but still mark as created). The check runs in the
+# recipe - only when this file is missing - not in an ifeq, which every make would run as it reads this Makefile
 $(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT:
-ifeq ($(shell $(StroikaDirectoryLayoutEnv) Build/Scripts/GetConfigurations --quiet),)
-	@$(MAKE) default-configurations --no-print-directory
-endif
+	@if [ -z "$$($(StroikaDirectoryLayoutEnv) Build/Scripts/GetConfigurations --quiet)" ]; then $(MAKE) default-configurations --no-print-directory; fi
 	@mkdir -p $(StroikaIntermediateFilesRoot); touch $(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT
 
 
