@@ -836,7 +836,19 @@ Collection<KeyValuePair<String, String>> Headers::As () const
     return results;
 }
 
-String Headers::ToString () const
+String Headers::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString (As<Association<String, String>> ());
+    Association<String, String> headers = As<Association<String, String>> ();
+    if (sensitiveData == eMaskSensitiveData) {
+        auto isSensitive = [] (const String& name) {
+            return kHeaderNameEqualsComparer (name, HeaderName::kAuthorization) or kHeaderNameEqualsComparer (name, "Proxy-Authorization"sv) or
+                   kHeaderNameEqualsComparer (name, HeaderName::kCookie) or kHeaderNameEqualsComparer (name, HeaderName::kSetCookie);
+        };
+        Association<String, String> masked;
+        for (const auto& i : headers) {
+            masked.Add (i.fKey, isSensitive (i.fKey) ? "*"_k : i.fValue);
+        }
+        headers = masked;
+    }
+    return Characters::ToString (headers);
 }

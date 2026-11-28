@@ -184,9 +184,19 @@ String UserInfo::EncodeAsRawURL_ (const String& decodedName)
     return UniformResourceIdentification::PCTEncode2String (decodedName, kUserInfoEncodeOptions_);
 }
 
-String UserInfo::ToString () const
+String UserInfo::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString (As<String> (eDecoded));
+    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (eDecoded));
+}
+
+UserInfo UniformResourceIdentification::Private_::MaskPassword (const UserInfo& userInfo)
+{
+    // split as encoded, where a ':' in the user name is %-encoded
+    String encoded = userInfo.As<String> (StringPCTEncodedFlag::ePCTEncoded);
+    if (optional<size_t> colon = encoded.Find (':')) {
+        return UserInfo::Parse (encoded.SubString (0, *colon + 1) + "*"sv);
+    }
+    return userInfo;
 }
 
 /*
@@ -277,9 +287,18 @@ String Authority::As (optional<StringPCTEncodedFlag> pctEncode) const
     return sb;
 }
 
-String Authority::ToString () const
+String Authority::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString (As<String> ());
+    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> ());
+}
+
+Authority UniformResourceIdentification::Private_::MaskPassword (const Authority& authority)
+{
+    Authority result = authority;
+    if (optional<UserInfo> userInfo = authority.GetUserInfo ()) {
+        result.SetUserInfo (MaskPassword (*userInfo));
+    }
+    return result;
 }
 
 /*
@@ -353,10 +372,17 @@ String Query::ComputeQueryString () const
     return String{result};
 }
 
-String Query::ToString () const
+String Query::ToString (SensitiveData sensitiveData) const
 {
     // could use ComputeQueryString, Characters::ToString (ComputeQueryString), or Characters::ToString (fMap_)
     // Chose this representation because it shows most characters 'decoded' (%xy)
+    if (sensitiveData == eMaskSensitiveData) {
+        Mapping<String, String> masked;
+        for (const auto& i : fMap_) {
+            masked.Add (i.fKey, "*"sv);
+        }
+        return Characters::ToString (masked);
+    }
     return Characters::ToString (fMap_);
 }
 

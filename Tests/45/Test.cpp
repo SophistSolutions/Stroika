@@ -1449,9 +1449,9 @@ namespace {
      *  A failed request's exception names it - but without the URL's query, or a password in its user info, where a
      *  request's secrets (an API key, a token, a password) usually go
      */
-    GTEST_TEST (Foundation_IO_Network_Transfer, ErrorMessageLeavesOutSecrets_)
+    GTEST_TEST (Foundation_IO_Network_Transfer, ErrorMessageMasksSecrets_)
     {
-        Debug::TraceContextBumper ctx{"{}::ErrorMessageLeavesOutSecrets_"};
+        Debug::TraceContextBumper ctx{"{}::ErrorMessageMasksSecrets_"};
         try {
             [[maybe_unused]] auto r = Connection::New (kDefaultTestOptions_).GET (URI{"http://user:PASSWORD@localhost:1/x?apiKey=SECRET"});
             GTEST_SKIP () << "something answered on localhost port 1";
@@ -1465,10 +1465,24 @@ namespace {
         }
         catch (...) {
             String message = Characters::ToString (current_exception ());
-            EXPECT_TRUE (message.Contains ("user@localhost:1/x"sv)) << message; // the request is named, with its user...
-            EXPECT_FALSE (message.Contains ("SECRET"sv)) << message;            // ...but not its query
-            EXPECT_FALSE (message.Contains ("PASSWORD"sv)) << message;          // ...or password
+            EXPECT_TRUE (message.Contains ("http://user:*@localhost:1/x?apiKey=*"sv)) << message; // the request is named, its secrets masked
+            EXPECT_FALSE (message.Contains ("SECRET"sv)) << message;
+            EXPECT_FALSE (message.Contains ("PASSWORD"sv)) << message;
         }
+    }
+
+    /*
+     *  Authentication::ToString masks its password and token by default (Characters::SensitiveData)
+     */
+    GTEST_TEST (Foundation_IO_Network_Transfer, AuthenticationToStringMasksSecrets_)
+    {
+        Connection::Options::Authentication userAndPassword{"Mr-Smith"sv, "Super-Secret"sv};
+        EXPECT_TRUE (userAndPassword.ToString ().Contains ("Mr-Smith"sv)) << userAndPassword.ToString ();
+        EXPECT_FALSE (userAndPassword.ToString ().Contains ("Super-Secret"sv)) << userAndPassword.ToString ();
+        EXPECT_TRUE (userAndPassword.ToString (Characters::eShowSensitiveData).Contains ("Super-Secret"sv));
+        Connection::Options::Authentication token{"Bearer TOKEN"sv};
+        EXPECT_FALSE (Characters::ToString (token).Contains ("TOKEN"sv)) << Characters::ToString (token);
+        EXPECT_TRUE (Characters::ToString (token, Characters::eShowSensitiveData).Contains ("TOKEN"sv));
     }
 }
 

@@ -9,6 +9,7 @@
 #include <compare>
 #include <string>
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
@@ -390,8 +391,11 @@ namespace Stroika::Foundation::IO::Network {
     public:
         /**
          *  For debugging purposes: don't count on the format.
+         *
+         *  \note SensitiveData: masked by default - a password in its user info, and each value of its query and fragment, as
+         *        '*': http://user:*@host/path?apiKey=*&page=*
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         static void CheckValidPathForAuthority_ (const optional<Authority>& authority, const String& path);

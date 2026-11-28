@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Property.h"
@@ -454,9 +455,11 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
+         *  \note SensitiveData: masked by default - the values of Authorization, Proxy-Authorization, Cookie and Set-Cookie
+         *        (credentials, and the session cookies that stand for them) as '*'
          *  @see Characters::ToString ();
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     public:
         /**

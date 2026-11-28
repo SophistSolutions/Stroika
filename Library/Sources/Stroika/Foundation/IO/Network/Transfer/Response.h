@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/Charset.h"
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -215,9 +216,10 @@ namespace Stroika::Foundation::IO::Network::Transfer {
 
     public:
         /**
+         *  \note SensitiveData: masked by default - passed on to its headers
          *  @see Characters::ToString ();
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         BLOB fData_;                                                               // usually empty, but provided for some methods like POST

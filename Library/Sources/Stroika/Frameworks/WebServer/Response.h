@@ -10,6 +10,7 @@
 
 #include "Stroika/Foundation/Characters/CodeCvt.h"
 #include "Stroika/Foundation/Characters/CodePage.h"
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Property.h"
@@ -413,9 +414,10 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
+         *  \note SensitiveData: masked by default - passed on to its headers
          *  @see Characters::ToString ();
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         nonvirtual void FlushNextChunkIfNeeded_ ();

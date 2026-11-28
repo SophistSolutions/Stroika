@@ -118,15 +118,15 @@ void Request::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<De
 }
 #endif
 
-String Request::ToString () const
+String Request::ToString (SensitiveData sensitiveData) const
 {
     Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
     StringBuilder                                           sb;
     sb << "{"sv;
     sb << "HTTPVersion: "sv << fHTTPVersion_;
     sb << ", method: "sv << fMethod_;
-    sb << ", URL: "sv << fURL_;
-    sb << ", headers: "sv << fHeaders_;
+    sb << ", URL: "sv << Characters::ToString (fURL_, sensitiveData);
+    sb << ", headers: "sv << Characters::ToString (fHeaders_, sensitiveData);
     sb << "}"sv;
     return sb;
 }

@@ -29,8 +29,6 @@ using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Foundation::IO::Network::Transfer;
 using namespace Stroika::Foundation::Memory;
 
-using Stroika::Foundation::IO::Network::UniformResourceIdentification::UserInfo;
-
 /*
  ********************************************************************************
  ********************* Connection::Options::Authentication **********************
@@ -53,17 +51,18 @@ String Connection::Options::Authentication::GetAuthToken () const
     return String{};
 }
 
-String Connection::Options::Authentication::ToString () const
+String Connection::Options::Authentication::ToString (SensitiveData sensitiveData) const
 {
+    bool          mask = sensitiveData == eMaskSensitiveData;
     StringBuilder sb;
     sb << "{"sv;
     sb << "options: "sv << fOptions_;
     if (fExplicitAuthToken_) {
-        sb << ", explicitAuthToken: "sv << *fExplicitAuthToken_;
+        sb << ", explicitAuthToken: "sv << (mask ? "*"_k : *fExplicitAuthToken_);
     }
     else if (fUsernamePassword_) {
         sb << ", username: "sv << fUsernamePassword_->first;
-        sb << ", password: "sv << fUsernamePassword_->second;
+        sb << ", password: "sv << (mask ? "*"_k : fUsernamePassword_->second);
     }
     sb << "}"sv;
     return sb;
@@ -72,24 +71,10 @@ String Connection::Options::Authentication::ToString () const
 namespace {
     /*
      */
-    String SendingActivity_ (const String& method, URI url)
+    String SendingActivity_ (const String& method, const URI& url)
     {
-        // hide potentially sensitive parts of the url in the activity message (which may be logged, or reach a client): its query
-        // params, and the password in its user info (user:password@host) - keeping the user name
-        url.SetQuery (optional<String>{});
-        if (optional<URI::Authority> authority = url.GetAuthority (); authority and authority->GetUserInfo ()) {
-            // split as encoded, where a ':' in the user name is %-encoded
-            String userInfo = authority->GetUserInfo ()->As<String> (UserInfo::ePCTEncoded);
-            if (optional<size_t> colon = userInfo.Find (':')) {
-                optional<UserInfo> user;
-                if (*colon != 0) {
-                    user = UserInfo::Parse (userInfo.SubString (0, *colon));
-                }
-                authority->SetUserInfo (user);
-                url.SetAuthority (authority);
-            }
-        }
-        return "sending '"sv + method + "' request to "sv + Characters::ToString (url);
+        // the url's secrets masked: the activity message may be logged, or reach a client
+        return "sending '"sv + method + "' request to "sv + Characters::ToString (url, eMaskSensitiveData);
     }
 }
 

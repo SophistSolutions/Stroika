@@ -6,6 +6,7 @@
 
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/IO/Network/URI.h"
@@ -94,9 +95,10 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
+         *  \note SensitiveData: masked by default - passed on to its request and response
          *  @see Characters::ToString ();
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         optional<IO::Network::SocketAddress>        fPeerAddress_;

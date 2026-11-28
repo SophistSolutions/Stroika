@@ -21,6 +21,7 @@
 #include <format> // std::format_kind, which Stroika specializes for its own ranges
 #endif
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Concepts.h"
 #include "Stroika/Foundation/Common/CountedValue.h"
@@ -98,6 +99,8 @@ namespace Stroika::Foundation::Characters {
      *      o   ToString (integral T, Number::IntegerToStringOptions)          // any radix 2-36, with its prefix, in either case (Number.h)
      *                                                                  // @see https://en.cppreference.com/w/cpp/io/ios_base/fmtflags
      *      o   ToString (Duration, Number::Precision)                          // Duration::As<String> ({.fSecondsPrecision = p})
+     *      o   ToString (T, SensitiveData)                                     // show or mask what is security sensitive - passed on to
+     *                                                                          // T's ToString, an optional's value, a container's elements...
      *
      *  \note *Implementation Note*
      *      This implementation defaults to calling T{}.ToString ().

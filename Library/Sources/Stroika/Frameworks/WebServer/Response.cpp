@@ -643,10 +643,10 @@ void Response::FlushNextChunkIfNeeded_ ()
     }
 }
 
-String Response::ToString () const
+String Response::ToString (SensitiveData sensitiveData) const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
-    StringBuilder                                    sb = inherited::ToString ().SubString (0, -1); // strip trailing '}'
+    StringBuilder                                    sb = inherited::ToString (sensitiveData).SubString (0, -1); // strip trailing '}'
     sb << "Socket: "sv << fSocket_;
     sb << ", chunkedTransferMode: "sv << this->chunkedTransferMode ();
     sb << ", hasEntityBody: "sv << this->hasEntityBody ();

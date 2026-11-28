@@ -42,14 +42,19 @@ void Request::SetTypedBLOB (const TypedBLOB& tb)
     SetContentType (tb.fType);
 }
 
-String Request::ToString () const
+String Request::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
     sb << "method: "sv << fMethod << ","sv;
-    sb << "authorityRelativeURL: "sv << fAuthorityRelativeURL << ","sv;
-    sb << "overrideHeaders: "sv << fOverrideHeaders << ","sv;
-    sb << "data: "sv << fData << ","sv;
+    sb << "authorityRelativeURL: "sv << Characters::ToString (fAuthorityRelativeURL, sensitiveData) << ","sv;
+    sb << "overrideHeaders: "sv << Characters::ToString (fOverrideHeaders, sensitiveData) << ","sv;
+    if (sensitiveData == eMaskSensitiveData) {
+        sb << "data: "sv << fData.size () << " bytes,"sv;
+    }
+    else {
+        sb << "data: "sv << fData << ","sv;
+    }
     sb << "}"sv;
     return sb;
 }

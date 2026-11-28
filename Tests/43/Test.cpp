@@ -450,6 +450,29 @@ GTEST_TEST (Foundation_IO_Network, Test1_URI_)
     Private_::TestNotPCTEncodingColonOnURLPath_ ();
 }
 
+/*
+ *  URI::ToString masks what is likely secret by default - the password in its user info, its query's and fragment's values -
+ *  and shows it all given eShowSensitiveData, through what holds a URI too (Characters::SensitiveData)
+ */
+GTEST_TEST (Foundation_IO_Network, URI_ToStringMasksSecrets_)
+{
+    using Characters::eShowSensitiveData;
+    URI u{"http://user:password@host:8080/p?apiKey=k&page=2#f"};
+    EXPECT_EQ (u.ToString (), "http://user:*@host:8080/p?apiKey=*&page=*#*");
+    EXPECT_EQ (Characters::ToString (u), u.ToString ());
+    EXPECT_EQ (u.ToString (eShowSensitiveData), "http://user:password@host:8080/p?apiKey=k&page=2#f");
+    EXPECT_EQ (URI{"http://user@host/"}.ToString (), "http://user@host/"); // a user name alone is no secret
+    EXPECT_EQ (URI{"http://host/p?flag"}.ToString (), "http://host/p?*");
+    EXPECT_EQ (u.GetAuthority ()->GetUserInfo ()->ToString (), "user:*");
+    EXPECT_EQ (u.GetAuthority ()->GetUserInfo ()->ToString (eShowSensitiveData), "user:password");
+    URI::Query q{"apiKey=k&page=2"sv};
+    EXPECT_TRUE (q.ToString ().Contains ("{apiKey: *}"sv)) << q.ToString ();
+    EXPECT_TRUE (q.ToString (eShowSensitiveData).Contains ("{apiKey: k}"sv)) << q.ToString (eShowSensitiveData);
+    EXPECT_FALSE (Characters::ToString (Containers::Sequence<URI>{u}).Contains ("password"sv));
+    EXPECT_TRUE (Characters::ToString (Containers::Sequence<URI>{u}, eShowSensitiveData).Contains ("password"sv));
+    EXPECT_TRUE (Characters::ToString (optional<URI>{u}, eShowSensitiveData).Contains ("password"sv));
+}
+
 GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)
 {
     Debug::TraceContextBumper trcCtx{"Test2_InternetAddress_"};

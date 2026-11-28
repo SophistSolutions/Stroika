@@ -262,23 +262,47 @@ URI URI::Normalize (NormalizationStyle normalization) const
     return URI{scheme, authority, path, fQuery_, fFragment_};
 }
 
-String URI::ToString () const
+namespace {
+    // for eMaskSensitiveData: each '&'-separated part of a query (or fragment) - name=value as name=*, a part with no '=' as *
+    String MaskValues_ (const String& s)
+    {
+        StringBuilder sb;
+        for (size_t partStart = 0; partStart <= s.size ();) {
+            size_t partEnd = s.Find ('&', partStart).value_or (s.size ());
+            String part    = s.SubString (partStart, partEnd);
+            if (partStart != 0) {
+                sb << "&"sv;
+            }
+            if (optional<size_t> equals = part.Find ('=')) {
+                sb << part.SubString (0, *equals + 1) << "*"sv;
+            }
+            else if (not part.empty ()) {
+                sb << "*"sv;
+            }
+            partStart = partEnd + 1;
+        }
+        return sb;
+    }
+}
+
+String URI::ToString (SensitiveData sensitiveData) const
 {
     // dont use As<String> () because this can throw if bad string - and no need to pct-encode here
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    bool                                             mask = sensitiveData == eMaskSensitiveData;
     StringBuilder                                    result;
     if (fScheme_) {
         result << *fScheme_ << ":"sv;
     }
     if (fAuthority_) {
-        result << "//"sv << fAuthority_->As<String> ();
+        result << "//"sv << (mask ? UniformResourceIdentification::Private_::MaskPassword (*fAuthority_) : *fAuthority_).As<String> ();
     }
     result << fPath_;
     if (fQuery_) {
-        result << "?"sv << *fQuery_;
+        result << "?"sv << (mask ? MaskValues_ (*fQuery_) : *fQuery_);
     }
     if (fFragment_) {
-        result << "#"sv << *fFragment_;
+        result << "#"sv << (mask ? MaskValues_ (*fFragment_) : *fFragment_);
     }
     return result;
 }

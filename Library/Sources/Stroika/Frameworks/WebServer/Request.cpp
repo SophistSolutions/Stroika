@@ -123,10 +123,10 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
     return fBodyInputStream_;
 }
 
-String Request::ToString () const
+String Request::ToString (SensitiveData sensitiveData) const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
-    StringBuilder                                    sb = inherited::ToString ().SubString (0, -1); // strip trialing '{'
+    StringBuilder                                    sb = inherited::ToString (sensitiveData).SubString (0, -1); // strip trialing '{'
     // @todo add stuff about body
     sb << "}"sv;
     return sb;

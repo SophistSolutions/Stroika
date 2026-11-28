@@ -3193,6 +3193,30 @@ namespace {
         EXPECT_EQ (testing::PrintToString (Common::KeyValuePair<int, int>{1, 2}), "{1: 2}");
         EXPECT_EQ (testing::PrintToString (Common::CountedValue<HasToString_>{HasToString_{2}, 3}), "{'HasToString_ 2': 3}");
     }
+
+    /*
+     *  Characters::ToString (x, SensitiveData) passes it on to x's ToString (SensitiveData), and to what x holds; a type that
+     *  takes none prints as it always does
+     */
+    struct HasSecret_ {
+        String ToString (SensitiveData sensitiveData = eMaskSensitiveData) const
+        {
+            return sensitiveData == eMaskSensitiveData ? "*"_k : "secret"_k;
+        }
+    };
+    GTEST_TEST (Foundation_Characters, ToStringSensitiveData_)
+    {
+        EXPECT_EQ (Characters::ToString (HasSecret_{}), "*");
+        EXPECT_EQ (Characters::ToString (HasSecret_{}, eShowSensitiveData), "secret");
+        EXPECT_EQ (Characters::ToString (Containers::Sequence<HasSecret_>{HasSecret_{}}), "[ * ]");
+        EXPECT_EQ (Characters::ToString (Containers::Sequence<HasSecret_>{HasSecret_{}}, eShowSensitiveData), "[ secret ]");
+        EXPECT_EQ (Characters::ToString (optional<HasSecret_>{HasSecret_{}}, eShowSensitiveData), "secret");
+        EXPECT_EQ ((Characters::ToString (pair<int, HasSecret_>{1, HasSecret_{}}, eShowSensitiveData)), "{1: secret}");
+        EXPECT_EQ ((Characters::ToString (Common::KeyValuePair<int, HasSecret_>{1, HasSecret_{}}, eShowSensitiveData)), "{1: secret}");
+        EXPECT_EQ ((Characters::ToString (variant<int, HasSecret_>{HasSecret_{}}, eShowSensitiveData)), "secret");
+        EXPECT_EQ (Characters::ToString (3, eShowSensitiveData), "3"); // nothing sensitive in it
+        EXPECT_EQ (Characters::ToString ("a"_k, eMaskSensitiveData), Characters::ToString ("a"_k));
+    }
 }
 #endif
 

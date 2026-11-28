@@ -98,13 +98,13 @@ void Response::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<A
 }
 #endif
 
-String Response::ToString () const
+String Response::ToString (SensitiveData sensitiveData) const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
     StringBuilder                                    sb;
     sb << "{"sv;
     sb << "statusAndOverrideReason: "sv << fStatusAndOverrideReason_;
-    sb << ", headers: "sv << this->headers ();
+    sb << ", headers: "sv << Characters::ToString (this->headers (), sensitiveData);
     sb << "}"sv;
     return sb;
 }

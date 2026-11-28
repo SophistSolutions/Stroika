@@ -6,6 +6,7 @@
 
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/GUID.h"
@@ -228,8 +229,9 @@ namespace Stroika::Frameworks::Auth::OAuth {
         nonvirtual auto operator<=> (const ClientConfiguration& rhs) const;
 
         /**
+         *  \note SensitiveData: masked by default - fClientSecret as '*'
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
     };
 
     /**

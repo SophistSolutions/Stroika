@@ -7,6 +7,7 @@
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Cache/TimedCache.h"
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/GUID.h"
@@ -97,8 +98,9 @@ namespace Stroika::Frameworks::Auth::OAuth {
         optional<String> code_verifier;
 
         /**
+         *  \note SensitiveData: masked by default - code, refresh_token, client_secret and code_verifier as '*'
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
         /**
          */
@@ -155,7 +157,10 @@ namespace Stroika::Frameworks::Auth::OAuth {
          */
         optional<String> token_type;
 
-        nonvirtual String ToString () const;
+        /**
+         *  \note SensitiveData: masked by default - access_token, refresh_token and id_token as '*'
+         */
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
         nonvirtual TypedBLOB ToWireFormat () const;
         static TokenResponse FromWireFormat (const TypedBLOB& src);
@@ -171,7 +176,10 @@ namespace Stroika::Frameworks::Auth::OAuth {
         optional<String> client_id;
         optional<String> client_secret;
 
-        nonvirtual String ToString () const;
+        /**
+         *  \note SensitiveData: masked by default - access_token, refresh_token and client_secret as '*'
+         */
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
         nonvirtual TypedBLOB ToWireFormat () const;
 

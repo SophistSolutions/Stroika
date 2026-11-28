@@ -327,6 +327,25 @@ namespace {
 }
 
 namespace {
+    /*
+     *  Headers::ToString masks credentials and session cookies by default (Characters::SensitiveData)
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_ToStringMasksSecrets_)
+    {
+        Headers h;
+        h.Add ("Authorization"sv, "Bearer TOKEN"sv);
+        h.Add ("cookie"sv, "session=COOKIE"sv); // a header's name is case-insensitive
+        h.Add ("X-Other"sv, "visible"sv);
+        String masked = h.ToString ();
+        EXPECT_FALSE (masked.Contains ("TOKEN"sv)) << masked;
+        EXPECT_FALSE (masked.Contains ("COOKIE"sv)) << masked;
+        EXPECT_TRUE (masked.Contains ("visible"sv)) << masked;
+        String shown = h.ToString (eShowSensitiveData);
+        EXPECT_TRUE (shown.Contains ("TOKEN"sv) and shown.Contains ("COOKIE"sv)) << shown;
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Caching, all)
     {
         Cookies_Test01_::RunAll ();

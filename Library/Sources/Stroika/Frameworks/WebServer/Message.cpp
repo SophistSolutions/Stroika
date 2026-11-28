@@ -72,14 +72,14 @@ void Message::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<As
 }
 #endif
 
-String Message::ToString () const
+String Message::ToString (SensitiveData sensitiveData) const
 {
     AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
     StringBuilder                                    sb;
     sb << "{"sv;
     sb << "peerAddress: "sv << fPeerAddress_;
-    sb << ", request: "sv << fRequest_;
-    sb << ", response: "sv << fResponse_;
+    sb << ", request: "sv << Characters::ToString (fRequest_, sensitiveData);
+    sb << ", response: "sv << Characters::ToString (fResponse_, sensitiveData);
     sb << "}"sv;
     return sb;
 }

@@ -10,6 +10,7 @@
 
 #include <string>
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
@@ -408,9 +409,12 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          *  For debugging purposes: don't count on the format.
+         *
+         *  \note SensitiveData: masked by default - a password (what follows the first ':': RFC 3986's deprecated
+         *        user:password) as '*'
          *  @see Characters::ToString ()
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         // Throws if cannot parse/illegal
@@ -553,9 +557,11 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          *  For debugging purposes: don't count on the format.
+         *
+         *  \note SensitiveData: masked by default - a password in its user info as '*' (@see UserInfo::ToString)
          *  @see Characters::ToString ()
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         optional<Host>     fHost_;
@@ -637,13 +643,22 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          *  For debugging purposes: don't count on the format.
+         *
+         *  \note SensitiveData: masked by default - each value as '*' (an API key, a token...)
          *  @see Characters::ToString ()
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         Containers::Mapping<String, String> fMap_;
     };
+
+    namespace Private_ {
+        // for SensitiveData::eMaskSensitiveData: a password in the user info - what follows the first ':' of its encoded form
+        // (RFC 3986's deprecated user:password) - as '*'
+        UserInfo  MaskPassword (const UserInfo& userInfo);
+        Authority MaskPassword (const Authority& authority);
+    }
 
     /*
      *  See http://tools.ietf.org/html/rfc3986

@@ -42,6 +42,13 @@ namespace Stroika::Foundation::Characters {
             { t.ToString () } -> convertible_to<Characters::String>;
         };
         /**
+         *  \brief checks if the given type has a .ToString (SensitiveData) const method returning a string
+         */
+        template <typename T>
+        concept has_ToStringSensitiveDataMethod_v = requires (T t) {
+            { t.ToString (eMaskSensitiveData) } -> convertible_to<Characters::String>;
+        };
+        /**
          *  \brief this given type appears to be a 'pair' of some sort
          */
         template <typename T>
@@ -554,9 +561,9 @@ namespace Stroika::Foundation::Characters {
         {
             return t.ToString ();
         }
-        template <ranges::range T>
-        String ToString (const T& t)
-            requires (not Private_::has_ToStringMethod_v<T> and not is_convertible_v<T, String>)
+        // a range's elements, each as elementToString prints it
+        template <ranges::range T, typename ELEMENT_TO_STRING>
+        String RangeToString_ (const T& t, ELEMENT_TO_STRING&& elementToString)
         {
             StringBuilder sb;
             sb << "["sv;
@@ -568,7 +575,7 @@ namespace Stroika::Foundation::Characters {
                 else {
                     sb << " "_k;
                 }
-                sb << Characters::ToString (i);
+                sb << elementToString (i);
                 didFirst = true;
             }
             if (didFirst) {
@@ -576,6 +583,12 @@ namespace Stroika::Foundation::Characters {
             }
             sb << "]"_k;
             return sb;
+        }
+        template <ranges::range T>
+        String ToString (const T& t)
+            requires (not Private_::has_ToStringMethod_v<T> and not is_convertible_v<T, String>)
+        {
+            return RangeToString_ (t, [] (const auto& i) { return Characters::ToString (i); });
         }
         template <typename T>
         inline String ToString (const T& t)
@@ -852,6 +865,46 @@ namespace Stroika::Foundation::Characters {
         inline String ToString (const filesystem::path& t)
         {
             return t.wstring ();
+        }
+
+        // passes sensitiveData on to whatever in t takes it (@see SensitiveData)
+        template <typename T>
+        String ToString (const T& t, SensitiveData sensitiveData)
+        {
+            if constexpr (Private_::has_ToStringSensitiveDataMethod_v<T>) {
+                return t.ToString (sensitiveData);
+            }
+            else if constexpr (Private_::has_pair_v<T>) {
+                StringBuilder sb;
+                sb << "{"sv << Characters::ToString (t.first, sensitiveData) << ": "sv << Characters::ToString (t.second, sensitiveData) << "}"sv;
+                return sb;
+            }
+            else if constexpr (Private_::has_KeyValuePair_v<T>) {
+                StringBuilder sb;
+                sb << "{"sv << Characters::ToString (t.fKey, sensitiveData) << ": "sv << Characters::ToString (t.fValue, sensitiveData) << "}"sv;
+                return sb;
+            }
+            else if constexpr (Private_::has_CountedValue_v<T>) {
+                StringBuilder sb;
+                sb << "{"sv << "'" << Characters::ToString (t.fValue, sensitiveData) << "': "sv << Characters::ToString (t.fCount) << "}"sv;
+                return sb;
+            }
+            else if constexpr (ranges::range<T> and not Private_::has_ToStringMethod_v<T> and not is_convertible_v<T, String>) {
+                return RangeToString_ (t, [=] (const auto& i) { return Characters::ToString (i, sensitiveData); });
+            }
+            else {
+                return Characters::ToString (t); // nothing sensitive in it
+            }
+        }
+        template <typename T>
+        inline String ToString (const optional<T>& o, SensitiveData sensitiveData)
+        {
+            return o.has_value () ? Characters::ToString (*o, sensitiveData) : "[missing]"sv;
+        }
+        template <typename... TYPES>
+        String ToString (const variant<TYPES...>& v, SensitiveData sensitiveData)
+        {
+            return visit ([=] (const auto& a) { return Characters::ToString (a, sensitiveData); }, v);
         }
 
     }

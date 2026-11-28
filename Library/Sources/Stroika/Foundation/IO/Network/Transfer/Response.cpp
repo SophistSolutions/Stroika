@@ -89,11 +89,11 @@ optional<Charset> Response::GetCharset () const
     return nullopt;
 }
 
-String Response::ToString () const
+String Response::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
-    sb << "headers: "sv << fHeaders_ << ","sv;
+    sb << "headers: "sv << Characters::ToString (fHeaders_, sensitiveData) << ","sv;
     sb << "status: "sv << fStatus_ << ","sv;
     sb << "serverEndpointSSLInfo_: "sv << fServerEndpointSSLInfo_;
     sb << "}"sv;

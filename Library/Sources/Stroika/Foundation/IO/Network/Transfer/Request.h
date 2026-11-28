@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -76,9 +77,11 @@ namespace Stroika::Foundation::IO::Network::Transfer {
         nonvirtual void SetTypedBLOB (const TypedBLOB& tb);
 
         /**
+         *  \note SensitiveData: masked by default - passed on to its URL and headers, and the data (a form's password, say)
+         *        given only by its size
          *  @see Characters::ToString ();
          */
-        nonvirtual String ToString () const;
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
     };
 
 }

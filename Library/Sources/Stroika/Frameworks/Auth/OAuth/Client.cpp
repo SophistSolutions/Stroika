@@ -38,27 +38,36 @@ using Memory::BLOB;
  ************************* Auth::OAuth::TokenRequest ****************************
  ********************************************************************************
  */
-String TokenRequest::ToString () const
+namespace {
+    // a secret as ToString prints it: '*', for eMaskSensitiveData
+    template <typename T>
+    String Secret_ (const T& secret, SensitiveData sensitiveData)
+    {
+        return sensitiveData == eMaskSensitiveData ? "*"_k : Characters::ToString (secret);
+    }
+}
+
+String TokenRequest::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
     sb << "clientID: "sv << client_id;
     if (code) {
-        sb << ", code: "sv << code;
+        sb << ", code: "sv << Secret_ (code, sensitiveData);
         sb << ", grantType: authorization_code"sv;
     }
     if (refresh_token) {
-        sb << ", refresh_token: "sv << refresh_token;
+        sb << ", refresh_token: "sv << Secret_ (refresh_token, sensitiveData);
         sb << ", grantType: refresh_token"sv;
     }
     if (client_secret) {
-        sb << ", clientSecret: "sv << client_secret;
+        sb << ", clientSecret: "sv << Secret_ (client_secret, sensitiveData);
     }
     if (redirect_uri) {
         sb << ", redirectURI: "sv << redirect_uri;
     }
     if (code_verifier) {
-        sb << ", codeVerifier: "sv << code_verifier;
+        sb << ", codeVerifier: "sv << Secret_ (code_verifier, sensitiveData);
     }
     sb << "}"sv;
     return sb;
@@ -151,18 +160,18 @@ TokenRequest TokenRequest::FromWireFormat (const TypedBLOB& src)
  ************************* Auth::OAuth::TokenResponse ***************************
  ********************************************************************************
  */
-String TokenResponse::ToString () const
+String TokenResponse::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
-    sb << "access_token: "sv << access_token;
+    sb << "access_token: "sv << Secret_ (access_token, sensitiveData);
     sb << ", expires_at: "sv << expires_at;
     sb << ", scope: "sv << scope;
     if (refresh_token) {
-        sb << ", refresh_token: "sv << refresh_token;
+        sb << ", refresh_token: "sv << Secret_ (refresh_token, sensitiveData);
     }
     if (id_token) {
-        sb << ", id_token: "sv << id_token;
+        sb << ", id_token: "sv << Secret_ (id_token, sensitiveData);
     }
     if (token_type) {
         sb << ", token_type: "sv << token_type;
@@ -226,19 +235,19 @@ TokenResponse TokenResponse::FromWireFormat (const TypedBLOB& src)
  ********************* Auth::OAuth::TokenRevocationRequest **********************
  ********************************************************************************
  */
-String TokenRevocationRequest::ToString () const
+String TokenRevocationRequest::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
-    sb << "access_token: "sv << access_token;
+    sb << "access_token: "sv << Secret_ (access_token, sensitiveData);
     if (refresh_token) {
-        sb << ", refresh_token: "sv << *refresh_token;
+        sb << ", refresh_token: "sv << Secret_ (*refresh_token, sensitiveData);
     }
     if (client_id) {
         sb << ", client_id: "sv << *client_id;
     }
     if (client_secret) {
-        sb << ", client_secret: "sv << *client_secret;
+        sb << ", client_secret: "sv << Secret_ (*client_secret, sensitiveData);
     }
     sb << "}"sv;
     return sb;

@@ -126,7 +126,7 @@ ProviderConfiguration ProviderConfiguration::FetchAdditionsFromOpenIDConfigurati
  ************************ Auth::OAuth::ClientConfiguration **********************
  ********************************************************************************
  */
-String ClientConfiguration::ToString () const
+String ClientConfiguration::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
     sb << "{"sv;
@@ -134,7 +134,7 @@ String ClientConfiguration::ToString () const
     sb << ", applicationID: " << fApplicationID;
     sb << ", redirectURLs: " << fRedirectURLs;
     sb << ", scopes: " << fScopes;
-    sb << ", clientSecret: " << fClientSecret;
+    sb << ", clientSecret: " << (sensitiveData == eMaskSensitiveData ? "*"_k : Characters::ToString (fClientSecret));
     sb << "}"sv;
     return sb;
 }

@@ -8,6 +8,7 @@
 
 #include <optional>
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Property.h"
@@ -104,9 +105,10 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
-        *  @see Characters::ToString ()
-        */
-        nonvirtual String ToString () const;
+         *  \note SensitiveData: masked by default - passed on to its URL and headers
+         *  @see Characters::ToString ()
+         */
+        nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
         Streams::InputStream::Ptr<byte> fInputStream_;

@@ -11,6 +11,7 @@
 #include <optional>
 #include <variant>
 
+#include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -396,8 +397,9 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
          *  If true, the Execution::DeclareActivity API will be used during some selected operations which will produce
          *  more detailed exception messages (mostly include url) when exceptions happen.
          *
-         *  \note The url in those messages leaves out its query, and the password in its user info (user:password@host), where a
-         *        request's secrets (an API key, a token, a password) usually go: an exception's message may reach a log, or a client.
+         *  \note The url in those messages masks the password in its user info (user:password@host) and its query's values,
+         *        where a request's secrets (an API key, a token, a password) usually go: an exception's message may reach a log,
+         *        or a client (@see URI::ToString, Characters::SensitiveData).
          */
         bool fDeclareActivities{true};
 
@@ -475,9 +477,10 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
 
         public:
             /**
+             *  \note SensitiveData: masked by default - the auth token and password as '*' (the username shown)
              *  @see Characters::ToString ();
              */
-            nonvirtual String ToString () const;
+            nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
         private:
             Options                        fOptions_;
