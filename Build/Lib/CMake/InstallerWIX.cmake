@@ -58,7 +58,9 @@ endforeach ()
 foreach (directory_ IN LISTS BIND_PATHS)
     list (APPEND light_ -b "${directory_}")
 endforeach ()
-list (APPEND light_ -ext WixUIExtension -cultures:en-us -loc Installer_en-us.wxl -out "${OUTPUT}")
+# light writes the .msi in WORK_DIR, copied to OUTPUT below
+get_filename_component (msiName_ "${OUTPUT}" NAME)
+list (APPEND light_ -ext WixUIExtension -cultures:en-us -loc Installer_en-us.wxl -out "${WORK_DIR}/${msiName_}")
 Run_ (${light_})
 # light validates the .msi it built (ICE), with the Windows Installer service - which an account not an administrator cannot
 # reach: then light fails, with LGHT0217 ("The Windows Installer Service could not be accessed") - its .msi good, just not
@@ -72,3 +74,16 @@ endif ()
 if (NOT result_ EQUAL 0)
     message (FATAL_ERROR "light failed (${result_}), building ${OUTPUT} - its output (${LOG}):\n${output_}")
 endif ()
+
+# Copied, not moved, to OUTPUT, with the .wixpdb light writes beside it: run elevated, light builds the .msi in a temporary
+# directory .NET labels High integrity, no write up (its TempFileCollection), which the .msi inherits - and a move would keep,
+# leaving a file only an elevated process can replace or delete (a non-elevated shell's rm: "Permission denied"). A copy
+# takes the permissions of OUTPUT's directory, with no label. Removed first, so a copy never lands on a labeled file; and
+# removed from WORK_DIR after, by this same process, so no labeled file is left there either.
+cmake_path (REPLACE_EXTENSION msiName_ LAST_ONLY .wixpdb OUTPUT_VARIABLE wixpdbName_)
+get_filename_component (outputDir_ "${OUTPUT}" DIRECTORY)
+foreach (name_ IN ITEMS "${msiName_}" "${wixpdbName_}")
+    file (REMOVE "${outputDir_}/${name_}")
+    file (COPY_FILE "${WORK_DIR}/${name_}" "${outputDir_}/${name_}")
+    file (REMOVE "${WORK_DIR}/${name_}")
+endforeach ()
