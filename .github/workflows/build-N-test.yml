@@ -139,13 +139,6 @@ jobs:
           echo "$GITHUB_WORKSPACE/cores/core.%E.%p" > /proc/sys/kernel/core_pattern
           echo "ASAN_OPTIONS=disable_coredump=0" >> "$GITHUB_ENV"
           echo "core_pattern: $(cat /proc/sys/kernel/core_pattern); core size limit: $(ulimit -c)"
-      # a program in the workspace - a path the runner does not have - crashes: "Core files' programs" then copies it into cores/
-      - name: Core files, checked (TEMPORARY - for the first core_dumps run, 3.0d26)
-        if: github.event.inputs.core_dumps == 'true'
-        run: |
-          cp /bin/bash core-check
-          ./core-check -c 'kill -SEGV $$' || true
-          ls -l cores || true
       # GitHub's ubuntu-latest runners do not all have the same disk. On 2026-11-05 a Release job failed - "No space left on device",
       # archiving libstroika-frameworks.a (run 41957252631) - on a runner with a 72G disk, 5.5G free at the start; the same job on a
       # 145G runner (75G free) passed, using about 8G. Removing packages in this container ("Save space (Before Start of Builds)")
