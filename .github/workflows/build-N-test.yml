@@ -109,6 +109,8 @@ jobs:
     container: ${{ matrix.container_image }}:${{github.event.inputs.container_version || 'v3'}}
     steps:
       - uses: actions/checkout@v7
+      # core_pattern: where a crash's core file goes - the runner's, as the container shares its kernel (TEMPORARY, 3.0d26:
+      # until Archive Core-Dumps looks there)
       - name: Build System Info (container version ${{github.event.inputs.container_version || 'v3'}})
         run: |
           lsb_release -d 2>/dev/null || true
@@ -119,6 +121,7 @@ jobs:
           grep processor /proc/cpuinfo | wc -l
           grep MemTotal /proc/meminfo
           df -h
+          echo "core_pattern: $(cat /proc/sys/kernel/core_pattern); core size limit: $(ulimit -c) (hard $(ulimit -Hc))"
       # GitHub's ubuntu-latest runners do not all have the same disk. On 2026-11-05 a Release job failed - "No space left on device",
       # archiving libstroika-frameworks.a (run 41957252631) - on a runner with a 72G disk, 5.5G free at the start; the same job on a
       # 145G runner (75G free) passed, using about 8G. Removing packages in this container ("Save space (Before Start of Builds)")
