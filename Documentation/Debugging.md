@@ -19,6 +19,13 @@
 - A GUI app has no console, so an ASan report on stderr is invisible; run it under the Visual Studio debugger (the report is
   in the Output window), or set `log_path` as above.
 
+## Backtraces on Windows
+
+- **A backtrace that now and then takes ~30 s is probably a symbol-server fetch.** With no `_NT_SYMBOL_PATH`, DbgEng asks
+  Microsoft's symbol server for the program's .pdb, wherever symsrv.dll loads (Windows Server) - @see Debug/BackTrace.h.
+  `DBGHELP_LOG=C:\tmp\DbgHelp.log` logs each process's symbol search: lines with `SYMSRV` and `HTTPGET` are network
+  fetches. Tests/Scripts/RunTest sets `_NT_SYMBOL_PATH` to each test's own directory, so a test run should show none.
+
 ## TSAN (thread sanitizer) on Ubuntu 24.04 (Host - not container) and later
 
 - see https://stackoverflow.com/questions/77850769/fatal-threadsanitizer-unexpected-memory-mapping-when-running-on-linux-kernels
