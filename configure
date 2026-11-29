@@ -564,6 +564,10 @@ class Configure_:
                 self.LinkerArgs_LibDependencies += "-lm "
                 if self.FEATUREFLAG_librt == LIBFEATUREFLAG_UseSystem_:
                     self.LinkerArgs_LibDependencies += "-lrt "
+            if "MacOS" in self.TargetPlatforms:
+                # IO::Network::Interface asks IOKit whether an interface has hardware behind it; each -Wl,-framework,X one item,
+                # as CMake's link items and pkg-config's Libs both keep it
+                self.LinkerArgs_LibDependencies += "-Wl,-framework,IOKit -Wl,-framework,CoreFoundation "
 
     def FillInToolsPathAdditionsIfNeeded_(self):
         includeAutomaticDependencies = self.TOOLS_PATH_ADDITIONS is None

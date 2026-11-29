@@ -23,9 +23,18 @@
 #if qStroika_Platform_Linux
 #include <linux/ethtool.h>
 #include <linux/sockios.h>
+#ifndef ARPHRD_IP6GRE
+// the kernel's <linux/if_arp.h> defines it; glibc's <net/if_arp.h> (as of glibc 2.43), which clashes with that, does not
+#define ARPHRD_IP6GRE 823
+#endif
 #elif qStroika_Platform_MacOS
+#include <CoreFoundation/CoreFoundation.h>
+#include <IOKit/IOKitLib.h>
 #include <net/if_dl.h>
+#include <net/if_mib.h>
+#include <net/if_types.h>
 #include <net/route.h>
+#include <sys/sockio.h>
 #include <sys/sysctl.h>
 #endif
 #elif qStroika_Platform_Windows
@@ -352,38 +361,46 @@ namespace {
     }
 #endif
 
+    // a (non-loopback) interface's link layer, and whether its network stays inside this host (@see Interface::fHostInternal)
+    struct Kind_ {
+        Interface::Type fType;
+        optional<bool>  fHostInternal;
+    };
+
 #if qStroika_Platform_Linux
     /*
-     *  A (non-loopback) interface's link layer, and whether its network stays inside this host, from what sysfs says of it
-     *  in /sys/class/net/<name>/. The first of these that applies decides:
+     *  An interface's Kind_, from what sysfs says of it in /sys/class/net/<name>/. The first of these that applies decides:
      *      o   No such directory (no sysfs to ask): Ethernet - a guess - and where it leads unknown.
      *      o   A phy80211 or wireless/ entry: Wi-Fi. (Not the SIOCGIWNAME ioctl, which a newer card's driver fails - rtw89, a
      *          Wi-Fi 7 card's, as of kernel 7.0.)
      *      o   DEVTYPE=wwan in its uevent: a cellular modem - whose link layer (below) may be Ethernet or none, as the modem
      *          is set up.
-     *      o   type - the link layer, as an ARPHRD_* number - other than Ethernet: a tunnel (a VPN's tun, WireGuard, PPP, an
+     *      o   type - the link layer, as an ARPHRD_* number - other than Ethernet: PPP, a tunnel (a VPN's tun, WireGuard, an
      *          IP tunnel), or eOther for any other link layer (InfiniBand, CAN).
      *      Each of those leads off the host. The rest are Ethernet, and the question is where they lead:
+     *      o   DEVTYPE=vxlan or geneve: an overlay network's interface (flannel's, Cilium's, OVN's), carrying Ethernet frames
+     *          to other hosts - off the host.
      *      o   A device entry: a NIC, physical or a VM's (virtio) - off the host.
      *      o   lower_* entries: stacked on other interfaces - a bridge on its ports, a VLAN or bond on its NICs. Off the host
      *          if any of those leads off it: so br0, a bridge over the host's NIC holding the host's LAN address, does.
      *      o   Otherwise internal: a bridge over only containers' and VMs' links (docker0, virbr0), a container's or VM's end
-     *          of such a link (a veth, a tap), a dummy.
+     *          of such a link (a veth, a tap), a dummy. So too, wrongly, a GRE-tap or ERSPAN interface, which leads off the
+     *          host: sysfs does not tell those apart (no DEVTYPE; netlink's link kind would).
      *  (Then SystemInterfacesMgr::GetAll counts one holding a default gateway as leading off the host, whatever it is - a
      *  container's own eth0, a VPN's tap.) depth bounds the recursion through lower_* (a stack is a few levels at most).
      */
-    struct LinuxKind_ {
-        Interface::Type fType;
-        optional<bool>  fHostInternal;
-    };
-    LinuxKind_ GetInterfaces_Linux_Kind_ (const string& name, unsigned int depth = 0)
+    Kind_ GetInterfaces_Linux_Kind_ (const string& name, unsigned int depth = 0)
     {
         const filesystem::path dir = filesystem::path{"/sys/class/net"} / name;
         auto                   has = [&] (const char* entry) {
             error_code ec;
             return filesystem::exists (dir / entry, ec);
         };
-        auto devType = [&] () -> string {
+        error_code ec;
+        if (not filesystem::is_directory (dir, ec)) {
+            return {Interface::Type::eEthernet, nullopt};
+        }
+        const string devType = [&] () {
             ifstream in{dir / "uevent"};
             for (string line; getline (in, line);) {
                 if (line.starts_with ("DEVTYPE=")) {
@@ -391,15 +408,11 @@ namespace {
                 }
             }
             return string{};
-        };
-        error_code ec;
-        if (not filesystem::is_directory (dir, ec)) {
-            return {Interface::Type::eEthernet, nullopt};
-        }
+        }();
         if (has ("phy80211") or has ("wireless")) {
             return {Interface::Type::eWiFi, false};
         }
-        if (devType () == "wwan") {
+        if (devType == "wwan") {
             return {Interface::Type::eCellular, false};
         }
         unsigned long linkLayer = ARPHRD_ETHER;
@@ -409,15 +422,20 @@ namespace {
         switch (linkLayer) {
             case ARPHRD_ETHER:
                 break;
-            case ARPHRD_NONE:
             case ARPHRD_PPP:
+                return {Interface::Type::ePPP, false};
+            case ARPHRD_NONE:
             case ARPHRD_TUNNEL:
             case ARPHRD_TUNNEL6:
             case ARPHRD_SIT:
             case ARPHRD_IPGRE:
+            case ARPHRD_IP6GRE:
                 return {Interface::Type::eTunnel, false};
             default:
                 return {Interface::Type::eOther, false};
+        }
+        if (devType == "vxlan" or devType == "geneve") {
+            return {Interface::Type::eEthernet, false};
         }
         if (has ("device")) {
             return {Interface::Type::eEthernet, false};
@@ -430,6 +448,79 @@ namespace {
             }
         }
         return {Interface::Type::eEthernet, true};
+    }
+#elif qStroika_Platform_MacOS
+    /*
+     *  An interface's Kind_, from its interface type (if_data's ifi_type, an IFT_* number), its functional type
+     *  (SIOCGIFFUNCTIONALTYPE), and IOKit. The first of these that applies decides:
+     *      o   No interface type to be had: Ethernet - a guess - and where it leads unknown.
+     *      o   An interface type of PPP; of gif or stf, IP tunnels; or of a VPN's utun or ipsec interface (IFT_OTHER,
+     *          point-to-point). These come before the functional type, which for a VPN is that of the interface carrying it
+     *          (Wi-Fi, say).
+     *      o   A functional type of Wi-Fi (AWDL, Apple's peer-to-peer Wi-Fi, included) or cellular.
+     *      Each of those leads off the host.
+     *      o   An interface type other than Ethernet, a bridge, a VLAN or a bond: eOther, where it leads unknown.
+     *      The rest are Ethernet, and the question is where they lead. The functional type's "wired" cannot say: it is every
+     *      Ethernet interface, a bridge included.
+     *      o   A bridge, VLAN or bond: unknown - macOS has no public API for the interfaces beneath one (a Thunderbolt Bridge
+     *          leads off the host; a bridge over VMs' links does not).
+     *      o   A functional type of INTCOPROC: a link to one of the Mac's own coprocessors (the T2 chip) - internal.
+     *      o   One IOKit lists as a network interface, so with hardware behind it (a port, a USB or Thunderbolt adapter) - off the
+     *          host.
+     *      o   Otherwise internal: a VM's vmenet, a feth - interfaces the kernel alone makes.
+     *  (Then SystemInterfacesMgr::GetAll counts one holding a default gateway as leading off the host, whatever it is.)
+     */
+    Kind_ GetInterfaces_MacOS_Kind_ (int sd, const char* name, unsigned int flags)
+    {
+        int       mib[] = {CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, static_cast<int> (::if_nametoindex (name)), IFDATA_GENERAL};
+        ifmibdata ifData{};
+        size_t    len = sizeof (ifData);
+        if (::sysctl (mib, static_cast<u_int> (std::size (mib)), &ifData, &len, nullptr, 0) != 0) {
+            return {Interface::Type::eEthernet, nullopt};
+        }
+        const u_char ifType = ifData.ifmd_data.ifi_type;
+        switch (ifType) {
+            case IFT_PPP:
+                return {Interface::Type::ePPP, false};
+            case IFT_GIF:
+            case IFT_STF:
+                return {Interface::Type::eTunnel, false};
+            case IFT_OTHER:
+                if (flags & IFF_POINTOPOINT) {
+                    return {Interface::Type::eTunnel, false};
+                }
+                break;
+        }
+        ifreq req{};
+        CString::Copy (req.ifr_name, std::size (req.ifr_name), name);
+        const uint32_t functionalType = ::ioctl (sd, SIOCGIFFUNCTIONALTYPE, &req) == 0 ? req.ifr_ifru.ifru_functional_type : IFRTYPE_FUNCTIONAL_UNKNOWN;
+        switch (functionalType) {
+            case IFRTYPE_FUNCTIONAL_WIFI_INFRA:
+            case IFRTYPE_FUNCTIONAL_WIFI_AWDL:
+                return {Interface::Type::eWiFi, false};
+            case IFRTYPE_FUNCTIONAL_CELLULAR:
+                return {Interface::Type::eCellular, false};
+        }
+        switch (ifType) {
+            case IFT_ETHER:
+                break;
+            case IFT_BRIDGE:
+            case IFT_L2VLAN:
+            case IFT_IEEE8023ADLAG:
+                return {Interface::Type::eEthernet, nullopt};
+            default:
+                return {Interface::Type::eOther, nullopt};
+        }
+        if (functionalType == IFRTYPE_FUNCTIONAL_INTCOPROC) {
+            return {Interface::Type::eEthernet, true};
+        }
+        // IOServiceGetMatchingService consumes the matching dictionary; a disk too has a BSD name, so check the class
+        io_service_t service     = ::IOServiceGetMatchingService (kIOMainPortDefault, ::IOBSDNameMatching (kIOMainPortDefault, 0, name));
+        bool         hasHardware = service != IO_OBJECT_NULL and ::IOObjectConformsTo (service, "IONetworkInterface");
+        if (service != IO_OBJECT_NULL) {
+            ::IOObjectRelease (service);
+        }
+        return {Interface::Type::eEthernet, not hasHardware};
     }
 #endif
 
@@ -448,13 +539,14 @@ namespace {
         }
         else {
 #if qStroika_Platform_Linux
-            LinuxKind_ kind            = GetInterfaces_Linux_Kind_ (name);
+            const Kind_ kind = GetInterfaces_Linux_Kind_ (name);
+#elif qStroika_Platform_MacOS
+            const Kind_ kind = GetInterfaces_MacOS_Kind_ (sd, name, flags);
+#else
+            const Kind_ kind{Interface::Type::eEthernet, nullopt}; // a guess: this system's kinds are not told apart
+#endif
             newInterface.fType         = kind.fType;
             newInterface.fHostInternal = kind.fHostInternal;
-#else
-            // a guess: Wi-Fi, tunnels (utun) and bridges are not told apart, nor where each leads
-            newInterface.fType = Interface::Type::eEthernet;
-#endif
         }
 
 #if qStroika_Platform_Linux
@@ -952,7 +1044,9 @@ namespace {
                     case IF_TYPE_WWANPP2:
                         newInterface.fType = Interface::Type::eCellular;
                         break;
-                    case IF_TYPE_PPP:          // a connection of Windows' own VPN client, PPPoE, dial-up
+                    case IF_TYPE_PPP: // a connection of Windows' own VPN client, PPPoE, dial-up
+                        newInterface.fType = Interface::Type::ePPP;
+                        break;
                     case IF_TYPE_PROP_VIRTUAL: // an IP-only adapter, as Wintun's (WireGuard's, Tailscale's) are
                         newInterface.fType = Interface::Type::eTunnel;
                         break;

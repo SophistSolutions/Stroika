@@ -733,7 +733,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
     for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
         DbgTrace ("{}: type={}, hostInternal={}"_f, i.fInterfaceID, i.fType, i.fHostInternal);
         const auto id = i.fInterfaceID.AsNarrowSDKString ();
-        if constexpr (qStroika_Platform_Linux or qStroika_Platform_Windows) {
+        if constexpr (qStroika_Platform_Linux or qStroika_Platform_MacOS or qStroika_Platform_Windows) {
             EXPECT_TRUE (i.fType.has_value ()) << id;
         }
         if (i.fType == Interface::Type::eLoopback) {

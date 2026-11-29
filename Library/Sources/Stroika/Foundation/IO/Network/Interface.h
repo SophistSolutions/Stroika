@@ -145,10 +145,11 @@ namespace Stroika::Foundation::IO::Network {
          */
         enum class Type {
             eLoopback,
-            eEthernet, ///< Ethernet framing: a NIC, or a virtual one (a VM's NIC, a veth, a bridge, a VLAN)
+            eEthernet, ///< Ethernet framing: a NIC, or a virtual one (a VM's NIC, a veth, a bridge, a VLAN, an overlay network's VXLAN)
             eWiFi,
             eCellular, ///< a mobile broadband (WWAN) modem
-            eTunnel,   ///< IP with no link layer of its own: a VPN (tun, WireGuard, Wintun), PPP, an IP-in-IP or 6to4 tunnel
+            ePPP,      ///< PPP: a dial-up or PPPoE link, or a VPN built on it (Windows' own VPN client; pppd's L2TP, PPTP or SSTP)
+            eTunnel,   ///< IP with no link layer of its own: a VPN (tun, utun, WireGuard, Wintun), an IP-in-IP or 6to4 tunnel
             eOther,
 
             eDeviceVirtualInternalNetwork [[deprecated ("Since Stroika v3.0d26 never reported - use fHostInternal")]],
@@ -166,15 +167,20 @@ namespace Stroika::Foundation::IO::Network {
 
         /**
          *  Whether this interface's network lies wholly inside this host: loopback, or a network linking the host only to its own
-         *  containers and VMs (docker0, virbr0, Hyper-V's internal and Default switches, VirtualBox's host-only network). False for
-         *  one that leads off the host - a virtual adapter included, where it does (br0, a bridge over the host's NIC; a
-         *  container's own eth0; a VPN). nullopt where it cannot be told (on macOS, or for an adapter of a kind not recognized).
+         *  containers and VMs (docker0, virbr0, Hyper-V's internal and Default switches, VirtualBox's host-only network, a macOS
+         *  VM's vmenet). False for one that leads off the host - a virtual adapter included, where it does (br0, a bridge over the
+         *  host's NIC; a container's own eth0; a VPN; an overlay network's VXLAN). nullopt where it cannot be told (a bridge, VLAN
+         *  or bond on macOS, or an adapter of a kind not recognized).
          *
          *  An interface holding a default gateway always leads off the host: that is the host's way out, whatever carries it.
          *  Otherwise it is a judgment, made from what the OS shows:
-         *      o   Linux (sysfs): a NIC, a Wi-Fi card, a cellular modem or a tunnel leads off the host. A bridge, VLAN or bond does
-         *          if an interface beneath it does. Any other (a bridge over only containers' and VMs' links, a veth, a tap, a
-         *          dummy) does not.
+         *      o   Linux (sysfs): a NIC, a Wi-Fi card, a cellular modem, PPP, a tunnel, or an overlay network's VXLAN or Geneve
+         *          interface leads off the host. A bridge, VLAN or bond does if an interface beneath it does. Any other (a bridge
+         *          over only containers' and VMs' links, a veth, a tap, a dummy) does not.
+         *      o   macOS: Wi-Fi, cellular, PPP, a tunnel, and an Ethernet interface with hardware behind it (a port, a USB or
+         *          Thunderbolt adapter) lead off the host. The link to one of the Mac's own coprocessors (the T2 chip), and any other
+         *          Ethernet interface (a VM's vmenet), do not. Where a bridge, VLAN or bond leads is not known: macOS has no public
+         *          API for the interfaces beneath one.
          *      o   Windows: Hyper-V's and VirtualBox's virtual Ethernet adapters do not lead off the host - but for the one a Hyper-V
          *          external switch gives the host, which holds its LAN address and gateway (and is described just as an internal
          *          switch's is). Every other adapter of a known type does.
