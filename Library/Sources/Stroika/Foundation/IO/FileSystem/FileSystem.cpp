@@ -14,6 +14,7 @@
 #include <unistd.h>
 #endif
 #if qStroika_Platform_Linux
+#include <fcntl.h> // AT_FDCWD, for statx
 #include <linux/limits.h>
 #endif
 #include "Stroika/Foundation/Characters/Format.h"
@@ -142,6 +143,28 @@ DateTime IO::FileSystem::Ptr::GetFileLastAccessDate (const filesystem::path& fil
 #else
     AssertNotImplemented ();
     return DateTime{};
+#endif
+}
+
+optional<DateTime> IO::FileSystem::Ptr::GetFileCreationDate (const filesystem::path& fileName)
+{
+#if qStroika_Platform_Linux
+    struct statx s{};
+    FileSystem::Exception::ThrowPOSIXErrNoIfNegative (::statx (AT_FDCWD, fileName.generic_string ().c_str (), 0, STATX_BTIME, &s), fileName);
+    if (s.stx_mask & STATX_BTIME) {
+        return DateTime{timespec{.tv_sec = static_cast<time_t> (s.stx_btime.tv_sec), .tv_nsec = static_cast<long> (s.stx_btime.tv_nsec)}};
+    }
+    return nullopt;
+#elif qStroika_Platform_MacOS
+    struct stat s{};
+    FileSystem::Exception::ThrowPOSIXErrNoIfNegative (::stat (fileName.generic_string ().c_str (), &s), fileName);
+    return DateTime{s.st_birthtimespec};
+#elif qStroika_Platform_Windows
+    WIN32_FILE_ATTRIBUTE_DATA fileAttrData{};
+    FileSystem::Exception::ThrowIfZeroGetLastError (::GetFileAttributesExW (fileName.c_str (), GetFileExInfoStandard, &fileAttrData), fileName);
+    return DateTime{fileAttrData.ftCreationTime};
+#else
+    return nullopt;
 #endif
 }
 

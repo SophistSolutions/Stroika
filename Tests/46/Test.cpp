@@ -90,6 +90,33 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_IO_FileSystem, FileCreationDate)
+    {
+        Debug::TraceContextBumper ctx{"FileCreationDate"};
+        // a file just made: created now, no later than its last modification - reported always on macOS and Windows, on Linux
+        // only where the filesystem records it
+        static const filesystem::path kFile_ =
+            WellKnownLocations::GetTemporary () /
+            ("Regtest-creation-date-" + Characters::ToString (Execution::GetCurrentProcessID ())).As<filesystem::path> ();
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([] () noexcept {
+            std::error_code ignored{};
+            (void)filesystem::remove (kFile_, ignored);
+        });
+        time_t                  before  = Time::DateTime::Now ().As<time_t> ();
+        IO::FileSystem::FileOutputStream::New (kFile_);
+        optional<Time::DateTime> created = IO::FileSystem::Default ().GetFileCreationDate (kFile_);
+        DbgTrace ("created={}"_f, created);
+        if constexpr (qStroika_Platform_MacOS or qStroika_Platform_Windows) {
+            EXPECT_TRUE (created.has_value ());
+        }
+        if (created) {
+            EXPECT_GE (created->As<time_t> (), before - 1); // the filesystem's clock, a second's rounding apart
+            EXPECT_LE (created->As<time_t> (), IO::FileSystem::Default ().GetFileLastModificationDate (kFile_).As<time_t> ());
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_IO_FileSystem, Test3_Pathnames_)
     {
         Debug::TraceContextBumper ctx{"Test3_Pathnames_"};

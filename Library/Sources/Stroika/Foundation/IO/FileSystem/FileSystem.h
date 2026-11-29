@@ -128,6 +128,14 @@ namespace Stroika::Foundation::IO::FileSystem {
     public:
         // @todo doesn't appear supported by std::filesystem
         nonvirtual DateTime GetFileLastAccessDate (const filesystem::path& fileName);
+
+    public:
+        /**
+         *  When the file was created - nullopt where its filesystem does not record that. Windows and macOS always report it;
+         *  Linux only where the filesystem records it (statx's STATX_BTIME): ext4, btrfs and xfs do, ext3 and usually NFS do not.
+         *  (POSIX stat's st_ctime is the time of the file's last status change, not its creation.)
+         */
+        nonvirtual optional<DateTime> GetFileCreationDate (const filesystem::path& fileName);
     };
 
     /**
