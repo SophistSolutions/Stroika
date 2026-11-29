@@ -94,6 +94,15 @@ if [ -z "$REMOTE" ] ; then
 	if [ "$(uname -s)" = "Linux" ] ; then
 		ulimit -S -c "$(ulimit -H -c)"
 	fi
+	# On Windows a backtrace (Debug::BackTrace - each Throw traces one) loads the test's symbols through DbgEng, whose symbol
+	# path, with no _NT_SYMBOL_PATH, is Microsoft's symbol server - wherever symsrv.dll loads (CI's Windows Server images):
+	# each test then asks it for its own .pdb, which it never has, and now and then waits ~30 s for the answer. The test's own
+	# directory instead: its .pdb, and no network
+	if [ -z "${_NT_SYMBOL_PATH+set}" ] ; then
+		case "$(uname -s)" in
+			CYGWIN* | MINGW* | MSYS*) export _NT_SYMBOL_PATH="$(cygpath -w "$(dirname "$EXE_")")" ;;
+		esac
+	fi
 	# eval, so RunPrefix and VALGRIND_OPTIONS are shell-parsed exactly as when make expanded them in place
 	OUTPUT_=$(eval "$RunPrefix $VALPREFIX_ \"\$EXE_\" $ARGS_" 2>&1)
 	RESULT_=$?

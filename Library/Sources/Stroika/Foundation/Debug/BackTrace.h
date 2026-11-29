@@ -76,6 +76,12 @@ namespace Stroika::Foundation::Debug {
          *
          *          This DOES - however - however, call STL routines and C-library routines, like string::CTOR {}
          *
+         *  \note   On Windows the names come through DbgEng, whose symbol path - with no _NT_SYMBOL_PATH set - is Microsoft's
+         *          symbol server (cache*;SRV*https://msdl.microsoft.com/download/symbols), wherever symsrv.dll loads (Windows
+         *          Server's System32 has it): a process's first backtrace then asks that server for the program's own .pdb,
+         *          over the network, which can be slow, and keeps a copy of each .pdb it loads in a sym directory. Set
+         *          _NT_SYMBOL_PATH - to the program's directory, say - to keep it local.
+         *
          *  \note   On Windows without std::stacktrace (a C++20 build), this uses boost's, which may use COM, initializing it
          *          with unfriendly values (like MultiThreading init). You can construct a
          *          Execution::Platform::Windows::COMInitializer before any invocations to Capture() (stacktrace) - to avoid
