@@ -2256,6 +2256,24 @@ C:\Sandbox\claude\Stroika-dbgsrc-wt\Tests\45\Test.cpp(765): error C2679: binary 
 #endif
 
 /*
+ * qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy: a googletest death test (EXPECT_DEATH_IF_SUPPORTED) in the
+ * discarded branch of an if constexpr, in an ordinary function, fails to compile: the label its macro jumps to, in that same
+ * branch, is not found. In the branch taken it compiles, as it does under a plain if.
+ *
+C:\Sandbox\Stroika\DevRoot\Tests\48\Test.cpp(735): error C2094: use of undefined label 'gtest_label_741'
+ */
+#ifndef qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy
+#if defined(_MSC_VER)
+// verified broken in _MSC_VER_2k22_17Pt14_
+// verified broken in _MSC_VER_v145_1952_
+#define qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy                                                                      \
+    CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_MSC_VER <= _MSC_VER_v145_1952_)
+#else
+#define qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy 0
+#endif
+#endif
+
+/*
  * qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy: std::stacktrace::current () ends with one entry past the
  * outermost frame (_start) - an empty stacktrace_entry (operator bool false; native_handle () 0xffffffffffffffff, where the
  * unwinder stopped) - which nothing can describe: Debug::BackTrace printed it as a bare ";"

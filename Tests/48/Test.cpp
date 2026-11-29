@@ -730,7 +730,11 @@ namespace {
         Debug::TraceContextBumper ctx{"AddressSanitizerSeesBlockAllocatedUseAfterFree_"};
         // a block-allocated object - most String and container reps - read after it is freed, or freed twice: ASan reports
         // either, as for any other object (in its words for a poisoned block, where the configuration block-allocates it)
+#if qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy
+        if (Debug::kBuiltWithAddressSanitizer) {
+#else
         if constexpr (Debug::kBuiltWithAddressSanitizer) {
+#endif
             constexpr bool kBlockAllocated_ = UsesBlockAllocation<BlockAllocatedObject_> ();
             EXPECT_DEATH_IF_SUPPORTED (
                 {
