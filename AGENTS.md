@@ -553,9 +553,10 @@ still compile". Say which one you did.
   that is not obvious - pointing at the API doc that requires it (LGP, 2026-11-12). `return nullopt; // nothing available
   without blocking (@see InputStream::IRep::Read)`, not `// the Ptr's ReadOrThrow is what throws` - which answers only
   the old code, that threw.
-- **A note that looks back names the version** - "before Stroika v3.0d25 it was an Execution::Function", not "it used to
-  be" - in a `\note` and an `UPGRADE NOTE:` alike. That is the release the change first ships in: while `STROIKA_VERSION`
-  says `3.0d25x`, the work is toward 3.0d25.
+- **Where a note must look back, it names the version**: an API's `\note` for code written against the old one ("before
+  Stroika v3.0d25 it was an Execution::Function", not "it used to be"), and an `UPGRADE NOTE:`. No other comment looks
+  back (the bullet above). The version is the release the change first ships in: while `STROIKA_VERSION` says `3.0d25x`,
+  the work is toward 3.0d25.
 - **Keep writing code comments**: one LGP deletes still helped at review, so it is not criticism. The ones he keeps are
   constraints and measured negative results - what stops a future reader's wrong "simplification".
 - **A sample's comments teach the API** (LGP, 2026-11-07): one saying what a Stroika call already did for the program
