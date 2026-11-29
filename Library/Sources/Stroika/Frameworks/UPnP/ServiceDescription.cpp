@@ -173,7 +173,7 @@ String SD_::Argument::ToString () const
     StringBuilder sb;
     sb << "{"sv;
     sb << "Name: "sv << fName;
-    sb << ", Direction: "sv << (fDirection == Direction::eIn ? "in"sv : "out"sv);
+    sb << ", Direction: "sv << fDirection;
     if (fRetval) {
         sb << ", Retval"sv;
     }

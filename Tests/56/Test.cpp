@@ -439,6 +439,14 @@ namespace {
 #endif
     }
 
+    GTEST_TEST (Frameworks_UPnP, ServiceDescription_ArgumentDirectionNamed_)
+    {
+        // printed by its name, not as a number (its XML spelling - in or out - is ServiceDescription's own: ServiceDescription_RoundTrip_)
+        using Direction = ServiceDescription::Argument::Direction;
+        EXPECT_EQ (Characters::ToString (Direction::eOut), "Out");
+        EXPECT_EQ ("{}"_f(Direction::eIn), "In");
+    }
+
 #if qStroika_Foundation_DataExchange_XML_SupportDOM and qStroika_Foundation_DataExchange_XML_SupportSchema and qStroika_Foundation_DataExchange_XML_SupportParsing
     /*
      *  What Serialize writes, held against the schemas UPnP publishes. Until this, the two descriptions were only ever

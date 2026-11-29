@@ -7,6 +7,7 @@
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Common/Enumeration.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/DataExchange/XML/Options.h"
 #include "Stroika/Foundation/DataExchange/XML/Schema.h"
@@ -55,6 +56,12 @@ namespace Stroika::Frameworks::UPnP {
                 eIn,
                 eOut,
             };
+            friend constexpr Foundation::Common::EnumBounds<Direction> EnumBoundsOf (Direction)
+            {
+                return {Direction::eIn, Direction::eOut};
+            }
+            friend Foundation::Common::StroikaNaming EnumNamingRule (Direction);
+
             Direction fDirection{Direction::eIn};
             /**
              *  An out argument only: it is the action's return value - at most one, which is its first out argument.
