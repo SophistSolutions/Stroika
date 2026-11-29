@@ -579,6 +579,7 @@ const ObjectVariantMapper Instruments::Network::Instrument::kObjectVariantMapper
         {"Friendly-Name"sv, &InterfaceInfo::Interface::fFriendlyName},
         {"Description"sv, &InterfaceInfo::Interface::fDescription},
         {"Interface-Type"sv, &InterfaceInfo::Interface::fType},
+        {"Host-Internal"sv, &InterfaceInfo::Interface::fHostInternal},
         {"Hardware-Address"sv, &InterfaceInfo::Interface::fHardwareAddress},
         {"Interface-Status"sv, &InterfaceInfo::Interface::fStatus},
         {"Transmit-Speed-Baud"sv, &InterfaceInfo::Interface::fTransmitSpeedBaud},

@@ -136,23 +136,24 @@ namespace Stroika::Foundation::IO::Network {
         optional<Common::GUID> fNetworkGUID;
 
         /**
+         *  The interface's link layer - how it carries packets, as the OS reports it. Whether its network stays inside this
+         *  host is a separate question, answered by fHostInternal.
          *
-         *  Most of these types are obvious, but eDeviceVirtualInternalNetwork is for special internal networks, like for virtualbox, Docker, or other purposes.
-         *  They will generally (always) have private IP Addresses distinct from the main real external IP address of the machine in question. It may not always
-         *  be possible to identify such networks.
+         *  \note Before Stroika v3.0d26, one enum answered both questions: eDeviceVirtualInternalNetwork for a network inside
+         *        the host (when Windows could tell), eWiredEthernet for nearly everything else (on Linux, every interface but
+         *        loopback).
          */
         enum class Type {
             eLoopback,
-            eWiredEthernet,
-            eWIFI,
-            eTunnel,
-
-            /**
-             * Virtual adapter, like virtualbox, etc
-             */
-            eDeviceVirtualInternalNetwork,
-
+            eEthernet, ///< Ethernet framing: a NIC, or a virtual one (a VM's NIC, a veth, a bridge, a VLAN)
+            eWiFi,
+            eCellular, ///< a mobile broadband (WWAN) modem
+            eTunnel,   ///< IP with no link layer of its own: a VPN (tun, WireGuard, Wintun), PPP, an IP-in-IP or 6to4 tunnel
             eOther,
+
+            eDeviceVirtualInternalNetwork [[deprecated ("Since Stroika v3.0d26 never reported - use fHostInternal")]],
+            eWiredEthernet [[deprecated ("Since Stroika v3.0d26 use eEthernet (and fHostInternal)")]] = eEthernet,
+            eWIFI [[deprecated ("Since Stroika v3.0d26 use eWiFi")]]                                  = eWiFi,
         };
         friend constexpr Common::EnumBounds<Type> EnumBoundsOf (Type)
         {
@@ -162,6 +163,23 @@ namespace Stroika::Foundation::IO::Network {
         /**
          */
         optional<Type> fType;
+
+        /**
+         *  Whether this interface's network lies wholly inside this host: loopback, or a network linking the host only to its own
+         *  containers and VMs (docker0, virbr0, Hyper-V's internal and Default switches, VirtualBox's host-only network). False for
+         *  one that leads off the host - a virtual adapter included, where it does (br0, a bridge over the host's NIC; a
+         *  container's own eth0; a VPN). nullopt where it cannot be told (on macOS, or for an adapter of a kind not recognized).
+         *
+         *  An interface holding a default gateway always leads off the host: that is the host's way out, whatever carries it.
+         *  Otherwise it is a judgment, made from what the OS shows:
+         *      o   Linux (sysfs): a NIC, a Wi-Fi card, a cellular modem or a tunnel leads off the host. A bridge, VLAN or bond does
+         *          if an interface beneath it does. Any other (a bridge over only containers' and VMs' links, a veth, a tap, a
+         *          dummy) does not.
+         *      o   Windows: Hyper-V's and VirtualBox's virtual Ethernet adapters do not lead off the host - but for the one a Hyper-V
+         *          external switch gives the host, which holds its LAN address and gateway (and is described just as an internal
+         *          switch's is). Every other adapter of a known type does.
+         */
+        optional<bool> fHostInternal;
 
         /**
          *  This - if present - is typically an ethernet macaddr (6 bytes in hex separated by :)
@@ -294,7 +312,7 @@ namespace Stroika::Foundation::IO::Network {
             nonvirtual String ToString () const;
         };
 
-        optional<WirelessInfo> fWirelessInfo; // has_value () if-and-only-if type fType == eWIFI
+        optional<WirelessInfo> fWirelessInfo; // has_value () if-and-only-if type fType == eWiFi
 
         /**
          */

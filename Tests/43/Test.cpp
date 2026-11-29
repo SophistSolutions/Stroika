@@ -726,6 +726,28 @@ GTEST_TEST (Foundation_IO_Network, Test3_HardwareAddresses_)
 #endif
 }
 
+GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
+{
+    Debug::TraceContextBumper trcCtx{"Test3_InterfaceTypeAndHostInternal_"};
+    // what Interface::fType and fHostInternal promise, whatever interfaces this machine has
+    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+        DbgTrace ("{}: type={}, hostInternal={}"_f, i.fInterfaceID, i.fType, i.fHostInternal);
+        const auto id = i.fInterfaceID.AsNarrowSDKString ();
+        if constexpr (qStroika_Platform_Linux or qStroika_Platform_Windows) {
+            EXPECT_TRUE (i.fType.has_value ()) << id;
+        }
+        if (i.fType == Interface::Type::eLoopback) {
+            EXPECT_TRUE (i.fHostInternal == true) << id << ": loopback";
+        }
+        if (i.fGateways) {
+            EXPECT_TRUE (i.fHostInternal == false) << id << ": holds a default gateway, so leads off the host";
+        }
+        if (i.fWirelessInfo) {
+            EXPECT_TRUE (i.fType == Interface::Type::eWiFi) << id << ": has wireless info";
+        }
+    }
+}
+
 GTEST_TEST (Foundation_IO_Network, Test3_LocalAddressToReach_)
 {
     Debug::TraceContextBumper trcCtx{"Test3_LocalAddressToReach_"};

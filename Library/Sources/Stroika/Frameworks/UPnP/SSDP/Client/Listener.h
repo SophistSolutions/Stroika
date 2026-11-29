@@ -153,11 +153,9 @@ namespace Stroika::Frameworks::UPnP::SSDP::Client {
          *  \par Example Usage
          *      \code
          *          // Listener's constructor threw no_such_device before v3.0d25 when it could listen on no network; to fail as
-         *          // it did - or more usefully, unless it is listening on a network you care about:
+         *          // it did - or more usefully, unless it is listening on a network that leads off this host:
          *          Listener listener{callOnFinds, Listener::eAutoStart};
-         *          if (not listener.GetNetworkInterfaces ().Any ([] (const Interface& i) {
-         *                  return i.fType == Interface::Type::eWiredEthernet or i.fType == Interface::Type::eWIFI;
-         *              })) {
+         *          if (not listener.GetNetworkInterfaces ().Any ([] (const Interface& i) { return i.fHostInternal == false; })) {
          *              Execution::Throw (SystemErrorException{make_error_code (errc::no_such_device)});
          *          }
          *          // (though given Options::fFollowNetworkChanges, it starts listening on such a network as soon as one appears)

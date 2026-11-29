@@ -7,6 +7,7 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <fstream>
 #include <random>
 
 #if qStroika_Platform_POSIX
@@ -22,7 +23,6 @@
 #if qStroika_Platform_Linux
 #include <linux/ethtool.h>
 #include <linux/sockios.h>
-#include <linux/wireless.h>
 #elif qStroika_Platform_MacOS
 #include <net/if_dl.h>
 #include <net/route.h>
@@ -157,6 +157,9 @@ String Interface::ToString () const
     }
     if (fType) {
         sb << ", type: "sv << *fType;
+    }
+    if (fHostInternal) {
+        sb << ", hostInternal: "sv << *fHostInternal;
     }
     if (fIndex) {
         sb << ", index: "sv << *fIndex;
@@ -349,6 +352,87 @@ namespace {
     }
 #endif
 
+#if qStroika_Platform_Linux
+    /*
+     *  A (non-loopback) interface's link layer, and whether its network stays inside this host, from what sysfs says of it
+     *  in /sys/class/net/<name>/. The first of these that applies decides:
+     *      o   No such directory (no sysfs to ask): Ethernet - a guess - and where it leads unknown.
+     *      o   A phy80211 or wireless/ entry: Wi-Fi. (Not the SIOCGIWNAME ioctl, which a newer card's driver fails - rtw89, a
+     *          Wi-Fi 7 card's, as of kernel 7.0.)
+     *      o   DEVTYPE=wwan in its uevent: a cellular modem - whose link layer (below) may be Ethernet or none, as the modem
+     *          is set up.
+     *      o   type - the link layer, as an ARPHRD_* number - other than Ethernet: a tunnel (a VPN's tun, WireGuard, PPP, an
+     *          IP tunnel), or eOther for any other link layer (InfiniBand, CAN).
+     *      Each of those leads off the host. The rest are Ethernet, and the question is where they lead:
+     *      o   A device entry: a NIC, physical or a VM's (virtio) - off the host.
+     *      o   lower_* entries: stacked on other interfaces - a bridge on its ports, a VLAN or bond on its NICs. Off the host
+     *          if any of those leads off it: so br0, a bridge over the host's NIC holding the host's LAN address, does.
+     *      o   Otherwise internal: a bridge over only containers' and VMs' links (docker0, virbr0), a container's or VM's end
+     *          of such a link (a veth, a tap), a dummy.
+     *  (Then SystemInterfacesMgr::GetAll counts one holding a default gateway as leading off the host, whatever it is - a
+     *  container's own eth0, a VPN's tap.) depth bounds the recursion through lower_* (a stack is a few levels at most).
+     */
+    struct LinuxKind_ {
+        Interface::Type fType;
+        optional<bool>  fHostInternal;
+    };
+    LinuxKind_ GetInterfaces_Linux_Kind_ (const string& name, unsigned int depth = 0)
+    {
+        const filesystem::path dir = filesystem::path{"/sys/class/net"} / name;
+        auto                   has = [&] (const char* entry) {
+            error_code ec;
+            return filesystem::exists (dir / entry, ec);
+        };
+        auto devType = [&] () -> string {
+            ifstream in{dir / "uevent"};
+            for (string line; getline (in, line);) {
+                if (line.starts_with ("DEVTYPE=")) {
+                    return line.substr (sizeof ("DEVTYPE=") - 1);
+                }
+            }
+            return string{};
+        };
+        error_code ec;
+        if (not filesystem::is_directory (dir, ec)) {
+            return {Interface::Type::eEthernet, nullopt};
+        }
+        if (has ("phy80211") or has ("wireless")) {
+            return {Interface::Type::eWiFi, false};
+        }
+        if (devType () == "wwan") {
+            return {Interface::Type::eCellular, false};
+        }
+        unsigned long linkLayer = ARPHRD_ETHER;
+        if (ifstream in{dir / "type"}; not(in >> linkLayer)) {
+            linkLayer = ARPHRD_ETHER;
+        }
+        switch (linkLayer) {
+            case ARPHRD_ETHER:
+                break;
+            case ARPHRD_NONE:
+            case ARPHRD_PPP:
+            case ARPHRD_TUNNEL:
+            case ARPHRD_TUNNEL6:
+            case ARPHRD_SIT:
+            case ARPHRD_IPGRE:
+                return {Interface::Type::eTunnel, false};
+            default:
+                return {Interface::Type::eOther, false};
+        }
+        if (has ("device")) {
+            return {Interface::Type::eEthernet, false};
+        }
+        for (const filesystem::directory_entry& e : filesystem::directory_iterator{dir, ec}) {
+            string entry = e.path ().filename ().string ();
+            if (entry.starts_with ("lower_") and depth < 4 and
+                GetInterfaces_Linux_Kind_ (entry.substr (sizeof ("lower_") - 1), depth + 1).fHostInternal == false) {
+                return {Interface::Type::eEthernet, false};
+            }
+        }
+        return {Interface::Type::eEthernet, true};
+    }
+#endif
+
     Interface GetInterfaces_POSIX_mkInterface_ (int sd, const char* name, unsigned int flags,
                                                 [[maybe_unused]] const Containers::Mapping<String, InternetAddress>& defaultGateways)
     {
@@ -358,29 +442,19 @@ namespace {
         if (unsigned int index = ::if_nametoindex (name); index != 0) {
             newInterface.fIndex = index;
         }
-#if qStroika_Platform_Linux
-        auto getWirelessFlag = [] (int sd, const char* name) -> bool {
-#if defined(SIOCGIWNAME)
-            iwreq pwrq{};
-            CString::Copy (pwrq.ifr_name, std::size (pwrq.ifr_name), name);
-            int r = ::ioctl (sd, SIOCGIWNAME, (char*)&pwrq);
-            return r == 0;
-#else
-            return false;
-#endif
-        };
-#endif
         if (flags & IFF_LOOPBACK) {
-            newInterface.fType = Interface::Type::eLoopback;
+            newInterface.fType         = Interface::Type::eLoopback;
+            newInterface.fHostInternal = true;
         }
-#if qStroika_Platform_Linux
-        else if (getWirelessFlag (sd, name)) {
-            newInterface.fType = Interface::Type::eWIFI;
-        }
-#endif
         else {
-            // NYI
-            newInterface.fType = Interface::Type::eWiredEthernet; // WAG - not the right way to tell!
+#if qStroika_Platform_Linux
+            LinuxKind_ kind            = GetInterfaces_Linux_Kind_ (name);
+            newInterface.fType         = kind.fType;
+            newInterface.fHostInternal = kind.fHostInternal;
+#else
+            // a guess: Wi-Fi, tunnels (utun) and bridges are not told apart, nor where each leads
+            newInterface.fType = Interface::Type::eEthernet;
+#endif
         }
 
 #if qStroika_Platform_Linux
@@ -868,21 +942,19 @@ namespace {
                     case IF_TYPE_SOFTWARE_LOOPBACK:
                         newInterface.fType = Interface::Type::eLoopback;
                         break;
-                    case IF_TYPE_PROP_VIRTUAL:
-                        newInterface.fType = Interface::Type::eDeviceVirtualInternalNetwork;
+                    case IF_TYPE_ETHERNET_CSMACD:
+                        newInterface.fType = Interface::Type::eEthernet;
                         break;
                     case IF_TYPE_IEEE80211:
-                        newInterface.fType = Interface::Type::eWIFI;
+                        newInterface.fType = Interface::Type::eWiFi;
                         break;
-                    case IF_TYPE_ETHERNET_CSMACD:
-                        if (newInterface.fDescription->Contains ("VirtualBox Host-Only Ethernet Adapter"sv) or
-                            newInterface.fDescription->Contains ("Hyper-V Virtual Ethernet Adapter"sv)) {
-                            // a fairly good guess - not sure how to tell for sure
-                            newInterface.fType = Interface::Type::eDeviceVirtualInternalNetwork;
-                        }
-                        else {
-                            newInterface.fType = Interface::Type::eWiredEthernet;
-                        }
+                    case IF_TYPE_WWANPP:
+                    case IF_TYPE_WWANPP2:
+                        newInterface.fType = Interface::Type::eCellular;
+                        break;
+                    case IF_TYPE_PPP:          // a connection of Windows' own VPN client, PPPoE, dial-up
+                    case IF_TYPE_PROP_VIRTUAL: // an IP-only adapter, as Wintun's (WireGuard's, Tailscale's) are
+                        newInterface.fType = Interface::Type::eTunnel;
                         break;
                     default:
                         DbgTrace ("Treating unknown currAddresses->IfType = {} type as eOther"_f, currAddresses->IfType);
@@ -949,6 +1021,20 @@ namespace {
                         }
                     }
                 }
+                // where it leads (@see Interface::fHostInternal): Hyper-V's and VirtualBox's virtual Ethernet adapters link the host
+                // to its own VMs and containers (but for a Hyper-V external switch's, described just as an internal switch's is:
+                // GetAll counts it as leading off the host, by the default gateway it holds)
+                if (newInterface.fType == Interface::Type::eLoopback) {
+                    newInterface.fHostInternal = true;
+                }
+                else if (newInterface.fType == Interface::Type::eEthernet and
+                         (newInterface.fDescription->Contains ("VirtualBox Host-Only Ethernet Adapter"sv) or
+                          newInterface.fDescription->Contains ("Hyper-V Virtual Ethernet Adapter"sv))) {
+                    newInterface.fHostInternal = true;
+                }
+                else if (newInterface.fType != Interface::Type::eOther) {
+                    newInterface.fHostInternal = false;
+                }
                 if (currAddresses->IfIndex != 0) {
                     newInterface.fIndex = currAddresses->IfIndex;
                 }
@@ -964,7 +1050,7 @@ namespace {
                 newInterface.fReceiveLinkSpeedBaud = currAddresses->ReceiveLinkSpeed;
 #endif
 
-                if (newInterface.fType == Interface::Type::eWIFI) {
+                if (newInterface.fType == Interface::Type::eWiFi) {
                     if (auto owinfo = wirelessInfo2Merge.Lookup (newInterface.fInterfaceID)) {
                         newInterface.fWirelessInfo = *owinfo;
                         // GetAdaptersAddresses' speeds where it has them; the two need not agree - each is a snapshot of a rate
@@ -1023,6 +1109,13 @@ InterfacesByID SystemInterfacesMgr::GetAll ()
 #else
     AssertNotImplemented ();
 #endif
+    // an interface holding a default gateway is the host's way out, whatever carries it (@see Interface::fHostInternal)
+    for (Interface i : InterfacesByID{results}) {
+        if (i.fGateways and i.fHostInternal != false) {
+            i.fHostInternal = false;
+            results.Add (i);
+        }
+    }
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     DbgTrace ("returning {}"_f, results);
 #endif
