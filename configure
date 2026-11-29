@@ -222,6 +222,7 @@ class Configure_:
         self.LinkTime_CopyFilesToEXEDir = []
         self.LinkerArgs_LibDependencies = None  # space separated list
         self.LinkerArgs_LibDependencies_ADD = []
+        self.LibBacktrace_ = None  # GCC's libbacktrace, if found: (compile flag, library) - FindLibBacktrace_
         self.STDCXXLIB = None
         self.TOOLS_PATH_ADDITIONS = None
         self.DoSetThirdPartyComponentsParameterFromCommandLine = "fill-in-defaults"
@@ -434,6 +435,24 @@ class Configure_:
         for lib in ("", "-lstdc++exp", "-lstdc++_libbacktrace"):
             if self.System("printf '" + src + "' | " + compilerDriver + " " + flags + " -x c++ - " + lib + " -o /dev/null 2>/dev/null >/dev/null") == 0:
                 return lib
+        return None
+
+    def FindLibBacktrace_(self, compilerDriver, flags):
+        """
+        GCC's libbacktrace - which GCC installs in its own directory, beside libgcc, and a clang finds in the GCC installation
+        it uses: the (compile flag, library) a program using it needs, the flag "" where the compiler finds backtrace.h
+        itself (as g++ does), or None. Asks the compiler by building one.
+        """
+        compilerDriver = compilerDriver.strip()
+        flags = flags.strip()
+        lib = self.Backtick(compilerDriver + " " + flags + " -print-file-name=libbacktrace.a 2>/dev/null").strip()
+        if not os.path.isabs(lib):
+            return None
+        src = "#include <backtrace.h>\nint main () { return backtrace_create_state (0, 1, 0, 0) == 0; }\n"
+        for includeFlag in ("", "-idirafter " + os.path.dirname(lib) + "/include"):
+            # -x none: the library after it is not C++ source, as the - before it is
+            if self.System("printf '" + src + "' | " + compilerDriver + " " + flags + " " + includeFlag + " -x c++ - -x none " + lib + " -o /dev/null 2>/dev/null >/dev/null") == 0:
+                return (includeFlag, lib)
         return None
 
     def HasCompiler_(self, compilerDriver):
@@ -1382,6 +1401,9 @@ class Configure_:
                 flags.append(dashFlag + "qStroika_HasComponent_libxml2=" + Bit_(Has(self.FEATUREFLAG_libxml2)))
                 flags.append(dashFlag + "qStroika_HasComponent_zlib=" + Bit_(Has(self.FEATUREFLAG_ZLib)))
                 flags.append(dashFlag + "qStroika_HasComponent_zstd=" + Bit_(Has(self.FEATUREFLAG_zstd)))
+                flags.append(dashFlag + "qStroika_HasComponent_libbacktrace=" + Bit_(self.LibBacktrace_ is not None))
+                if self.LibBacktrace_ is not None and self.LibBacktrace_[0] != "":
+                    flags.append(self.LibBacktrace_[0])  # where backtrace.h is, for a compiler that does not look there itself
                 if self.ENABLE_TRACE2FILE is not None:
                     flags.append(dashFlag + "qStroika_Foundation_Debug_TraceToFile=" + Bit_(self.ENABLE_TRACE2FILE))
                     # override the default (true iff qStroika_Foundation_Debug_AssertionsChecked) - if set the trace2file option set
@@ -1563,6 +1585,13 @@ class Configure_:
                     self.Print("Warning: found no library that makes std::stacktrace link with " + self.COMPILER_DRIVER_CPlusPlus + " " + self.CPPSTD_VERSION_FLAG + " - if Debug/BackTrace fails to link, that is why\n")
                 elif stacktraceLib != "":
                     self.LinkerArgs_LibDependencies_ADD.append(stacktraceLib)
+            # GCC's libbacktrace, where this compiler finds it: Debug::BackTrace names a program's functions with it - from the
+            # program's full symbol table and debug information, so in Release too - and without it, only those -rdynamic exports
+            if self.HasCompiler_(self.COMPILER_DRIVER_CPlusPlus):
+                stdlibFlag = "-stdlib=" + self.STDCXXLIB if self.STDCXXLIB is not None and self.IsClangOrClangPlusPlus_(self.COMPILER_DRIVER_CPlusPlus) else ""
+                self.LibBacktrace_ = self.FindLibBacktrace_(self.COMPILER_DRIVER_CPlusPlus, self.CPPSTD_VERSION_FLAG + " " + stdlibFlag)
+                if self.LibBacktrace_ is not None:
+                    self.LinkerArgs_LibDependencies_ADD.append(self.LibBacktrace_[1])
             if self.STATIC_LINK_GCCRUNTIME:
                 # tried $IF_STATIC_LINK_GCCRUNTIME_USE_PRINTPATH_METHOD=0 in Ubuntu 1804, and g++-7, and failed (still left .so file in ldd)
                 lib2FindStatic = (self.STDCXXLIB or "") + ".a"

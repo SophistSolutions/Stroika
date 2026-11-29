@@ -14,6 +14,14 @@
 #endif
 
 /*
+ *  GCC's libbacktrace, which configure finds where the compiler does (on Linux): Debug::BackTrace names a program's
+ *  functions with it
+ */
+#ifndef qStroika_HasComponent_libbacktrace
+#define qStroika_HasComponent_libbacktrace 0
+#endif
+
+/*
 @CONFIGVAR:     qStroika_HasComponent_syslog
 @DESCRIPTION:
 */

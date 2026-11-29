@@ -483,6 +483,19 @@ namespace Stroika_Test37_BackTraceFrames {
     }
 }
 
+// A frame with internal linkage, for BackTrace_NamesInternalFunctions_: no dynamic symbol table holds it, -rdynamic or not
+namespace {
+    namespace Test37_BackTraceInternalFrames_ {
+        volatile size_t     sSink_;
+        dont_inline wstring InAnonymousNamespace_ ()
+        {
+            wstring r = Debug::BackTrace::Capture ({.fSkipFrames = 0u});
+            sSink_    = r.size ();
+            return r;
+        }
+    }
+}
+
 namespace {
     namespace Test6_Throw_Logging_with_and_without_srclines_in_stack_backtrace_ {
         namespace Private {
@@ -568,6 +581,18 @@ namespace {
         }
 #else
         GTEST_SKIP () << "only UNIX promises a frame with no name its module and offset";
+#endif
+    }
+    GTEST_TEST (Foundation_Execution_Exceptions, BackTrace_NamesInternalFunctions_)
+    {
+        Debug::TraceContextBumper ctx{"BackTrace_NamesInternalFunctions_"};
+#if qStroika_HasComponent_libbacktrace
+        // libbacktrace reads the program's whole symbol table and debug information (BackTrace.h): a function with internal
+        // linkage is named too - in Release as in Debug - where the dynamic symbol table names none
+        wstring bt = Test37_BackTraceInternalFrames_::InAnonymousNamespace_ ();
+        EXPECT_TRUE (Characters::String{bt}.Contains ("InAnonymousNamespace_")) << Characters::String{bt}.AsUTF8<string> ();
+#else
+        GTEST_SKIP () << "only with libbacktrace (Linux, where the compiler finds it) is a function with internal linkage named";
 #endif
     }
 }

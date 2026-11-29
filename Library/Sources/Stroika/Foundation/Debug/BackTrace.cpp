@@ -25,6 +25,11 @@
 #define BOOST_STACKTRACE_USE_WINDBG_CACHED 1
 #endif
 
+#if qStroika_HasComponent_libbacktrace
+#include <backtrace.h>
+#include <cxxabi.h>
+#endif
+
 #if defined(__cpp_lib_stacktrace)
 #include <stacktrace>
 #endif
@@ -73,6 +78,48 @@ namespace {
         return o.str ();
     }
 #endif
+
+#if qStroika_HasComponent_libbacktrace
+    // libbacktrace's state for this program: made once, as first needed, and kept - libbacktrace has no way to free one. Threaded,
+    // as any thread may take a backtrace
+    backtrace_state* LibBacktraceState_ ()
+    {
+        static backtrace_state* sState_ = ::backtrace_create_state (nullptr, 1, [] (void*, const char*, int) {}, nullptr);
+        return sState_;
+    }
+
+    // a C++ (mangled) name as the source writes it - or as given, if it is not one
+    string Demangle_ (const char* name)
+    {
+        int                     status    = -1;
+        char*                   demangled = abi::__cxa_demangle (name, nullptr, nullptr, &status);
+        [[maybe_unused]] auto&& cleanup   = Execution::Finally ([demangled] () noexcept { ::free (demangled); });
+        return status == 0 and demangled != nullptr ? string{demangled} : string{name};
+    }
+
+    // a frame - or a function inlined into one - as libbacktrace describes it: its function, from the debug information, else
+    // the symbol table's name for its code, else where that code lies; pc is in the call (not where it returns to)
+    string LibBacktraceFrame_ (uintptr_t pc, const char* file, int line, const char* function, bool includeSourceLines)
+    {
+        string frame;
+        if (function != nullptr) {
+            frame = Demangle_ (function);
+            if (includeSourceLines and file != nullptr) {
+                frame += string{" at "} + file + ":" + to_string (line);
+            }
+            return frame;
+        }
+        ::backtrace_syminfo (
+            LibBacktraceState_ (), pc,
+            [] (void* data, uintptr_t, const char* symbol, uintptr_t, uintptr_t) {
+                if (symbol != nullptr) {
+                    *static_cast<string*> (data) = Demangle_ (symbol);
+                }
+            },
+            [] (void*, const char*, int) {}, &frame);
+        return frame.empty () ? ModuleAndOffset_ (reinterpret_cast<const void*> (pc + 1)) : frame;
+    }
+#endif
 }
 
 /*
@@ -98,7 +145,37 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
 
     [[maybe_unused]] unsigned usingMaxFrames = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
 
-#if defined(__cpp_lib_stacktrace)
+#if qStroika_HasComponent_libbacktrace
+    // each frame named from the program's symbol table and debug information, which libbacktrace reads from its files - in a
+    // Release build too - with each function inlined into it a frame of its own, innermost first
+    struct Walk_ {
+        bool         fIncludeSourceLines;
+        unsigned int fMaxFrames;
+        unsigned int fFrames{0};
+        stringstream fOut;
+    } walk{options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines), usingMaxFrames};
+    auto onFrame = [] (void* data, uintptr_t pc, const char* file, int line, const char* function) -> int {
+        Walk_& w = *static_cast<Walk_*> (data);
+        if (pc == static_cast<uintptr_t> (-1)) {
+            // past the outermost frame (_start), where the unwinder stopped: address 0, backed up by one as libbacktrace backs
+            // up each return address into its call - no frame at all
+            return 0;
+        }
+        if (w.fFrames >= w.fMaxFrames) {
+            return 1; // ends the walk
+        }
+        if (w.fFrames == 0) {
+            w.fOut << "..." << Characters::kEOL<char>; // where the skipped frames were - Capture's own, at least
+        }
+        w.fOut.width (2);
+        w.fOut << w.fFrames++;
+        w.fOut.width (0);
+        w.fOut << "# " << LibBacktraceFrame_ (pc, file, line, function, w.fIncludeSourceLines) << ";" << Characters::kEOL<char>;
+        return 0;
+    };
+    ::backtrace_full (LibBacktraceState_ (), static_cast<int> (useSkipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
+    return Characters::NarrowSDK2Wide (walk.fOut.str (), eIgnoreErrors);
+#elif defined(__cpp_lib_stacktrace)
     // current () requires skip + max_depth to fit its size_type - just 16 bits in libstdc++, and 32 for MSVC x86 - and the
     // default usingMaxFrames is UINT_MAX
     auto st = std::stacktrace::current (useSkipFrames, min<size_t> (usingMaxFrames, numeric_limits<std::stacktrace::size_type>::max () - useSkipFrames));
