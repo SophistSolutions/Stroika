@@ -122,12 +122,14 @@ public:
             fSocketsAndGroups_ += make_pair (s, UPnP::SSDP::V6::kSocketAddress.GetInternetAddress ());
             fSockets_.Add (s);
         }
-        Join_ ();
+        UpdateMemberships_ ();
     }
-    // join SSDP's groups on every interface fOptions_.fInterfaces accepts - those joined already stay as they are
-    void Join_ ()
+    // join SSDP's groups on every interface fOptions_.fInterfaces accepts - those joined already stay as they are - and leave them
+    // on those joined before that are gone. Never two at once: called as the sockets are made, then by the listening thread, or
+    // under fLifecycleMutex_ while none runs
+    void UpdateMemberships_ ()
     {
-        fListeningOn_.store (SSDP::Private_::JoinOnEveryInterface (fSocketsAndGroups_, fOptions_.fInterfaces));
+        fListeningOn_.store (SSDP::Private_::UpdateMemberships (fSocketsAndGroups_, fOptions_.fInterfaces, fListeningOn_.load ()));
     }
     void StartThread_ ()
     {
@@ -160,7 +162,7 @@ public:
             fJoinAgain_->Set ();
         }
         else {
-            Join_ ();
+            UpdateMemberships_ ();
         }
     }
     void DoRun_ ()
@@ -171,7 +173,7 @@ public:
         while (true) {
             if (fJoinAgain_->IsSet ()) {
                 fJoinAgain_->Clear (); // first: a network appearing as this joins wakes the wait below at once
-                Join_ ();
+                UpdateMemberships_ ();
             }
             for (const ConnectionlessSocket::Ptr& s : readyChecker.WaitQuietly ()) {
                 Thread::CheckForInterruption (); // stopped by a callback, read no more

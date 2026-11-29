@@ -135,8 +135,10 @@ namespace Stroika::Foundation::IO::Network {
              *  given as an Interface (its index is looked up - by Interface::fInterfaceID - at the call), else by one of its
              *  addresses, or by its index (Interface::fIndex). V4::kAddrAny, V6::kAddrAny or Interface::kAnyIndex: the OS picks one.
              *
-             *  \note RACE: an index is right only for now - give the Interface, or get the index just before the call (and again
-             *        for the matching LeaveMulticastGroup) - @see Interface::fIndex
+             *  \note RACE: the OS's multicast calls name the interface by its index, so this API takes one too. But an index is
+             *        inherently racy: it names an interface only while that interface exists, and may later name another (@see
+             *        Interface::fIndex). So prefer the Interface overload: it looks the index up at the last possible moment - in
+             *        the call - which makes the race unlikely, though it cannot rule it out.
              *
              *  \note For IPv6, give an Interface (or index) rather than an address - a link-local address can be on more than one
              *        interface.
@@ -151,10 +153,15 @@ namespace Stroika::Foundation::IO::Network {
         public:
             /**
              *  Leave a group this socket joined (JoinMulticastGroup), on the interface it joined it on - best given as an Interface.
-             *  Fails if there is no such membership - including when the interface went away since the join, as the OS drops a
-             *  membership with its interface.
+             *  Fails if there is no such membership.
              *
-             *  \note RACE: given by index, look the index up again rather than reusing the one joined with - @see Interface::fIndex
+             *  \note RACE: as for JoinMulticastGroup, prefer the Interface overload, which looks the index up in the call. An
+             *        index kept since the join may by now name another interface.
+             *
+             *  \note The exception is an interface gone since the join. Linux keeps the membership - counted against the socket's
+             *        cap (for IPv4 net.ipv4.igmp_max_memberships, 20 by default) - and the index the join used is then the only
+             *        way to leave it (looking the Interface up finds nothing). Another OS may drop the membership with the
+             *        interface, and the leave then fails.
              */
             nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, const Interface& onInterface) const;
             nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, const InternetAddress& onInterface = V4::kAddrAny) const; ///< \brief leave group iaddr on the interface with this address

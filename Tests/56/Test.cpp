@@ -2307,13 +2307,14 @@ namespace {
             }
             return result;
         };
-        Containers::Set<String> joined = ids (SSDP::Private_::JoinOnEveryInterface (toJoin, SSDP::DefaultInterfaceFilter));
+        InterfacesByID          first  = SSDP::Private_::UpdateMemberships (toJoin, SSDP::DefaultInterfaceFilter, InterfacesByID{});
+        Containers::Set<String> joined = ids (first);
         if (joined.empty ()) {
             Stroika::Frameworks::Test::WarnTestIssue ("SSDP_JoinAgain_ skipped - no network interface to join SSDP's group on");
             return;
         }
-        EXPECT_EQ (ids (SSDP::Private_::JoinOnEveryInterface (toJoin, SSDP::DefaultInterfaceFilter)), joined)
-            << "joined again, not counted as joined";
+        EXPECT_EQ (ids (SSDP::Private_::UpdateMemberships (toJoin, SSDP::DefaultInterfaceFilter, first)), joined)
+            << "joined again (none gone, so none left), not counted as joined";
     }
 
     /*
@@ -2793,9 +2794,9 @@ namespace {
                          ConnectionlessSocket::BindFlags{.fShareWithCooperatingSockets = true});
             device.SetMulticastLoopMode (true); // so this process hears its NOTIFYs
             device.SetMulticastInterface (*on); // and they go out where the CachingListener listens
-            if (SSDP::Private_::JoinOnEveryInterface (Containers::Sequence<pair<ConnectionlessSocket::Ptr, InternetAddress>>{make_pair (
-                                                          device, SSDP::V4::kSocketAddress.GetInternetAddress ())},
-                                                      onlyOn)
+            if (SSDP::Private_::UpdateMemberships (Containers::Sequence<pair<ConnectionlessSocket::Ptr, InternetAddress>>{make_pair (
+                                                       device, SSDP::V4::kSocketAddress.GetInternetAddress ())},
+                                                   onlyOn, InterfacesByID{})
                     .empty ()) {
                 Stroika::Frameworks::Test::WarnTestIssue ("SSDP_CachingListener_StaleSearchAnswer_ skipped - could not join SSDP's group on {}"_f(on->fInterfaceID)
                                                               .AsNarrowSDKString ()

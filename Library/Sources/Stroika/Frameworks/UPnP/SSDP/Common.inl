@@ -8,12 +8,13 @@ namespace Stroika::Frameworks::UPnP::SSDP {
         // the network interfaces SSDP is to talk on: those, of this machine's now, that filter accepts
         Foundation::IO::Network::InterfacesByID GetSSDPInterfaces (const InterfaceFilter& filter);
 
-        // for each of those (listed once), join each socket's group where the interface has an address of the group's family -
-        // so multicasts arriving on any of them are heard; returns the interfaces joined on (each once, from that one listing;
-        // a failure is only logged)
-        Foundation::IO::Network::InterfacesByID JoinOnEveryInterface (
+        // make the sockets' memberships match the interfaces there are now: for each of those (listed once), join each socket's
+        // group where the interface has an address of the group's family - so multicasts arriving on any of them are heard - after
+        // leaving them on each of joinedBefore (what the last call returned) that is gone; returns the interfaces joined on (each
+        // once, from that one listing; a failure is only logged). Closing a socket leaves all its groups.
+        Foundation::IO::Network::InterfacesByID UpdateMemberships (
             const Foundation::Traversal::Iterable<pair<Foundation::IO::Network::ConnectionlessSocket::Ptr, Foundation::IO::Network::InternetAddress>>& socketsAndGroups,
-            const InterfaceFilter& filter);
+            const InterfaceFilter& filter, const Foundation::IO::Network::InterfacesByID& joinedBefore);
 
         // Follows the OS's address changes, and calls onNetworkAppeared - on a thread of its own - once each burst of address
         // additions has gone quiet, so the caller can act on the new network once: a network coming up adds its addresses

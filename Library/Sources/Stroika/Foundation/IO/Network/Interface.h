@@ -99,10 +99,11 @@ namespace Stroika::Foundation::IO::Network {
          *        So rather than keep an index, pass the Interface itself where an API takes one (as ConnectionlessSocket's
          *        multicast calls do), which looks its index up - by fInterfaceID - at the call; else re-read the interface
          *        (SystemInterfacesMgr::GetById) just before using its index. In particular, to undo what was done by index
-         *        (leave a multicast group, say), look the index up again rather than reuse the number it was done with. And redo
-         *        whatever was done by index when the interfaces change (LinkMonitor) - a socket keeps the multicast interface it
-         *        was given, say. (A multicast membership, though, is tied to the interface itself, so goes away with it.) For a
-         *        longer-lasting name, use fInterfaceID.
+         *        (leave a multicast group, say), look the index up again rather than reuse the number it was done with - unless
+         *        the interface is gone, when that number is all there is (Linux keeps a socket's membership of an interface that
+         *        is gone: @see ConnectionlessSocket::Ptr::LeaveMulticastGroup). And redo whatever was done by index when the
+         *        interfaces change (LinkMonitor) - a socket keeps the multicast interface it was given, say. For a longer-lasting
+         *        name, use fInterfaceID.
          */
         optional<unsigned int> fIndex;
 

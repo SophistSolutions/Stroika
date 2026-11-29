@@ -61,22 +61,56 @@ InterfacesByID UPnP::SSDP::Private_::GetSSDPInterfaces (const InterfaceFilter& f
 
 /*
  ********************************************************************************
- ********************* SSDP::Private_::JoinOnEveryInterface *********************
+ ********************** SSDP::Private_::UpdateMemberships ***********************
  ********************************************************************************
  */
-InterfacesByID UPnP::SSDP::Private_::JoinOnEveryInterface (const Traversal::Iterable<pair<ConnectionlessSocket::Ptr, InternetAddress>>& socketsAndGroups,
-                                                           const InterfaceFilter& filter)
+InterfacesByID UPnP::SSDP::Private_::UpdateMemberships (const Traversal::Iterable<pair<ConnectionlessSocket::Ptr, InternetAddress>>& socketsAndGroups,
+                                                        const InterfaceFilter& filter, const InterfacesByID& joinedBefore)
 {
+    auto hasAddressOfFamily = [] (const Interface& i, const InternetAddress& group) {
+        return i.fBindings.fAddresses.Any ([&] (const InternetAddress& a) { return a.GetAddressFamily () == group.GetAddressFamily (); });
+    };
+    InterfacesByID interfaces = GetSSDPInterfaces (filter);
+    /*
+     *  Leave the groups on each interface joined before that is gone - or is another now, with that name but a new index (one
+     *  deleted and created again), or one filter no longer accepts. Linux keeps a socket's membership of an interface that is
+     *  gone, and caps a socket's IPv4 memberships (net.ipv4.igmp_max_memberships, 20 by default): once that many had come and
+     *  gone, every join would fail. Left by the index it was joined with - the only one a gone interface has. A failure (where
+     *  the OS dropped the membership with its interface) is only logged.
+     */
+    for (const Interface& i : joinedBefore) {
+        Require (i.fIndex.has_value ()); // joined by it (below)
+        if (interfaces.Any ([&] (const Interface& now) { return now.fInterfaceID == i.fInterfaceID and now.fIndex == i.fIndex; })) {
+            continue;
+        }
+        for (const pair<ConnectionlessSocket::Ptr, InternetAddress>& sg : socketsAndGroups) {
+            if (hasAddressOfFamily (i, sg.second)) {
+                try {
+                    sg.first.LeaveMulticastGroup (sg.second, *i.fIndex);
+                }
+                catch (const Execution::Thread::AbortException&) {
+                    Execution::ReThrow ();
+                }
+                catch (...) {
+                    DbgTrace ("SSDP: could not leave {} on {} (index {}): {}"_f, sg.second, i.fInterfaceID, *i.fIndex, current_exception ());
+                }
+            }
+        }
+    }
     InterfacesByID joinedOn;
-    for (const Interface& i : GetSSDPInterfaces (filter)) {
+    for (const Interface& i : interfaces) {
+        if (not i.fIndex) {
+            continue; // nothing to join on: gone as it was listed, or (Windows) with neither IPv4 nor IPv6
+        }
         bool joined = false;
         for (const pair<ConnectionlessSocket::Ptr, InternetAddress>& sg : socketsAndGroups) {
-            if (not i.fBindings.fAddresses.Any (
-                    [&] (const InternetAddress& a) { return a.GetAddressFamily () == sg.second.GetAddressFamily (); })) {
+            if (not hasAddressOfFamily (i, sg.second)) {
                 continue;
             }
             try {
-                sg.first.JoinMulticastGroup (sg.second, i);
+                // by the index listed, not looked up again by name - which finds a new one, for an interface deleted and created
+                // again since: what joinedOn records is then the index joined with, all a leave has once the interface is gone
+                sg.first.JoinMulticastGroup (sg.second, *i.fIndex);
                 joined = true;
             }
             catch (const Execution::Thread::AbortException&) {

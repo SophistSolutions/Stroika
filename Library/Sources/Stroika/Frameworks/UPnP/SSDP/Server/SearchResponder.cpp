@@ -290,7 +290,7 @@ SearchResponder::SearchResponder (const Iterable<Advertisement>& advertisements,
                 try {
                     if (fJoinAgain_->IsSet () or (joinAt and *joinAt <= Time::GetTickCount ())) {
                         fJoinAgain_->Clear (); // first: a network appearing as this joins wakes the wait below at once
-                        listeningOn = SSDP::Private_::JoinOnEveryInterface (socketsAndGroups, interfaceFilter);
+                        listeningOn = SSDP::Private_::UpdateMemberships (socketsAndGroups, interfaceFilter, listeningOn);
                         fListeningOn_.store (listeningOn);
                         joinAt = nullopt;
                         if (listeningOn.empty ()) {
