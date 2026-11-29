@@ -12,11 +12,13 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Memory/Bits.h"
+#include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Memory/ObjectFieldUtilities.h"
 #include "Stroika/Foundation/Memory/Optional.h"
 #include "Stroika/Foundation/Memory/SharedByValue.h"
@@ -716,6 +718,38 @@ namespace {
         InlineBuffer<int, 0>      x{};
         x.push_back (3);
         EXPECT_EQ (x.size (), 1u);
+    }
+}
+
+namespace {
+    struct BlockAllocatedObject_ : UseBlockAllocationIfAppropriate<BlockAllocatedObject_> {
+        int fValue{1};
+    };
+    GTEST_TEST (Foundation_Memory_, AddressSanitizerSeesBlockAllocatedUseAfterFree_)
+    {
+        Debug::TraceContextBumper ctx{"AddressSanitizerSeesBlockAllocatedUseAfterFree_"};
+        // a block-allocated object - most String and container reps - read after it is freed, or freed twice: ASan reports
+        // either, as for any other object (in its words for a poisoned block, where the configuration block-allocates it)
+        if constexpr (Debug::kBuiltWithAddressSanitizer) {
+            constexpr bool kBlockAllocated_ = UsesBlockAllocation<BlockAllocatedObject_> ();
+            EXPECT_DEATH_IF_SUPPORTED (
+                {
+                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
+                    delete p;
+                    [[maybe_unused]] volatile int v = p->fValue;
+                },
+                kBlockAllocated_ ? "use-after-poison" : "heap-use-after-free");
+            EXPECT_DEATH_IF_SUPPORTED (
+                {
+                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_;
+                    delete p;
+                    delete p;
+                },
+                kBlockAllocated_ ? "use-after-poison" : "double-free");
+        }
+        else {
+            GTEST_SKIP () << "not built with the address sanitizer";
+        }
     }
 }
 #endif

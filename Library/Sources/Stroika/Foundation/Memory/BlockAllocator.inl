@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/SpinLock.h"
 #include "Stroika/Foundation/Math/Common.h"
@@ -79,8 +80,43 @@ namespace Stroika::Foundation::Memory {
             return sLock_;
         }
 
-        void DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** staticNextLinkP) noexcept;
+        void DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** staticNextLinkP, size_t blockSize) noexcept;
 #endif
+
+        /*
+         *  Built with the address sanitizer, a block in a pool's free list is poisoned - from when it is freed until it is handed
+         *  out again - so ASan reports any access to it: a use after free, or a double free (Deallocate writes its free-list
+         *  link). Its own allocator never sees these blocks. Poisoned or not, each is changed only under the pool's lock: a
+         *  block poisoned outside it could be one another thread has just been handed. Without ASan, these do nothing.
+         */
+        inline void PoisonBlock_ ([[maybe_unused]] void* p, [[maybe_unused]] size_t size) noexcept
+        {
+#if defined(ASAN_POISON_MEMORY_REGION)
+            ASAN_POISON_MEMORY_REGION (p, size);
+#endif
+        }
+        inline void UnpoisonBlock_ ([[maybe_unused]] void* p, [[maybe_unused]] size_t size) noexcept
+        {
+#if defined(ASAN_UNPOISON_MEMORY_REGION)
+            ASAN_UNPOISON_MEMORY_REGION (p, size);
+#endif
+        }
+        /*
+         *  A pool never frees its chunks (by design, not a leak) - and LeakSanitizer, which reads no poisoned memory, cannot
+         *  follow the free list to a chunk holding only free blocks: so it is told so, of each chunk.
+         */
+        inline void NotALeak_ ([[maybe_unused]] void* chunk) noexcept
+        {
+#if not defined(_MSC_VER) // MSVC's address sanitizer has no leak checker (as of MSVC 19.51)
+#if defined(__SANITIZE_ADDRESS__)
+            __lsan_ignore_object (chunk);
+#elif defined(__has_feature)
+#if __has_feature(address_sanitizer)
+            __lsan_ignore_object (chunk);
+#endif
+#endif
+#endif
+        }
     }
 
     namespace Private_ {
@@ -142,6 +178,7 @@ namespace Stroika::Foundation::Memory {
         }
         void* result = p;
         AssertNotNull (result);
+        Private_::UnpoisonBlock_ (result, SIZE); // handed out - and its link, read below, readable
         /*
          *  Treat this as a linked list, and make head point to next member.
          *
@@ -168,6 +205,7 @@ namespace Stroika::Foundation::Memory {
         }
         void* result = sHeadLink_;
         AssertNotNull (result);
+        Private_::UnpoisonBlock_ (result, SIZE); // handed out - and its link, read below, readable
         /*
          * treat this as a linked list, and make head point to next member
          */
@@ -206,6 +244,7 @@ namespace Stroika::Foundation::Memory {
         static_assert (sizeof (void*) == sizeof (atomic<void*>), "atomic doesn't change size");
         void* newHead = p;
         reinterpret_cast<atomic<void*>*> (newHead)->store (prevHead, memory_order_release);
+        Private_::PoisonBlock_ (newHead, SIZE); // before the exchange below lets another thread take it
         if constexpr (kTryMemoryOrderOptimizations_) {
             Verify (sHeadLink_.exchange (newHead, memory_order_release) == Private_::kLockedSentinel_); // must return Private_::kLockedSentinel_ cuz we owned lock, so Private_::kLockedSentinel_ must be there
         }
@@ -213,7 +252,7 @@ namespace Stroika::Foundation::Memory {
             Verify (sHeadLink_.exchange (newHead, memory_order_acq_rel) == Private_::kLockedSentinel_); // must return Private_::kLockedSentinel_ cuz we owned lock, so Private_::kLockedSentinel_ must be there
         }
 #else
-        Private_::DoDeleteHandlingLocksExceptionsEtc_ (p, &sHeadLink_);
+        Private_::DoDeleteHandlingLocksExceptionsEtc_ (p, &sHeadLink_, SIZE);
 #endif
     }
     template <size_t SIZE>
@@ -237,6 +276,7 @@ namespace Stroika::Foundation::Memory {
                     links.reserve (links.size () * 2);
                 }
                 links.push_back (link);
+                UnpoisonBlock_ (link, SIZE); // its link read here, and perhaps rewritten below - poisoned again at the end
                 link = *(void**)link;
             }
         }
@@ -293,6 +333,9 @@ namespace Stroika::Foundation::Memory {
             }
             *curLink = nullptr;
         }
+        for (void* block : links) {
+            PoisonBlock_ (block, SIZE);
+        }
 #endif
     }
     template <size_t SIZE>
@@ -346,6 +389,8 @@ namespace Stroika::Foundation::Memory {
             // The FINAL link must be NULL-terminated
             nextLinkAlias->fNext = nullptr;
         }
+        PoisonBlock_ (newLinks, kChunks * SIZE); // every block free, until Allocate hands it out
+        NotALeak_ (newLinks);
         return newLinks;
     }
 

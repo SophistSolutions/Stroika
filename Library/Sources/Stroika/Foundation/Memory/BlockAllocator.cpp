@@ -20,7 +20,7 @@ using namespace Execution;
  ********************************************************************************
  */
 #if !qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
-void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** staticNextLinkP) noexcept
+void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** staticNextLinkP, size_t blockSize) noexcept
 {
     /*
      *  Logically this just does a lock acquire and assginemnt through pointers (swap). But
@@ -32,6 +32,7 @@ void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** stat
         // push p onto the head of linked free list
         (*(void**)p)     = *staticNextLinkP;
         *staticNextLinkP = p;
+        PoisonBlock_ (p, blockSize);
     }
     catch (const Execution::Thread::AbortException&) {
         Execution::Thread::SuppressInterruptionInContext suppressContext;
@@ -39,6 +40,7 @@ void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** stat
         // push p onto the head of linked free list
         (*(void**)p)     = *staticNextLinkP;
         *staticNextLinkP = p;
+        PoisonBlock_ (p, blockSize);
     }
 }
 #endif
