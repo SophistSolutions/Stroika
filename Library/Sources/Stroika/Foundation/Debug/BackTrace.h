@@ -57,16 +57,18 @@ namespace Stroika::Foundation::Debug {
          *        info symbol 0x1b974
          *      ... etc for each symbol returned in []
          *
-         *  \note   A frame shows its function's name where one can be found. On Linux, with GCC's libbacktrace - which
-         *          configure uses wherever the compiler finds it (GCC ships it) - that is every function, from the program's
-         *          symbol table and debug information (so in Release too, unless stripped), with its file and line
-         *          (fIncludeSourceLines), and each function inlined into a frame a frame of its own. Without it - and on
-         *          macOS - a name comes from the dynamic symbol table (boost's default, glibc's backtrace ()), which holds a
-         *          program's own functions only if it is linked with -rdynamic - as Debug configurations are (configure's
-         *          --apply-default-debug-flags; or --extra-linker-args -rdynamic). On UNIX, a frame with no name shows where
-         *          its call lies instead, [<module>+0x<offset>]: on Linux, addr2line -f -C -i -e <module> 0x<offset> turns
-         *          that into function, file and line (-i: with the functions inlined there) - for a stripped program, run
-         *          against the unstripped build of it.
+         *  \note   A frame shows its function's name where one can be found - from the best source the build has:
+         *          o   Linux: GCC's libbacktrace, which configure uses wherever the compiler finds it (GCC ships it): every
+         *              function, from the program's symbol table and debug information (so in Release too, unless stripped),
+         *              with its file and line (fIncludeSourceLines), and each function inlined into a frame a frame of its own.
+         *          o   Windows: std::stacktrace (as MSVC builds C++23): every function, from the program's .pdb; else boost's.
+         *          o   macOS - and Linux without libbacktrace: the dynamic symbol table (dladdr), which holds a program's own
+         *              functions where it exports them - macOS does; Linux only if linked with -rdynamic, as Debug
+         *              configurations are (configure's --apply-default-debug-flags; or --extra-linker-args -rdynamic) - and
+         *              never one with internal linkage.
+         *          On UNIX, a frame with no name shows where its call lies instead, [<module>+0x<offset>]: on Linux,
+         *          addr2line -f -C -i -e <module> 0x<offset> turns that into function, file and line (-i: with the functions
+         *          inlined there) - for a stripped program, run against the unstripped build of it.
          *
          *  \note   BackTrace () Uses no Stroika classes internally (like String, InlineBuffer) etc, since
          *          doing so could create deadlocks in the likely use cases where one would want to call this, from
@@ -74,17 +76,11 @@ namespace Stroika::Foundation::Debug {
          *
          *          This DOES - however - however, call STL routines and C-library routines, like string::CTOR {}
          *
-         *  \note   On Windows, this maybe implemented using Boost, and may use COM, initializing it with unfriendly
-         *          values (like MultiThreading init).
+         *  \note   On Windows without std::stacktrace (a C++20 build), this uses boost's, which may use COM, initializing it
+         *          with unfriendly values (like MultiThreading init). You can construct a
+         *          Execution::Platform::Windows::COMInitializer before any invocations to Capture() (stacktrace) - to avoid
+         *          problems caused by this (only really affects COM-based applications).
          *
-         *          You can construct a Execution::Platform::Windows::COMInitializer before any invocations to Capture()
-         *          (stacktrace) - to avoid problems caused by this (only really affects COM-based applications).
-         *
-         *  \note   There was a proposal to add something like this to C++20 (http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2019/p0881r5.html)
-         *          but it doesn't appear to have made the cat.
-         *
-         *          For now, typically delegate to https://www.boost.org/doc/libs/1_65_1/doc/html/stacktrace.html
-         *      
          *  \note The first few frames are internal to the implementation of BackTrace() so not interesting
          *
          *  \note   The stack walk can stop early. On x86 it stops at the first frame without a frame pointer - and optimized

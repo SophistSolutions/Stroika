@@ -3,38 +3,33 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <cstdlib> // to force __GLIBCXX__ define reference
+#include <algorithm>
+#include <cstdint>
+#include <cstdlib>
+#include <limits>
 #include <sstream>
+#include <string>
+#include <vector>
 
 #if qStroika_Platform_POSIX
+#include <cxxabi.h>
 #include <dlfcn.h>
+#include <execinfo.h>
+#endif
+#if qStroika_Platform_Linux
+#include <link.h>
 #endif
 
-#if qStroika_Platform_Linux
-#include <execinfo.h>
-#include <link.h>
-#include <unistd.h>
-#if defined(__GNUC__) && defined(__GLIBCXX__)
-#include <cxxabi.h>
-#endif
-#elif qStroika_Platform_MacOS
-#define BOOST_STACKTRACE_GNU_SOURCE_NOT_REQUIRED 1
-#elif qStroika_Platform_Windows
+// The backend, the best this build has: GCC's libbacktrace (Linux); else std::stacktrace (Windows, as MSVC builds C++23;
+// libstdc++'s in C++23 - libbacktrace too); else, on Windows, boost's; else (macOS, or Linux without libbacktrace) backtrace ()
+#if qStroika_HasComponent_libbacktrace
+#include <backtrace.h>
+#elif defined(__cpp_lib_stacktrace)
+#include <stacktrace>
+#elif qStroika_Platform_Windows and qStroika_HasComponent_boost
 #include <Windows.h>
 // BOOST_STACKTRACE_USE_WINDBG seems to be default on windows, and very slow
 #define BOOST_STACKTRACE_USE_WINDBG_CACHED 1
-#endif
-
-#if qStroika_HasComponent_libbacktrace
-#include <backtrace.h>
-#include <cxxabi.h>
-#endif
-
-#if defined(__cpp_lib_stacktrace)
-#include <stacktrace>
-#endif
-
-#if qStroika_HasComponent_boost
 #include <boost/stacktrace.hpp>
 #endif
 
@@ -51,6 +46,19 @@ using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Debug;
 
 namespace {
+    // One frame of the backtrace, numbered, on its own line - after a "..." line, before the first, where the skipped frames
+    // were (Capture's own, at least)
+    [[maybe_unused]] void WriteFrame_ (stringstream& out, unsigned int frameNumber, const string& frame)
+    {
+        if (frameNumber == 0) {
+            out << "..." << Characters::kEOL<char>;
+        }
+        out.width (2);
+        out << frameNumber;
+        out.width (0);
+        out << "# " << frame << ";" << Characters::kEOL<char>;
+    }
+
 #if qStroika_Platform_POSIX
     // Where a frame's call lies - "[<module>+0x<offset>]", the arguments addr2line takes - for a frame with no name; "" if
     // dladdr cannot tell. A frame's address is where its call returns to, just past the call: one byte back is in the call,
@@ -77,6 +85,15 @@ namespace {
         o << "[" << (info.dli_fname == nullptr ? "?" : info.dli_fname) << "+0x" << hex << reinterpret_cast<uintptr_t> (call) - loadBias << "]";
         return o.str ();
     }
+
+    // a C++ (mangled) name as the source writes it - or as given, if it is not one
+    [[maybe_unused]] string Demangle_ (const char* name)
+    {
+        int                     status    = -1;
+        char*                   demangled = abi::__cxa_demangle (name, nullptr, nullptr, &status);
+        [[maybe_unused]] auto&& cleanup   = Execution::Finally ([demangled] () noexcept { ::free (demangled); });
+        return status == 0 and demangled != nullptr ? string{demangled} : string{name};
+    }
 #endif
 
 #if qStroika_HasComponent_libbacktrace
@@ -86,15 +103,6 @@ namespace {
     {
         static backtrace_state* sState_ = ::backtrace_create_state (nullptr, 1, [] (void*, const char*, int) {}, nullptr);
         return sState_;
-    }
-
-    // a C++ (mangled) name as the source writes it - or as given, if it is not one
-    string Demangle_ (const char* name)
-    {
-        int                     status    = -1;
-        char*                   demangled = abi::__cxa_demangle (name, nullptr, nullptr, &status);
-        [[maybe_unused]] auto&& cleanup   = Execution::Finally ([demangled] () noexcept { ::free (demangled); });
-        return status == 0 and demangled != nullptr ? string{demangled} : string{name};
     }
 
     // a frame - or a function inlined into one - as libbacktrace describes it: its function, from the debug information, else
@@ -139,21 +147,21 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
     [[maybe_unused]] auto&& clear = Execution::Finally ([] () noexcept { tCapturing_ = false; });
 
     Execution::Thread::SuppressInterruptionInContext suppressAborts;
-    [[maybe_unused]] unsigned int                    useSkipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames);
-
-    useSkipFrames += 1; // always skip this frame, because anyone calling BackTrace() doens't care to see its implementation in the trace
-
-    [[maybe_unused]] unsigned usingMaxFrames = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
+    // fSkipFrames = 0 starts at Capture's caller: Capture's own frame is always skipped
+    [[maybe_unused]] unsigned int skipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames) + 1;
+    [[maybe_unused]] unsigned int maxFrames  = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
+    [[maybe_unused]] bool includeSourceLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
+    stringstream          out;
 
 #if qStroika_HasComponent_libbacktrace
     // each frame named from the program's symbol table and debug information, which libbacktrace reads from its files - in a
     // Release build too - with each function inlined into it a frame of its own, innermost first
     struct Walk_ {
-        bool         fIncludeSourceLines;
-        unsigned int fMaxFrames;
-        unsigned int fFrames{0};
-        stringstream fOut;
-    } walk{options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines), usingMaxFrames};
+        bool          fIncludeSourceLines;
+        unsigned int  fMaxFrames;
+        unsigned int  fFrames;
+        stringstream* fOut;
+    } walk{includeSourceLines, maxFrames, 0, &out};
     auto onFrame = [] (void* data, uintptr_t pc, const char* file, int line, const char* function) -> int {
         Walk_& w = *static_cast<Walk_*> (data);
         if (pc == static_cast<uintptr_t> (-1)) {
@@ -164,154 +172,59 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
         if (w.fFrames >= w.fMaxFrames) {
             return 1; // ends the walk
         }
-        if (w.fFrames == 0) {
-            w.fOut << "..." << Characters::kEOL<char>; // where the skipped frames were - Capture's own, at least
-        }
-        w.fOut.width (2);
-        w.fOut << w.fFrames++;
-        w.fOut.width (0);
-        w.fOut << "# " << LibBacktraceFrame_ (pc, file, line, function, w.fIncludeSourceLines) << ";" << Characters::kEOL<char>;
+        WriteFrame_ (*w.fOut, w.fFrames++, LibBacktraceFrame_ (pc, file, line, function, w.fIncludeSourceLines));
         return 0;
     };
-    ::backtrace_full (LibBacktraceState_ (), static_cast<int> (useSkipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
-    return Characters::NarrowSDK2Wide (walk.fOut.str (), eIgnoreErrors);
+    ::backtrace_full (LibBacktraceState_ (), static_cast<int> (skipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
 #elif defined(__cpp_lib_stacktrace)
     // current () requires skip + max_depth to fit its size_type - just 16 bits in libstdc++, and 32 for MSVC x86 - and the
-    // default usingMaxFrames is UINT_MAX
-    auto st = std::stacktrace::current (useSkipFrames, min<size_t> (usingMaxFrames, numeric_limits<std::stacktrace::size_type>::max () - useSkipFrames));
-    stringstream o;
+    // default maxFrames is UINT_MAX
+    auto st = std::stacktrace::current (skipFrames, min<size_t> (maxFrames, numeric_limits<std::stacktrace::size_type>::max () - skipFrames));
+    unsigned int frameNumber = 0;
     for (const stacktrace_entry& entry : st) {
 #if qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy
         if (not entry) {
             continue;
         }
 #endif
-        string eText = entry.description ();
-        if (eText.empty ()) {
+        string frame = entry.description ();
+        if (frame.empty ()) {
             // no name: its source file and line, where debug information gives them; else where its code lies
-            eText = entry.source_file ();
-            if (not eText.empty ()) {
-                eText += "#" + to_string (entry.source_line ());
+            if (not entry.source_file ().empty ()) {
+                frame = entry.source_file () + ":" + to_string (entry.source_line ());
             }
 #if qStroika_Platform_POSIX
             else {
-                eText = ModuleAndOffset_ (reinterpret_cast<const void*> (entry.native_handle ()));
+                frame = ModuleAndOffset_ (reinterpret_cast<const void*> (entry.native_handle ()));
             }
 #endif
         }
-        else if (options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines)) {
-            eText += "#" + to_string (entry.source_line ());
+        else if (includeSourceLines and not entry.source_file ().empty ()) {
+            frame += " at " + entry.source_file () + ":" + to_string (entry.source_line ());
         }
-        o << eText << ";" << Characters::kEOL<char>;
+        WriteFrame_ (out, frameNumber++, frame);
     }
-    return Characters::NarrowSDK2Wide (o.str (), eIgnoreErrors);
-#elif qStroika_HasComponent_boost
-    using namespace boost;
-
-    // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves), in Debug or
-    // Release - so skip just ours, and let it apply the limit too
-    auto bt = stacktrace::stacktrace (useSkipFrames, usingMaxFrames);
-
-    wstringstream result; // avoid use of StringBuild to avoid dependencies on the rest of stroika
-    streamsize    w      = result.width ();
-    size_t        frames = bt.size ();
-
-    if (useSkipFrames != 0 and frames != 0) {
-        result << L"..." << Characters::kEOL<wchar_t>;
+#elif qStroika_Platform_Windows and qStroika_HasComponent_boost
+    // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves) - so skip just ours,
+    // and let it apply the limit too
+    auto bt = boost::stacktrace::stacktrace (skipFrames, maxFrames);
+    for (size_t i = 0; i < bt.size (); ++i) {
+        WriteFrame_ (out, static_cast<unsigned int> (i), includeSourceLines ? boost::stacktrace::to_string (bt[i]) : bt[i].name ());
     }
-
-    bool includeSrcLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
-    for (size_t i = 0; i < frames; ++i) {
-        result.width (2);
-        result << i;
-        result.width (w);
-        result << L"# ";
-        string name  = bt[i].name ();
-        string frame = includeSrcLines ? boost::stacktrace::to_string (bt[i]) : name;
-#if qStroika_Platform_POSIX
-        if (name.empty ()) {
-            string where = ModuleAndOffset_ (bt[i].address ());
-            frame += (frame.empty () or where.empty () ? "" : " ") + where;
-        }
-#endif
-        result << String::FromNarrowSDKString (frame).As<wstring> ();
-        result << L";" << Characters::kEOL<wchar_t>;
-    }
-    return result.str ();
-#elif qStroika_Platform_Linux
-    /*
-     *  @see http://man7.org/linux/man-pages/man3/backtrace.3.html
-     */
-    constexpr size_t kMaxStackSize_ = 100; // could look at return size and re-run if equals exactly...
-    // @todo combine maxFrames with trial and error on backtrace() calls
+#elif qStroika_Platform_POSIX
+    // each frame named from the dynamic symbol table (dladdr) - where a program's own functions are only if it exports them
+    // (macOS does; Linux only with -rdynamic), and never one with internal linkage - else where its code lies
     if constexpr (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer) {
-        ++useSkipFrames; // ASan and TSan interpose on backtrace (), so their interceptor is its first frame
+        ++skipFrames; // ASan and TSan interpose on backtrace (), so their interceptor is its first frame
     }
-    void*  stackTraceBuf[kMaxStackSize_]{};
-    int    nptrs = ::backtrace (stackTraceBuf, std::size (stackTraceBuf));
-    char** syms  = ::backtrace_symbols (stackTraceBuf, nptrs);
-    if (syms == NULL) {
-        //DbgTrace ("%d errno", errno); // perror("backtrace_symbols");
-        return wstring{};
+    vector<void*> frames (min<size_t> (static_cast<size_t> (skipFrames) + maxFrames, 256)); // backtrace () takes an int count
+    int           n = ::backtrace (frames.data (), static_cast<int> (frames.size ()));
+    for (int i = static_cast<int> (skipFrames); i < n; ++i) {
+        const void* call = static_cast<const std::byte*> (frames[i]) - 1; // one byte back from where it returns: in the call
+        Dl_info     info{};
+        WriteFrame_ (out, static_cast<unsigned int> (i) - skipFrames,
+                     ::dladdr (call, &info) != 0 and info.dli_sname != nullptr ? Demangle_ (info.dli_sname) : ModuleAndOffset_ (frames[i]));
     }
-    auto narrow2Wide = [] (const char* s) -> wstring {
-        wstring symStr;
-        for (const char* p = s; *p != '\0'; ++p) {
-            symStr += *p;
-        }
-        return symStr;
-    };
-    [[maybe_unused]] auto&& cleanup = Execution::Finally ([syms] () noexcept {
-        if (syms != nullptr)
-            ::free (syms);
-    });
-    wstring                 out;
-    if (useSkipFrames != 0 and nptrs != 0) {
-        out += wstring{L"..."} + Characters::kEOL<wchar_t>;
-    }
-    for (int j = 0; j < nptrs; j++) {
-        if (j < useSkipFrames) {
-            continue;
-        }
-        if (j - useSkipFrames >= usingMaxFrames) {
-            break;
-        }
-        wstring symStr = narrow2Wide (syms[j]);
-#if defined(__GNUC__) && defined(__GLIBCXX__)
-        //
-        // Example output from backtrace_symbols:
-        //      /media/Sandbox/lewis-Sandbox/Stroika-DevRoot/Builds/Debug/Samples_SimpleService(_ZN7Stroika10Foundation9Execution8Private_8GetBT_wsEv+0x21) [0x7fc677]
-        //
-        //  abi::__cxa_demangle requires just the _ZN7Stroika10Foundation9Execution8Private_8GetBT_wsEv part, so extract it.
-        //
-        const char* beginOfName = ::strchr (syms[j], '(');
-        if (beginOfName != nullptr) {
-            beginOfName++;
-        }
-        const char* endOfName = (beginOfName == nullptr) ? nullptr : ::strchr (beginOfName, '+');
-        //if (endOfName == nullptr and beginOfName != nullptr) {
-        //  endOfName = ::strchr (beginOfName, ')');    // maybe no + sometimes?
-        //}
-        if (beginOfName != nullptr and endOfName != nullptr) {
-            int    status = -1;
-            string tmp{beginOfName, endOfName};
-            char*  realname = abi::__cxa_demangle (tmp.c_str (), 0, 0, &status);
-            if (status == 0) {
-                symStr = narrow2Wide ((string{static_cast<const char*> (syms[j]), beginOfName} + realname + endOfName).c_str ());
-            }
-            if (realname != nullptr) {
-                ::free (realname);
-            }
-        }
 #endif
-        out += symStr + L";" + Characters::kEOL<wchar_t>;
-    }
-    return out;
-#elif qStroika_Platform_Windows
-    // No real need todo this because boost does so well, but could be done pretty easily - see
-    // http://www.debuginfo.com/examples/src/SymFromAddr.cpp -- LGP 2020-03-01
-    return wstring{};
-#else
-    return wstring{};
-#endif
+    return Characters::NarrowSDK2Wide (out.str (), eIgnoreErrors);
 }
