@@ -2205,7 +2205,7 @@ OPTIONS_ = [
             Configure_.OptionBuildToolsRoot_),
     Option_("assertions", ENABLE_DISABLE_DEFAULT_, "Enables/disable assertion feature (setting qStroika_Foundation_Debug_AssertionsChecked)",
             Set_("gAssertionsEnabled")),
-    Option_("block-allocation", {"enable": "1", "disable": "0", "default": None}, "Enables/disable block-allocation (a feature that improves performance, but messes up valgrind)",
+    Option_("block-allocation", {"enable": "1", "disable": "0", "default": None}, "Enables/disable block-allocation (a feature that improves performance)",
             Configure_.OptionBlockAllocation_),
     Option_("valgrind", {"enable": "1", "disable": "0", "default": None}, "Enables/disable valgrind-specific runtime code",
             Configure_.OptionValgrind_),

@@ -32,7 +32,7 @@ void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** stat
         // push p onto the head of linked free list
         (*(void**)p)     = *staticNextLinkP;
         *staticNextLinkP = p;
-        PoisonBlock_ (p, blockSize);
+        BlockFreed_ (staticNextLinkP, p, blockSize);
     }
     catch (const Execution::Thread::AbortException&) {
         Execution::Thread::SuppressInterruptionInContext suppressContext;
@@ -40,7 +40,7 @@ void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** stat
         // push p onto the head of linked free list
         (*(void**)p)     = *staticNextLinkP;
         *staticNextLinkP = p;
-        PoisonBlock_ (p, blockSize);
+        BlockFreed_ (staticNextLinkP, p, blockSize);
     }
 }
 #endif

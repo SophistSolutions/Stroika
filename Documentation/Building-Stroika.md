@@ -268,7 +268,7 @@ Targets:
                                       Visual Studio's File > Open > Folder lists) and VS Code's settings - making the default
                                       configurations first, if there are none. Run it before opening an IDE
     default-configurations:      -    Creates the default configurations in Configurations folder; see ./configure -help for environment variables
-                                      e.g. EXTRA_CONFIGURE_ARGS='--openssl-extraargs purify --block-allocation disable' make default-configurations
+                                      e.g. EXTRA_CONFIGURE_ARGS='--openssl-extraargs purify --valgrind enable' make default-configurations
                                       OR EXTRA_CONFIGURE_ARGS='--build-platform VisualStudio.Net-2022' make default-configurations
                                       OR PLATFORM='VisualStudio.Net-2022' make default-configurations
     list-configurations:         -    prints all available configurations (each can be used as arg to CONFIGURATION= make lines)
@@ -318,7 +318,7 @@ PARAMETER is the element's name, as that file shows it.
   ~~~bash
   make default-configuration
 
-  make default-configurations DEFAULT_CONFIGURATION_ARGS='--openssl use --OpenSSL-ExtraArgs purify --block-allocation disable --valgrind enable'
+  make default-configurations DEFAULT_CONFIGURATION_ARGS='--openssl use --OpenSSL-ExtraArgs purify --valgrind enable'
 
   ./configure DEFAULT_CONFIG
 

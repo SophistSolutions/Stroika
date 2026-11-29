@@ -7,6 +7,7 @@
 
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
+#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/SpinLock.h"
 #include "Stroika/Foundation/Math/Common.h"
@@ -84,29 +85,24 @@ namespace Stroika::Foundation::Memory {
 #endif
 
         /*
-         *  Built with the address sanitizer, a block in a pool's free list is poisoned - from when it is freed until it is handed
-         *  out again - so ASan reports any access to it: a use after free, or a double free (Deallocate writes its free-list
-         *  link). Its own allocator never sees these blocks. Poisoned or not, each is changed only under the pool's lock: a
-         *  block poisoned outside it could be one another thread has just been handed. Without ASan, these do nothing.
+         *  What a memory checker is told of a pool's blocks, so it reports a use after free, or a double free, of a block-allocated
+         *  object as of any other: a block in a pool's free list is off limits - from when it is freed until it is handed out
+         *  again - but for its free-list link, while the pool reads or writes it. Its own allocator never sees these blocks.
+         *      o   The address sanitizer: a free block is poisoned, so ASan reports an access to it as use-after-poison.
+         *      o   Valgrind's memcheck, configured --valgrind enable: each pool is a memcheck memory pool (named by its head
+         *          link's address), whose blocks memcheck tracks as it does malloc's - a use after free reported with where
+         *          the block was allocated and freed, a block handed out read as uninitialized, a leak as of the object.
+         *  Each is called only under the pool's lock: a block changed outside it could be one another thread has just been
+         *  handed. With neither tool, these do nothing.
          */
-        inline void PoisonBlock_ ([[maybe_unused]] void* p, [[maybe_unused]] size_t size) noexcept
+        inline void ChunkAdded_ ([[maybe_unused]] const void* pool, [[maybe_unused]] void* chunk, [[maybe_unused]] size_t size) noexcept
         {
+            // each of its blocks free
 #if defined(ASAN_POISON_MEMORY_REGION)
-            ASAN_POISON_MEMORY_REGION (p, size);
+            ASAN_POISON_MEMORY_REGION (chunk, size);
 #endif
-        }
-        inline void UnpoisonBlock_ ([[maybe_unused]] void* p, [[maybe_unused]] size_t size) noexcept
-        {
-#if defined(ASAN_UNPOISON_MEMORY_REGION)
-            ASAN_UNPOISON_MEMORY_REGION (p, size);
-#endif
-        }
-        /*
-         *  A pool never frees its chunks (by design, not a leak) - and LeakSanitizer, which reads no poisoned memory, cannot
-         *  follow the free list to a chunk holding only free blocks: so it is told so, of each chunk.
-         */
-        inline void NotALeak_ ([[maybe_unused]] void* chunk) noexcept
-        {
+            // A pool never frees its chunks (by design, not a leak) - and LeakSanitizer, which reads no poisoned memory, cannot
+            // follow the free list to a chunk holding only free blocks: so it is told so, of each chunk.
 #if not defined(_MSC_VER) // MSVC's address sanitizer has no leak checker (as of MSVC 19.51)
 #if defined(__SANITIZE_ADDRESS__)
             __lsan_ignore_object (chunk);
@@ -115,6 +111,51 @@ namespace Stroika::Foundation::Memory {
             __lsan_ignore_object (chunk);
 #endif
 #endif
+#endif
+#if qStroika_FeatureSupported_Valgrind
+            if (not VALGRIND_MEMPOOL_EXISTS (pool)) {
+                VALGRIND_CREATE_MEMPOOL (pool, 0, false);
+            }
+            VALGRIND_MAKE_MEM_NOACCESS (chunk, size);
+#endif
+        }
+        inline void LinkUsable_ ([[maybe_unused]] void* block) noexcept
+        {
+            // a free block's link, for the pool to read or write
+#if defined(ASAN_UNPOISON_MEMORY_REGION)
+            ASAN_UNPOISON_MEMORY_REGION (block, sizeof (void*));
+#endif
+#if qStroika_FeatureSupported_Valgrind
+            VALGRIND_MAKE_MEM_DEFINED (block, sizeof (void*));
+#endif
+        }
+        inline void LinkOffLimits_ ([[maybe_unused]] void* block) noexcept
+        {
+#if defined(ASAN_POISON_MEMORY_REGION)
+            ASAN_POISON_MEMORY_REGION (block, sizeof (void*));
+#endif
+#if qStroika_FeatureSupported_Valgrind
+            VALGRIND_MAKE_MEM_NOACCESS (block, sizeof (void*));
+#endif
+        }
+        inline void BlockHandedOut_ ([[maybe_unused]] const void* pool, [[maybe_unused]] void* block, [[maybe_unused]] size_t size) noexcept
+        {
+            // after its link is read: memcheck then reads the whole block as uninitialized
+#if defined(ASAN_UNPOISON_MEMORY_REGION)
+            ASAN_UNPOISON_MEMORY_REGION (block, size);
+#endif
+#if qStroika_FeatureSupported_Valgrind
+            VALGRIND_MEMPOOL_ALLOC (pool, block, size);
+#endif
+        }
+        inline void BlockFreed_ ([[maybe_unused]] const void* pool, [[maybe_unused]] void* block, [[maybe_unused]] size_t size) noexcept
+        {
+            // after its link is written - which, for a block freed already, the tool reports
+#if defined(ASAN_POISON_MEMORY_REGION)
+            ASAN_POISON_MEMORY_REGION (block, size);
+#endif
+#if qStroika_FeatureSupported_Valgrind
+            VALGRIND_MEMPOOL_FREE (pool, block);
 #endif
         }
     }
@@ -178,7 +219,7 @@ namespace Stroika::Foundation::Memory {
         }
         void* result = p;
         AssertNotNull (result);
-        Private_::UnpoisonBlock_ (result, SIZE); // handed out - and its link, read below, readable
+        Private_::LinkUsable_ (result);
         /*
          *  Treat this as a linked list, and make head point to next member.
          *
@@ -187,6 +228,7 @@ namespace Stroika::Foundation::Memory {
         static_assert (sizeof (void*) == sizeof (atomic<void*>), "atomic doesn't change size");
         // even though we have 'acquired' a logical lock, the memory at address 'p' may not be syned to our local processor/thread
         void* next = reinterpret_cast<const atomic<void*>*> (p)->load (memory_order_acquire);
+        Private_::BlockHandedOut_ (&sHeadLink_, result, SIZE);
         if constexpr (kTryMemoryOrderOptimizations_) {
             Verify (sHeadLink_.exchange (next, memory_order_release) == Private_::kLockedSentinel_); // must return Private_::kLockedSentinel_ cuz we owned lock, so Private_::kLockedSentinel_ must be there
         }
@@ -205,11 +247,12 @@ namespace Stroika::Foundation::Memory {
         }
         void* result = sHeadLink_;
         AssertNotNull (result);
-        Private_::UnpoisonBlock_ (result, SIZE); // handed out - and its link, read below, readable
+        Private_::LinkUsable_ (result);
         /*
          * treat this as a linked list, and make head point to next member
          */
         sHeadLink_ = (*(void**)sHeadLink_);
+        Private_::BlockHandedOut_ (&sHeadLink_, result, SIZE);
         return result;
 #endif
     }
@@ -244,7 +287,7 @@ namespace Stroika::Foundation::Memory {
         static_assert (sizeof (void*) == sizeof (atomic<void*>), "atomic doesn't change size");
         void* newHead = p;
         reinterpret_cast<atomic<void*>*> (newHead)->store (prevHead, memory_order_release);
-        Private_::PoisonBlock_ (newHead, SIZE); // before the exchange below lets another thread take it
+        Private_::BlockFreed_ (&sHeadLink_, newHead, SIZE); // before the exchange below lets another thread take it
         if constexpr (kTryMemoryOrderOptimizations_) {
             Verify (sHeadLink_.exchange (newHead, memory_order_release) == Private_::kLockedSentinel_); // must return Private_::kLockedSentinel_ cuz we owned lock, so Private_::kLockedSentinel_ must be there
         }
@@ -276,7 +319,7 @@ namespace Stroika::Foundation::Memory {
                     links.reserve (links.size () * 2);
                 }
                 links.push_back (link);
-                UnpoisonBlock_ (link, SIZE); // its link read here, and perhaps rewritten below - poisoned again at the end
+                LinkUsable_ (link); // read here, and perhaps rewritten below - off limits again at the end
                 link = *(void**)link;
             }
         }
@@ -334,7 +377,7 @@ namespace Stroika::Foundation::Memory {
             *curLink = nullptr;
         }
         for (void* block : links) {
-            PoisonBlock_ (block, SIZE);
+            LinkOffLimits_ (block);
         }
 #endif
     }
@@ -389,8 +432,7 @@ namespace Stroika::Foundation::Memory {
             // The FINAL link must be NULL-terminated
             nextLinkAlias->fNext = nullptr;
         }
-        PoisonBlock_ (newLinks, kChunks * SIZE); // every block free, until Allocate hands it out
-        NotALeak_ (newLinks);
+        ChunkAdded_ (&sHeadLink_, newLinks, kChunks * SIZE);
         return newLinks;
     }
 

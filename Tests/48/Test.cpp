@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 
 #include "Stroika/Foundation/Memory/BLOB.h"
@@ -754,6 +755,26 @@ namespace {
         else {
             GTEST_SKIP () << "not built with the address sanitizer";
         }
+    }
+    GTEST_TEST (Foundation_Memory_, ValgrindSeesBlockAllocatedUseAfterFree_)
+    {
+        Debug::TraceContextBumper ctx{"ValgrindSeesBlockAllocatedUseAfterFree_"};
+#if qStroika_FeatureSupported_Valgrind
+        if (RUNNING_ON_VALGRIND) {
+            // memcheck holds a freed block-allocated object off limits, so it reports a read of it - a use after free - as of any
+            // other object. Asked here without reading it, which would be an error
+            auto addressable = [] (const void* p) {
+                char vbits[sizeof (int)];
+                return VALGRIND_GET_VBITS (p, vbits, sizeof (vbits)) == 1;
+            };
+            BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
+            EXPECT_TRUE (addressable (&p->fValue));
+            delete p;
+            EXPECT_FALSE (addressable (&p->fValue));
+            return;
+        }
+#endif
+        GTEST_SKIP () << "not running under valgrind, or not configured --valgrind enable";
     }
 }
 #endif

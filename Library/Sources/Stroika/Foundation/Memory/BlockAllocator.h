@@ -66,7 +66,11 @@ namespace Stroika::Foundation::Memory {
      *
      *  \note   Built with the address sanitizer, a freed block stays poisoned until it is allocated again, so ASan reports a use
      *          after free, or a double free, of a block-allocated object - as "use-after-poison", without its allocating and
-     *          freeing stacks. One freed block is the next one of its size allocated, so a use after that is not reported.
+     *          freeing stacks. Configured --valgrind enable, and run under valgrind's memcheck, each block is an allocation of its
+     *          own: memcheck reports a use after free or a double free (the address described as inside its pool's chunk), a
+     *          read of a block before it is written, and a leak of the object, with where it was allocated. A pool's chunks are
+     *          never freed, which Tests/Valgrind-MemCheck-Common.supp tells memcheck. With either tool, one freed block is the
+     *          next one of its size allocated, so a use after that is not reported.
      *
      *  \note   Design Note: alignas / alignment of allocated values
      *          https://github.com/SophistSolutions/Stroika/issues/648 (STK-511)

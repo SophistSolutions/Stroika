@@ -17,3 +17,15 @@
    Memcheck:Cond
    fun:_ZN7Stroika10Foundation10Characters8Private_14FloatToString_IdEENS1_6StringET_RKNS1_6Number20FloatToStringOptionsE
 }
+
+#   BlockAllocator's chunks - never freed, by design (Memory/BlockAllocator.h). Configured --valgrind enable, memcheck tracks
+#   each block in a chunk as an allocation of its own, so a leaked block-allocated object is reported as itself; but it cannot
+#   follow a pool's free list through its free blocks, which are off limits to it, and so reports a chunk holding only free
+#   blocks as lost. Memcheck has no client request to say so in code, as LeakSanitizer's __lsan_ignore_object does.
+{
+   BlockAllocator: a pool's chunk, never freed by design
+   Memcheck:Leak
+   match-leak-kinds: definite,indirect,possible
+   ...
+   fun:*GetMem_Util_*
+}
