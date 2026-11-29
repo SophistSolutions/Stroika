@@ -141,6 +141,13 @@ StroikaFindCMake = cmake_="$$($(StroikaSourceRoot)Build/Scripts/GetConfiguration
 	case "$$cmake_" in [A-Za-z]:/*) cmake_="$$(cygpath --unix "$$cmake_")";; esac &&\
 	case "$$cmake_" in */*) ctest_="$$(dirname "$$cmake_")/ctest";; *) ctest_=ctest;; esac
 
+# A recipe's start, before running cmake: cd to the current directory with any symbolic link in its path resolved. MSYS2 and
+# Cygwin hand a native Windows program the current directory as the shell spelled it - through ~/Sandbox -> C:\Sandbox, say -
+# and CMake records that in its build files, which then work only for a process allowed to follow that link (Windows'
+# Redirection Guard stops some from following one a non-administrator made). Linux and macOS give the resolved path anyway -
+#     @$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && "$$cmake_" --preset $(CONFIGURATION)
+StroikaCDResolvingSymbolicLinks = cd "$$(pwd -P)"
+
 # And jobs_ to the jobs make was given (-jN), for cmake's build - a build of its own, given them as
 # CMAKE_BUILD_PARALLEL_LEVEL, which the third-party components' build takes too (Stroika's CMakeLists.txt) - so not
 # given this make's MAKEFLAGS: its jobserver, its -s and -k. A -j with no count - as macOS's GNU make 3.81 passes on any
