@@ -729,9 +729,9 @@ GTEST_TEST (Foundation_IO_Network, Test3_HardwareAddresses_)
 GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
 {
     Debug::TraceContextBumper trcCtx{"Test3_InterfaceTypeAndHostInternal_"};
-    // what Interface::fType and fHostInternal promise, whatever interfaces this machine has
+    // what Interface::fType, fHostInternal and fVLANInfo promise, whatever interfaces this machine has
     for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        DbgTrace ("{}: type={}, hostInternal={}"_f, i.fInterfaceID, i.fType, i.fHostInternal);
+        DbgTrace ("{}: type={}, hostInternal={}, VLAN={}"_f, i.fInterfaceID, i.fType, i.fHostInternal, i.fVLANInfo);
         const auto id = i.fInterfaceID.AsNarrowSDKString ();
         if constexpr (qStroika_Platform_Linux or qStroika_Platform_MacOS or qStroika_Platform_Windows) {
             EXPECT_TRUE (i.fType.has_value ()) << id;
@@ -744,6 +744,10 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
         }
         if (i.fWirelessInfo) {
             EXPECT_TRUE (i.fType == Interface::Type::eWiFi) << id << ": has wireless info";
+        }
+        if (i.fVLANInfo) {
+            EXPECT_LE (i.fVLANInfo->fID, 4094) << id;
+            EXPECT_TRUE (i.fVLANInfo->fParentInterfaceID != i.fInterfaceID) << id << ": tagged on itself";
         }
     }
 }

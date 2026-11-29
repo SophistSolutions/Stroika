@@ -574,6 +574,11 @@ const ObjectVariantMapper Instruments::Network::Instrument::kObjectVariantMapper
     mapper.Add (mapper.MakeCommonSerializer_NamedEnumerations<Interface::Status> ());
     mapper.AddCommonType<Set<Interface::Status>> ();
     mapper.AddCommonType<optional<Set<Interface::Status>>> ();
+    mapper.AddClass<Interface::VLANInfo> ({
+        {"ID"sv, &Interface::VLANInfo::fID},
+        {"Parent-Interface-ID"sv, &Interface::VLANInfo::fParentInterfaceID},
+    });
+    mapper.AddCommonType<optional<Interface::VLANInfo>> ();
     mapper.AddClass<InterfaceInfo::Interface> ({
         {"Interface-ID"sv, &InterfaceInfo::Interface::fInterfaceID},
         {"Friendly-Name"sv, &InterfaceInfo::Interface::fFriendlyName},
@@ -581,6 +586,7 @@ const ObjectVariantMapper Instruments::Network::Instrument::kObjectVariantMapper
         {"Interface-Type"sv, &InterfaceInfo::Interface::fType},
         {"Host-Internal"sv, &InterfaceInfo::Interface::fHostInternal},
         {"Hardware-Address"sv, &InterfaceInfo::Interface::fHardwareAddress},
+        {"VLAN"sv, &InterfaceInfo::Interface::fVLANInfo},
         {"Interface-Status"sv, &InterfaceInfo::Interface::fStatus},
         {"Transmit-Speed-Baud"sv, &InterfaceInfo::Interface::fTransmitSpeedBaud},
         {"Receive-Link-Speed-Baud"sv, &InterfaceInfo::Interface::fReceiveLinkSpeedBaud},

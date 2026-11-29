@@ -22,6 +22,7 @@
 #include <unistd.h>
 #if qStroika_Platform_Linux
 #include <linux/ethtool.h>
+#include <linux/if_vlan.h>
 #include <linux/sockios.h>
 #ifndef ARPHRD_IP6GRE
 // the kernel's <linux/if_arp.h> defines it; glibc's <net/if_arp.h> (as of glibc 2.43), which clashes with that, does not
@@ -132,6 +133,23 @@ String Interface::WirelessInfo::ToString () const
 
 /*
  ********************************************************************************
+ ****************************** Interface::VLANInfo *****************************
+ ********************************************************************************
+ */
+String Interface::VLANInfo::ToString () const
+{
+    StringBuilder sb;
+    sb << "{"sv;
+    sb << "ID: "sv << fID;
+    if (fParentInterfaceID) {
+        sb << ", parentInterfaceID: "sv << *fParentInterfaceID;
+    }
+    sb << "}"sv;
+    return sb;
+}
+
+/*
+ ********************************************************************************
  ******************************* Interface::Bindings ****************************
  ********************************************************************************
  */
@@ -184,6 +202,9 @@ String Interface::ToString () const
     }
     if (fWirelessInfo) {
         sb << ", wirelessInfo: "sv << fWirelessInfo;
+    }
+    if (fVLANInfo) {
+        sb << ", VLANInfo: "sv << *fVLANInfo;
     }
     sb << ", bindings: "sv << fBindings;
 
@@ -368,6 +389,45 @@ namespace {
     };
 
 #if qStroika_Platform_Linux
+    // the DEVTYPE in an interface's /sys/class/net/<name>/uevent - the kind of virtual interface it is (vlan, vxlan, wwan, ...),
+    // if it says - else empty
+    string GetInterfaces_Linux_DevType_ (const string& name)
+    {
+        ifstream in{filesystem::path{"/sys/class/net"} / name / "uevent"};
+        for (string line; getline (in, line);) {
+            if (line.starts_with ("DEVTYPE=")) {
+                return line.substr (sizeof ("DEVTYPE=") - 1);
+            }
+        }
+        return string{};
+    }
+
+    /*
+     *  A VLAN interface's VLAN ID and the interface it is tagged on, by the SIOCGIFVLAN ioctl, which any user may make (unlike
+     *  reading /proc/net/vlan/config, root's alone). Made only for an interface whose DEVTYPE is vlan: made for any other, the
+     *  kernel loads its VLAN module (8021q), if it is not loaded already, just to answer no.
+     */
+    optional<Interface::VLANInfo> GetInterfaces_Linux_VLANInfo_ (int sd, const char* name)
+    {
+        if (GetInterfaces_Linux_DevType_ (name) != "vlan") {
+            return nullopt;
+        }
+        vlan_ioctl_args args{};
+        args.cmd = GET_VLAN_VID_CMD;
+        CString::Copy (args.device1, std::size (args.device1), name);
+        if (::ioctl (sd, SIOCGIFVLAN, &args) != 0) {
+            return nullopt;
+        }
+        Interface::VLANInfo result{.fID = static_cast<uint16_t> (args.u.VID)};
+        args     = {};
+        args.cmd = GET_VLAN_REALDEV_NAME_CMD;
+        CString::Copy (args.device1, std::size (args.device1), name);
+        if (::ioctl (sd, SIOCGIFVLAN, &args) == 0) {
+            result.fParentInterfaceID = String::FromSDKString (args.u.device2);
+        }
+        return result;
+    }
+
     /*
      *  An interface's Kind_, from what sysfs says of it in /sys/class/net/<name>/. The first of these that applies decides:
      *      o   No such directory (no sysfs to ask): Ethernet - a guess - and where it leads unknown.
@@ -400,15 +460,7 @@ namespace {
         if (not filesystem::is_directory (dir, ec)) {
             return {Interface::Type::eEthernet, nullopt};
         }
-        const string devType = [&] () {
-            ifstream in{dir / "uevent"};
-            for (string line; getline (in, line);) {
-                if (line.starts_with ("DEVTYPE=")) {
-                    return line.substr (sizeof ("DEVTYPE=") - 1);
-                }
-            }
-            return string{};
-        }();
+        const string devType = GetInterfaces_Linux_DevType_ (name);
         if (has ("phy80211") or has ("wireless")) {
             return {Interface::Type::eWiFi, false};
         }
@@ -450,6 +502,30 @@ namespace {
         return {Interface::Type::eEthernet, true};
     }
 #elif qStroika_Platform_MacOS
+    // what the SIOCGIFVLAN ioctl fills in - xnu's struct vlanreq, from <net/if_vlan_var.h>, which the macOS SDK does not ship (as
+    // of the macOS 26 SDK), though Apple's own ifconfig uses it
+    struct VLANRequest_ {
+        char    fParent[IFNAMSIZ];
+        u_short fTag;
+    };
+
+    /*
+     *  A VLAN interface's VLAN ID and the interface it is tagged on, by the SIOCGIFVLAN ioctl - nullopt for any other interface,
+     *  or a VLAN not yet given either. (Not SystemConfiguration's SCVLANInterface API, which lists only the VLANs set up in
+     *  System Settings, not those made by ifconfig.)
+     */
+    optional<Interface::VLANInfo> GetInterfaces_MacOS_VLANInfo_ (int sd, const char* name)
+    {
+        VLANRequest_ vlr{};
+        ifreq        req{};
+        CString::Copy (req.ifr_name, std::size (req.ifr_name), name);
+        req.ifr_data = reinterpret_cast<caddr_t> (&vlr);
+        if (::ioctl (sd, SIOCGIFVLAN, &req) != 0 or vlr.fParent[0] == '\0') {
+            return nullopt;
+        }
+        return Interface::VLANInfo{.fID = vlr.fTag, .fParentInterfaceID = String::FromSDKString (vlr.fParent)};
+    }
+
     /*
      *  An interface's Kind_, from its interface type (if_data's ifi_type, an IFT_* number), its functional type
      *  (SIOCGIFFUNCTIONALTYPE), and IOKit. The first of these that applies decides:
@@ -462,8 +538,9 @@ namespace {
      *      o   An interface type other than Ethernet, a bridge, a VLAN or a bond: eOther, where it leads unknown.
      *      The rest are Ethernet, and the question is where they lead. The functional type's "wired" cannot say: it is every
      *      Ethernet interface, a bridge included.
-     *      o   A bridge, VLAN or bond: unknown - macOS has no public API for the interfaces beneath one (a Thunderbolt Bridge
-     *          leads off the host; a bridge over VMs' links does not).
+     *      o   A VLAN: where the interface it is tagged on leads.
+     *      o   A bridge or bond: unknown - macOS has no public API for the interfaces beneath one (a Thunderbolt Bridge leads off
+     *          the host; a bridge over VMs' links does not).
      *      o   A functional type of INTCOPROC: a link to one of the Mac's own coprocessors (the T2 chip) - internal.
      *      o   One IOKit lists as a network interface, so with hardware behind it (a port, a USB or Thunderbolt adapter) - off the
      *          host.
@@ -504,8 +581,14 @@ namespace {
         switch (ifType) {
             case IFT_ETHER:
                 break;
-            case IFT_BRIDGE:
             case IFT_L2VLAN:
+                // its parent is Ethernet or a bond - never a VLAN, nor an interface whose flags matter here
+                if (optional<Interface::VLANInfo> vlan = GetInterfaces_MacOS_VLANInfo_ (sd, name); vlan and vlan->fParentInterfaceID) {
+                    return {Interface::Type::eEthernet,
+                            GetInterfaces_MacOS_Kind_ (sd, vlan->fParentInterfaceID->AsNarrowSDKString ().c_str (), 0).fHostInternal};
+                }
+                return {Interface::Type::eEthernet, nullopt};
+            case IFT_BRIDGE:
             case IFT_IEEE8023ADLAG:
                 return {Interface::Type::eEthernet, nullopt};
             default:
@@ -547,6 +630,11 @@ namespace {
 #endif
             newInterface.fType         = kind.fType;
             newInterface.fHostInternal = kind.fHostInternal;
+#if qStroika_Platform_Linux
+            newInterface.fVLANInfo = GetInterfaces_Linux_VLANInfo_ (sd, name);
+#elif qStroika_Platform_MacOS
+            newInterface.fVLANInfo = GetInterfaces_MacOS_VLANInfo_ (sd, name);
+#endif
         }
 
 #if qStroika_Platform_Linux
@@ -990,8 +1078,75 @@ namespace {
         return results;
     }
 
+    /*
+     *  The VLAN ID each network adapter's driver tags its frames with, by the adapter's GUID (its AdapterName) - for those whose
+     *  driver does. GetAdaptersAddresses does not say; each adapter's driver settings in the registry do, as Get-NetAdapter shows
+     *  them (and any user may read them):
+     *      o   VlanID ("VLAN ID" among the adapter's advanced properties) - 0 for none.
+     *      o   *PriorityVLANTag ("Packet Priority & VLAN"), where the driver has it: 2 or 3 if VLAN tagging is on.
+     */
+    Mapping<Common::GUID, uint16_t> GetInterfaces_Windows_VLANIDs_ ()
+    {
+        Mapping<Common::GUID, uint16_t> results;
+        // the network adapters' device class: a subkey for each adapter's driver settings (0000, 0001, ...)
+        HKEY adapters{};
+        if (::RegOpenKeyExW (HKEY_LOCAL_MACHINE, LR"(SYSTEM\CurrentControlSet\Control\Class\{4d36e972-e325-11ce-bfc1-08002be10318})", 0,
+                             KEY_READ, &adapters) != ERROR_SUCCESS) {
+            return results;
+        }
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([adapters] () noexcept { ::RegCloseKey (adapters); });
+        // a value in one adapter's subkey, as a number: an advanced property is a string ("10"), but a driver may keep a DWORD
+        auto readNumber = [&] (const wchar_t* subKey, const wchar_t* valueName) -> optional<unsigned long> {
+            DWORD   type{};
+            wchar_t buf[32]{};
+            DWORD   bufSize = sizeof (buf); // RegGetValueW NUL-terminates a string it returns
+            if (::RegGetValueW (adapters, subKey, valueName, RRF_RT_REG_SZ | RRF_RT_REG_DWORD, &type, buf, &bufSize) != ERROR_SUCCESS) {
+                return nullopt;
+            }
+            if (type == REG_DWORD) {
+                DWORD n;
+                ::memcpy (&n, buf, sizeof (n));
+                return n;
+            }
+            wchar_t*      end = nullptr;
+            unsigned long n   = ::wcstoul (buf, &end, 10);
+            return end != buf ? optional<unsigned long>{n} : nullopt;
+        };
+        try {
+            wchar_t subKey[256];
+            for (DWORD i = 0;; ++i) {
+                DWORD   subKeyLen = static_cast<DWORD> (std::size (subKey));
+                LSTATUS r         = ::RegEnumKeyExW (adapters, i, subKey, &subKeyLen, nullptr, nullptr, nullptr, nullptr);
+                if (r == ERROR_NO_MORE_ITEMS) {
+                    break;
+                }
+                if (r != ERROR_SUCCESS) {
+                    continue;
+                }
+                optional<unsigned long> vlanID = readNumber (subKey, L"VlanID");
+                if (not vlanID or *vlanID == 0 or *vlanID > 4094) {
+                    continue;
+                }
+                if (optional<unsigned long> tagging = readNumber (subKey, L"*PriorityVLANTag"); tagging and *tagging != 2 and *tagging != 3) {
+                    continue;
+                }
+                wchar_t adapterGUID[64]{};
+                DWORD   adapterGUIDSize = sizeof (adapterGUID);
+                if (::RegGetValueW (adapters, subKey, L"NetCfgInstanceId", RRF_RT_REG_SZ, nullptr, adapterGUID, &adapterGUIDSize) == ERROR_SUCCESS) {
+                    results.Add (Common::GUID{String{adapterGUID}}, static_cast<uint16_t> (*vlanID));
+                }
+            }
+        }
+        catch (...) {
+            // a NetCfgInstanceId that is not a GUID - never seen: the VLANs not yet found are left unknown
+            DbgTrace ("GetInterfaces_Windows_VLANIDs_: {}"_f, current_exception ());
+        }
+        return results;
+    }
+
     InterfacesByID GetInterfaces_Windows_ ()
     {
+        const Mapping<Common::GUID, uint16_t>    vlanIDs = GetInterfaces_Windows_VLANIDs_ ();
         Mapping<Common::GUID, WirelessInfoPlus_> wirelessInfo2Merge;
         try {
             wirelessInfo2Merge = GetInterfaces_Windows_WirelessInfo_ ();
@@ -1137,6 +1292,9 @@ namespace {
                 }
                 if (currAddresses->PhysicalAddressLength == 6) {
                     newInterface.fHardwareAddress = PrintMacAddr_ (currAddresses->PhysicalAddress, currAddresses->PhysicalAddress + 6);
+                }
+                if (optional<uint16_t> vlanID = vlanIDs.Lookup (newInterface.fInterfaceID)) {
+                    newInterface.fVLANInfo = Interface::VLANInfo{.fID = *vlanID};
                 }
 
 #if (NTDDI_VERSION >= NTDDI_WIN6)
