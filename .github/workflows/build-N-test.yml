@@ -22,6 +22,11 @@ on:
         description: "deploy_doxygen"
         required: false
         default: "false"
+      core_dumps:
+        description: "core_dumps: Linux jobs keep a crashed test's core file, and its program (their containers privileged)"
+        type: boolean
+        required: false
+        default: false
 
 # Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
 permissions:
@@ -106,11 +111,12 @@ jobs:
       ARTIFACTS_DIR: "/tmp/Artifacts/"
       # spelled out: an env value naming another (${ARTIFACTS_DIR}) is not expanded - here it made a directory of that name
       ARTIFACTS_DIR_BUILDLOGS: "/tmp/Artifacts/BUILD_LOGS/"
-    container: ${{ matrix.container_image }}:${{github.event.inputs.container_version || 'v3'}}
+    # privileged only for the core_dumps input: see "Core files, in the workspace"
+    container:
+      image: ${{ matrix.container_image }}:${{github.event.inputs.container_version || 'v3'}}
+      options: ${{ github.event.inputs.core_dumps == 'true' && '--privileged' || '' }}
     steps:
       - uses: actions/checkout@v7
-      # core_pattern: where a crash's core file goes - the runner's, as the container shares its kernel (TEMPORARY, 3.0d26:
-      # until Archive Core-Dumps looks there)
       - name: Build System Info (container version ${{github.event.inputs.container_version || 'v3'}})
         run: |
           lsb_release -d 2>/dev/null || true
@@ -121,7 +127,28 @@ jobs:
           grep processor /proc/cpuinfo | wc -l
           grep MemTotal /proc/meminfo
           df -h
-          echo "core_pattern: $(cat /proc/sys/kernel/core_pattern); core size limit: $(ulimit -c) (hard $(ulimit -Hc))"
+      # A crash's core file: on GitHub's runners the kernel's core_pattern pipes it to the runner's own systemd-coredump, outside
+      # this container (2026-11) - and only a privileged container can change it. So for a crash medusa's containers cannot
+      # reproduce, run this workflow by hand with core_dumps: the job's container is privileged, a crashing test leaves
+      # cores/core.<its program's path, / as !>.<pid> in the workspace, and the Core-Dumps artifact holds each with its program.
+      # ASan writes no core file unless told to.
+      - name: Core files, in the workspace (core_dumps)
+        if: github.event.inputs.core_dumps == 'true'
+        run: |
+          mkdir -p "$GITHUB_WORKSPACE/cores"
+          echo "$GITHUB_WORKSPACE/cores/core.%E.%p" > /proc/sys/kernel/core_pattern
+          echo "ASAN_OPTIONS=disable_coredump=0" >> "$GITHUB_ENV"
+          echo "core_pattern: $(cat /proc/sys/kernel/core_pattern); core size limit: $(ulimit -c)"
+      # a program in the workspace - a path the runner does not have - crashes: "Core files' programs" then copies it into cores/
+      - name: Core files, checked (TEMPORARY - for the first core_dumps run, 3.0d26)
+        if: github.event.inputs.core_dumps == 'true'
+        run: |
+          cp /bin/sleep core-check
+          ./core-check 60 &
+          sleep 1
+          kill -SEGV $!
+          wait $! || true
+          ls -l cores
       # GitHub's ubuntu-latest runners do not all have the same disk. On 2026-11-05 a Release job failed - "No space left on device",
       # archiving libstroika-frameworks.a (run 41957252631) - on a runner with a 72G disk, 5.5G free at the start; the same job on a
       # 145G runner (75G free) passed, using about 8G. Removing packages in this container ("Save space (Before Start of Builds)")
@@ -253,6 +280,23 @@ jobs:
           UBSAN_OPTIONS: "halt_on_error=1:print_stacktrace=1"
         run: |
           make run-tests
+      # each core's program - the next step deletes the tests
+      - name: Core files' programs (core_dumps)
+        if: always() && github.event.inputs.core_dumps == 'true'
+        run: |
+          for core in cores/core.*; do
+            [ -e "$core" ] || continue
+            program=$(basename "$core" | sed -E 's/^core\.(.*)\.[0-9]+$/\1/' | tr '!' '/')
+            cp -n "$program" cores/ || echo "no program for $core"
+          done
+          ls -l cores
+      - name: Archive Core-Dumps (core_dumps)
+        if: always() && github.event.inputs.core_dumps == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: CoreDumps (${{ matrix.displayTargetName }})
+          if-no-files-found: ignore
+          path: cores/
       - name: Save space
         if: always()
         run: |
@@ -303,15 +347,7 @@ jobs:
             ${{ env.ARTIFACTS_DIR }}PerformanceDump.txt
             ${{ env.ARTIFACTS_DIR_BUILDLOGS }}
             /tmp/Trace*.txt
-      - name: Archive Core-Dumps
-        if: always()
-        uses: actions/upload-artifact@v7
-        with:
-          name: CoreDumps (${{ matrix.displayTargetName }})
-          if-no-files-found: ignore
-          path: |
-            *core*
-  
+
   MacOS:
     needs: MacOSMatrixPrep
     runs-on: ${{ matrix.runs_on }}
