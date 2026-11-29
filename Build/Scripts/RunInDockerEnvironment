@@ -80,6 +80,15 @@ docker rm ${CONTAINER_NAME} >& /dev/null || true
 #  uses close_range). It is set here, not in an image: CMD2RUN runs by docker exec, which does not inherit limits set by
 #  the container's entrypoint. A caller's own --ulimit nofile in EXTRA_DOCKER_ARGS comes later, so wins.
 
+# Core files: --ulimit core=-1 lets a crash write one (Docker's default is the daemon's own limit). Ubuntu's crash handler,
+#  apport, takes a docker container's process for a host process (it runs in system.slice), so writes its core on the HOST,
+#  in /var/lib/apport/coredump - mounted here, read-only, where gdb in the container can read a core with the container's
+#  own program and libraries. apport names each after the program's path, and keeps the newest 5 per user.
+CORE_FILE_MOUNTS=""
+if [ -d /var/lib/apport/coredump ]; then
+	CORE_FILE_MOUNTS="-v /var/lib/apport/coredump:/var/lib/apport/coredump:ro"
+fi
+
 
 # -e COLUMNS=\"`tput cols`\" -e LINES=\"`tput lines`\" doesn't work perfectly, but better than completely shitty display of # of lines 
 #  which appears to be the docker default
@@ -133,6 +142,8 @@ RunCMD_ "docker run \
 	-v ${PRIVATE_COMPILER_BUILDS_DIR}:/private-compiler-builds \
 	--security-opt seccomp=unconfined \
 	--ulimit nofile=1024:524288 \
+	--ulimit core=-1 \
+	${CORE_FILE_MOUNTS} \
 	$EXTRATERMARGS \
 	--name ${CONTAINER_NAME} \
 	-h ${CONTAINER_NAME} \

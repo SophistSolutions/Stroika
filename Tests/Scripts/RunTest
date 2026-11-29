@@ -89,6 +89,11 @@ if [ -z "$REMOTE" ] ; then
 		exit 2
 	fi
 	report_ "$RunPrefix $VALPREFIX_ $SHOWN_EXE_ $ARGS_"
+	# A crash leaves a core file, where the system allows one: the core size limit raised as far as it can go. Linux only: a
+	# macOS core is gigabytes, kept in /cores until deleted by hand
+	if [ "$(uname -s)" = "Linux" ] ; then
+		ulimit -S -c "$(ulimit -H -c)"
+	fi
 	# eval, so RunPrefix and VALGRIND_OPTIONS are shell-parsed exactly as when make expanded them in place
 	OUTPUT_=$(eval "$RunPrefix $VALPREFIX_ \"\$EXE_\" $ARGS_" 2>&1)
 	RESULT_=$?

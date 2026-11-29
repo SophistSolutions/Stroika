@@ -5,6 +5,9 @@
 
 #include <cstdlib>
 #include <iostream>
+#if qStroika_Platform_POSIX
+#include <sys/resource.h>
+#endif
 
 #include "Stroika/Foundation/Characters/CodePage.h"
 #include "Stroika/Foundation/Characters/Format.h"
@@ -120,7 +123,20 @@ vector<string> Test::Setup ([[maybe_unused]] int argc, [[maybe_unused]] const ch
 #if qStroika_Platform_POSIX
     SignalHandlerRegistry::InstallAlternateSignalStack (); // so a stack overflow in a test (on its main thread) still reports
 #endif
+#if qStroika_Platform_POSIX
+    // A death test's child dies on purpose: no core file for that, which would only crowd out a real crash's (Ubuntu's apport keeps
+    // the newest 5 per user). The threadsafe style starts each by running the test program again, with this argument
+    for (int i = 1; i < argc; ++i) {
+        if (string_view{argv[i]}.starts_with ("--gtest_internal_run_death_test=")) {
+            rlimit noCoreFile{};
+            (void)::setrlimit (RLIMIT_CORE, &noCoreFile);
+        }
+    }
+#endif
 #if qStroika_HasComponent_googletest
+    // A death test's child: googletest's default style, "fast", forks the process, which is unsafe once it has threads - as most
+    // tests do; "threadsafe" runs the test program again instead. A --gtest_death_test_style on the command line still wins
+    GTEST_FLAG_SET (death_test_style, "threadsafe");
     // @todo fix to COPY so safe...
     testing::InitGoogleTest (&argc, const_cast<char**> (argv));
 #endif

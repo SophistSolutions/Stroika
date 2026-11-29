@@ -1852,7 +1852,6 @@ namespace {
      */
     GTEST_TEST (Foundation_DataExchange_XML, DOM_NodeOutlivingItsDocument_)
     {
-        GTEST_FLAG_SET (death_test_style, "threadsafe"); // the child re-runs the binary to here, rather than fork a threaded process
         DoWithEachXMLProvider_ ([&] ([[maybe_unused]] auto saxParser, [[maybe_unused]] auto schemaFactory, [[maybe_unused]] auto domFactory) {
             constexpr string_view kXML_       = "<a><b>text</b></a>"sv;
             auto                  newDocument = [&] () {

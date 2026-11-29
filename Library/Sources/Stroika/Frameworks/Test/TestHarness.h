@@ -106,6 +106,9 @@ namespace Stroika::Frameworks::Test {
      *      o   Either way nothing runs after a failure - no static destructors, on a broken state.
      *  Each is an ordinary hook (Debug::SetAssertionHandler, Debug::RegisterDefaultFatalErrorHandlers,
      *  SignalHandlerRegistry::SetStandardCrashHandlerSignals), so a test can install its own after Setup.
+     *
+     *  Setup also makes googletest's death tests run in its "threadsafe" style (a --gtest_death_test_style on the command line
+     *  still wins), and on POSIX a death test's child - which dies on purpose - writes no core file.
      */
     vector<string> Setup (int argc, const char* argv[]);
 
