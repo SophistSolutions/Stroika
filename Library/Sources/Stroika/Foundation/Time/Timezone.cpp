@@ -124,7 +124,8 @@ namespace {
     };
 
 #if qStroika_Platform_POSIX
-    // the C library's answer (mktime) - nullopt for a time it cannot convert (with a 32-bit time_t, one before 1901 or after 2038)
+    // the C library's answer for a local date and time (mktime) - nullopt for one it cannot convert (with a 32-bit time_t,
+    // before 1901 or after 2038)
     optional<LocalTime_> CLibraryLocalTime_ (const Date& date, const optional<TimeOfDay>& tod)
     {
         ::tm t    = Date2TM_ (date, tod);
@@ -136,31 +137,48 @@ namespace {
         return LocalTime_{static_cast<Timezone::BiasInMinutesFromUTCType> (t.tm_gmtoff / 60), t.tm_isdst > 0};
     }
 
+    // the C library's offset of local time from UTC, in seconds, at a moment given as a UTC date and time (localtime_r) -
+    // nullopt for one it cannot convert
+    optional<long> CLibraryLocalTimeOffsetAtUTC_ (const Date& date, const optional<TimeOfDay>& tod)
+    {
+        time_t t = chrono::system_clock::to_time_t (chrono::sys_days{date.As<chrono::year_month_day> ()} +
+                                                    chrono::seconds{tod ? tod->GetAsSecondsCount () : 0});
+        ::tm   local{};
+        if (::localtime_r (&t, &local) == nullptr) {
+            return nullopt;
+        }
+        return local.tm_gmtoff;
+    }
+
     /*
-     *  The hours of local time this thread converted lately - each with its LocalTime_, where that is the same all through the
+     *  The hours this thread converted lately - each with its answer from CONVERT, the C library's conversion of a date and
+     *  time in that hour (a local hour's by mktime, or a UTC hour's by localtime_r), where that is the same all through the
      *  hour.
      *
-     *  mktime takes a lock all threads share (glibc's and macOS's, for the time zone), and with TZ unset glibc checks
-     *  /etc/localtime each call - so converting many local times (comparing them with UTC ones) is slow, and the more threads
-     *  do it, the slower each. But a time zone's rules change at most once in an hour, so where the hour's first and last
-     *  seconds agree, every time between does. An hour is checked so when converted a second time: one converted only once
-     *  costs a single mktime, as with no cache.
+     *  The C library's conversions take a lock all threads share (glibc's and macOS's, for the time zone), and with TZ unset
+     *  glibc's mktime checks /etc/localtime each call - so many conversions (comparing local times with UTC ones; reading the
+     *  time with DateTime::Now ()) are slow, and the more threads make them, the slower each. But a time zone's rules change at
+     *  most once in an hour, so where the hour's first and last seconds agree, every time between does. An hour is checked so
+     *  when converted a second time: one converted only once costs a single conversion, as with no cache.
      *
-     *  The hours are kept for the value TZ had (a change to it empties the cache), and for a second at most - so a change to
-     *  the system's time zone (/etc/localtime) takes effect within a second. Trivially destructible, so a thread can still use
-     *  it while its other thread_locals are destroyed.
+     *  The hours are kept for the value TZ had - a change to it empties the cache, and calls tzset, so that localtime_r (which
+     *  need not, as mktime must) reads it too - and for a second at most, so a change to the system's time zone
+     *  (/etc/localtime) takes effect within a second. Trivially destructible, so a thread can still use it while its other
+     *  thread_locals are destroyed.
      */
-    class LocalHours_ {
+    template <typename VALUE, optional<VALUE> (*CONVERT) (const Date&, const optional<TimeOfDay>&)>
+    class RecentHours_ {
     public:
-        // the LocalTime_ for the date and time, if this thread converted its hour lately (and the answer is the same through
-        // the hour) - else nullopt, the C library's to find
-        optional<LocalTime_> Lookup (const Date& date, const optional<TimeOfDay>& tod)
+        // the answer for the date and time, if this thread converted its hour lately (and it is the same through the hour) -
+        // else nullopt, for CONVERT to find
+        optional<VALUE> Lookup (const Date& date, const optional<TimeOfDay>& tod)
         {
             const char* tz = ::getenv ("TZ");
             if (tz != nullptr and ::strlen (tz) >= size (fTZ_)) [[unlikely]] {
                 return nullopt; // too long to keep: this TZ is not cached
             }
             if ((tz == nullptr) != fTZUnset_ or (tz != nullptr and ::strcmp (tz, fTZ_) != 0)) [[unlikely]] {
+                ::tzset ();
                 fHours_   = {};
                 fTZUnset_ = tz == nullptr;
                 (void)::strcpy (fTZ_, tz == nullptr ? "" : tz);
@@ -174,12 +192,12 @@ namespace {
                         return nullopt;
                     }
                     if (h->fState == Hour_::eSeenOnce) {
-                        optional<LocalTime_> first = CLibraryLocalTime_ (date, TimeOfDay{hour, 0, 0});
-                        optional<LocalTime_> last  = CLibraryLocalTime_ (date, TimeOfDay{hour, 59, 59});
-                        h->fState                  = first and first == last ? Hour_::eSame : Hour_::eChanges;
-                        h->fLocalTime              = first.value_or (LocalTime_{});
+                        optional<VALUE> first = CONVERT (date, TimeOfDay{hour, 0, 0});
+                        optional<VALUE> last  = CONVERT (date, TimeOfDay{hour, 59, 59});
+                        h->fState             = first and first == last ? Hour_::eSame : Hour_::eChanges;
+                        h->fValue             = first.value_or (VALUE{});
                     }
-                    return h->fState == Hour_::eSame ? optional<LocalTime_>{h->fLocalTime} : nullopt;
+                    return h->fState == Hour_::eSame ? optional<VALUE>{h->fValue} : nullopt;
                 }
             }
             fHours_[fNext_] = Hour_{date, hour, Hour_::eSeenOnce, {}, now};
@@ -196,7 +214,7 @@ namespace {
                 eSame,
                 eChanges
             } fState;
-            LocalTime_                       fLocalTime; // where eSame
+            VALUE                            fValue; // where eSame
             chrono::steady_clock::time_point fSince;
         };
         char                      fTZ_[128]{}; // TZ's value when these hours were converted ("" while it is unset)
@@ -204,8 +222,9 @@ namespace {
         array<optional<Hour_>, 4> fHours_{};
         size_t                    fNext_{};
     };
-    static_assert (is_trivially_destructible_v<LocalHours_>);
-    thread_local LocalHours_ tLocalHours_;
+    thread_local RecentHours_<LocalTime_, CLibraryLocalTime_>      tLocalHours_; // by local hour
+    thread_local RecentHours_<long, CLibraryLocalTimeOffsetAtUTC_> tUTCHours_;   // by UTC hour
+    static_assert (is_trivially_destructible_v<decltype (tLocalHours_)> and is_trivially_destructible_v<decltype (tUTCHours_)>);
 #endif
 
     LocalTime_ GetLocalTime_ (const Date& date, const optional<TimeOfDay>& tod)
@@ -238,6 +257,36 @@ namespace {
         return {static_cast<Timezone::BiasInMinutesFromUTCType> (-(zone.Bias + zone.StandardBias)), false};
 #endif
     }
+}
+
+/*
+ ********************************************************************************
+ ******************** Time::Private_::GetLocalTimeOffsetAtUTC_ ******************
+ ********************************************************************************
+ */
+optional<int> Time::Private_::GetLocalTimeOffsetAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay)
+{
+#if qStroika_Platform_POSIX
+    if (optional<long> r = tUTCHours_.Lookup (utcDate, utcTimeOfDay)) {
+        return static_cast<int> (*r);
+    }
+    if (optional<long> r = CLibraryLocalTimeOffsetAtUTC_ (utcDate, utcTimeOfDay)) {
+        return static_cast<int> (*r);
+    }
+#elif qStroika_Platform_Windows
+    int year = static_cast<int> (utcDate.GetYear ());
+    if (1601 <= year and year <= 30827) {
+        ::DYNAMIC_TIME_ZONE_INFORMATION zone{};
+        (void)::GetDynamicTimeZoneInformation (&zone);
+        ::SYSTEMTIME utc = DateTime{utcDate, utcTimeOfDay}.As<::SYSTEMTIME> ();
+        ::SYSTEMTIME local{};
+        if (::SystemTimeToTzSpecificLocalTimeEx (&zone, &utc, &local)) {
+            // both read as plain clock values - no time zone - so their difference is plain arithmetic
+            return static_cast<int> ((DateTime{local, Timezone::kUnknown} - DateTime{utc, Timezone::kUnknown}).count ());
+        }
+    }
+#endif
+    return nullopt;
 }
 
 /*

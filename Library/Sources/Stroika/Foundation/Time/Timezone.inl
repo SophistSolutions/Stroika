@@ -54,6 +54,12 @@ namespace Stroika::Foundation::Time {
     inline constexpr optional<Timezone> Timezone::kUnknown{nullopt};
 #endif
 
+    namespace Private_ {
+        // the local time zone's (Timezone::kLocalTime's) offset from UTC, in seconds, at a moment given as a UTC date and time -
+        // nullopt where the platform cannot say (with a 32-bit time_t, before 1901 or after 2038; on Windows, outside 1601-30827)
+        optional<int> GetLocalTimeOffsetAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay);
+    }
+
     inline make_signed_t<time_t> Timezone::GetBiasFromUTC (const Date& date, const TimeOfDay& tod) const
     {
         // Cast to avoid warning, but no chance of overflow cuz GetBiasInMinutesFromUTC range restricted and time_t at least 4 bytes

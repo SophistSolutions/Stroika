@@ -140,6 +140,16 @@ namespace {
 #endif
         return secs;
     }
+
+    // a time_t's UTC date and time - by calendar arithmetic, not gmtime_r, which (glibc's) takes the time zone lock all threads
+    // share, though UTC has no time zone to read
+    DateTime UTCFromUnixTime_ (time_t unixEpochTime)
+    {
+        const chrono::sys_seconds t{chrono::seconds{unixEpochTime}};
+        const chrono::sys_days    day = chrono::floor<chrono::days> (t);
+        return DateTime{Date{chrono::year_month_day{day}, DataExchange::ValidationStrategy::eThrow},
+                        TimeOfDay{static_cast<uint32_t> ((t - day).count ())}, Timezone::kUTC};
+    }
 }
 
 /*
@@ -158,18 +168,8 @@ DateTime::FormatException::FormatException ()
  ********************************************************************************
  */
 DateTime::DateTime (time_t unixEpochTime) noexcept
-    : fTimezone_{Timezone::kUTC}
-    , fDate_{Date::kMinJulianRep} // avoid initialization warning
+    : DateTime{UTCFromUnixTime_ (unixEpochTime)}
 {
-    ::tm tmTime{};
-#if qStroika_Platform_Windows
-    (void)::_gmtime64_s (&tmTime, &unixEpochTime);
-#else
-    (void)::gmtime_r (&unixEpochTime, &tmTime);
-#endif
-    fDate_ = Date{Year (tmTime.tm_year + kTM_Year_RelativeToYear_), MonthOfYear (tmTime.tm_mon + 1), DayOfMonth (tmTime.tm_mday),
-                  DataExchange::ValidationStrategy::eThrow};
-    fTimeOfDay_ = TimeOfDay{static_cast<unsigned> (tmTime.tm_hour), static_cast<unsigned> (tmTime.tm_min), static_cast<unsigned> (tmTime.tm_sec)};
 }
 
 DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz) noexcept
@@ -181,40 +181,14 @@ DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz) noexcept
 }
 
 DateTime::DateTime (const ::timespec& tmTime) noexcept
-    : fTimezone_{Timezone::kUTC}
-    , fDate_{Date::kMinJulianRep} // avoid initialization warning
+    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_nsec: a DateTime holds whole seconds
 {
-    time_t unixTime = tmTime.tv_sec; // IGNORE tv_nsec FOR NOW because we currently don't support fractional seconds in DateTime
-#if qStroika_Platform_POSIX
-    ::tm  tmTimeDataBuf{};
-    ::tm* tmTimeData = ::gmtime_r (&unixTime, &tmTimeDataBuf);
-#elif qStroika_Platform_Windows
-    ::tm tmTimeDataBuf{};
-    if (errno_t e = ::gmtime_s (&tmTimeDataBuf, &unixTime)) {
-        ThrowPOSIXErrNo (e);
-    };
-    ::tm* tmTimeData = &tmTimeDataBuf;
-#else
-    ::tm* tmTimeData = ::gmtime (&unixTime); // not threadsafe
-#endif
-    fDate_      = Date{Year (tmTimeData->tm_year + kTM_Year_RelativeToYear_), MonthOfYear (tmTimeData->tm_mon + 1),
-                       DayOfMonth (tmTimeData->tm_mday), DataExchange::ValidationStrategy::eThrow};
-    fTimeOfDay_ = TimeOfDay{static_cast<unsigned> (tmTimeData->tm_hour), static_cast<unsigned> (tmTimeData->tm_min),
-                            static_cast<unsigned> (tmTimeData->tm_sec), DataExchange::ValidationStrategy::eThrow};
 }
 
 #if qStroika_Platform_POSIX
 DateTime::DateTime (const timeval& tmTime) noexcept
-    : fTimezone_{Timezone::kUTC}
-    , fDate_{Date::kMinJulianRep} // avoid initialization warning
+    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_usec: a DateTime holds whole seconds
 {
-    time_t unixTime = tmTime.tv_sec; // IGNORE tv_usec FOR NOW because we currently don't support fractional seconds in DateTime
-    tm     tmTimeData{};
-    (void)::gmtime_r (&unixTime, &tmTimeData);
-    fDate_      = Date{Year (tmTimeData.tm_year + kTM_Year_RelativeToYear_), MonthOfYear (tmTimeData.tm_mon + 1),
-                       DayOfMonth (tmTimeData.tm_mday), DataExchange::ValidationStrategy::eThrow};
-    fTimeOfDay_ = TimeOfDay{static_cast<unsigned> (tmTimeData.tm_hour), static_cast<unsigned> (tmTimeData.tm_min),
-                            static_cast<unsigned> (tmTimeData.tm_sec), DataExchange::ValidationStrategy::eThrow};
 }
 #endif
 
@@ -654,24 +628,10 @@ namespace {
      */
     optional<DateTime> UTCToLocal_ (const Date& d, const TimeOfDay& tod)
     {
-#if qStroika_Platform_POSIX
-        time_t t = chrono::system_clock::to_time_t (chrono::sys_days{d.As<chrono::year_month_day> ()} + chrono::seconds{tod.GetAsSecondsCount ()});
-        ::tm local{};
-        if (::localtime_r (&t, &local) != nullptr) {
-            return DateTime{local, Timezone::kLocalTime};
+        if (optional<int> offset = Time::Private_::GetLocalTimeOffsetAtUTC_ (d, tod)) {
+            DateTime local = DateTime{d, tod}.AddSeconds (*offset);
+            return DateTime{local.GetDate (), local.GetTimeOfDay (), Timezone::kLocalTime};
         }
-#elif qStroika_Platform_Windows
-        int year = static_cast<int> (d.GetYear ());
-        if (1601 <= year and year <= 30827) {
-            ::DYNAMIC_TIME_ZONE_INFORMATION zone{};
-            (void)::GetDynamicTimeZoneInformation (&zone);
-            ::SYSTEMTIME utc = DateTime{d, tod}.As<::SYSTEMTIME> ();
-            ::SYSTEMTIME local{};
-            if (::SystemTimeToTzSpecificLocalTimeEx (&zone, &utc, &local)) {
-                return DateTime{local, Timezone::kLocalTime};
-            }
-        }
-#endif
         return nullopt;
     }
 }
