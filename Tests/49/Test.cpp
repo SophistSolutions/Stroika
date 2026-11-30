@@ -8,6 +8,7 @@
 #include <iostream>
 #include <sstream>
 
+#include "Stroika/Foundation/Characters/CharacterEncodingException.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Memory/Common.h"
@@ -291,6 +292,119 @@ namespace {
                 "TextReaderPlatformDefault_'s Windows-1252 check skipped: this system's ANSI code page is not 1252");
         }
 #endif
+    }
+
+    // e-acute, and the Unicode replacement character
+    constexpr Characters::Character kEAcute_{char32_t{0xE9}};
+    constexpr Characters::Character kReplacement_{char32_t{0xFFFD}};
+    // UTF-8, an invalid character read as kReplacement_ - so input ending inside a character too
+    Characters::CodeCvt<> UTF8Replacing_ ()
+    {
+        return Characters::CodeCvt<>{Characters::UnicodeExternalEncodings::eUTF8, {.fInvalidCharacterReplacement = kReplacement_}};
+    }
+
+    /*
+     *  A multibyte character read a character at a time - into a buffer of one character, smaller than the character's bytes -
+     *  by each kind of reader. Before Stroika v3.0d26 that failed a Require in Debug builds, and spun forever in Release (#1318).
+     */
+    GTEST_TEST (Foundation_Streams, TextReader_MultibyteReadOneAtATime_)
+    {
+        constexpr uint8_t kUTF8_[] = {0xC3, 0xA9, '\n'}; // e-acute, then a newline
+        auto              check    = [&] (const InputStream::Ptr<Characters::Character>& tr, const char* what) {
+            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_) << what;
+            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'\n'}) << what;
+            EXPECT_FALSE (tr.ReadBlocking ().has_value ()) << what;
+        };
+        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eNotSeekable), "unseekable");
+        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable, BinaryToText::Reader::eReadAheadNever),
+               "seekable, no read-ahead");
+        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable), "seekable");
+        EXPECT_EQ (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable, BinaryToText::Reader::eReadAheadNever)
+                       .ReadLine (),
+                   Characters::String{u"\u00E9\n"});
+    }
+
+    /*
+     *  Input that ends inside a character (cut off) - as a junk network packet may: the bytes left are a decoding error - or,
+     *  with a replacement character, that character. Before Stroika v3.0d26 reading them failed a Require in Debug builds,
+     *  and spun forever in Release (#1318).
+     */
+    GTEST_TEST (Foundation_Streams, TextReader_InputEndsInsideCharacter_)
+    {
+        using Characters::CharacterEncodingException;
+        using Characters::String;
+        constexpr uint8_t kCutOff_[] = {'a', 0xC3}; // "a", then the first of e-acute's two bytes
+        EXPECT_THROW (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCutOff_})}), CharacterEncodingException);
+        {
+            // a character at a time: "a", then the error
+            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kCutOff_})), SeekableFlag::eNotSeekable);
+            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'a'});
+            EXPECT_THROW (tr.ReadBlocking (), CharacterEncodingException);
+        }
+        constexpr char32_t kReplaced_[] = {'a', 0xFFFD};
+        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCutOff_})}, UTF8Replacing_ ()), String{span{kReplaced_}});
+        {
+            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kCutOff_})), UTF8Replacing_ (), SeekableFlag::eNotSeekable);
+            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'a'});
+            EXPECT_TRUE (tr.ReadBlocking () == kReplacement_);
+            EXPECT_FALSE (tr.ReadBlocking ().has_value ());
+        }
+        {
+            // a line at a time, as SSDP reads a packet
+            constexpr char kPacket_[] = "NOTIFY * HTTP/1.1\r\nX: a\xC3";
+            auto           tr         = BinaryToText::Reader::New (Memory::BLOB{as_bytes (span{kPacket_, sizeof (kPacket_) - 1})});
+            EXPECT_EQ (tr.ReadLine (), "NOTIFY * HTTP/1.1\r\n");
+            EXPECT_THROW (tr.ReadLine (), CharacterEncodingException);
+        }
+    }
+
+    /*
+     *  An invalid byte, then a valid one, read a character at a time with a replacement character: the two bytes make two
+     *  characters, though the caller has room for one - the second comes with the next read.
+     */
+    GTEST_TEST (Foundation_Streams, TextReader_InvalidByteReadOneAtATime_)
+    {
+        constexpr uint8_t kInvalid_[] = {0xC3, 'A'}; // a lead byte, then not the byte that must follow it
+        auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kInvalid_})), UTF8Replacing_ (), SeekableFlag::eNotSeekable);
+        EXPECT_TRUE (tr.ReadBlocking () == kReplacement_);
+        EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'A'});
+        EXPECT_FALSE (tr.ReadBlocking ().has_value ());
+    }
+
+    /*
+     *  AvailableToRead: 0 at the end of the input, nullopt while the bytes so far make no whole character, and otherwise how many
+     *  characters can be read without blocking. Before Stroika v3.0d26, it failed a Require in Debug builds (and spun forever in
+     *  Release) at the end of the input, and wherever its bytes made no whole character (#1318).
+     */
+    GTEST_TEST (Foundation_Streams, TextReader_AvailableToRead_)
+    {
+        const Characters::CodeCvt<> kUTF8_{Characters::UnicodeExternalEncodings::eUTF8};
+        EXPECT_EQ (BinaryToText::Reader::New (MemoryStream::New<byte> (span<const byte>{}), kUTF8_, SeekableFlag::eNotSeekable).AvailableToRead (), 0u);
+        {
+            constexpr uint8_t kUTF8EAcute_[] = {0xC3, 0xA9};
+            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8EAcute_})), kUTF8_, SeekableFlag::eNotSeekable);
+            EXPECT_EQ (tr.AvailableToRead (), 1u);
+            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_);
+            EXPECT_EQ (tr.AvailableToRead (), 0u);
+        }
+        {
+            // a source with part of a character so far: nothing to read yet - until the rest comes
+            InputOutputStream::Ptr<byte> source = SharedMemoryStream::New<byte> ();
+            auto                         tr     = BinaryToText::Reader::New (source, kUTF8_, SeekableFlag::eNotSeekable);
+            source.Write (as_bytes (span{"\xC3", 1}));
+            EXPECT_FALSE (tr.AvailableToRead ().has_value ());
+            source.Write (as_bytes (span{"\xA9", 1}));
+            EXPECT_EQ (tr.AvailableToRead (), 1u);
+            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_);
+        }
+        {
+            // a seekable reader, sought back over what it has read: that is available, whatever is left upstream
+            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"ab", 2})), kUTF8_, SeekableFlag::eSeekable);
+            EXPECT_EQ (tr.ReadAll (), "ab");
+            EXPECT_EQ (tr.AvailableToRead (), 0u);
+            tr.Seek (0);
+            EXPECT_EQ (tr.AvailableToRead (), 2u);
+        }
     }
 }
 

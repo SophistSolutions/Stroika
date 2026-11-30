@@ -30,9 +30,6 @@ using Memory::InlineBuffer;
 using Memory::StackBuffer;
 
 namespace {
-    const auto kReadPartialCharacterAtEndOfBinaryStreamException_ =
-        Execution::Exception<runtime_error>{"BinaryToText::Reader read partial character at end of binary input stream"sv};
-
     class FromBinaryStreamBaseRep_ : public InputStream::IRep<Character> {
     public:
         FromBinaryStreamBaseRep_ (const InputStream::Ptr<byte>& src, const Characters::CodeCvt<>& charConverter)
@@ -40,27 +37,6 @@ namespace {
             , _fCharConverter{charConverter}
         {
         }
-
-    protected:
-        /*
-         *  In Read (Character* intoStart, Character* intoEnd) override,
-         *  if we have converted at least one character, but have leftover bytes read,
-         *  we must somehow backup binary read amount for next time - save 'multibyte' state
-         *
-         *  Two strategies: 
-         *      o   SEEK source back: quick/easily buy maybe impossible (if source not seekable)
-         *      o   OR track 'extra stuff to prepend to next read' - and use that on next read.
-         * 
-         *  We COULD use the 'seek' approach by creating a wrapper class that introduced seekability so
-         *  we could assume it. But that would be costly - because it over-generalizes what we need. We need just very
-         *  limited seekability, and that is best captured by the second approach. And little point in two implementations
-         *  so just go with the second - since it will always work, and work fairly well (downside is a bit of extra code complexity here)
-         */
-        struct _ReadAheadCache {
-            SeekOffsetType fFrom; // save offset cuz cache only valid on reads from this offset (if subclass allowed seek)
-            InlineBuffer<byte, 8> fData; // @todo UPDATE DOCS - AND LOGIC - CAN BE MORE THAN ONE CHARACTERS WORTH DUE TO READ NON BLOCKING WITH nullptr args!!!
-        };
-        optional<_ReadAheadCache> _fReadAheadCache;
 
     public:
         virtual bool IsSeekable () const override
@@ -83,33 +59,19 @@ namespace {
         {
             Require (IsOpenRead ());
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            // Tricky todo. Must grab ENUF bytes (non-blocking) to assure we can create at least one character.
-            // Note we cannot SEEK the _fSource stream, which is what makes it hard...
-            // Just means read ahead a bit, and store whatever we needed into _fReadAheadCache
-            byte   inByteBuf[10]; // just enuf to hold a single encoded character
-            size_t currentByteGoal = 1;
-        again:
-            if (auto o = PreReadUpstreamInto_ (span{inByteBuf}, currentByteGoal, eDontBlock)) {
-                span<const byte> binarySrcSpan{*o};
-                Character        ignoredChar;
-                span<Character>  targetBuf{&ignoredChar, 1};
-                Assert (_fCharConverter.ComputeTargetCharacterBufferSize (binarySrcSpan.size ()) <= targetBuf.size ()); // just because _fCharConverter will require this
-                span<Character> convertedCharacters = _fCharConverter.Bytes2Characters (&binarySrcSpan, targetBuf);
-                if (convertedCharacters.empty ()) {
-                    // We have zero convertedCharacters, so apparently not enough bytes read. Read one more, and try again.
-                    ++currentByteGoal;
-                    Prepend2ReadAheadCache_ (binarySrcSpan);
-                    goto again;
+            // only converting a character shows that one can be read without blocking - so convert one, and keep it for Read
+            if (fPendingCharacters_.empty ()) {
+                Character                 c;
+                optional<span<Character>> converted = ConvertUpstream_ (span{&c, 1}, eDontBlock);
+                if (converted == nullopt) {
+                    return nullopt;
                 }
-                else {
-                    Assert (_fReadAheadCache == nullopt); // may not always be true, but if not true we need todo more work here...
-                    Assert (not binarySrcSpan.empty () and not convertedCharacters.empty ());
-                    Assert (convertedCharacters.size () <= targetBuf.size ());
-                    Prepend2ReadAheadCache_ (binarySrcSpan);
-                    return 1;
+                if (converted->empty ()) {
+                    return 0; // the end of the input
                 }
+                fPendingCharacters_.Insert (0, c); // before any the conversion had no room for
             }
-            return nullopt; // insufficient binary data known available to form a single character
+            return fPendingCharacters_.size ();
         }
         virtual optional<SeekOffsetType> RemainingLength () override
         {
@@ -121,138 +83,16 @@ namespace {
             Require (not intoBuffer.empty ());
             Require (IsOpenRead ());
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            /*
-             *  Try to minimize # of calls to underlying fSource binary stream per call this this Read () - efficiency.
-             *
-             *  Only need to read one character, and once we have that much, don't block on more from upstream binary stream.
-             *
-             *  But always just return at least 1 char if we can, so if partial, and no full chars read, keep reading.
-             *
-             *  Since number of Characters filled always <= number of bytes read, we can read up to that # of bytes from upstream binary stream.
-             */
-            size_t readAtMostCharacters = intoBuffer.size (); // must read at least one character, and no more than (intoEnd - intoStart)
-            StackBuffer<byte, 8 * 1024> inByteBuf{Memory::eUninitialized, readAtMostCharacters};
-            size_t                      currentByteGoal = 1;
-        again:
-            if (auto o = PreReadUpstreamInto_ (span{inByteBuf}, currentByteGoal, blockFlag)) {
-                span<const byte> binarySrcSpan{*o};
-                span<Character>  targetBuf{intoBuffer};
-                Assert (_fCharConverter.ComputeTargetCharacterBufferSize (inByteBuf.size ()) <= targetBuf.size ()); // just because _fCharConverter will require this
-                span<Character> convertedCharacters = _fCharConverter.Bytes2Characters (&binarySrcSpan, targetBuf);
-                if (binarySrcSpan.empty ()) {
-                    // Great case! Then we got data - already copied into intoStart (part of target span) - so just return the characters read
-                    Assert (convertedCharacters.size () <= targetBuf.size ());
-                    _fOffset += convertedCharacters.size ();
-                    return intoBuffer.subspan (0, convertedCharacters.size ());
-                }
-                else if (convertedCharacters.empty ()) {
-                    // We have zero convertedCharacters, so apparently not enough bytes read. Read one more, and try again.
-                    ++currentByteGoal;
-                    Prepend2ReadAheadCache_ (binarySrcSpan); // PreReadUpstreamInto_ removed from readahead cache so put back to try a second byte
-                    goto again;
-                }
-                else {
-                    Assert (not binarySrcSpan.empty () and not convertedCharacters.empty ());
-                    Assert (convertedCharacters.size () <= targetBuf.size ());
-                    _fOffset += convertedCharacters.size (); // complete the read
-                    // Save the extra bytes for next time (with the offset where those bytes come from)
-                    Prepend2ReadAheadCache_ (binarySrcSpan);
-                    return intoBuffer.subspan (0, convertedCharacters.size ());
-                }
+            optional<span<Character>>                         result;
+            if (fPendingCharacters_.empty ()) {
+                result = ConvertUpstream_ (intoBuffer, blockFlag);
             }
             else {
-                // if we failed to meet our byte goal, any already read bytes have been squirreled away and we just return saying not enuf data
-                Assert (blockFlag == eDontBlock);
-                return nullopt;
+                result = Memory::CopyBytes (span{fPendingCharacters_}.subspan (0, min (intoBuffer.size (), fPendingCharacters_.size ())), intoBuffer);
+                fPendingCharacters_.Remove (0, result->size ());
             }
-            AssertNotReached ();
-            return nullopt;
-        }
-        template <size_t EXTENT>
-        span<byte> ReadFromAndRemoveFromReadAheadCache_ (span<byte, EXTENT> intoSpan)
-        {
-            size_t bytes2Copy = intoSpan.size ();
-            Require (_fReadAheadCache and _fReadAheadCache->fData.size () >= bytes2Copy);
-            Require (this->_fOffset == _fReadAheadCache->fFrom);
-            Memory::CopyBytes (span{_fReadAheadCache->fData}, intoSpan);
-            if (bytes2Copy == _fReadAheadCache->fData.size ()) {
-                _fReadAheadCache.reset ();
-            }
-            else {
-                _fReadAheadCache.emplace (_ReadAheadCache{.fFrom = _fOffset + bytes2Copy, .fData = span{_fReadAheadCache->fData}.subspan (bytes2Copy)});
-            }
-            return intoSpan;
-        }
-        template <size_t EXTENT>
-        void Prepend2ReadAheadCache_ (span<const byte, EXTENT> data2Append)
-        {
-            if (_fReadAheadCache) {
-                Require (_fOffset == _fReadAheadCache->fFrom - data2Append.size ());
-                StackBuffer<byte> combined{data2Append};
-                combined.push_back (span{_fReadAheadCache->fData});
-                _fReadAheadCache.emplace (_ReadAheadCache{.fFrom = _fOffset, .fData = combined});
-            }
-            else {
-                _fReadAheadCache.emplace (_ReadAheadCache{.fFrom = _fOffset, .fData = data2Append});
-            }
-        }
-        // use (and empty) _fReadAheadCache, and read goalSizeAtLeast bytes (if possible) into intoBuf from upstream source.
-        // Return nullopt if fails due to EWouldBlock (in which case leave _fReadAheadCache unchanged)
-        // intoBuf assumed had no real data on entry, and filled in with good data on exit (except nullopt case).
-        // return span says how much good data read.
-        // If goal is met:
-        //      o   Return value is valid span of at least goalSizeAtLeast bytes
-        //      o   Any excess read data is stored in _fReadAheadCache (say because intoBuf was too small)
-        // If goal not met either:
-        //      o   return value is nullopt (and _fReadAheadCache saves any actually read bytes < goalsize);
-        //      o   return value is shorter buffer (iff EOF) - and that is known to be the end.
-        nonvirtual optional<span<const byte>> PreReadUpstreamInto_ (span<byte> intoBuf, size_t goalSizeAtLeast, NoDataAvailableHandling blockFlag)
-        {
-            Require (goalSizeAtLeast >= 1);
-            Require (goalSizeAtLeast <= intoBuf.size ());
-            span<const byte> result; // always some subset of intoBuf
-            if (_fReadAheadCache and _fReadAheadCache->fFrom == this->_fOffset) {
-                // If _fReadAheadCache present, may contain enuf bytes for a full character, so don't do another
-                // blocking read as it MAY not be necessary, and if it is, will be caught in existing logic for 'again' not enuf data
-                //
-                // NOTE - for non-seekable case, this _fReadAheadCache->fFrom == this->_fOffset will always work/match. Only way to fail
-                // is if we got seeked (subclass). But then subclass better have adjusted seek offset of _fSource magically too
-                Assert (intoBuf.size () >= _fReadAheadCache->fData.size ());
-                size_t amtToCopy = min (_fReadAheadCache->fData.size (), intoBuf.size ());
-                result           = ReadFromAndRemoveFromReadAheadCache_ (intoBuf.subspan (0, amtToCopy));
-            }
-            while (result.size () < goalSizeAtLeast) {
-                switch (blockFlag) {
-                    case eBlockIfNoDataAvailable: {
-                        auto r = _fSource.ReadBlocking (intoBuf.subspan (result.size ()));
-                        if (r.size () == 0) {
-                            // we are done - got EOF, and so just return as much as we have
-                            return result;
-                        }
-                        else {
-                            // add the new data to result (its already been read into the right place of intoBuf, just adjust size of result)
-                            result = intoBuf.subspan (0, result.size () + r.size ());
-                        }
-                    } break;
-                    case eDontBlock: {
-                        if (auto o = _fSource.ReadNonBlocking (intoBuf.subspan (result.size ()))) {
-                            if (o->size () == 0) {
-                                // we are done - got EOF, and so just return as much as we have
-                                return result;
-                            }
-                            else {
-                                // add the new data to result (its already been read into the right place of intoBuf, just adjust size of result)
-                                result = intoBuf.subspan (0, result.size () + o->size ());
-                            }
-                        }
-                        else {
-                            // if we have no raw bytes to work with, cannot produce characters (yet)
-                            // so must PUT BACK accumulated text for next time...
-                            Prepend2ReadAheadCache_ (result);
-                            return nullopt;
-                        }
-                    } break;
-                }
+            if (result) {
+                _fOffset += result->size ();
             }
             return result;
         }
@@ -263,11 +103,79 @@ namespace {
             return _fOffset;
         }
 
+    private:
+        /*
+         *  Read bytes from _fSource and convert them - at least one character, into intoBuffer: returning nullopt if that would
+         *  block (with eDontBlock), and an empty span at the end of the input.
+         *
+         *  It reads no more bytes than intoBuffer has room for characters (each takes at least one), but to finish a character
+         *  begun - one byte at a time. So it takes from _fSource nothing past the characters it converts but the first bytes of the
+         *  next, which wait in fUnconvertedBytes_. Finishing a character into a buffer smaller than its bytes can make more
+         *  characters than the buffer holds (an invalid byte and the one after it, each a character, with a replacement character
+         *  set): those wait in fPendingCharacters_.
+         *
+         *  Input ending inside a character: its bytes are one more invalid character - a replacement character, or the exception
+         *  CodeCvt throws (@see CodeCvt::Options::fInvalidCharacterReplacement).
+         */
+        optional<span<Character>> ConvertUpstream_ (span<Character> intoBuffer, NoDataAvailableHandling blockFlag)
+        {
+            Require (fPendingCharacters_.empty ());
+            // the bytes left over are this conversion's now; any it leaves go back
+            StackBuffer<byte, 8 * 1024> bytes{span{fUnconvertedBytes_}};
+            fUnconvertedBytes_.clear ();
+            while (true) {
+                size_t had = bytes.size ();
+                bytes.GrowToSize_uninitialized (max (intoBuffer.size (), had + 1));
+                optional<span<byte>> read = _fSource.Read (span{bytes}.subspan (had), blockFlag);
+                bytes.resize_uninitialized (had + (read ? read->size () : 0));
+                if (read == nullopt) {
+                    fUnconvertedBytes_.push_back (span{bytes});
+                    return nullopt;
+                }
+                // into intoBuffer - but where finishing a character needed more bytes than that has room for characters, into one
+                // with room for them all
+                const bool             intoCallers = bytes.size () <= intoBuffer.size ();
+                StackBuffer<Character> overflow;
+                if (not intoCallers) {
+                    overflow.resize_uninitialized (_fCharConverter.ComputeTargetCharacterBufferSize (bytes.size ()));
+                }
+                span<Character> target = intoCallers ? intoBuffer : span{overflow};
+                Assert (_fCharConverter.ComputeTargetCharacterBufferSize (bytes.size ()) <= target.size ());
+                span<Character> converted;
+                if (read->empty ()) {
+                    if (bytes.empty ()) {
+                        return intoBuffer.subspan (0, 0); // the end of the input
+                    }
+                    converted = _fCharConverter.Bytes2Characters (span<const byte>{bytes}, target); // input ending inside a character
+                }
+                else {
+                    span<const byte> remaining{bytes};
+                    converted = _fCharConverter.Bytes2Characters (&remaining, target);
+                    if (converted.empty ()) {
+                        continue; // all part of one character, not yet whole
+                    }
+                    fUnconvertedBytes_.push_back (remaining);
+                }
+                if (intoCallers) {
+                    return converted;
+                }
+                span<Character> result = Memory::CopyBytes (converted.subspan (0, min (intoBuffer.size (), converted.size ())), intoBuffer);
+                fPendingCharacters_.push_back (converted.subspan (result.size ()));
+                return result;
+            }
+        }
+
     protected:
         InputStream::Ptr<byte>                      _fSource;
         const Characters::CodeCvt<Character>        _fCharConverter;
         SeekOffsetType                              _fOffset{0};
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+
+    private:
+        // bytes read from _fSource, not yet converted: the start of a character whose remaining bytes have not been read
+        InlineBuffer<byte, 8> fUnconvertedBytes_;
+        // characters converted, not yet returned - Read returns these first (@see ConvertUpstream_ and AvailableToRead)
+        InlineBuffer<Character, 4> fPendingCharacters_;
     };
 
     class UnseekableBinaryStreamRep_ final : public FromBinaryStreamBaseRep_ {
@@ -301,6 +209,15 @@ namespace {
         virtual bool IsSeekable () const override
         {
             return true;
+        }
+        virtual optional<size_t> AvailableToRead () override
+        {
+            AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+            Require (IsOpenRead ());
+            if (_fOffset < fCache_.size ()) {
+                return static_cast<size_t> (fCache_.size () - _fOffset); // sought back over characters already read
+            }
+            return inherited::AvailableToRead ();
         }
         virtual optional<span<Character>> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
