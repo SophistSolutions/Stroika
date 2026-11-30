@@ -265,9 +265,13 @@ namespace Stroika::Foundation::Execution {
          * 
          *  FOR NOW, avoid MOVE constructor (cuz synchronized is a combination of original data with lock, and not sure what moving
          *  the lock means).
+         *
+         *  It is constexpr where T's constructor and the mutex's are (SpinLock's is; recursive_mutex's, the default, is not), so
+         *  such a Synchronized can be constinit - as the rep a singleton makes on first use is held (@see Design-Overview.md,
+         *  "Final Singleton objects").
          */
         template <typename... ARGUMENT_TYPES>
-        Synchronized (ARGUMENT_TYPES&&... args)
+        constexpr Synchronized (ARGUMENT_TYPES&&... args)
             requires (constructible_from<T, ARGUMENT_TYPES...>);
         Synchronized (const Synchronized& src);
 

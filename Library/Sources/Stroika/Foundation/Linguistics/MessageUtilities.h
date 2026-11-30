@@ -59,16 +59,34 @@ namespace Stroika::Foundation::Linguistics::MessageUtilities {
     class Manager {
     public:
         /**
+         *  The Manager Stroika uses (exception messages, Date and Duration text). Assigning to it replaces it - internally
+         *  synchronized: safe at any time, from any thread, even while others use it (a call under way finishes with the old
+         *  handlers).
+         *
+         *  \par Example Usage
+         *      \code
+         *          // French where the locale is French (MyFrenchMessageUtilities_, an IRep), and English otherwise, as before
+         *          using namespace Linguistics::MessageUtilities;
+         *          Manager::sThe =
+         *              Manager{Containers::Sequence<shared_ptr<const IRep>>{Memory::MakeSharedPtr<MyFrenchMessageUtilities_> ()}};
+         *      \endcode
          */
         static Manager sThe;
 
     public:
-        Manager (const Containers::Sequence<shared_ptr<const IRep>>& utilObjs = {});
+        /**
+         *  With no handlers given, every locale gets the English one (@see LookupHandler). A copy shares src's handlers.
+         */
+        constexpr Manager () = default;
+        Manager (const Containers::Sequence<shared_ptr<const IRep>>& utilObjs);
+        Manager (const Manager& src);
 
     public:
         /**
+         *  Replaces this Manager's handlers with rhs's. Internally synchronized: safe at any time, from any thread, even while
+         *  others use this one - a call under way finishes with the old handlers.
          */
-        nonvirtual Manager& operator= (const Manager& rhs) = default;
+        nonvirtual Manager& operator= (const Manager& rhs);
 
     public:
         /**
@@ -117,10 +135,16 @@ namespace Stroika::Foundation::Linguistics::MessageUtilities {
         nonvirtual String MakeNounSingular (const String& s) const;
 
     private:
-        Execution::Synchronized<Containers::Sequence<shared_ptr<const IRep>>>                           fMessageHandlers_;
-        mutable Execution::Synchronized<optional<Common::KeyValuePair<locale, shared_ptr<const IRep>>>> fLocaleCache_;
+        struct Rep_;
+
+    private:
+        // The rep - made on first use, for a default-constructed Manager
+        nonvirtual shared_ptr<const Rep_> GetRep_ () const;
+
+    private:
+        mutable Execution::Synchronized<shared_ptr<const Rep_>, Execution::Synchronized_Traits<Execution::SpinLock>> fRep_;
     };
-    inline Manager Manager::sThe;
+    inline constinit Manager Manager::sThe;
 
 }
 

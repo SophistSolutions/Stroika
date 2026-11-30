@@ -109,20 +109,52 @@ String Impl_en::MakeNounSingular (const String& s) const
  ************************************ Manager ***********************************
  ********************************************************************************
  */
+struct Manager::Rep_ {
+    Rep_ (const Containers::Sequence<shared_ptr<const IRep>>& utilObjs = {})
+        : fMessageHandlers{utilObjs}
+    {
+    }
+
+    const Containers::Sequence<shared_ptr<const IRep>>                                   fMessageHandlers;
+    mutable Synchronized<optional<Common::KeyValuePair<locale, shared_ptr<const IRep>>>> fLocaleCache;
+};
+
 Manager::Manager (const Containers::Sequence<shared_ptr<const IRep>>& utilObjs)
-    : fMessageHandlers_{utilObjs}
+    : fRep_{Memory::MakeSharedPtr<Rep_> (utilObjs)}
 {
+}
+
+Manager::Manager (const Manager& src)
+    : fRep_{src.fRep_.cget ().load ()}
+{
+}
+
+Manager& Manager::operator= (const Manager& rhs)
+{
+    shared_ptr<const Rep_> rhsRep = rhs.fRep_.cget ().load (); // copied before taking this one's lock - else self-assignment deadlocks
+    fRep_.rwget ().store (rhsRep);
+    return *this;
+}
+
+auto Manager::GetRep_ () const -> shared_ptr<const Rep_>
+{
+    auto lockedRep = fRep_.rwget ();
+    if (lockedRep.cref () == nullptr) {
+        lockedRep.store (Memory::MakeSharedPtr<Rep_> ());
+    }
+    return lockedRep.cref ();
 }
 
 shared_ptr<const IRep> Manager::LookupHandler (const locale& l) const
 {
-    optional<Common::KeyValuePair<locale, shared_ptr<const IRep>>> cachedVal = fLocaleCache_.load ();
+    shared_ptr<const Rep_>                                         rep       = GetRep_ ();
+    optional<Common::KeyValuePair<locale, shared_ptr<const IRep>>> cachedVal = rep->fLocaleCache.load ();
     if (cachedVal && cachedVal->fKey == l) {
         return cachedVal->fValue;
     }
     cachedVal = [&] () -> KeyValuePair<locale, shared_ptr<const IRep>> {
         //  search here user installed ones with AddHandler ()
-        for (const shared_ptr<const IRep>& h : fMessageHandlers_.load ()) {
+        for (const shared_ptr<const IRep>& h : rep->fMessageHandlers) {
             if (h->AppliesToThisLocale (l)) {
                 return {l, h};
             }
@@ -130,6 +162,6 @@ shared_ptr<const IRep> Manager::LookupHandler (const locale& l) const
         // if nothing applies, return this...
         return {l, Memory::MakeSharedPtr<Impl_en> ()};
     }();
-    fLocaleCache_.store (cachedVal);
+    rep->fLocaleCache.store (cachedVal);
     return cachedVal->fValue;
 }
