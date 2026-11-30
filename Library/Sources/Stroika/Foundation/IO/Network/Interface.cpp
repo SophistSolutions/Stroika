@@ -442,14 +442,15 @@ namespace {
      *          to other hosts - off the host.
      *      o   A device entry: a NIC, physical or a VM's (virtio) - off the host.
      *      o   lower_* entries: stacked on other interfaces - a bridge on its ports, a VLAN or bond on its NICs. Off the host
-     *          if any of those leads off it: so br0, a bridge over the host's NIC holding the host's LAN address, does.
+     *          if any of those leads off it, by this same judgment or by holding a default gateway (as a container's eth0
+     *          does): so br0, a bridge over the host's NIC holding the host's LAN address, does.
      *      o   Otherwise internal: a bridge over only containers' and VMs' links (docker0, virbr0), a container's or VM's end
      *          of such a link (a veth, a tap), a dummy. So too, wrongly, a GRE-tap or ERSPAN interface, which leads off the
      *          host: sysfs does not tell those apart (no DEVTYPE; netlink's link kind would).
      *  (Then SystemInterfacesMgr::GetAll counts one holding a default gateway as leading off the host, whatever it is - a
      *  container's own eth0, a VPN's tap.) depth bounds the recursion through lower_* (a stack is a few levels at most).
      */
-    Kind_ GetInterfaces_Linux_Kind_ (const string& name, unsigned int depth = 0)
+    Kind_ GetInterfaces_Linux_Kind_ (const string& name, const Containers::Mapping<String, InternetAddress>& defaultGateways, unsigned int depth = 0)
     {
         const filesystem::path dir = filesystem::path{"/sys/class/net"} / name;
         auto                   has = [&] (const char* entry) {
@@ -494,9 +495,12 @@ namespace {
         }
         for (const filesystem::directory_entry& e : filesystem::directory_iterator{dir, ec}) {
             string entry = e.path ().filename ().string ();
-            if (entry.starts_with ("lower_") and depth < 4 and
-                GetInterfaces_Linux_Kind_ (entry.substr (sizeof ("lower_") - 1), depth + 1).fHostInternal == false) {
-                return {Interface::Type::eEthernet, false};
+            if (entry.starts_with ("lower_") and depth < 4) {
+                string lower = entry.substr (sizeof ("lower_") - 1);
+                if (defaultGateways.ContainsKey (String::FromNarrowSDKString (lower)) or
+                    GetInterfaces_Linux_Kind_ (lower, defaultGateways, depth + 1).fHostInternal == false) {
+                    return {Interface::Type::eEthernet, false};
+                }
             }
         }
         return {Interface::Type::eEthernet, true};
@@ -538,7 +542,7 @@ namespace {
      *      o   An interface type other than Ethernet, a bridge, a VLAN or a bond: eOther, where it leads unknown.
      *      The rest are Ethernet, and the question is where they lead. The functional type's "wired" cannot say: it is every
      *      Ethernet interface, a bridge included.
-     *      o   A VLAN: where the interface it is tagged on leads.
+     *      o   A VLAN: where the interface it is tagged on leads - off the host if that holds a default gateway.
      *      o   A bridge or bond: unknown - macOS has no public API for the interfaces beneath one (a Thunderbolt Bridge leads off
      *          the host; a bridge over VMs' links does not).
      *      o   A functional type of INTCOPROC: a link to one of the Mac's own coprocessors (the T2 chip) - internal.
@@ -547,7 +551,7 @@ namespace {
      *      o   Otherwise internal: a VM's vmenet, a feth - interfaces the kernel alone makes.
      *  (Then SystemInterfacesMgr::GetAll counts one holding a default gateway as leading off the host, whatever it is.)
      */
-    Kind_ GetInterfaces_MacOS_Kind_ (int sd, const char* name, unsigned int flags)
+    Kind_ GetInterfaces_MacOS_Kind_ (int sd, const char* name, unsigned int flags, const Containers::Mapping<String, InternetAddress>& defaultGateways)
     {
         int       mib[] = {CTL_NET, PF_LINK, NETLINK_GENERIC, IFMIB_IFDATA, static_cast<int> (::if_nametoindex (name)), IFDATA_GENERAL};
         ifmibdata ifData{};
@@ -584,8 +588,11 @@ namespace {
             case IFT_L2VLAN:
                 // its parent is Ethernet or a bond - never a VLAN, nor an interface whose flags matter here
                 if (optional<Interface::VLANInfo> vlan = GetInterfaces_MacOS_VLANInfo_ (sd, name); vlan and vlan->fParentInterfaceID) {
+                    if (defaultGateways.ContainsKey (*vlan->fParentInterfaceID)) {
+                        return {Interface::Type::eEthernet, false};
+                    }
                     return {Interface::Type::eEthernet,
-                            GetInterfaces_MacOS_Kind_ (sd, vlan->fParentInterfaceID->AsNarrowSDKString ().c_str (), 0).fHostInternal};
+                            GetInterfaces_MacOS_Kind_ (sd, vlan->fParentInterfaceID->AsNarrowSDKString ().c_str (), 0, defaultGateways).fHostInternal};
                 }
                 return {Interface::Type::eEthernet, nullopt};
             case IFT_BRIDGE:
@@ -622,9 +629,9 @@ namespace {
         }
         else {
 #if qStroika_Platform_Linux
-            const Kind_ kind = GetInterfaces_Linux_Kind_ (name);
+            const Kind_ kind = GetInterfaces_Linux_Kind_ (name, defaultGateways);
 #elif qStroika_Platform_MacOS
-            const Kind_ kind = GetInterfaces_MacOS_Kind_ (sd, name, flags);
+            const Kind_ kind = GetInterfaces_MacOS_Kind_ (sd, name, flags, defaultGateways);
 #else
             const Kind_ kind{Interface::Type::eEthernet, nullopt}; // a guess: this system's kinds are not told apart
 #endif
