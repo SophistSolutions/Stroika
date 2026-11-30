@@ -62,10 +62,10 @@ namespace Stroika::Foundation::Debug {
          *              function, from the program's symbol table and debug information (so in Release too, unless stripped),
          *              with its file and line (fIncludeSourceLines), and each function inlined into a frame a frame of its own.
          *          o   Windows: std::stacktrace (as MSVC builds C++23): every function, from the program's .pdb; else boost's.
-         *          o   macOS - and Linux without libbacktrace: the dynamic symbol table (dladdr), which holds a program's own
-         *              functions where it exports them - macOS does; Linux only if linked with -rdynamic, as Debug
-         *              configurations are (configure's --apply-default-debug-flags; or --extra-linker-args -rdynamic) - and
-         *              never one with internal linkage.
+         *          o   macOS - and Linux without libbacktrace, or built with the thread sanitizer (with which libbacktrace does
+         *              not work): the dynamic symbol table (dladdr), which holds a program's own functions where it exports
+         *              them - macOS does; Linux only if linked with -rdynamic, as Debug configurations are (configure's
+         *              --apply-default-debug-flags; or --extra-linker-args -rdynamic) - and never one with internal linkage.
          *          On UNIX, a frame with no name shows where its call lies instead, [<module>+0x<offset>] - or, where no
          *          module is known, just its address, [0x<address>]. On Linux, addr2line -f -C -i -e <module> 0x<offset>
          *          turns [<module>+0x<offset>] into function, file and line (-i: with the functions inlined there) - for a

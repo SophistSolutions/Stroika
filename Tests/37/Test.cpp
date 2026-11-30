@@ -16,6 +16,7 @@
 #include "Stroika/Foundation/Characters/RegularExpression.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Debug/BackTrace.h"
+#include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
@@ -587,6 +588,9 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"BackTrace_NamesInternalFunctions_"};
 #if qStroika_HasComponent_libbacktrace
+        if constexpr (Debug::kBuiltWithThreadSanitizer) {
+            GTEST_SKIP () << "BackTrace does not use libbacktrace with the thread sanitizer (BackTrace.h)";
+        }
         // libbacktrace reads the program's whole symbol table and debug information (BackTrace.h): a function with internal
         // linkage is named too - in Release as in Debug - where the dynamic symbol table names none
         wstring bt = Test37_BackTraceInternalFrames_::InAnonymousNamespace_ ();

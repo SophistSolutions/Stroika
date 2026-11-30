@@ -21,13 +21,32 @@
 #include <link.h>
 #endif
 
+// Built with the thread sanitizer? Debug::kBuiltWithThreadSanitizer's test, as an #if needs it (Sanitizer.h)
+#if defined(__SANITIZE_THREAD__)
+#define qBuiltWithThreadSanitizer_ 1
+#elif defined(__has_feature)
+#if __has_feature(thread_sanitizer)
+#define qBuiltWithThreadSanitizer_ 1
+#endif
+#endif
+#if not defined(qBuiltWithThreadSanitizer_)
+#define qBuiltWithThreadSanitizer_ 0
+#endif
+
 // The backend, the best this build has: GCC's libbacktrace (Linux); else std::stacktrace (Windows, as MSVC builds C++23;
-// libstdc++'s in C++23 - libbacktrace too); else, on Windows, boost's; else (macOS, or Linux without libbacktrace) backtrace ()
-#if qStroika_HasComponent_libbacktrace
+// libstdc++'s in C++23 - libbacktrace too); else, on Windows, boost's; else (macOS, Linux without libbacktrace, and any build
+// with the thread sanitizer) execinfo's backtrace (). Not libbacktrace under the thread sanitizer: libbacktrace synchronizes
+// its threads with atomics the sanitizer cannot see (libbacktrace is not built with it), so the sanitizer reports races in
+// it - and can deadlock: reporting one, it holds its own lock and waits for glibc's loader lock, while another thread,
+// setting libbacktrace up, holds the loader lock and waits for the sanitizer's (seen with g++ 15, Ubuntu 26.10).
+#if qStroika_HasComponent_libbacktrace and not qBuiltWithThreadSanitizer_
+#define qImplementWith_LibBacktrace_ 1
 #include <backtrace.h>
-#elif defined(__cpp_lib_stacktrace)
+#elif defined(__cpp_lib_stacktrace) and not qBuiltWithThreadSanitizer_
+#define qImplementWith_StdStacktrace_ 1
 #include <stacktrace>
 #elif qStroika_Platform_Windows and qStroika_HasComponent_boost
+#define qImplementWith_Boost_ 1
 #include <Windows.h>
 // BOOST_STACKTRACE_USE_WINDBG seems to be default on windows, and very slow
 #define BOOST_STACKTRACE_USE_WINDBG_CACHED 1
@@ -101,7 +120,7 @@ namespace {
     }
 #endif
 
-#if qStroika_HasComponent_libbacktrace
+#if defined(qImplementWith_LibBacktrace_)
     // libbacktrace's state for this program: made once, as first needed, and kept - libbacktrace has no way to free one. Threaded,
     // as any thread may take a backtrace
     backtrace_state* LibBacktraceState_ ()
@@ -158,7 +177,7 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
     [[maybe_unused]] bool includeSourceLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
     stringstream          out;
 
-#if qStroika_HasComponent_libbacktrace
+#if defined(qImplementWith_LibBacktrace_)
     // each frame named from the program's symbol table and debug information, which libbacktrace reads from its files - in a
     // Release build too - with each function inlined into it a frame of its own, innermost first
     struct Walk_ {
@@ -181,7 +200,7 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
         return 0;
     };
     ::backtrace_full (LibBacktraceState_ (), static_cast<int> (skipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
-#elif defined(__cpp_lib_stacktrace)
+#elif defined(qImplementWith_StdStacktrace_)
     // current () requires skip + max_depth to fit its size_type - just 16 bits in libstdc++, and 32 for MSVC x86 - and the
     // default maxFrames is UINT_MAX
     auto st = std::stacktrace::current (skipFrames, min<size_t> (maxFrames, numeric_limits<std::stacktrace::size_type>::max () - skipFrames));
@@ -209,7 +228,7 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
         }
         WriteFrame_ (out, frameNumber++, frame);
     }
-#elif qStroika_Platform_Windows and qStroika_HasComponent_boost
+#elif defined(qImplementWith_Boost_)
     // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves) - so skip just ours,
     // and let it apply the limit too
     auto bt = boost::stacktrace::stacktrace (skipFrames, maxFrames);
