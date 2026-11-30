@@ -190,7 +190,7 @@ namespace Stroika::Foundation::Execution {
         static SignalHandlerRegistry sThe;
 
     private:
-        SignalHandlerRegistry ();
+        constexpr SignalHandlerRegistry () = default;
 
     public:
         SignalHandlerRegistry (const SignalHandlerRegistry&) = delete;
@@ -343,7 +343,15 @@ namespace Stroika::Foundation::Execution {
         mutex fUpdating_;
 
     private:
-        RWSynchronized<Containers::Mapping<SignalID, Containers::Set<SignalHandler>>> fDirectHandlers_;
+        using DirectHandlers_ = RWSynchronized<Containers::Mapping<SignalID, Containers::Set<SignalHandler>>>;
+
+    private:
+        // Each signal's handlers (the direct ones) - made once, on first use, so sThe can be constinit
+        nonvirtual DirectHandlers_& GetDirectHandlers_ () const;
+
+    private:
+        mutable once_flag                 fDirectHandlersMade_;
+        mutable optional<DirectHandlers_> fDirectHandlers_;
 
     private:
         /*
@@ -366,7 +374,7 @@ namespace Stroika::Foundation::Execution {
             return sThe;
         }
     };
-    inline SignalHandlerRegistry SignalHandlerRegistry::sThe;
+    inline constinit SignalHandlerRegistry SignalHandlerRegistry::sThe;
 
     /**
      *  \brief The thread safe (eSafe) signal handlers run on - see SignalHandler::Type for what that means

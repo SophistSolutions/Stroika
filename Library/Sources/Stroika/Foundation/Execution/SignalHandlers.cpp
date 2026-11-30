@@ -329,7 +329,7 @@ SignalHandlerRegistry::SafeSignalsManager::~SafeSignalsManager ()
             // else a signal arriving later would find safe handlers with no thread to run them, and be lost
             for (SignalID s : rep->GetHandledSignals ()) {
                 // a copy, so the read lock is gone before SetSignalHandlers_ takes the write lock
-                Set<SignalHandler> directHandlers = sThe.fDirectHandlers_.cget ()->LookupValue (s);
+                Set<SignalHandler> directHandlers = sThe.GetDirectHandlers_ ().cget ()->LookupValue (s);
                 sThe.SetSignalHandlers_ (s, directHandlers);
             }
         }
@@ -357,16 +357,6 @@ SignalHandlerRegistry::SafeSignalsManager::~SafeSignalsManager ()
  */
 const SignalHandler SignalHandlerRegistry::kIGNORED = SignalHandler{SIG_IGN, SignalHandler::Type::eDirect};
 
-SignalHandlerRegistry::SignalHandlerRegistry ()
-{
-    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        [[maybe_unused]] static int nConstructed = 0;
-        ++nConstructed;
-        Assert (nConstructed == 1);
-    }
-    Debug::TraceContextBumper trcCtx{"Stroika::Foundation::Execution::SignalHandlerRegistry::CTOR"};
-}
-
 SignalHandlerRegistry::~SignalHandlerRegistry ()
 {
     Debug::TraceContextBumper trcCtx{"Stroika::Foundation::Execution::SignalHandlerRegistry::DTOR"};
@@ -377,9 +367,15 @@ SignalHandlerRegistry::~SignalHandlerRegistry ()
 #endif
 }
 
+auto SignalHandlerRegistry::GetDirectHandlers_ () const -> DirectHandlers_&
+{
+    call_once (fDirectHandlersMade_, [this] () { fDirectHandlers_.emplace (); });
+    return *fDirectHandlers_;
+}
+
 Set<SignalID> SignalHandlerRegistry::GetHandledSignals () const
 {
-    Set<SignalID> result{fDirectHandlers_.cget ()->Keys ()};
+    Set<SignalID> result{GetDirectHandlers_ ().cget ()->Keys ()};
 #if defined(__cpp_lib_atomic_shared_ptr)
     if (shared_ptr<SafeSignalsManager::Rep_> tmp = SafeSignalsManager::sTheRep_.load ()) {
 #else
@@ -392,7 +388,7 @@ Set<SignalID> SignalHandlerRegistry::GetHandledSignals () const
 
 Set<SignalHandler> SignalHandlerRegistry::GetSignalHandlers (SignalID signal) const
 {
-    Set<SignalHandler> result = fDirectHandlers_.cget ()->LookupValue (signal);
+    Set<SignalHandler> result = GetDirectHandlers_ ().cget ()->LookupValue (signal);
 #if defined(__cpp_lib_atomic_shared_ptr)
     if (shared_ptr<SafeSignalsManager::Rep_> tmp = SafeSignalsManager::sTheRep_.load ()) {
 #else
@@ -488,7 +484,7 @@ void SignalHandlerRegistry::SetSignalHandlers_ (SignalID signal, const Set<Signa
 
     // Held to the end - the OS's handler set too - for GetSignalHandlers' readers; fUpdating_ (held by the caller) keeps changes one
     // at a time, so the OS's handler matches the handlers set last
-    auto l = fDirectHandlers_.rwget ();
+    auto l = GetDirectHandlers_ ().rwget ();
     if (directHandlers.empty ()) {
         l->RemoveIf (signal);
     }
