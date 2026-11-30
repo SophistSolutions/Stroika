@@ -697,6 +697,13 @@ At exit, an `sThe` must outlive every thread that uses it (Stroika's `AllThreads
 since v3.0d10, `SignalHandlerRegistry` since v3.0d21): `sThe` and its `operator=` are the language's own spelling of "the global,
 and replacing it", with no accessors to write.
 
+#### An exception: Led's Get () singletons
+
+Led's singletons (GDI's `Globals` and `IME`, `IdleManager`, `EmbeddedObjectCreatorRegistry`, `Led_URLManager`,
+`CommandNumberMapping`) keep Led's own older pattern - a `Get ()` making the object on first use - each saying so where it is
+declared. Some are polymorphic (an app installs its own `Led_URLManager` subclass), which an `sThe` of the base type could not hold.
+Not central to Led's design, and not a pattern to copy.
+
 #### The exception, for now: the container factories
 
 Each container's factory has `Default ()` and `Register ()` (`Mapping_Factory::Default ()`), because containers are used before

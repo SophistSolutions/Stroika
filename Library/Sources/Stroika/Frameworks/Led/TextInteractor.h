@@ -963,6 +963,12 @@ namespace Stroika::Frameworks::Led {
         ~CommandNumberMapping ();
 
     public:
+        /**
+         *  \note An exception to Stroika's singleton design pattern (kThe/sThe - Design-Overview.md, "Final Singleton objects"):
+         *        Led's own older pattern, left as it is - not central to Led's design, and not a pattern to copy.
+         *        Polymorphic, too: the one an app makes (a subclass) is the one Get () returns.
+         *  @todo update this API to conform to Stroika's singleton design pattern
+         */
         static CommandNumberMapping<TARGET_COMMAND_NUMBER>& Get ();
 
     public:

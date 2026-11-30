@@ -41,8 +41,6 @@ Generally will track stuff here between releases
      - the `kThe` objects that are not `constexpr`: the exceptions' (`EOFException::kThe`, ...) cannot be before C++26's
        `constexpr` `std::exception`, so are documented as not for use before `main ()`; `UTFConvert`'s and the rest: `constexpr`
        where they can be, else documented so too;
-     - Led's `Get ()` singletons (GDI's `Globals` and `IME`, `IdleManager`, `EmbeddedObjectCreatorRegistry`, `Led_URLManager`,
-       `CommandNumberMapping`) -> `sThe`;
      - last: each container factory's `Default ()` / `Register ()` -> a `constinit` `sThe`.
 
 ## Watching

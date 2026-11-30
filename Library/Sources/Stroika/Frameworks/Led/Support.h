@@ -488,6 +488,12 @@ namespace Stroika::Frameworks::Led {
         virtual ~Led_URLManager () = default;
 
     public:
+        /**
+         *  \note An exception to Stroika's singleton design pattern (kThe/sThe - Design-Overview.md, "Final Singleton objects"):
+         *        Led's own older pattern, left as it is - not central to Led's design, and not a pattern to copy.
+         *        Polymorphic, too: an app installs its own subclass (Set), which an sThe of this type could not hold.
+         *  @todo update this API to conform to Stroika's singleton design pattern
+         */
         static Led_URLManager& Get (); // by default builds one, but you can specify your
         // own. NB: deletes old value, so if you specify
         // your own, be sure to allocate it with new so it

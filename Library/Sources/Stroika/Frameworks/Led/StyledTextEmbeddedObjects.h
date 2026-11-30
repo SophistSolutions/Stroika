@@ -62,6 +62,11 @@ namespace Stroika::Frameworks::Led {
         EmbeddedObjectCreatorRegistry ();
 
     public:
+        /**
+         *  \note An exception to Stroika's singleton design pattern (kThe/sThe - Design-Overview.md, "Final Singleton objects"):
+         *        Led's own older pattern, left as it is - not central to Led's design, and not a pattern to copy.
+         *  @todo update this API to conform to Stroika's singleton design pattern
+         */
         static EmbeddedObjectCreatorRegistry& Get (); // build one if doesn't exist yet, and return ref to it
     private:
     public: //tmphack - til I can fix the code that references this... -- LGP 2012-09-11
