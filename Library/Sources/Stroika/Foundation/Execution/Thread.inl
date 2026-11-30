@@ -83,9 +83,14 @@ namespace Stroika::Foundation::Execution {
         WaitableEvent fRefCountBumpedInsideThreadMainEvent_; // see "Stroika thread-start choreography" for description of these events
         WaitableEvent fStartReadyToTransitionToRunningEvent_;
         WaitableEvent fThreadDoneAndCanJoin_;
-        wstring       fThreadName_;
-        Synchronized<exception_ptr> fSavedException_; // really no logical need for Synchronized<>, except when used from ToString() for debugging
-        Synchronized<optional<Priority>> fInitialPriority_; // where we store priority before start
+        // What is recorded about the thread: each value set once or twice and read rarely, but from any thread (ToString
+        // included) - so one small lock guards them all. Held only to copy or assign a value (a SpinLock is not recursive).
+        struct Bookkeeping_ {
+            wstring            fThreadName;
+            exception_ptr      fSavedException;  // what the thread's function threw - but not an AbortException
+            optional<Priority> fInitialPriority; // set before the thread starts, applied as it does
+        };
+        Synchronized<Bookkeeping_, Synchronized_Traits<SpinLock>> fBookkeeping_;
 #if qStroika_Platform_Windows
         bool fThrowInterruptExceptionInsideUserAPC_{false};
 #endif

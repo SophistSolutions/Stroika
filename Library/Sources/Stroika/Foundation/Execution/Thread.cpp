@@ -215,7 +215,7 @@ void Thread::Ptr::Rep_::Run_ ()
         fRunnable_ ();
     }
     catch (const AbortException&) {
-        // Note: intentionally not saved in fSavedException_.
+        // Note: intentionally not saved in fBookkeeping_.
         // See ThrowIfDoneWithException
         throw;
     }
@@ -223,25 +223,26 @@ void Thread::Ptr::Rep_::Run_ ()
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         DbgTrace ("in Thread::Ptr::Rep_::Run_ () - saving caught exception to repropagate later ({})"_f, current_exception ());
 #endif
-        fSavedException_ = current_exception ();
+        fBookkeeping_.rwget ()->fSavedException = current_exception ();
         throw;
     }
 }
 
-// [[nosanitize thread]] because fThreadName_ is read without a lock - and SetThreadName writes it without one
-Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_THREAD Characters::String Thread::Ptr::Rep_::ToString () const
+Characters::String Thread::Ptr::Rep_::ToString () const
 {
+    Bookkeeping_  bookkeeping = fBookkeeping_.cget ().load ();
     StringBuilder sb;
     sb << "{"sv;
-    if (fRefCountBumpedInsideThreadMainEvent_.PeekIsSet ()) {
-        // If fRefCountBumpedInsideThreadMainEvent_ not yet SET, then this info is bogus
+    // GetID () reads fThread_, which Start assigns before setting fThreadValid_; and until fRefCountBumpedInsideThreadMainEvent_
+    // is set, the ID is bogus
+    if (fThreadValid_ and fRefCountBumpedInsideThreadMainEvent_.PeekIsSet ()) {
         sb << "id: "sv << GetID ();
         if constexpr (qStroika_Foundation_Debug_ShowThreadIndex) {
             sb << ", index: " << IndexRegistrar::sThe.GetIndex (GetID ());
         }
     }
-    if (not fThreadName_.empty ()) {
-        sb << ", name: "sv << fThreadName_;
+    if (not bookkeeping.fThreadName.empty ()) {
+        sb << ", name: "sv << bookkeeping.fThreadName;
     }
     sb << ", status: "sv << PeekStatusForToString_ ();
     //sb << ", runnable: "sv << fRunnable_;     // doesn't yet print anything useful
@@ -249,11 +250,11 @@ Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_THREAD Characters::String Thread:
     sb << ", refCountBumpedEvent: "sv << fRefCountBumpedInsideThreadMainEvent_.PeekIsSet ();
     sb << ", startReadyToTransitionToRunningEvent_: "sv << fStartReadyToTransitionToRunningEvent_.PeekIsSet ();
     sb << ", threadDoneAndCanJoin: "sv << fThreadDoneAndCanJoin_.PeekIsSet ();
-    if (fSavedException_.load () != nullptr) [[unlikely]] {
-        sb << ", savedException: "sv << fSavedException_.load ();
+    if (bookkeeping.fSavedException != nullptr) [[unlikely]] {
+        sb << ", savedException: "sv << bookkeeping.fSavedException;
     }
-    if (fInitialPriority_.load () != nullopt) [[unlikely]] {
-        sb << ", initialPriority: "sv << fInitialPriority_.load ();
+    if (bookkeeping.fInitialPriority != nullopt) [[unlikely]] {
+        sb << ", initialPriority: "sv << bookkeeping.fInitialPriority;
     }
 #if qStroika_Platform_Windows
     sb << ", throwInterruptExceptionInsideUserAPC: "sv << fThrowInterruptExceptionInsideUserAPC_;
@@ -266,13 +267,14 @@ void Thread::Ptr::Rep_::ApplyThreadName2OSThreadObject ()
 {
     if (GetNativeHandle () != NativeHandleType{}) {
 #if qStroika_Platform_Windows
-        (void)::SetThreadDescription (GetNativeHandle (), fThreadName_.c_str ()); // ignore errors - just so stuff shows in debugger, but might not have permission to set
+        wstring threadName = fBookkeeping_.cget ()->fThreadName;
+        (void)::SetThreadDescription (GetNativeHandle (), threadName.c_str ()); // ignore errors - just so stuff shows in debugger, but might not have permission to set
 #elif qStroika_Platform_POSIX && (__GLIBC__ > 2 or (__GLIBC__ == 2 and __GLIBC_MINOR__ >= 12))
         // could have called prctl(PR_SET_NAME,"<null> terminated string",0,0,0) - but seems less portable
         //
         // according to http://man7.org/linux/man-pages/man3/pthread_setname_np.3.html - the length max is 15 characters
         constexpr size_t kMaxNameLen_{16 - 1}; // 16 chars including nul byte
-        string           narrowThreadName = String{fThreadName_}.AsNarrowSDKString (eIgnoreErrors);
+        string           narrowThreadName = String{fBookkeeping_.cget ()->fThreadName}.AsNarrowSDKString (eIgnoreErrors);
         if (narrowThreadName.length () > kMaxNameLen_) {
             narrowThreadName.erase (kMaxNameLen_);
         }
@@ -610,7 +612,7 @@ void Thread::Ptr::SetThreadPriority (Priority priority) const
     NativeHandleType nh = GetNativeHandle ();
     if (nh == NativeHandleType{}) {
         // This can happen if you set the thread priority before starting the thread (actually probably a common sequence of events)
-        fRep_->fInitialPriority_.store (priority);
+        fRep_->fBookkeeping_.rwget ()->fInitialPriority = priority;
         return;
     }
     else {
@@ -621,7 +623,7 @@ void Thread::Ptr::SetThreadPriority (Priority priority) const
 String Thread::Ptr::GetThreadName () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    return fRep_ == nullptr ? String{} : fRep_->fThreadName_;
+    return fRep_ == nullptr ? String{} : String{fRep_->fBookkeeping_.cget ()->fThreadName};
 }
 
 void Thread::Ptr::SetThreadName (const String& threadName) const
@@ -631,10 +633,15 @@ void Thread::Ptr::SetThreadName (const String& threadName) const
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     TraceContextBumper ctx{"Thread::SetThreadName", "thisThreadID={}, threadName = '{}'"_f, GetID (), threadName};
 #endif
-    if (fRep_->fThreadName_ != threadName) {
-        fRep_->fThreadName_ = threadName.As<wstring> ();
-        fRep_->ApplyThreadName2OSThreadObject ();
+    wstring newName = threadName.As<wstring> ();
+    {
+        auto bookkeeping = fRep_->fBookkeeping_.rwget ();
+        if (bookkeeping->fThreadName == newName) {
+            return;
+        }
+        bookkeeping->fThreadName = move (newName);
     }
+    fRep_->ApplyThreadName2OSThreadObject (); // once the lock is released: it takes it itself
 }
 
 Characters::String Thread::Ptr::ToString () const
@@ -702,7 +709,7 @@ void Thread::Ptr::Start () const
 
     // Setup a few thread properties, name, priority
     fRep_->ApplyThreadName2OSThreadObject ();
-    if (optional<Priority> p = fRep_->fInitialPriority_.load ()) {
+    if (optional<Priority> p = fRep_->fBookkeeping_.cget ()->fInitialPriority) {
         fRep_->ApplyPriority (*p);
     }
     DbgTrace ("Requesting transition to running for {}"_f, ToString ());
@@ -783,9 +790,10 @@ void Thread::Ptr::ThrowIfDoneWithException () const
     Debug::TraceContextBumper ctx{"Thread::ThrowIfDoneWithException", "*this={}"_f, *this};
 #endif
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    if (fRep_ and fRep_->IsDone_ () and fRep_->fSavedException_.load () != nullptr) {
-        // safe not holding lock cuz code simpler, and cannot transition from savedExcept to none - never cleared
-        ReThrow (fRep_->fSavedException_.load (), "Rethrowing exception across threads");
+    if (fRep_ and fRep_->IsDone_ ()) {
+        if (exception_ptr e = fRep_->fBookkeeping_.cget ()->fSavedException; e != nullptr) {
+            ReThrow (e, "Rethrowing exception across threads");
+        }
     }
 }
 

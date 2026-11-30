@@ -52,7 +52,7 @@
  *              twice perturbs the thing it claims to report).
  *
  *              Why wait: SetThreadPriority () copes with being called BEFORE Start () by stashing
- *              fRep_->fInitialPriority_ and applying it at launch, because that is a common sequence.
+ *              the priority in the thread's rep and applying it at launch, because that is a common sequence.
  *              Affinity has the same usage pattern, so a member that silently did nothing before Start ()
  *              would be a trap manufactured by matching that precedent only halfway - and honoring it
  *              properly needs a new field on the Thread rep plus a hook at thread start. Worth doing when
