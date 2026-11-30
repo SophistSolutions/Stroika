@@ -33,12 +33,18 @@
 #define qBuiltWithThreadSanitizer_ 0
 #endif
 
-// The backend, the best this build has: GCC's libbacktrace (Linux); else std::stacktrace (Windows, as MSVC builds C++23;
-// libstdc++'s in C++23 - libbacktrace too); else, on Windows, boost's; else (macOS, Linux without libbacktrace, and any build
-// with the thread sanitizer) execinfo's backtrace (). Not libbacktrace under the thread sanitizer: libbacktrace synchronizes
-// its threads with atomics the sanitizer cannot see (libbacktrace is not built with it), so the sanitizer reports races in
-// it - and can deadlock: reporting one, it holds its own lock and waits for glibc's loader lock, while another thread,
-// setting libbacktrace up, holds the loader lock and waits for the sanitizer's (seen with g++ 15, Ubuntu 26.10).
+/*
+ *  The backend - one, the best this build has, each its own CaptureWith..._ function below:
+ *      o   GCC's libbacktrace (Linux, where the compiler finds it): every function named, in Release too
+ *      o   else std::stacktrace (Windows, as MSVC builds C++23; libstdc++'s in C++23, which is libbacktrace too)
+ *      o   else, on Windows, boost's
+ *      o   else execinfo's backtrace () - unrelated to libbacktrace, despite the name (macOS, Linux without libbacktrace, and
+ *          any build with the thread sanitizer)
+ *  Not libbacktrace under the thread sanitizer: libbacktrace synchronizes its threads with atomics the sanitizer cannot see
+ *  (libbacktrace is not built with it), so the sanitizer reports races in it - and can deadlock: reporting one, it holds its
+ *  own lock and waits for glibc's loader lock, while another thread, setting libbacktrace up, holds the loader lock and waits
+ *  for the sanitizer's (seen with g++ 15, Ubuntu 26.10).
+ */
 #if qStroika_HasComponent_libbacktrace and not qBuiltWithThreadSanitizer_
 #define qImplementWith_LibBacktrace_ 1
 #include <backtrace.h>
@@ -51,6 +57,8 @@
 // BOOST_STACKTRACE_USE_WINDBG seems to be default on windows, and very slow
 #define BOOST_STACKTRACE_USE_WINDBG_CACHED 1
 #include <boost/stacktrace.hpp>
+#elif qStroika_Platform_POSIX
+#define qImplementWith_Execinfo_ 1
 #endif
 
 #include "Stroika/Foundation/Characters/LineEndings.h"
@@ -151,6 +159,106 @@ namespace {
             [] (void*, const char*, int) {}, &frame);
         return frame.empty () ? ModuleAndOffset_ (reinterpret_cast<const void*> (pc + 1)) : frame;
     }
+
+    // each frame named from the program's symbol table and debug information, which libbacktrace reads from its files - in a
+    // Release build too - with each function inlined into it a frame of its own, innermost first
+    dont_inline string CaptureWithLibBacktrace_ (unsigned int skipFrames, unsigned int maxFrames, bool includeSourceLines)
+    {
+        stringstream out;
+        struct Walk_ {
+            bool          fIncludeSourceLines;
+            unsigned int  fMaxFrames;
+            unsigned int  fFrames;
+            stringstream* fOut;
+        } walk{includeSourceLines, maxFrames, 0, &out};
+        auto onFrame = [] (void* data, uintptr_t pc, const char* file, int line, const char* function) -> int {
+            Walk_& w = *static_cast<Walk_*> (data);
+            if (pc == static_cast<uintptr_t> (-1)) {
+                // past the outermost frame (_start), where the unwinder stopped: address 0, backed up by one as libbacktrace
+                // backs up each return address into its call - no frame at all
+                return 0;
+            }
+            if (w.fFrames >= w.fMaxFrames) {
+                return 1; // ends the walk
+            }
+            WriteFrame_ (*w.fOut, w.fFrames++, LibBacktraceFrame_ (pc, file, line, function, w.fIncludeSourceLines));
+            return 0;
+        };
+        ::backtrace_full (LibBacktraceState_ (), static_cast<int> (skipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
+        return out.str ();
+    }
+#endif
+
+#if defined(qImplementWith_StdStacktrace_)
+    // each frame as std::stacktrace describes it - from the program's .pdb (MSVC), or libbacktrace (libstdc++)
+    dont_inline string CaptureWithStdStacktrace_ (unsigned int skipFrames, unsigned int maxFrames, bool includeSourceLines)
+    {
+        // current () requires skip + max_depth to fit its size_type - just 16 bits in libstdc++, and 32 for MSVC x86 - and the
+        // default maxFrames is UINT_MAX
+        auto st = std::stacktrace::current (skipFrames, min<size_t> (maxFrames, numeric_limits<std::stacktrace::size_type>::max () - skipFrames));
+        stringstream out;
+        unsigned int frameNumber = 0;
+        for (const stacktrace_entry& entry : st) {
+#if qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy
+            if (not entry) {
+                continue;
+            }
+#endif
+            string frame = entry.description ();
+            if (frame.empty ()) {
+                // no name: its source file and line, where debug information gives them; else where its code lies
+                if (not entry.source_file ().empty ()) {
+                    frame = entry.source_file () + ":" + to_string (entry.source_line ());
+                }
+#if qStroika_Platform_POSIX
+                else {
+                    frame = ModuleAndOffset_ (reinterpret_cast<const void*> (entry.native_handle ()));
+                }
+#endif
+            }
+            else if (includeSourceLines and not entry.source_file ().empty ()) {
+                frame += " at " + entry.source_file () + ":" + to_string (entry.source_line ());
+            }
+            WriteFrame_ (out, frameNumber++, frame);
+        }
+        return out.str ();
+    }
+#endif
+
+#if defined(qImplementWith_Boost_)
+    // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves) - so skip just ours,
+    // and let it apply the limit too
+    dont_inline string CaptureWithBoost_ (unsigned int skipFrames, unsigned int maxFrames, bool includeSourceLines)
+    {
+        auto         bt = boost::stacktrace::stacktrace (skipFrames, maxFrames);
+        stringstream out;
+        for (size_t i = 0; i < bt.size (); ++i) {
+            WriteFrame_ (out, static_cast<unsigned int> (i), includeSourceLines ? boost::stacktrace::to_string (bt[i]) : bt[i].name ());
+        }
+        return out.str ();
+    }
+#endif
+
+#if defined(qImplementWith_Execinfo_)
+    // execinfo's backtrace () gives just each frame's address: each is named from the dynamic symbol table (dladdr) - where a
+    // program's own functions are only if it exports them (macOS does; Linux only with -rdynamic), and never one with
+    // internal linkage - else shown as where its code lies
+    dont_inline string CaptureWithExecinfo_ (unsigned int skipFrames, unsigned int maxFrames)
+    {
+        if constexpr (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer) {
+            ++skipFrames; // ASan and TSan interpose on backtrace (), so their interceptor is its first frame
+        }
+        vector<void*> frames (min<size_t> (static_cast<size_t> (skipFrames) + maxFrames, 256)); // backtrace () takes an int count
+        int           n = ::backtrace (frames.data (), static_cast<int> (frames.size ()));
+        stringstream  out;
+        for (int i = static_cast<int> (skipFrames); i < n; ++i) {
+            const void* call = static_cast<const std::byte*> (frames[i]) - 1; // one byte back from where it returns: in the call
+            Dl_info     info{};
+            WriteFrame_ (out, static_cast<unsigned int> (i) - skipFrames,
+                         ::dladdr (call, &info) != 0 and info.dli_sname != nullptr ? Demangle_ (info.dli_sname) : ModuleAndOffset_ (frames[i]));
+        }
+        return out.str ();
+    }
 #endif
 }
 
@@ -171,84 +279,22 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
     [[maybe_unused]] auto&& clear = Execution::Finally ([] () noexcept { tCapturing_ = false; });
 
     Execution::Thread::SuppressInterruptionInContext suppressAborts;
-    // fSkipFrames = 0 starts at Capture's caller: Capture's own frame is always skipped
-    [[maybe_unused]] unsigned int skipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames) + 1;
+    // fSkipFrames = 0 starts at Capture's caller: so two frames are always skipped, Capture's own and the CaptureWith..._
+    // function's it calls. That frame is always there: each such function is dont_inline, and returns its text - so its call
+    // to its backend is not its last, which an optimizer could make a tail call, leaving no frame of its own.
+    [[maybe_unused]] unsigned int skipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames) + 2;
     [[maybe_unused]] unsigned int maxFrames  = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
     [[maybe_unused]] bool includeSourceLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
-    stringstream          out;
-
 #if defined(qImplementWith_LibBacktrace_)
-    // each frame named from the program's symbol table and debug information, which libbacktrace reads from its files - in a
-    // Release build too - with each function inlined into it a frame of its own, innermost first
-    struct Walk_ {
-        bool          fIncludeSourceLines;
-        unsigned int  fMaxFrames;
-        unsigned int  fFrames;
-        stringstream* fOut;
-    } walk{includeSourceLines, maxFrames, 0, &out};
-    auto onFrame = [] (void* data, uintptr_t pc, const char* file, int line, const char* function) -> int {
-        Walk_& w = *static_cast<Walk_*> (data);
-        if (pc == static_cast<uintptr_t> (-1)) {
-            // past the outermost frame (_start), where the unwinder stopped: address 0, backed up by one as libbacktrace backs
-            // up each return address into its call - no frame at all
-            return 0;
-        }
-        if (w.fFrames >= w.fMaxFrames) {
-            return 1; // ends the walk
-        }
-        WriteFrame_ (*w.fOut, w.fFrames++, LibBacktraceFrame_ (pc, file, line, function, w.fIncludeSourceLines));
-        return 0;
-    };
-    ::backtrace_full (LibBacktraceState_ (), static_cast<int> (skipFrames), onFrame, [] (void*, const char*, int) {}, &walk);
+    string text = CaptureWithLibBacktrace_ (skipFrames, maxFrames, includeSourceLines);
 #elif defined(qImplementWith_StdStacktrace_)
-    // current () requires skip + max_depth to fit its size_type - just 16 bits in libstdc++, and 32 for MSVC x86 - and the
-    // default maxFrames is UINT_MAX
-    auto st = std::stacktrace::current (skipFrames, min<size_t> (maxFrames, numeric_limits<std::stacktrace::size_type>::max () - skipFrames));
-    unsigned int frameNumber = 0;
-    for (const stacktrace_entry& entry : st) {
-#if qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy
-        if (not entry) {
-            continue;
-        }
-#endif
-        string frame = entry.description ();
-        if (frame.empty ()) {
-            // no name: its source file and line, where debug information gives them; else where its code lies
-            if (not entry.source_file ().empty ()) {
-                frame = entry.source_file () + ":" + to_string (entry.source_line ());
-            }
-#if qStroika_Platform_POSIX
-            else {
-                frame = ModuleAndOffset_ (reinterpret_cast<const void*> (entry.native_handle ()));
-            }
-#endif
-        }
-        else if (includeSourceLines and not entry.source_file ().empty ()) {
-            frame += " at " + entry.source_file () + ":" + to_string (entry.source_line ());
-        }
-        WriteFrame_ (out, frameNumber++, frame);
-    }
+    string text = CaptureWithStdStacktrace_ (skipFrames, maxFrames, includeSourceLines);
 #elif defined(qImplementWith_Boost_)
-    // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves) - so skip just ours,
-    // and let it apply the limit too
-    auto bt = boost::stacktrace::stacktrace (skipFrames, maxFrames);
-    for (size_t i = 0; i < bt.size (); ++i) {
-        WriteFrame_ (out, static_cast<unsigned int> (i), includeSourceLines ? boost::stacktrace::to_string (bt[i]) : bt[i].name ());
-    }
-#elif qStroika_Platform_POSIX
-    // each frame named from the dynamic symbol table (dladdr) - where a program's own functions are only if it exports them
-    // (macOS does; Linux only with -rdynamic), and never one with internal linkage - else where its code lies
-    if constexpr (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer) {
-        ++skipFrames; // ASan and TSan interpose on backtrace (), so their interceptor is its first frame
-    }
-    vector<void*> frames (min<size_t> (static_cast<size_t> (skipFrames) + maxFrames, 256)); // backtrace () takes an int count
-    int           n = ::backtrace (frames.data (), static_cast<int> (frames.size ()));
-    for (int i = static_cast<int> (skipFrames); i < n; ++i) {
-        const void* call = static_cast<const std::byte*> (frames[i]) - 1; // one byte back from where it returns: in the call
-        Dl_info     info{};
-        WriteFrame_ (out, static_cast<unsigned int> (i) - skipFrames,
-                     ::dladdr (call, &info) != 0 and info.dli_sname != nullptr ? Demangle_ (info.dli_sname) : ModuleAndOffset_ (frames[i]));
-    }
+    string text = CaptureWithBoost_ (skipFrames, maxFrames, includeSourceLines);
+#elif defined(qImplementWith_Execinfo_)
+    string text = CaptureWithExecinfo_ (skipFrames, maxFrames);
+#else
+    string text; // no backend in this build: nothing to show
 #endif
-    return Characters::NarrowSDK2Wide (out.str (), eIgnoreErrors);
+    return Characters::NarrowSDK2Wide (text, eIgnoreErrors);
 }
