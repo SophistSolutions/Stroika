@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <forward_list>
 #include <set>
 
@@ -128,14 +129,9 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  This checks if the event is currently in a triggered state. Regardless of the type of event
-         *  (auto-reset or not) - this does not change the trigger state.
-         * 
-         *  \note   ***NOT THREADSAFE*** - same as GetIsSet() except avoids the lock, so will be reported by TSAN (for example)
-         *          as a race (cuz it is). JUST INTENDED for debug trace messages (so used in ToString).
-         * 
-         *          Because of this - if testing with TSAN (thread sanitizer) - probably best to prefix functions calling this with
-         *          Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_THREAD
+         *  This checks if the event is currently in a triggered state, as GetIsSet () does, but without taking the event's
+         *  lock - so it never waits for a thread holding it (handy in a ToString or a trace message). Its answer is as current
+         *  as GetIsSet's: the event may be Set or Reset as either returns.
          *
          *  \note   ***Not Cancelation Point***
          */
@@ -317,11 +313,13 @@ namespace Stroika::Foundation::Execution {
     private:
         struct WE_ {
             mutable ConditionVariable<> fConditionVariable{};
-            bool                        fTriggered{false}; // not atomic cuz always examined under a lock (except PeekIsSet for debugging)
+            // changed only under fConditionVariable's lock (so a waiter cannot miss a Set); atomic for PeekIsSet, which reads it
+            // without that lock
+            atomic<bool> fTriggered{false};
 
             nonvirtual void       Reset ();
             nonvirtual bool       GetIsSet () const noexcept;
-            nonvirtual bool       PeekIsSet () const noexcept; // just for debugging
+            nonvirtual bool       PeekIsSet () const noexcept;
             nonvirtual void       Set ();
             nonvirtual void       WaitUntil (Time::TimePointSeconds timeoutAt);
             nonvirtual WaitStatus WaitUntilQuietly (Time::TimePointSeconds timeoutAt);

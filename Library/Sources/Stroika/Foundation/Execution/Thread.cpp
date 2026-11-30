@@ -228,7 +228,7 @@ void Thread::Ptr::Rep_::Run_ ()
     }
 }
 
-// [[nosanitize thread]] because PeekIsSet () - intentionally - reads without a lock
+// [[nosanitize thread]] because fThreadName_ is read without a lock - and SetThreadName writes it without one
 Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_THREAD Characters::String Thread::Ptr::Rep_::ToString () const
 {
     StringBuilder sb;
