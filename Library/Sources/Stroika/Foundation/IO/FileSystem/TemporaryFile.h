@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Execution/SpinLock.h"
 #include "Stroika/Foundation/IO/FileSystem/Common.h"
 
 /**
@@ -75,9 +76,12 @@ namespace Stroika::Foundation::IO::FileSystem {
      *  Generally not used directly - prefer using ScopedTmpDir or ScopedTmpFile.
      *
      *  If used directly, you can make your own, or use AppTmpFileManager::sThe.
+     *
+     *  Its directory (in the system's temporary directory, named for the executable) is created on first use, and removed - with
+     *  every file in it - when the AppTmpFileManager is destroyed, or replaced by assigning to it.
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      * 
-     *  AppTmpFileManager::sThe CAN be overwritten, but best practice is to do so early in main (main thread)
-     *  before any threads have been created (which might create a race).
      */
     class AppTmpFileManager {
     public:
@@ -91,15 +95,17 @@ namespace Stroika::Foundation::IO::FileSystem {
         /**
          *  In typical use, this won't be directly constructed - just use the default sThe
          */
+        constexpr AppTmpFileManager ()               = default;
         AppTmpFileManager (const AppTmpFileManager&) = delete;
-        AppTmpFileManager (const Options& options = {});
-        ~AppTmpFileManager ();
+        AppTmpFileManager (const Options& options);
 
     public:
         /**
-         *  This DESTROYS any contained files if they existed in 'this' before assignment. If that destruction fails, so will this
-         *  assignment.
-         * 
+         *  Replaces this one's directory with rhs's (rhs is left with none, and default Options). This one's directory, and every
+         *  file in it, is removed - once no call under way (GetTmpFile, ...) still uses it.
+         *
+         *  Internally synchronized: safe at any time, from any thread, even while others use this one.
+         *
          *  This maybe used as in main () {
          *      AppTmpFileManager::sThe = AppTmpFileManager{AppTmpFileManager::Options{... custom options}}
          */
@@ -107,13 +113,14 @@ namespace Stroika::Foundation::IO::FileSystem {
 
     public:
         /**
-         *  Note - this global variable is used by ScopedTmpDir, and ScopedTmpFile.
-         *  This can be overwritten (assigned to), but following C++ thread safety rules, so best to do in the main thread before any
-         *  thread could have begin accessing the object.
+         *  Note - this global variable is used by ScopedTmpDir, and ScopedTmpFile. Assigning to it replaces it (@see operator=).
          */
         static AppTmpFileManager sThe;
 
     public:
+        /**
+         *  The directory - created by the first call (of this, GetTmpFile or GetTmpDir).
+         */
         nonvirtual filesystem::path GetRootTmpDir () const;
 
     public:
@@ -127,9 +134,18 @@ namespace Stroika::Foundation::IO::FileSystem {
         nonvirtual filesystem::path GetTmpDir (const String& dirNameBase);
 
     private:
-        filesystem::path fTmpDir_;
+        struct Rep_;
+
+    private:
+        // The rep - made, so the directory created, by the first call
+        nonvirtual shared_ptr<const Rep_> GetRep_ () const;
+
+    private:
+        mutable Execution::SpinLock    fLock_; // for fOptions_ and fRep_
+        Options                        fOptions_;
+        mutable shared_ptr<const Rep_> fRep_;
     };
-    inline AppTmpFileManager AppTmpFileManager::sThe;
+    inline constinit AppTmpFileManager AppTmpFileManager::sThe;
 
 }
 

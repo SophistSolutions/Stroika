@@ -32,9 +32,8 @@ Generally will track stuff here between releases
    - **Bring Stroika's singletons to the kThe / sThe rule** (LGP 2026-11-30; Design-Overview.md, "Final Singleton objects") - one
      at a time, to gain experience with it; the container factories last. A probe marking each `constinit` (2026-11-30) compiled
      only `Logger::sThe`; what blocks the rest is noted below. Done: `Logger::sThe`, `IntervalTimer::Manager::sThe`,
-     `Thread::IndexRegistrar::sThe`, `SignalHandlerRegistry::sThe`.
+     `Thread::IndexRegistrar::sThe`, `SignalHandlerRegistry::sThe`, `AppTmpFileManager::sThe`.
      - the replaceable ones - `Linguistics::MessageUtilities::Manager::sThe` (its `Sequence` of reps),
-       `IO::FileSystem::AppTmpFileManager::sThe` (its `filesystem::path`, and the directory its constructor creates),
        `DataExchange::InternetMediaTypeRegistry::sThe` (a `Synchronized`, held by reference under
        `qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy`): `constinit`, their state in a rep
        held by `shared_ptr`, made on first use. Each `operator=` keeping its promises (internally synchronized; work under way

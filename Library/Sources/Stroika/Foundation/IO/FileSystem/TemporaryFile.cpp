@@ -45,9 +45,17 @@ namespace {
     }
 }
 
-AppTmpFileManager::AppTmpFileManager (const Options& options)
+struct AppTmpFileManager::Rep_ {
+    Rep_ (const Options& options); // creates the directory
+    Rep_ (const Rep_&) = delete;
+    ~Rep_ (); // removes it, and every file in it
+
+    filesystem::path fTmpDir;
+};
+
+AppTmpFileManager::Rep_::Rep_ (const Options& options)
 {
-    Debug::TraceContextBumper ctx{"AppTmpFileManager::CTOR"};
+    Debug::TraceContextBumper ctx{"AppTmpFileManager::Rep_::CTOR"};
     filesystem::path          tmpDir         = WellKnownLocations::GetTemporary ();
     filesystem::path          cleanedExePath = Execution::GetEXEPath ();
     filesystem::path          exeFileName    = cleanedExePath.stem ();
@@ -93,41 +101,70 @@ AppTmpFileManager::AppTmpFileManager (const Options& options)
         tmpDir = trialD;
         break;
     }
-    fTmpDir_ = tmpDir;
+    fTmpDir = tmpDir;
 }
 
-AppTmpFileManager::~AppTmpFileManager ()
+AppTmpFileManager::Rep_::~Rep_ ()
 {
-    if (not fTmpDir_.empty ()) {
-        DbgTrace ("AppTmpFileManager::DTOR: clearing {}"_f, fTmpDir_);
-        try {
-            remove_all (fTmpDir_);
-        }
-        catch (...) {
-            DbgTrace ("Ignoring exception clearly AppTmpFileManager files: {}"_f, current_exception ());
-        }
+    DbgTrace ("AppTmpFileManager::Rep_::DTOR: clearing {}"_f, fTmpDir);
+    try {
+        remove_all (fTmpDir);
     }
+    catch (...) {
+        DbgTrace ("Ignoring exception clearly AppTmpFileManager files: {}"_f, current_exception ());
+    }
+}
+
+AppTmpFileManager::AppTmpFileManager (const Options& options)
+    : fOptions_{options}
+{
 }
 
 AppTmpFileManager& AppTmpFileManager::operator= (AppTmpFileManager&& rhs) noexcept
 {
-    DbgTrace ("AppTmpFileManager::DTOR: clearing {}"_f, fTmpDir_);
-    remove_all (fTmpDir_);
-    fTmpDir_ = move (rhs.fTmpDir_); // prevents rhs DTOR from doing anything
-    Assert (rhs.fTmpDir_.empty ()); // cuz of this...
+    if (&rhs != this) [[likely]] {
+        Options                options;
+        shared_ptr<const Rep_> rep;
+        {
+            lock_guard critSec{rhs.fLock_};
+            options = exchange (rhs.fOptions_, Options{});
+            rep     = move (rhs.fRep_);
+        }
+        {
+            lock_guard critSec{fLock_};
+            swap (fOptions_, options);
+            swap (fRep_, rep);
+        }
+        // rep, now this one's old rep, is let go here, outside the lock - its directory removed unless a call under way holds it
+    }
     return *this;
+}
+
+auto AppTmpFileManager::GetRep_ () const -> shared_ptr<const Rep_>
+{
+    lock_guard critSec{fLock_};
+    if (fRep_ == nullptr) {
+        fRep_ = MakeSharedPtr<Rep_> (fOptions_); // creates the directory, under the lock: a thread waiting meanwhile yields (SpinLock)
+    }
+    return fRep_;
+}
+
+filesystem::path AppTmpFileManager::GetRootTmpDir () const
+{
+    return GetRep_ ()->fTmpDir;
 }
 
 filesystem::path AppTmpFileManager::GetTmpFile (const String& fileBaseName)
 {
-    filesystem::path fn = GetRootTmpDir ();
-    create_directories (fn);
-    return CreateTmpFile (fileBaseName, fn);
+    shared_ptr<const Rep_> rep = GetRep_ (); // held to the end, so its directory is not removed meanwhile
+    create_directories (rep->fTmpDir);
+    return CreateTmpFile (fileBaseName, rep->fTmpDir);
 }
 
 filesystem::path AppTmpFileManager::GetTmpDir (const String& dirNameBase)
 {
-    filesystem::path fn = GetRootTmpDir ();
+    shared_ptr<const Rep_>  rep = GetRep_ (); // held to the end, so its directory is not removed meanwhile
+    const filesystem::path& fn  = rep->fTmpDir;
     create_directories (fn);
     for (int attempts = 0; attempts < 5; ++attempts) {
         char buf[1024];
