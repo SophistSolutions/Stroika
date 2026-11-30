@@ -29,6 +29,11 @@ RUN apt-get -qq update && \
     apt-get -qq install -y clang-22 lld-22 libclang-rt-22-dev llvm-22 libc++-22-dev libc++abi-22-dev && \
     apt-get -qq clean -y
 
+#gdb: to debug a test that crashes or hangs, also from a sibling container of this image (AGENTS.md, "A hung test inside a
+#release regression container"). Named itself: valgrind, where installed, only recommends it
+RUN apt-get -qq install -y gdb && \
+    apt-get -qq clean -y
+
 # Used for Samples/HTMLUI (not needed - autodetected - but good to test)
 ARG NODE_MAJOR=26
 RUN apt-get -qq install -y curl && \

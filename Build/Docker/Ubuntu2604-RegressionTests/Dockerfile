@@ -34,6 +34,11 @@ RUN apt-get -qq update && \
 RUN apt-get -qq install -y valgrind; \
     apt-get -qq clean -y;
 
+#gdb: to debug a test that crashes or hangs, also from a sibling container of this image (AGENTS.md, "A hung test inside a
+#release regression container"). Named itself: valgrind, where installed, only recommends it
+RUN apt-get -qq install -y gdb && \
+    apt-get -qq clean -y
+
 # Cross-compile tests for ARM (iputils-ping is how we detect if machine exists to run regtests on)
 #     arm-linux-gnueabihf = 32-bit ARM (armhf), aarch64-linux-gnu = 64-bit ARM (arm64)
 RUN apt-get -qq install -y g++-13-arm-linux-gnueabihf g++-14-arm-linux-gnueabihf iputils-ping; \

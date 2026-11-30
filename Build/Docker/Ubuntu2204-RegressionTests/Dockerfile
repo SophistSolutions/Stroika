@@ -31,6 +31,10 @@ RUN apt-get -qq install -y clang++-15 lld-15 && apt-get install -y libc++-15-dev
 #Only needed to run with valgrind regtests
 RUN apt-get update; apt-get -qq install -y valgrind
 
+#gdb: to debug a test that crashes or hangs, also from a sibling container of this image (AGENTS.md, "A hung test inside a
+#release regression container"). Named itself: valgrind, where installed, only recommends it
+RUN apt-get -qq install -y gdb
+
 # Cross-compile tests for ARM (iputils-ping is how we detect if machine exists to run regtests on)
 RUN apt-get -qq install -y g++-11-arm-linux-gnueabihf g++-12-arm-linux-gnueabihf iputils-ping
 
