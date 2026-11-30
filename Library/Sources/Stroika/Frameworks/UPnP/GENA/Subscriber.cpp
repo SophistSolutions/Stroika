@@ -286,7 +286,7 @@ URI Subscriber::MakeCallbackURL (const URI& eventSubURL, PortType port, const St
         addresses += *ia;
     }
     else {
-        addresses = DNS::kThe.GetHostAddresses (a->GetHost ()->AsRegisteredName ().value_or (String{}));
+        addresses = DNS::sThe.GetHostAddresses (a->GetHost ()->AsRegisteredName ().value_or (String{}));
     }
     exception_ptr lastFailure;
     for (const InternetAddress& ia : addresses) {

@@ -41,25 +41,22 @@ namespace Stroika::Foundation::IO::Network {
      *        http://man7.org/linux/man-pages/man3/getaddrinfo.3.html says "the application should try using
      *        the addresses in the order in which they are returned" so i switched to Sequence<> to preserve
      *        the order.
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
     class DNS {
     public:
         /**
-         *  Returns the default dns resolver.
-         */
-        static DNS Default ();
-
-    public:
-        /**
-         *  Returns the default DNS resolver. 
+         *  The default DNS resolver. Assigning to it replaces it - internally synchronized: safe at any time, from any thread,
+         *  even while others use it (a lookup under way finishes with the old resolver).
          *
          *  \note NOTE - future versions of Stroika may allow specification
          *  of alternate DNS resolvers, somehow, probably by just constructing them and using a backend rep.
          */
-        static const DNS kThe;
+        static DNS sThe;
 
     public:
-        DNS ();
+        constexpr DNS () = default;
 
     public:
         /**
@@ -110,8 +107,14 @@ namespace Stroika::Foundation::IO::Network {
          */
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress) const;
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] static const DNS kThe;
+        [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] static DNS       Default ();
     };
-    inline const DNS DNS::kThe;
+    inline constinit DNS DNS::sThe;
+    inline const DNS     DNS::kThe{};
 
 }
 

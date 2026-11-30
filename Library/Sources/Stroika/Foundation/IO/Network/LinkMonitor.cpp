@@ -161,7 +161,7 @@ InternetAddress Network::GetPrimaryInternetAddress ()
         DbgTrace ("gethostname: err={}"_f, WSAGetLastError ());
         return InternetAddress{};
     }
-    Sequence<InternetAddress> allAddrs    = DNS::kThe.GetHostAddresses (String::FromNarrowSDKString (ac));
+    Sequence<InternetAddress> allAddrs    = DNS::sThe.GetHostAddresses (String::FromNarrowSDKString (ac));
     Sequence<InternetAddress> allNotLocal = allAddrs.Where ([] (const InternetAddress& ia) { return not ia.IsLinkLocalAddress (); });
     if (auto f = allNotLocal.First ()) {
         return *f;

@@ -97,7 +97,7 @@ int main (int argc, const char* argv[])
     }
 
     try {
-        Collection<InternetAddress> addrList = IO::Network::DNS::kThe.GetHostAddresses (targetAddress);
+        Collection<InternetAddress> addrList = IO::Network::DNS::sThe.GetHostAddresses (targetAddress);
         if (addrList.empty ()) {
             Execution::Throw (Execution::Exception{"whoops no addrs"sv});
         }
@@ -131,7 +131,7 @@ int main (int argc, const char* argv[])
                             return "*"sv;
                         }
                         String addrStr = h.fAddress.As<String> ();
-                        if (auto rdnsName = DNS::kThe.QuietReverseLookup (h.fAddress)) {
+                        if (auto rdnsName = DNS::sThe.QuietReverseLookup (h.fAddress)) {
                             return *rdnsName + " ["_k + addrStr + "]"_k;
                         }
                         else {

@@ -383,7 +383,7 @@ namespace Stroika::Foundation::Cache {
      *              const Time::Duration                                        kCacheTTL_{5min};
      *              static Cache::TimedCache<InternetAddress, optional<String>> sCache_{kCacheTTL_};    // not threadsafe (not internally synchronized) by default - but checked with Debug::AssertExternallySynchronizedChecker
      *              return sCache_.LookupValue (inetAddr, [] (const InternetAddress& inetAddr) {
-     *                  return DNS::kThe.ReverseLookup (inetAddr);
+     *                  return DNS::sThe.ReverseLookup (inetAddr);
      *              });
      *          }
      *      \endcode
@@ -453,7 +453,7 @@ namespace Stroika::Foundation::Cache {
      *              };
      *              static Cache::TimedCache<InternetAddress, optional<String>, CACHE_TRAITS_> sCache_{kCacheTTL_};    // NOW the cache is threadsafe
      *              return sCache_.LookupValue (inetAddr, [] (const InternetAddress& inetAddr) {
-     *                  return DNS::kThe.ReverseLookup (inetAddr);
+     *                  return DNS::sThe.ReverseLookup (inetAddr);
      *              });
      *          }
      *      \endcode
@@ -1181,7 +1181,7 @@ namespace Stroika::Foundation::Cache {
      *              // Or could write like this
      *              static TimedCache<InternetAddress, optional<String>, TimedCacheSupport::InternallySynchronizedTraits<TimedCacheSupport::DefaultTraits<InternetAddress, optional<String>>>> sCache2_;
      *              return sCache_.LookupValue (inetAddr, [] (const InternetAddress& inetAddr) {
-     *                  return DNS::kThe.ReverseLookup (inetAddr);
+     *                  return DNS::sThe.ReverseLookup (inetAddr);
      *              });
      *          }
      *      \endcode

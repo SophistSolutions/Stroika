@@ -1070,20 +1070,20 @@ GTEST_TEST (Foundation_IO_Network, Test4_DNS_)
 {
     Debug::TraceContextBumper ctx{"Test4_DNS_::DoTests_"};
     {
-        DNS::HostEntry e = DNS::kThe.GetHostEntry ("www.sophists.com");
+        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.sophists.com");
         EXPECT_TRUE (e.fCanonicalName.Contains (".sophists.com"));
         EXPECT_TRUE (e.fAddressList.size () >= 1);
     }
     {
-        DNS::HostEntry e = DNS::kThe.GetHostEntry ("www.google.com");
+        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.google.com");
         EXPECT_TRUE (e.fAddressList.size () >= 1);
     }
     {
-        DNS::HostEntry e = DNS::kThe.GetHostEntry ("www.cnn.com");
+        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.cnn.com");
         EXPECT_TRUE (e.fAddressList.size () >= 1);
     }
     {
-        optional<String> aaa = DNS::kThe.ReverseLookup (InternetAddress{23, 56, 90, 167});
+        optional<String> aaa = DNS::sThe.ReverseLookup (InternetAddress{23, 56, 90, 167});
         DbgTrace ("reverselookup {}"_f, Memory::NullCoalesce (aaa));
     }
 }
@@ -1094,7 +1094,7 @@ GTEST_TEST (Foundation_IO_Network, DNS_AddressLiteral_)
     // an address looked up as a literal comes back as itself - an IPv6 one whole: before Stroika v3.0d26 only its first 8 bytes
     // came back, so ::1 came back as ::
     for (const InternetAddress& a : {V4::kLocalhost, V6::kLocalhost, InternetAddress{"fd7a:115c:a1e0::6701:612c"sv}}) {
-        EXPECT_EQ (DNS::kThe.GetHostAddresses (a.As<String> ()), Containers::Sequence<InternetAddress>{a})
+        EXPECT_EQ (DNS::sThe.GetHostAddresses (a.As<String> ()), Containers::Sequence<InternetAddress>{a})
             << Characters::ToString (a).AsNarrowSDKString ();
     }
 }

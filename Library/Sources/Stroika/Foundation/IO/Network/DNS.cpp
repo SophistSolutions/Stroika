@@ -99,23 +99,13 @@ namespace {
  ************************** Network::GetInterfaces ******************************
  ********************************************************************************
  */
-DNS DNS::Default ()
-{
-    static const DNS kDefaultDNS_;
-    return kDefaultDNS_;
-}
-
-DNS::DNS ()
-{
-#if qStroika_Platform_Windows
-    IO::Network::Platform::Windows::WinSock::AssureStarted ();
-#endif
-}
-
 DNS::HostEntry DNS::GetHostEntry (const String& hostNameOrAddress) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     Debug::TraceContextBumper ctx{"DNS::HostEntry DNS::GetHostEntry", "hostNameOrAddress={}"_f, hostNameOrAddress};
+#endif
+#if qStroika_Platform_Windows
+    IO::Network::Platform::Windows::WinSock::AssureStarted ();
 #endif
     HostEntry result;
 
@@ -186,6 +176,9 @@ optional<String> DNS::ReverseLookup (const InternetAddress& address) const
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     Debug::TraceContextBumper ctx{"DNS::HostEntry DNS::ReverseLookup", "address={}"_f, address};
 #endif
+#if qStroika_Platform_Windows
+    IO::Network::Platform::Windows::WinSock::AssureStarted ();
+#endif
     char             hbuf[NI_MAXHOST];
     SocketAddress    sa{address, 0};
     sockaddr_storage sadata = sa.As<sockaddr_storage> ();
@@ -213,6 +206,9 @@ optional<String> DNS::QuietReverseLookup (const InternetAddress& address) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     Debug::TraceContextBumper ctx{"DNS::HostEntry DNS::ReverseLookup", "address={}"_f, address};
+#endif
+#if qStroika_Platform_Windows
+    IO::Network::Platform::Windows::WinSock::AssureStarted ();
 #endif
     char             hbuf[NI_MAXHOST];
     SocketAddress    sa{address, 0};

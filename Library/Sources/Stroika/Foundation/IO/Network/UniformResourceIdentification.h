@@ -265,7 +265,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
          * 
          *  if (pctEncoded == StringPCTEncodedFlag::eDecoded)
          *      Returns decoded (no PCT encoding etc) hostname (registered name, ipv4 or ipv6 address). Doesn't contain the
-         *      [] decoration around ip addresses, etc. Suitable for passing to DNS::Default::GetHostAddress ().
+         *      [] decoration around ip addresses, etc. Suitable for passing to DNS::sThe.GetHostAddress ().
          *  if (pctEncoded == StringPCTEncodedFlag::ePCTEncoded)
          *      Returns encoded result (%-encoding host names, and wrapping [] around ipv6 addresses).
          * 
@@ -274,7 +274,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
          *
          *  \par Example Usage
          *      \code
-         *          auto locAddrs = IO::Network::DNS::kThe.GetHostAddresses (host.As<String> (StringPCTEncodedFlag::eDecoded));
+         *          auto locAddrs = IO::Network::DNS::sThe.GetHostAddresses (host.As<String> (StringPCTEncodedFlag::eDecoded));
          *      \endcode
          */
         template <typename RESULT_TYPE = String>

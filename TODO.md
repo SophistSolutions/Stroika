@@ -33,12 +33,11 @@ Generally will track stuff here between releases
      at a time, to gain experience with it; the container factories last. A probe marking each `constinit` (2026-11-30) compiled
      only `Logger::sThe`; what blocks the rest is noted below. Done: `Logger::sThe`, `IntervalTimer::Manager::sThe`,
      `Thread::IndexRegistrar::sThe`, `SignalHandlerRegistry::sThe`, `AppTmpFileManager::sThe`,
-     `Linguistics::MessageUtilities::Manager::sThe`.
+     `Linguistics::MessageUtilities::Manager::sThe`, `DNS::sThe` (replacing `DNS::kThe` and `DNS::Default ()`).
      - `DataExchange::InternetMediaTypeRegistry::sThe` (a `Synchronized`, held by reference under
        `qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy`): `constinit`, its state in a rep
        held by `shared_ptr`, made on first use; `operator=` keeping its promises (internally synchronized; work under way
        finishes with the old value);
-     - `IO::Network::DNS::kThe` -> `DNS::sThe` (`constinit`; assigning replaces the resolver), with #1277's `DNS::Ptr` rework;
      - the `kThe` objects that are not `constexpr`: the exceptions' (`EOFException::kThe`, ...) cannot be before C++26's
        `constexpr` `std::exception`, so are documented as not for use before `main ()`; `UTFConvert`'s and the rest: `constexpr`
        where they can be, else documented so too;
