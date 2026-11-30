@@ -66,9 +66,10 @@ namespace Stroika::Foundation::Debug {
          *              functions where it exports them - macOS does; Linux only if linked with -rdynamic, as Debug
          *              configurations are (configure's --apply-default-debug-flags; or --extra-linker-args -rdynamic) - and
          *              never one with internal linkage.
-         *          On UNIX, a frame with no name shows where its call lies instead, [<module>+0x<offset>]: on Linux,
-         *          addr2line -f -C -i -e <module> 0x<offset> turns that into function, file and line (-i: with the functions
-         *          inlined there) - for a stripped program, run against the unstripped build of it.
+         *          On UNIX, a frame with no name shows where its call lies instead, [<module>+0x<offset>] - or, where no
+         *          module is known, just its address, [0x<address>]. On Linux, addr2line -f -C -i -e <module> 0x<offset>
+         *          turns [<module>+0x<offset>] into function, file and line (-i: with the functions inlined there) - for a
+         *          stripped program, run against the unstripped build of it.
          *
          *  \note   BackTrace () Uses no Stroika classes internally (like String, InlineBuffer) etc, since
          *          doing so could create deadlocks in the likely use cases where one would want to call this, from

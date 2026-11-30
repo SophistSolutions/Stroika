@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <cstdlib>
 #include <limits>
+#include <optional>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -60,29 +61,33 @@ namespace {
     }
 
 #if qStroika_Platform_POSIX
-    // Where a frame's call lies - "[<module>+0x<offset>]", the arguments addr2line takes - for a frame with no name; "" if
-    // dladdr cannot tell. A frame's address is where its call returns to, just past the call: one byte back is in the call,
-    // whose line - and function - addr2line should give. On Linux the offset is from the module's load bias, as addr2line
-    // wants: how far it was loaded from where it was linked - for a shared library or a position-independent program its
-    // base, but 0 for a program linked without PIE (-no-pie). Elsewhere it is from the module's base (dli_fbase).
+    // Where a frame's call lies - "[<module>+0x<offset>]", the arguments addr2line takes - for a frame with no name; where
+    // dladdr finds no module, just the call's address, "[0x<address>]" (dyld's start under Rosetta, as of macOS 26.5). A
+    // frame's address is where its call returns to, just past the call: one byte back is in the call, whose line - and
+    // function - addr2line should give. On Linux the offset is from the module's load bias, as addr2line wants: how far it
+    // was loaded from where it was linked - for a shared library or a position-independent program its base, but 0 for a
+    // program linked without PIE (-no-pie). Elsewhere it is from the module's base (dli_fbase).
     [[maybe_unused]] string ModuleAndOffset_ (const void* returnAddress)
     {
-        const void* call = static_cast<const std::byte*> (returnAddress) - 1;
-        Dl_info     info{};
+        const void*         call = static_cast<const std::byte*> (returnAddress) - 1;
+        Dl_info             info{};
+        optional<uintptr_t> loadBias;
 #if qStroika_Platform_Linux
         link_map* module = nullptr;
-        if (::dladdr1 (call, &info, reinterpret_cast<void**> (&module), RTLD_DL_LINKMAP) == 0 or module == nullptr) {
-            return string{};
+        if (::dladdr1 (call, &info, reinterpret_cast<void**> (&module), RTLD_DL_LINKMAP) != 0 and module != nullptr) {
+            loadBias = module->l_addr;
         }
-        uintptr_t loadBias = module->l_addr;
 #else
-        if (::dladdr (call, &info) == 0 or info.dli_fbase == nullptr) {
-            return string{};
+        if (::dladdr (call, &info) != 0 and info.dli_fbase != nullptr) {
+            loadBias = reinterpret_cast<uintptr_t> (info.dli_fbase);
         }
-        uintptr_t loadBias = reinterpret_cast<uintptr_t> (info.dli_fbase);
 #endif
         stringstream o;
-        o << "[" << (info.dli_fname == nullptr ? "?" : info.dli_fname) << "+0x" << hex << reinterpret_cast<uintptr_t> (call) - loadBias << "]";
+        o << "[";
+        if (loadBias) {
+            o << (info.dli_fname == nullptr ? "?" : info.dli_fname) << "+";
+        }
+        o << "0x" << hex << reinterpret_cast<uintptr_t> (call) - loadBias.value_or (0) << "]";
         return o.str ();
     }
 
