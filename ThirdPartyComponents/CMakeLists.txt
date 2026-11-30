@@ -21,7 +21,7 @@ include ("${CMAKE_CURRENT_SOURCE_DIR}/StroikaThirdPartyComponent.cmake")
 # one, and found in Conan's cache after that - by any build tree on the machine. One left out of this list is built here, in
 # this build tree.
 #
-set (STROIKA_THIRD_PARTY_FROM_CONAN zlib zstd StrawberryPerl openssl curl boost mongo-cxx-driver libxml2 Xerces sqlite lzma fmtlib GoogleTest WIX)
+set (STROIKA_THIRD_PARTY_FROM_CONAN zlib zstd c-ares StrawberryPerl openssl curl boost mongo-cxx-driver libxml2 Xerces sqlite lzma fmtlib GoogleTest WIX)
 # Conan, where the configuration builds a component (configure's --<component> use): one that builds none - each no, or
 # use-system - needs no Conan installed. make checks for it by the same rule (check-prerequisite-tools-current-configuration).
 get_cmake_property (variables_ VARIABLES)
@@ -226,6 +226,7 @@ endfunction ()
 # the components the configuration uses - each after those it depends on
 StroikaComponent (zlib ZLib)
 StroikaComponent (zstd zstd)
+StroikaComponent (c-ares cares)
 StroikaComponent (StrawberryPerl StrawberryPerl TOOL)
 StroikaComponent (openssl OpenSSL DEPENDS zlib TOOLS StrawberryPerl)
 StroikaComponent (curl LibCurl DEPENDS openssl zlib zstd)
