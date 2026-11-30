@@ -12,13 +12,13 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
-    constexpr Set_Factory<T, EQUALS_COMPARER>::Set_Factory (const FactoryFunctionType& f)
+    constexpr Set_Factory<T, EQUALS_COMPARER>::Set_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
     constexpr Set_Factory<T, EQUALS_COMPARER>::Set_Factory ()
-        : Set_Factory{AccessDefault_ ()}
+        : Set_Factory{Hints{}}
     {
     }
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
@@ -27,14 +27,9 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
-    inline auto Set_Factory<T, EQUALS_COMPARER>::Default () -> const Set_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
     inline auto Set_Factory<T, EQUALS_COMPARER>::operator() (const EQUALS_COMPARER& equalsComparer) const -> ConstructedType
     {
-        if (this->fFactory_ == nullptr) [[likely]] {
+        if (FactoryFunctionType f = fFactory_.load (); f == nullptr) [[likely]] {
             if constexpr (same_as<EQUALS_COMPARER, equal_to<T>> and totally_ordered<T>) {
                 static const auto kDefault_ = Concrete::SortedSet_stdset<T>{};
                 return kDefault_;
@@ -48,19 +43,37 @@ namespace Stroika::Foundation::Containers::Factory {
             }
         }
         else {
-            return this->fFactory_ (equalsComparer);
+            return f (equalsComparer);
         }
+    }
+    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
+    inline Set_Factory<T, EQUALS_COMPARER>::Set_Factory (const Set_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
+    inline auto Set_Factory<T, EQUALS_COMPARER>::operator= (const Set_Factory& rhs) -> Set_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
+    constinit Set_Factory<T, EQUALS_COMPARER> Set_Factory<T, EQUALS_COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
+    inline auto Set_Factory<T, EQUALS_COMPARER>::Default () -> const Set_Factory&
+    {
+        return sThe;
     }
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
     void Set_Factory<T, EQUALS_COMPARER>::Register (const optional<Set_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : Set_Factory{Hints{}};
-    }
-    template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
-    inline auto Set_Factory<T, EQUALS_COMPARER>::AccessDefault_ () -> Set_Factory&
-    {
-        static Set_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (Set_Factory{});
     }
 
 }

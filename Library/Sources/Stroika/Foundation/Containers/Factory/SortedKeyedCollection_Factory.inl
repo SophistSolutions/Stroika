@@ -11,19 +11,19 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    constexpr SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory (const FactoryFunctionType& f)
+    constexpr SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     constexpr SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory ()
-        : SortedKeyedCollection_Factory{AccessDefault_ ()}
+        : SortedKeyedCollection_Factory{Hints{}}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     constexpr SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory ([[maybe_unused]] const Hints& hints)
         : SortedKeyedCollection_Factory{[] () -> FactoryFunctionType {
-            return [] (const KeyExtractorType& keyExtractor, const KEY_COMPARER& keyComparer) {
+            return [] (const KeyExtractorType& keyExtractor, const KEY_COMPARER& keyComparer) -> ConstructedType {
                 if constexpr (Common::IInOrderComparer<KEY_TYPE, KEY_COMPARER>) {
                     return Concrete::SortedKeyedCollection_stdset<T, KEY_TYPE, TRAITS>{keyExtractor, keyComparer};
                 }
@@ -36,26 +36,40 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::Default () -> const SortedKeyedCollection_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::operator() (const KeyExtractorType& keyExtractor,
                                                                                               const KEY_COMPARER& keyComparer) const -> ConstructedType
     {
-        return this->fFactory_ (keyExtractor, keyComparer);
+        return fFactory_.load () (keyExtractor, keyComparer);
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory (const SortedKeyedCollection_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::operator= (const SortedKeyedCollection_Factory& rhs)
+        -> SortedKeyedCollection_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    constinit SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER> SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::Default () -> const SortedKeyedCollection_Factory&
+    {
+        return sThe;
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     void SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::Register (const optional<SortedKeyedCollection_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : SortedKeyedCollection_Factory{Hints{}};
-    }
-    template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::AccessDefault_ () -> SortedKeyedCollection_Factory&
-    {
-        static SortedKeyedCollection_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (SortedKeyedCollection_Factory{});
     }
 
 }

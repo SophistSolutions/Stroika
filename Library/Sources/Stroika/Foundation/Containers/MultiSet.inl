@@ -45,7 +45,7 @@ namespace Stroika::Foundation::Containers {
     template <typename T, typename TRAITS>
     template <IEqualsComparer<T> EQUALS_COMPARER>
     inline MultiSet<T, TRAITS>::MultiSet (EQUALS_COMPARER&& equalsComparer)
-        : inherited{Factory::MultiSet_Factory<T, TRAITS, remove_cvref_t<EQUALS_COMPARER>>::Default () (forward<EQUALS_COMPARER> (equalsComparer))}
+        : inherited{Factory::MultiSet_Factory<T, TRAITS, remove_cvref_t<EQUALS_COMPARER>>::sThe (forward<EQUALS_COMPARER> (equalsComparer))}
     {
         _AssertRepValidType ();
     }

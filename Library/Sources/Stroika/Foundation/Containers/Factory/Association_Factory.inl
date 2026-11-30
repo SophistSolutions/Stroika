@@ -13,13 +13,13 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    constexpr Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Association_Factory (const FactoryFunctionType& f)
+    constexpr Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Association_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
     constexpr Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Association_Factory ()
-        : Association_Factory{AccessDefault_ ()}
+        : Association_Factory{Hints{}}
     {
     }
     DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wunused-lambda-capture\"");
@@ -28,19 +28,19 @@ namespace Stroika::Foundation::Containers::Factory {
         : Association_Factory{[hints] () -> FactoryFunctionType {
             if constexpr (same_as<KEY_EQUALS_COMPARER, equal_to<KEY_TYPE>> and totally_ordered<KEY_TYPE>) {
                 // OK to ignore hints, cuz this is the best choice regardless of hints
-                return [] (const KEY_EQUALS_COMPARER&) {
+                return [] (const KEY_EQUALS_COMPARER&) -> ConstructedType {
                     return Concrete::SortedAssociation_stdmultimap<KEY_TYPE, VALUE_TYPE>{}; // OK to omit comparer, because we have less-than defined and using default equal_to<>
                 };
             }
             else {
                 if (hints.fOptimizeForLookupSpeedOverUpdateSpeed.value_or (true)) {
                     // array has better memory cache locality properties so lookups probably faster
-                    return [] (const KEY_EQUALS_COMPARER& keyEqualsComparer) {
+                    return [] (const KEY_EQUALS_COMPARER& keyEqualsComparer) -> ConstructedType {
                         return Concrete::Association_Array<KEY_TYPE, VALUE_TYPE>{keyEqualsComparer};
                     };
                 }
                 else {
-                    return [] (const KEY_EQUALS_COMPARER& keyEqualsComparer) {
+                    return [] (const KEY_EQUALS_COMPARER& keyEqualsComparer) -> ConstructedType {
                         return Concrete::Association_LinkedList<KEY_TYPE, VALUE_TYPE>{keyEqualsComparer};
                     };
                 }
@@ -50,26 +50,39 @@ namespace Stroika::Foundation::Containers::Factory {
     }
     DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wunused-lambda-capture\"");
     template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    inline auto Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Default () -> const Association_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
     inline auto Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::operator() (const KEY_EQUALS_COMPARER& keyEqualsComparer) const
         -> ConstructedType
     {
-        return this->fFactory_ (keyEqualsComparer);
+        return fFactory_.load () (keyEqualsComparer);
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    inline void Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Register (const optional<Association_Factory>& f)
+    inline Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Association_Factory (const Association_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
     {
-        AccessDefault_ () = f.has_value () ? *f : Association_Factory{Hints{}};
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    inline auto Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::AccessDefault_ () -> Association_Factory&
+    inline auto Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::operator= (const Association_Factory& rhs) -> Association_Factory&
     {
-        static Association_Factory sDefault_{Hints{}};
-        return sDefault_;
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
+    constinit Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER> Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
+    inline auto Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Default () -> const Association_Factory&
+    {
+        return sThe;
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
+    void Association_Factory<KEY_TYPE, VALUE_TYPE, KEY_EQUALS_COMPARER>::Register (const optional<Association_Factory>& f)
+    {
+        sThe = f.value_or (Association_Factory{});
     }
 
 }

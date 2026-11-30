@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+
 /**
  *  \file
  */
@@ -22,9 +24,9 @@ namespace Stroika::Foundation::Containers::Factory {
     /**
      *  \brief   Singleton factory object - Used to create the default backend implementation of a Collection<> container; typically not called directly
      *
-     *  Note - you can override the underlying factory dynamically by calling SortedKeyedCollection_Factory<T>::Register ().
+     *  SortedKeyedCollection_Factory::sThe is the factory SortedKeyedCollection's constructors use: assign to it to change their backend.
      *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER = less<KEY_TYPE>>
     class SortedKeyedCollection_Factory {
@@ -39,9 +41,10 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Function type to create an ConstructedType object.
+         *  Function type to create an ConstructedType object. A plain function pointer (a lambda capturing nothing converts to one), so a factory
+         *  is replaced with one atomic store, and used with one atomic load.
          */
-        using FactoryFunctionType = function<ConstructedType (const KeyExtractorType& keyExtractor, const KEY_COMPARER& keyComparer)>;
+        using FactoryFunctionType = ConstructedType (*) (const KeyExtractorType& keyExtractor, const KEY_COMPARER& keyComparer);
 
     public:
         /**
@@ -51,22 +54,27 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Construct a factory for producing new ConstructedType objects. The default is to use whatever was registered with 
-         *  SortedKeyedCollection_Factory::Register (), but a specific factory can easily be constructed with provided arguments.
+         *  Construct a factory for producing new ConstructedType objects: the default makes Stroika's choice of backend,
+         *  as Hints{} does; or give a function to make one.
          */
         constexpr SortedKeyedCollection_Factory ();
         constexpr SortedKeyedCollection_Factory (const Hints& hints);
-        constexpr SortedKeyedCollection_Factory (const FactoryFunctionType& f);
-        constexpr SortedKeyedCollection_Factory (const SortedKeyedCollection_Factory&) = default;
+        constexpr SortedKeyedCollection_Factory (FactoryFunctionType f);
+        SortedKeyedCollection_Factory (const SortedKeyedCollection_Factory& src);
 
     public:
         /**
-         *  This can be called anytime, before main(), or after. BUT - beware, any calls to Register must
-         *  be externally synchronized, meaning effectively that they must happen before the creation of any
-         *  threads, to be safe. Also note, since this returns a const reference, any calls to Register() after
-         *  a call to Default, even if synchronized, is suspect.
+         *  Replaces this factory's function. Internally synchronized (one atomic store): safe at any time, from any thread,
+         *  even while others use this one - a container being constructed meanwhile gets the old one's backend, or the new one's.
          */
-        static const SortedKeyedCollection_Factory& Default ();
+        nonvirtual SortedKeyedCollection_Factory& operator= (const SortedKeyedCollection_Factory& rhs);
+
+    public:
+        /**
+         *  The factory SortedKeyedCollection's constructors use. Assign to it to change their backend - from any thread, at any time.
+         *  constinit, so usable before main ().
+         */
+        static SortedKeyedCollection_Factory sThe;
 
     public:
         /**
@@ -74,35 +82,13 @@ namespace Stroika::Foundation::Containers::Factory {
          */
         nonvirtual ConstructedType operator() (const KeyExtractorType& keyExtractor = {}, const KEY_COMPARER& keyComparer = {}) const;
 
+    private:
+        atomic<FactoryFunctionType> fFactory_{nullptr}; // null: Stroika's choice of backend
+
     public:
-        /**
-         *  Register a default global factory for Collection objects (of the templated type/parameters).
-         *  No need to call, typically, as the default factory is generally fine.
-         * 
-         *  \par Example Usage
-         *      \code
-         *          SortedKeyedCollection_Factory::Register(SortedKeyedCollection_Factory{SortedKeyedCollection_Factory::Hints{.fOptimizeForLookupSpeedOverUpdateSpeed=true});
-         *          SortedKeyedCollection_Factory::Register();    // or use defaults
-         *      \endcode
-         *
-         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
-         *          BUT - special note/restriction - must be called before any threads call Association_Factory::SortedKeyedCollection_Factory() OR
-         *          SortedKeyedCollection_Factory::Default(), which effectively means must be called at the start of main, but before creating any threads
-         *          which might use the factory).
-         * 
-         *  \note this differs markedly from Stroika 2.1, where Register could be called anytime, and was internally synchronized.
-         * 
-         *  \note If you wanted a dynamically changeable factory (change after main), you could write one yourself with its own internal synchronization,
-         *        set the global one here, then perform the changes to its internal structure through another API.
-         */
-        static void Register (const optional<SortedKeyedCollection_Factory>& f = nullopt);
-
-    private:
-        FactoryFunctionType fFactory_;
-
-    private:
-        // function to assure magically constructed even if called before main
-        static SortedKeyedCollection_Factory& AccessDefault_ ();
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use sThe")]] static const SortedKeyedCollection_Factory& Default ();
+        [[deprecated ("Since Stroika v3.0d26 - assign to sThe")]] static void Register (const optional<SortedKeyedCollection_Factory>& f = nullopt);
     };
 
 }

@@ -29,16 +29,6 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
-   - **Bring Stroika's singletons to the kThe / sThe rule** (LGP 2026-11-30; Design-Overview.md, "Final Singleton objects") - one
-     at a time, to gain experience with it; the container factories last. A probe marking each `constinit` (2026-11-30) compiled
-     only `Logger::sThe`; what blocks the rest is noted below. Done: `Logger::sThe`, `IntervalTimer::Manager::sThe`,
-     `Thread::IndexRegistrar::sThe`, `SignalHandlerRegistry::sThe`, `AppTmpFileManager::sThe`,
-     `Linguistics::MessageUtilities::Manager::sThe`, `DNS::sThe` (replacing `DNS::kThe` and `DNS::Default ()`),
-     `InternetMediaTypeRegistry::sThe`.
-     - the `kThe` objects that are not `constexpr`: the exceptions' (`EOFException::kThe`, ...) cannot be before C++26's
-       `constexpr` `std::exception`, so are documented as not for use before `main ()`; `UTFConvert`'s and the rest: `constexpr`
-       where they can be, else documented so too;
-     - last: each container factory's `Default ()` / `Register ()` -> a `constinit` `sThe`.
 
 ## Watching
 

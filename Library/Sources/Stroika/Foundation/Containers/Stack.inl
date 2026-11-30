@@ -17,7 +17,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T>
     inline Stack<T>::Stack ()
-        : inherited{Factory::Stack_Factory<T>::Default () ()}
+        : inherited{Factory::Stack_Factory<T>::sThe ()}
     {
         _AssertRepValidType ();
     }
@@ -52,7 +52,7 @@ namespace Stroika::Foundation::Containers {
     template <typename T>
     template <IInputIterator<T> ITERATOR_OF_ADDABLE>
     inline Stack<T>::Stack (ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
-        : inherited{Factory::Stack_Factory<T>::Default () (forward<ITERATOR_OF_ADDABLE> (start), forward<ITERATOR_OF_ADDABLE> (end))}
+        : inherited{Factory::Stack_Factory<T>::sThe (forward<ITERATOR_OF_ADDABLE> (start), forward<ITERATOR_OF_ADDABLE> (end))}
     {
     }
     template <typename T>

@@ -15,7 +15,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T>
     inline Deque<T>::Deque ()
-        : inherited{Factory::Deque_Factory<T>::Default () ()}
+        : inherited{Factory::Deque_Factory<T>::sThe ()}
     {
         _AssertRepValidType ();
     }

@@ -21,7 +21,7 @@ namespace Stroika::Foundation::Containers {
     template <typename T>
     template <ITotallyOrderingComparer<T> COMPARER>
     inline SortedSet<T>::SortedSet (COMPARER&& comparer)
-        : inherited{Factory::SortedSet_Factory<T, remove_cvref_t<COMPARER>>::Default () (forward<COMPARER> (comparer))}
+        : inherited{Factory::SortedSet_Factory<T, remove_cvref_t<COMPARER>>::sThe (forward<COMPARER> (comparer))}
     {
         _AssertRepValidType ();
     }

@@ -11,13 +11,13 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T>
-    constexpr Stack_Factory<T>::Stack_Factory (const FactoryFunctionType& f)
+    constexpr Stack_Factory<T>::Stack_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T>
     constexpr Stack_Factory<T>::Stack_Factory ()
-        : Stack_Factory{AccessDefault_ ()}
+        : Stack_Factory{Hints{}}
     {
     }
     template <typename T>
@@ -26,30 +26,25 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename T>
-    inline auto Stack_Factory<T>::Default () -> const Stack_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T>
     inline auto Stack_Factory<T>::operator() () const -> ConstructedType
     {
-        if (this->fFactory_ == nullptr) [[likely]] {
+        if (FactoryFunctionType f = fFactory_.load (); f == nullptr) [[likely]] {
             static const auto kDefault_ = Concrete::Stack_LinkedList<T>{}; // some stacks remain empty, so why not share them...
             return kDefault_;
         }
         else {
-            return this->fFactory_ ();
+            return f ();
         }
     }
     template <typename T>
     template <typename IT>
     auto Stack_Factory<T>::operator() (IT&& start, IT&& end) const -> ConstructedType
     {
-        if (this->fFactory_ == nullptr) [[likely]] {
+        if (FactoryFunctionType f = fFactory_.load (); f == nullptr) [[likely]] {
             return Concrete::Stack_LinkedList<T>{forward<IT> (start), forward<IT> (end)};
         }
         else {
-            ConstructedType r = this->fFactory_ ();
+            ConstructedType r = f ();
             vector<T>       tmp;
             copy (forward<IT> (start), forward<IT> (end), back_inserter (tmp));
             for (auto ri = tmp.rbegin (); ri != tmp.rend (); ++ri) {
@@ -59,15 +54,33 @@ namespace Stroika::Foundation::Containers::Factory {
         }
     }
     template <typename T>
-    void Stack_Factory<T>::Register (const optional<Stack_Factory>& f)
+    inline Stack_Factory<T>::Stack_Factory (const Stack_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
     {
-        AccessDefault_ () = f.has_value () ? *f : Stack_Factory{Hints{}};
     }
     template <typename T>
-    inline auto Stack_Factory<T>::AccessDefault_ () -> Stack_Factory&
+    inline auto Stack_Factory<T>::operator= (const Stack_Factory& rhs) -> Stack_Factory&
     {
-        static Stack_Factory sDefault_{Hints{}};
-        return sDefault_;
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T>
+    constinit Stack_Factory<T> Stack_Factory<T>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T>
+    inline auto Stack_Factory<T>::Default () -> const Stack_Factory&
+    {
+        return sThe;
+    }
+    template <typename T>
+    void Stack_Factory<T>::Register (const optional<Stack_Factory>& f)
+    {
+        sThe = f.value_or (Stack_Factory{});
     }
 
 }

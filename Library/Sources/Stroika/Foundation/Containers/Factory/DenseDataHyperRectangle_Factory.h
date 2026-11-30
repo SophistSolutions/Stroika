@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+
 /**
  *  \file
  */
@@ -20,15 +22,12 @@ namespace Stroika::Foundation::Containers::Factory {
     /**
      *  \brief   Singleton factory object - Used to create the default backend implementation of a DenseDataHyperRectangle<> container
      *
-     *  Note - you can override the underlying factory dynamically by calling DenseDataHyperRectangle_Factory<T>::Register ().
+     *  DenseDataHyperRectangle_Factory::sThe is the factory DenseDataHyperRectangle's constructors use: assign to it to change their backend.
      *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
     template <typename T, typename... INDEXES>
     class DenseDataHyperRectangle_Factory {
-    private:
-        static inline atomic<DenseDataHyperRectangle<T, INDEXES...> (*) (INDEXES...)> sFactory_{nullptr};
-
     public:
         /**
          *  The type of object produced by the factory.
@@ -37,9 +36,10 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Function type to create a ConstructedType object.
+         *  Function type to create a ConstructedType object. A plain function pointer (a lambda capturing nothing converts to one), so a factory
+         *  is replaced with one atomic store, and used with one atomic load.
          */
-        using FactoryFunctionType = function<ConstructedType (INDEXES... dimensions)>;
+        using FactoryFunctionType = ConstructedType (*) (INDEXES... dimensions);
 
     public:
         /**
@@ -49,22 +49,27 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Construct a factory for producing new ConstructedType objects. The default is to use whatever was registered with 
-         *  DenseDataHyperRectangle_Factory::Register (), but a specific factory can easily be constructed with provided arguments.
+         *  Construct a factory for producing new ConstructedType objects: the default makes Stroika's choice of backend,
+         *  as Hints{} does; or give a function to make one.
          */
         constexpr DenseDataHyperRectangle_Factory ();
         constexpr DenseDataHyperRectangle_Factory (const Hints& hints);
-        constexpr DenseDataHyperRectangle_Factory (const FactoryFunctionType& f);
-        constexpr DenseDataHyperRectangle_Factory (const DenseDataHyperRectangle_Factory&) = default;
+        constexpr DenseDataHyperRectangle_Factory (FactoryFunctionType f);
+        DenseDataHyperRectangle_Factory (const DenseDataHyperRectangle_Factory& src);
 
     public:
         /**
-         *  This can be called anytime, before main(), or after. BUT - beware, any calls to Register must
-         *  be externally synchronized, meaning effectively that they must happen before the creation of any
-         *  threads, to be safe. Also note, since this returns a const reference, any calls to Register() after
-         *  a call to Default, even if synchronized, is suspect.
+         *  Replaces this factory's function. Internally synchronized (one atomic store): safe at any time, from any thread,
+         *  even while others use this one - a container being constructed meanwhile gets the old one's backend, or the new one's.
          */
-        static const DenseDataHyperRectangle_Factory& Default ();
+        nonvirtual DenseDataHyperRectangle_Factory& operator= (const DenseDataHyperRectangle_Factory& rhs);
+
+    public:
+        /**
+         *  The factory DenseDataHyperRectangle's constructors use. Assign to it to change their backend - from any thread, at any time.
+         *  constinit, so usable before main ().
+         */
+        static DenseDataHyperRectangle_Factory sThe;
 
     public:
         /**
@@ -72,35 +77,13 @@ namespace Stroika::Foundation::Containers::Factory {
          */
         nonvirtual ConstructedType operator() (INDEXES... dimensions) const;
 
+    private:
+        atomic<FactoryFunctionType> fFactory_{nullptr}; // null: Stroika's choice of backend
+
     public:
-        /**
-         *  Register a default global factory for DenseDataHyperRectangle objects (of the templated type/parameters).
-         *  No need to call, typically, as the default factory is generally fine.
-         * 
-         *  \par Example Usage
-         *      \code
-         *          DenseDataHyperRectangle_Factory::Register(DenseDataHyperRectangle_Factory{DenseDataHyperRectangle_Factory::Hints{.fOptimizeForLookupSpeedOverUpdateSpeed=true});
-         *          DenseDataHyperRectangle_Factory::Register();    // or use defaults
-         *      \endcode
-         *
-         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
-         *          BUT - special note/restriction - must be called before any threads call Association_Factory::DenseDataHyperRectangle_Factory() OR
-         *          DenseDataHyperRectangle_Factory::Default(), which effectively means must be called at the start of main, but before creating any threads
-         *          which might use the factory).
-         * 
-         *  \note this differs markedly from Stroika 2.1, where Register could be called anytime, and was internally synchronized.
-         * 
-         *  \note If you wanted a dynamically changeable factory (change after main), you could write one yourself with its own internal synchronization,
-         *        set the global one here, then perform the changes to its internal structure through another API.
-         */
-        static void Register (const optional<DenseDataHyperRectangle_Factory>& f = nullopt);
-
-    private:
-        FactoryFunctionType fFactory_;
-
-    private:
-        // function to assure magically constructed even if called before main
-        static DenseDataHyperRectangle_Factory& AccessDefault_ ();
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use sThe")]] static const DenseDataHyperRectangle_Factory& Default ();
+        [[deprecated ("Since Stroika v3.0d26 - assign to sThe")]] static void Register (const optional<DenseDataHyperRectangle_Factory>& f = nullopt);
     };
 
 }

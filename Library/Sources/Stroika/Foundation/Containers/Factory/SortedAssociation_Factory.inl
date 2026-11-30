@@ -15,19 +15,19 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
-    constexpr SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory (const FactoryFunctionType& f)
+    constexpr SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     constexpr SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory ()
-        : SortedAssociation_Factory{AccessDefault_ ()}
+        : SortedAssociation_Factory{Hints{}}
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     constexpr SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory ([[maybe_unused]] const Hints& hints)
         : SortedAssociation_Factory{[] () -> FactoryFunctionType {
-            return [] (const COMPARER& keyComparer) {
+            return [] (const COMPARER& keyComparer) -> ConstructedType {
                 if constexpr (Common::IInOrderComparer<KEY_TYPE, COMPARER>) {
                     return Concrete::SortedAssociation_stdmultimap<KEY_TYPE, VALUE_TYPE>{keyComparer};
                 }
@@ -39,25 +39,39 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
-    inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::Default () -> const SortedAssociation_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::operator() (const COMPARER& keyComparer) const -> ConstructedType
     {
-        return this->fFactory_ (keyComparer);
+        return fFactory_.load () (keyComparer);
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
+    inline SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory (const SortedAssociation_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
+    inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::operator= (const SortedAssociation_Factory& rhs)
+        -> SortedAssociation_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
+    constinit SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER> SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
+    inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::Default () -> const SortedAssociation_Factory&
+    {
+        return sThe;
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     void SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::Register (const optional<SortedAssociation_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : SortedAssociation_Factory{Hints{}};
-    }
-    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
-    inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::AccessDefault_ () -> SortedAssociation_Factory&
-    {
-        static SortedAssociation_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (SortedAssociation_Factory{});
     }
 
 }

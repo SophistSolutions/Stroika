@@ -239,7 +239,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T>
     inline Sequence<T>::Sequence ()
-        : inherited{Factory::Sequence_Factory<T>::Default () ()}
+        : inherited{Factory::Sequence_Factory<T>::sThe ()}
     {
         _AssertRepValidType ();
     }

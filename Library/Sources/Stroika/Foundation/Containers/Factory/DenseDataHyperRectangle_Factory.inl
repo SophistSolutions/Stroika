@@ -16,44 +16,58 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, typename... INDEXES>
-    constexpr DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory (const FactoryFunctionType& f)
+    constexpr DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, typename... INDEXES>
     constexpr DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory ()
-        : DenseDataHyperRectangle_Factory{AccessDefault_ ()}
+        : DenseDataHyperRectangle_Factory{Hints{}}
     {
     }
     template <typename T, typename... INDEXES>
     constexpr DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory ([[maybe_unused]] const Hints& hints)
         : DenseDataHyperRectangle_Factory{[] () -> FactoryFunctionType {
-            return [] (INDEXES... dimensions) {
+            return [] (INDEXES... dimensions) -> ConstructedType {
                 return Concrete::DenseDataHyperRectangle_Vector<T, INDEXES...>{forward<INDEXES> (dimensions)...};
             };
         }()}
     {
     }
     template <typename T, typename... INDEXES>
-    inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const DenseDataHyperRectangle_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, typename... INDEXES>
     inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::operator() (INDEXES... dimensions) const -> ConstructedType
     {
-        return this->fFactory_ (forward<INDEXES> (dimensions)...);
+        return fFactory_.load () (forward<INDEXES> (dimensions)...);
+    }
+    template <typename T, typename... INDEXES>
+    inline DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory (const DenseDataHyperRectangle_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, typename... INDEXES>
+    inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::operator= (const DenseDataHyperRectangle_Factory& rhs)
+        -> DenseDataHyperRectangle_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, typename... INDEXES>
+    constinit DenseDataHyperRectangle_Factory<T, INDEXES...> DenseDataHyperRectangle_Factory<T, INDEXES...>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, typename... INDEXES>
+    inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const DenseDataHyperRectangle_Factory&
+    {
+        return sThe;
     }
     template <typename T, typename... INDEXES>
     void DenseDataHyperRectangle_Factory<T, INDEXES...>::Register (const optional<DenseDataHyperRectangle_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : DenseDataHyperRectangle_Factory{Hints{}};
-    }
-    template <typename T, typename... INDEXES>
-    inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::AccessDefault_ () -> DenseDataHyperRectangle_Factory&
-    {
-        static DenseDataHyperRectangle_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (DenseDataHyperRectangle_Factory{});
     }
 
 }

@@ -15,19 +15,19 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    constexpr SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::SortedMapping_Factory (const FactoryFunctionType& f)
+    constexpr SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::SortedMapping_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     constexpr SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::SortedMapping_Factory ()
-        : SortedMapping_Factory{AccessDefault_ ()}
+        : SortedMapping_Factory{Hints{}}
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     constexpr SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::SortedMapping_Factory ([[maybe_unused]] const Hints& hints)
         : SortedMapping_Factory{[] () -> FactoryFunctionType {
-            return [] (const KEY_COMPARER& keyComparer) {
+            return [] (const KEY_COMPARER& keyComparer) -> ConstructedType {
                 if constexpr (Common::IInOrderComparer<KEY_TYPE, KEY_COMPARER>) {
                     return Concrete::SortedMapping_stdmap<KEY_TYPE, VALUE_TYPE>{keyComparer};
                 }
@@ -39,25 +39,38 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    inline auto SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::Default () -> const SortedMapping_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     inline auto SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::operator() (const KEY_COMPARER& keyComparer) const -> ConstructedType
     {
-        return this->fFactory_ (keyComparer);
+        return fFactory_.load () (keyComparer);
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::SortedMapping_Factory (const SortedMapping_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline auto SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::operator= (const SortedMapping_Factory& rhs) -> SortedMapping_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    constinit SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER> SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
+    inline auto SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::Default () -> const SortedMapping_Factory&
+    {
+        return sThe;
     }
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     void SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::Register (const optional<SortedMapping_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : SortedMapping_Factory{Hints{}};
-    }
-    template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
-    inline auto SortedMapping_Factory<KEY_TYPE, VALUE_TYPE, KEY_COMPARER>::AccessDefault_ () -> SortedMapping_Factory&
-    {
-        static SortedMapping_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (SortedMapping_Factory{});
     }
 
 }

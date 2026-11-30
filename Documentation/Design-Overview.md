@@ -429,11 +429,12 @@ In Stroika, a New () is static method, which allocates an instance of some class
 
 Stroika doesn&#39;t make much use of the factory pattern, but occasionally – it is useful. If the type provided by the factory is exactly the type of a given class, then we generally use
 
+```c++
 struct T_Factory {
-
-    static T New();
-
+  static T_Factory sThe;   // the one T's constructors use - assign to it to change what they make
+  T operator() () const;
 };
+```
 
 That technique is used to control the default kind of containers (backend algorithm) that is used.
 
@@ -684,7 +685,10 @@ exception from that call, not a `std::terminate` from a static's initializer. Ho
 
 - where `operator=` replaces it, by `shared_ptr`, under a `SpinLock`: each use copies the pointer, so work under way keeps the old
   rep, and assignment swaps it;
-- where `operator=` is deleted, by a pointer set once, on first use, and never replaced - cheaper: no lock or copy per use.
+- where `operator=` is deleted, by a pointer set once, on first use, and never replaced - cheaper: no lock or copy per use;
+- where the whole state is one pointer that needs no keeping alive (a container factory's function, a plain function pointer),
+  in an `atomic`: replacing it is one store, and using it one load, with no lock - as the factories sit on every container
+  constructor's path.
 
 Where none of that is possible, it is constructed during static initialization, in unspecified order: document
 `\pre Debug::AppearsDuringMainLifetime ()` on what uses it, and `Require` it. (`AppearsDuringMainLifetime ()`, itself a static, can
@@ -694,7 +698,8 @@ At exit, an `sThe` must outlive every thread that uses it (Stroika's `AllThreads
 `main ()`). Where that is a risk, an `sThe` whose destructor does nothing - its rep left for the process's end - avoids the question.
 
 `Get ()` / `Set ()` static methods are the older spelling of `sThe`, deprecated where Stroika had them (`InternetMediaTypeRegistry`
-since v3.0d10, `SignalHandlerRegistry` since v3.0d21): `sThe` and its `operator=` are the language's own spelling of "the global,
+since v3.0d10, `SignalHandlerRegistry` since v3.0d21, the container factories' `Default ()` / `Register ()` since v3.0d26): `sThe`
+and its `operator=` are the language's own spelling of "the global,
 and replacing it", with no accessors to write.
 
 #### An exception: Led's Get () singletons
@@ -703,12 +708,6 @@ Led's singletons (GDI's `Globals` and `IME`, `IdleManager`, `EmbeddedObjectCreat
 `CommandNumberMapping`) keep Led's own older pattern - a `Get ()` making the object on first use - each saying so where it is
 declared. Some are polymorphic (an app installs its own `Led_URLManager` subclass), which an `sThe` of the base type could not hold.
 Not central to Led's design, and not a pattern to copy.
-
-#### The exception, for now: the container factories
-
-Each container's factory has `Default ()` and `Register ()` (`Mapping_Factory::Default ()`), because containers are used before
-`main ()` - in other statics' initializers - so the factory must exist then, and `Default ()` constructs it on first use. A
-`constinit` `sThe` would serve as well; moving the factories to one is in TODO.md, after Stroika's other singletons.
 
 ### Concepts usage
 

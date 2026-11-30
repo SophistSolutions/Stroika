@@ -15,19 +15,19 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, ITotallyOrderingComparer<T> COMPARER>
-    constexpr SortedSet_Factory<T, COMPARER>::SortedSet_Factory (const FactoryFunctionType& f)
+    constexpr SortedSet_Factory<T, COMPARER>::SortedSet_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, ITotallyOrderingComparer<T> COMPARER>
     constexpr SortedSet_Factory<T, COMPARER>::SortedSet_Factory ()
-        : SortedSet_Factory{AccessDefault_ ()}
+        : SortedSet_Factory{Hints{}}
     {
     }
     template <typename T, ITotallyOrderingComparer<T> COMPARER>
     constexpr SortedSet_Factory<T, COMPARER>::SortedSet_Factory ([[maybe_unused]] const Hints& hints)
         : SortedSet_Factory{[] () -> FactoryFunctionType {
-            return [] (const COMPARER& comparer) {
+            return [] (const COMPARER& comparer) -> ConstructedType {
                 if constexpr (Common::IInOrderComparer<T, COMPARER>) {
                     return Concrete::SortedSet_stdset<T>{comparer};
                 }
@@ -39,25 +39,38 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename T, ITotallyOrderingComparer<T> COMPARER>
-    inline auto SortedSet_Factory<T, COMPARER>::Default () -> const SortedSet_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, ITotallyOrderingComparer<T> COMPARER>
     inline auto SortedSet_Factory<T, COMPARER>::operator() (const COMPARER& comparer) const -> ConstructedType
     {
-        return this->fFactory_ (comparer);
+        return fFactory_.load () (comparer);
+    }
+    template <typename T, ITotallyOrderingComparer<T> COMPARER>
+    inline SortedSet_Factory<T, COMPARER>::SortedSet_Factory (const SortedSet_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, ITotallyOrderingComparer<T> COMPARER>
+    inline auto SortedSet_Factory<T, COMPARER>::operator= (const SortedSet_Factory& rhs) -> SortedSet_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, ITotallyOrderingComparer<T> COMPARER>
+    constinit SortedSet_Factory<T, COMPARER> SortedSet_Factory<T, COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, ITotallyOrderingComparer<T> COMPARER>
+    inline auto SortedSet_Factory<T, COMPARER>::Default () -> const SortedSet_Factory&
+    {
+        return sThe;
     }
     template <typename T, ITotallyOrderingComparer<T> COMPARER>
     void SortedSet_Factory<T, COMPARER>::Register (const optional<SortedSet_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : SortedSet_Factory{Hints{}};
-    }
-    template <typename T, ITotallyOrderingComparer<T> COMPARER>
-    inline auto SortedSet_Factory<T, COMPARER>::AccessDefault_ () -> SortedSet_Factory&
-    {
-        static SortedSet_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (SortedSet_Factory{});
     }
 
 }

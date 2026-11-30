@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+
 /**
  *  \file
  */
@@ -20,9 +22,9 @@ namespace Stroika::Foundation::Containers::Factory {
     /**
      *  \brief   Singleton factory object - Used to create the default backend implementation of a Collection<> container; typically not called directly
      *
-     *  Note - you can override the underlying factory dynamically by calling Collection_Factory<T>::Register ().
+     *  Collection_Factory::sThe is the factory Collection's constructors use: assign to it to change their backend.
      *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
     template <typename T>
     class Collection_Factory {
@@ -38,9 +40,10 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Function type to create an ConstructedType object.
+         *  Function type to create an ConstructedType object. A plain function pointer (a lambda capturing nothing converts to one), so a factory
+         *  is replaced with one atomic store, and used with one atomic load.
          */
-        using FactoryFunctionType = function<ConstructedType ()>;
+        using FactoryFunctionType = ConstructedType (*) ();
 
     public:
         /**
@@ -52,22 +55,27 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Construct a factory for producing new ConstructedType objects. The default is to use whatever was registered with 
-         *  Collection_Factory::Register (), but a specific factory can easily be constructed with provided arguments.
+         *  Construct a factory for producing new ConstructedType objects: the default makes Stroika's choice of backend,
+         *  as Hints{} does; or give a function to make one.
          */
         constexpr Collection_Factory ();
         constexpr Collection_Factory (const Hints& hints);
-        constexpr Collection_Factory (const FactoryFunctionType& f);
-        constexpr Collection_Factory (const Collection_Factory&) = default;
+        constexpr Collection_Factory (FactoryFunctionType f);
+        Collection_Factory (const Collection_Factory& src);
 
     public:
         /**
-         *  This can be called anytime, before main(), or after. BUT - beware, any calls to Register must
-         *  be externally synchronized, meaning effectively that they must happen before the creation of any
-         *  threads, to be safe. Also note, since this returns a const reference, any calls to Register() after
-         *  a call to Default, even if synchronized, is suspect.
+         *  Replaces this factory's function. Internally synchronized (one atomic store): safe at any time, from any thread,
+         *  even while others use this one - a container being constructed meanwhile gets the old one's backend, or the new one's.
          */
-        static const Collection_Factory& Default ();
+        nonvirtual Collection_Factory& operator= (const Collection_Factory& rhs);
+
+    public:
+        /**
+         *  The factory Collection's constructors use. Assign to it to change their backend - from any thread, at any time.
+         *  constinit, so usable before main ().
+         */
+        static Collection_Factory sThe;
 
     public:
         /**
@@ -75,36 +83,18 @@ namespace Stroika::Foundation::Containers::Factory {
          */
         nonvirtual ConstructedType operator() () const;
 
+    private:
+        atomic<FactoryFunctionType> fFactory_{nullptr}; // null: Stroika's choice of backend (MakeDefault_<true>)
+
+    private:
+        // Stroika's choice of backend - the hint (Hints::fOptimizeForLookupSpeedOverUpdateSpeed) as the template argument
+        template <bool OPTIMIZE_FOR_LOOKUP_SPEED_OVER_UPDATE_SPEED>
+        static ConstructedType MakeDefault_ ();
+
     public:
-        /**
-         *  Register a default global factory for ConstructedType objects (of the templated type/parameters).
-         *  No need to call, typically, as the default factory is generally fine.
-         * 
-         *  \par Example Usage
-         *      \code
-         *          Collection_Factory::Register(Collection_Factory{Collection_Factory::Hints{.fOptimizeForLookupSpeedOverUpdateSpeed=true});
-         *          Collection_Factory::Register();    // or use defaults
-         *      \endcode
-         *
-         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
-         *          BUT - special note/restriction - must be called before any threads call Association_Factory::Collection_Factory() OR
-         *          Collection_Factory::Default(), which effectively means must be called at the start of main, but before creating any threads
-         *          which might use the factory).
-         * 
-         *  \note this differs markedly from Stroika 2.1, where Register could be called anytime, and was internally synchronized.
-         * 
-         *  \note If you wanted a dynamically changeable factory (change after main), you could write one yourself with its own internal synchronization,
-         *        set the global one here, then perform the changes to its internal structure through another API.
-         */
-        static void Register (const optional<Collection_Factory>& f = nullopt);
-
-    private:
-        const FactoryFunctionType fFactory_;
-        const bool                fHints_OptimizeForLookupSpeedOverUpdateSpeed{true};
-
-    private:
-        // function to assure magically constructed even if called before main
-        static Collection_Factory& AccessDefault_ ();
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use sThe")]] static const Collection_Factory& Default ();
+        [[deprecated ("Since Stroika v3.0d26 - assign to sThe")]] static void Register (const optional<Collection_Factory>& f = nullopt);
     };
 
 }

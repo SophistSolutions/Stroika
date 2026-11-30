@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+
 #include <type_traits>
 
 /**
@@ -22,9 +24,9 @@ namespace Stroika::Foundation::Containers::Factory {
     /**
      *  \brief   Singleton factory object - Used to create the default backend implementation of a Association<> container; typically not called directly.
      *
-     *  Note - you can override the underlying factory dynamically by calling Association_Factory<T,TRAITS>::Register ().
+     *  Association_Factory::sThe is the factory Association's constructors use: assign to it to change their backend.
      *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      *
      *  \note   Association_Factory<K,P> makes up its own default comparer, and so can use order Associations, like Association_stdmap, whereas
      *          Association_Factory<K,P,E> - since it takes an equals comparer - is restricted to backends that work with an equals comparere.
@@ -43,9 +45,10 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Function type to create an ConstructedType object.
+         *  Function type to create an ConstructedType object. A plain function pointer (a lambda capturing nothing converts to one), so a factory
+         *  is replaced with one atomic store, and used with one atomic load.
          */
-        using FactoryFunctionType = function<ConstructedType (const KEY_EQUALS_COMPARER& keyEqualsComparer)>;
+        using FactoryFunctionType = ConstructedType (*) (const KEY_EQUALS_COMPARER& keyEqualsComparer);
 
     public:
         /**
@@ -57,22 +60,27 @@ namespace Stroika::Foundation::Containers::Factory {
 
     public:
         /**
-         *  Construct a factory for producing new ConstructedType objects. The default is to use whatever was registered with 
-         *  Association_Factory::Register (), but a specific factory can easily be constructed with provided arguments.
+         *  Construct a factory for producing new ConstructedType objects: the default makes Stroika's choice of backend,
+         *  as Hints{} does; or give a function to make one.
          */
         constexpr Association_Factory ();
         constexpr Association_Factory (const Hints& hints);
-        constexpr Association_Factory (const FactoryFunctionType& f);
-        constexpr Association_Factory (const Association_Factory&) = default;
+        constexpr Association_Factory (FactoryFunctionType f);
+        Association_Factory (const Association_Factory& src);
 
     public:
         /**
-         *  This can be called anytime, before main(), or after. BUT - beware, any calls to Register must
-         *  be externally synchronized, meaning effectively that they must happen before the creation of any
-         *  threads, to be safe. Also note, since this returns a const reference, any calls to Register() after
-         *  a call to Default, even if synchronized, is suspect.
+         *  Replaces this factory's function. Internally synchronized (one atomic store): safe at any time, from any thread,
+         *  even while others use this one - a container being constructed meanwhile gets the old one's backend, or the new one's.
          */
-        static const Association_Factory& Default ();
+        nonvirtual Association_Factory& operator= (const Association_Factory& rhs);
+
+    public:
+        /**
+         *  The factory Association's constructors use. Assign to it to change their backend - from any thread, at any time.
+         *  constinit, so usable before main ().
+         */
+        static Association_Factory sThe;
 
     public:
         /**
@@ -80,35 +88,13 @@ namespace Stroika::Foundation::Containers::Factory {
          */
         nonvirtual ConstructedType operator() (const KEY_EQUALS_COMPARER& keyEqualsComparer = {}) const;
 
+    private:
+        atomic<FactoryFunctionType> fFactory_{nullptr}; // null: Stroika's choice of backend
+
     public:
-        /**
-         *  Register a default global factory for ConstructedType objects (of the templated type/parameters).
-         *  No need to call, typically, as the default factory is generally fine.
-         * 
-         *  \par Example Usage
-         *      \code
-         *          Association_Factory::Register(Association_Factory{Association_Factory::Hints{.fOptimizeForLookupSpeedOverUpdateSpeed=true});
-         *          Association_Factory::Register();    // or use defaults
-         *      \endcode
-         *
-         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
-         *          BUT - special note/restriction - must be called before any threads call Association_Factory::Association_Factory() OR
-         *          Association_Factory::Default(), which effectively means must be called at the start of main, but before creating any threads
-         *          which might use the factory).
-         * 
-         *  \note this differs markedly from Stroika 2.1, where Register could be called anytime, and was internally synchronized.
-         * 
-         *  \note If you wanted a dynamically changeable factory (change after main), you could write one yourself with its own internal synchronization,
-         *        set the global one here, then perform the changes to its internal structure through another API.
-         */
-        static void Register (const optional<Association_Factory>& f = nullopt);
-
-    private:
-        FactoryFunctionType fFactory_;
-
-    private:
-        // function to assure magically constructed even if called before main
-        static Association_Factory& AccessDefault_ ();
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use sThe")]] static const Association_Factory& Default ();
+        [[deprecated ("Since Stroika v3.0d26 - assign to sThe")]] static void Register (const optional<Association_Factory>& f = nullopt);
     };
 
 }

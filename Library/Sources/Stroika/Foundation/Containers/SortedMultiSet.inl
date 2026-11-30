@@ -21,7 +21,7 @@ namespace Stroika::Foundation::Containers {
     template <typename T, typename TRAITS>
     template <Common::ITotallyOrderingComparer<T> COMPARER>
     inline SortedMultiSet<T, TRAITS>::SortedMultiSet (COMPARER&& comparer)
-        : inherited{Factory::SortedMultiSet_Factory<T, TRAITS, remove_cvref_t<COMPARER>>::Default () (forward<COMPARER> (comparer))}
+        : inherited{Factory::SortedMultiSet_Factory<T, TRAITS, remove_cvref_t<COMPARER>>::sThe (forward<COMPARER> (comparer))}
     {
         _AssertRepValidType ();
     }

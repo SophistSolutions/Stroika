@@ -16,7 +16,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T>
     inline Queue<T>::Queue ()
-        : inherited{Factory::Queue_Factory<T>::Default () ()}
+        : inherited{Factory::Queue_Factory<T>::sThe ()}
     {
         _AssertRepValidType ();
     }

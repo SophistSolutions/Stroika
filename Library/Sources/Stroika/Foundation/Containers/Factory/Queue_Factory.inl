@@ -11,43 +11,56 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T>
-    constexpr Queue_Factory<T>::Queue_Factory (const FactoryFunctionType& f)
+    constexpr Queue_Factory<T>::Queue_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T>
     constexpr Queue_Factory<T>::Queue_Factory ()
-        : Queue_Factory{AccessDefault_ ()}
+        : Queue_Factory{Hints{}}
     {
     }
     template <typename T>
     constexpr Queue_Factory<T>::Queue_Factory ([[maybe_unused]] const Hints& hints)
         : Queue_Factory{[] () -> FactoryFunctionType {
             // @todo could use array impl due to better locality
-            return [] () { return Concrete::Queue_DoublyLinkedList<T>{}; };
+            return [] () -> ConstructedType { return Concrete::Queue_DoublyLinkedList<T>{}; };
         }()}
     {
     }
     template <typename T>
-    inline auto Queue_Factory<T>::Default () -> const Queue_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T>
     inline auto Queue_Factory<T>::operator() () const -> ConstructedType
     {
-        return this->fFactory_ ();
+        return fFactory_.load () ();
+    }
+    template <typename T>
+    inline Queue_Factory<T>::Queue_Factory (const Queue_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T>
+    inline auto Queue_Factory<T>::operator= (const Queue_Factory& rhs) -> Queue_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T>
+    constinit Queue_Factory<T> Queue_Factory<T>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T>
+    inline auto Queue_Factory<T>::Default () -> const Queue_Factory&
+    {
+        return sThe;
     }
     template <typename T>
     void Queue_Factory<T>::Register (const optional<Queue_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : Queue_Factory{Hints{}};
-    }
-    template <typename T>
-    inline auto Queue_Factory<T>::AccessDefault_ () -> Queue_Factory&
-    {
-        static Queue_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (Queue_Factory{});
     }
 
 }

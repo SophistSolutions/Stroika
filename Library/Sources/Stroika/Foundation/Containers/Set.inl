@@ -24,7 +24,7 @@ namespace Stroika::Foundation::Containers {
     template <typename T>
     template <IEqualsComparer<T> EQUALS_COMPARER>
     inline Set<T>::Set (EQUALS_COMPARER&& equalsComparer)
-        : inherited{Factory::Set_Factory<T, remove_cvref_t<EQUALS_COMPARER>>::Default () (forward<EQUALS_COMPARER> (equalsComparer))}
+        : inherited{Factory::Set_Factory<T, remove_cvref_t<EQUALS_COMPARER>>::sThe (forward<EQUALS_COMPARER> (equalsComparer))}
     {
         _AssertRepValidType ();
     }

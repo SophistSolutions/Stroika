@@ -12,7 +12,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T, typename... INDEXES>
     SparseDataHyperRectangle<T, INDEXES...>::SparseDataHyperRectangle (Common::ArgByValueType<T> defaultItem)
-        : inherited{Factory::SparseDataHyperRectangle_Factory<T, INDEXES...>::Default () (defaultItem)}
+        : inherited{Factory::SparseDataHyperRectangle_Factory<T, INDEXES...>::sThe (defaultItem)}
     {
         this->_AssertRepValidType ();
     }

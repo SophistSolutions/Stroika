@@ -11,43 +11,56 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T>
-    constexpr Deque_Factory<T>::Deque_Factory (const FactoryFunctionType& f)
+    constexpr Deque_Factory<T>::Deque_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T>
     constexpr Deque_Factory<T>::Deque_Factory ()
-        : Deque_Factory{AccessDefault_ ()}
+        : Deque_Factory{Hints{}}
     {
     }
     template <typename T>
     constexpr Deque_Factory<T>::Deque_Factory ([[maybe_unused]] const Hints& hints)
         : Deque_Factory{[] () -> FactoryFunctionType {
             // @todo some alternatives
-            return [] () { return Concrete::Deque_DoublyLinkedList<T>{}; };
+            return [] () -> ConstructedType { return Concrete::Deque_DoublyLinkedList<T>{}; };
         }()}
     {
     }
     template <typename T>
-    inline auto Deque_Factory<T>::Default () -> const Deque_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T>
     inline auto Deque_Factory<T>::operator() () const -> ConstructedType
     {
-        return this->fFactory_ ();
+        return fFactory_.load () ();
+    }
+    template <typename T>
+    inline Deque_Factory<T>::Deque_Factory (const Deque_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T>
+    inline auto Deque_Factory<T>::operator= (const Deque_Factory& rhs) -> Deque_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T>
+    constinit Deque_Factory<T> Deque_Factory<T>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T>
+    inline auto Deque_Factory<T>::Default () -> const Deque_Factory&
+    {
+        return sThe;
     }
     template <typename T>
     void Deque_Factory<T>::Register (const optional<Deque_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : Deque_Factory{Hints{}};
-    }
-    template <typename T>
-    inline auto Deque_Factory<T>::AccessDefault_ () -> Deque_Factory&
-    {
-        static Deque_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (Deque_Factory{});
     }
 
 }

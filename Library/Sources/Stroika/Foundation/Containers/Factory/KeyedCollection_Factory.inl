@@ -13,13 +13,13 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
-    constexpr KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::KeyedCollection_Factory (const FactoryFunctionType& f)
+    constexpr KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::KeyedCollection_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
     constexpr KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::KeyedCollection_Factory ()
-        : KeyedCollection_Factory{AccessDefault_ ()}
+        : KeyedCollection_Factory{Hints{}}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
@@ -28,15 +28,10 @@ namespace Stroika::Foundation::Containers::Factory {
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
-    inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::Default () -> const KeyedCollection_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
     inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::operator() (const KeyExtractorType& keyExtractor,
                                                                                                const KEY_EQUALS_COMPARER& keyComparer) const -> ConstructedType
     {
-        if (this->fFactory_ == nullptr) [[likely]] {
+        if (FactoryFunctionType f = fFactory_.load (); f == nullptr) [[likely]] {
             if constexpr (same_as<KEY_EQUALS_COMPARER, equal_to<KEY_TYPE>>
 #if defined(__clang__) || defined(__GNUC__)
                           // if compilerbug add define - but inviestigate a bit first...
@@ -67,19 +62,38 @@ namespace Stroika::Foundation::Containers::Factory {
             }
         }
         else {
-            return this->fFactory_ (keyExtractor, keyComparer);
+            return f (keyExtractor, keyComparer);
         }
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
+    inline KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::KeyedCollection_Factory (const KeyedCollection_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
+    inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::operator= (const KeyedCollection_Factory& rhs)
+        -> KeyedCollection_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
+    constinit KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER> KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
+    inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::Default () -> const KeyedCollection_Factory&
+    {
+        return sThe;
     }
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
     void KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::Register (const optional<KeyedCollection_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : KeyedCollection_Factory{Hints{}};
-    }
-    template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
-    inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::AccessDefault_ () -> KeyedCollection_Factory&
-    {
-        static KeyedCollection_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (KeyedCollection_Factory{});
     }
 
 }

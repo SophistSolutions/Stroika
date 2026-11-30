@@ -16,19 +16,15 @@ Sequence<int> x = Concrete::Sequence_DoublyLinkedList<int>{};
 or change All sequeunce default constructors by replacing the factory
 
 ~~~
- Sequence_Factory<int>::Register([](){return Concrete::Sequence_DoublyLinkedList<int> ();});
+ Sequence_Factory<int>::sThe = Sequence_Factory<int>{[] () -> Sequence<int> { return Concrete::Sequence_DoublyLinkedList<int>{}; }};
  Sequence<int> x;  // now this is using Sequence_DoublyLinkedList<int>
 ~~~
 
 
 - Design Notes
 
-  In Stroika 2.1 and earlier, the factories could be replaced (new defaults) set anytime. But this made
-  calls to construct new containers more expensive due to the needed locking.
-
-  As of Stroika v3, we require calls to container factory 'Register' methods to happen before the first
-  container is constructed, so that this is no longer an issue, and container construction is
-  typically more performant.
+  A factory's sThe can be replaced at any time, from any thread: it holds its function - a plain function pointer, not
+  a std::function - in an atomic, so constructing a container costs one atomic load, and no lock.
 
 
 - Modules

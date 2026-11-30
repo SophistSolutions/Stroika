@@ -17,43 +17,58 @@ namespace Stroika::Foundation::Containers::Factory {
      ********************************************************************************
      */
     template <typename T, typename... INDEXES>
-    constexpr SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory (const FactoryFunctionType& f)
+    constexpr SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory (FactoryFunctionType f)
         : fFactory_{f}
     {
     }
     template <typename T, typename... INDEXES>
     constexpr SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory ()
-        : SparseDataHyperRectangle_Factory{AccessDefault_ ()}
+        : SparseDataHyperRectangle_Factory{Hints{}}
     {
     }
     template <typename T, typename... INDEXES>
     constexpr SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory ([[maybe_unused]] const Hints& hints)
         : SparseDataHyperRectangle_Factory{[] () -> FactoryFunctionType {
-            return
-                [] (Common::ArgByValueType<T> defaultItem) { return Concrete::SparseDataHyperRectangle_stdmap<T, INDEXES...>{defaultItem}; };
+            return [] (Common::ArgByValueType<T> defaultItem) -> ConstructedType {
+                return Concrete::SparseDataHyperRectangle_stdmap<T, INDEXES...>{defaultItem};
+            };
         }()}
     {
     }
     template <typename T, typename... INDEXES>
-    inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const SparseDataHyperRectangle_Factory&
-    {
-        return AccessDefault_ ();
-    }
-    template <typename T, typename... INDEXES>
     inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::operator() (Common::ArgByValueType<T> defaultItem) const -> ConstructedType
     {
-        return this->fFactory_ (defaultItem);
+        return fFactory_.load () (defaultItem);
+    }
+    template <typename T, typename... INDEXES>
+    inline SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory (const SparseDataHyperRectangle_Factory& src)
+        : fFactory_{src.fFactory_.load ()}
+    {
+    }
+    template <typename T, typename... INDEXES>
+    inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::operator= (const SparseDataHyperRectangle_Factory& rhs)
+        -> SparseDataHyperRectangle_Factory&
+    {
+        fFactory_.store (rhs.fFactory_.load ());
+        return *this;
+    }
+    template <typename T, typename... INDEXES>
+    constinit SparseDataHyperRectangle_Factory<T, INDEXES...> SparseDataHyperRectangle_Factory<T, INDEXES...>::sThe;
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+    template <typename T, typename... INDEXES>
+    inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const SparseDataHyperRectangle_Factory&
+    {
+        return sThe;
     }
     template <typename T, typename... INDEXES>
     void SparseDataHyperRectangle_Factory<T, INDEXES...>::Register (const optional<SparseDataHyperRectangle_Factory>& f)
     {
-        AccessDefault_ () = f.has_value () ? *f : SparseDataHyperRectangle_Factory{Hints{}};
-    }
-    template <typename T, typename... INDEXES>
-    inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::AccessDefault_ () -> SparseDataHyperRectangle_Factory&
-    {
-        static SparseDataHyperRectangle_Factory sDefault_{Hints{}};
-        return sDefault_;
+        sThe = f.value_or (SparseDataHyperRectangle_Factory{});
     }
 
 }
