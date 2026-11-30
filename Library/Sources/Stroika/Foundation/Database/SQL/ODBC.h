@@ -34,8 +34,6 @@
 
 namespace Stroika::Foundation::Database::SQL::ODBC {
 
-    using namespace std;
-
 #if qStroika_HasComponent_ODBC
 
     namespace Connection {

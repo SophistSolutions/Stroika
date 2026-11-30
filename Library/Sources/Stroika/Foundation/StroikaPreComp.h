@@ -7,9 +7,9 @@
 #include "Stroika/Foundation/Common/StroikaConfig.h"
 
 #if defined(__cplusplus)
-// Declare the namespaces so code early on can freely say stuff like "uses namespace Stroika"
-namespace Stroika::Foundation {
-}
+// Declares the namespaces, so code early on can freely say stuff like "using namespace Stroika" - and has Stroika and
+// Stroika::Foundation import std, as every Stroika header (each starts with this one) relies on
+#include "Stroika/Foundation/Common/Common.h"
 #endif
 
 /*

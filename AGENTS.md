@@ -534,6 +534,8 @@ still compile". Say which one you did.
   then Foundation, then Frameworks.** Outside namespace `Stroika` (any .cpp, any test) plain `byte` needs that
   `using std::byte;`: Windows' `<windows.h>` declares a `::byte` too, so the name is otherwise ambiguous there (MSVC
   C2872), though it compiles everywhere else. Inside namespace `Stroika` nothing is needed - Common.h declares it.
+  `using namespace Stroika::Foundation;` (or `Stroika`, or `Stroika::Frameworks`) brings std's names too, by design;
+  importing a namespace nested deeper does not (Design-Overview.md, "Importing std").
 - **#includes: standard headers first (they cannot depend on Stroika), then Foundation, then Frameworks** - as with
   using-declarations. Keep a low-level header's includes of other modules to a minimum - mutual includes are an
   include-order nightmare - so prefer a forward declaration (Debug/Trace.h declares FormatString rather than including

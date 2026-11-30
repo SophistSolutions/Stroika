@@ -17,8 +17,6 @@ namespace Stroika::Foundation::Common {
     DISABLE_COMPILER_MSC_WARNING_START (4996);
     DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
     DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-    using namespace std;
-
     /**
      *  LIFTED -@todo add docs/reference
      *  from Stroustrup C++11 book - page 800

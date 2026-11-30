@@ -16,8 +16,6 @@
 
 namespace Stroika::Foundation::Characters {
 
-    using namespace std;
-
     class String;
 
     /**

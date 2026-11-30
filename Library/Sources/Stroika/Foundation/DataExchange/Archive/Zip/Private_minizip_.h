@@ -151,8 +151,6 @@ namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_ {
                 Copyright (C) 2009-2010 Mathias Svensson ( http://result42.com )
 */
 
-    using namespace std;
-
     constexpr uint32_t MAXU32 = numeric_limits<uint32_t>::max ();
 
 ///// START OF CRYPT.h

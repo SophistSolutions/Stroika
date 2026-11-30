@@ -45,9 +45,6 @@
     where possible.</p>
  */
 namespace Stroika {
-    using namespace std;
-    using std::byte;
-
     using namespace Stroika::Foundation;
 }
 

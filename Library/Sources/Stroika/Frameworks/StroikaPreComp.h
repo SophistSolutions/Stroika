@@ -11,7 +11,7 @@
 namespace std {
 };
 namespace Stroika::Frameworks {
-    using namespace std;
+    using namespace std; // as namespace Stroika::Foundation does: @see Foundation/Common/Common.h
 }
 #endif
 

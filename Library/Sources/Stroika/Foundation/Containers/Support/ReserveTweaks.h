@@ -11,8 +11,6 @@
 
 namespace Stroika::Foundation::Containers::Support::ReserveTweaks {
 
-    using namespace std;
-
     constexpr size_t kDefaultMinChunkSize = 16;
 
     /**

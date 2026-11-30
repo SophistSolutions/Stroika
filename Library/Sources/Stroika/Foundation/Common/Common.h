@@ -7,11 +7,21 @@
 #include <cstddef>
 #include <cstdint>
 
+/*
+ *  Stroika is a layer over the standard library, written with std's names unqualified - so namespace Stroika, and
+ *  Stroika::Foundation and Stroika::Frameworks (Frameworks/StroikaPreComp.h), import std. So does code that imports one
+ *  of them: "using namespace Stroika::Foundation;" - the way Stroika's own .cpp files, and most applications, begin -
+ *  brings std too, on purpose. No namespace nested deeper imports it (but Common::StdCompat, which is std plus stand-ins).
+ *  @see Documentation/Design-Overview.md, "Importing std"
+ */
 namespace Stroika {
     using namespace std;
 
-    // deal with windows ambiguity - C:\Program Files (x86)\Windows Kits\10\include\10.0.22621.0\shared\rpcndr.h(202): note: could be 'unsigned char byte'
+    // so byte means std::byte here, even where some header declares a global ::byte too (Windows' <rpcndr.h> does)
     using std::byte;
+}
+namespace Stroika::Foundation {
+    using namespace std;
 }
 
 namespace Stroika::Foundation::Common {

@@ -26,8 +26,6 @@
 
 namespace Stroika::Foundation::Characters {
 
-    using namespace std;
-
     class String; // forward declare to reference without deadly embrace
 
     namespace Private_ {

@@ -17,7 +17,6 @@
 
 namespace Stroika::Foundation::Database {
 
-    using namespace std;
     using namespace Stroika::Foundation;
 
     using Characters::String;

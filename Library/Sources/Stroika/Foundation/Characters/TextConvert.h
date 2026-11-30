@@ -21,8 +21,6 @@
 
 namespace Stroika::Foundation::Characters {
 
-    using namespace std;
-
     /**
      *  \brief Whether text written as bytes begins with a byte order mark (BOM) - U+FEFF, encoded, saying which Unicode
      *         encoding (and byte order) follows

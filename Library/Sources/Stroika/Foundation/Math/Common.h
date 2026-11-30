@@ -22,10 +22,6 @@
  *      @todo   Think through (and reconsider) the epsilon parameter (10000 times numeric_limits<>::epsilon())
  *              to NearlyEquals ().
  */
-namespace Stroika::Foundation {
-    using namespace std;
-}
-
 namespace Stroika::Foundation::Math {
 
     /**

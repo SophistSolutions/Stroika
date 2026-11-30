@@ -220,6 +220,23 @@ Examples of common STL methods which appear in Stroika code (with STL semantics)
 - begin() // sort of – usually using Stroika iterators
 - end() // ditto
 
+### <a name="Importing-std"></a> Importing std
+
+Stroika is a layer over the standard library, and its code uses std's names unqualified (`string`, `optional`, `""sv`).
+So `namespace Stroika`, `Stroika::Foundation` and `Stroika::Frameworks` each contain `using namespace std;`
+(Foundation/Common/Common.h, Frameworks/StroikaPreComp.h) - and so code that imports one of them imports std too:
+
+```cpp
+using namespace Stroika::Foundation;    // brings Stroika::Foundation's names, and std's
+```
+
+That is how Stroika's own .cpp files begin, and most applications: Stroika's CamelCase names rarely clash with std's.
+No namespace nested deeper imports std: `using namespace Stroika::Foundation::Characters;` brings just Characters' names -
+except `Common::StdCompat`, which is std plus stand-ins for what an older standard library lacks.
+
+Where std's names do clash with an application's own (a global `count`, or Windows' `::byte`), import less - a
+using-declaration (`using Stroika::Foundation::Characters::String;`), or a deeper namespace - or qualify the name.
+
 ### Name Prefixes and Suffixes
 
 #### Prefixes
