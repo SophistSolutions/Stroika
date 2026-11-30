@@ -379,7 +379,8 @@ Stroika builds on, and neatly integrates functionality from several third-party 
 - StrawberryPerl (special case, just a hack to be able to build openssl)
 - boost
 - c-ares (an asynchronous DNS resolver)
-- curl
+- curl (its DNS resolver its own by default - getaddrinfo on a thread, so every name the system resolves; configure's
+  `--libcurl-resolver c-ares` builds it on c-ares instead)
 - openssl
 - lzma SDK
 - sqlite

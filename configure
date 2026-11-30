@@ -168,6 +168,7 @@ class Configure_:
         self.FEATUREFLAG_boost = None
         self.FEATUREFLAG_cares = None
         self.FEATUREFLAG_LIBCURL = None
+        self.LIBCURL_RESOLVER = "threaded"  # --libcurl-resolver's: libcurl's own threaded resolver, or c-ares
         self.FEATUREFLAG_fmtlib = None
         self.FEATUREFLAG_OpenSSL = None
         self.FEATUREFLAG_OpenSSLExtraArgs = ""
@@ -1140,6 +1141,12 @@ class Configure_:
         if self.CMakeGenerator == "make" and re.match(r"VisualStudio.Net", self.BuildPlatform):
             Die_("--cmake-generator make (CMake's Unix Makefiles) is not for a Visual Studio configuration: ninja or msbuild")
         self.CHECK_FEATURE_OPTION(self.FEATUREFLAG_LIBCURL)
+        if self.LIBCURL_RESOLVER == "c-ares":
+            if self.FEATUREFLAG_LIBCURL != LIBFEATUREFLAG_UseStaticTPP_:
+                Die_("--libcurl-resolver c-ares is for the libcurl Stroika builds (--LibCurl use) - this configuration's is "
+                     + str(self.FEATUREFLAG_LIBCURL))
+            if self.FEATUREFLAG_cares not in (LIBFEATUREFLAG_UseStaticTPP_, LIBFEATUREFLAG_UseSystem_):
+                Die_("--libcurl-resolver c-ares needs c-ares (--c-ares use) - this configuration's is " + str(self.FEATUREFLAG_cares))
 
     def ApplyCompilerBugWorkarounds_(self):
         """
@@ -1918,6 +1925,7 @@ class Configure_:
         w(Element("qFeatureFlag_boost", self.FEATUREFLAG_boost))
         w(Element("qFeatureFlag_cares", self.FEATUREFLAG_cares))
         w(Element("qFeatureFlag_LibCurl", self.FEATUREFLAG_LIBCURL))
+        w(Element("qFeatureFlag_LibCurl_Resolver", self.LIBCURL_RESOLVER))
         w(Element("qFeatureFlag_fmtlib", self.FEATUREFLAG_fmtlib))
         w(Element("qFeatureFlag_GoogleTest", self.FEATUREFLAG_GoogleTest))
         w(Element("qFeatureFlag_LZMA", self.FEATUREFLAG_LZMA))
@@ -2234,6 +2242,9 @@ OPTIONS_ = [
             Set_("FEATUREFLAG_cares")),
     Option_("LibCurl", COMPONENT_, "Enables/disables use of LibCurl for this configuration [default use on Linux and MacOS, no on Windows]",
             Set_("FEATUREFLAG_LIBCURL")),
+    Option_("libcurl-resolver", {"threaded": "threaded", "c-ares": "c-ares"},
+            "libcurl's DNS resolver: its own, getaddrinfo on a thread - every name the system resolves (mDNS's .local, NetBIOS\nand LLMNR, nsswitch) - or c-ares, which needs --c-ares use, and resolves DNS (and the hosts file) only [default threaded]",
+            Set_("LIBCURL_RESOLVER")),
     Option_("OpenSSL", COMPONENT_, "Enables/disables use of OpenSSL for this configuration [default use]",
             Set_("FEATUREFLAG_OpenSSL")),
     Option_("OpenSSL-ExtraArgs", "{purify?}", "Optionally configure extra OpenSSL features (see Stroika/OpenSSL makefile)",

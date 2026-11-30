@@ -166,10 +166,10 @@ def ConfigurationMkText_(c):
     w("\n")
     w("CONFIGURATION := " + c.name + "\n")
     for vn in ("qCompiler_HasNoMisleadingIndentation_Flag", "qFeatureFlag_ATLMFC", "qFeatureFlag_boost", "qFeatureFlag_cares",
-               "qFeatureFlag_fmtlib", "qFeatureFlag_GoogleTest", "qFeatureFlag_LibCurl", "qFeatureFlag_LZMA",
-               "qFeatureFlag_mongocxxdriver", "qFeatureFlag_OpenSSL", "qFeatureFlag_OpenSSL_ExtraArgs", "qFeatureFlag_sqlite",
-               "qFeatureFlag_StrawberryPerl", "qFeatureFlag_WinHTTP", "qFeatureFlag_WIX", "qFeatureFlag_Xerces", "qFeatureFlag_libxml2",
-               "qFeatureFlag_ZLib", "qFeatureFlag_zstd", "ConfigTags", "SanitizerFlags"):
+               "qFeatureFlag_fmtlib", "qFeatureFlag_GoogleTest", "qFeatureFlag_LibCurl", "qFeatureFlag_LibCurl_Resolver",
+               "qFeatureFlag_LZMA", "qFeatureFlag_mongocxxdriver", "qFeatureFlag_OpenSSL", "qFeatureFlag_OpenSSL_ExtraArgs",
+               "qFeatureFlag_sqlite", "qFeatureFlag_StrawberryPerl", "qFeatureFlag_WinHTTP", "qFeatureFlag_WIX", "qFeatureFlag_Xerces",
+               "qFeatureFlag_libxml2", "qFeatureFlag_ZLib", "qFeatureFlag_zstd", "ConfigTags", "SanitizerFlags"):
         CachedLineItem(vn)
     w("\n\n")
     w("#Configured Command Line Arguments (-make-define)\n")
@@ -319,6 +319,8 @@ def StroikaConfigurationText_(c):
     w("set(STROIKA_BUILD_PLATFORM " + CMakeString_(c.BuildPlatform) + ")\n")
     w("set(STROIKA_TARGET_PLATFORMS " + items(c.TargetPlatforms.split()) + ")\n")
     w("set(STROIKA_ARCH " + CMakeString_(c.G("ARCH").strip()) + ")\n")
+    # libcurl's resolver: threaded, or c-ares (configure's --libcurl-resolver) - threaded in a configuration made before it
+    w("set(STROIKA_LIBCURL_RESOLVER " + CMakeString_(c.G("qFeatureFlag_LibCurl_Resolver") or "threaded") + ")\n")
     w("set(STROIKA_OPENSSL_EXTRA_ARGS " + CMakeString_(c.G("qFeatureFlag_OpenSSL_ExtraArgs").strip()) + ")\n")
     w("set(STROIKA_ASSERTIONS_ENABLED " + ("ON" if c.gAssertionsEnabled else "OFF") + ")\n")
     # the C++ standard the configuration's flags name (configure's --cppstd-version) - MSVC's c++latest is 23 to cmake

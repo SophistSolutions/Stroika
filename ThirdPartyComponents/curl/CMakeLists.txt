@@ -50,7 +50,16 @@ else ()
     list (APPEND configure_ --with-zlib)
 endif ()
 list (APPEND configure_ --without-librtmp --without-libssh2 --without-nghttp2 --without-libpsl --disable-smtp --disable-ldap --disable-ldaps
-    --disable-manual --disable-rtsp --disable-gopher --disable-dict --disable-telnet --disable-pop3 --disable-imap --disable-ares)
+    --disable-manual --disable-rtsp --disable-gopher --disable-dict --disable-telnet --disable-pop3 --disable-imap)
+# its DNS resolver: its own, getaddrinfo on a thread - every name the system resolves - or c-ares, built before it
+# (configure's --libcurl-resolver), found by pkg-config
+set (depends_ openssl zstd)
+if (STROIKA_LIBCURL_RESOLVER STREQUAL "c-ares")
+    list (APPEND configure_ --enable-ares)
+    list (APPEND depends_ c-ares)
+else ()
+    list (APPEND configure_ --disable-ares)
+endif ()
 if (STROIKA_ASSERTIONS_ENABLED)
     list (APPEND configure_ --enable-debug --disable-optimize --enable-curldebug)
 else ()
@@ -105,5 +114,5 @@ StroikaThirdPartyComponent (curl
                       "CPPFLAGS=${cppFlags_}" "LDFLAGS=${ldFlags_}" ./configure "--prefix=${STROIKA_BUILDS_DIR}" ${configure_}
     BUILD_COMMAND "${CMAKE_COMMAND}" -E env --unset=CPATH ${make_}
     INSTALL_COMMAND "${CMAKE_COMMAND}" -E env --unset=CPATH ${make_} install
-    DEPENDS openssl zstd
+    DEPENDS ${depends_}
 )
