@@ -919,6 +919,37 @@ namespace {
         check ("the machine's own time zone");
     }
 
+#if qStroika_Platform_POSIX
+    /*
+     *  The local bias of times converted again and again - which come from the hours a thread converted lately, and not each
+     *  from the C library (#1315) - as the C library has it: in a time zone that changes mid-hour, each side of the change keeps
+     *  its own; and once TZ changes, so does the bias.
+     */
+    GTEST_TEST (Foundation_Time, Timezone_LocalBiasConvertedAgain_)
+    {
+        TraceContextBumper ctx{"Timezone_LocalBiasConvertedAgain_"};
+        const Date         kDay{2026y, April, 5d}; // the first Sunday in April
+        auto               bias = [&] (unsigned int hour, unsigned int minute) {
+            return Timezone::kLocalTime.GetBiasInMinutesFromUTC (kDay, TimeOfDay{hour, minute, 0});
+        };
+        {
+            // standard time 3 hours behind UTC; daylight saving time 2:30 behind, from 00:15 on the first Sunday in April
+            ScopedTZ_ setTZ{"XST3XDT2:30,M4.1.0/0:15,M10.5.0/0:15"};
+            for (int i = 0; i < 3; ++i) {
+                EXPECT_EQ (bias (0, 10), -180) << i;
+                EXPECT_EQ (bias (0, 50), -150) << i;
+                EXPECT_EQ (bias (5, 0), -150) << i;
+            }
+        }
+        {
+            ScopedTZ_ setTZ{"IST-5:30"};
+            for (int i = 0; i < 3; ++i) {
+                EXPECT_EQ (bias (5, 0), 330) << i;
+            }
+        }
+    }
+#endif
+
     /*
      *  AddSeconds to exactly midnight gives midnight; whole days added to a date alone leave it a date alone
      */

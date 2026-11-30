@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <array>
+#include <chrono>
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
@@ -117,15 +119,103 @@ namespace {
     struct LocalTime_ {
         Timezone::BiasInMinutesFromUTCType fBiasInMinutesFromUTC;
         bool                               fDaylightSavingsTime;
+
+        bool operator== (const LocalTime_&) const = default;
     };
-    LocalTime_ GetLocalTime_ (const Date& date, const optional<TimeOfDay>& tod)
-    {
+
 #if qStroika_Platform_POSIX
+    // the C library's answer (mktime) - nullopt for a time it cannot convert (with a 32-bit time_t, one before 1901 or after 2038)
+    optional<LocalTime_> CLibraryLocalTime_ (const Date& date, const optional<TimeOfDay>& tod)
+    {
         ::tm t    = Date2TM_ (date, tod);
         t.tm_wday = -1; // mktime sets it only on success - (time_t)-1 is also a valid result
         (void)::mktime (&t);
-        if (t.tm_wday != -1) {
-            return {static_cast<Timezone::BiasInMinutesFromUTCType> (t.tm_gmtoff / 60), t.tm_isdst > 0};
+        if (t.tm_wday == -1) {
+            return nullopt;
+        }
+        return LocalTime_{static_cast<Timezone::BiasInMinutesFromUTCType> (t.tm_gmtoff / 60), t.tm_isdst > 0};
+    }
+
+    /*
+     *  The hours of local time this thread converted lately - each with its LocalTime_, where that is the same all through the
+     *  hour.
+     *
+     *  mktime takes a lock all threads share (glibc's and macOS's, for the time zone), and with TZ unset glibc checks
+     *  /etc/localtime each call - so converting many local times (comparing them with UTC ones) is slow, and the more threads
+     *  do it, the slower each. But a time zone's rules change at most once in an hour, so where the hour's first and last
+     *  seconds agree, every time between does. An hour is checked so when converted a second time: one converted only once
+     *  costs a single mktime, as with no cache.
+     *
+     *  The hours are kept for the value TZ had (a change to it empties the cache), and for a second at most - so a change to
+     *  the system's time zone (/etc/localtime) takes effect within a second. Trivially destructible, so a thread can still use
+     *  it while its other thread_locals are destroyed.
+     */
+    class LocalHours_ {
+    public:
+        // the LocalTime_ for the date and time, if this thread converted its hour lately (and the answer is the same through
+        // the hour) - else nullopt, the C library's to find
+        optional<LocalTime_> Lookup (const Date& date, const optional<TimeOfDay>& tod)
+        {
+            const char* tz = ::getenv ("TZ");
+            if (tz != nullptr and ::strlen (tz) >= size (fTZ_)) [[unlikely]] {
+                return nullopt; // too long to keep: this TZ is not cached
+            }
+            if ((tz == nullptr) != fTZUnset_ or (tz != nullptr and ::strcmp (tz, fTZ_) != 0)) [[unlikely]] {
+                fHours_   = {};
+                fTZUnset_ = tz == nullptr;
+                (void)::strcpy (fTZ_, tz == nullptr ? "" : tz);
+            }
+            const auto    now  = chrono::steady_clock::now ();
+            const uint8_t hour = static_cast<uint8_t> (tod ? tod->GetAsSecondsCount () / (60 * 60) : 0);
+            for (optional<Hour_>& h : fHours_) {
+                if (h and h->fDate == date and h->fHour == hour) {
+                    if (now - h->fSince >= 1s) {
+                        h = Hour_{date, hour, Hour_::eSeenOnce, {}, now}; // too old to trust: start again
+                        return nullopt;
+                    }
+                    if (h->fState == Hour_::eSeenOnce) {
+                        optional<LocalTime_> first = CLibraryLocalTime_ (date, TimeOfDay{hour, 0, 0});
+                        optional<LocalTime_> last  = CLibraryLocalTime_ (date, TimeOfDay{hour, 59, 59});
+                        h->fState                  = first and first == last ? Hour_::eSame : Hour_::eChanges;
+                        h->fLocalTime              = first.value_or (LocalTime_{});
+                    }
+                    return h->fState == Hour_::eSame ? optional<LocalTime_>{h->fLocalTime} : nullopt;
+                }
+            }
+            fHours_[fNext_] = Hour_{date, hour, Hour_::eSeenOnce, {}, now};
+            fNext_          = (fNext_ + 1) % size (fHours_);
+            return nullopt;
+        }
+
+    private:
+        struct Hour_ {
+            Date    fDate;
+            uint8_t fHour;
+            enum : uint8_t {
+                eSeenOnce,
+                eSame,
+                eChanges
+            } fState;
+            LocalTime_                       fLocalTime; // where eSame
+            chrono::steady_clock::time_point fSince;
+        };
+        char                      fTZ_[128]{}; // TZ's value when these hours were converted ("" while it is unset)
+        bool                      fTZUnset_{};
+        array<optional<Hour_>, 4> fHours_{};
+        size_t                    fNext_{};
+    };
+    static_assert (is_trivially_destructible_v<LocalHours_>);
+    thread_local LocalHours_ tLocalHours_;
+#endif
+
+    LocalTime_ GetLocalTime_ (const Date& date, const optional<TimeOfDay>& tod)
+    {
+#if qStroika_Platform_POSIX
+        if (optional<LocalTime_> r = tLocalHours_.Lookup (date, tod)) {
+            return *r;
+        }
+        if (optional<LocalTime_> r = CLibraryLocalTime_ (date, tod)) {
+            return *r;
         }
         // a time the C library cannot convert (with a 32-bit time_t, one before 1901 or after 2038): standard time, by this year's rules
         return {GetThisYearsBiases_ ().fStandardTime, false};
