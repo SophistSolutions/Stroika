@@ -130,38 +130,34 @@ Thread::AbortException::AbortException ()
  ************************** Thread::IndexRegistrar ******************************
  ********************************************************************************
  */
-Thread::IndexRegistrar::IndexRegistrar ()
-{
-    Assert (not fInitialized_);
-    fInitialized_ = true;
-}
-
 Thread::IndexRegistrar::~IndexRegistrar ()
 {
-    Assert (fInitialized_);
-    fInitialized_ = false;
+    fDestroyed_ = true;
 }
 
 unsigned int Thread::IndexRegistrar::GetIndex (const IDType& threadID, bool* wasNew)
 {
-    if (not fInitialized_) {
+    if (fDestroyed_) {
         if (wasNew != nullptr) {
             *wasNew = false;
         }
         return 0;
     }
     [[maybe_unused]] lock_guard critSec{fMutex_};
-    auto                        i                = fShownThreadIDs_.find (threadID);
-    unsigned int                threadIndex2Show = 0;
-    if (i == fShownThreadIDs_.end ()) {
-        threadIndex2Show = static_cast<unsigned int> (fShownThreadIDs_.size ());
-        fShownThreadIDs_.insert ({threadID, threadIndex2Show});
+    if (not fShownThreadIDs_.has_value ()) {
+        fShownThreadIDs_.emplace ();
+    }
+    auto         i                = fShownThreadIDs_->find (threadID);
+    unsigned int threadIndex2Show = 0;
+    if (i == fShownThreadIDs_->end ()) {
+        threadIndex2Show = static_cast<unsigned int> (fShownThreadIDs_->size ());
+        fShownThreadIDs_->insert ({threadID, threadIndex2Show});
     }
     else {
         threadIndex2Show = i->second;
     }
     if (wasNew != nullptr) {
-        *wasNew = i == fShownThreadIDs_.end ();
+        *wasNew = i == fShownThreadIDs_->end ();
     }
     return threadIndex2Show;
 }
