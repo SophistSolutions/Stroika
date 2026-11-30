@@ -425,7 +425,7 @@ void SOAP::HandleRequest (WebServer::Message& m, const function<Response (const 
     static const InternetMediaType kTextXML_{"text/xml"sv};
     WebServer::Response&           response = m.rwResponse ();
     // its body must be text/xml (with any charset), or it is refused: 415
-    if (optional<InternetMediaType> ct = m.request ().headers ().contentType (); not ct or not InternetMediaTypeRegistry::sThe->IsA (kTextXML_, *ct)) {
+    if (optional<InternetMediaType> ct = m.request ().headers ().contentType (); not ct or not InternetMediaTypeRegistry::sThe.IsA (kTextXML_, *ct)) {
         response.status = HTTP::StatusCodes::kUnsupportedMediaType;
         return;
     }

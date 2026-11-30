@@ -130,7 +130,7 @@ TypedBLOB TokenRequest::ToWireFormat () const
 
 TokenRequest TokenRequest::FromWireFormat (const TypedBLOB& src)
 {
-    if (not src.fType or not InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::kWWWFormURLEncoded, *src.fType)) {
+    if (not src.fType or not InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kWWWFormURLEncoded, *src.fType)) {
         static const auto kExcept_ = Execution::Exception<runtime_error>{"Expected {}"_f(InternetMediaTypes::kWWWFormURLEncoded)};
         Throw (kExcept_);
     }
@@ -223,7 +223,7 @@ TypedBLOB TokenResponse::ToWireFormat () const
 
 TokenResponse TokenResponse::FromWireFormat (const TypedBLOB& src)
 {
-    if (not src.fType or not InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::kJSON, *src.fType)) {
+    if (not src.fType or not InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kJSON, *src.fType)) {
         static const auto kExcept_ = Execution::Exception<runtime_error>{"Expected JSON"sv};
         Throw (kExcept_);
     }
@@ -337,7 +337,7 @@ TypedBLOB TokenIntrospectionResponse::ToWireFormat () const
 
 TokenIntrospectionResponse TokenIntrospectionResponse::FromWireFormat (const TypedBLOB& src)
 {
-    if (not src.fType or not InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::kJSON, *src.fType)) {
+    if (not src.fType or not InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kJSON, *src.fType)) {
         static const auto kExcept_ = Execution::Exception<runtime_error>{"Expected JSON"sv};
         Throw (kExcept_);
     }
@@ -390,7 +390,7 @@ const ObjectVariantMapper UserInfo::kMapper = [] () {
 
 UserInfo UserInfo::FromWireFormat (const TypedBLOB& src)
 {
-    if (not src.fType or not InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::kJSON, *src.fType)) {
+    if (not src.fType or not InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kJSON, *src.fType)) {
         static const auto kExcept_ = Execution::Exception<runtime_error>{"Expected JSON"sv};
         Throw (kExcept_);
     }

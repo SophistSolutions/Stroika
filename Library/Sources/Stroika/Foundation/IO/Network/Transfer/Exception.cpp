@@ -54,7 +54,7 @@ namespace {
         //DbgTrace ("response headers={}"_f, response.GetHeaders ());
         //DbgTrace ("response body={}"_f, Streams::BinaryToText::Reader::New (response.GetData()).ReadAll());
         if (optional<InternetMediaType> ct = response.GetContentType ()) {
-            if (InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::Wildcards::kText, *ct)) {
+            if (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, *ct)) {
                 if (*ct == InternetMediaTypes::kText_PLAIN) {
                     return Streams::BinaryToText::Reader::New (response.GetData ()).ReadLine ();
                 }

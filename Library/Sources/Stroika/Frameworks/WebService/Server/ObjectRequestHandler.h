@@ -185,7 +185,7 @@ namespace Stroika::Frameworks::WebService::Server::ObjectRequestHandler {
          *                    Recording                     arg = [&] () {
          *                        InternetMediaType requestCt =
          *                            Memory::ValueOfOrThrow (m.request ().contentType (), ClientErrorException{"missing request content type"sv});
-         *                        auto ctChecker = InternetMediaTypeRegistry::sThe.load ();
+         *                        InternetMediaTypeRegistry ctChecker = InternetMediaTypeRegistry::sThe;
          *                        if (ctChecker.IsA (InternetMediaTypes::kJSON, requestCt)) {
          *                            return Recording{kMapper.ToObject<Recording> (m.rwRequest ().GetBodyVariantValue ())};
          *                        }

@@ -14,8 +14,7 @@
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaType.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeNotSupportedException.h"
-#include "Stroika/Foundation/Execution/Synchronized.h"
-#include "Stroika/Foundation/Memory/SharedByValue.h"
+#include "Stroika/Foundation/Execution/SpinLock.h"
 
 /**
  *  \file
@@ -39,29 +38,29 @@ namespace Stroika::Foundation::DataExchange {
      *
      *  \par Example Usage
      *      \code
-     *          if (InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::Wildcards::kText, InternetMediaType {some-string}) {
+     *          if (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, InternetMediaType {some-string}) {
      *              handle_textfiles()
      *          }
      *      \endcode
      *
      *  \par Example Usage
      *      \code
-     *          DbgTrace ("SUFFIX: {}"_f, InternetMediaTypeRegistry::sThe->GetPreferredAssociatedFileSuffix (i));
-     *          DbgTrace ("ASSOCFILESUFFIXES: {}"_f, InternetMediaTypeRegistry::sThe->GetAssociatedFileSuffixes (i));
-     *          DbgTrace ("GetAssociatedPrettyName: {}"_f, InternetMediaTypeRegistry::sThe->GetAssociatedPrettyName (i));
+     *          DbgTrace ("SUFFIX: {}"_f, InternetMediaTypeRegistry::sThe.GetPreferredAssociatedFileSuffix (i));
+     *          DbgTrace ("ASSOCFILESUFFIXES: {}"_f, InternetMediaTypeRegistry::sThe.GetAssociatedFileSuffixes (i));
+     *          DbgTrace ("GetAssociatedPrettyName: {}"_f, InternetMediaTypeRegistry::sThe.GetAssociatedPrettyName (i));
      *      \endcode
      *
      *  \par Example Usage
      *      \code
-     *          // updating media type registry, create a new one and call Set
-     *          InternetMediaTypeRegistry origRegistry    = InternetMediaTypeRegistry::sThe.load ();
+     *          // updating media type registry: change a copy, and assign it to sThe (or just sThe.AddOverride (...))
+     *          InternetMediaTypeRegistry origRegistry    = InternetMediaTypeRegistry::sThe;
      *          InternetMediaTypeRegistry updatedRegistry = origRegistry;
      *          const auto                kHFType_        = InternetMediaType{"application/fake-heatlthframe-phr+xml"};
-     *          EXPECT_TRUE (not InternetMediaTypeRegistry::sThe->GetMediaTypes ().Contains (kHFType_));
+     *          EXPECT_TRUE (not InternetMediaTypeRegistry::sThe.GetMediaTypes ().Contains (kHFType_));
      *          updatedRegistry.AddOverride (kHFType_, InternetMediaTypeRegistry::OverrideRecord{nullopt, Set<String>{".HPHR"}, ".HPHR"});
-     *          InternetMediaTypeRegistry::sThe.store (updatedRegistry);
-     *          Assert (InternetMediaTypeRegistry::sThe->IsXMLFormat (kHFType_));
-     *          Assert (InternetMediaTypeRegistry::sThe->GetMediaTypes ().Contains (kHFType_));
+     *          InternetMediaTypeRegistry::sThe = updatedRegistry;
+     *          Assert (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kXML, kHFType_));
+     *          Assert (InternetMediaTypeRegistry::sThe.GetMediaTypes ().Contains (kHFType_));
      *          Assert (not origRegistry.GetMediaTypes ().Contains (kHFType_));
      *          Assert (updatedRegistry.GetMediaTypes ().Contains (kHFType_));
      *      \endcode
@@ -69,7 +68,9 @@ namespace Stroika::Foundation::DataExchange {
      *  TODO:
      *      \todo   https://github.com/SophistSolutions/Stroika/issues/848 (STK-714) - InternetMediaTypeRegistry Add mechanism to fetch subtypes more generally - enhance IsA
      *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *  A copy is cheap - it shares the rep until one of them changes (AddOverride, SetOverrides).
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      *
      */
     class InternetMediaTypeRegistry {
@@ -165,29 +166,27 @@ namespace Stroika::Foundation::DataExchange {
 
     public:
         /**
-         *  The default constructor makes a new (empty) copy of customizations, and uses DefaultBackend (). The constructor
-         *  with the explicit backend, uses that backend.
+         *  The default constructor makes a new (empty) copy of customizations, and uses DefaultBackend () - made on first use. The
+         *  constructor with the explicit backend, uses that backend (DefaultBackend () if nullptr).
          */
-        InternetMediaTypeRegistry (const shared_ptr<IBackendRep>& backendRep = nullptr);
-        InternetMediaTypeRegistry (const InternetMediaTypeRegistry& src) = default;
-
-    public:
-        nonvirtual InternetMediaTypeRegistry& operator= (InternetMediaTypeRegistry&& rhs)      = default;
-        nonvirtual InternetMediaTypeRegistry& operator= (const InternetMediaTypeRegistry& rhs) = default;
+        constexpr InternetMediaTypeRegistry () = default;
+        InternetMediaTypeRegistry (const shared_ptr<IBackendRep>& backendRep);
+        InternetMediaTypeRegistry (const InternetMediaTypeRegistry& src);
 
     public:
         /**
-         *  The current global variable - InternetMediaTypeRegistry. Typically - use this.
-         * 
-         *  \note copying InternetMediaTypeRegistry by value is cheap (shared-by-value) to avoiding the lock around sThe is easy - just copy the InternetMediaTypeRegistry::sThe.
-         *
-         *  \note  \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Letter-Internally-Synchronized">C++-Standard-Thread-Safety-For-Envelope-Letter-Internally-Synchronized</a>
+         *  Replaces this registry with (a copy of) rhs. Internally synchronized: safe at any time, from any thread, even while
+         *  others use this one - a call under way finishes with the old one.
          */
-#if qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy
-        static Execution::Synchronized<InternetMediaTypeRegistry>& sThe;
-#else
-        static Execution::Synchronized<InternetMediaTypeRegistry> sThe;
-#endif
+        nonvirtual InternetMediaTypeRegistry& operator= (const InternetMediaTypeRegistry& rhs);
+
+    public:
+        /**
+         *  The current global variable - InternetMediaTypeRegistry. Typically - use this. Assigning to it replaces it -
+         *  internally synchronized: safe at any time, from any thread, even while others use it (@see operator=, and the class's
+         *  example of updating it).
+         */
+        static InternetMediaTypeRegistry sThe;
 
     public:
         /**
@@ -212,13 +211,23 @@ namespace Stroika::Foundation::DataExchange {
         struct IFrontendRep_;
         struct FrontendRep_;
 
-        static shared_ptr<IFrontendRep_> CloneAsSharedPtr_ (const IFrontendRep_& t);
+    private:
+        // The frontend while fFrontEndRep_ is null (no backend given, nothing changed) - made on first use, so usable before main ()
+        static const FrontendRep_& DefaultFrontEnd_ ();
 
-        using SharedRepByValuePtr_ =
-            Memory::SharedByValue<IFrontendRep_, Memory::SharedByValueSupport::DefaultTraits<IFrontendRep_, &CloneAsSharedPtr_>>;
-        SharedRepByValuePtr_ fFrontEndRep_;
+    private:
+        // The frontend rep, for a query: a copy, taken under fLock_ - so it stays while used, if this is assigned to meanwhile; null
+        // for DefaultFrontEnd_ ()
+        nonvirtual shared_ptr<IFrontendRep_> PeekFrontEndRep_ () const;
 
-        static FrontendRep_ kDefaultFrontEndForNoBackend_;
+    private:
+        // With fLock_ held: makes fFrontEndRep_ this one's own - not null, and shared with no copy of this - so changing it changes
+        // no copy (copy on write)
+        nonvirtual void MakeFrontEndRepUnshared_ ();
+
+    private:
+        mutable Execution::SpinLock fLock_; // for fFrontEndRep_
+        shared_ptr<IFrontendRep_>   fFrontEndRep_;
 
     public:
         /**
@@ -316,23 +325,31 @@ namespace Stroika::Foundation::DataExchange {
         [[deprecated ("Since Stroika v3.0d12 - use IsA (InternetMediaTypes::Wildcards::kText, ct)")]] bool IsTextFormat (const InternetMediaType& ct) const;
         [[deprecated ("Since Stroika v3.0d12 - use IsA (InternetMediaTypes::Wildcards::kImage,ct)")]] bool IsImageFormat (const InternetMediaType& ct) const;
         [[deprecated ("Since Stroika v3.0d12 - use IsA (InternetMediaTypes::kXML,ct)")]] nonvirtual bool IsXMLFormat (const InternetMediaType& ct) const;
-        [[deprecated ("Since Stroika v3.0d10 - just access sThe->")]] static InternetMediaTypeRegistry Get ()
+        [[deprecated ("Since Stroika v3.0d10 - just access sThe")]] static InternetMediaTypeRegistry Get ()
         {
-            return sThe.load ();
+            return sThe;
         }
         [[deprecated ("Since Stroika v3.0d10 - just set sThe")]] static void Set (const InternetMediaTypeRegistry& newRegistry)
         {
             sThe = newRegistry;
         }
+        // sThe was an Execution::Synchronized<InternetMediaTypeRegistry> before Stroika v3.0d26: these keep its uses compiling
+        [[deprecated (
+            "Since Stroika v3.0d26 - sThe is an InternetMediaTypeRegistry: sThe.X, not sThe->X")]] const InternetMediaTypeRegistry*
+        operator->() const
+        {
+            return this;
+        }
+        [[deprecated ("Since Stroika v3.0d26 - sThe is an InternetMediaTypeRegistry: copy it")]] InternetMediaTypeRegistry load () const
+        {
+            return *this;
+        }
+        [[deprecated ("Since Stroika v3.0d26 - sThe is an InternetMediaTypeRegistry: assign to it")]] void store (const InternetMediaTypeRegistry& r)
+        {
+            *this = r;
+        }
     };
-#if qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy
-    namespace Private_ {
-        inline Execution::Synchronized<InternetMediaTypeRegistry> sTheInternetMediaTypeRegistry_;
-    }
-    inline Execution::Synchronized<InternetMediaTypeRegistry>& InternetMediaTypeRegistry::sThe = Private_::sTheInternetMediaTypeRegistry_;
-#else
-    inline Execution::Synchronized<InternetMediaTypeRegistry> InternetMediaTypeRegistry::sThe;
-#endif
+    inline constinit InternetMediaTypeRegistry InternetMediaTypeRegistry::sThe;
 
     /**
      *  \brief for OS facilities not updatable - or controllable - just usable.

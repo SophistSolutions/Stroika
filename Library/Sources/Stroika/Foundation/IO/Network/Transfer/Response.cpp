@@ -103,7 +103,7 @@ String Response::ToString (SensitiveData sensitiveData) const
 DataExchange::VariantValue Response::GetBodyVariantValue ()
 {
     if (auto oct = GetContentType ()) {
-        if (DataExchange::InternetMediaTypeRegistry::sThe->IsA (DataExchange::InternetMediaTypes::kJSON, *oct)) {
+        if (DataExchange::InternetMediaTypeRegistry::sThe.IsA (DataExchange::InternetMediaTypes::kJSON, *oct)) {
             return DataExchange::Variant::JSON::Reader{}.Read (GetData ());
         }
     }

@@ -213,7 +213,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note SEE https://github.com/SophistSolutions/Stroika/issues/1115 (STK-983)
          * 
-         * \note - if DataExchange::InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::Wildcards::kText, fContentType_), then
+         * \note - if DataExchange::InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, fContentType_), then
          *         the character set will be automatically folded into the used contentType. To avoid this, 
          *         Use UpdateHeader() to modify the contenttype field directly.
          * 
@@ -227,7 +227,7 @@ namespace Stroika::Frameworks::WebServer {
          *
          *  \pre this->headersCanBeSet() to set property
          * 
-         *  NOTE - if DataExchange::InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::Wildcards::kText, contentType), then
+         *  NOTE - if DataExchange::InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, contentType), then
          *  the character set will be automatically folded into the used contentType (on WRITES to the property - not reads).
          *      @todo revisit this - I think I always use character set if you use write API taking strings)--LGP 2024-06-22
          */

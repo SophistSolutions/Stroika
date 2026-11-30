@@ -268,7 +268,7 @@ namespace {
             InternetMediaType ct1{"text/plain; charset=us-ascii (Plain text)"};
             InternetMediaType ct2{"text/plain; charset=\"us-ascii\""};
             EXPECT_EQ (ct1, ct2);
-            EXPECT_TRUE (InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::Wildcards::kText, ct1));
+            EXPECT_TRUE (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, ct1));
         }
         {
             auto dumpCT = [] ([[maybe_unused]] const String& label, InternetMediaType i) {
@@ -318,9 +318,9 @@ namespace {
             }
         }
         {
-            Debug::TraceContextBumper ctx1{"InternetMediaTypeRegistry::sThe->GetMediaTypes()"};
+            Debug::TraceContextBumper ctx1{"InternetMediaTypeRegistry::sThe.GetMediaTypes()"};
             // enumerate all content types
-            for (auto ct : InternetMediaTypeRegistry::sThe->GetMediaTypes ()) {
+            for (auto ct : InternetMediaTypeRegistry::sThe.GetMediaTypes ()) {
                 DbgTrace ("i={}"_f, ct);
             }
         }
@@ -329,16 +329,16 @@ namespace {
             InternetMediaTypeRegistry origRegistry    = InternetMediaTypeRegistry::sThe;
             InternetMediaTypeRegistry updatedRegistry = origRegistry;
             const auto                kHFType_        = InternetMediaType{"application/fake-heatlthframe-phr+xml"};
-            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe->GetMediaTypes ().Contains (kHFType_));
+            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe.GetMediaTypes ().Contains (kHFType_));
             updatedRegistry.AddOverride (kHFType_, InternetMediaTypeRegistry::OverrideRecord{nullopt, Containers::Set<String>{".HPHR"}, ".HPHR"});
-            InternetMediaTypeRegistry::sThe.store (updatedRegistry);
-            EXPECT_TRUE (InternetMediaTypeRegistry::sThe->IsA (InternetMediaTypes::kXML, kHFType_));
-            EXPECT_TRUE (InternetMediaTypeRegistry::sThe->GetMediaTypes ().Contains (kHFType_));
+            InternetMediaTypeRegistry::sThe = updatedRegistry;
+            EXPECT_TRUE (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kXML, kHFType_));
+            EXPECT_TRUE (InternetMediaTypeRegistry::sThe.GetMediaTypes ().Contains (kHFType_));
             EXPECT_TRUE (not origRegistry.GetMediaTypes ().Contains (kHFType_));
             EXPECT_TRUE (updatedRegistry.GetMediaTypes ().Contains (kHFType_));
         }
         {
-            // Noticed mistake in InternetMediaTypeRegistry::sThe->IsA () -- as=application/x-ccrddd should not match ISA relationship with application/c-ccr
+            // Noticed mistake in InternetMediaTypeRegistry::sThe.IsA () -- as=application/x-ccrddd should not match ISA relationship with application/c-ccr
             const InternetMediaType kCCR{"application/x-ccr"sv};
             const InternetMediaType kCCR_LegitAlt{"application/x-ccr+xml"sv};
             const InternetMediaType kCCR_Typo1{"application/x-ccx"sv};
@@ -347,10 +347,10 @@ namespace {
             const InternetMediaType kCCR_WRONG_CASE2{"APPLICATION/X-CCR"sv};
             EXPECT_EQ (kCCR, kCCR_WRONG_CASE1);
             EXPECT_EQ (kCCR, kCCR_WRONG_CASE2);
-            EXPECT_TRUE (InternetMediaTypeRegistry::sThe->IsA (kCCR, kCCR));
-            EXPECT_TRUE (InternetMediaTypeRegistry::sThe->IsA (kCCR, kCCR_LegitAlt));
-            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe->IsA (kCCR, kCCR_Typo1));
-            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe->IsA (kCCR, kCCR_Typo2));
+            EXPECT_TRUE (InternetMediaTypeRegistry::sThe.IsA (kCCR, kCCR));
+            EXPECT_TRUE (InternetMediaTypeRegistry::sThe.IsA (kCCR, kCCR_LegitAlt));
+            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe.IsA (kCCR, kCCR_Typo1));
+            EXPECT_TRUE (not InternetMediaTypeRegistry::sThe.IsA (kCCR, kCCR_Typo2));
         }
     }
 }
