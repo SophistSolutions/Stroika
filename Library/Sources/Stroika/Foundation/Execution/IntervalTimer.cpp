@@ -218,7 +218,7 @@ IntervalTimer::Manager::Activator::Activator ()
     Debug::TraceContextBumper ctx{"IntervalTimer::Manager::Activator::Activator"};
     Require (Manager::sThe.fRep_ == nullptr); // only one activator object allowed
     Require (Debug::AppearsDuringMainLifetime ());
-    Manager::sThe = Manager{MakeSharedPtr<IntervalTimer::Manager::DefaultRep> ()};
+    Manager::sThe.fRep_ = MakeSharedPtr<IntervalTimer::Manager::DefaultRep> ();
 }
 
 IntervalTimer::Manager::Activator::~Activator ()

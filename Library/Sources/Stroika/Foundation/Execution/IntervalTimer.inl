@@ -47,7 +47,7 @@ namespace Stroika::Foundation::Execution {
         RequireNotNull (fRep_); // If this fails, and its accessed through IntervalTimer::Manager::sThe, its probably because of lack of construction of IntervalTimer::Manager::Activator object.
         return fRep_->GetAllRegisteredTasks ();
     }
-    inline IntervalTimer::Manager IntervalTimer::Manager::sThe{nullptr};
+    inline constinit IntervalTimer::Manager IntervalTimer::Manager::sThe;
 
     /*
      ********************************************************************************

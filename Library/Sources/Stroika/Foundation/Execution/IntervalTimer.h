@@ -114,8 +114,9 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  Argument to Manager can be nullptr, but then not usable.
+         *  A Manager with no rep - default constructed, or given nullptr - is not usable.
          */
+        constexpr Manager ()     = default;
         Manager (const Manager&) = delete;
         Manager (Manager&&)      = default;
         Manager (const shared_ptr<IRep>& rep);
@@ -188,6 +189,9 @@ namespace Stroika::Foundation::Execution {
     public:
         /**
          *  Default interval timer, but you can specify others.
+         *
+         *  It is changed in place - timers added and removed - and has a rep only while a Manager::Activator exists, which gives
+         *  it one. Not for assigning to: replacing its rep would silently drop every timer in it.
          */
         static Manager sThe;
 
