@@ -490,6 +490,10 @@ still compile". Say which one you did.
 - **`Memory::MakeSharedPtr`, not `make_shared`**: the same, except that it block-allocates a type annotated for it (a
   `Memory::UseBlockAllocationIfAppropriate<T>` base) - so use it even where the type is not annotated. The annotation suits
   a small rep allocated often, making that indirection nearly free; elsewhere it hardly matters either way.
+- **Singletons: `kThe` for a constant, `sThe` for a mutable one** (LGP, 2026-11-30) - assigning to an `sThe` (its `operator=`)
+  replaces it, where its type allows; make it `constinit` (a `constexpr` default constructor, its state made lazily) so it is
+  safe before `main ()`, else `\pre Debug::AppearsDuringMainLifetime ()`. No new `Get ()`/`Set ()`; the container factories'
+  `Default ()` is the one exception, for now. Design-Overview.md, "Final Singleton objects", has the whole rule.
 - **An Options struct's fields are plain, with their defaults written in** (`bool fPrettyPrint{true};`) - `optional<T>` only
   where unset means something no value can (a computed default). To lay a setting or two over a base, give it a `constexpr
   With (...)` returning a changed copy - not constructors that merge or convert, which cost the aggregate its designated

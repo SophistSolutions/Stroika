@@ -29,6 +29,25 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
+   - **Bring Stroika's singletons to the kThe / sThe rule** (LGP 2026-11-30; Design-Overview.md, "Final Singleton objects") - one
+     at a time, to gain experience with it; the container factories last. A probe marking each `constinit` (2026-11-30) compiled
+     only `Logger::sThe`; what blocks the rest is noted below:
+     - the replaceable ones - `Linguistics::MessageUtilities::Manager::sThe` (its `Sequence` of reps),
+       `IO::FileSystem::AppTmpFileManager::sThe` (its `filesystem::path`, and the directory its constructor creates),
+       `DataExchange::InternetMediaTypeRegistry::sThe` (a `Synchronized`, held by reference under
+       `qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy`): `constinit`, their state in a rep
+       held by `shared_ptr`, made on first use; and `Execution::IntervalTimer::Manager::sThe`, which needs only a `constexpr`
+       constructor. Each `operator=` keeping its promises (internally synchronized; work under way finishes with the old value);
+     - those configured in place (`operator=` deleted) - `Execution::Logger::sThe` (`constinit` as it is),
+       `Execution::SignalHandlerRegistry::sThe` (its handler `Mapping`), `Execution::Thread::IndexRegistrar::sThe`: `constinit`,
+       their state in a rep set once, on first use;
+     - `IO::Network::DNS::kThe` -> `DNS::sThe` (`constinit`; assigning replaces the resolver), with #1277's `DNS::Ptr` rework;
+     - the `kThe` objects that are not `constexpr`: the exceptions' (`EOFException::kThe`, ...) cannot be before C++26's
+       `constexpr` `std::exception`, so are documented as not for use before `main ()`; `UTFConvert`'s and the rest: `constexpr`
+       where they can be, else documented so too;
+     - Led's `Get ()` singletons (GDI's `Globals` and `IME`, `IdleManager`, `EmbeddedObjectCreatorRegistry`, `Led_URLManager`,
+       `CommandNumberMapping`) -> `sThe`;
+     - last: each container factory's `Default ()` / `Register ()` -> a `constinit` `sThe`.
 
 ## Watching
 

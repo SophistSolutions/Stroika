@@ -630,84 +630,73 @@ Names say ApplicationLifetime in full (`IsAddressReadOnlyApplicationLifetime`); 
 - It CAN serve as a bit of DOCUMENTATION about what is intended to be extended or not (but unfortunately its not a good fit for this because you cannot say 'generally intended not to subclass' - just 'may not').
 - So – Stroika use of final is haphazard – used when its clearly not going to be extended in CASE it might help performance, but rarely otherwise).
 
-### Final Singleton objects (kThe, Get, Set)
+### Final Singleton objects (kThe, sThe)
 
-Singleton objects are a common pattern. Stroika doesn't use these a ton, but some. One issue with singletons to be careful about is thread safety. Stroika leverages a couple of patterns to handle this.
+Singleton objects are a common pattern. Stroika doesn't use them a ton, but some - in two forms, each named for what it is.
 
-#### kThe for constant (immutable) singletons
-
-Where the object is intrinsically constant, we follow the pattern of
+#### kThe: a constant singleton
 
 ```c++
 struct EOFException ... {
   static const EOFException kThe;
-}
+};
 ```
+
+A `kThe` never changes, so threads share it freely. Make it `constexpr` (or `constinit`) where its type allows: it then exists
+before any code runs. Otherwise it is constructed during static initialization, in an order C++ leaves unspecified across files -
+so code that may run before `main ()` (another static's initializer) must not use it. The exceptions' `kThe`
+(`EOFException::kThe`, `Thread::AbortException::kThe`, ...) are of this second kind: `std::exception`'s constructor is `constexpr`
+only from C++26 (`__cpp_lib_constexpr_exceptions`).
+
+#### sThe: a mutable singleton
 
 ```c++
-struct InterruptException ... {
-  static const InterruptException kThe;
-}
+class Logger ... {
+  static Logger sThe;
+};
+
+Logger::sThe.Log (...);                         // use it
+InternetMediaTypeRegistry::sThe = myRegistry;   // replace it - where its type allows that
 ```
 
-Here since the objects are constant, thread safety is obviously not an issue. Doing this where constexpr is not possible DOES present an issue with
-accessing these objects before main(). Avoid this pattern (without constexpr) if the object maybe needed before main (use Get () below)
+An `sThe` is the one instance of a service, and its methods are internally synchronized: safe to call from any thread.
 
-#### Get (and sometimes Set) for mutable singletons
+Where replacing it makes sense, assigning to it is how: `operator=` is the replace hook, so the type itself controls replacement
+(validates, synchronizes, notifies). Such a type promises:
 
-Mutable singletons are accessed by the Get() static method. By definition of a mutable singleton, it will have some non-const methods.
+- assignment is internally synchronized - safe while other threads use `sThe`;
+- work already under way finishes with the old value (typically the type holds a `shared_ptr` to its rep: each use copies it,
+  and assignment swaps it);
+- a copy of `sThe` is an ordinary value (for a `Ptr`, a handle to the same rep) - only assigning *into* `sThe` replaces the global.
 
-Variants of this pattern are safe to use before main (because the Get() method can ensure the underlying singleton object is constructed before returning it).
+Where replacing makes no sense - a service configured in place, as `Logger` is (`SetAppender ()`) - its `operator=` is deleted.
 
-##### Return mutable reference
+Make an `sThe` `constinit`: give its type a `constexpr` default constructor. It is then constant-initialized - it exists before any
+code runs - so it is safe before `main ()` too. State whose type has no `constexpr` constructor (a `filesystem::path`, a `Mapping`)
+goes in a private rep, made on its first use. The API stays the same; only when that state is made differs - at first use, so a
+program that never uses the service never pays for it (`AppTmpFileManager` creates no directory), and a failure making it is an
+exception from that call, not a `std::terminate` from a static's initializer. Hold the rep:
 
-Within this category of singletons, sometimes we have the Get method return a mutable reference to the global object.
+- where `operator=` replaces it, by `shared_ptr`, under a `SpinLock`: each use copies the pointer, so work under way keeps the old
+  rep, and assignment swaps it;
+- where `operator=` is deleted, by a pointer set once, on first use, and never replaced - cheaper: no lock or copy per use.
 
-For example:
+Where none of that is possible, it is constructed during static initialization, in unspecified order: document
+`\pre Debug::AppearsDuringMainLifetime ()` on what uses it, and `Require` it. (`AppearsDuringMainLifetime ()`, itself a static, can
+answer true wrongly, but never false wrongly, so such a `Require` never fires falsely.)
 
-```c++
-struct Logger ... {
-  static Logger& Get ()
-}
-```
+At exit, an `sThe` must outlive every thread that uses it (Stroika's `AllThreadsDeadDetector_` checks that no Stroika thread outlives
+`main ()`). Where that is a risk, an `sThe` whose destructor does nothing - its rep left for the process's end - avoids the question.
 
-In this case, all mutable methods (such as Logger::SetAppender(), SetSignalHandlers::SetSignalHanlders()) are internally synchronized,
-and so safe to call from any thread.
+`Get ()` / `Set ()` static methods are the older spelling of `sThe`, deprecated where Stroika had them (`InternetMediaTypeRegistry`
+since v3.0d10, `SignalHandlerRegistry` since v3.0d21): `sThe` and its `operator=` are the language's own spelling of "the global,
+and replacing it", with no accessors to write.
 
-This pattern is safe to use before main (because the Get() method can ensure the underlying singleton object is constructed before returning it).
+#### The exception, for now: the container factories
 
-##### Return shared_ptr<> or some other SharedValue() type object, and support singleton static Set method
-
-Another pattern is to return a copyable managed object (either shared_ptr, or something that internally has a shared_ptr or like object).
-
-For example,
-
-```c++
-struct InternetMediaTypeRegistry ... {
-  static InternetMediaTypeRegistry Get ()
-  static void Set (InternetMediaTypeRegistry newRegistry)
-}
-```
-
-In this case, you Get a copy of the global object, update it, and then call Set() to reset the shared/default copy of the given object.
-
-In this case, the mutable methods need NOT be internally synchronized, but the Get/Set static functions are guarnateed internally synchronized.
-
-And something like
-
-```c++
-InternetMediaTypeRegistry::Get()->GetSomeValue()
-```
-
-is safe even if done in parallel with an update to the InternetMediaTypeRegistry (via Set) because the "Get" call maintains a temporary shared_ptr() reference to the old value when the new value is being updated.
-
-**NOTE** Doing
-
-```c++
-SINGLETON::Get()->SomeMutableMethod()
-```
-
-MAY NOT be safe, depending on the particular type. See each singleton type to see how to call its mutable singleton methods.
+Each container's factory has `Default ()` and `Register ()` (`Mapping_Factory::Default ()`), because containers are used before
+`main ()` - in other statics' initializers - so the factory must exist then, and `Default ()` constructs it on first use. A
+`constinit` `sThe` would serve as well; moving the factories to one is in TODO.md, after Stroika's other singletons.
 
 ### Concepts usage
 
