@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cerrno>
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -21,6 +22,7 @@
 #include "Stroika/Foundation/Execution/Activity.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #if qStroika_Platform_Windows
@@ -78,7 +80,13 @@ namespace {
                 FileSystem::Exception::ThrowSystemErrNo (fileName);
             }
 #else
-            FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_ = ::open (fileName.generic_string ().c_str (), O_RDONLY), fileName);
+            // An open of a FIFO blocks till something opens its other end, and a signal - a thread abort's, say - then ends it with
+            // EINTR: so retry, seeing an abort first. (Not Handle_ErrNoResultInterruption: its error would not name the file.)
+            do {
+                Execution::Thread::CheckForInterruption ();
+                fFD_ = ::open (fileName.generic_string ().c_str (), O_RDONLY);
+            } while (fFD_ < 0 and errno == EINTR);
+            FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_, fileName);
             fCanBlock_ = CanBlock_ (fFD_);
 #endif
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
