@@ -58,10 +58,17 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
     };
 
     /**
+     *  \brief A TLS stream over sd: the client's end (ClientContext::Options) or the server's (ServerContext::Options)
+     *
+     *  The stream takes over sd while it lives: read and write sd only through it - TLS data sent or read around it
+     *  corrupts the connection. sd is in blocking mode, as Stroika's sockets always are.
+     *
+     *  \note ***Cancelation Point*** - the handshake (in New) and each Read and Write: a thread abort ends one waiting for
+     *        the peer. So each call makes sd non-blocking while it runs, and blocking again after.
      */
-    Ptr New (LibRepType&& r);
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ClientContext::Options& o);
-    Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o);
+    Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o); ///< \brief The server's end of a TLS stream over sd
+    Ptr New (LibRepType&& r); ///< \brief A stream over an OpenSSL connection the caller has made already (r)
 #endif
 
 }

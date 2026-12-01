@@ -1134,7 +1134,7 @@ namespace {
     }
 }
 
-#if qStroika_HasComponent_OpenSSL and qStroika_Platform_POSIX
+#if qStroika_HasComponent_OpenSSL
 namespace {
     GTEST_TEST (Foundation_Cryptography, SSLStreamHandshakeSeesAnAbort_)
     {

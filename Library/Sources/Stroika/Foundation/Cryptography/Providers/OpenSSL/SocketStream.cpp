@@ -49,25 +49,61 @@ using std::byte;
 namespace {
     /*
      *  Runs call - an SSL_read, SSL_write, SSL_connect or SSL_accept on ssl - and returns its result, for the caller to judge as
-     *  before. On POSIX, with ssl's socket non-blocking for it, so the call never blocks: while it would (it wants to read, or to
-     *  write - a TLS read can need a write), the thread waits in WaitForIOReady, which sees an abort however it is timed - a
-     *  blocking call sees one only through its one signal, lost if it came just before the call (#1195). It gives up, as a
-     *  blocking call would, once the socket's own timeout for it (timeoutOptName: SO_RCVTIMEO or SO_SNDTIMEO; zero is none) has
-     *  passed - with errc::timed_out, as a socket read or write does.
+     *  before. ssl's socket is non-blocking for the call, so it never blocks: while it would (it wants to read, or to write - a
+     *  TLS read can need a write), the thread waits in WaitForIOReady, which ends on a thread abort whenever the abort comes. A
+     *  blocking call does not: on POSIX it misses an abort that came just before it (#1195); on Windows it misses any (#1096).
+     *  It gives up, as a blocking call would, once the socket's own timeout for it (timeoutOptName: SO_RCVTIMEO or SO_SNDTIMEO;
+     *  zero is none) has passed - with errc::timed_out, as a socket read or write does.
+     *
+     *  Making the socket non-blocking for the call cannot race with another call on it, as a socket Read and Write could: an
+     *  SSL connection takes one call at a time.
      */
     template <invocable CALL>
-    int SSLInterruptibly_ ([[maybe_unused]] ::SSL* ssl, [[maybe_unused]] int timeoutOptName, CALL&& call)
+    int SSLInterruptibly_ (::SSL* ssl, int timeoutOptName, CALL&& call)
     {
         Execution::Thread::CheckForInterruption ();
-#if qStroika_Platform_POSIX
         int fd = ::SSL_get_fd (ssl);
         if (fd < 0) {
             return call (); // not over a descriptor (a memory BIO, say): nothing to wait on
         }
+        const auto sd = static_cast<Socket::PlatformNativeHandle> (fd);
+#if qStroika_Platform_POSIX
         // O_NONBLOCK only for the call, as OpenSSL takes no MSG_DONTWAIT: the socket is the caller's
-        int savedFlags = Execution::ThrowPOSIXErrNoIfNegative (::fcntl (fd, F_GETFL));
-        Execution::ThrowPOSIXErrNoIfNegative (::fcntl (fd, F_SETFL, savedFlags | O_NONBLOCK));
-        [[maybe_unused]] auto&&          restoreFlags = Execution::Finally ([&] () noexcept { (void)::fcntl (fd, F_SETFL, savedFlags); });
+        int savedFlags = Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_GETFL));
+        Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_SETFL, savedFlags | O_NONBLOCK));
+        [[maybe_unused]] auto&& restoreFlags = Execution::Finally ([&] () noexcept { (void)::fcntl (sd, F_SETFL, savedFlags); });
+        // the socket's own timeout for the call
+        auto getTimeout = [&] () -> optional<Time::DurationSeconds> {
+            timeval   tv{};
+            socklen_t len = sizeof (tv);
+            if (::getsockopt (sd, SOL_SOCKET, timeoutOptName, &tv, &len) != 0 or (tv.tv_sec == 0 and tv.tv_usec == 0)) {
+                return nullopt;
+            }
+            return Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
+        };
+#elif qStroika_Platform_Windows
+        // FIONBIO only for the call, as on POSIX. Windows cannot read a socket's blocking mode back, so this sets it back to
+        // blocking - as Stroika's sockets are
+        {
+            u_long nonBlocking = 1;
+            if (::ioctlsocket (sd, FIONBIO, &nonBlocking) == SOCKET_ERROR) {
+                Execution::ThrowSystemErrNo (::WSAGetLastError ());
+            }
+        }
+        [[maybe_unused]] auto&& restoreFlags = Execution::Finally ([&] () noexcept {
+            u_long nonBlocking = 0;
+            (void)::ioctlsocket (sd, FIONBIO, &nonBlocking);
+        });
+        // the socket's own timeout for the call: Windows' is a DWORD of milliseconds, not a timeval
+        auto getTimeout = [&] () -> optional<Time::DurationSeconds> {
+            DWORD ms{};
+            int   len = sizeof (ms);
+            if (::getsockopt (sd, SOL_SOCKET, timeoutOptName, reinterpret_cast<char*> (&ms), &len) != 0 or ms == 0) {
+                return nullopt;
+            }
+            return Time::DurationSeconds{static_cast<double> (ms) / 1e3};
+        };
+#endif
         optional<Time::TimePointSeconds> timeoutAt;
         while (true) {
             ::ERR_clear_error (); // SSL_get_error reads the error queue, which must be empty before the call
@@ -84,21 +120,14 @@ namespace {
                     return r;
             }
             if (not timeoutAt) {
-                timeval   tv{};
-                socklen_t len  = sizeof (tv);
-                bool      none = ::getsockopt (fd, SOL_SOCKET, timeoutOptName, &tv, &len) != 0 or (tv.tv_sec == 0 and tv.tv_usec == 0);
-                timeoutAt      = none ? Time::TimePointSeconds{Time::kInfinity}
-                                      : Time::GetTickCount () +
-                                            Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
+                auto timeout = getTimeout ();
+                timeoutAt    = timeout ? Time::GetTickCount () + *timeout : Time::TimePointSeconds{Time::kInfinity};
             }
             if (Time::GetTickCount () >= *timeoutAt) {
                 Execution::ThrowError (errc::timed_out);
             }
-            (void)Execution::WaitForIOReady{fd, {waitFor}}.WaitQuietlyUntil (*timeoutAt);
+            (void)Execution::WaitForIOReady{sd, {waitFor}}.WaitQuietlyUntil (*timeoutAt);
         }
-#else
-        return call (); // a blocking call, as before (#1096: Windows sockets and aborts)
-#endif
     }
 
     class Rep_ final : public OpenSSL::SocketStream::IRep {
