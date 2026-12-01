@@ -361,7 +361,8 @@ namespace Stroika::Foundation::IO::Network::Transfer::Connection {
          *      o   false: accept any - so a server pretending to be this one, too
          *      o   a function: given what the certificate shows, with the operating system's verdict on it
          *          (SSLResultInfo::fValidationStatus), returns whether to accept it - to accept a device's self-signed
-         *          certificate by its fSHA256Fingerprint, say. An exception it throws is the request's.
+         *          certificate by its fSHA256Fingerprint, say. An exception it throws is the request's. It may run on a thread
+         *          of the backend's own (WinHTTP's), not the one sending the request.
          *
          *  A certificate refused fails the request as a bad certificate does in that backend (LibCurl: CURLE_PEER_FAILED_VERIFICATION;
          *  WinHTTP: ERROR_WINHTTP_SECURE_FAILURE).

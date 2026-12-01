@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+#include <concepts>
 #include <optional>
 
 #if qStroika_HasComponent_WinHTTP
@@ -18,8 +20,10 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/STL/Utilities.h"
+#include "Stroika/Foundation/Execution/ConditionVariable.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/Timeout.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Exception.h"
@@ -76,7 +80,7 @@ CompileTimeFlagChecker_SOURCE (Stroika::Foundation::IO::Network::Transfer, qStro
 #if qStroika_HasComponent_WinHTTP
 namespace {
     struct AutoWinHINTERNET_ {
-        HINTERNET fHandle; // nullptr once closed otherwise (ServerCertificateCheck_)
+        HINTERNET fHandle;
         explicit AutoWinHINTERNET_ (HINTERNET handle)
             : fHandle{handle}
         {
@@ -196,55 +200,216 @@ namespace {
     }
 
     /*
-     *  With Options::fCheckServerCertificate a function, WinHTTP checks no certificate itself: the request's status callback,
-     *  on WINHTTP_CALLBACK_STATUS_SENDING_REQUEST - the connection made, the request not yet sent - gives the function what
-     *  the server's certificate shows. Refused, the request's handle is closed there, so nothing is sent, and
-     *  WinHttpSendRequest fails.
+     *  A request on an asynchronous WinHTTP session (WINHTTP_FLAG_ASYNC), owning its handle. Run () starts each operation on it -
+     *  send, receive, query, read - and waits for WinHTTP to report it done, to StatusCallback_ (on one of WinHTTP's threads, or
+     *  inside the call). That wait sees a thread abort however it is timed, where a synchronous WinHTTP call cannot be
+     *  interrupted at all: it went on till WinHTTP's own timeout (#1195).
+     *
+     *  On an abort - or any exception - while an operation is pending, the request is closed, which cancels it, and the wait goes
+     *  on till WinHTTP lets go of the request (WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING): till then WinHTTP may still write into the
+     *  operation's buffer, and call StatusCallback_ with this object.
+     *
+     *  With Options::fCheckServerCertificate a function (fAccept), WinHTTP checks no certificate itself: on
+     *  WINHTTP_CALLBACK_STATUS_SENDING_REQUEST - the connection made, the request not yet sent - fAccept is given what the
+     *  server's certificate shows. Refused, the request is closed there, so nothing is sent, and the send fails.
      */
-    struct ServerCertificateCheck_ {
-        function<bool (const Response::SSLResultInfo&)> fAccept;
-        optional<Response::SSLResultInfo>               fServerCertificate; // as given fAccept
-        bool                                            fRefused{false};
-        exception_ptr                                   fException; // fAccept's, or from looking at the certificate
-        bool                                            fClosedRequest{false};
-
-        static void CALLBACK StatusCallback (HINTERNET hRequest, DWORD_PTR context, DWORD status, [[maybe_unused]] LPVOID statusInformation,
-                                             [[maybe_unused]] DWORD statusInformationLength) noexcept
+    class AsyncRequest_ {
+    public:
+        // takes hRequest, from WinHttpOpenRequest on an asynchronous session
+        explicit AsyncRequest_ (HINTERNET hRequest)
+            : fHandle_{hRequest}
         {
-            auto* check = reinterpret_cast<ServerCertificateCheck_*> (context);
-            if (check == nullptr) {
-                return;
-            }
-            if (status == WINHTTP_CALLBACK_STATUS_SENDING_REQUEST) {
-                try {
-                    check->fServerCertificate = ServerCertificateInfo_ (hRequest);
-                    check->fRefused           = not check->fAccept (*check->fServerCertificate);
-                }
-                catch (...) {
-                    check->fException = current_exception ();
-                }
-                if (check->fRefused or check->fException != nullptr) {
-                    check->fClosedRequest = true;
-                    Verify (::WinHttpCloseHandle (hRequest));
+            ThrowIfZeroGetLastError (fHandle_);
+            try {
+                DWORD_PTR context = GetContext ();
+                ThrowIfZeroGetLastError (::WinHttpSetOption (fHandle_, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof (context)));
+                constexpr DWORD kNotifications_ = WINHTTP_CALLBACK_FLAG_ALL_COMPLETIONS | WINHTTP_CALLBACK_FLAG_HANDLES | WINHTTP_CALLBACK_FLAG_SEND_REQUEST;
+                if (::WinHttpSetStatusCallback (fHandle_, &StatusCallback_, kNotifications_, 0) == WINHTTP_INVALID_STATUS_CALLBACK) {
+                    Execution::ThrowSystemErrNo (::GetLastError ());
                 }
             }
-            else if (status == WINHTTP_CALLBACK_STATUS_REQUEST_SENT) {
-                Assert (not check->fClosedRequest); // nothing is sent to a server whose certificate was refused
+            catch (...) {
+                Verify (::WinHttpCloseHandle (fHandle_)); // with no status callback, nothing to wait for
+                throw;
             }
         }
-
-        // where WinHttpSendRequest failed: if StatusCallback closed the request, the failure is fAccept's exception, or its refusal
-        void ThrowIfClosedRequest (AutoWinHINTERNET_* request)
+        AsyncRequest_ (const AsyncRequest_&) = delete;
+        ~AsyncRequest_ ()
         {
-            if (fClosedRequest) {
-                request->fHandle = nullptr; // closed already
-                if (fException != nullptr) {
-                    rethrow_exception (fException);
+            CloseAndWaitTillReleased_ ();
+        }
+        nonvirtual AsyncRequest_& operator= (const AsyncRequest_&) = delete;
+
+    public:
+        operator HINTERNET () const
+        {
+            return fHandle_;
+        }
+
+    public:
+        // the context value WinHTTP passes StatusCallback_ (given WinHttpSendRequest too)
+        nonvirtual DWORD_PTR GetContext () const
+        {
+            return reinterpret_cast<DWORD_PTR> (this);
+        }
+
+    public:
+        /*
+         *  Starts an operation on the request - start () makes the WinHTTP call - and returns what WinHTTP reports when it is
+         *  done: for WinHttpQueryDataAvailable the bytes available, for WinHttpReadData the bytes read. Its failure throws, as a
+         *  synchronous call's did (system_error, with WinHTTP's error code).
+         */
+        template <invocable START>
+        nonvirtual DWORD Run (START&& start)
+        {
+            Execution::Thread::CheckForInterruption ();
+            {
+                Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+                fCompletion_ = nullopt;
+            }
+            ThrowIfZeroGetLastError (start ()); // failed at once: WinHTTP reports no completion for it
+            Completion_ completion;
+            {
+                Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+                try {
+                    (void)fCV_.wait_until (lock, Time::TimePointSeconds{Time::kInfinity}, [this] () { return fCompletion_ or fReleased_; });
                 }
+                catch (...) {
+                    lock.unlock ();
+                    CloseAndWaitTillReleased_ ();
+                    throw;
+                }
+                // closed with no completion reported: by the certificate check, say
+                completion = fCompletion_.value_or (Completion_{.fError = ERROR_WINHTTP_OPERATION_CANCELLED});
+            }
+            if (completion.fError != ERROR_SUCCESS) {
+                Execution::ThrowSystemErrNo (completion.fError);
+            }
+            return completion.fResult;
+        }
+
+    public:
+        // where the send failed: if the certificate check closed the request, the failure is fAccept's exception, or its refusal
+        nonvirtual void ThrowIfCertificateRefused ()
+        {
+            exception_ptr exception;
+            bool          refused;
+            {
+                Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+                exception = fException_;
+                refused   = fRefused_;
+            }
+            if (exception != nullptr) {
+                rethrow_exception (exception);
+            }
+            if (refused) {
                 error_code ec{ERROR_WINHTTP_SECURE_FAILURE, system_category ()}; // as WinHTTP reports a certificate it refuses itself
                 Execution::ThrowError (ec, "{}: refused by Connection::Options::fCheckServerCertificate"_f(String::FromNarrowSDKString (ec.message ())));
             }
         }
+
+    public:
+        // the certificate as given fAccept, if it was
+        nonvirtual optional<Response::SSLResultInfo> GetServerCertificate () const
+        {
+            Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+            return fServerCertificate_;
+        }
+
+    public:
+        function<bool (const Response::SSLResultInfo&)> fAccept; // set before the request is sent, or nullptr: no check of ours
+
+    private:
+        struct Completion_ {
+            DWORD fResult{0};
+            DWORD fError{ERROR_SUCCESS};
+        };
+
+    private:
+        // closes the request, unless closed already, and waits - not interruptibly - till WinHTTP lets go of it
+        nonvirtual void CloseAndWaitTillReleased_ () noexcept
+        {
+            Close_ ();
+            Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+            fCV_.fConditionVariable.wait (lock, [this] () { return fReleased_; }); // the std wait: an aborted thread waits on too
+        }
+        // once only - by Run's caller, or the certificate check (on WinHTTP's thread); never holding fCV_.fMutex, as the
+        // HANDLE_CLOSING callback may come inside the call
+        nonvirtual void Close_ () noexcept
+        {
+            if (not fClosed_.exchange (true)) {
+                Verify (::WinHttpCloseHandle (fHandle_));
+            }
+        }
+        // notifies while holding the lock: once fReleased_ is seen, this object may be destroyed at once
+        template <invocable UPDATE>
+        nonvirtual void Update_ (UPDATE&& update) noexcept
+        {
+            Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+            update ();
+            fCV_.notify_all ();
+        }
+        nonvirtual void CheckServerCertificate_ (HINTERNET hRequest) noexcept
+        {
+            bool refuse = false;
+            {
+                Execution::ConditionVariable<>::LockType lock{fCV_.fMutex};
+                if (fAccept == nullptr) {
+                    return;
+                }
+                try {
+                    fServerCertificate_ = ServerCertificateInfo_ (hRequest);
+                    fRefused_           = not fAccept (*fServerCertificate_);
+                }
+                catch (...) {
+                    fException_ = current_exception ();
+                }
+                refuse = fRefused_ or fException_ != nullptr;
+            }
+            if (refuse) {
+                Close_ ();
+            }
+        }
+        static void CALLBACK StatusCallback_ (HINTERNET hRequest, DWORD_PTR context, DWORD status, LPVOID statusInformation, DWORD statusInformationLength) noexcept
+        {
+            auto* r = reinterpret_cast<AsyncRequest_*> (context);
+            if (r == nullptr) {
+                return;
+            }
+            switch (status) {
+                case WINHTTP_CALLBACK_STATUS_SENDING_REQUEST:
+                    r->CheckServerCertificate_ (hRequest);
+                    break;
+                case WINHTTP_CALLBACK_STATUS_SENDREQUEST_COMPLETE:
+                case WINHTTP_CALLBACK_STATUS_HEADERS_AVAILABLE:
+                    r->Update_ ([r] () { r->fCompletion_ = Completion_{}; });
+                    break;
+                case WINHTTP_CALLBACK_STATUS_DATA_AVAILABLE: {
+                    DWORD available = *static_cast<const DWORD*> (statusInformation);
+                    r->Update_ ([r, available] () { r->fCompletion_ = Completion_{.fResult = available}; });
+                } break;
+                case WINHTTP_CALLBACK_STATUS_READ_COMPLETE:
+                    r->Update_ ([r, statusInformationLength] () { r->fCompletion_ = Completion_{.fResult = statusInformationLength}; });
+                    break;
+                case WINHTTP_CALLBACK_STATUS_REQUEST_ERROR: {
+                    DWORD error = static_cast<const WINHTTP_ASYNC_RESULT*> (statusInformation)->dwError;
+                    r->Update_ ([r, error] () { r->fCompletion_ = Completion_{.fError = error}; });
+                } break;
+                case WINHTTP_CALLBACK_STATUS_HANDLE_CLOSING: // the last call for this request: r may be gone once it is seen
+                    r->Update_ ([r] () { r->fReleased_ = true; });
+                    break;
+            }
+        }
+
+    private:
+        HINTERNET                              fHandle_;
+        atomic<bool>                           fClosed_{false};
+        mutable Execution::ConditionVariable<> fCV_;         // guards the fields below
+        optional<Completion_>                  fCompletion_; // of the operation Run started last
+        bool                                   fReleased_{false};
+        optional<Response::SSLResultInfo>      fServerCertificate_; // as given fAccept
+        bool                                   fRefused_{false};
+        exception_ptr                          fException_; // fAccept's, or from looking at the certificate
     };
 
     class Rep_ : public Connection::IRep {
@@ -352,6 +517,7 @@ namespace {
                     useHeaderStrBuf += i->fKey + ": "sv + i->fValue + "\r\n"sv;
                 }
             }
+            const wstring useHeaders = useHeaderStrBuf.As<wstring> (); // kept till the send is done
 
             AssureHasSessionHandle_ (userAgent);
             Assert (fSessionHandle_ != nullptr);
@@ -367,15 +533,13 @@ namespace {
 
             bool useSecureHTTP = fURL_.GetScheme () and fURL_.GetScheme ()->IsSecure ();
 
-            // the server's certificate (HTTPS): WinHTTP checks it itself, or not at all - and with a function to decide
-            // (fCheckServerCertificate), certificateCheck gives it the certificate before the request is sent. Declared before
-            // hRequest, so as to outlive it: its status callback may be called until hRequest is closed
-            const auto*             check = get_if<0> (&fOptions_.fCheckServerCertificate); // true or false; nullptr: a function decides
-            ServerCertificateCheck_ certificateCheck;
+            // the server's certificate (HTTPS): WinHTTP checks it itself, or not at all - or a function decides
+            // (fCheckServerCertificate), given the certificate by hRequest before the request is sent
+            const auto* check = get_if<0> (&fOptions_.fCheckServerCertificate); // true or false; nullptr: a function decides
 
-            AutoWinHINTERNET_ hRequest{::WinHttpOpenRequest (*fConnectionHandle_, useRequest.fMethod.As<wstring> ().c_str (),
-                                                             fURL_.GetAuthorityRelativeResource ().As<wstring> ().c_str (), nullptr, WINHTTP_NO_REFERER,
-                                                             WINHTTP_DEFAULT_ACCEPT_TYPES, useSecureHTTP ? WINHTTP_FLAG_SECURE : 0)};
+            AsyncRequest_ hRequest{::WinHttpOpenRequest (*fConnectionHandle_, useRequest.fMethod.As<wstring> ().c_str (),
+                                                         fURL_.GetAuthorityRelativeResource ().As<wstring> ().c_str (), nullptr, WINHTTP_NO_REFERER,
+                                                         WINHTTP_DEFAULT_ACCEPT_TYPES, useSecureHTTP ? WINHTTP_FLAG_SECURE : 0)};
 
             // WinHTTP's own timeouts bound each step - name lookup, connect, send, the wait for each piece of the answer - so
             // before each, all are set to what is left of fTimeout_ (kInfinity: WinHTTP's own defaults apply)
@@ -396,13 +560,7 @@ namespace {
                 Verify (::WinHttpSetOption (hRequest, WINHTTP_OPTION_SECURITY_FLAGS, &dwOptions, sizeof (dwOptions)));
             }
             if (check == nullptr and useSecureHTTP) {
-                certificateCheck.fAccept = get<1> (fOptions_.fCheckServerCertificate);
-                DWORD_PTR context        = reinterpret_cast<DWORD_PTR> (&certificateCheck);
-                ThrowIfZeroGetLastError (::WinHttpSetOption (hRequest, WINHTTP_OPTION_CONTEXT_VALUE, &context, sizeof (context)));
-                if (::WinHttpSetStatusCallback (hRequest, &ServerCertificateCheck_::StatusCallback, WINHTTP_CALLBACK_FLAG_SEND_REQUEST, 0) ==
-                    WINHTTP_INVALID_STATUS_CALLBACK) {
-                    Execution::ThrowSystemErrNo (::GetLastError ());
-                }
+                hRequest.fAccept = get<1> (fOptions_.fCheckServerCertificate);
             }
             if (not fOptions_.fSupportSessionCookies) {
                 /*
@@ -436,17 +594,19 @@ namespace {
                     Throw (Execution::Exception{"Too large a message to send using WinHTTP"sv});
                 }
                 limitNextStepToTimeLeft ();
-                ThrowIfZeroGetLastError (
-                    ::WinHttpSendRequest (hRequest, useHeaderStrBuf.As<wstring> ().c_str (), static_cast<DWORD> (-1),
-                                          useRequest.fData.empty () ? nullptr : const_cast<byte*> (useRequest.fData.begin ()),
-                                          static_cast<DWORD> (useRequest.fData.size ()), static_cast<DWORD> (useRequest.fData.size ()), NULL));
+                (void)hRequest.Run ([&] () {
+                    return ::WinHttpSendRequest (hRequest, useHeaders.c_str (), static_cast<DWORD> (-1),
+                                                 useRequest.fData.empty () ? nullptr : const_cast<byte*> (useRequest.fData.begin ()),
+                                                 static_cast<DWORD> (useRequest.fData.size ()),
+                                                 static_cast<DWORD> (useRequest.fData.size ()), hRequest.GetContext ());
+                });
 
                 // this must be called before the 'body' goes out of scope!
                 limitNextStepToTimeLeft ();
-                ThrowIfZeroGetLastError (::WinHttpReceiveResponse (hRequest, nullptr));
+                (void)hRequest.Run ([&] () { return ::WinHttpReceiveResponse (hRequest, nullptr); });
             }
             catch (const system_error& e) {
-                certificateCheck.ThrowIfClosedRequest (&hRequest);
+                hRequest.ThrowIfCertificateRefused ();
                 if (fOptions_.fReturnSSLInfo) {
                     bool looksLikeSSLError = Execution::Platform::Windows::IsWin32Error (e.code (), ERROR_WINHTTP_SECURE_FAILURE);
                     if (looksLikeSSLError and not sslExceptionProblem) {
@@ -466,13 +626,11 @@ namespace {
                 do {
                     limitNextStepToTimeLeft ();
 
-                    // Check for available data.
-                    dwSize = 0;
-                    ThrowIfZeroGetLastError (::WinHttpQueryDataAvailable (hRequest, &dwSize));
+                    // Check for available data (asynchronous: the counts come from the status callback, so the pointers are nullptr)
+                    dwSize = hRequest.Run ([&] () { return ::WinHttpQueryDataAvailable (hRequest, nullptr); });
                     StackBuffer<byte> outBuffer{Memory::eUninitialized, dwSize};
-                    memset (outBuffer.data (), 0, dwSize);
-                    DWORD dwDownloaded = 0;
-                    ThrowIfZeroGetLastError (::WinHttpReadData (hRequest, outBuffer.data (), dwSize, &dwDownloaded));
+                    DWORD             dwDownloaded =
+                        dwSize == 0 ? 0 : hRequest.Run ([&] () { return ::WinHttpReadData (hRequest, outBuffer.data (), dwSize, nullptr); });
                     Assert (dwDownloaded <= dwSize);
                     totalBytes += dwDownloaded;
                     bytesRead.push_back (vector<byte>{outBuffer.begin (), outBuffer.begin () + dwDownloaded});
@@ -547,8 +705,8 @@ namespace {
              * return that info - we could use this. BUT - we need to manually figure out if its expired or
              * whatever.
              */
-            if (certificateCheck.fServerCertificate and fOptions_.fReturnSSLInfo) {
-                serverEndpointSSLInfo = certificateCheck.fServerCertificate; // as the function was given it
+            if (optional<Response::SSLResultInfo> given = hRequest.GetServerCertificate (); given and fOptions_.fReturnSSLInfo) {
+                serverEndpointSSLInfo = given; // as the function was given it
             }
             else if (useSecureHTTP and fOptions_.fReturnSSLInfo) {
                 WINHTTP_CERTIFICATE_INFO certInfo{};
@@ -667,8 +825,10 @@ namespace {
                 fSessionHandle_.reset ();
             }
             if (fSessionHandle_ == nullptr) {
-                fSessionHandle_           = Memory::MakeSharedPtr<AutoWinHINTERNET_> (::WinHttpOpen (
-                    userAgent.As<wstring> ().c_str (), WINHTTP_ACCESS_TYPE_NO_PROXY, WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, 0));
+                // asynchronous, so a thread abort can end a request waiting on its server (@see AsyncRequest_)
+                fSessionHandle_ =
+                    Memory::MakeSharedPtr<AutoWinHINTERNET_> (::WinHttpOpen (userAgent.As<wstring> ().c_str (), WINHTTP_ACCESS_TYPE_NO_PROXY,
+                                                                             WINHTTP_NO_PROXY_NAME, WINHTTP_NO_PROXY_BYPASS, WINHTTP_FLAG_ASYNC));
                 fSessionHandle_UserAgent_ = userAgent;
                 if (fOptions_.fMaxAutomaticRedirects == 0) {
                     DWORD dwOptions = WINHTTP_OPTION_REDIRECT_POLICY_NEVER;
