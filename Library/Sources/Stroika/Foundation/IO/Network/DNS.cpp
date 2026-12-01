@@ -543,7 +543,7 @@ namespace {
     // ares_library_init (), once per process: c-ares requires it before any other call
     void AssureCAresInitialized_ ()
     {
-        static const bool kInitialized_ = [] () {
+        [[maybe_unused]] static const bool kInitialized_ = [] () {
             if (int r = ::ares_library_init (ARES_LIB_INIT_ALL); r != ARES_SUCCESS) {
                 ThrowError (error_code{r, CAres_error_category_ ()});
             }
