@@ -216,10 +216,11 @@ namespace {
                                                [this] () { return IOTimeoutAt_ (SO_RCVTIMEO); },
                                                [&] () { return ::recv (fSD_, into.data (), into.size (), MSG_DONTWAIT); }));
 #elif qStroika_Platform_Windows
-            int  flags        = 0;
             int  nBytesToRead = Common::StdCompat::saturating_cast<int> (into.size ());
-            auto result       = into.subspan (0, static_cast<size_t> (ThrowWSASystemErrorIfSOCKET_ERROR (
-                                                     ::recv (fSD_, reinterpret_cast<char*> (into.data ()), nBytesToRead, flags))));
+            auto result       = into.subspan (
+                0, static_cast<size_t> (IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, IOTimeoutAt_ (SO_RCVTIMEO), [&] () {
+                    return ::recv (fSD_, reinterpret_cast<char*> (into.data ()), nBytesToRead, 0);
+                })));
 #else
             AssertNotImplemented ();
             span<byte> result{};
@@ -316,9 +317,9 @@ namespace {
             BreakWriteIntoParts_<byte> (data, maxSendAtATime, [this, maxSendAtATime] (span<const byte> data) -> size_t {
                 Require (data.size () <= maxSendAtATime);
                 Assert (data.size () < static_cast<size_t> (numeric_limits<int>::max ()));
-                int len   = static_cast<int> (data.size ());
-                int flags = 0;
-                int n     = ThrowWSASystemErrorIfSOCKET_ERROR (::send (fSD_, reinterpret_cast<const char*> (data.data ()), len, flags));
+                int len = static_cast<int> (data.size ());
+                int n   = IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eWrite, IOTimeoutAt_ (SO_SNDTIMEO),
+                                        [&] () { return ::send (fSD_, reinterpret_cast<const char*> (data.data ()), len, 0); });
                 Assert (0 <= n and static_cast<size_t> (n) <= data.size ());
                 return static_cast<size_t> (n);
             });

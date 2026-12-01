@@ -64,6 +64,8 @@
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
+using std::byte;
+
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters::Literals;
 using namespace Stroika::Foundation::IO;
@@ -1681,7 +1683,6 @@ namespace {
     }
 #endif
 
-#if qStroika_Platform_POSIX
     GTEST_TEST (Foundation_IO_Network, SocketReadSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper           ctx{"SocketReadSeesAnAbortBeforeIt_"};
@@ -1696,6 +1697,8 @@ namespace {
             },
             [&] () { client.Close (); });
     }
+#if qStroika_Platform_POSIX
+    // not on Windows: there a send to a peer on loopback that never reads takes even 64MB at once, so it cannot be made to block
     GTEST_TEST (Foundation_IO_Network, SocketWriteSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper           ctx{"SocketWriteSeesAnAbortBeforeIt_"};
@@ -1710,6 +1713,7 @@ namespace {
             },
             [&] () { client.Close (); });
     }
+#endif
     GTEST_TEST (Foundation_IO_Network, SocketReceiveFromSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper ctx{"SocketReceiveFromSeesAnAbortBeforeIt_"};
@@ -1730,6 +1734,8 @@ namespace {
                 });
         }
     }
+#if qStroika_Platform_POSIX
+    // not on Windows: there a connection to a full queue is refused at once (listen's docs), so a Connect cannot be made to wait
     GTEST_TEST (Foundation_IO_Network, SocketConnectSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper ctx{"SocketConnectSeesAnAbortBeforeIt_"};
@@ -1762,6 +1768,7 @@ namespace {
                                                         }
                                                     });
     }
+#endif
     GTEST_TEST (Foundation_IO_Network, SocketAcceptSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper           ctx{"SocketAcceptSeesAnAbortBeforeIt_"};
@@ -1774,10 +1781,11 @@ namespace {
         ConnectionOrientedStreamSocket::Ptr client2 = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
         client2.Connect (addr);
         ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+#if qStroika_Platform_POSIX
         EXPECT_EQ (::fcntl (listener.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
         EXPECT_EQ (::fcntl (server.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
-    }
 #endif
+    }
 
 #if qStroika_Platform_POSIX
     // A socket numbered FD_SETSIZE (1024) or more - in a process with that many files open, where its limit allows that (docker's

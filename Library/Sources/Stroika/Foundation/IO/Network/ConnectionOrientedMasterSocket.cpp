@@ -74,7 +74,8 @@ namespace {
             return result;
 #elif qStroika_Platform_Windows
             return ConnectionOrientedStreamSocket::Attach (
-                ThrowWSASystemErrorIfSOCKET_ERROR (::accept (fSD_, reinterpret_cast<sockaddr*> (&peer), &sz)));
+                IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, Time::TimePointSeconds{Time::kInfinity},
+                              [&] () { return ::accept (fSD_, reinterpret_cast<sockaddr*> (&peer), &sz); }));
 #else
             AssertNotImplemented ();
 #endif

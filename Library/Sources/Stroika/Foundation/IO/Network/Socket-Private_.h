@@ -134,6 +134,34 @@ namespace Stroika::Foundation::IO::Network {
                 (void)Execution::WaitForIOReady{sd, {waitFor}}.WaitQuietlyUntil (*timeoutAt);
             }
         }
+#elif qStroika_Platform_Windows
+        /*
+         *  Waits until socket sd is ready for io (waitFor: eRead before a recv or an accept, eWrite before a send), then runs io -
+         *  a Winsock call on sd - and returns what it returned. If io fails (returns SOCKET_ERROR), throws the Winsock error. If
+         *  sd is still not ready at timeoutAt, throws errc::timed_out.
+         *
+         *  Why wait first, rather than just make the call: on Windows, aborting a thread (Thread::Abort ()) does not end a
+         *  Winsock call it is blocked in (#1096) - the thread stays blocked till data, room or a connection comes. A wait in
+         *  WaitForIOReady does end on an abort, whenever the abort comes - before the wait starts, or during it. And once sd is
+         *  ready, io returns without waiting, but for the case below.
+         *
+         *  The POSIX code (IOInterruptibly_) instead makes the call itself non-blocking, and waits only if it would block. Windows
+         *  has no per-call way to do that (POSIX's MSG_DONTWAIT), and making the whole socket non-blocking for the call would
+         *  race with a call on another thread - a Read and a Write may run at once. So here a send bigger than the room left in
+         *  the socket's buffer can still block, part way through.
+         */
+        template <invocable IO>
+        auto IOWhenReady_ (SOCKET sd, Execution::WaitForIOReady<>::TypeOfMonitor waitFor, Time::TimePointSeconds timeoutAt, IO&& io)
+            -> invoke_result_t<IO>
+        {
+            Execution::WaitForIOReady ready{sd, {waitFor}};
+            while (ready.WaitQuietlyUntil (timeoutAt).empty ()) {
+                if (Time::GetTickCount () >= timeoutAt) {
+                    Execution::ThrowError (errc::timed_out);
+                }
+            }
+            return ThrowWSASystemErrorIfSOCKET_ERROR (io ());
+        }
 #endif
 
         // The part of every socket rep that owns its native socket (fSD_), implementing the _IRep calls that do not depend on
@@ -295,19 +323,26 @@ namespace Stroika::Foundation::IO::Network {
                 socklen_t optvallen = sizeof (arg);
                 this->setsockopt (level, optname, &arg, optvallen);
             }
-#if qStroika_Platform_POSIX
-            // when a call that has to wait (IOInterruptibly_) gives up, as a blocking call would: once the socket's own timeout for
-            // it (optName: SO_RCVTIMEO or SO_SNDTIMEO; zero is none) has passed - reported as errc::timed_out, as Windows reports it
-            // (WSAETIMEDOUT)
+            // The time at which a call that waits (IOInterruptibly_ on POSIX, IOWhenReady_ on Windows) gives up, as a blocking call
+            // would: once the socket's own timeout for that call has passed. optName says which: SO_RCVTIMEO for a read, SO_SNDTIMEO
+            // for a write; a timeout of zero means none (kInfinity). The call then fails with errc::timed_out on every platform, as
+            // Windows' own blocking calls do (WSAETIMEDOUT).
             nonvirtual Time::TimePointSeconds IOTimeoutAt_ (int optName) const
             {
+#if qStroika_Platform_POSIX
                 timeval tv = getsockopt<timeval> (SOL_SOCKET, optName);
                 if (tv.tv_sec == 0 and tv.tv_usec == 0) {
                     return Time::TimePointSeconds{Time::kInfinity};
                 }
                 return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
-            }
+#elif qStroika_Platform_Windows
+                DWORD ms = getsockopt<DWORD> (SOL_SOCKET, optName); // Windows' is a DWORD of milliseconds, not a timeval
+                if (ms == 0) {
+                    return Time::TimePointSeconds{Time::kInfinity};
+                }
+                return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (ms) / 1e3};
 #endif
+            }
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized;
         };
     }
