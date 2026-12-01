@@ -147,8 +147,29 @@ namespace Stroika::Foundation::Execution {
      *          but safely in a thread safe manner, from multiple threads. This is similar to std::atomic.
      *
      *  The idea behind any of these synchronized classes is that they can be used freely from
-     *  different threads without worry of data corruption. It is almost as if each operation were
-     *  preceeded with a mutex lock (on that object) and followed by an unlock.
+     *  different threads without worry of data corruption. Each single operation - load (), store (), s->X, or one
+     *  cget () or rwget () used within one expression - takes the lock, does its work, and releases the lock: on its own it
+     *  is atomic.
+     *
+     *  But two such operations are two locks, and another thread can change the value between them. So two lines like
+     *      \code
+     *          if (fCounts_->ContainsKey (k)) {        // lock, check, unlock
+     *              fCounts_.rwget ()->Add (k, n);      // lock, change, unlock - k may be gone by now
+     *          }
+     *      \endcode
+     *  read like one atomic check-then-act, but are not. Anything that must hold across several steps - a check and the
+     *  action it decides, or two values that must agree - needs ONE lock for all of them: a named lock, in a block of its own,
+     *  so the lock ends where the block does, before the code that follows:
+     *      \code
+     *          {
+     *              auto lockedCounts = fCounts_.rwget ();
+     *              if (lockedCounts->ContainsKey (k)) {
+     *                  lockedCounts->Add (k, n);
+     *              }
+     *          }
+     *      \endcode
+     *  Never hold the lock across a call out - to a callback, or code that waits for another thread - which may need it too.
+     *  Gather what the call needs under the lock, end the block, and make the call after.
      *
      *  If one thread does a Read operation on Synchronized<T> while another does a write (modification)
      *  operation on Synchronized<T>, the Read will always return a consistent reasonable value, from
@@ -189,20 +210,22 @@ namespace Stroika::Foundation::Execution {
      *          Synchronized<String,Synchronized_Traits<timed_recursive_mutex>> n;
      *      \endcode
      *
-     *  or to read-modify-update in place
+     *  or to read-modify-update in place (the named lock lasts till the end of its enclosing block)
      *      \code
-     *          //nb: lock lasts til end of enclosing scope
-     *          auto    lockedConfigData = fConfig_.rwget ();
-     *          lockedConfigData->SomeValueChanged = 1;
+     *          {
+     *              auto lockedConfigData = fConfig_.rwget ();
+     *              lockedConfigData->SomeValueChanged = 1;
+     *          }
      *      \endcode
-     * 
+     *
      *  or to read-modify-update with explicit temporary
      *      \code
-     *          //nb: lock lasts til end of enclosing scope
-     *          auto    lockedConfigData = fConfig_.rwget ();
-     *          T       value = lockedConfigData;
-     *          value.SomeValueChanged = 1;
-     *          lockedConfigData.store (value);
+     *          {
+     *              auto lockedConfigData = fConfig_.rwget ();
+     *              T    value            = lockedConfigData;
+     *              value.SomeValueChanged = 1;
+     *              lockedConfigData.store (value);
+     *          }
      *      \endcode
      *
      *  or, because Synchronized<> has lock/unlock methods, it can be used with a lock_guard (if associated mutex recursive), as in:
@@ -382,7 +405,7 @@ namespace Stroika::Foundation::Execution {
          *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveReadMutex if using this in a place where the same thread may have a lock.
          */
         nonvirtual ReadableReference cget () const;
-        nonvirtual ReadableReference cget (const chrono::duration<double>& tryFor) const
+        nonvirtual ReadableReference cget (const chrono::duration<double>& tryFor) const ///< \brief cget (), giving up (throwing a timeout) after tryFor
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
@@ -391,14 +414,28 @@ namespace Stroika::Foundation::Execution {
          *          time the (often temporary) WritableReference exists.
          *
          *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveLockMutex if using this in a place where the same thread may have a lock.
+         *
+         *  For several steps under one lock - a check and the change it decides - name the lock, in a block of its own (@see the
+         *  class doc):
+         *      \code
+         *          {
+         *              auto lockedCounts = fCounts_.rwget ();
+         *              if (lockedCounts->ContainsKey (k)) {
+         *                  lockedCounts->Add (k, n);
+         *              }
+         *          }
+         *      \endcode
          */
         nonvirtual WritableReference rwget ();
-        nonvirtual WritableReference rwget (const chrono::duration<double>& tryFor)
+        nonvirtual WritableReference rwget (const chrono::duration<double>& tryFor) ///< \brief rwget (), giving up (throwing a timeout) after tryFor
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
-        /*
-         *  \brief  alias for cget ()
+        /**
+         *  \brief  alias for cget (): s->X reads X under the read lock
+         *
+         *  Each s->X is a lock of its own: two of them are two locks, and another thread can change the value between them
+         *  (@see the class doc - for several steps under one lock, name the lock: auto lk = s.cget ();).
          *
          *  \note   Considered deprecating, due to confusion between the const and non-const overload of operator->. That was confusing
          *          because the overload was not based on need, but based on the constness of the underlying object.
