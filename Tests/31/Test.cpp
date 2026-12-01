@@ -4,14 +4,7 @@
 //  TEST    Foundation::Cryptography
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <atomic>
-#include <functional>
 #include <iostream>
-#include <thread>
-
-#if qStroika_Platform_POSIX
-#include <signal.h>
-#endif
 
 #if qStroika_Platform_Windows
 #include <windows.h>
@@ -46,7 +39,6 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/ProcessRunner.h"
-#include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
@@ -1144,51 +1136,21 @@ namespace {
 
 #if qStroika_HasComponent_OpenSSL and qStroika_Platform_POSIX
 namespace {
-    namespace AbortBeforeSSLIO_ {
-        /*
-         *  Runs io on a thread whose thread-abort signal is blocked - so the signal never arrives, as one that comes just before a
-         *  blocking call is lost (#1195) - aborts the thread once io has had time to block, and expects io to end at once. If it
-         *  does not, stop () unblocks it, so the thread ends.
-         */
-        void Check_ (const function<void ()>& io, const function<void ()>& stop)
-        {
-            atomic<bool> running{false};
-            auto         t = Execution::Thread::New (
-                [&] () {
-                    sigset_t interruptSignal;
-                    sigemptyset (&interruptSignal); // not ::sigemptyset - a macro on macOS
-                    sigaddset (&interruptSignal, Execution::Thread::SignalUsedForThreadInterrupt ());
-                    Verify (::pthread_sigmask (SIG_BLOCK, &interruptSignal, nullptr) == 0);
-                    running = true;
-                    io ();
-                },
-                Execution::Thread::eAutoStart);
-            while (not running) {
-                this_thread::yield ();
-            }
-            Execution::Sleep (250ms); // time for io to block - if it has not yet, it sees the abort before it, and nothing is tested
-            t.Abort ();
-            try {
-                t.WaitForDone (5s);
-            }
-            catch (...) {
-                ADD_FAILURE () << "the SSL stream call did not see the abort";
-                stop ();
-                t.WaitForDone ();
-            }
-        }
-    }
     GTEST_TEST (Foundation_Cryptography, SSLStreamHandshakeSeesAnAbort_)
     {
         Debug::TraceContextBumper                        ctx{"SSLStreamHandshakeSeesAnAbort_"};
         IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
         IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
         tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
-        AbortBeforeSSLIO_::Check_ (
+        Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
-                (void)Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{}); // the server never answers
+                // blocks: the handshake waits for the server's reply, and nothing on the server's end ever answers
+                (void)Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
             },
-            [&] () { server.Close (); });
+            [&] () {
+                // called only if the abort did not end the handshake: closing the server's end makes it fail, which ends it
+                server.Close ();
+            });
     }
     GTEST_TEST (Foundation_Cryptography, SSLStreamReadSeesAnAbort_)
     {
@@ -1208,13 +1170,17 @@ namespace {
                                                            testOver.Wait ();
                                                        },
                                                        Execution::Thread::eAutoStart)};
-        AbortBeforeSSLIO_::Check_ (
+        Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
                 auto stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
                 byte buf[10];
-                (void)stream.ReadBlocking (span{buf}); // nothing comes
+                (void)stream.ReadBlocking (span{buf}); // blocks: the server's side sends nothing
             },
-            [&] () { testOver.Set (); }); // the server's stream closes, so the read sees its end
+            [&] () {
+                // called only if the abort did not end the read: the server's thread ends and closes its stream, so the read
+                // sees the end of the stream, and returns
+                testOver.Set ();
+            });
         testOver.Set ();
     }
 }

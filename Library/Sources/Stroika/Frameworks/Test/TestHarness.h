@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
+#include <functional>
 #include <string>
 #include <thread>
 #include <vector>
@@ -162,6 +163,61 @@ namespace Stroika::Frameworks::Test {
      */
 // reason is passed in, not captured - clang++-15 cannot capture a structured binding
 #define SkipTestPart(reason) [] (const auto& reason_) { GTEST_SKIP () << reason_; }(reason)
+
+    /**
+     *  \brief Fails the current test unless Thread::Abort () ends a call that the aborted thread is blocked in
+     *
+     *  A thread blocked in I/O - a socket Read with nothing to read, an Accept with no one connecting, a Write to a full pipe -
+     *  must still end when it is aborted: Thread::Abort () makes the blocked call throw Thread::AbortException. This checks
+     *  that for one such call.
+     *
+     *  io makes the call, which the test has set up so that it blocks - a Read where nothing will ever be sent, say.
+     *  ExpectAbortEnds runs io on a new thread, waits 250 milliseconds so that io is surely blocked, aborts that thread, and
+     *  waits up to 5 seconds for it to end. The current test then fails (by gtest's ADD_FAILURE, so the test goes on running) if:
+     *      o   the thread has not ended: the abort did not stop the call;
+     *      o   io ended by an exception other than Thread::AbortException: the call failed some other way;
+     *      o   io returned: the call never blocked, so the test checked nothing.
+     *
+     *  stop is for when the test fails, and is called only then: in a passing run it is never called. If the abort does not end
+     *  io, io's thread stays blocked, and nothing ExpectAbortEnds can do will end it - aborting it is what just failed. Waiting
+     *  for that thread would hang the whole test program, losing every later test's result; returning without waiting would
+     *  leave the thread using the test's local variables (its sockets, say) after the test has destroyed them - a likely crash.
+     *  So ExpectAbortEnds then calls stop, which must make io end (return, or fail), and waits for the thread to end. The test
+     *  is reported FAILED, and the test program goes on to the next test.
+     *
+     *  stop must end io from the other end of what io waits on - by sending what io waits for, or by closing the peer's socket.
+     *  It must not close the socket or file that io itself is using: io's thread is still in a call on it, and closing it under
+     *  that call is a race of its own.
+     *
+     *  On POSIX, Thread::Abort () reaches a thread blocked in a system call in one of two ways:
+     *      o   A signal (Thread::SignalUsedForThreadInterrupt ()), which interrupts the system call. But a signal that arrives
+     *          just BEFORE the call starts interrupts nothing, and the call then blocks as if there had been no abort (#1195).
+     *          No test can reliably time an abort to land in that gap.
+     *      o   The thread's stop_token, where the standard library has std::jthread. WaitForIOReady then also waits on a
+     *          descriptor that the abort makes readable, so it sees an abort whenever it comes - before its wait starts, or
+     *          during it.
+     *
+     *  Where WaitForIOReady uses the stop_token (qStroika_Foundation_Execution_WaitForIOReady_UseStopTokenAbortWakeup),
+     *  ExpectAbortEnds blocks the abort signal in io's thread, so the signal never arrives - just as if it had come too early
+     *  and been lost. The test then passes only if io waits in a way the stop_token ends (in WaitForIOReady, or on a
+     *  ConditionVariable), and fails if io is a plain blocking system call. So it catches the #1195 race every time, not just
+     *  when the timing happens to hit it.
+     *
+     *  Everywhere else - Windows, and POSIX where WaitForIOReady does not use the stop_token - ExpectAbortEnds blocks nothing,
+     *  and checks the plain case: an abort that comes while io is blocked. On Linux without std::jthread (libc++ before LLVM 20,
+     *  say), WaitForIOReady waits in ppoll (), and the signal is the only thing that ends that wait: blocking it would fail a
+     *  test of correct code. ppoll () closes the #1195 gap itself, by holding the signal back until its wait has begun.
+     *
+     *  \par Example Usage
+     *      \code
+     *          // A thread blocked in server.Read (nothing is ever sent) must end when aborted. If it does not, closing the
+     *          // client's end makes the Read return.
+     *          // Use the full name: inside a GTEST_TEST, Test:: alone means gtest's testing::Test.
+     *          Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { byte buf[10]; (void)server.Read (span{buf}); },
+     *                                                      [&] () { client.Close (); });
+     *      \endcode
+     */
+    void ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop);
 #endif
 
     /**

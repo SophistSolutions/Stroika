@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <iostream>
 #if qStroika_Platform_POSIX
+#include <signal.h>
 #include <sys/resource.h>
 #endif
 
@@ -19,6 +20,9 @@
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/SignalHandlers.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
 #include "TestHarness.h"
@@ -215,6 +219,62 @@ void Test::WarnTestIssue (const Foundation::Characters::String& issue)
 {
     WarnTestIssue (issue.As<wstring> ().c_str ());
 }
+
+#if qStroika_HasComponent_googletest
+/*
+ ********************************************************************************
+ ***************************** Test::ExpectAbortEnds ****************************
+ ********************************************************************************
+ */
+void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop)
+{
+    atomic<bool>           running{false};
+    atomic<bool>           returned{false};
+    Execution::Thread::Ptr t = Execution::Thread::New (
+        [&] () {
+#if qStroika_Platform_POSIX and qStroika_Foundation_Execution_WaitForIOReady_UseStopTokenAbortWakeup
+            // Lose the abort's signal, as #1195's race does, so only the stop_token can end io (@see the docs in TestHarness.h)
+            sigset_t interruptSignal;
+            sigemptyset (&interruptSignal); // not ::sigemptyset - a macro on macOS
+            sigaddset (&interruptSignal, Execution::Thread::SignalUsedForThreadInterrupt ());
+            Verify (::pthread_sigmask (SIG_BLOCK, &interruptSignal, nullptr) == 0);
+#endif
+            running = true;
+            io ();
+            returned = true;
+        },
+        Execution::Thread::eAutoStart);
+    while (not running) {
+        this_thread::yield ();
+    }
+    // Give io time to block. An abort that comes before io blocks is seen before the call is made, and tests nothing
+    Execution::Sleep (250ms);
+    t.Abort ();
+    try {
+        t.WaitForDone (5s);
+    }
+    catch (...) {
+        ADD_FAILURE () << "the call did not see the abort";
+        // io is still blocked: stop () ends it, so the test program goes on instead of hanging (@see the docs in TestHarness.h)
+        stop ();
+        t.WaitForDone ();
+        return;
+    }
+    try {
+        // Throws only an exception other than the abort: a thread that Thread::AbortException ended keeps no exception
+        t.ThrowIfDoneWithException ();
+    }
+    catch (const exception& e) {
+        ADD_FAILURE () << "the call ended by another exception, not the abort: " << e.what ();
+    }
+    catch (...) {
+        ADD_FAILURE () << "the call ended by another exception, not the abort";
+    }
+    if (returned) {
+        ADD_FAILURE () << "the call returned, so it never blocked: the test checked nothing";
+    }
+}
+#endif
 
 /*
  ********************************************************************************

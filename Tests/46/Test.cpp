@@ -4,14 +4,10 @@
 //  TEST    Foundation::IO::Other
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <atomic>
-#include <functional>
 #include <iostream>
-#include <thread>
 
 #if qStroika_Platform_POSIX
 #include <fcntl.h>
-#include <signal.h>
 #include <unistd.h>
 #endif
 
@@ -22,8 +18,6 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Process.h"
-#include "Stroika/Foundation/Execution/Sleep.h"
-#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/IO/FileSystem/DirectoryIterable.h"
 #include "Stroika/Foundation/IO/FileSystem/DirectoryIterator.h"
 #include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
@@ -217,40 +211,6 @@ namespace {
     }
 
 #if qStroika_Platform_POSIX
-    namespace AbortBeforeFileIO_ {
-        /*
-         *  Runs io on a thread whose thread-abort signal is blocked - so the signal never arrives, as one that comes just before a
-         *  blocking call is lost (#1195) - aborts the thread once io has had time to block, and expects io to end at once. If it
-         *  does not, stop () unblocks it, so the thread ends.
-         */
-        void Check_ (const function<void ()>& io, const function<void ()>& stop)
-        {
-            atomic<bool> running{false};
-            auto         t = Execution::Thread::New (
-                [&] () {
-                    sigset_t interruptSignal;
-                    sigemptyset (&interruptSignal); // not ::sigemptyset - a macro on macOS
-                    sigaddset (&interruptSignal, Execution::Thread::SignalUsedForThreadInterrupt ());
-                    Verify (::pthread_sigmask (SIG_BLOCK, &interruptSignal, nullptr) == 0);
-                    running = true;
-                    io ();
-                },
-                Execution::Thread::eAutoStart);
-            while (not running) {
-                this_thread::yield ();
-            }
-            Execution::Sleep (250ms); // time for io to block - if it has not yet, it sees the abort before it, and nothing is tested
-            t.Abort ();
-            try {
-                t.WaitForDone (5s);
-            }
-            catch (...) {
-                ADD_FAILURE () << "the file stream call did not see the abort";
-                stop ();
-                t.WaitForDone ();
-            }
-        }
-    }
     GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamReadOfAPipeSeesAnAbort_)
     {
         Debug::TraceContextBumper ctx{"FileInputStreamReadOfAPipeSeesAnAbort_"};
@@ -258,12 +218,15 @@ namespace {
         ASSERT_EQ (::pipe (fds), 0);
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[1]); });
         auto in = FileInputStream::New (fds[0], FileStream::AdoptFDPolicy::eCloseOnDestruction, FileInputStream::eNotSeekable);
-        AbortBeforeFileIO_::Check_ (
+        Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
                 byte buf[10];
-                (void)in.ReadBlocking (span{buf}); // nothing comes
+                (void)in.ReadBlocking (span{buf}); // blocks: nothing is written to the pipe, so there is nothing to read
             },
-            [&] () { (void)::write (fds[1], "x", 1); });
+            [&] () {
+                // called only if the abort did not end the read: a byte to read lets it return
+                (void)::write (fds[1], "x", 1);
+            });
     }
     GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamWriteToAFullPipeSeesAnAbort_)
     {
@@ -281,13 +244,13 @@ namespace {
         }
         ASSERT_EQ (::fcntl (fds[1], F_SETFL, flags), 0);
         auto out = FileOutputStream::New (fds[1], FileStream::AdoptFDPolicy::eCloseOnDestruction);
-        AbortBeforeFileIO_::Check_ (
+        Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
                 byte b{0};
-                out.Write (span{&b, 1}); // no room
+                out.Write (span{&b, 1}); // blocks: the pipe is full, and nothing reads from it
             },
             [&] () {
-                // drain the pipe, so the write can end
+                // called only if the abort did not end the write: drain the pipe, so the write has room and returns
                 ::fcntl (fds[0], F_SETFL, ::fcntl (fds[0], F_GETFL) | O_NONBLOCK);
                 while (::read (fds[0], chunk, sizeof (chunk)) > 0) {
                 }
