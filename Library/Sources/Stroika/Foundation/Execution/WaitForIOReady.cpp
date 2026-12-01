@@ -497,28 +497,12 @@ auto WaitForIOReady_Base::_WaitQuietlyUntil (const pair<SDKPollableType, TypeOfM
      *  primary one show up as a delay rather than as a failure.
      */
 #if qStroika_Platform_Windows
-#if !qStroika_Foundation_Execution_WaitForIOReady_UseStopTokenAbortWakeup
-    Require (sPollWaitChunkTime > 0s);
-    while (true) {
-        Thread::CheckForInterruption ();
-        DurationSeconds timeLeft2Wait                 = Math::AtLeast<DurationSeconds> (timeoutAt - Time::GetTickCount (), 0s);
-        DurationSeconds time2WaitThisLoop             = clamp<DurationSeconds> (timeLeft2Wait, 0s, sPollWaitChunkTime);
-        int             time2WaitMillisecondsThisLoop = static_cast<int> (time2WaitThisLoop.count () * 1000);
-        if ((pollResult = ::WSAPoll (pollData.begin (), static_cast<ULONG> (pollData.GetSize ()), time2WaitMillisecondsThisLoop)) == SOCKET_ERROR) {
-            ThrowSystemErrNo (::WSAGetLastError ());
-        }
-        if (pollResult != 0 or Time::GetTickCount () >= timeoutAt) {
-            break;
-        }
-    }
-#else
+    static_assert (qStroika_Foundation_Execution_WaitForIOReady_UseStopTokenAbortWakeup,
+                   "on Windows, WaitForIOReady wakes on the thread's stop_token: every Visual Studio Stroika supports has std::jthread");
     // abortWakeup_ is in this poll set, so one WSAPoll spanning the whole timeout wakes just as promptly
     if ((pollResult = ::WSAPoll (pollData.begin (), static_cast<ULONG> (pollData.GetSize ()), timeoutMilliseconds)) == SOCKET_ERROR) {
-        // NB: this called Platform::Windows::Exception::Throw () - a name that has not existed since v3 -
-        // until the stop_token wakeup made this branch the live one. It was dead code, so nothing caught it.
         ThrowSystemErrNo (::WSAGetLastError ());
     }
-#endif
 #elif qStroika_Foundation_Execution_WaitForIOReady_UsePPoll
     // the mask argument is what makes this race-free - @see the signal-blocking code above
     struct timespec timeoutSpec{};
