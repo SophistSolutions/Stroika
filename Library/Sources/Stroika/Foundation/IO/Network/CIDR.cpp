@@ -32,7 +32,7 @@ namespace {
     {
         if (auto i = cidrNotation.RFind ('/')) {
             InternetAddress ia{cidrNotation.SubString (0, *i), addressFamily};
-            unsigned int    nBits = Characters::Number::Parse<unsigned int> (cidrNotation.SubString (*i + 1)).value_or (0);
+            unsigned int    nBits = Characters::Number::ParseQuietly<unsigned int> (cidrNotation.SubString (*i + 1)).value_or (0);
             if (not ia.GetAddressSize ().has_value ()) [[unlikely]] {
                 static const Execution::Exception<runtime_error> k_ =
                     Execution::Exception<runtime_error>{"CIDR format exception: cannot use CIDR notation with that type of internet address"sv};

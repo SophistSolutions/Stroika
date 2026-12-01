@@ -121,16 +121,16 @@ namespace Stroika::Foundation::Characters::FloatConversion {
     DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 
     template <floating_point T = double, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    [[deprecated ("Since Stroika v3.0d26 use Number::Parse<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
+    [[deprecated ("Since Stroika v3.0d26 use Number::ParseQuietly<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
     ToFloat (span<const CHAR_T> s);
     template <floating_point T = double, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    [[deprecated ("Since Stroika v3.0d26 use Number::Parse<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
+    [[deprecated ("Since Stroika v3.0d26 use Number::ParseQuietly<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
     ToFloat (span<const CHAR_T> s, typename span<const CHAR_T>::iterator* remainder);
     template <floating_point T = double, typename STRINGISH_ARG>
-    [[deprecated ("Since Stroika v3.0d26 use Number::Parse<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T ToFloat (STRINGISH_ARG&& s)
+    [[deprecated ("Since Stroika v3.0d26 use Number::ParseQuietly<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T ToFloat (STRINGISH_ARG&& s)
         requires (IConvertibleToString<STRINGISH_ARG> or is_convertible_v<STRINGISH_ARG, std::string>);
     template <floating_point T = double>
-    [[deprecated ("Since Stroika v3.0d26 use Number::Parse<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
+    [[deprecated ("Since Stroika v3.0d26 use Number::ParseQuietly<T> (s) (Number.h) - .value_or (NAN) for this lenient behavior")]] T
     ToFloat (const String& s, String* remainder);
 
 }

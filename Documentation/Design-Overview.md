@@ -443,16 +443,30 @@ Or for Stream classes, the &#39;stream quasi namespace&#39; contains a New metho
 
 ### static T::Parse () method versus T () constructor
 
-Constructors return an object, not optional, of that object. You could just have the constructor throw an
-exception when it fails to construct (due to bad arguments) - but sometimes its handy to just return optional<T> for that case.
+A static Parse () is a named constructor from text - a date, a URL, a number: it returns the T, and throws if the text is not one,
+as a constructor would. Its ParseQuietly () twin returns the T, or why not - an expected<T, E>, E what Parse throws (the type's
+FormatException, or a DataExchange::BadFormatException). So Parse (s) is ThrowIfFailed (ParseQuietly (s)), and code expecting bad
+text tests it (`if (auto d = Date::ParseQuietly (s, ...))`) or falls back (`Number::ParseQuietly<int> (s).value_or (0)`).
 
-One case where this is commonly true is with parsing arguments (like a date, or a URL). So for these cases, Stroika provides
-a static Parse () function, which returns optional<T>, and acts kind of like a constructor, except that it returns
-missing when unable to 'parse' its arguments.
+```c++
+Date d = Date::Parse (text, Date::kISO8601Format);    // throws Date::FormatException if text is not a date
+if (auto d = Date::ParseQuietly (text, Date::kISO8601Format)) {
+    use (*d);
+}
+else {
+    log (d.error ());                                    // why not
+}
+```
 
-Another reason why its sometimes helpful to use the static name Parse() instead of a constructor argument, is for clarity take
-that you aren't converting (so maybe accidentally implicitly converting) a string into that object type, but explicitly noting
-that the string is being parsed into that object type.
+Why the plain name throws: it is what every other Stroika function does (the Quietly rule, below), so a reader knows from a name
+alone whether a call can throw. And unlike Rust's or Swift's results, a C++ expected's * and -> are unchecked: `*T::Parse (s)` on
+bad text would be undefined behavior, where a Parse () that throws cannot be misused.
+
+Not every Parse () has a ParseQuietly (); one is added where a caller needs it. A Parse () that never fails - one that reads what it
+understands and skips the rest, as HTTP's CacheControl::Parse () - needs none.
+
+The static name Parse () rather than a constructor taking text also says so at the call: the text is parsed, not converted (perhaps
+implicitly) into a T.
 
 
 ### <a name="Options-structs"></a> Options structs: plain fields with their defaults, not optional\<T>
@@ -755,9 +769,10 @@ differently in different places.
 
 ### Quietly
 
-Most Stroika functions raise an exception when they fail. For example, Wait () methods etc, Parse() methods, etc.
-But sometimes you just want the thing to return an optional result (for speed and simplicity - cuz the failure case is common, not
-exceptional). To simplify these situations, many APIs have a 'Quietly' variant, that does what the main function does, but instead of raising an exception when it fails, it returns a nullopt.
+Most Stroika functions throw when they fail: Wait (), Parse (), DNS's GetHostEntry ()... Where failure is common rather than
+exceptional, an API has a 'Quietly' twin - the suffix, last in the name: it does what the plain one does, but returns its failure
+instead of throwing. It returns the answer or why not, an expected<T, E> (every ParseQuietly (), DNS's GetHostEntryQuietly ()) - and
+then the plain one is ThrowIfFailed of it - or, where there is no why worth saying, an optional<T> or a status (WaitQuietly ()).
 
 ### Deprecating old APIs
 

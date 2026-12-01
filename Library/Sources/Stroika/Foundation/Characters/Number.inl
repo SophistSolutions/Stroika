@@ -8,6 +8,8 @@
 #include <sstream>
 #include <string>
 #include <string_view>
+
+#include "Stroika/Foundation/Execution/Throw.h"
 #include <vector>
 
 #include "Stroika/Foundation/Characters/CString/Utilities.h"
@@ -437,7 +439,7 @@ namespace Stroika::Foundation::Characters::Number {
 
     /*
      ********************************************************************************
-     ************************** Number::Parse (integral T) **************************
+     ******************* Number::Parse, ParseQuietly (integral T) *******************
      ********************************************************************************
      */
     namespace Private_ {
@@ -455,7 +457,7 @@ namespace Stroika::Foundation::Characters::Number {
             if (options.fIgnoreSurroundingWhitespace) {
                 IntegerParseOptions o          = options;
                 o.fIgnoreSurroundingWhitespace = false;
-                return Parse<T> (Private_::TrimWhitespace_ (s), o);
+                return ParseQuietly<T> (Private_::TrimWhitespace_ (s), o);
             }
             if (Punctuation punctuation = ResolvePunctuation (options.fPunctuation); punctuation.fDigitSeparator) {
                 // slow - it copies the text twice (into a String, then a string without the separators): a candidate to optimize, if a
@@ -472,7 +474,7 @@ namespace Stroika::Foundation::Characters::Number {
                 }
                 IntegerParseOptions o = options;
                 o.fPunctuation        = Punctuation{};
-                return Parse<T> (span<const char>{c->data (), c->size ()}, o);
+                return ParseQuietly<T> (span<const char>{c->data (), c->size ()}, o);
             }
             Memory::StackBuffer<char> ascii;
             span<const char>          text;
@@ -536,7 +538,7 @@ namespace Stroika::Foundation::Characters::Number {
         }
     }
     template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (span<const CHAR_T> s, const IntegerParseOptions& options)
+    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (span<const CHAR_T> s, const IntegerParseOptions& options)
     {
         if constexpr (same_as<remove_cv_t<CHAR_T>, char>) {
             // The common case, read here in line - cheap, where the reference is a call with a large frame (its error paths'
@@ -587,32 +589,32 @@ namespace Stroika::Foundation::Characters::Number {
         return Private_::ParseIntegerReference_<T> (s, options);
     }
     template <integral T, IConvertibleToString STRINGISH_ARG>
-    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (STRINGISH_ARG&& s, const IntegerParseOptions& options)
+    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (STRINGISH_ARG&& s, const IntegerParseOptions& options)
     {
         using DecayedStringishArg = remove_cvref_t<STRINGISH_ARG>;
         if constexpr (is_convertible_v<DecayedStringishArg, string_view>) {
             string_view sv = s; // char text: not ASCII is an error, not a throw from String's constructor
-            return Parse<T> (span{sv.data (), sv.size ()}, options);
+            return ParseQuietly<T> (span{sv.data (), sv.size ()}, options);
         }
         else if constexpr (Common::IAnyOf<DecayedStringishArg, const char8_t*, const char16_t*, const char32_t*, const wchar_t*>) {
-            return Parse<T> (span{s, CString::Length (s)}, options);
+            return ParseQuietly<T> (span{s, CString::Length (s)}, options);
         }
         else if constexpr (same_as<DecayedStringishArg, String>) {
             Memory::StackBuffer<wchar_t> ignored;
-            return Parse<T> (s.template GetData<wchar_t> (&ignored), options);
+            return ParseQuietly<T> (s.template GetData<wchar_t> (&ignored), options);
         }
         else {
-            return Parse<T> (String{forward<STRINGISH_ARG> (s)}, options);
+            return ParseQuietly<T> (String{forward<STRINGISH_ARG> (s)}, options);
         }
     }
 
     /*
      ********************************************************************************
-     *********************** Number::Parse (floating_point T) ***********************
+     **************** Number::Parse, ParseQuietly (floating_point T) ****************
      ********************************************************************************
      */
     template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (span<const CHAR_T> s, const FloatParseOptions& options)
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (span<const CHAR_T> s, const FloatParseOptions& options)
     {
         using ERRT = Common::StdCompat::unexpected<DataExchange::BadFormatException>;
         auto error = [&] (string_view why) { return ERRT{DataExchange::BadFormatException{Private_::QuoteForParseError_ (s) + why}}; };
@@ -624,7 +626,7 @@ namespace Stroika::Foundation::Characters::Number {
         if (options.fIgnoreSurroundingWhitespace) {
             FloatParseOptions o            = options;
             o.fIgnoreSurroundingWhitespace = false;
-            return Parse<T> (Private_::TrimWhitespace_ (s), o);
+            return ParseQuietly<T> (Private_::TrimWhitespace_ (s), o);
         }
         Punctuation punctuation  = ResolvePunctuation (options.fPunctuation);
         Character   decimalPoint = punctuation.fDecimalPoint;
@@ -661,31 +663,31 @@ namespace Stroika::Foundation::Characters::Number {
         return r;
     }
     template <floating_point T, typename STRINGISH_ARG>
-    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (STRINGISH_ARG&& s, const FloatParseOptions& options)
+    inline Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (STRINGISH_ARG&& s, const FloatParseOptions& options)
         requires (IConvertibleToString<STRINGISH_ARG> or is_convertible_v<STRINGISH_ARG, std::string>)
     {
         using DecayedStringishArg = remove_cvref_t<STRINGISH_ARG>;
         if constexpr (is_convertible_v<DecayedStringishArg, string_view>) {
             string_view sv = s; // char text: not ASCII is an error, not a throw from String's constructor
-            return Parse<T> (span{sv.data (), sv.size ()}, options);
+            return ParseQuietly<T> (span{sv.data (), sv.size ()}, options);
         }
         else if constexpr (Common::IAnyOf<DecayedStringishArg, const char8_t*, const char16_t*, const char32_t*, const wchar_t*>) {
-            return Parse<T> (span{s, CString::Length (s)}, options);
+            return ParseQuietly<T> (span{s, CString::Length (s)}, options);
         }
         else if constexpr (same_as<DecayedStringishArg, String>) {
             Memory::StackBuffer<wchar_t> ignored;
-            return Parse<T> (s.template GetData<wchar_t> (&ignored), options);
+            return ParseQuietly<T> (s.template GetData<wchar_t> (&ignored), options);
         }
         else {
-            return Parse<T> (String{forward<STRINGISH_ARG> (s)}, options);
+            return ParseQuietly<T> (String{forward<STRINGISH_ARG> (s)}, options);
         }
     }
     template <floating_point T>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (const String& s, String* remainder)
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (const String& s, String* remainder)
     {
         RequireNotNull (remainder);
         using ERRT   = Common::StdCompat::unexpected<DataExchange::BadFormatException>;
-        String text  = s; // s may be *remainder - as in Parse<double> (t, &t) - so changed below
+        String text  = s; // s may be *remainder - as in ParseQuietly<double> (t, &t) - so changed below
         size_t start = 0;
         while (start < text.size () and text[start].IsWhitespace ()) {
             ++start;
@@ -861,4 +863,37 @@ namespace Stroika::Foundation::Characters::Number {
     DISABLE_COMPILER_MSC_WARNING_END (4996);
     DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
     DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+
+    /*
+     ********************************************************************************
+     ******************************** Number::Parse *********************************
+     ********************************************************************************
+     */
+    template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
+    inline T Parse (span<const CHAR_T> s, const IntegerParseOptions& options)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly<T> (s, options));
+    }
+    template <integral T, IConvertibleToString STRINGISH_ARG>
+    inline T Parse (STRINGISH_ARG&& s, const IntegerParseOptions& options)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly<T> (forward<STRINGISH_ARG> (s), options));
+    }
+    template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
+    inline T Parse (span<const CHAR_T> s, const FloatParseOptions& options)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly<T> (s, options));
+    }
+    template <floating_point T, typename STRINGISH_ARG>
+    inline T Parse (STRINGISH_ARG&& s, const FloatParseOptions& options)
+        requires (IConvertibleToString<STRINGISH_ARG> or is_convertible_v<STRINGISH_ARG, std::string>)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly<T> (forward<STRINGISH_ARG> (s), options));
+    }
+    template <floating_point T>
+    inline T Parse (const String& s, String* remainder)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly<T> (s, remainder));
+    }
+
 }

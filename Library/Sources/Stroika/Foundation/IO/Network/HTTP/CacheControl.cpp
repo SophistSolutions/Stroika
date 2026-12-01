@@ -33,7 +33,7 @@ CacheControl CacheControl::Parse (const String& headerValue)
      */
     auto parseInt = [] (const String& arg) -> uint32_t {
         String digits = arg.size () >= 2 and arg.StartsWith ("\""sv) and arg.EndsWith ("\""sv) ? arg.SubString (1, arg.size () - 1) : arg;
-        return min (Number::Parse<uint32_t> (digits, {.fAcceptSign = false, .fSaturate = true}).value_or (0), kMaximumAgeValue);
+        return min (Number::ParseQuietly<uint32_t> (digits, {.fAcceptSign = false, .fSaturate = true}).value_or (0), kMaximumAgeValue);
     };
     for (const String& v : headerValue.Tokenize ({',', ' '})) {
         // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cache-Control case insensitive

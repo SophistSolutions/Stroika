@@ -7,6 +7,9 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 
 /**
  */
@@ -23,9 +26,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         ETag (const String& value, bool weak = false);
 
         /**
-         *  If ill-format or missing, return nullopt, no exception.
+         *  wireFormat as an ETag ("xyz", or W/"xyz" - a weak one): Parse throws a DataExchange::BadFormatException if it is ill-formed, where
+         *  ParseQuietly returns it instead - Parse (s) is ThrowIfFailed (ParseQuietly (s)).
+         *
+         *  \note Before Stroika v3.0d26 Parse returned optional<ETag>, nullopt where it now throws.
          */
-        static optional<ETag> Parse (const String& wireFormat);
+        static ETag Parse (const String& wireFormat);
+        static Common::StdCompat::expected<ETag, DataExchange::BadFormatException> ParseQuietly (const String& wireFormat); ///< \brief the ETag, or why not
 
         String fValue;
         bool   fWeak{false};

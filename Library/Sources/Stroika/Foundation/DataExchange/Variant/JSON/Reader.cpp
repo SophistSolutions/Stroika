@@ -245,12 +245,12 @@ namespace {
         StackBuffer<char32_t> ignoreBuf;
         span<const char32_t>  tmpData = tmp.GetData (&ignoreBuf);
         if (containsDot) {
-            return VariantValue{Number::Parse<long double> (tmpData).value_or (NAN)};
+            return VariantValue{Number::ParseQuietly<long double> (tmpData).value_or (NAN)};
         }
         else {
             // if no - use unsigned since has wider range (if no -)
-            return (initialChar == kDash_) ? VariantValue{Number::Parse<long long int> (tmpData).value_or (0)}
-                                           : VariantValue{Number::Parse<unsigned long long int> (tmpData).value_or (0)};
+            return (initialChar == kDash_) ? VariantValue{Number::ParseQuietly<long long int> (tmpData).value_or (0)}
+                                           : VariantValue{Number::ParseQuietly<unsigned long long int> (tmpData).value_or (0)};
         }
     }
 

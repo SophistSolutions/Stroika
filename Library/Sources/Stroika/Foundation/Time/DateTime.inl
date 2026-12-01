@@ -54,16 +54,20 @@ namespace Stroika::Foundation::Time {
     {
         return Parse (rep, l, kDefaultParseFormats);
     }
-    inline optional<DateTime> DateTime::ParseQuietly (const String& rep, const String& formatPattern, size_t* consumedCharacters)
+    inline auto DateTime::ParseQuietly (const String& rep, const String& formatPattern, size_t* consumedCharacters)
+        -> Common::StdCompat::expected<DateTime, FormatException>
     {
         return ParseQuietly (rep, locale{}, formatPattern, consumedCharacters);
     }
-    inline optional<DateTime> DateTime::ParseQuietly (const String& rep, const locale& l, const String& formatPattern, size_t* consumedCharacters)
+    inline auto DateTime::ParseQuietly (const String& rep, const locale& l, const String& formatPattern, size_t* consumedCharacters)
+        -> Common::StdCompat::expected<DateTime, FormatException>
     {
-        if (rep.empty ()) [[unlikely]] {
-            return nullopt; // Stroika v2.1 erroneously threw FormatException::kThe here - missing the word 'Quietly'
+        if (not rep.empty ()) [[likely]] {
+            if (optional<DateTime> r = ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern, consumedCharacters)) {
+                return *r;
+            }
         }
-        return ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern, consumedCharacters);
+        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
     }
 #if !qCompilerAndStdLib_template_requires_doesnt_work_with_specialization_Buggy
     template <>

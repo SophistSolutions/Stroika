@@ -28,13 +28,13 @@ KeepAlive KeepAlive::Parse (const String& headerValue)
     for (const String& token : headerValue.Tokenize ({' ', ','})) {
         Containers::Sequence<String> kvp = token.Tokenize ({'='});
         if (kvp.length () == 2 and kvp[0] == "timeout"sv) {
-            if (auto t = Characters::Number::Parse<double> (kvp[1]); t and *t >= 0) {
+            if (auto t = Characters::Number::ParseQuietly<double> (kvp[1]); t and *t >= 0) {
                 r.fTimeout = Time::DurationSeconds{*t};
                 continue;
             }
         }
         else if (kvp.length () == 2 and kvp[0] == "max"sv) {
-            if (auto m = Characters::Number::Parse<unsigned int> (kvp[1])) {
+            if (auto m = Characters::Number::ParseQuietly<unsigned int> (kvp[1])) {
                 r.fMessages = *m;
                 continue;
             }

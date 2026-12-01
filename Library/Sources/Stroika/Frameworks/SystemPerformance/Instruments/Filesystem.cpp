@@ -407,7 +407,7 @@ namespace {
                 if (optional<filesystem::path> blockDeviceInfoPath = GetSysBlockDirPathForDevice_ (deviceName)) {
                     filesystem::path fn = *blockDeviceInfoPath / "queue/hw_sector_size";
                     try {
-                        o = Number::Parse<uint32_t> (
+                        o = Number::ParseQuietly<uint32_t> (
                                 BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (fn, IO::FileSystem::FileInputStream::eNotSeekable))
                                     .ReadAll ()
                                     .Trim ())
@@ -458,13 +458,13 @@ namespace {
                     }
                 }
                 {
-                    double szInBytes = Characters::Number::Parse<double> (l[1]).value_or (NAN) * 1024;
+                    double szInBytes = Characters::Number::ParseQuietly<double> (l[1]).value_or (NAN) * 1024;
                     if (not std::isnan (szInBytes) and not std::isinf (szInBytes)) {
                         v.fSizeInBytes = szInBytes;
                     }
                 }
                 {
-                    double usedSizeInBytes = Number::Parse<double> (l[2]).value_or (NAN) * 1024;
+                    double usedSizeInBytes = Number::ParseQuietly<double> (l[2]).value_or (NAN) * 1024;
                     if (not std::isnan (usedSizeInBytes) and not std::isinf (usedSizeInBytes)) {
                         v.fUsedSizeInBytes = usedSizeInBytes;
                     }
@@ -521,8 +521,8 @@ namespace {
                         v.fDeviceOrVolumeName = d;
                     }
                 }
-                v.fSizeInBytes          = Number::Parse<double> (l[includeFSTypes ? 2 : 1]).value_or (NAN) * 1024;
-                v.fUsedSizeInBytes      = Number::Parse<double> (l[includeFSTypes ? 3 : 2]).value_or (NAN) * 1024;
+                v.fSizeInBytes          = Number::ParseQuietly<double> (l[includeFSTypes ? 2 : 1]).value_or (NAN) * 1024;
+                v.fUsedSizeInBytes      = Number::ParseQuietly<double> (l[includeFSTypes ? 3 : 2]).value_or (NAN) * 1024;
                 v.fAvailableSizeInBytes = *v.fSizeInBytes - *v.fUsedSizeInBytes;
                 result.Add (l[includeFSTypes ? 6 : 5].Trim ().As<filesystem::path> (), v);
             }
@@ -586,18 +586,21 @@ namespace {
                             for (const Sequence<String>& ll : reader.ReadMatrix (IO::FileSystem::FileInputStream::New (
                                      *sysBlockInfoPath / "stat", IO::FileSystem::FileInputStream::eNotSeekable))) {
                                 if (ll.size () >= 11) {
-                                    weightedTimeInQSeconds = Number::Parse<double> (ll[11 - 1]).value_or (NAN) / 1000.0; // we record in seconds, but the value in file in milliseconds
+                                    weightedTimeInQSeconds = Number::ParseQuietly<double> (ll[11 - 1]).value_or (NAN) /
+                                                             1000.0; // we record in seconds, but the value in file in milliseconds
                                     break;
                                 }
                             }
                         }
                     }
-                    result.Add (
-                        makedev (Number::Parse<unsigned int> (majorDevNumber).value_or (0), Number::Parse<unsigned int> (minorDevNumber).value_or (0)),
-                        PerfStats_{Number::Parse<double> (sectorsRead).value_or (NAN), Number::Parse<double> (timeSpentReadingMS).value_or (NAN) / 1000,
-                                   Number::Parse<double> (readsCompleted).value_or (NAN), Number::Parse<double> (sectorsWritten).value_or (NAN),
-                                   Number::Parse<double> (timeSpentWritingMS).value_or (NAN) / 1000,
-                                   Number::Parse<double> (writesCompleted).value_or (NAN), NullCoalesce (weightedTimeInQSeconds)});
+                    result.Add (makedev (Number::ParseQuietly<unsigned int> (majorDevNumber).value_or (0),
+                                         Number::ParseQuietly<unsigned int> (minorDevNumber).value_or (0)),
+                                PerfStats_{Number::ParseQuietly<double> (sectorsRead).value_or (NAN),
+                                           Number::ParseQuietly<double> (timeSpentReadingMS).value_or (NAN) / 1000,
+                                           Number::ParseQuietly<double> (readsCompleted).value_or (NAN),
+                                           Number::ParseQuietly<double> (sectorsWritten).value_or (NAN),
+                                           Number::ParseQuietly<double> (timeSpentWritingMS).value_or (NAN) / 1000,
+                                           Number::ParseQuietly<double> (writesCompleted).value_or (NAN), NullCoalesce (weightedTimeInQSeconds)});
                 }
             }
             return result;

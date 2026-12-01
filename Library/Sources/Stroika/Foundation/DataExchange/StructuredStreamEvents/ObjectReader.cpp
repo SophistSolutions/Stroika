@@ -72,61 +72,61 @@ void Registry::SimpleReader_<String>::Deactivating ()
 template <>
 void Registry::SimpleReader_<char>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<char> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<char> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<unsigned char>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<unsigned char> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<unsigned char> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<short>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<short> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<short> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<unsigned short>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<unsigned short> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<unsigned short> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<unsigned int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<unsigned int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<unsigned int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<long int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<unsigned long int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<unsigned long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<unsigned long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<long long int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<long long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<long long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
 void Registry::SimpleReader_<unsigned long long int>::Deactivating ()
 {
-    *fValue_ = Characters::Number::Parse<unsigned long long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
+    *fValue_ = Characters::Number::ParseQuietly<unsigned long long int> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (0);
 }
 
 template <>
@@ -140,19 +140,19 @@ void Registry::SimpleReader_<bool>::Deactivating ()
 template <>
 void Registry::SimpleReader_<float>::Deactivating ()
 {
-    (*fValue_) = Characters::Number::Parse<float> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
+    (*fValue_) = Characters::Number::ParseQuietly<float> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
 }
 
 template <>
 void Registry::SimpleReader_<double>::Deactivating ()
 {
-    (*fValue_) = Characters::Number::Parse<double> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
+    (*fValue_) = Characters::Number::ParseQuietly<double> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
 }
 
 template <>
 void Registry::SimpleReader_<long double>::Deactivating ()
 {
-    (*fValue_) = Characters::Number::Parse<long double> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
+    (*fValue_) = Characters::Number::ParseQuietly<long double> (TrimXMLWhitespace_ (fBuf_.str ())).value_or (NAN);
 }
 
 template <>

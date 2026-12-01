@@ -183,7 +183,7 @@ namespace {
         // and DATE: when it was sent, as an HTTP date
         optional<String> date = header (answer, "Date"sv);
         ASSERT_TRUE (date) << "a search answer has DATE";
-        optional<Time::DateTime> sent = Time::DateTime::ParseQuietly (*date, Time::DateTime::kHTTPDateFormat);
+        auto sent = Time::DateTime::ParseQuietly (*date, Time::DateTime::kHTTPDateFormat);
         ASSERT_TRUE (sent) << "a search answer's DATE is an HTTP date";
         EXPECT_EQ (sent->Format (Time::DateTime::kHTTPDateFormat), *date); // in the one form an HTTP date is written in
         EXPECT_LT (std::abs ((Time::DateTime::Now () - *sent).count ()), 60) << "a search answer's DATE is when it was sent";

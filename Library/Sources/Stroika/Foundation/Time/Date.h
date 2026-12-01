@@ -527,12 +527,13 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief like Parse(), but returns nullopt on parse error, not throwing exception.
+         *  \brief like Parse(), but returns its FormatException on a parse error, not throwing it: Parse (...) is ThrowIfFailed (ParseQuietly
+         *  (...)). (Before Stroika v3.0d26 it returned optional, nullopt on a parse error.)
          * if locale is missing, and formatPattern is not locale independent, the current locale (locale{}) is used.
-         *  if rep is empty, this will return nullopt
+         *  if rep is empty, this returns a FormatException
          */
-        static optional<Date> ParseQuietly (const String& rep, const String& formatPattern);
-        static optional<Date> ParseQuietly (const String& rep, const locale& l, const String& formatPattern);
+        static Common::StdCompat::expected<Date, FormatException> ParseQuietly (const String& rep, const String& formatPattern);
+        static Common::StdCompat::expected<Date, FormatException> ParseQuietly (const String& rep, const locale& l, const String& formatPattern);
 
     private:
         static optional<Date> ParseQuietly_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern,

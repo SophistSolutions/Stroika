@@ -196,21 +196,21 @@ namespace {
 #endif
                 size_t sz = line.size ();
                 if (sz >= 5 and line[0] == "cpu"sv) {
-                    result.user   = Number::Parse<double> (line[1]).value_or (NAN);
-                    result.nice   = Number::Parse<double> (line[2]).value_or (NAN);
-                    result.system = Number::Parse<double> (line[3]).value_or (NAN);
-                    result.idle   = Number::Parse<double> (line[4]).value_or (NAN);
+                    result.user   = Number::ParseQuietly<double> (line[1]).value_or (NAN);
+                    result.nice   = Number::ParseQuietly<double> (line[2]).value_or (NAN);
+                    result.system = Number::ParseQuietly<double> (line[3]).value_or (NAN);
+                    result.idle   = Number::ParseQuietly<double> (line[4]).value_or (NAN);
                     if (sz >= 6) {
-                        result.iowait = Number::Parse<double> (line[5]).value_or (NAN);
+                        result.iowait = Number::ParseQuietly<double> (line[5]).value_or (NAN);
                     }
                     if (sz >= 7) {
-                        result.irq = Number::Parse<double> (line[6]).value_or (NAN);
+                        result.irq = Number::ParseQuietly<double> (line[6]).value_or (NAN);
                     }
                     if (sz >= 8) {
-                        result.softirq = Number::Parse<double> (line[7]).value_or (NAN);
+                        result.softirq = Number::ParseQuietly<double> (line[7]).value_or (NAN);
                     }
                     if (sz >= 9) {
-                        result.steal = Number::Parse<double> (line[8]).value_or (NAN);
+                        result.steal = Number::ParseQuietly<double> (line[8]).value_or (NAN);
                     }
                     break; // once found no need to read the rest...
                 }

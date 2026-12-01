@@ -300,19 +300,24 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief like Parse(), but returns nullopt on parse error, not throwing exception.
+         *  \brief like Parse(), but returns its FormatException on a parse error, not throwing it: Parse (...) is ThrowIfFailed (ParseQuietly
+         *  (...)). (Before Stroika v3.0d26 it returned optional, nullopt on a parse error.)
          *
          *  if locale is missing, and formatPattern is not locale independent, the current locale (locale{}) is used.
-         *  if rep is empty, this will return nullopt
+         *  if rep is empty, this returns a FormatException
          * 
          *  if argument consumedCharacters != nullptr, and if ParseQuietly returns has_value (), then *consumedCharacters will contain
          *  the number of characters consumed from rep.
          */
-        static optional<DateTime> ParseQuietly (const String& rep, LocaleIndependentFormat format, size_t* consumedCharacters = nullptr);
-        static optional<DateTime> ParseQuietly (const String& rep, const String& formatPattern, size_t* consumedCharacters = nullptr);
-        static optional<DateTime> ParseQuietly (const String& rep, const locale& l, const String& formatPattern, size_t* consumedCharacters = nullptr);
-        static optional<DateTime> ParseQuietly (const String& rep, const locale& l, const Traversal::Iterable<String>& formatPatterns = kDefaultParseFormats,
-                                                size_t* consumedCharacters = nullptr);
+        static Common::StdCompat::expected<DateTime, FormatException> ParseQuietly (const String& rep, LocaleIndependentFormat format,
+                                                                                    size_t* consumedCharacters = nullptr);
+        static Common::StdCompat::expected<DateTime, FormatException> ParseQuietly (const String& rep, const String& formatPattern,
+                                                                                    size_t* consumedCharacters = nullptr);
+        static Common::StdCompat::expected<DateTime, FormatException> ParseQuietly (const String& rep, const locale& l, const String& formatPattern,
+                                                                                    size_t* consumedCharacters = nullptr);
+        static Common::StdCompat::expected<DateTime, FormatException> ParseQuietly (const String& rep, const locale& l,
+                                                                                    const Traversal::Iterable<String>& formatPatterns = kDefaultParseFormats,
+                                                                                    size_t* consumedCharacters = nullptr);
 
     private:
         // this requires rep!= ""

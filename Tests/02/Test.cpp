@@ -1155,11 +1155,11 @@ namespace {
             for (int i = 0; i < 2000; ++i) {
                 double d = bit_cast<double> (rng ());
                 if (isfinite (d)) {
-                    EXPECT_EQ (Number::Parse<double> (Characters::ToString (d, FloatToStringOptions::kRoundTrip)).value_or (0), d);
+                    EXPECT_EQ (Number::ParseQuietly<double> (Characters::ToString (d, FloatToStringOptions::kRoundTrip)).value_or (0), d);
                 }
                 float f = bit_cast<float> (static_cast<uint32_t> (rng ()));
                 if (isfinite (f)) {
-                    EXPECT_EQ (Number::Parse<float> (Characters::ToString (f, FloatToStringOptions::kRoundTrip)).value_or (0), f);
+                    EXPECT_EQ (Number::ParseQuietly<float> (Characters::ToString (f, FloatToStringOptions::kRoundTrip)).value_or (0), f);
                 }
             }
             // a long double holding exactly a double is written as that double - not with the error of widening it
@@ -1169,7 +1169,7 @@ namespace {
                     long double third = 1.0L / 3;
                     String      text  = Characters::ToString (third, FloatToStringOptions::kRoundTrip);
                     EXPECT_GT (text.size (), 18u); // more digits than a double's
-                    EXPECT_EQ (Number::Parse<long double> (text).value_or (0), third);
+                    EXPECT_EQ (Number::ParseQuietly<long double> (text).value_or (0), third);
                 }
             }
         }
@@ -2810,7 +2810,7 @@ namespace {
                     for (int64_t n : {int64_t{0}, int64_t{1}, int64_t{-1}, int64_t{35}, int64_t{-123456789},
                                       numeric_limits<int64_t>::min (), numeric_limits<int64_t>::max ()}) {
                         String s = Characters::ToString (n, IntegerToStringOptions{.fRadix = radix, .fEmitRadixPrefix = prefix, .fUpperCase = upper});
-                        EXPECT_EQ (Number::Parse<int64_t> (s, {.fRadix = radix, .fAcceptRadixPrefix = prefix}).value_or (42), n) << s;
+                        EXPECT_EQ (Number::ParseQuietly<int64_t> (s, {.fRadix = radix, .fAcceptRadixPrefix = prefix}).value_or (42), n) << s;
                     }
                 }
             }
@@ -2825,39 +2825,39 @@ namespace {
         auto                      errorText = [] (const auto& r) { return r.has_value () ? String{} : Characters::ToString (r.error ()); };
         {
             // Number::Parse: the whole text, in T's range - else an error saying which, never a default value
-            EXPECT_EQ (*Number::Parse<int> ("33"), 33);
-            EXPECT_EQ (*Number::Parse<int> ("-33"), -33);
-            EXPECT_EQ (*Number::Parse<int> ("+33"), 33);
-            EXPECT_EQ (*Number::Parse<int> (L"42"), 42);
-            EXPECT_EQ (*Number::Parse<int> (String{"42"}), 42);
-            EXPECT_EQ (*Number::Parse<uint16_t> ("65535"), 65535);
-            EXPECT_EQ (*Number::Parse<int8_t> ("-128"), -128);
-            EXPECT_EQ (*Number::Parse<unsigned int> ("ff", {.fRadix = 16}), 255u);
-            EXPECT_EQ (*Number::Parse<unsigned int> ("FF", {.fRadix = 16}), 255u);
-            EXPECT_EQ (*Number::Parse<unsigned int> ("-0"), 0u);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("33"), 33);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("-33"), -33);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("+33"), 33);
+            EXPECT_EQ (*Number::ParseQuietly<int> (L"42"), 42);
+            EXPECT_EQ (*Number::ParseQuietly<int> (String{"42"}), 42);
+            EXPECT_EQ (*Number::ParseQuietly<uint16_t> ("65535"), 65535);
+            EXPECT_EQ (*Number::ParseQuietly<int8_t> ("-128"), -128);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("ff", {.fRadix = 16}), 255u);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("FF", {.fRadix = 16}), 255u);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("-0"), 0u);
             for (const char* bad : {"", "abc", "33aaa", " 33", "33 ", "+-3", "--3", "0x1A", "3.5", "\xd7\xa9"}) {
-                EXPECT_TRUE (errorText (Number::Parse<int> (bad)).Contains ("is not an integer"sv)) << bad;
+                EXPECT_TRUE (errorText (Number::ParseQuietly<int> (bad)).Contains ("is not an integer"sv)) << bad;
             }
-            EXPECT_TRUE (errorText (Number::Parse<unsigned int> ("fg", {.fRadix = 16})).Contains ("is not a base-16 integer"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<unsigned int> ("fg", {.fRadix = 16})).Contains ("is not a base-16 integer"sv));
             // no radix prefix unless fAcceptRadixPrefix - and then only the radix's own, after any sign; a leading 0 is just a digit
-            EXPECT_TRUE (errorText (Number::Parse<unsigned int> ("0x1A", {.fRadix = 16})).Contains ("is not a base-16 integer"sv));
-            EXPECT_TRUE (errorText (Number::Parse<unsigned int> ("0b101", {.fRadix = 2})).Contains ("is not a base-2 integer"sv));
-            EXPECT_EQ (*Number::Parse<int> ("017"), 17);
-            EXPECT_EQ (*Number::Parse<int> ("017", {.fRadix = 8}), 15);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<unsigned int> ("0x1A", {.fRadix = 16})).Contains ("is not a base-16 integer"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<unsigned int> ("0b101", {.fRadix = 2})).Contains ("is not a base-2 integer"sv));
+            EXPECT_EQ (*Number::ParseQuietly<int> ("017"), 17);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("017", {.fRadix = 8}), 15);
             constexpr Number::IntegerParseOptions kHex{.fRadix = 16, .fAcceptRadixPrefix = true};
-            EXPECT_EQ (*Number::Parse<unsigned int> ("0x1A", kHex), 26u);
-            EXPECT_EQ (*Number::Parse<unsigned int> ("0X1a", kHex), 26u);
-            EXPECT_EQ (*Number::Parse<unsigned int> ("1A", kHex), 26u); // the prefix is optional
-            EXPECT_EQ (*Number::Parse<int> ("-0x1A", kHex), -26);
-            EXPECT_EQ (*Number::Parse<int> ("0b101", {.fRadix = 2, .fAcceptRadixPrefix = true}), 5);
-            EXPECT_EQ (*Number::Parse<int> ("0o17", {.fRadix = 8, .fAcceptRadixPrefix = true}), 15);
-            EXPECT_TRUE (errorText (Number::Parse<unsigned int> ("0x", kHex)).Contains ("is not a base-16 integer"sv));
-            EXPECT_TRUE (errorText (Number::Parse<int> ("0x1A", {.fAcceptRadixPrefix = true})).Contains ("is not an integer"sv)); // 0x is base 16's
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("0x1A", kHex), 26u);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("0X1a", kHex), 26u);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> ("1A", kHex), 26u); // the prefix is optional
+            EXPECT_EQ (*Number::ParseQuietly<int> ("-0x1A", kHex), -26);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("0b101", {.fRadix = 2, .fAcceptRadixPrefix = true}), 5);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("0o17", {.fRadix = 8, .fAcceptRadixPrefix = true}), 15);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<unsigned int> ("0x", kHex)).Contains ("is not a base-16 integer"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> ("0x1A", {.fAcceptRadixPrefix = true})).Contains ("is not an integer"sv)); // 0x is base 16's
             // fIgnoreSurroundingWhitespace
-            EXPECT_EQ (*Number::Parse<int> (" \t42 ", {.fIgnoreSurroundingWhitespace = true}), 42);
-            EXPECT_EQ (*Number::Parse<unsigned int> (" 0x1A ", {.fRadix = 16, .fAcceptRadixPrefix = true, .fIgnoreSurroundingWhitespace = true}), 26u);
-            EXPECT_TRUE (errorText (Number::Parse<int> (" 4 2 ", {.fIgnoreSurroundingWhitespace = true})).Contains ("is not an integer"sv));
-            EXPECT_TRUE (errorText (Number::Parse<int> (" \xd7\xa9 ", {.fIgnoreSurroundingWhitespace = true})).Contains ("is not an integer"sv));
+            EXPECT_EQ (*Number::ParseQuietly<int> (" \t42 ", {.fIgnoreSurroundingWhitespace = true}), 42);
+            EXPECT_EQ (*Number::ParseQuietly<unsigned int> (" 0x1A ", {.fRadix = 16, .fAcceptRadixPrefix = true, .fIgnoreSurroundingWhitespace = true}), 26u);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> (" 4 2 ", {.fIgnoreSurroundingWhitespace = true})).Contains ("is not an integer"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> (" \xd7\xa9 ", {.fIgnoreSurroundingWhitespace = true})).Contains ("is not an integer"sv));
             {
                 // in each encoding, and past ASCII too: U+3000 and U+2009 are whitespace - 3 bytes each in UTF-8, one unit in UTF-16
                 const Number::IntegerParseOptions kWS{.fIgnoreSurroundingWhitespace = true};
@@ -2866,112 +2866,117 @@ namespace {
                 auto                              sp16 = [] (u16string_view v) { return span{v.data (), v.size ()}; };
                 auto                              sp32 = [] (u32string_view v) { return span{v.data (), v.size ()}; };
                 auto                              spW  = [] (wstring_view v) { return span{v.data (), v.size ()}; };
-                EXPECT_EQ (Number::Parse<int> (sp8 (u8"\u3000\t42\u2009\u3000"), kWS).value_or (-1), 42);
-                EXPECT_EQ (Number::Parse<int> (sp16 (u"\u3000 42\u2009"), kWS).value_or (-1), 42);
-                EXPECT_EQ (Number::Parse<int> (sp32 (U"\u3000 42\u2009"), kWS).value_or (-1), 42);
-                EXPECT_EQ (Number::Parse<int> (spW (L"\u3000 42\u2009"), kWS).value_or (-1), 42);
-                EXPECT_EQ (Number::Parse<int> (sp8 (u8"\u4e00 42"), kWS).value_or (-1), -1); // a 3-byte character that is not whitespace
-                EXPECT_EQ (Number::Parse<int> (sp8 (u8"42\u00e9"), kWS).value_or (-1), -1);  // nor a 2-byte one
-                EXPECT_EQ (Number::Parse<int> (sp8 (u8" \u3000 "), kWS).value_or (-1), -1);  // nothing but whitespace
-                EXPECT_EQ (Number::Parse<double> (sp8 (u8"\u3000 2.5\u3000"), kFWS).value_or (-1), 2.5);
-                EXPECT_EQ (Number::Parse<double> (sp16 (u"\u3000 2.5\n"), kFWS).value_or (-1), 2.5);
+                EXPECT_EQ (Number::ParseQuietly<int> (sp8 (u8"\u3000\t42\u2009\u3000"), kWS).value_or (-1), 42);
+                EXPECT_EQ (Number::ParseQuietly<int> (sp16 (u"\u3000 42\u2009"), kWS).value_or (-1), 42);
+                EXPECT_EQ (Number::ParseQuietly<int> (sp32 (U"\u3000 42\u2009"), kWS).value_or (-1), 42);
+                EXPECT_EQ (Number::ParseQuietly<int> (spW (L"\u3000 42\u2009"), kWS).value_or (-1), 42);
+                EXPECT_EQ (Number::ParseQuietly<int> (sp8 (u8"\u4e00 42"), kWS).value_or (-1), -1); // a 3-byte character that is not whitespace
+                EXPECT_EQ (Number::ParseQuietly<int> (sp8 (u8"42\u00e9"), kWS).value_or (-1), -1); // nor a 2-byte one
+                EXPECT_EQ (Number::ParseQuietly<int> (sp8 (u8" \u3000 "), kWS).value_or (-1), -1); // nothing but whitespace
+                EXPECT_EQ (Number::ParseQuietly<double> (sp8 (u8"\u3000 2.5\u3000"), kFWS).value_or (-1), 2.5);
+                EXPECT_EQ (Number::ParseQuietly<double> (sp16 (u"\u3000 2.5\n"), kFWS).value_or (-1), 2.5);
             }
             // the sign and the type's range: the most negative value, and -0
-            EXPECT_EQ (*Number::Parse<int64_t> ("-9223372036854775808"), numeric_limits<int64_t>::min ());
-            EXPECT_TRUE (errorText (Number::Parse<int64_t> ("9223372036854775808")).Contains ("is out of range"sv));
-            EXPECT_EQ (*Number::Parse<int> ("-0"), 0);
-            EXPECT_TRUE (errorText (Number::Parse<uint16_t> ("70000")).Contains ("\"70000\" is out of range (0 to 65535)"sv));
-            EXPECT_TRUE (errorText (Number::Parse<uint16_t> ("-1")).Contains ("is out of range"sv));
-            EXPECT_TRUE (errorText (Number::Parse<int8_t> ("128")).Contains ("is out of range (-128 to 127)"sv));
-            EXPECT_EQ (Number::Parse<int> ("x").value_or (0), 0); // String2Int's lenient behavior, if wanted
-            EXPECT_THROW ((void)Execution::ThrowIfFailed (Number::Parse<int> ("x")), DataExchange::BadFormatException);
+            EXPECT_EQ (*Number::ParseQuietly<int64_t> ("-9223372036854775808"), numeric_limits<int64_t>::min ());
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int64_t> ("9223372036854775808")).Contains ("is out of range"sv));
+            EXPECT_EQ (*Number::ParseQuietly<int> ("-0"), 0);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<uint16_t> ("70000")).Contains ("\"70000\" is out of range (0 to 65535)"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<uint16_t> ("-1")).Contains ("is out of range"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int8_t> ("128")).Contains ("is out of range (-128 to 127)"sv));
+            EXPECT_EQ (Number::ParseQuietly<int> ("x").value_or (0), 0); // String2Int's lenient behavior, if wanted
+            EXPECT_THROW ((void)Execution::ThrowIfFailed (Number::ParseQuietly<int> ("x")), DataExchange::BadFormatException);
+            // Parse is ThrowIfFailed (ParseQuietly): the number, or it throws the error ParseQuietly would return
+            EXPECT_EQ (Number::Parse<int> ("33"), 33);
+            EXPECT_EQ (Number::Parse<double> ("1.5"), 1.5);
+            EXPECT_THROW ((void)Number::Parse<int> ("x"), DataExchange::BadFormatException);
+            EXPECT_THROW ((void)Number::Parse<uint16_t> ("70000"), DataExchange::BadFormatException);
             // fAcceptSign false: digits only
-            EXPECT_EQ (*Number::Parse<int> ("33", {.fAcceptSign = false}), 33);
-            EXPECT_TRUE (errorText (Number::Parse<int> ("+33", {.fAcceptSign = false})).Contains ("is not an integer"sv));
-            EXPECT_TRUE (errorText (Number::Parse<int> ("-33", {.fAcceptSign = false})).Contains ("is not an integer"sv));
+            EXPECT_EQ (*Number::ParseQuietly<int> ("33", {.fAcceptSign = false}), 33);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> ("+33", {.fAcceptSign = false})).Contains ("is not an integer"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> ("-33", {.fAcceptSign = false})).Contains ("is not an integer"sv));
             // fSaturate: out of T's range reads as its nearest limit - even past what from_chars can hold; not a number is still an error
-            EXPECT_EQ (*Number::Parse<uint16_t> ("70000", {.fSaturate = true}), 65535);
-            EXPECT_EQ (*Number::Parse<int8_t> ("-200", {.fSaturate = true}), -128);
-            EXPECT_EQ (*Number::Parse<uint16_t> ("-1", {.fSaturate = true}), 0);
-            EXPECT_EQ (*Number::Parse<uint32_t> ("99999999999999999999999", {.fSaturate = true}), numeric_limits<uint32_t>::max ());
-            EXPECT_TRUE (errorText (Number::Parse<uint16_t> ("7x", {.fSaturate = true})).Contains ("is not an integer"sv));
+            EXPECT_EQ (*Number::ParseQuietly<uint16_t> ("70000", {.fSaturate = true}), 65535);
+            EXPECT_EQ (*Number::ParseQuietly<int8_t> ("-200", {.fSaturate = true}), -128);
+            EXPECT_EQ (*Number::ParseQuietly<uint16_t> ("-1", {.fSaturate = true}), 0);
+            EXPECT_EQ (*Number::ParseQuietly<uint32_t> ("99999999999999999999999", {.fSaturate = true}), numeric_limits<uint32_t>::max ());
+            EXPECT_TRUE (errorText (Number::ParseQuietly<uint16_t> ("7x", {.fSaturate = true})).Contains ("is not an integer"sv));
         }
         {
             // Number::Parse: the same - nan, inf and infinity as such, but text that is not a number, or too large, is an error
-            EXPECT_EQ (*Number::Parse<double> ("2.5"), 2.5);
-            EXPECT_EQ (*Number::Parse<double> ("-1e3"), -1000.0);
-            EXPECT_EQ (*Number::Parse<double> ("+1.5"), 1.5);
-            EXPECT_EQ (*Number::Parse<float> (L"0.25"), 0.25f);
-            EXPECT_EQ (*Number::Parse<double> (" 2.5\n", {.fIgnoreSurroundingWhitespace = true}), 2.5);
-            EXPECT_TRUE (isnan (*Number::Parse<double> ("nan")));
-            EXPECT_TRUE (isnan (*Number::Parse<double> ("NaN")));
-            EXPECT_EQ (*Number::Parse<double> ("-inf"), -numeric_limits<double>::infinity ());
-            EXPECT_EQ (*Number::Parse<double> ("Infinity"), numeric_limits<double>::infinity ());
+            EXPECT_EQ (*Number::ParseQuietly<double> ("2.5"), 2.5);
+            EXPECT_EQ (*Number::ParseQuietly<double> ("-1e3"), -1000.0);
+            EXPECT_EQ (*Number::ParseQuietly<double> ("+1.5"), 1.5);
+            EXPECT_EQ (*Number::ParseQuietly<float> (L"0.25"), 0.25f);
+            EXPECT_EQ (*Number::ParseQuietly<double> (" 2.5\n", {.fIgnoreSurroundingWhitespace = true}), 2.5);
+            EXPECT_TRUE (isnan (*Number::ParseQuietly<double> ("nan")));
+            EXPECT_TRUE (isnan (*Number::ParseQuietly<double> ("NaN")));
+            EXPECT_EQ (*Number::ParseQuietly<double> ("-inf"), -numeric_limits<double>::infinity ());
+            EXPECT_EQ (*Number::ParseQuietly<double> ("Infinity"), numeric_limits<double>::infinity ());
             for (const char* bad : {"", "abc", "2.5x", " 2.5", "2.5 ", "nanx", "infx", "\xd7\xa9"}) {
-                EXPECT_TRUE (errorText (Number::Parse<double> (bad)).Contains ("is not a number"sv)) << bad;
+                EXPECT_TRUE (errorText (Number::ParseQuietly<double> (bad)).Contains ("is not a number"sv)) << bad;
             }
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1e400")).Contains ("\"1e400\" is out of range"sv));
-            EXPECT_TRUE (errorText (Number::Parse<float> ("-1e39")).Contains ("is out of range"sv));
-            EXPECT_TRUE (isnan (Number::Parse<double> ("x").value_or (numeric_limits<double>::quiet_NaN ()))); // ToFloat's, if wanted
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e400")).Contains ("\"1e400\" is out of range"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<float> ("-1e39")).Contains ("is out of range"sv));
+            EXPECT_TRUE (isnan (Number::ParseQuietly<double> ("x").value_or (numeric_limits<double>::quiet_NaN ()))); // ToFloat's, if wanted
             // with a remainder: the number at the start (after any whitespace), and what follows it
             String rest;
-            EXPECT_EQ (*Number::Parse<double> (" 3.5 apples"_k, &rest), 3.5);
+            EXPECT_EQ (*Number::ParseQuietly<double> (" 3.5 apples"_k, &rest), 3.5);
             EXPECT_EQ (rest, " apples"sv);
-            EXPECT_TRUE (errorText (Number::Parse<double> ("apples"_k, &rest)).Contains ("does not start with a number"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("apples"_k, &rest)).Contains ("does not start with a number"sv));
             String t = "2.5 3.5"_k; // the text and the remainder the same String, to read one number after another
-            EXPECT_EQ (*Number::Parse<double> (t, &t), 2.5);
-            EXPECT_EQ (*Number::Parse<double> (t, &t), 3.5);
+            EXPECT_EQ (*Number::ParseQuietly<double> (t, &t), 2.5);
+            EXPECT_EQ (*Number::ParseQuietly<double> (t, &t), 3.5);
             EXPECT_EQ (t, ""sv);
             // only nan, inf and infinity as words: not nan(chars), nor a hex float
-            EXPECT_TRUE (errorText (Number::Parse<double> ("nan(1)")).Contains ("is not a number"sv));
-            EXPECT_TRUE (errorText (Number::Parse<double> ("0x1p3")).Contains ("is not a number"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("nan(1)")).Contains ("is not a number"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("0x1p3")).Contains ("is not a number"sv));
             // the number in from_chars' decimal syntax, and no more of the text, whatever reads it on this platform
-            EXPECT_EQ (Number::Parse<double> ("2.5x"_k, &rest).value_or (-1), 2.5);
+            EXPECT_EQ (Number::ParseQuietly<double> ("2.5x"_k, &rest).value_or (-1), 2.5);
             EXPECT_EQ (rest, "x"sv);
-            EXPECT_EQ (Number::Parse<double> ("1e5e"_k, &rest).value_or (-1), 1e5);
+            EXPECT_EQ (Number::ParseQuietly<double> ("1e5e"_k, &rest).value_or (-1), 1e5);
             EXPECT_EQ (rest, "e"sv);
-            EXPECT_EQ (Number::Parse<double> ("1ex"_k, &rest).value_or (-1), 1);
+            EXPECT_EQ (Number::ParseQuietly<double> ("1ex"_k, &rest).value_or (-1), 1);
             EXPECT_EQ (rest, "ex"sv);
-            EXPECT_EQ (Number::Parse<double> ("0x1p3"_k, &rest).value_or (-1), 0);
+            EXPECT_EQ (Number::ParseQuietly<double> ("0x1p3"_k, &rest).value_or (-1), 0);
             EXPECT_EQ (rest, "x1p3"sv);
             // a subnormal number is a number; one too small even for that is out of range, as one too large is
-            EXPECT_EQ (Number::Parse<double> ("4.9406564584124654e-324").value_or (-1), numeric_limits<double>::denorm_min ());
-            EXPECT_EQ (Number::Parse<float> ("1.40129846e-45").value_or (-1), numeric_limits<float>::denorm_min ());
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1e-400")).Contains ("is out of range"sv));
+            EXPECT_EQ (Number::ParseQuietly<double> ("4.9406564584124654e-324").value_or (-1), numeric_limits<double>::denorm_min ());
+            EXPECT_EQ (Number::ParseQuietly<float> ("1.40129846e-45").value_or (-1), numeric_limits<float>::denorm_min ());
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e-400")).Contains ("is out of range"sv));
         }
         {
             // a digit separator with no group size - only between two digits (or a radix's letters), and only when asked for
             auto sep = [] (char c) { return Number::Punctuation{.fDigitSeparator = c}; };
-            EXPECT_EQ (*Number::Parse<int> ("1_000", {.fPunctuation = sep ('_')}), 1000);
-            EXPECT_EQ (*Number::Parse<int> ("-1'000'000", {.fPunctuation = sep ('\'')}), -1000000);
-            EXPECT_EQ (*Number::Parse<uint32_t> ("dead_beef", {.fRadix = 16, .fPunctuation = sep ('_')}), 0xdeadbeefu);
-            EXPECT_TRUE (errorText (Number::Parse<int> ("1_000")).Contains ("is not an integer"sv));
+            EXPECT_EQ (*Number::ParseQuietly<int> ("1_000", {.fPunctuation = sep ('_')}), 1000);
+            EXPECT_EQ (*Number::ParseQuietly<int> ("-1'000'000", {.fPunctuation = sep ('\'')}), -1000000);
+            EXPECT_EQ (*Number::ParseQuietly<uint32_t> ("dead_beef", {.fRadix = 16, .fPunctuation = sep ('_')}), 0xdeadbeefu);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> ("1_000")).Contains ("is not an integer"sv));
             for (const char* bad : {"_1000", "1000_", "1__000"}) {
-                EXPECT_TRUE (errorText (Number::Parse<int> (bad, {.fPunctuation = sep ('_')})).Contains ("is not an integer"sv)) << bad;
+                EXPECT_TRUE (errorText (Number::ParseQuietly<int> (bad, {.fPunctuation = sep ('_')})).Contains ("is not an integer"sv)) << bad;
             }
-            EXPECT_EQ (*Number::Parse<double> ("1_000.5", {.fPunctuation = sep ('_')}), 1000.5);
-            EXPECT_EQ (*Number::Parse<double> ("1,000.25", {.fPunctuation = sep (',')}), 1000.25);
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1_.5", {.fPunctuation = sep ('_')})).Contains ("is not a number"sv));
+            EXPECT_EQ (*Number::ParseQuietly<double> ("1_000.5", {.fPunctuation = sep ('_')}), 1000.5);
+            EXPECT_EQ (*Number::ParseQuietly<double> ("1,000.25", {.fPunctuation = sep (',')}), 1000.25);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1_.5", {.fPunctuation = sep ('_')})).Contains ("is not a number"sv));
         }
         {
             // grouped: digits in groups as given - or not grouped at all - and never a separator out of place
             const Number::Punctuation kEnglish{.fDigitSeparator = ',', .fGroupSize = 3};
             const Number::Punctuation kGerman{.fDecimalPoint = ',', .fDigitSeparator = '.', .fGroupSize = 3};
             const Number::Punctuation kIndian{.fDigitSeparator = ',', .fGroupSize = 3, .fSecondaryGroupSize = 2};
-            EXPECT_EQ (Number::Parse<int> ("1,234,567", {.fPunctuation = kEnglish}).value_or (-1), 1234567);
-            EXPECT_EQ (Number::Parse<int> ("-1,234", {.fPunctuation = kEnglish}).value_or (-1), -1234);
-            EXPECT_EQ (Number::Parse<int> ("1234567", {.fPunctuation = kEnglish}).value_or (-1), 1234567); // not grouped at all
+            EXPECT_EQ (Number::ParseQuietly<int> ("1,234,567", {.fPunctuation = kEnglish}).value_or (-1), 1234567);
+            EXPECT_EQ (Number::ParseQuietly<int> ("-1,234", {.fPunctuation = kEnglish}).value_or (-1), -1234);
+            EXPECT_EQ (Number::ParseQuietly<int> ("1234567", {.fPunctuation = kEnglish}).value_or (-1), 1234567); // not grouped at all
             for (const char* bad : {"1,23", "12,3456", "1,234,56", "1234,567", "1,234,567,8", ",123", "123,"}) {
-                EXPECT_TRUE (errorText (Number::Parse<int> (bad, {.fPunctuation = kEnglish})).Contains ("is not an integer"sv)) << bad;
+                EXPECT_TRUE (errorText (Number::ParseQuietly<int> (bad, {.fPunctuation = kEnglish})).Contains ("is not an integer"sv)) << bad;
             }
-            EXPECT_EQ (Number::Parse<double> ("1.234.567,5", {.fPunctuation = kGerman}).value_or (-1), 1234567.5);
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1.5", {.fPunctuation = kGerman})).Contains ("is not a number"sv)); // not 15
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1,000.5", {.fPunctuation = kGerman})).Contains ("is not a number"sv)); // grouped only before the decimal point
-            EXPECT_EQ (Number::Parse<int> ("12,34,56,789", {.fPunctuation = kIndian}).value_or (-1), 123456789);
-            EXPECT_TRUE (errorText (Number::Parse<int> ("123,456,789", {.fPunctuation = kIndian})).Contains ("is not an integer"sv));
-            EXPECT_EQ (Number::Parse<unsigned int> ("0xdead_beef", {.fRadix             = 16,
-                                                                    .fAcceptRadixPrefix = true,
-                                                                    .fPunctuation = Number::Punctuation{.fDigitSeparator = '_', .fGroupSize = 4}})
+            EXPECT_EQ (Number::ParseQuietly<double> ("1.234.567,5", {.fPunctuation = kGerman}).value_or (-1), 1234567.5);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1.5", {.fPunctuation = kGerman})).Contains ("is not a number"sv)); // not 15
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1,000.5", {.fPunctuation = kGerman})).Contains ("is not a number"sv)); // grouped only before the decimal point
+            EXPECT_EQ (Number::ParseQuietly<int> ("12,34,56,789", {.fPunctuation = kIndian}).value_or (-1), 123456789);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<int> ("123,456,789", {.fPunctuation = kIndian})).Contains ("is not an integer"sv));
+            EXPECT_EQ (Number::ParseQuietly<unsigned int> (
+                           "0xdead_beef",
+                           {.fRadix = 16, .fAcceptRadixPrefix = true, .fPunctuation = Number::Punctuation{.fDigitSeparator = '_', .fGroupSize = 4}})
                            .value_or (0),
                        0xdeadbeefu); // the prefix is not part of the first group
             // and ToString writes them so - which reads back
@@ -2993,7 +2998,7 @@ namespace {
                        "1.234,5");
             for (double d : {0.0, -2.5, 1234567.5, 1e-7, 1.5e20}) {
                 String written = Characters::ToString (d, FloatToStringOptions::kRoundTrip.With (kGerman));
-                EXPECT_EQ (Number::Parse<double> (written, {.fPunctuation = kGerman}).value_or (-1), d);
+                EXPECT_EQ (Number::ParseQuietly<double> (written, {.fPunctuation = kGerman}).value_or (-1), d);
             }
         }
         {
@@ -3021,10 +3026,10 @@ namespace {
             EXPECT_EQ (Number::Punctuation::FromLocale (locale::classic ()), Number::Punctuation{}); // "C" groups nothing, though its thousands_sep () is ','
             EXPECT_EQ (Number::Punctuation::FromLocale (kComma), (Number::Punctuation{.fDecimalPoint = ','})); // nor kComma: its grouping () is empty
             EXPECT_EQ (Number::Punctuation::FromLocale (kGrouped), kGermanPunctuation);
-            EXPECT_EQ (*Number::Parse<double> ("1,5", {.fPunctuation = Number::Punctuation::FromLocale (kComma)}), 1.5);
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1.5", {.fPunctuation = Number::Punctuation::FromLocale (kComma)})).Contains ("is not a number"sv)); // not its decimal point
-            EXPECT_EQ (Number::Parse<double> ("1.000,5", {.fPunctuation = Number::Punctuation::FromLocale (kGrouped)}).value_or (-1), 1000.5);
-            EXPECT_TRUE (errorText (Number::Parse<double> ("1,5")).Contains ("is not a number"sv)); // the "C" locale's format by default
+            EXPECT_EQ (*Number::ParseQuietly<double> ("1,5", {.fPunctuation = Number::Punctuation::FromLocale (kComma)}), 1.5);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1.5", {.fPunctuation = Number::Punctuation::FromLocale (kComma)})).Contains ("is not a number"sv)); // not its decimal point
+            EXPECT_EQ (Number::ParseQuietly<double> ("1.000,5", {.fPunctuation = Number::Punctuation::FromLocale (kGrouped)}).value_or (-1), 1000.5);
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1,5")).Contains ("is not a number"sv)); // the "C" locale's format by default
             EXPECT_EQ (Characters::ToString (1.5, FloatToStringOptions{.fPunctuation = Number::Punctuation::FromLocale (kComma)}), "1,5"); // a locale's punctuation
             // ToLocale: a locale with that punctuation - FromLocale reads it back, and a stream writes it
             EXPECT_EQ (Number::Punctuation::FromLocale (kGermanPunctuation.ToLocale ()), kGermanPunctuation);
@@ -3039,9 +3044,9 @@ namespace {
             // late: Common::eUseCurrentLocale is the global locale's punctuation when the options are used - not when made
             const FloatParseOptions kCurrent{.fPunctuation = Common::eUseCurrentLocale};
             locale                  saved  = locale::global (locale::classic ());
-            bool                    before = Number::Parse<double> ("1,5", kCurrent).has_value ();
+            bool                    before = Number::ParseQuietly<double> ("1,5", kCurrent).has_value ();
             locale::global (kGrouped); // unnamed, so the C++ global locale only, not the C library's
-            double after = Number::Parse<double> ("1.000,5", kCurrent).value_or (-1);
+            double after = Number::ParseQuietly<double> ("1.000,5", kCurrent).value_or (-1);
             locale::global (saved);
             EXPECT_FALSE (before);
             EXPECT_EQ (after, 1000.5);
@@ -3057,11 +3062,11 @@ namespace {
             }
             if (named and use_facet<numpunct<wchar_t>> (*named).decimal_point () == L',') {
                 locale saved2 = locale::global (*named); // a named locale, so the C library's too (setlocale), which strtod follows
-                double dot    = Number::Parse<double> ("1.5").value_or (-1);
-                bool   comma  = Number::Parse<double> ("1,5").has_value ();
-                double cur    = Number::Parse<double> ("1,5", {.fPunctuation = Common::eUseCurrentLocale}).value_or (-1);
+                double dot    = Number::ParseQuietly<double> ("1.5").value_or (-1);
+                bool   comma  = Number::ParseQuietly<double> ("1,5").has_value ();
+                double cur    = Number::ParseQuietly<double> ("1,5", {.fPunctuation = Common::eUseCurrentLocale}).value_or (-1);
                 String rest;
-                double rem = Number::Parse<double> ("2.5x"_k, &rest).value_or (-1);
+                double rem = Number::ParseQuietly<double> ("2.5x"_k, &rest).value_or (-1);
                 locale::global (saved2);
                 EXPECT_EQ (dot, 1.5);
                 EXPECT_FALSE (comma);
@@ -3072,7 +3077,7 @@ namespace {
                 String written = Characters::ToString (1234567.5, FloatToStringOptions{.fNotation  = Notation::ePlain,
                                                                                        .fPrecision = Precision::FixedFraction (6),
                                                                                        .fPunctuation = Number::Punctuation::FromLocale (*named)});
-                EXPECT_EQ (Number::Parse<double> (written, {.fPunctuation = Number::Punctuation::FromLocale (*named)}).value_or (-1), 1234567.5);
+                EXPECT_EQ (Number::ParseQuietly<double> (written, {.fPunctuation = Number::Punctuation::FromLocale (*named)}).value_or (-1), 1234567.5);
             }
             else {
                 DbgTrace ("no named locale with a decimal comma here - so only the facet-made one is tested"_f);

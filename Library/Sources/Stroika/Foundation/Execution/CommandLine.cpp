@@ -231,7 +231,7 @@ template <>
 Time::Duration CommandLine::OptionValues::Convert_<Time::Duration> (const Given_& g)
 {
     Require (g.fArgument.has_value ());
-    if (auto d = Time::Duration::Parse (*g.fArgument)) {
+    if (auto d = Time::Duration::ParseQuietly (*g.fArgument)) {
         return *d;
     }
     Execution::Throw (InvalidCommandLineArgument{

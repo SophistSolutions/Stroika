@@ -261,7 +261,7 @@ optional<Authority> Authority::Parse (const String& rawURLAuthorityText)
     }
     optional<uint16_t> port;
     if (auto oPortColon = remainingString2Parse.Find (':')) {
-        port = Characters::Number::Parse<uint16_t> (remainingString2Parse.SubString (*oPortColon + 1)).value_or (0);
+        port = Characters::Number::ParseQuietly<uint16_t> (remainingString2Parse.SubString (*oPortColon + 1)).value_or (0);
     }
     return Authority{host, port, userInfo};
 }

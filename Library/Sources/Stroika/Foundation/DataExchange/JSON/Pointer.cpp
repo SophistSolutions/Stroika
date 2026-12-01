@@ -167,7 +167,7 @@ auto JSON::PointerType::ApplyWithContext (const VariantValue& v, Context* contex
         switch (curNode.GetType ()) {
             case VariantValue::eArray: {
                 Sequence<VariantValue> sv = curNode.As<Sequence<VariantValue>> ();
-                size_t                 i  = component == "-"sv ? sv.size () : Characters::Number::Parse<size_t> (component).value_or (0);
+                size_t i = component == "-"sv ? sv.size () : Characters::Number::ParseQuietly<size_t> (component).value_or (0);
                 if (i > sv.size ()) {
                     return nullopt;
                 }

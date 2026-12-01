@@ -71,7 +71,7 @@ namespace {
     optional<Time::DurationSeconds> Timeout_ (const optional<String>& timeout)
     {
         if (timeout and timeout->StartsWith ("Second-"sv, eCaseInsensitive)) {
-            if (int64_t seconds = Number::Parse<int64_t> (timeout->SubString (7)).value_or (0); seconds > 0) { // 0: not a number
+            if (int64_t seconds = Number::ParseQuietly<int64_t> (timeout->SubString (7)).value_or (0); seconds > 0) { // 0: not a number
                 return Time::DurationSeconds{static_cast<double> (seconds)};
             }
         }

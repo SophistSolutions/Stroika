@@ -222,20 +222,24 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief text as a Duration - an ISO 8601 duration, as ParseOptions describes - or a FormatException saying what is
-         *  wrong with it
+         *  \brief text as a Duration - an ISO 8601 duration, as ParseOptions describes. Parse throws a FormatException saying what
+         *  is wrong with it, where ParseQuietly returns that FormatException instead: Parse (text) is ThrowIfFailed (ParseQuietly (text)).
          *
          *  \par Example Usage
          *      \code
-         *          Duration d = Execution::ThrowIfFailed (Duration::Parse (text));
-         *          Duration e = Duration::Parse (text).value_or (Duration{0});
+         *          Duration d = Duration::Parse (text);
+         *          Duration e = Duration::ParseQuietly (text).value_or (Duration{0});
          *      \endcode
          */
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
-        static Common::StdCompat::expected<Duration, FormatException> Parse (const Characters::String& text, const ParseOptions& options);
-        static Common::StdCompat::expected<Duration, FormatException> Parse (const Characters::String& text); ///< \brief Same as Parse (text, ParseOptions{})
+        static Duration Parse (const Characters::String& text, const ParseOptions& options);
+        static Duration Parse (const Characters::String& text); ///< \brief Same as Parse (text, ParseOptions{})
+        static Common::StdCompat::expected<Duration, FormatException> ParseQuietly (const Characters::String& text, const ParseOptions& options); ///< \brief the Duration, or why not
+        static Common::StdCompat::expected<Duration, FormatException> ParseQuietly (const Characters::String& text); ///< \brief Same as ParseQuietly (text, ParseOptions{})
 #else
-        static Common::StdCompat::expected<Duration, FormatException> Parse (const Characters::String& text, const ParseOptions& options = {});
+        static Duration Parse (const Characters::String& text, const ParseOptions& options = {});
+        static Common::StdCompat::expected<Duration, FormatException> ParseQuietly (const Characters::String& text,
+                                                                                    const ParseOptions& options = {}); ///< \brief the Duration, or why not
 #endif
 
     public:

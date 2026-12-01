@@ -399,16 +399,18 @@ namespace Stroika::Foundation::Time {
         }
         Execution::Throw (FormatException::kThe);
     }
-    inline optional<Date> Date::ParseQuietly (const String& rep, const String& formatPattern)
+    inline auto Date::ParseQuietly (const String& rep, const String& formatPattern) -> Common::StdCompat::expected<Date, FormatException>
     {
         return ParseQuietly (rep, locale::classic (), formatPattern);
     }
-    inline optional<Date> Date::ParseQuietly (const String& rep, const locale& l, const String& formatPattern)
+    inline auto Date::ParseQuietly (const String& rep, const locale& l, const String& formatPattern) -> Common::StdCompat::expected<Date, FormatException>
     {
-        if (rep.empty ()) {
-            return nullopt;
+        if (not rep.empty ()) {
+            if (optional<Date> r = ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern, nullptr)) {
+                return *r;
+            }
         }
-        return ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern, nullptr);
+        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
     }
     inline String Date::ToString () const
     {

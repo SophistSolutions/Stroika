@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Linguistics/MessageUtilities.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Time/Duration.h"
@@ -408,15 +409,23 @@ Duration Duration::operator- () const
     return *this;
 }
 
-auto Duration::Parse (const String& text, const ParseOptions& options) -> Common::StdCompat::expected<Duration, FormatException>
+auto Duration::ParseQuietly (const String& text, const ParseOptions& options) -> Common::StdCompat::expected<Duration, FormatException>
 {
     if (optional<string> ascii = text.AsASCIIQuietly ()) {
         return Parse_ (*ascii, options);
     }
     return Common::StdCompat::unexpected<FormatException>{FormatException{"\"{}\" - not ASCII"_f(text)}};
 }
+Duration Duration::Parse (const String& text, const ParseOptions& options)
+{
+    return Execution::ThrowIfFailed (ParseQuietly (text, options));
+}
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
-auto Duration::Parse (const String& text) -> Common::StdCompat::expected<Duration, FormatException>
+auto Duration::ParseQuietly (const String& text) -> Common::StdCompat::expected<Duration, FormatException>
+{
+    return ParseQuietly (text, ParseOptions{});
+}
+Duration Duration::Parse (const String& text)
 {
     return Parse (text, ParseOptions{});
 }
@@ -509,7 +518,7 @@ auto Duration::ParseTime_ (string_view s, const ParseOptions& options) -> Common
 #else
         ranges::replace (n, ',', '.');
 #endif
-        auto value = Number::Parse<InternalNumericFormatType_> (span<const char>{n});
+        auto value = Number::ParseQuietly<InternalNumericFormatType_> (span<const char>{n});
         if (not value) {
             return error ("\"{}\" is not a number"_f(String{number}));
         }

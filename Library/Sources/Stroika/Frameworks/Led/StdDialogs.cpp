@@ -36,7 +36,7 @@ namespace {
         // get rid of this function - COULD do better API - but this is fine for how we currently use it...
         // -- LGP 2012-09-19
         RequireNotNull (t);
-        *t = Characters::Number::Parse<int> (Characters::String::FromSDKString (s), {.fIgnoreSurroundingWhitespace = true}).value_or (0);
+        *t = Characters::Number::ParseQuietly<int> (Characters::String::FromSDKString (s), {.fIgnoreSurroundingWhitespace = true}).value_or (0);
         return true;
 #else
         int l = 0;

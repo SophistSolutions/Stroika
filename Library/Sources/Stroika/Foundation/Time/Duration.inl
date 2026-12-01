@@ -82,7 +82,7 @@ namespace Stroika::Foundation::Time {
             *this = Execution::ThrowIfFailed (Parse_ (durationStr, options));
         }
         else {
-            *this = Execution::ThrowIfFailed (Parse (Characters::String{forward<STRINGISH_T> (durationStr)}, options));
+            *this = Parse (Characters::String{forward<STRINGISH_T> (durationStr)}, options);
         }
     }
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy

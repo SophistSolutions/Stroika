@@ -1132,7 +1132,7 @@ namespace {
         using namespace Test_Number_DETAILS_;
         long long sum = 0;
         for (string_view s : kIntText_) {
-            sum += Characters::Number::Parse<int> (s).value_or (0);
+            sum += Characters::Number::ParseQuietly<int> (s).value_or (0);
         }
         EXPECT_EQ (sum, kIntSum_);
     }
@@ -1156,7 +1156,7 @@ namespace {
         using namespace Test_Number_DETAILS_;
         double sum = 0;
         for (string_view s : kFloatText_) {
-            sum += Characters::Number::Parse<double> (s).value_or (0);
+            sum += Characters::Number::ParseQuietly<double> (s).value_or (0);
         }
         EXPECT_EQ (sum, kFloatSum_);
     }
@@ -3402,16 +3402,17 @@ namespace {
         Tester ("std::set<int> vs Set<int>", Test_SetvsSet_<set<int>>, "set<int>", Test_SetvsSet_<Set<int>>, "Set<int>", 13000, 0.31, &failedTests);
         Tester ("String Characters::Format ()", Test_String_Format_<wstring>, "sprintf", Test_String_Format_<String>,
                 "String Characters::Format", 2100000, 4.8, &failedTests);
-        Tester ("Parse an int", Test_ParseInt_FromChars_, "from_chars", Test_ParseInt_Number_, "Number::Parse<int>", 10000000, 5.5, &failedTests);
-        Tester ("Parse a double", Test_ParseFloat_FromChars_, "from_chars", Test_ParseFloat_Number_, "Number::Parse<double>", 3000000, 4.6, &failedTests);
+        Tester ("Parse an int", Test_ParseInt_FromChars_, "from_chars", Test_ParseInt_Number_, "Number::ParseQuietly<int>", 10000000, 5.5, &failedTests);
+        Tester ("Parse a double", Test_ParseFloat_FromChars_, "from_chars", Test_ParseFloat_Number_, "Number::ParseQuietly<double>",
+                3000000, 4.6, &failedTests);
         Tester ("int to text", Test_IntToString_StdToString_, "std::to_string", Test_IntToString_ToString_, "Characters::ToString", 3000000,
                 10, &failedTests);
         Tester ("double to text", Test_FloatToString_ToChars_, "to_chars+string", Test_FloatToString_ToString_, "Characters::ToString",
                 1500000, 3.4, &failedTests);
-        Tester ("Parse an int (std::stream)", Test_ParseInt_Stream_, "istringstream", Test_ParseInt_Number_, "Number::Parse<int>", 500000,
-                0.2, &failedTests);
-        Tester ("Parse a double (std::stream)", Test_ParseFloat_Stream_, "istringstream", Test_ParseFloat_Number_, "Number::Parse<double>",
-                500000, 0.25, &failedTests);
+        Tester ("Parse an int (std::stream)", Test_ParseInt_Stream_, "istringstream", Test_ParseInt_Number_, "Number::ParseQuietly<int>",
+                500000, 0.2, &failedTests);
+        Tester ("Parse a double (std::stream)", Test_ParseFloat_Stream_, "istringstream", Test_ParseFloat_Number_,
+                "Number::ParseQuietly<double>", 500000, 0.25, &failedTests);
         Tester ("int to text (std::stream)", Test_IntToString_Stream_, "ostringstream", Test_IntToString_ToString_, "Characters::ToString",
                 500000, 0.5, &failedTests);
         Tester ("double to text (std::stream)", Test_FloatToString_Stream_, "ostringstream", Test_FloatToString_ToString_,

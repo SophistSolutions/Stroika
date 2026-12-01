@@ -321,10 +321,11 @@ namespace {
     }
 }
 
-optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, size_t* consumedCharacters)
+auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, size_t* consumedCharacters)
+    -> Common::StdCompat::expected<DateTime, FormatException>
 {
     if (rep.empty ()) [[unlikely]] {
-        return nullopt;
+        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
     }
     switch (format) {
         case LocaleIndependentFormat::eISO8601: {
@@ -340,7 +341,7 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentF
                 int nItems = ::swscanf (rep.As<wstring> ().c_str (), L"%d-%d-%d%n", &year, &month, &day, &numCharsConsumed);
                 DISABLE_COMPILER_MSC_WARNING_END (4996)
                 if (nItems < 3 or numCharsConsumed < 8) [[unlikely]] {
-                    return nullopt;
+                    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
                 }
                 d = Date{Year{year}, MonthOfYear (month), DayOfMonth (day)};
             }
@@ -367,7 +368,7 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentF
                         second = static_cast<int> (secsFloat);
                     }
                     else {
-                        return nullopt;
+                        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
                     }
                     numCharsConsumed += ncc; // @todo fix - this is count of wchar_t not necessary full 'char32_t' characters
                     t = TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second),
@@ -418,7 +419,7 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentF
                                 tzMn    = hrs * 60 + min;
                             } break;
                             default:
-                                return nullopt;
+                                return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
                         }
                         if (plusMinusChar == '-') {
                             tzMn = -tzMn;
@@ -508,7 +509,7 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentF
 
             month = MonthNamed_ (monthStr);
             if (nItems < 3) {
-                return nullopt;
+                return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
             }
             if (yearEnd - yearStart == 2) {
                 year = FromTwoDigitYear_ (year); // RFC 822's 2-digit year
@@ -549,22 +550,26 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, LocaleIndependentF
         case LocaleIndependentFormat::eHTTPDate: {
             // IMF-fixdate is RFC 1123's - so whatever kRFC1123Format reads (leniently, its other forms too); else one of HTTP's two
             // obsolete forms
-            if (optional<DateTime> r = ParseQuietly (rep, LocaleIndependentFormat::eRFC1123, consumedCharacters)) {
+            if (auto r = ParseQuietly (rep, LocaleIndependentFormat::eRFC1123, consumedCharacters)) {
                 return r;
             }
-            return ParseObsoleteHTTPDate_ (rep, consumedCharacters);
+            if (optional<DateTime> r = ParseObsoleteHTTPDate_ (rep, consumedCharacters)) {
+                return *r;
+            }
+            return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
         } break;
         default: {
             AssertNotReached ();
         } break;
     }
-    return nullopt;
+    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
 }
 
-optional<DateTime> DateTime::ParseQuietly (const String& rep, const locale& l, const Traversal::Iterable<String>& formatPatterns, size_t* consumedCharacters)
+auto DateTime::ParseQuietly (const String& rep, const locale& l, const Traversal::Iterable<String>& formatPatterns, size_t* consumedCharacters)
+    -> Common::StdCompat::expected<DateTime, FormatException>
 {
     if (rep.empty ()) [[unlikely]] {
-        return nullopt;
+        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
     }
     wstring                  wRep  = rep.As<wstring> ();
     const time_get<wchar_t>& tmget = use_facet<time_get<wchar_t>> (l);
@@ -575,7 +580,7 @@ optional<DateTime> DateTime::ParseQuietly (const String& rep, const locale& l, c
             return *o;
         }
     }
-    return nullopt;
+    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
 }
 
 optional<DateTime> DateTime::ParseQuietly_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern, size_t* consumedCharacters)

@@ -113,7 +113,7 @@ namespace {
                 }
                 break;
             case VariantValue::eFloat: {
-                long double d = Number::Parse<long double> (trimmed).value_or (NAN); // nan where it is not a number at all
+                long double d = Number::ParseQuietly<long double> (trimmed).value_or (NAN); // nan where it is not a number at all
                 if (not isnan (d) or trimmed.ToLowerCase ().Find ("nan"sv)) {
                     return VariantValue{d};
                 }

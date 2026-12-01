@@ -223,7 +223,7 @@ SystemConfiguration::BootInformation Common::GetSystemConfiguration_BootInformat
                          .ReadLines ()) {
                     Sequence<String> t = line.Tokenize ();
                     if (t.size () >= 2) {
-                        result.fBootedAt = DateTime::Now ().AddSeconds (-Characters::Number::Parse<double> (t[0]).value_or (NAN));
+                        result.fBootedAt = DateTime::Now ().AddSeconds (-Characters::Number::ParseQuietly<double> (t[0]).value_or (NAN));
                         succeeded        = true;
                     }
                     break;
@@ -383,13 +383,13 @@ SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
                         foundProcessor = line.SubString (afterColon).Trim ();
                     }
                     else if (firstTrimedToken == kProcessorIDLabel_) {
-                        currentProcessorID = Number::Parse<unsigned int> (line.SubString (afterColon).Trim ()).value_or (0);
+                        currentProcessorID = Number::ParseQuietly<unsigned int> (line.SubString (afterColon).Trim ()).value_or (0);
                     }
                     else if (firstTrimedToken == kModelNameLabel_) {
                         currentModelName = line.SubString (afterColon).Trim ();
                     }
                     else if (firstTrimedToken == kSocketIDLabel_) {
-                        currentSocketID = Number::Parse<unsigned int> (line.SubString (afterColon).Trim ()).value_or (0);
+                        currentSocketID = Number::ParseQuietly<unsigned int> (line.SubString (afterColon).Trim ()).value_or (0);
                     }
                 }
 
@@ -743,7 +743,7 @@ SystemConfiguration::OperatingSystem Common::GetSystemConfiguration_ActualOperat
         }
 
         // https://stackoverflow.com/questions/74645458/how-to-detect-windows-11-programmatically
-        if (currentVersion == "10.0"sv and Characters::Number::Parse<double> (kernelOSBuildVersion).value_or (NAN) >= 21996.0) {
+        if (currentVersion == "10.0"sv and Characters::Number::ParseQuietly<double> (kernelOSBuildVersion).value_or (NAN) >= 21996.0) {
             currentVersion = "11.0"sv;
             if (productName and productName->StartsWith ("Windows 10"sv)) {
                 productName = "Windows 11"sv + productName->SubString (10); // not sure this is best way to fix? --LGP 2024-07-24

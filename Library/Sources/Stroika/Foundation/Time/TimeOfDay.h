@@ -152,13 +152,17 @@ namespace Stroika::Foundation::Time {
         static TimeOfDay Parse (const String& rep, const locale& l, const Traversal::Iterable<String>& formatPatterns);
 
     public:
+        class FormatException;
+
+    public:
         /**
-         *  \brief like Parse(), but returns nullopt on parse error, not throwing exception.
+         *  \brief like Parse(), but returns its FormatException on a parse error, not throwing it: Parse (...) is ThrowIfFailed (ParseQuietly
+         *  (...)). (Before Stroika v3.0d26 it returned optional, nullopt on a parse error.)
          * if locale is missing, and formatPattern is not locale independent, the current locale (locale{}) is used.
-         *  if rep is empty, this will return nullopt
+         *  if rep is empty, this returns a FormatException
          */
-        static optional<TimeOfDay> ParseQuietly (const String& rep, const String& formatPattern);
-        static optional<TimeOfDay> ParseQuietly (const String& rep, const locale& l, const String& formatPattern);
+        static Common::StdCompat::expected<TimeOfDay, FormatException> ParseQuietly (const String& rep, const String& formatPattern);
+        static Common::StdCompat::expected<TimeOfDay, FormatException> ParseQuietly (const String& rep, const locale& l, const String& formatPattern);
 
     private:
         // this requires rep!= ""
@@ -177,9 +181,6 @@ namespace Stroika::Foundation::Time {
          *  not like 'end' - one past the last legal value.
          */
         static const TimeOfDay kMax; // defined constexpr
-
-    public:
-        class FormatException;
 
     public:
         /**

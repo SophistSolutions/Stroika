@@ -482,10 +482,10 @@ still compile". Say which one you did.
   `k` constant; see Design-Overview.md "'q' versus 'k'", and "Macro names" for how a macro is named - `qStroika_`
   prefix, scope, the `qStroika_Platform_*` family, rc.exe's 31-character limit). Prefer prefix `++`/`--` over postfix. Prefer `using
   T = ...` over `typedef`. `New()` static methods return smart pointers, not raw allocations.
-  `Parse()` static methods return `optional<T>` instead of throwing, for expected-failure parsing - or `expected<T, E>`
-  when the failure has more than one cause worth reporting (`Characters::Number::Parse`: not a number, or out of range); the
-  caller throws with `ThrowIfFailed ()`, or falls back with `value_or ()`.
-  A `Quietly` suffix variant returns `nullopt`/empty instead of throwing.
+  A static `Parse()` is a named constructor from text: it throws if the text is not a T. Its `ParseQuietly()` twin returns
+  the T or why not - `expected<T, E>`, E what `Parse` throws - so `Parse (s)` is `ThrowIfFailed (ParseQuietly (s))`, and a
+  caller expecting bad text falls back with `ParseQuietly (s).value_or (...)` (Design-Overview.md, "static T::Parse ()").
+  Generally a `Quietly` suffix variant does what the plain one does, but returns its failure instead of throwing.
 - `F()/N` in a comment names F's N-argument overload - Prolog's name/arity (`Run()/0`, `ToString()/1`) - not a call with N.
 - **`Memory::MakeSharedPtr`, not `make_shared`**: the same, except that it block-allocates a type annotated for it (a
   `Memory::UseBlockAllocationIfAppropriate<T>` base) - so use it even where the type is not annotated. The annotation suits

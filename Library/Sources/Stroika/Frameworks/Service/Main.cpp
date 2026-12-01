@@ -149,7 +149,7 @@ Main::CommandArgs::CommandArgs (const CommandLine& cmdLine)
             Throw (InvalidCommandLineArgument{"Only one major command-line option can be specified at a time"sv});
     }
     if (auto o = cmdLine.GetArgument (CommandOptions::kRunFor)) {
-        fRunFor = Time::Duration{Number::Parse<Time::DurationSeconds::rep> (*o).value_or (NAN)};
+        fRunFor = Time::Duration{Number::ParseQuietly<Time::DurationSeconds::rep> (*o).value_or (NAN)};
     }
 }
 DISABLE_COMPILER_MSC_WARNING_END (4996);

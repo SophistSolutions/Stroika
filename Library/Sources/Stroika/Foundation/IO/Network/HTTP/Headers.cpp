@@ -34,7 +34,7 @@ namespace {
     {
         optional<uint64_t> result;
         for (const String& item : value.Tokenize ({','})) {
-            auto n = Number::Parse<uint64_t> (item.Trim (), {.fAcceptSign = false});
+            auto n = Number::ParseQuietly<uint64_t> (item.Trim (), {.fAcceptSign = false});
             if (not n or (result and *result != *n)) {
                 result = nullopt;
                 break;
@@ -687,7 +687,12 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fETag_ != nullopt) ? 1 : 0;
         }
-        fETag_ = value ? ETag::Parse (*value) : optional<HTTP::ETag>{};
+        fETag_ = nullopt; // as is an ill-formed one
+        if (value) {
+            if (auto e = ETag::ParseQuietly (*value)) {
+                fETag_ = *e;
+            }
+        }
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kHost)) {
@@ -701,7 +706,12 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fIfNoneMatch_ != nullopt) ? 1 : 0;
         }
-        fIfNoneMatch_ = value ? IfNoneMatch::Parse (*value) : optional<IfNoneMatch>{};
+        fIfNoneMatch_ = nullopt; // as is an ill-formed one
+        if (value) {
+            if (auto i = IfNoneMatch::ParseQuietly (*value)) {
+                fIfNoneMatch_ = *i;
+            }
+        }
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kSetCookie)) {

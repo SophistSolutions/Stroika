@@ -167,7 +167,7 @@ optional<ActionError> ActionError::FromFault ([[maybe_unused]] const GenericSOAP
                 }
             }
             if (code) {
-                result.fErrorCode = Number::Parse<unsigned int> (*code).value_or (0);
+                result.fErrorCode = Number::ParseQuietly<unsigned int> (*code).value_or (0);
                 return result;
             }
         }

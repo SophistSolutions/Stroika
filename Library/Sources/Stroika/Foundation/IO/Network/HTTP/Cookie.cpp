@@ -84,7 +84,7 @@ void Cookie::AddAttribute (const String& key, const String& value)
         fExpires = DateTime::Parse (value, DateTime::kHTTPDateFormat);
     }
     else if (key == kMaxAgeAttributeLabel) {
-        fMaxAge = Number::Parse<int> (value).value_or (0);
+        fMaxAge = Number::ParseQuietly<int> (value).value_or (0);
     }
     else if (key == kSecureAttributeLabel) {
         fSecure = true;

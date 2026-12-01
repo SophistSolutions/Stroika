@@ -17,8 +17,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     {
         return fETags.empty ();
     }
-    inline optional<IfNoneMatch> IfNoneMatch::Parse (const String& wireFormat)
+    inline IfNoneMatch IfNoneMatch::Parse (const String& wireFormat)
     {
+        return Execution::ThrowIfFailed (ParseQuietly (wireFormat));
+    }
+    inline auto IfNoneMatch::ParseQuietly (const String& wireFormat) -> Common::StdCompat::expected<IfNoneMatch, DataExchange::BadFormatException>
+    {
+        using ERRT = Common::StdCompat::unexpected<DataExchange::BadFormatException>;
         // @see https://tools.ietf.org/html/rfc7232#section-3.2
         //      If-None-Match = "*" / 1#entity-tag
         // @see https://tools.ietf.org/html/rfc7232#appendix-C
@@ -40,14 +45,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
             if (readingETag) {
                 curETagToken += *i;
                 if (*i == '\"' and ++quotesInToken == 2) {
-                    if (auto oe = ETag::Parse (curETagToken)) {
+                    if (auto oe = ETag::ParseQuietly (curETagToken)) {
                         result += *oe;
                         readingETag = false;
                         curETagToken.clear ();
                     }
                     else {
-                        // Treat a bad etag as a bad if-none-else line, and just silently fail to parse
-                        return nullopt;
+                        return ERRT{oe.error ()}; // a bad ETag is a bad If-None-Match
                     }
                 }
             }
@@ -60,8 +64,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
             }
         }
         if (readingETag) {
-            // then parse didn't parse correctly, so treat as failure
-            return nullopt;
+            return ERRT{DataExchange::BadFormatException{"ill-formed If-None-Match: an unterminated ETag"sv}};
         }
         else {
             return IfNoneMatch{result};

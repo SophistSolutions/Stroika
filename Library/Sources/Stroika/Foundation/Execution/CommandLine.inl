@@ -141,7 +141,7 @@ namespace Stroika::Foundation::Execution {
         }
         else {
             // Time::Duration's is in CommandLine.cpp
-            Common::StdCompat::expected<T, DataExchange::BadFormatException> r = Characters::Number::Parse<T> (*g.fArgument);
+            Common::StdCompat::expected<T, DataExchange::BadFormatException> r = Characters::Number::ParseQuietly<T> (*g.fArgument);
             if (not r) {
                 Execution::Throw (InvalidCommandLineArgument{Source_ (g) + ": "sv + r.error ().template As<String> (), *g.fArgument});
             }

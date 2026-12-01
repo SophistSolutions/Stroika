@@ -21,7 +21,7 @@
 
 /**
  *  Numbers as text, in both directions (namespace Characters::Number):
- *      o   text -> number:     Number::Parse<T> (s, options) - T an integral or floating point type
+ *      o   text -> number:     Number::Parse<T> (s, options) - T an integral or floating point type; or ParseQuietly<T>
  *      o   number -> text:     Characters::ToString (n, options) (ToString.h) - with the options types here
  *
  *  Each direction has its own Options - writing says exactly what to produce, reading what to accept - but where both describe the
@@ -36,8 +36,9 @@
  *      o   Common::eUseCurrentLocale gives the global locale's at the time the options are used - late, where that matters.
  *  So each part of it has the one source: no options type holds a std::locale (Punctuation::ToLocale makes one, for code needing one).
  *
- *  Parse: text that is not a number of the type asked for - or is out of its range - is an error, reported in the expected<>
- *  returned, never a default value (String2Int's 0, ToFloat's NaN or infinity). By default the text must be just the number; options
+ *  Parse: text that is not a number of the type asked for - or is out of its range - is an error: Parse throws it (a
+ *  DataExchange::BadFormatException), and ParseQuietly returns it, in the expected<> - never a default value (String2Int's 0,
+ *  ToFloat's NaN or infinity). By default the text must be just the number; options
  *  accept more (whitespace, a radix prefix, punctuation other than the "C" locale's). Digit grouping is checked as the punctuation
  *  gives it, so a separator cannot pass unnoticed: with German punctuation "1.000" is 1000, and "1.5" an error - not 15.
  *
@@ -466,8 +467,8 @@ namespace Stroika::Foundation::Characters::Number {
     };
 
     /**
-     *  \brief s as an integer of type T - an error if it is not one, or is out of T's range (by default s must be just the
-     *  number; options say what else to accept)
+     *  \brief s as an integer of type T - Parse throws if it is not one, or is out of T's range; ParseQuietly returns why instead (by
+     *  default s must be just the number; options say what else to accept)
      *
      *  s is just the number: an optional + or - sign, then digits in options.fRadix - no whitespace, no radix prefix, no digit
      *  separators, nothing after (unless options say otherwise: fAcceptSign false allows no sign; fSaturate turns out of range into
@@ -475,13 +476,14 @@ namespace Stroika::Foundation::Characters::Number {
      *  std::from_chars).
      *
      *  The error - a DataExchange::BadFormatException, a runtime error: bad data, not a bad call - quotes s, and says whether it is
-     *  not an integer or out of T's range. ThrowIfFailed () throws it; value_or (0) gives String2Int's lenient behavior instead.
+     *  not an integer or out of T's range. Parse throws it; ParseQuietly returns it - so ParseQuietly (s).value_or (0) gives
+     *  String2Int's lenient behavior. Parse (s) is ThrowIfFailed (ParseQuietly (s)).
      *
      *  \par Example Usage
      *      \code
-     *          uint16_t port = ThrowIfFailed (Number::Parse<uint16_t> (portText));   // throws if portText is not a port number
-     *          int      n    = Number::Parse<int> ("33aaa"sv).value_or (0);                // 0 - not an integer
-     *          if (auto p = Number::Parse<uint16_t> (portText)) {
+     *          uint16_t port = Number::Parse<uint16_t> (portText);                    // throws if portText is not a port number
+     *          int      n    = Number::ParseQuietly<int> ("33aaa"sv).value_or (0);    // 0 - not an integer
+     *          if (auto p = Number::ParseQuietly<uint16_t> (portText)) {
      *              use (*p);
      *          }
      *          else {
@@ -492,9 +494,13 @@ namespace Stroika::Foundation::Characters::Number {
      *  \pre 2 <= options.fRadix and options.fRadix <= 36
      */
     template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (span<const CHAR_T> s, const IntegerParseOptions& options = {});
+    T Parse (span<const CHAR_T> s, const IntegerParseOptions& options = {});
     template <integral T, IConvertibleToString STRINGISH_ARG>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (STRINGISH_ARG&& s, const IntegerParseOptions& options = {});
+    T Parse (STRINGISH_ARG&& s, const IntegerParseOptions& options = {}); ///< \brief s's text as an integer, or throws
+    template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (span<const CHAR_T> s, const IntegerParseOptions& options = {}); ///< \brief the integer, or why not
+    template <integral T, IConvertibleToString STRINGISH_ARG>
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (STRINGISH_ARG&& s, const IntegerParseOptions& options = {}); ///< \brief the integer, or why not
 
     /**
      *  \brief How Parse reads a floating point number: by default strictly - just the number, in the "C" locale's format
@@ -541,7 +547,8 @@ namespace Stroika::Foundation::Characters::Number {
      *  stream in the "C" locale).
      *
      *  The error, as for an integer: "is not a number" or "is out of range" - too large for T, or so small it would be 0 (a
-     *  subnormal number is in range). value_or (NAN) gives ToFloat's lenient behavior for text that is not a number.
+     *  subnormal number is in range). Parse throws it; ParseQuietly returns it - ParseQuietly (s).value_or (NAN) gives ToFloat's
+     *  lenient behavior for text that is not a number.
      *
      *  The overload with a remainder reads the number at the start of s (after any whitespace), in the "C" locale's format, and puts
      *  what follows it in *remainder - for a number within longer text; its error is that s "does not start with a number". s may be
@@ -549,20 +556,27 @@ namespace Stroika::Foundation::Characters::Number {
      *
      *  \par Example Usage
      *      \code
-     *          double d = ThrowIfFailed (Number::Parse<double> (text));
+     *          double d = Number::Parse<double> (text);
      *          String rest;
-     *          double e = ThrowIfFailed (Number::Parse<double> ("3.5 apples"_k, &rest));     // 3.5, and rest is " apples"
+     *          double e = Number::Parse<double> ("3.5 apples"_k, &rest);     // 3.5, and rest is " apples"
      *      \endcode
      *
      *  \pre remainder != nullptr
      */
     template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (span<const CHAR_T> s, const FloatParseOptions& options = {});
+    T Parse (span<const CHAR_T> s, const FloatParseOptions& options = {});
     template <floating_point T, typename STRINGISH_ARG>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (STRINGISH_ARG&& s, const FloatParseOptions& options = {})
+    T Parse (STRINGISH_ARG&& s, const FloatParseOptions& options = {}) ///< \brief s's text as a floating point number, or throws
         requires (IConvertibleToString<STRINGISH_ARG> or is_convertible_v<STRINGISH_ARG, std::string>);
     template <floating_point T>
-    Common::StdCompat::expected<T, DataExchange::BadFormatException> Parse (const String& s, String* remainder);
+    T Parse (const String& s, String* remainder); ///< \brief the number at s's start, the rest in *remainder; or throws
+    template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (span<const CHAR_T> s, const FloatParseOptions& options = {}); ///< \brief the number, or why not
+    template <floating_point T, typename STRINGISH_ARG>
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (STRINGISH_ARG&& s, const FloatParseOptions& options = {}) ///< \brief the number, or why not
+        requires (IConvertibleToString<STRINGISH_ARG> or is_convertible_v<STRINGISH_ARG, std::string>);
+    template <floating_point T>
+    Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (const String& s, String* remainder); ///< \brief the number at s's start, or why not
 
 }
 

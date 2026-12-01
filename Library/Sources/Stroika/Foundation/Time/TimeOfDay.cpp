@@ -246,20 +246,24 @@ TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l, const String& fo
     Execution::Throw (FormatException::kThe);
 }
 
-optional<TimeOfDay> TimeOfDay::ParseQuietly (const String& rep, const String& formatPattern)
+auto TimeOfDay::ParseQuietly (const String& rep, const String& formatPattern) -> Common::StdCompat::expected<TimeOfDay, FormatException>
 {
-    if (rep.empty ()) {
-        return nullopt;
+    if (not rep.empty ()) {
+        if (optional<TimeOfDay> r = ParseQuietly_ (rep.As<wstring> (), formatPattern)) {
+            return *r;
+        }
     }
-    return ParseQuietly_ (rep.As<wstring> (), formatPattern);
+    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
 }
 
-optional<TimeOfDay> TimeOfDay::ParseQuietly (const String& rep, const locale& l, const String& formatPattern)
+auto TimeOfDay::ParseQuietly (const String& rep, const locale& l, const String& formatPattern) -> Common::StdCompat::expected<TimeOfDay, FormatException>
 {
-    if (rep.empty ()) {
-        return nullopt;
+    if (not rep.empty ()) {
+        if (optional<TimeOfDay> r = ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern)) {
+            return *r;
+        }
     }
-    return ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern);
+    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
 }
 
 optional<TimeOfDay> TimeOfDay::ParseQuietly_ (const wstring& rep, const String& formatPattern)

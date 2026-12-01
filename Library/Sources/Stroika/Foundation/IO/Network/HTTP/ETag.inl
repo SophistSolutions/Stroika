@@ -14,19 +14,22 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         , fWeak{weak}
     {
     }
-    inline optional<ETag> ETag::Parse (const String& wireFormat)
+    inline ETag ETag::Parse (const String& wireFormat)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly (wireFormat));
+    }
+    inline auto ETag::ParseQuietly (const String& wireFormat) -> Common::StdCompat::expected<ETag, DataExchange::BadFormatException>
     {
         // entity-tag = [ weak ] opaque-tag; weak = W/; opaque-tag = DQUOTE *etagc DQUOTE (RFC 9110, 8.8.3)
-        if (not wireFormat.EndsWith ('\"')) {
-            return nullopt;
+        if (wireFormat.EndsWith ('\"')) {
+            if (wireFormat.size () >= 2 and wireFormat.StartsWith ('\"')) {
+                return ETag{wireFormat.SubString (1, -1)};
+            }
+            if (wireFormat.size () >= 4 and wireFormat.StartsWith ("W/\""sv)) {
+                return ETag{wireFormat.SubString (3, -1), true};
+            }
         }
-        if (wireFormat.size () >= 2 and wireFormat.StartsWith ('\"')) {
-            return ETag{wireFormat.SubString (1, -1)};
-        }
-        if (wireFormat.size () >= 4 and wireFormat.StartsWith ("W/\""sv)) {
-            return ETag{wireFormat.SubString (3, -1), true};
-        }
-        return nullopt;
+        return Common::StdCompat::unexpected<DataExchange::BadFormatException>{DataExchange::BadFormatException{"ill-formed ETag"sv}};
     }
     template <>
     inline Characters::String ETag::As () const

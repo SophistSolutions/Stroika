@@ -208,13 +208,10 @@ Transfer::Cache::Element::Element (const Response& response)
         //      a fixed - length and single - zone subset of the date and time specification used by the Internet Message Format[RFC5322].
         //
         if (HTTP::kHeaderNameEqualsComparer (hi->fKey, HTTP::HeaderName::kETag)) {
-            optional<HTTP::ETag> etag = HTTP::ETag::Parse (hi->fValue); // "xyz", or W/"xyz" - a weak one
-            if (not etag) {
-                Execution::Throw (Execution::Exception{"malformed etag"sv});
-            }
-            fETag       = etag->fValue;
-            fETagIsWeak = etag->fWeak;
-            hi          = headers.erase (hi);
+            HTTP::ETag etag = HTTP::ETag::Parse (hi->fValue); // "xyz", or W/"xyz" - a weak one; throws if malformed
+            fETag           = etag.fValue;
+            fETagIsWeak     = etag.fWeak;
+            hi              = headers.erase (hi);
         }
         else if (HTTP::kHeaderNameEqualsComparer (hi->fKey, HTTP::HeaderName::kExpires)) {
             try {
@@ -231,12 +228,16 @@ Transfer::Cache::Element::Element (const Response& response)
         }
         // Date and Age are only read here - they stay among fOtherHeaders, so an answer from the cache carries them
         else if (HTTP::kHeaderNameEqualsComparer (hi->fKey, HTTP::HeaderName::kDate)) {
-            date = DateTime::ParseQuietly (hi->fValue, DateTime::kHTTPDateFormat); // one that does not parse: as if none (RFC 9110, 6.6.1)
+            date = nullopt; // one that does not parse: as if none (RFC 9110, 6.6.1)
+            if (auto d = DateTime::ParseQuietly (hi->fValue, DateTime::kHTTPDateFormat)) {
+                date = *d;
+            }
             ++hi;
         }
         else if (HTTP::kHeaderNameEqualsComparer (hi->fKey, HTTP::HeaderName::kAge)) {
             // delta-seconds; of a list, the first; one that is not a number is ignored (RFC 9111, 5.1)
-            if (auto a = Number::Parse<uint32_t> (hi->fValue.Tokenize ({','}).FirstValue (String{}).Trim (), {.fAcceptSign = false, .fSaturate = true})) {
+            if (auto a = Number::ParseQuietly<uint32_t> (hi->fValue.Tokenize ({','}).FirstValue (String{}).Trim (),
+                                                         {.fAcceptSign = false, .fSaturate = true})) {
                 age = *a;
             }
             ++hi;

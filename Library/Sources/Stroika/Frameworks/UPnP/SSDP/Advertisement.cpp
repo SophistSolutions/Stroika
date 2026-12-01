@@ -202,8 +202,8 @@ void SSDP::DeSerialize (const Memory::BLOB& b, String* headLine, Advertisement* 
                         ++nDigits;
                     }
                     if (nDigits != 0) {
-                        advertisement->fMaxAge =
-                            Time::Duration{static_cast<double> (Characters::Number::Parse<long long> (rest.SubString (0, nDigits)).value_or (0))};
+                        advertisement->fMaxAge = Time::Duration{
+                            static_cast<double> (Characters::Number::ParseQuietly<long long> (rest.SubString (0, nDigits)).value_or (0))};
                     }
                 }
             }

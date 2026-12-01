@@ -139,7 +139,7 @@ void Exception::ThrowIfError (const String& status, const String& reason)
     if (ss.length () > 3) {
         ss = ss.substr (0, 3);
     }
-    unsigned int s = Number::Parse<unsigned int> (ss).value_or (0);
+    unsigned int s = Number::ParseQuietly<unsigned int> (ss).value_or (0);
     if (s == 0) {
         ThrowIfError (599, "Status: " + status + "; " + reason);
     }

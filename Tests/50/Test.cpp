@@ -1082,7 +1082,7 @@ namespace {
         }
         for (const String& rep : initializer_list<String>{"2026-09-26 10:11:12 and more"sv, "2026-09-26 10:11:12"sv}) {
             size_t consumed = 99;
-            EXPECT_EQ (DateTime::ParseQuietly (rep, locale::classic (), "%Y-%m-%d %H:%M:%S"sv, &consumed), kDateTime);
+            EXPECT_EQ (Execution::ThrowIfFailed (DateTime::ParseQuietly (rep, locale::classic (), "%Y-%m-%d %H:%M:%S"sv, &consumed)), kDateTime);
             EXPECT_EQ (consumed, 19u) << rep;
         }
     }
@@ -1228,14 +1228,17 @@ namespace {
             };
             auto seconds = [] (const auto& parsed) { return parsed ? optional<double>{parsed->template As<double> ()} : nullopt; };
             for (const Case& c : kCases) {
-                EXPECT_EQ (seconds (Duration::Parse (String{c.fText})), c.fSeconds) << c.fText;
+                EXPECT_EQ (seconds (Duration::ParseQuietly (String{c.fText})), c.fSeconds) << c.fText;
             }
             // the constructor (and so "..."_duration) reads as Parse does, throwing the FormatException - which says what is wrong
             EXPECT_EQ ((Duration{"PT30S", {}}.As<time_t> ()), 30);
             EXPECT_THROW ((void)Duration{"P30S"}, Duration::FormatException);
-            EXPECT_TRUE (String::FromNarrowSDKString (Duration::Parse ("P30S"sv).error ().what ()).Contains ("S before the T"sv));
+            EXPECT_TRUE (String::FromNarrowSDKString (Duration::ParseQuietly ("P30S"sv).error ().what ()).Contains ("S before the T"sv));
+            // Parse is ThrowIfFailed (ParseQuietly)
+            EXPECT_EQ (Duration::Parse ("PT30S"sv).As<time_t> (), 30);
+            EXPECT_THROW ((void)Duration::Parse ("P30S"sv), Duration::FormatException);
             EXPECT_THROW ((void)Duration{string{"PT1\xc3\xa9S"}}, Duration::FormatException); // a std::string is not checked for ASCII first
-            EXPECT_FALSE (Duration::Parse ("inf"sv, Duration::ParseOptions{.fAcceptInfinity = false}));
+            EXPECT_FALSE (Duration::ParseQuietly ("inf"sv, Duration::ParseOptions{.fAcceptInfinity = false}));
             // an infinite Duration is written as a floating point one is, and read back
             EXPECT_EQ (Duration{kInfinity}.As<String> (), "inf");
             EXPECT_EQ (Duration{-kInfinity}.As<String> (), "-inf");

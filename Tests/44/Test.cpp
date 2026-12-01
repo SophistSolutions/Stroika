@@ -232,15 +232,17 @@ namespace {
      */
     GTEST_TEST (Foundation_IO_Network_HTTP, WeakETag_)
     {
-        optional<ETag> weak = ETag::Parse ("W/\"v1\""sv);
-        ASSERT_TRUE (weak.has_value ());
-        EXPECT_TRUE (weak->fWeak);
-        EXPECT_EQ (weak->fValue, "v1"sv);
-        EXPECT_EQ (weak->As<String> (), "W/\"v1\""sv);
-        optional<ETag> strong = ETag::Parse ("\"v2\""sv);
-        ASSERT_TRUE (strong.has_value ());
-        EXPECT_FALSE (strong->fWeak);
-        EXPECT_EQ (strong->As<String> (), "\"v2\""sv);
+        ETag weak = ETag::Parse ("W/\"v1\""sv);
+        EXPECT_TRUE (weak.fWeak);
+        EXPECT_EQ (weak.fValue, "v1"sv);
+        EXPECT_EQ (weak.As<String> (), "W/\"v1\""sv);
+        ETag strong = ETag::Parse ("\"v2\""sv);
+        EXPECT_FALSE (strong.fWeak);
+        EXPECT_EQ (strong.As<String> (), "\"v2\""sv);
+        // ill-formed: Parse throws what ParseQuietly returns
+        EXPECT_FALSE (ETag::ParseQuietly ("v3"sv));
+        EXPECT_THROW ((void)ETag::Parse ("v3"sv), DataExchange::BadFormatException);
+        EXPECT_FALSE (IfNoneMatch::ParseQuietly ("\"v4"sv));
 
         Headers h;
         h.Add (String{HeaderName::kETag}, "W/\"v1\""sv);

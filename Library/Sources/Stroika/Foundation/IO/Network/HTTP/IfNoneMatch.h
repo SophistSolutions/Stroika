@@ -7,7 +7,10 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 
 #include "Stroika/Foundation/IO/Network/HTTP/ETag.h"
 
@@ -26,9 +29,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         IfNoneMatch (const Containers::Sequence<ETag>& etags);
 
         /**
-         *  If ill-format or missing, return nullopt, no exception.
+         *  wireFormat as an If-None-Match header's value ("*", or ETags): Parse throws a DataExchange::BadFormatException if it is ill-formed, where
+         *  ParseQuietly returns it instead - Parse (s) is ThrowIfFailed (ParseQuietly (s)).
+         *
+         *  \note Before Stroika v3.0d26 Parse returned optional<IfNoneMatch>, nullopt where it now throws.
          */
-        static optional<IfNoneMatch> Parse (const String& wireFormat);
+        static IfNoneMatch Parse (const String& wireFormat);
+        static Common::StdCompat::expected<IfNoneMatch, DataExchange::BadFormatException> ParseQuietly (const String& wireFormat); ///< \brief the IfNoneMatch, or why not
 
         Containers::Sequence<ETag> fETags;
 

@@ -46,23 +46,29 @@ namespace {
             }
             else if constexpr (integral<T>) {
                 // as UPnP writes one - an optional sign, then decimal digits, leading zeros allowed: Number::Parse's default
-                if (auto r = Number::Parse<T> (s)) {
+                if (auto r = Number::ParseQuietly<T> (s)) {
                     return *r;
                 }
                 return nullopt;
             }
             else if constexpr (floating_point<T>) {
                 // and finite: UPnP has no NaN or infinity
-                if (auto r = Number::Parse<T> (s); r and std::isfinite (*r)) {
+                if (auto r = Number::ParseQuietly<T> (s); r and std::isfinite (*r)) {
                     return *r;
                 }
                 return nullopt;
             }
             else if constexpr (same_as<T, Time::Date>) {
-                return Time::Date::ParseQuietly (s, String{Time::Date::kISO8601Format});
+                if (auto d = Time::Date::ParseQuietly (s, String{Time::Date::kISO8601Format})) {
+                    return *d;
+                }
+                return nullopt;
             }
             else if constexpr (same_as<T, Time::DateTime>) {
-                return Time::DateTime::ParseQuietly (s, Time::DateTime::kISO8601Format);
+                if (auto d = Time::DateTime::ParseQuietly (s, Time::DateTime::kISO8601Format)) {
+                    return *d;
+                }
+                return nullopt;
             }
             else if constexpr (same_as<T, Time::TimeOfDay>) {
                 String time = s;
@@ -71,7 +77,10 @@ namespace {
                     const string u = s.AsUTF8<string> ();
                     time           = String{u.substr (0, u.find_first_of ("Z+-"))};
                 }
-                return Time::TimeOfDay::ParseQuietly (time, String{Time::TimeOfDay::kISO8601Format});
+                if (auto d = Time::TimeOfDay::ParseQuietly (time, String{Time::TimeOfDay::kISO8601Format})) {
+                    return *d;
+                }
+                return nullopt;
             }
             else {
                 // the rest throw on what they cannot read: none of them blocks, so none is interrupted - any exception is a bad value

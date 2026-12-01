@@ -59,7 +59,7 @@ namespace Stroika::Foundation::Execution {
     /**
      *  \brief a type CommandLine::OptionValues::GetArgument<T> reads an option's argument as
      *
-     *  String (the text as given), a number (read by Characters::Number::Parse<T>: the whole word, in range), filesystem::path,
+     *  String (the text as given), a number (read by Characters::Number::ParseQuietly<T>: the whole word, in range), filesystem::path,
      *  Time::Duration (ISO-8601, as PT10S), or an enum with bounds (Common::IBoundedEnum), by its names (Common::kDefaultNames).
      */
     template <typename T>
