@@ -201,9 +201,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
      *
      *  \par Example Usage
      *      \code
-     *          DNS::NativePlatform::Options o;
-     *          o.fTimeout = 5s;
-     *          DNS::sThe = DNS::NativePlatform::New (o);   // lookups give up after 5 seconds
+     *          DNS::sThe = DNS::NativePlatform::New ({{.fTimeout = 5s}});   // lookups give up after 5 seconds
      *      \endcode
      */
     inline constinit Ptr sThe;

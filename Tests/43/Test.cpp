@@ -1137,9 +1137,7 @@ GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
     if (not address) {
         GTEST_SKIP () << "no IPv4 network";
     }
-    DNS::NativePlatform::Options o;
-    o.fTimeout                   = 100ms;
-    DNS::Ptr               dns   = DNS::NativePlatform::New (o);
+    DNS::Ptr               dns   = DNS::NativePlatform::New ({{.fTimeout = 100ms}});
     Time::TimePointSeconds start = Time::GetTickCount ();
     DNS::Expected<String>  name  = dns.ReverseLookupQuietly (*address);
     Time::DurationSeconds  took  = Time::GetTickCount () - start;
