@@ -154,8 +154,10 @@ namespace {
                 });
 #elif qStroika_Platform_Windows
             Require (end - start < numeric_limits<int>::max ());
-            ThrowWSASystemErrorIfSOCKET_ERROR (::sendto (fSD_, reinterpret_cast<const char*> (start), static_cast<int> (end - start), 0,
-                                                         reinterpret_cast<sockaddr*> (&sa), static_cast<int> (sockAddr.GetRequiredSize ())));
+            (void)IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eWrite, IOTimeoutAt_ (SO_SNDTIMEO), [&] () {
+                return ::sendto (fSD_, reinterpret_cast<const char*> (start), static_cast<int> (end - start), 0,
+                                 reinterpret_cast<sockaddr*> (&sa), static_cast<int> (sockAddr.GetRequiredSize ()));
+            });
 #else
             AssertNotImplemented ();
 #endif
@@ -210,38 +212,7 @@ namespace {
             const Time::TimePointSeconds timeoutAt = Time::GetTickCount () + timeout;
 
             // POSIX receives without blocking, waiting only while there is nothing to receive (IOInterruptibly_); Windows waits
-            // first, then receives
-#if qStroika_Platform_Windows
-            {
-                // TMPHACK for - https://github.com/SophistSolutions/Stroika/issues/1096 (STK-964)
-                auto s = Execution::WaitForIOReady{fSD_}.WaitQuietlyUntil (timeoutAt);
-                Execution::Thread::CheckForInterruption ();
-                if (s.empty ()) {
-                    Execution::ThrowError (errc::timed_out);
-                }
-            }
-
-            // Note - COULD have implemented timeout with SO_RCVTIMEO, but that would risk statefulness, and confusion setting/resetting the parameter. Could be done, but this seems
-            // cleaner...
-            constexpr Time::DurationSeconds kMaxPolltime_{numeric_limits<int>::max () / 1000.0};
-            if (timeout < kMaxPolltime_) {
-                // what is left, when the OS is asked - never below zero, which poll () reads as no timeout at all
-                auto millisecondsLeft = [&] () {
-                    return Math::Round<int> (Math::AtLeast<Time::DurationSeconds> (timeoutAt - Time::GetTickCount (), 0s).count () * 1000);
-                };
-                pollfd pollData{};
-                pollData.fd     = fSD_;
-                pollData.events = POLLIN;
-                int nresults;
-                if ((nresults = ::WSAPoll (&pollData, 1, millisecondsLeft ())) == SOCKET_ERROR) {
-                    Execution::ThrowSystemErrNo (::WSAGetLastError ());
-                }
-                if (nresults == 0) [[unlikely]] {
-                    Execution::ThrowError (errc::timed_out);
-                }
-            }
-#endif
-
+            // first, then receives (IOWhenReady_). Either way the wait ends on a thread abort, and gives up at timeoutAt.
             if (packetInfo != nullptr) {
                 return ReceiveMsg_ (intoStart, intoEnd, flag, fromAddress, packetInfo, timeoutAt);
             }
@@ -261,9 +232,10 @@ namespace {
             return result;
 #elif qStroika_Platform_Windows
             Require (intoEnd - intoStart < numeric_limits<int>::max ());
-            size_t result = static_cast<size_t> (ThrowWSASystemErrorIfSOCKET_ERROR (
-                ::recvfrom (fSD_, reinterpret_cast<char*> (intoStart), static_cast<int> (intoEnd - intoStart), flag,
-                            fromAddress == nullptr ? nullptr : reinterpret_cast<sockaddr*> (&sa), fromAddress == nullptr ? nullptr : &salen)));
+            size_t result = static_cast<size_t> (IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, timeoutAt, [&] () {
+                return ::recvfrom (fSD_, reinterpret_cast<char*> (intoStart), static_cast<int> (intoEnd - intoStart), flag,
+                                   fromAddress == nullptr ? nullptr : reinterpret_cast<sockaddr*> (&sa), fromAddress == nullptr ? nullptr : &salen);
+            }));
             if (fromAddress != nullptr) {
                 *fromAddress = sa;
             }
@@ -273,10 +245,9 @@ namespace {
 #endif
         }
         // as recvfrom, but with recvmsg (Windows: WSARecvMsg) - which also reads the IP_PKTINFO / IPV6_PKTINFO the OS sends with
-        // the datagram, once SetReceivePacketInfo (true) - into *packetInfo (else nullopt). POSIX waits for one till timeoutAt;
-        // Windows has waited already
+        // the datagram, once SetReceivePacketInfo (true) - into *packetInfo (else nullopt). Waits for one till timeoutAt.
         size_t ReceiveMsg_ (byte* intoStart, byte* intoEnd, int flag, SocketAddress* fromAddress, optional<PacketInfo>* packetInfo,
-                            [[maybe_unused]] Time::TimePointSeconds timeoutAt)
+                            Time::TimePointSeconds timeoutAt)
         {
             RequireNotNull (packetInfo);
             sockaddr_storage sa{};
@@ -331,7 +302,8 @@ namespace {
             m.Control       = WSABUF{sizeof (control), control};
             m.dwFlags       = static_cast<ULONG> (flag);
             DWORD nBytes    = 0;
-            ThrowWSASystemErrorIfSOCKET_ERROR (fWSARecvMsg_ (fSD_, &m, &nBytes, nullptr, nullptr));
+            (void)IOWhenReady_ (fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, timeoutAt,
+                                [&] () { return fWSARecvMsg_ (fSD_, &m, &nBytes, nullptr, nullptr); });
             size_t            result = nBytes;
             optional<uint8_t> hopLimit; // its control message may come before or after the PKTINFO one
             for (WSACMSGHDR* c = WSA_CMSG_FIRSTHDR (&m); c != nullptr; c = WSA_CMSG_NXTHDR (&m, c)) {

@@ -82,18 +82,18 @@ namespace {
             }
             inherited::Close ();
         }
-#if qStroika_Platform_Windows
-        nonvirtual void Connect_Sync_ (const SocketAddress& sockAddr) const
+        /*
+         *  Connect never makes a blocking connect, with a timeout or without: it makes the socket non-blocking for the connect,
+         *  and waits for the connection in WaitForIOReady, which ends on a thread abort whenever the abort comes. A blocking
+         *  connect does not end on one: on POSIX, an abort just before it is missed (#1195); on Windows, any abort (#1096).
+         */
+        virtual void Connect (const SocketAddress& sockAddr, const optional<Time::Duration>& timeout) const override
         {
+            Debug::TraceContextBumper ctx{"ConnectionOrientedStreamSocket_IMPL_::Connect", "sockAddr={}, timeout={}"_f, sockAddr, timeout};
             AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
-            sockaddr_storage                                 useSockAddr = sockAddr.As<sockaddr_storage> ();
-            ThrowWSASystemErrorIfSOCKET_ERROR (::connect (fSD_, (sockaddr*)&useSockAddr, static_cast<int> (sockAddr.GetRequiredSize ())));
-        }
-#endif
-        nonvirtual void Connect_AsyncWTimeout_ (const SocketAddress& sockAddr, Time::TimePointSeconds timeoutAt) const
-        {
-            AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
-            sockaddr_storage                                 useSockAddr = sockAddr.As<sockaddr_storage> ();
+            // a deadline: time left is computed at each wait
+            const Time::TimePointSeconds timeoutAt   = timeout ? Time::GetTickCount () + *timeout : Time::TimePointSeconds{Time::kInfinity};
+            sockaddr_storage             useSockAddr = sockAddr.As<sockaddr_storage> ();
 #if qStroika_Platform_POSIX
             Execution::Thread::CheckForInterruption (); // here too, as the connect may never have to wait
             // http://developerweb.net/viewtopic.php?id=3196.
@@ -132,67 +132,30 @@ namespace {
                 }
             }
 #elif qStroika_Platform_Windows
-            // what is left of the deadline - never below zero, which select () rejects
-            auto timeLeft = [timeoutAt] () {
-                return Time::Duration{Math::AtLeast<Time::DurationSeconds> (timeoutAt - Time::GetTickCount (), 0s)}.As<timeval> ();
-            };
-            // https://stackoverflow.com/questions/46045434/winsock-c-connect-timeout
+            // Windows cannot read a socket's blocking mode back, so this sets it back to blocking - as Stroika's sockets are
             {
-                u_long block = 1;
-                if (::ioctlsocket (fSD_, FIONBIO, &block) == SOCKET_ERROR) {
-                    Execution::ThrowSystemErrNo (::WSAGetLastError ());
-                }
+                u_long nonBlocking = 1;
+                ThrowWSASystemErrorIfSOCKET_ERROR (::ioctlsocket (fSD_, FIONBIO, &nonBlocking));
             }
             [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept {
-                u_long block = 0; // should have saved old value, but not clear how to read?
-                if (::ioctlsocket (fSD_, FIONBIO, &block) == SOCKET_ERROR) {
-                    //Execution::ThrowSystemErrNo (::WSAGetLastError ());
-                    Assert (false); //FAILURE SETTING BACK TO NOT BLOCKING - SERIOUS
-                }
+                u_long nonBlocking = 0;
+                Verify (::ioctlsocket (fSD_, FIONBIO, &nonBlocking) != SOCKET_ERROR);
             });
             if (::connect (fSD_, (sockaddr*)&useSockAddr, static_cast<int> (sockAddr.GetRequiredSize ())) == SOCKET_ERROR) {
                 if (::WSAGetLastError () != WSAEWOULDBLOCK) {
-                    Execution::ThrowSystemErrNo (::WSAGetLastError ()); // connection failed
+                    Execution::ThrowSystemErrNo (::WSAGetLastError ()); // the connection failed at once
                 }
-                // connection pending
-                Stroika_ATTRIBUTE_INDETERMINATE fd_set setW;
-                FD_ZERO (&setW);
-                FD_SET (fSD_, &setW);
-                Stroika_ATTRIBUTE_INDETERMINATE fd_set setE;
-                FD_ZERO (&setE);
-                FD_SET (fSD_, &setE);
-                timeval time_out = timeLeft ();
-                int     ret      = ::select (0, NULL, &setW, &setE, &time_out);
-                if (ret <= 0) {
-                    // select() failed or connection timed out
-                    if (ret == 0) {
-                        WSASetLastError (WSAETIMEDOUT);
+                // Wait till the socket can write - connected - or the connection failed. WSAPoll (WaitForIOReady) reports a
+                // failed connect only since Windows 10 2004; before that, the wait ran on to timeoutAt.
+                Execution::WaitForIOReady writable{fSD_, { Execution::WaitForIOReady<>::TypeOfMonitor::eWrite }};
+                while (writable.WaitQuietlyUntil (timeoutAt).empty ()) {
+                    if (Time::GetTickCount () >= timeoutAt) {
+                        Execution::ThrowError (errc::timed_out);
                     }
-                    Execution::ThrowSystemErrNo (::WSAGetLastError ()); // connection failed
                 }
-                // Check the errno value returned...
                 if (auto err = getsockopt<int> (SOL_SOCKET, SO_ERROR)) {
                     Execution::ThrowSystemErrNo (err);
                 }
-                // else if got here >0 so succeeded with connection
-            }
-#else
-            AssertNotImplemented ();
-#endif
-        }
-        virtual void Connect (const SocketAddress& sockAddr, const optional<Time::Duration>& timeout) const override
-        {
-            Debug::TraceContextBumper ctx{"ConnectionOrientedStreamSocket_IMPL_::Connect", "sockAddr={}, timeout={}"_f, sockAddr, timeout};
-            // a deadline: time left is computed at each wait
-#if qStroika_Platform_POSIX
-            // with no timeout too: a blocking connect would miss an abort just before it (#1195)
-            Connect_AsyncWTimeout_ (sockAddr, timeout ? Time::GetTickCount () + *timeout : Time::TimePointSeconds{Time::kInfinity});
-#elif qStroika_Platform_Windows
-            if (timeout) {
-                Connect_AsyncWTimeout_ (sockAddr, Time::GetTickCount () + *timeout);
-            }
-            else {
-                Connect_Sync_ (sockAddr);
             }
 #else
             AssertNotImplemented ();

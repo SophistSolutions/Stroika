@@ -1784,6 +1784,39 @@ namespace {
             });
     }
 #endif
+#if qStroika_Platform_Windows
+    // Windows' test of a Connect that waits. On Windows a connection to a full listen queue is refused at once (listen's docs),
+    // so - unlike SocketConnectSeesAnAbortBeforeIt_ on POSIX - this one has to connect to an address that never answers.
+    GTEST_TEST (Foundation_IO_Network, SocketConnectToAnAddressThatNeverAnswersSeesAnAbort_)
+    {
+        Debug::TraceContextBumper ctx{"SocketConnectToAnAddressThatNeverAnswersSeesAnAbort_"};
+        // 192.0.2.1 is in TEST-NET-1, reserved for documentation (RFC 5737): no host has it, so nothing answers a connection
+        // to it, and a connect waits till the OS gives up - unless the network says at once that it cannot reach the address
+        const SocketAddress addr{InternetAddress{192, 0, 2, 1}, 80};
+        {
+            ConnectionOrientedStreamSocket::Ptr probe = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+            const Time::TimePointSeconds        start = Time::GetTickCount ();
+            try {
+                probe.Connect (addr, 1s);
+            }
+            catch (...) {
+                // timed out - as expected - or refused at once; the time it took says which
+            }
+            if (Time::GetTickCount () - start < 500ms) {
+                GTEST_SKIP () << "this network answers a connection to 192.0.2.1 at once, so a Connect to it cannot be made to wait";
+            }
+        }
+        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                client.Connect (addr); // blocks: nothing answers, and this Connect has no timeout
+            },
+            [&] () {
+                // called only if the abort did not end the connect: nothing can end it sooner than the OS giving up on the
+                // address, so this lets that happen
+            });
+    }
+#endif
     GTEST_TEST (Foundation_IO_Network, SocketAcceptSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper           ctx{"SocketAcceptSeesAnAbortBeforeIt_"};
