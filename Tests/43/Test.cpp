@@ -1160,6 +1160,38 @@ GTEST_TEST (Foundation_IO_Network, DNS_Quiet_)
     EXPECT_THROW (DNS::sThe.GetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6), system_error);
 }
 
+#if qStroika_HasComponent_cares
+GTEST_TEST (Foundation_IO_Network, DNS_CAres_)
+{
+    Debug::TraceContextBumper ctx{"DNS_CAres_"};
+    // c-ares answers a numeric address itself, asking no server
+    EXPECT_EQ (DNS::CAres::New ().GetHostAddresses ("127.0.0.1"sv), Containers::Sequence<InternetAddress>{V4::kLocalhost});
+    // asking only a server that never answers (192.0.2.1 - TEST-NET-1, RFC 5737), a lookup gives up after fTimeout, and ends at
+    // once when its thread is aborted. Where the network refuses at once instead (an ICMP error), these pass without proving
+    // anything.
+    DNS::CAres::Options o;
+    o.fServers = Containers::Sequence<InternetAddress>{InternetAddress{192, 0, 2, 1}};
+    o.fTimeout = 200ms;
+    {
+        DNS::Ptr                      dns   = DNS::CAres::New (o);
+        Time::TimePointSeconds        start = Time::GetTickCount ();
+        DNS::Expected<DNS::HostEntry> e     = dns.QuietGetHostEntry ("www.example.com"sv);
+        DbgTrace ("lookup asking a silent server ended after {}"_f, Time::GetTickCount () - start);
+        EXPECT_FALSE (e);
+        EXPECT_LT (Time::GetTickCount () - start, 1s);
+    }
+    o.fTimeout = Time::kInfinity;
+    {
+        DNS::Ptr dns = DNS::CAres::New (o);
+        Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)dns.QuietGetHostEntry ("www.example.com"sv); }, Execution::Thread::eAutoStart);
+        Execution::Sleep (100ms);
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        t.AbortAndWaitForDone ();
+        EXPECT_LT (Time::GetTickCount () - start, 1s);
+    }
+}
+#endif
+
 GTEST_TEST (Foundation_IO_Network, DNS_AddressLiteral_)
 {
     Debug::TraceContextBumper ctx{"DNS_AddressLiteral_"};

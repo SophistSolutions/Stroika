@@ -13,6 +13,9 @@
 #include <thread>
 #include <vector>
 
+#if qStroika_HasComponent_cares
+#include <ares.h>
+#endif
 #if qStroika_Platform_POSIX
 #include <netdb.h>
 #include <sys/socket.h>
@@ -242,22 +245,52 @@ namespace {
     };
 
     /*
-     *  Runs work on pool, and waits for its answer - interruptibly, and until timeout: an abort throws Thread::AbortException, a
-     *  timeout returns nullopt. Either way, work - once started - finishes on its pool thread, and its answer is dropped.
+     *  A lookup's answer, as its caller waits for it from its answerer - a pool thread (@see LookupPool_), or c-ares's own. Made
+     *  with std's make_shared, as the answerer may be the one to free it; and Set () uses no Stroika code.
+     */
+    template <typename RESULT>
+    struct Answer_ {
+        Execution::ConditionVariable<> fChanged; // its notify_all is std's
+        optional<RESULT>               fResult;
+        exception_ptr                  fException;
+
+        // by the answerer: its answer, or what it threw
+        void Set (optional<RESULT>&& result, exception_ptr e) noexcept
+        {
+            {
+                lock_guard critSec{fChanged.fMutex};
+                fResult    = move (result);
+                fException = e;
+            }
+            fChanged.notify_all ();
+        }
+
+        // by the caller: waits interruptibly - an abort throws Thread::AbortException - for the answer (rethrowing what the answerer
+        // threw), and until timeout: then nullopt
+        optional<RESULT> Wait (Time::DurationSeconds timeout)
+        {
+            Time::TimePointSeconds                   timeoutAt = Time::GetTickCount () + timeout;
+            Execution::ConditionVariable<>::LockType lock{fChanged.fMutex};
+            if (not fChanged.wait_until (lock, timeoutAt, [&] () { return fResult or fException; })) {
+                return nullopt;
+            }
+            if (fException) {
+                rethrow_exception (fException);
+            }
+            return move (fResult);
+        }
+    };
+
+    /*
+     *  Runs work on pool, and waits for its answer (@see Answer_::Wait): an abort, or a timeout, leaves work - once started - to
+     *  finish on its pool thread, its answer dropped.
      *
      *  work, and RESULT, use no Stroika code (@see LookupPool_).
      */
     template <typename RESULT>
     optional<RESULT> Lookup_ (LookupPool_& pool, Time::DurationSeconds timeout, function<RESULT ()>&& work)
     {
-        // What the caller and the pool thread share: std's make_shared, as the pool thread may be the one to free it
-        struct Answer_ {
-            Execution::ConditionVariable<> fChanged; // its notify_all is std's
-            optional<RESULT>               fResult;
-            exception_ptr                  fException;
-        };
-        Time::TimePointSeconds timeoutAt = Time::GetTickCount () + timeout;
-        auto                   answer    = make_shared<Answer_> ();
+        auto answer = make_shared<Answer_<RESULT>> ();
         pool.Add ([answer, work = move (work)] () noexcept {
             optional<RESULT> result;
             exception_ptr    e;
@@ -267,21 +300,44 @@ namespace {
             catch (...) {
                 e = current_exception ();
             }
-            {
-                lock_guard critSec{answer->fChanged.fMutex};
-                answer->fResult    = move (result);
-                answer->fException = e;
-            }
-            answer->fChanged.notify_all ();
+            answer->Set (move (result), e);
         });
-        Execution::ConditionVariable<>::LockType lock{answer->fChanged.fMutex};
-        if (not answer->fChanged.wait_until (lock, timeoutAt, [&] () { return answer->fResult or answer->fException; })) {
-            return nullopt;
+        return answer->Wait (timeout);
+    }
+
+    // What a lookup found, in Stroika's types - on the caller's thread
+    DNS::HostEntry ToHostEntry_ (const RawHostEntry_& raw)
+    {
+        // @todo proplerly support http://www.ietf.org/rfc/rfc3987.txt and UTF8 etc.
+        // See http://linux.die.net/man/3/getaddrinfo for info on glibc support for AI_IDN etc..
+        // and how todo on windows (or do myself portably?)
+        //
+        //  NI_IDN -- If this flag is used, then the name found in the lookup process is converted from IDN format
+        //  to the locale's encoding if necessary. ASCII-only names are not affected by the conversion, which makes
+        //  this flag usable in existing programs and environments.
+        DNS::HostEntry result;
+        result.fCanonicalName = String::FromUTF8 (raw.fCanonicalName); // utf8 part a WAG
+        for (const string& a : raw.fAliases) {
+            result.fAliases += String::FromUTF8 (a);
         }
-        if (answer->fException) {
-            rethrow_exception (answer->fException);
+        for (const auto& [sa, length] : raw.fAddresses) {
+            SocketAddress s{reinterpret_cast<const sockaddr*> (&sa), length};
+            if (s.IsInternetAddress ()) {
+                result.fAddressList += s.GetInternetAddress ();
+            }
         }
-        return move (*answer->fResult);
+        return result;
+    }
+
+    // a hostname as getaddrinfo wants it: UTF-8, and no [] around a numeric address
+    string HostForLookup_ (const String& hostNameOrAddress)
+    {
+        string host = hostNameOrAddress.AsUTF8<string> (); // BAD - SB tstring - or??? not sure what... - I think need to map to Punycode
+        if (not host.empty () and host[0] == '[' and host[host.size () - 1] == ']' and isdigit (host[1])) {
+            // only allowed [] around numeric ip addresses
+            host = host.substr (1, host.size () - 2);
+        }
+        return host;
     }
 
     constexpr unsigned int kNativePlatformDefaultThreadCount_{2};
@@ -297,11 +353,7 @@ namespace {
 #if qStroika_Platform_Windows
             IO::Network::Platform::Windows::WinSock::AssureStarted ();
 #endif
-            string host = hostNameOrAddress.AsUTF8<string> (); // BAD - SB tstring - or??? not sure what... - I think need to map to Punycode
-            if (not host.empty () and host[0] == '[' and host[host.size () - 1] == ']' and isdigit (host[1])) {
-                // only allowed [] around numeric ip addresses
-                host = host.substr (1, host.size () - 2);
-            }
+            string host = HostForLookup_ (hostNameOrAddress);
             // a numeric address is answered at once - getaddrinfo looks nothing up for it; anything else on a pool thread
             RawHostEntry_ raw = GetAddrInfo_ (host, true);
             if (raw.fErrCode == EAI_NONAME) {
@@ -315,25 +367,7 @@ namespace {
                 // @todo - I think we need to capture erron as well if errCode == EAI_SYSTEM (see http://man7.org/linux/man-pages/man3/getaddrinfo.3.html)
                 return Unexpected_{SystemErrorException{raw.fErrCode, DNS_error_category_ ()}};
             }
-            // @todo proplerly support http://www.ietf.org/rfc/rfc3987.txt and UTF8 etc.
-            // See http://linux.die.net/man/3/getaddrinfo for info on glibc support for AI_IDN etc..
-            // and how todo on windows (or do myself portably?)
-            //
-            //  NI_IDN -- If this flag is used, then the name found in the lookup process is converted from IDN format
-            //  to the locale's encoding if necessary. ASCII-only names are not affected by the conversion, which makes
-            //  this flag usable in existing programs and environments.
-            DNS::HostEntry result;
-            result.fCanonicalName = String::FromUTF8 (raw.fCanonicalName); // utf8 part a WAG
-            for (const string& a : raw.fAliases) {
-                result.fAliases += String::FromUTF8 (a);
-            }
-            for (const auto& [sa, length] : raw.fAddresses) {
-                SocketAddress s{reinterpret_cast<const sockaddr*> (&sa), length};
-                if (s.IsInternetAddress ()) {
-                    result.fAddressList += s.GetInternetAddress ();
-                }
-            }
-            return result;
+            return ToHostEntry_ (raw);
         }
         virtual DNS::Expected<String> ReverseLookup (const InternetAddress& address) const override
         {
@@ -468,3 +502,182 @@ DNS::Ptr DNS::NativePlatform::New (const Options& options)
     Require (options.fThreadCount.value_or (1) >= 1);
     return Ptr{MakeSharedPtr<NativeRep_> (options)};
 }
+
+#if qStroika_HasComponent_cares
+namespace {
+    class cares_error_category_ : public error_category {
+    public:
+        virtual const char* name () const noexcept override
+        {
+            return "c-ares";
+        }
+        virtual error_condition default_error_condition (int ev) const noexcept override
+        {
+            switch (ev) {
+                case ARES_ENOTFOUND:
+                case ARES_ENODATA:
+                case ARES_ENONAME:
+                    return error_condition{errc::no_such_device}; // as the DNS category maps EAI_NONAME
+                case ARES_ETIMEOUT:
+                    return error_condition{errc::timed_out};
+                case ARES_ECONNREFUSED:
+                    return error_condition{errc::connection_refused};
+                case ARES_ENOMEM:
+                    return error_condition{errc::not_enough_memory};
+                case ARES_ECANCELLED:
+                case ARES_EDESTRUCTION:
+                    return error_condition{errc::operation_canceled};
+            }
+            return error_category::default_error_condition (ev);
+        }
+        virtual string message (int ev) const override
+        {
+            return ::ares_strerror (ev);
+        }
+    };
+    const error_category& CAres_error_category_ () noexcept
+    {
+        return Common::Immortalize<cares_error_category_> ();
+    }
+
+    // ares_library_init (), once per process: c-ares requires it before any other call
+    void AssureCAresInitialized_ ()
+    {
+        static const bool kInitialized_ = [] () {
+            if (int r = ::ares_library_init (ARES_LIB_INIT_ALL); r != ARES_SUCCESS) {
+                ThrowError (error_code{r, CAres_error_category_ ()});
+            }
+            return true;
+        }();
+        Assert (kInitialized_);
+    }
+
+    /*
+     *  A c-ares channel with its own event thread (ARES_OPT_EVENT_THREAD), which runs each lookup's callback: the callback copies
+     *  its answer into an Answer_, in standard types (as a pool thread does - @see LookupPool_), for its caller waiting.
+     */
+    struct CAresRep_ final : DNS::IRep {
+        CAresRep_ (const DNS::CAres::Options& options)
+            : fTimeout_{options.fTimeout}
+        {
+#if qStroika_Platform_Windows
+            IO::Network::Platform::Windows::WinSock::AssureStarted ();
+#endif
+            AssureCAresInitialized_ ();
+            ares_options o{};
+            o.evsys = ARES_EVSYS_DEFAULT;
+            if (int r = ::ares_init_options (&fChannel_, &o, ARES_OPT_EVENT_THREAD); r != ARES_SUCCESS) {
+                ThrowError (error_code{r, CAres_error_category_ ()});
+            }
+            if (options.fServers) {
+                string servers; // as ares_set_servers_csv wants them: "192.0.2.1,[2001:db8::1]"
+                for (const InternetAddress& a : *options.fServers) {
+                    string addr = a.As<String> ().AsASCII<string> ();
+                    servers += (servers.empty () ? "" : ",") + (a.GetAddressFamily () == InternetAddress::AddressFamily::V6 ? "[" + addr + "]" : addr);
+                }
+                if (int r = ::ares_set_servers_csv (fChannel_, servers.c_str ()); r != ARES_SUCCESS) {
+                    ::ares_destroy (fChannel_);
+                    ThrowError (error_code{r, CAres_error_category_ ()});
+                }
+            }
+        }
+        CAresRep_ (const CAresRep_&) = delete;
+        virtual ~CAresRep_ ()
+        {
+            ::ares_destroy (fChannel_); // ends its lookups still going: each answered ARES_EDESTRUCTION, its answer dropped
+        }
+        virtual DNS::Expected<DNS::HostEntry> GetHostEntry (const String& hostNameOrAddress) const override
+        {
+            string              host = HostForLookup_ (hostNameOrAddress);
+            ares_addrinfo_hints hints{};
+            hints.ai_family   = AF_UNSPEC;
+            hints.ai_socktype = SOCK_STREAM;
+            hints.ai_flags    = ARES_AI_CANONNAME;
+            auto answer       = make_shared<Answer_<RawHostEntry_>> ();
+            // the callback's arg holds the answer, so it stays till the callback, though its caller is gone; and frees it
+            ::ares_getaddrinfo (fChannel_, host.c_str (), nullptr, &hints, &OnAddrInfo_, new shared_ptr<Answer_<RawHostEntry_>>{answer});
+            optional<RawHostEntry_> raw = answer->Wait (fTimeout_);
+            if (not raw) {
+                return Unexpected_{SystemErrorException{make_error_code (errc::timed_out)}};
+            }
+            if (raw->fErrCode != ARES_SUCCESS) {
+                return Unexpected_{SystemErrorException{raw->fErrCode, CAres_error_category_ ()}};
+            }
+            return ToHostEntry_ (*raw);
+        }
+        virtual DNS::Expected<String> ReverseLookup (const InternetAddress& address) const override
+        {
+            SocketAddress    sa{address, 0};
+            sockaddr_storage saData = sa.As<sockaddr_storage> ();
+            auto             answer = make_shared<Answer_<RawName_>> ();
+            ::ares_getnameinfo (fChannel_, reinterpret_cast<const sockaddr*> (&saData), static_cast<ares_socklen_t> (sa.GetRequiredSize ()),
+                                ARES_NI_LOOKUPHOST | ARES_NI_NAMEREQD, &OnNameInfo_, new shared_ptr<Answer_<RawName_>>{answer});
+            optional<RawName_> raw = answer->Wait (fTimeout_);
+            if (not raw) {
+                return Unexpected_{SystemErrorException{make_error_code (errc::timed_out)}};
+            }
+            if (raw->fErrCode != ARES_SUCCESS) {
+                return Unexpected_{SystemErrorException{raw->fErrCode, CAres_error_category_ ()}}; // ARES_ENOTFOUND, for no name: errc::no_such_device
+            }
+            return String::FromUTF8 (raw->fName);
+        }
+        static void OnAddrInfo_ (void* arg, int status, [[maybe_unused]] int timeouts, ares_addrinfo* result) noexcept
+        {
+            unique_ptr<shared_ptr<Answer_<RawHostEntry_>>> answer{static_cast<shared_ptr<Answer_<RawHostEntry_>>*> (arg)};
+            optional<RawHostEntry_>                        raw;
+            exception_ptr                                  e;
+            try {
+                raw.emplace ().fErrCode = status;
+                if (status == ARES_SUCCESS and result != nullptr) {
+                    if (result->name != nullptr) {
+                        raw->fCanonicalName = result->name;
+                    }
+                    for (ares_addrinfo_cname* c = result->cnames; c != nullptr; c = c->next) {
+                        if (c->alias != nullptr and c->alias[0] != '\0') {
+                            raw->fAliases.push_back (c->alias);
+                        }
+                    }
+                    for (ares_addrinfo_node* n = result->nodes; n != nullptr; n = n->ai_next) {
+                        sockaddr_storage sa{};
+                        ::memcpy (&sa, n->ai_addr, min<size_t> (n->ai_addrlen, sizeof (sa)));
+                        raw->fAddresses.push_back ({sa, n->ai_addrlen});
+                    }
+                }
+            }
+            catch (...) {
+                e = current_exception ();
+            }
+            ::ares_freeaddrinfo (result);
+            (*answer)->Set (move (raw), e);
+        }
+        static void OnNameInfo_ (void* arg, int status, [[maybe_unused]] int timeouts, char* node, [[maybe_unused]] char* service) noexcept
+        {
+            unique_ptr<shared_ptr<Answer_<RawName_>>> answer{static_cast<shared_ptr<Answer_<RawName_>>*> (arg)};
+            optional<RawName_>                        raw;
+            exception_ptr                             e;
+            try {
+                raw.emplace ().fErrCode = status;
+                if (status == ARES_SUCCESS and node != nullptr) {
+                    raw->fName = node;
+                }
+            }
+            catch (...) {
+                e = current_exception ();
+            }
+            (*answer)->Set (move (raw), e);
+        }
+        Time::DurationSeconds fTimeout_;
+        ares_channel_t*       fChannel_{nullptr};
+    };
+}
+
+/*
+ ********************************************************************************
+ ******************************* DNS::CAres::New ********************************
+ ********************************************************************************
+ */
+DNS::Ptr DNS::CAres::New (const Options& options)
+{
+    return Ptr{MakeSharedPtr<CAresRep_> (options)};
+}
+#endif

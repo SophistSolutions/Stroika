@@ -25,8 +25,8 @@
  */
 
 /**
- *  DNS (Domain Name Service) resolvers: a DNS::Ptr, made by an implementation's New () (NativePlatform::New ()), and DNS::sThe,
- *  the one Stroika uses.
+ *  DNS (Domain Name Service) resolvers: a DNS::Ptr, made by an implementation's New () (NativePlatform::New (), CAres::New ()),
+ *  and DNS::sThe, the one Stroika uses.
  *
  *  Every lookup is a cancellation point: aborting the thread doing one (Thread::Abort) ends it at once, with
  *  Thread::AbortException - whatever the operating system's own lookup is doing.
@@ -229,6 +229,29 @@ namespace Stroika::Foundation::IO::Network::DNS {
          */
         Ptr New (const Options& options = {});
     }
+
+#if qStroika_HasComponent_cares
+    /**
+     *  c-ares (https://c-ares.org), an asynchronous DNS client: it asks DNS servers, and reads the hosts file - but does no
+     *  mDNS, NetBIOS or LLMNR, so it finds no name for a device on the local network that has only those (NativePlatform's
+     *  lookups do).
+     *
+     *  Its lookups are waited for interruptibly too, and for at most fTimeout; one given up keeps going inside c-ares until c-ares's
+     *  own timeout, its answer dropped.
+     */
+    namespace CAres {
+        struct Options : DNS::Options {
+            /**
+             *  The DNS servers to ask (on port 53); unset, the system's.
+             */
+            optional<Sequence<InternetAddress>> fServers;
+        };
+
+        /**
+         */
+        Ptr New (const Options& options = {});
+    }
+#endif
 
     // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
     [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] inline const Ptr& kThe = sThe;
