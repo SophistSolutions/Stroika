@@ -52,7 +52,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
 
     /**
      *  A lookup's answer, or why not - a SystemErrorException: errc::no_such_device for a name (or address) with no answer,
-     *  errc::timed_out where it gave up (Options::fTimeout), else the implementation's own error. What the Quiet lookups (and
+     *  errc::timed_out where it gave up (Options::fTimeout), else the implementation's own error. What the ...Quietly lookups (and
      *  IRep's) return; ThrowIfFailed () throws the why - which is just what the lookups that throw throw.
      */
     template <typename T>
@@ -98,7 +98,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
     /**
      *  A DNS resolver: a copy shares its rep.
      *
-     *  Each lookup comes in two forms: one that throws if it fails, and a Quiet one that returns its answer, or why not
+     *  Each lookup comes in two forms: one that throws if it fails, and a ...Quietly one that returns its answer, or why not
      *  (@see Expected). Both throw Thread::AbortException, if their thread is aborted - an abort is not an error to swallow.
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
@@ -129,7 +129,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *  \note   ***Cancelation Point***
          */
         nonvirtual HostEntry GetHostEntry (const String& hostNameOrAddress) const;
-        nonvirtual Expected<HostEntry> QuietGetHostEntry (const String& hostNameOrAddress) const; ///< \brief the entry, or why not
+        nonvirtual Expected<HostEntry> GetHostEntryQuietly (const String& hostNameOrAddress) const; ///< \brief the entry, or why not
 
     public:
         /**
@@ -146,16 +146,14 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *
          *  \par Example Usage
          *      \code
-         *          if (Expected<String> name = DNS::sThe.QuietReverseLookup (address)) {
+         *          if (Expected<String> name = DNS::sThe.ReverseLookupQuietly (address)) {
          *              use (*name);
          *          }
          *      \endcode
          *
-         *  \note   Before Stroika v3.0d26 it returned optional<String>, nullopt for no name or a failure alike.
-         *
          *  \note   ***Cancelation Point***
          */
-        nonvirtual Expected<String> QuietReverseLookup (const InternetAddress& address) const;
+        nonvirtual Expected<String> ReverseLookupQuietly (const InternetAddress& address) const;
 
     public:
         /**
@@ -165,9 +163,9 @@ namespace Stroika::Foundation::IO::Network::DNS {
          */
         nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress) const;
         nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief only the addresses of that family
-        nonvirtual Expected<Sequence<InternetAddress>> QuietGetHostAddresses (const String& hostNameOrAddress) const; ///< \brief the addresses, or why not
-        nonvirtual Expected<Sequence<InternetAddress>> QuietGetHostAddresses (const String& hostNameOrAddress,
-                                                                              InternetAddress::AddressFamily family) const; ///< \brief the addresses of that family, or why not
+        nonvirtual Expected<Sequence<InternetAddress>> GetHostAddressesQuietly (const String& hostNameOrAddress) const; ///< \brief the addresses, or why not
+        nonvirtual Expected<Sequence<InternetAddress>> GetHostAddressesQuietly (const String& hostNameOrAddress,
+                                                                                InternetAddress::AddressFamily family) const; ///< \brief the addresses of that family, or why not
 
     public:
         /**
@@ -181,8 +179,12 @@ namespace Stroika::Foundation::IO::Network::DNS {
          */
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress) const;
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family
-        nonvirtual Expected<InternetAddress> QuietGetHostAddress (const String& hostNameOrAddress) const; ///< \brief the address, or why not
-        nonvirtual Expected<InternetAddress> QuietGetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family, or why not
+        nonvirtual Expected<InternetAddress> GetHostAddressQuietly (const String& hostNameOrAddress) const; ///< \brief the address, or why not
+        nonvirtual Expected<InternetAddress> GetHostAddressQuietly (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family, or why not
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - use ReverseLookupQuietly")]] Expected<String> QuietReverseLookup (const InternetAddress& address) const;
 
     private:
         // The rep - copied under fLock_, so it stays while used, if this is assigned to meanwhile

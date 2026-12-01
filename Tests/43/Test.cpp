@@ -1121,7 +1121,7 @@ GTEST_TEST (Foundation_IO_Network, DNS_LookupEndsWhenAborted_)
     if (not address) {
         GTEST_SKIP () << "no IPv4 network";
     }
-    Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)DNS::sThe.QuietReverseLookup (*address); }, Execution::Thread::eAutoStart);
+    Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)DNS::sThe.ReverseLookupQuietly (*address); }, Execution::Thread::eAutoStart);
     Execution::Sleep (100ms);
     Time::TimePointSeconds start = Time::GetTickCount ();
     t.AbortAndWaitForDone ();
@@ -1141,20 +1141,20 @@ GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
     o.fTimeout                   = 100ms;
     DNS::Ptr               dns   = DNS::NativePlatform::New (o);
     Time::TimePointSeconds start = Time::GetTickCount ();
-    DNS::Expected<String>  name  = dns.QuietReverseLookup (*address);
+    DNS::Expected<String>  name  = dns.ReverseLookupQuietly (*address);
     EXPECT_FALSE (name); // timed out - or, where the lookup is quick, no name
     DbgTrace ("lookup of {} ended after {}"_f, *address, Time::GetTickCount () - start);
     EXPECT_LT (Time::GetTickCount () - start, 1s);
 }
 
-GTEST_TEST (Foundation_IO_Network, DNS_Quiet_)
+GTEST_TEST (Foundation_IO_Network, DNS_Quietly_)
 {
-    Debug::TraceContextBumper ctx{"DNS_Quiet_"};
-    // a Quiet lookup gives its answer, or why not - and the throwing one throws that why
-    DNS::Expected<Containers::Sequence<InternetAddress>> addresses = DNS::sThe.QuietGetHostAddresses ("127.0.0.1"sv);
+    Debug::TraceContextBumper ctx{"DNS_Quietly_"};
+    // a ...Quietly lookup gives its answer, or why not - and the throwing one throws that why
+    DNS::Expected<Containers::Sequence<InternetAddress>> addresses = DNS::sThe.GetHostAddressesQuietly ("127.0.0.1"sv);
     ASSERT_TRUE (addresses);
     EXPECT_EQ (*addresses, Containers::Sequence<InternetAddress>{V4::kLocalhost});
-    DNS::Expected<InternetAddress> v6 = DNS::sThe.QuietGetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6);
+    DNS::Expected<InternetAddress> v6 = DNS::sThe.GetHostAddressQuietly ("127.0.0.1"sv, InternetAddress::AddressFamily::V6);
     ASSERT_FALSE (v6);
     EXPECT_TRUE (Execution::IsA (v6.error (), errc::no_such_device));
     EXPECT_THROW (DNS::sThe.GetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6), system_error);
@@ -1175,15 +1175,16 @@ GTEST_TEST (Foundation_IO_Network, DNS_CAres_)
     {
         DNS::Ptr                      dns   = DNS::CAres::New (o);
         Time::TimePointSeconds        start = Time::GetTickCount ();
-        DNS::Expected<DNS::HostEntry> e     = dns.QuietGetHostEntry ("www.example.com"sv);
+        DNS::Expected<DNS::HostEntry> e     = dns.GetHostEntryQuietly ("www.example.com"sv);
         DbgTrace ("lookup asking a silent server ended after {}"_f, Time::GetTickCount () - start);
         EXPECT_FALSE (e);
         EXPECT_LT (Time::GetTickCount () - start, 1s);
     }
     o.fTimeout = Time::kInfinity;
     {
-        DNS::Ptr dns = DNS::CAres::New (o);
-        Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)dns.QuietGetHostEntry ("www.example.com"sv); }, Execution::Thread::eAutoStart);
+        DNS::Ptr               dns = DNS::CAres::New (o);
+        Execution::Thread::Ptr t =
+            Execution::Thread::New ([&] () { (void)dns.GetHostEntryQuietly ("www.example.com"sv); }, Execution::Thread::eAutoStart);
         Execution::Sleep (100ms);
         Time::TimePointSeconds start = Time::GetTickCount ();
         t.AbortAndWaitForDone ();

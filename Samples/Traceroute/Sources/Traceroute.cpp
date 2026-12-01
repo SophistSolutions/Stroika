@@ -131,7 +131,7 @@ int main (int argc, const char* argv[])
                             return "*"sv;
                         }
                         String addrStr = h.fAddress.As<String> ();
-                        if (auto rdnsName = DNS::sThe.QuietReverseLookup (h.fAddress)) {
+                        if (auto rdnsName = DNS::sThe.ReverseLookupQuietly (h.fAddress)) {
                             return *rdnsName + " ["_k + addrStr + "]"_k;
                         }
                         else {

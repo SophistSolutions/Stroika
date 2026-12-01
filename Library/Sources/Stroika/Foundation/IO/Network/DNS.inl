@@ -16,13 +16,13 @@ namespace Stroika::Foundation::IO::Network::DNS {
     }
     inline HostEntry Ptr::GetHostEntry (const String& hostNameOrAddress) const
     {
-        return Execution::ThrowIfFailed (QuietGetHostEntry (hostNameOrAddress));
+        return Execution::ThrowIfFailed (GetHostEntryQuietly (hostNameOrAddress));
     }
-    inline Expected<HostEntry> Ptr::QuietGetHostEntry (const String& hostNameOrAddress) const
+    inline Expected<HostEntry> Ptr::GetHostEntryQuietly (const String& hostNameOrAddress) const
     {
         return GetRep_ ()->GetHostEntry (hostNameOrAddress);
     }
-    inline Expected<String> Ptr::QuietReverseLookup (const InternetAddress& address) const
+    inline Expected<String> Ptr::ReverseLookupQuietly (const InternetAddress& address) const
     {
         return GetRep_ ()->ReverseLookup (address);
     }
@@ -32,15 +32,15 @@ namespace Stroika::Foundation::IO::Network::DNS {
     }
     inline Sequence<InternetAddress> Ptr::GetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const
     {
-        return Execution::ThrowIfFailed (QuietGetHostAddresses (hostNameOrAddress, family));
+        return Execution::ThrowIfFailed (GetHostAddressesQuietly (hostNameOrAddress, family));
     }
     inline InternetAddress Ptr::GetHostAddress (const String& hostNameOrAddress) const
     {
-        return Execution::ThrowIfFailed (QuietGetHostAddress (hostNameOrAddress));
+        return Execution::ThrowIfFailed (GetHostAddressQuietly (hostNameOrAddress));
     }
     inline InternetAddress Ptr::GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const
     {
-        return Execution::ThrowIfFailed (QuietGetHostAddress (hostNameOrAddress, family));
+        return Execution::ThrowIfFailed (GetHostAddressQuietly (hostNameOrAddress, family));
     }
 
     /*
@@ -51,6 +51,10 @@ namespace Stroika::Foundation::IO::Network::DNS {
     inline Ptr Default ()
     {
         return sThe;
+    }
+    inline Expected<String> Ptr::QuietReverseLookup (const InternetAddress& address) const
+    {
+        return ReverseLookupQuietly (address);
     }
 
 }

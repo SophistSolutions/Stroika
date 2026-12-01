@@ -434,7 +434,7 @@ auto DNS::Ptr::GetRep_ () const -> shared_ptr<IRep>
 
 optional<String> DNS::Ptr::ReverseLookup (const InternetAddress& address) const
 {
-    Expected<String> name = QuietReverseLookup (address);
+    Expected<String> name = ReverseLookupQuietly (address);
     if (name) {
         return *name;
     }
@@ -444,19 +444,19 @@ optional<String> DNS::Ptr::ReverseLookup (const InternetAddress& address) const
     Throw (name.error ());
 }
 
-auto DNS::Ptr::QuietGetHostAddresses (const String& hostNameOrAddress) const -> Expected<Sequence<InternetAddress>>
+auto DNS::Ptr::GetHostAddressesQuietly (const String& hostNameOrAddress) const -> Expected<Sequence<InternetAddress>>
 {
-    Expected<HostEntry> e = QuietGetHostEntry (hostNameOrAddress);
+    Expected<HostEntry> e = GetHostEntryQuietly (hostNameOrAddress);
     if (not e) {
         return Unexpected_{e.error ()};
     }
     return e->fAddressList;
 }
 
-auto DNS::Ptr::QuietGetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const
+auto DNS::Ptr::GetHostAddressesQuietly (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const
     -> Expected<Sequence<InternetAddress>>
 {
-    Expected<Sequence<InternetAddress>> all = QuietGetHostAddresses (hostNameOrAddress);
+    Expected<Sequence<InternetAddress>> all = GetHostAddressesQuietly (hostNameOrAddress);
     if (not all) {
         return all;
     }
@@ -482,14 +482,14 @@ namespace {
     }
 }
 
-auto DNS::Ptr::QuietGetHostAddress (const String& hostNameOrAddress) const -> Expected<InternetAddress>
+auto DNS::Ptr::GetHostAddressQuietly (const String& hostNameOrAddress) const -> Expected<InternetAddress>
 {
-    return First_ (QuietGetHostAddresses (hostNameOrAddress));
+    return First_ (GetHostAddressesQuietly (hostNameOrAddress));
 }
 
-auto DNS::Ptr::QuietGetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const -> Expected<InternetAddress>
+auto DNS::Ptr::GetHostAddressQuietly (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const -> Expected<InternetAddress>
 {
-    return First_ (QuietGetHostAddresses (hostNameOrAddress, family));
+    return First_ (GetHostAddressesQuietly (hostNameOrAddress, family));
 }
 
 /*
