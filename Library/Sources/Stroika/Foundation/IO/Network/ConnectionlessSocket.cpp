@@ -147,10 +147,11 @@ namespace {
             AssertExternallySynchronizedChecker::WriteContext declareContext{this->fThisAssertExternallySynchronized};
             sockaddr_storage                                  sa = sockAddr.As<sockaddr_storage> ();
 #if qStroika_Platform_POSIX
-            Handle_ErrNoResultInterruption ([this, &start, &end, &sa, &sockAddr] () -> int {
-                return ::sendto (fSD_, reinterpret_cast<const char*> (start), end - start, 0, reinterpret_cast<sockaddr*> (&sa),
-                                 sockAddr.GetRequiredSize ());
-            });
+            (void)IOInterruptibly_ (
+                fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eWrite, [this] () { return IOTimeoutAt_ (SO_SNDTIMEO); },
+                [&] () {
+                    return ::sendto (fSD_, start, end - start, MSG_DONTWAIT, reinterpret_cast<sockaddr*> (&sa), sockAddr.GetRequiredSize ());
+                });
 #elif qStroika_Platform_Windows
             Require (end - start < numeric_limits<int>::max ());
             ThrowWSASystemErrorIfSOCKET_ERROR (::sendto (fSD_, reinterpret_cast<const char*> (start), static_cast<int> (end - start), 0,

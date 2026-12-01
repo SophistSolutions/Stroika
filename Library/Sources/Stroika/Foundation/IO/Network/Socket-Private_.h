@@ -295,6 +295,19 @@ namespace Stroika::Foundation::IO::Network {
                 socklen_t optvallen = sizeof (arg);
                 this->setsockopt (level, optname, &arg, optvallen);
             }
+#if qStroika_Platform_POSIX
+            // when a call that has to wait (IOInterruptibly_) gives up, as a blocking call would: once the socket's own timeout for
+            // it (optName: SO_RCVTIMEO or SO_SNDTIMEO; zero is none) has passed - reported as errc::timed_out, as Windows reports it
+            // (WSAETIMEDOUT)
+            nonvirtual Time::TimePointSeconds IOTimeoutAt_ (int optName) const
+            {
+                timeval tv = getsockopt<timeval> (SOL_SOCKET, optName);
+                if (tv.tv_sec == 0 and tv.tv_usec == 0) {
+                    return Time::TimePointSeconds{Time::kInfinity};
+                }
+                return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
+            }
+#endif
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized;
         };
     }
