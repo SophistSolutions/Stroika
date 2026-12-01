@@ -127,50 +127,35 @@ namespace Stroika::Foundation::Execution {
      *      class   AbortException;
      *
      *  Thread 'interruption' happens via 'cancelation points'. Cancelation points are points in the code
-     *  where we check to see if the current running thread has been interrupted (or aborted) and raise
-     *  the appropriate exception. 
+     *  where we check to see if the current running thread has been aborted, and throw AbortException if so.
      *
-     *  This mechanism is almost completely co-operative, meaning that user
-     *  code must call CheckForInterruption () in the right places to make interruption work. But Stroika
-     *  is structured to make that happen automatically throughout most of its code, but having key routines (like Sleep, and WaitableEvents)
-     *  automatically internally be cancelation points.
-     *
-     *  The only slight exception to this is on Windows, where we have the APC mechanism that will interupt a wide vareity of windows
-     *  system calls (see docs below).
+     *  This mechanism is co-operative: an abort takes effect only at a cancelation point. Stroika makes its own blocking calls
+     *  cancelation points (Sleep, WaitableEvent, BlockingQueue, socket and stream reads and writes, ...), so code built on them
+     *  can be aborted without doing anything more. Code with a long-running loop of its own calls CheckForInterruption () in it.
      *
      *  \note - its important that this 'interruption' can only happen at well defined times, because that allows
      *        for safe and reliable cleanup of whatever activitites were being done (e.g. cannot interupt in a destructor)
      *
-     *  Thread interruption/aborting is tricky todo safely and portably. We take a safe, cooperative approach.
-     *      (1) We maintain a thread-local-storage variable - saying if this thread has been aborted.
-     *          Sprinkling CheckForInterruption throughout your code - will trigger an InterupptedException () or AbortException ()
-     *          in that thread context. Note a pointer to that TLS interruption variable is also stored
-     *          in the thread 'rep' object, so it can be set (by Thread::Interrupt).
+     *  Thread::Ptr::Abort () reaches the aborted thread in three ways:
+     *      (1) A flag in the thread's rep, which CheckForInterruption () reads. Every cancelation point checks it before it blocks.
      *
-     *      (2) WINDOWS ONLY: Async-injection (QueueUserAPC/Windows) - Alertable state -  certain (alertable) functions get interrupted and return 
-     *          WAIT_IO_COMPLETION (like POSIX EINTR).
+     *      (2) The thread's std::stop_token, where the standard library has std::jthread: Abort () requests stop. A wait on the
+     *          stop_token ends at once, whenever the abort comes - before the wait starts, or during it. WaitForIOReady and
+     *          ConditionVariable (so WaitableEvent, BlockingQueue, ...) wait on it, so this is what ends most blocked calls.
      *
-     *          @see https://msdn.microsoft.com/en-us/library/windows/desktop/aa363772(v=vs.85).aspx
-     *              o   SleepEx
-     *              o   WaitForSingleObjectEx
-     *              o   WaitForMultipleObjectsEx
-     *              o   SignalObjectAndWait
-     *              o   MsgWaitForMultipleObjectsEx
-     *          But also from https://msdn.microsoft.com/en-us/library/windows/desktop/ms741669(v=vs.85).aspx
-     *              o   WSAPoll ... Winsock performs an alertable, similarly for recvfrom, accept, etc. Not clear how to get full list of
-     *                  windows alertable functions...
+     *      (3) A nudge to the thread, in case it is blocked in a system call:
+     *          o   POSIX: a signal (SignalUsedForThreadInterrupt (), SIGUSR2 by default), which interrupts the system call with
+     *              EINTR; Handle_ErrNoResultInterruption () then checks for the abort, and otherwise restarts the call. But a
+     *              signal that arrives just before the call starts interrupts nothing, and the call then blocks as if there had
+     *              been no abort (#1195). So Stroika's blocking calls wait in WaitForIOReady (2) rather than count on this.
+     *          o   Windows: an APC (QueueUserAPC), which ends an alertable wait (SleepEx, WaitForSingleObjectEx, ...) with
+     *              WAIT_IO_COMPLETION. It does not end a blocking Winsock call (#1096), so Stroika's sockets wait in
+     *              WaitForIOReady (2) before each call, rather than block in Winsock.
      *
-     *          This allows interrupting windows waiting / blocking functions (most of them).
-     *
-     *      (3) POSIX ONLY: Signal injection - we send a special (defaults to SIG_USR2) signal to a particular thread.
-     *          This triggers an EINTR on most UNIX system calls, which are automatically restarted in most cases
-     *          (@see Execution::Handle_ErrNoResultInterruption), but in case of interruption, we call
-     *          CheckForInterruption ()
-     *
-     *          This allows interrupting UNIX waiting / blocking functions (all of them?).
-     *
-     *  \note @see defails on cancelation points, because many common std C++ blocking operations, like std::mutex are not
-     *        std::condition_variable are not cancelation points and so can break this mechanism if not used carefully
+     *  \note Many common C++ blocking operations - locking a std::mutex, waiting on a std::condition_variable (not
+     *        condition_variable_any with a stop_token) - are not cancelation points: a thread blocked in one does not end
+     *        when it is aborted. That includes locking a Synchronized (@see Synchronized). So never wait for a thread to
+     *        finish while holding a lock that thread may need.
      *
      * Handle_ErrNoResultInterruption()
      *      The short of it is that you need to catch EINTR and restart the call for these system calls:
@@ -193,12 +178,8 @@ namespace Stroika::Foundation::Execution {
      *  @see Handle_ErrNoResultInterruption
      *
      *  ***Thread Cancelation Points***
-     *      A cancelation point is any (typically but not always blocking) function which will be interrupted (cause interruption exception) and stop blocking,
-     *      when someone calls Thread::Interupt or Thread::Abort() on its thread object.
-     *
-     *      Roughly, these are subroutines which call 
-     *          CheckForInterruption ()
-     *      frequently, internally.
+     *      A cancelation point is any (typically but not always blocking) function which throws AbortException, and stops
+     *      blocking, when its thread is aborted (Thread::Ptr::Abort ()).
      *
      *      As its crucial to understand this in the API, we document each such function with ***Cancelation Point*** in its doc header.
      *      For example, the Sleep() overloads are cancelation points.
@@ -206,8 +187,9 @@ namespace Stroika::Foundation::Execution {
      *      Equally important to understand, is when a function guarantees its NOT a cancelation point - which we will document
      *      with ***Not Cancelation Point***, and typically also noexcept. The DbgTrace () calls fall into this category.
      *
-     *      \note An API marked *** Cancelation Point *** will always CheckForInterruption () at least once (or equivalent check)
-     *            and will never block indefinitely without periodically checking for interruption.
+     *      \note An API marked *** Cancelation Point *** will always CheckForInterruption () at least once (or equivalent check),
+     *            and a wait in it ends when its thread is aborted, however the abort is timed. Without std::jthread (so no
+     *            stop_token) some waits instead see an abort by the signal (3), or by checking for one every fraction of a second.
      *
      *  \note   Stroika threads lifetime must NOT extend outside the lifetime of 'main'. That means they cannot
      *          be started by static constructors, and must not be left running past the end of main, to
@@ -1116,9 +1098,6 @@ namespace Stroika::Foundation::Execution {
         /**
          *  If the current (calling) thread is a 'Stroika thread' - that thread Ptr is returned. If the current thread is NOT a stroika thread (e.g. the main thread)
          *  this will return a nullptr.
-         * 
-         *  \note SEE https://github.com/SophistSolutions/Stroika/issues/1126 (STK-994) - for the idea of creating a special Ptr - just for the main thread. But really
-         *        no reason I can see --LGP 2023-10-18
          */
         Ptr GetCurrent ();
 

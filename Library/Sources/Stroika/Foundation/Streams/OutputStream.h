@@ -149,6 +149,10 @@ namespace Stroika::Foundation::Streams::OutputStream {
          *  \note Span argument is really a span<const ELEMENT_TYPE> but must declare this way to it matches non-const
          *        arguments as well - one area where either spans suck, or I'm not using/understanding properly.
          *
+         *  \note ***Cancelation Point***
+         *        Every OutputStream implementation must make a Write that blocks - waiting for room in a socket, pipe or tty - end
+         *        when its thread is aborted, as InputStream's reads must.
+         *
          *  \pre IsOpen ()
          */
         template <typename ELEMENT_TYPE2, size_t EXTENT_2>

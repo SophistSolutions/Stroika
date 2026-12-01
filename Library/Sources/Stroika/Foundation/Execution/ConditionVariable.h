@@ -151,8 +151,7 @@ namespace Stroika::Foundation::Execution {
          *      This time value is generally NOT used in condition variable operation, except in a few disparate situations:
          * 
          *              o       stop_token overloads not supported (see kSupportsStopToken)
-         *              o       ? may change - cannot interrupt main thread (abort) so have no stop token to use/pass? why does that matter?
-         *                
+         *
          *      \note in Stroika v2.1 this was called sThreadAbortCheckFrequency_Default
          */
         static inline Time::DurationSeconds sConditionVariableWaitChunkTime{0.25s};

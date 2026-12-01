@@ -145,9 +145,8 @@ namespace Stroika::Foundation::Streams::InputStream {
      *  \note   For better performance, but some slight usage restrictions, consider using @see StreamReader
      * 
      *  \note ***Cancelation Point***
-     *        @todo not 100% sure we want to require this as part of API - but tentatively lets say
-     *        All subtypes of InputStream () must have the Read (and related Peek etc) methods implementation be a cancelation point so that those reads can be aborted.
-     *        @todo think out Seek () - not sure about this - but probably
+     *        Every InputStream implementation must make its Read (and Peek, and the other reads) a cancelation point: a read that
+     *        blocks - waiting for data from a socket, pipe or tty - ends when its thread is aborted.
      */
 
     /**

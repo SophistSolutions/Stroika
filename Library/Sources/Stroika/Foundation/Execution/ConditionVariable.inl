@@ -75,8 +75,7 @@ namespace Stroika::Foundation::Execution {
 #endif
         }
 
-        // Not all threads are interruptible. For example, the 'main' thread cannot be interrupted or aborted
-        // @todo NOTE - this is a defect compared to Stroika v2.1 interruption - where you could interrupted but not usefully abort the main thread)
+        // Not all threads are interruptible: the 'main' thread, and any thread not started by Stroika, cannot be aborted.
         // But if  kSupportsStopToken, and the current thread supports interruption, we don't get here. So just check the other case
         bool currentThreadIsInterruptible = (not kSupportsStopToken) and Thread::IsCurrentThreadInterruptible ();
         Assert (not kSupportsStopToken or not currentThreadIsInterruptible); // just cuz of tests above

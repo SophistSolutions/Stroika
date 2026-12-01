@@ -295,6 +295,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
      ********************* Streams::BufferedInputStream::New ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, optional<SeekableFlag> seekable) -> Ptr<ELEMENT_TYPE>
     {

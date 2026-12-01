@@ -153,6 +153,10 @@ namespace Stroika::Foundation::IO::Network {
         public:
             /**
              *  Waits for room as long as it takes, or as SetSendTimeout () allows.
+             *
+             *  \note ***Cancelation Point***
+             *        But on Windows, a Write bigger than the room left in the socket's send buffer can block part way through,
+             *        in a send that an abort does not end: it waits for the room it needs first, then sends.
              */
             nonvirtual void Write (span<const byte> data) const;
 

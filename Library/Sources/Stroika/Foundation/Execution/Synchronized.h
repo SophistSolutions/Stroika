@@ -235,7 +235,12 @@ namespace Stroika::Foundation::Execution {
      * 
      *        So - the Upgrade lock APIS have the word "NON_ATOMICALLY" in the name to emphasize this issue, and either return a boolean
      *        indicating failure, or take a callback that gets notified of the need to recompute the cached value/data.
-     * 
+     *
+     *  \note ***Not Cancelation Point***: taking a Synchronized's lock (cget, rwget, load, store, lock, ...) is not a cancelation
+     *        point. A thread waiting for the lock does not end when it is aborted: it waits till the lock is free - as with the
+     *        std::mutex it wraps. Making each lock a cancelation point would cost something on every lock, and would make it throw
+     *        where code cannot take a throw (a destructor, a noexcept function). So hold the lock only briefly, and never wait
+     *        for another thread while holding a lock that thread may need.
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *      o   static_assert (equality_comparable<T> and TRAITS::kIsRecursiveReadMutex ==> equality_comparable<Synchronized<T>>);

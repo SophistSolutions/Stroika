@@ -211,7 +211,11 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  Send the argument data to the argument socket address.
              *
+             *  It waits for room in the socket's send buffer, if need be, as long as it takes or as the socket's SO_SNDTIMEO allows.
+             *
              *  @see https://linux.die.net/man/2/sendto
+             *
+             *  \note ***Cancelation Point***
              */
             nonvirtual void SendTo (span<const byte> data, const SocketAddress& sockAddr) const;
 
