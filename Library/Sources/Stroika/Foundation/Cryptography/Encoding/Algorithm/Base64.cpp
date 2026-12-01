@@ -45,6 +45,7 @@ using std::byte;
  *************************** Encoding::DecodeBase64 *****************************
  ********************************************************************************
  */
+
 namespace {
     enum base64_decodestep_ {
         step_a,
@@ -189,6 +190,7 @@ void Algorithm::Base64::Decode (const string& s, const Streams::OutputStream::Pt
  ************************ Algorithm::Base64::Encode *****************************
  ********************************************************************************
  */
+
 namespace {
     enum base64_encodestep {
         step_A,

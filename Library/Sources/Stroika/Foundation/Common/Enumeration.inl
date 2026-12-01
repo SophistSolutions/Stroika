@@ -17,6 +17,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::EnumBounds ******************************
      ********************************************************************************
      */
+
     template <typename ENUM>
     constexpr size_t EnumBounds<ENUM>::Count () const
     {
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::kEnumBounds *****************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // reading a Stroika_Define_Enum_Bounds enum's (DEPRECATED) eSTART and eLAST - which warn - is how its bounds are found
         DISABLE_COMPILER_MSC_WARNING_START (4996);
@@ -89,6 +91,7 @@ namespace Stroika::Foundation::Common {
      ******************************** Common::Inc ***********************************
      ********************************************************************************
      */
+
     template <typename ENUM>
     inline constexpr ENUM Inc (ENUM e)
     {
@@ -100,6 +103,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::ToInt ***********************************
      ********************************************************************************
      */
+
     template <typename ENUM>
     inline constexpr underlying_type_t<ENUM> ToInt (ENUM e)
     {
@@ -114,6 +118,7 @@ namespace Stroika::Foundation::Common {
      ************************* Common::GetDistanceSpanned ***************************
      ********************************************************************************
      */
+
     template <IBoundedEnum ENUM>
     constexpr make_unsigned_t<underlying_type_t<ENUM>> GetDistanceSpanned ()
     {
@@ -125,6 +130,7 @@ namespace Stroika::Foundation::Common {
      ******************************* Common::ToEnum *********************************
      ********************************************************************************
      */
+
     template <typename ENUM>
     inline constexpr ENUM ToEnum (underlying_type_t<ENUM> e)
     {
@@ -139,6 +145,7 @@ namespace Stroika::Foundation::Common {
      *************************** Common::OffsetFromStart ****************************
      ********************************************************************************
      */
+
     template <IBoundedEnum ENUM>
     inline constexpr make_unsigned_t<underlying_type_t<ENUM>> OffsetFromStart (ENUM e)
     {
@@ -150,6 +157,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::EnumNameText ****************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // Not constexpr: reached in a constant expression (a table's names, a reflected name), the call fails the build - its name
         // says why. At run time, a Require failure.
@@ -364,6 +372,7 @@ namespace Stroika::Foundation::Common {
      *********************** Common::IdentifierNaming, StroikaNaming ****************
      ********************************************************************************
      */
+
     constexpr EnumNameText IdentifierNaming::Apply (const EnumNameText& identifier)
     {
         return identifier;
@@ -374,6 +383,7 @@ namespace Stroika::Foundation::Common {
      ********************************* Common::Named ********************************
      ********************************************************************************
      */
+
     template <size_t N>
     consteval Named::Named (const char (&s)[N])
         : fText{nullptr}
@@ -416,6 +426,7 @@ namespace Stroika::Foundation::Common {
      ************************ enumerators' identifiers, reflected *******************
      ********************************************************************************
      */
+
     namespace Private_ {
         // The compiler's text for this function's signature names V - as the enumerator with that value, if any. The technique
         // magic_enum and enchantum use; C++26 reflection (P2996) can replace it where a compiler has it.
@@ -633,6 +644,7 @@ namespace Stroika::Foundation::Common {
      ********************************* Common::EnumNames ****************************
      ********************************************************************************
      */
+
     DISABLE_COMPILER_MSC_WARNING_START (4996);
     DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
     DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -798,6 +810,7 @@ namespace Stroika::Foundation::Common {
      ********************** Common::EnumNames::const_iterator ***********************
      ********************************************************************************
      */
+
     template <typename ENUM_TYPE>
     constexpr EnumNames<ENUM_TYPE>::const_iterator::const_iterator (const Entry* e)
         : fEntry_{e}
@@ -827,6 +840,7 @@ namespace Stroika::Foundation::Common {
      ************* DEPRECATED - Common::EnumName, Common::DefaultNames **************
      ********************************************************************************
      */
+
     /**
      *  \brief DEPRECATED (since Stroika v3.0d26) - the entry of a table written for Stroika v3.0d25 and before: an enumerator
      *  and its name, L"..." - EnumNames::Entry replaces it
@@ -936,6 +950,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::kDefaultNames ***************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // a table written for Stroika v3.0d25 and before: its DefaultNames<ENUM_TYPE>::k (DEPRECATED - asked about here, used as
         // it is) is a constant expression; an unspecialized k, declared only, is not (clang warns, asked about it - that is the point)

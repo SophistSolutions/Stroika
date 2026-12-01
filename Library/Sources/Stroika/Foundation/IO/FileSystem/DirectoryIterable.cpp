@@ -19,6 +19,7 @@ using namespace Stroika::Foundation::Traversal;
  ******************** IO::FileSystem::DirectoryIterable *************************
  ********************************************************************************
  */
+
 DirectoryIterable::DirectoryIterable (const filesystem::path& directoryName, IteratorReturnType iteratorReturns)
     : Iterable<filesystem::path>{MakeIterableFromIterator (DirectoryIterator (directoryName, iteratorReturns))}
 {

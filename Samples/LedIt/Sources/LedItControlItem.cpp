@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::Led::StyledTextIO;
  ******************************** LedItControlItem ******************************
  ********************************************************************************
  */
+
 IMPLEMENT_SERIAL (LedItControlItem, Led_MFC_ControlItem, 0)
 
 LedItControlItem::LedItControlItem (COleDocument* pContainer)

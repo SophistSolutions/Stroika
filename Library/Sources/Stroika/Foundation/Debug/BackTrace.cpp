@@ -267,6 +267,7 @@ namespace {
  ************************ Debug::BackTrace::Capture *****************************
  ********************************************************************************
  */
+
 wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& options)
 {
     // Throw () logs a Capture (), and Capture () calls code that may throw (character conversion, allocation) - so a

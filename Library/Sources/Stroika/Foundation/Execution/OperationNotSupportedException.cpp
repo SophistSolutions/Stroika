@@ -14,6 +14,7 @@ using namespace Stroika::Foundation::Execution;
  ************************ OperationNotSupportedException ************************
  ********************************************************************************
  */
+
 OperationNotSupportedException::OperationNotSupportedException ()
     : Execution::Exception<runtime_error>{"Operation Not Supported"sv}
 {

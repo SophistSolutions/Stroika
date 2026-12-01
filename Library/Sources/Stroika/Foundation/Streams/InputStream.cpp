@@ -27,6 +27,7 @@ using Memory::BLOB;
  ******************** Streams::InputStream::Ptr<ELEMENT_TYPE> *******************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (6262) // stack usage OK
 template <>
 Memory::BLOB InputStream::Ptr<byte>::ReadAll (size_t upTo) const

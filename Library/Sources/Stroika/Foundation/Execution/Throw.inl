@@ -50,6 +50,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** Execution::Throw *********************************
      ********************************************************************************
      */
+
     template <typename T>
     [[noreturn]] inline void Throw (T&& e2Throw)
     {
@@ -104,6 +105,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** Execution::ReThrow *******************************
      ********************************************************************************
      */
+
     [[noreturn]] inline void ReThrow ()
     {
 #if qStroika_Foundation_Debug_DefaultTracingOn
@@ -152,6 +154,7 @@ namespace Stroika::Foundation::Execution {
      *************************** Execution::ThrowIfNull *****************************
      ********************************************************************************
      */
+
     template <equality_comparable_with<nullptr_t> T, typename E>
     inline void ThrowIfNull (const T& p, const E& e)
     {
@@ -186,6 +189,7 @@ namespace Stroika::Foundation::Execution {
      *************************** Execution::ThrowIfFailed ***************************
      ********************************************************************************
      */
+
     template <typename EXPECTED>
     inline auto ThrowIfFailed (const EXPECTED& e) -> typename EXPECTED::value_type
     {

@@ -29,6 +29,7 @@ using Debug::AssertExternallySynchronizedChecker;
  ************************************** URI *************************************
  ********************************************************************************
  */
+
 namespace {
     String remove_dot_segments_ (const String& p, URI::NormalizationStyle normalization = URI::NormalizationStyle::eRFC3986)
     {
@@ -433,6 +434,7 @@ strong_ordering URI::TWC_ (const URI& lhs, const URI& rhs)
  *********** hash<Stroika::Foundation::IO::Network::URI> ************************
  ********************************************************************************
  */
+
 size_t std::hash<Stroika::Foundation::IO::Network::URI>::operator() (const Stroika::Foundation::IO::Network::URI& arg) const
 {
     return hash<Characters::String> () (arg.As<Characters::String> ());

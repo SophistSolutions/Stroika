@@ -29,6 +29,7 @@ using namespace Time;
  **************************** Date::FormatException *****************************
  ********************************************************************************
  */
+
 Date::FormatException::FormatException ()
     : Execution::Exception<runtime_error>{"Invalid Date Format"sv}
 {
@@ -39,6 +40,7 @@ Date::FormatException::FormatException ()
  *********************************** Date ***************************************
  ********************************************************************************
  */
+
 Date Date::Now () noexcept
 {
     return DateTime::Now ().GetDate ();
@@ -256,6 +258,7 @@ weekday Date::GetDayOfWeek () const
  *************************** Date::DayDifference ********************************
  ********************************************************************************
  */
+
 Date::SignedJulianDayNumber Time::DayDifference (const Date& lhs, const Date& rhs)
 {
     return Common::StdCompat::saturating_cast<Date::SignedJulianDayNumber> (static_cast<int64_t> (lhs.GetJulianRep ()) -
@@ -267,6 +270,7 @@ Date::SignedJulianDayNumber Time::DayDifference (const Date& lhs, const Date& rh
  *************************** Date::YearDifference *******************************
  ********************************************************************************
  */
+
 int Time::YearDifference (const Date& lhs, const Date& rhs)
 {
     int diff = static_cast<int> (lhs.GetYear ()) - static_cast<int> (rhs.GetYear ());
@@ -286,6 +290,7 @@ float Time::YearDifferenceF (const Date& lhs, const Date& rhs)
  ***************************** GetFormattedAge **********************************
  ********************************************************************************
  */
+
 String Time::GetFormattedAge (const optional<Date>& birthDate, const optional<Date>& deathDate)
 {
     if (birthDate.has_value ()) {
@@ -302,6 +307,7 @@ String Time::GetFormattedAge (const optional<Date>& birthDate, const optional<Da
  ************************** GetFormattedAgeWithUnit *****************************
  ********************************************************************************
  */
+
 String Time::GetFormattedAgeWithUnit (const optional<Date>& birthDate, const optional<Date>& deathDate, bool abbrevUnit)
 {
     if (birthDate.has_value ()) {

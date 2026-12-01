@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Traversal {
      ********************** DisjointRange<T, RANGE_TYPE> ****************************
      ********************************************************************************
      */
+
     template <IRangeable T, IRange RANGE_TYPE>
     DisjointRange<T, RANGE_TYPE>::DisjointRange (const RangeType& from)
     {
@@ -368,6 +369,7 @@ namespace Stroika::Foundation::Traversal {
      ***************** DisjointRange<T, RANGE_TYPE> Operators ***********************
      ********************************************************************************
      */
+
     template <IRangeable T, IRange RANGE_TYPE>
     inline DisjointRange<T, RANGE_TYPE> operator+ (const DisjointRange<T, RANGE_TYPE>& lhs, const DisjointRange<T, RANGE_TYPE>& rhs)
     {

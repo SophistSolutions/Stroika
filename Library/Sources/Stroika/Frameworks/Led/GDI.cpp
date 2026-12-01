@@ -357,6 +357,7 @@ namespace {
  ************************************ Bitmap ********************************
  ********************************************************************************
  */
+
 BOOL Bitmap::CreateCompatibleBitmap (HDC hdc, DistanceType nWidth, DistanceType nHeight)
 {
     Assert (m_hObject == nullptr);
@@ -414,6 +415,7 @@ void Bitmap::LoadBitmap (HINSTANCE hInstance, LPCTSTR lpBitmapName)
  ************************************** Color ***********************************
  ********************************************************************************
  */
+
 /*
  *  Color name values from page 79 of Web Design in a Nutshell, O'Reilly, table 5-2.
  */
@@ -713,6 +715,7 @@ IncrementalFontSpecification Led::Intersection (const IncrementalFontSpecificati
  ******************************** Tablet::RecolorHelper *************************
  ********************************************************************************
  */
+
 class Tablet::RecolorHelper {
 public:
     RecolorHelper (HDC baseHDC, Led_Size size, Color hilightBackColor, Color hilightForeColor, Color oldBackColor, Color oldForeColor);
@@ -950,6 +953,7 @@ void Tablet::RecolorHelper::DoRecolor_CopyTo8BitManualMungePixAndBack (const Led
  *********************************** Tablet *************************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Tablet::Tablet (HDC hdc, Tablet::OwnDCControl ownsDC)
     : m_hDC (hdc)
@@ -1396,6 +1400,7 @@ FontMetrics Tablet::GetFontMetrics () const
  ***************************** OffscreenTablet::OT ******************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 OffscreenTablet::OT::OT (HDC hdc, Tablet::OwnDCControl ownsDC)
     : inherited (hdc, ownsDC)
@@ -1408,6 +1413,7 @@ OffscreenTablet::OT::OT (HDC hdc, Tablet::OwnDCControl ownsDC)
  ********************************* OffscreenTablet ******************************
  ********************************************************************************
  */
+
 OffscreenTablet::OffscreenTablet ()
     : fOrigTablet (nullptr)
     , fOffscreenRect (Led_Rect (0, 0, 0, 0))
@@ -1520,6 +1526,7 @@ void OffscreenTablet::BlastBitmapToOrigTablet ()
  ********************************* InstalledFonts ***************************
  ********************************************************************************
  */
+
 InstalledFonts::InstalledFonts (FilterOptions filterOptions)
     : fFilterOptions (filterOptions)
     , fFontNames ()
@@ -1604,6 +1611,7 @@ void Globals::InvalidateGlobals ()
  ************************************ AddRectangleToRegion **********************
  ********************************************************************************
  */
+
 void Led::AddRectangleToRegion (Led_Rect addRect, Region* toRgn)
 {
     RequireNotNull (toRgn);
@@ -1643,6 +1651,7 @@ Led_Size Led::Led_GetDIBImageSize (const Led_DIB* dib)
  *************************** Led_GetDIBPalletByteCount **************************
  ********************************************************************************
  */
+
 size_t Led::Led_GetDIBPalletByteCount (const Led_DIB* dib)
 {
     RequireNotNull (dib);
@@ -1678,6 +1687,7 @@ size_t Led::Led_GetDIBPalletByteCount (const Led_DIB* dib)
  ************************* Led_GetDIBImageRowByteCount **************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        Led_GetDIBImageRowByteCount
 @DESCRIPTION:   <p>Return the size in bytes of a single ROW of pixels in the given argument DIB.</p>
@@ -1697,6 +1707,7 @@ size_t Led::Led_GetDIBImageRowByteCount (const Led_DIB* dib)
  *************************** Led_GetDIBImageByteCount ***************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        Led_GetDIBImageByteCount
 @DESCRIPTION:   <p>Return the size in bytes of the given argument DIB. DIBs are contiguous chunks of RAM.</p>
@@ -1726,6 +1737,7 @@ size_t Led::Led_GetDIBImageByteCount (const Led_DIB* dib)
  ********************************* Led_CloneDIB *********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        Led_CloneDIB
 @DESCRIPTION:   <p>Make a copy of the given @'Led_DIB' object using ::operator new (). Just use normal C++ ::operator delete ()
@@ -1745,6 +1757,7 @@ Led_DIB* Led::Led_CloneDIB (const Led_DIB* dib)
  ***************************** Led_GetDIBBitsPointer ****************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        Led_GetDIBBitsPointer
 @DESCRIPTION:   <p></p>
@@ -1762,6 +1775,7 @@ const void* Led::Led_GetDIBBitsPointer (const Led_DIB* dib)
  ****************************** Led_DIBFromHBITMAP ******************************
  ********************************************************************************
  */
+
 Led_DIB* Led::Led_DIBFromHBITMAP (HDC hDC, HBITMAP hbm)
 {
     RequireNotNull (hbm);
@@ -1803,6 +1817,7 @@ Led_DIB* Led::Led_DIBFromHBITMAP (HDC hDC, HBITMAP hbm)
  ****************************************** IME *********************************
  ********************************************************************************
  */
+
 IME* IME::sThe = nullptr;
 
 #ifndef qUseNewIMECode_

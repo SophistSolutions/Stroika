@@ -109,6 +109,7 @@ namespace {
  ************************** UPnP::DataTypes::ToText *****************************
  ********************************************************************************
  */
+
 String DataTypes::ToText (const Value& v)
 {
     return visit ([&]<typename T> (const T&) { return ToText (v, DefaultDataType<T> ()); }, v);
@@ -185,6 +186,7 @@ String DataTypes::ToText (const Value& v, DataType t)
  ************************* UPnP::DataTypes::FromText ****************************
  ********************************************************************************
  */
+
 optional<Value> DataTypes::FromText (const String& text, DataType t)
 {
     // read as t's C++ type

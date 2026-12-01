@@ -176,6 +176,7 @@ Led_ClipboardObjectAcquire::Led_ClipboardObjectAcquire (Led_ClipFormat clipType)
  **************************** VariantArrayPacker ********************************
  ********************************************************************************
  */
+
 VariantArrayPacker::VariantArrayPacker (VARIANT* v, VARTYPE vt, size_t nElts)
     : fSafeArrayVariant{v}
 {
@@ -205,6 +206,7 @@ void* VariantArrayPacker::PokeAtData () const
  ***************************** VariantArrayUnpacker *****************************
  ********************************************************************************
  */
+
 VariantArrayUnpacker::VariantArrayUnpacker (const VARIANT& v)
     : fSafeArray{v.parray}
 {
@@ -313,6 +315,7 @@ VARIANT Led::CreateSafeArrayOfBSTR (const vector<wstring>& v)
  ***************** UnpackVectorOfStringsFromVariantArray ************************
  ********************************************************************************
  */
+
 vector<wstring> Led::UnpackVectorOfStringsFromVariantArray (const VARIANT& v)
 {
     vector<wstring>      result;
@@ -496,6 +499,7 @@ void Led::DumpObjectsInIterator (IEnumUnknown* iter, const char* iteratorName, c
  *************************************** Led_URLD *******************************
  ********************************************************************************
  */
+
 Led_URLD::Led_URLD (const char* url, const char* title)
     : fData ()
 {
@@ -589,6 +593,7 @@ string Led_URLD::GetURL () const
  ********************************* Led_URLManager *******************************
  ********************************************************************************
  */
+
 namespace {
     Led_URLManager* sTheURLMgr_;
 }
@@ -667,6 +672,7 @@ void Led_URLManager::Open_ActiveX (const string& url)
  ********************** Led::MakeSophistsAppNameVersionURL **********************
  ********************************************************************************
  */
+
 string Led::MakeSophistsAppNameVersionURL (const string& relURL, const string& appName, const string& extraArgs)
 {
     Require (relURL.length () > 0 and relURL[0] == '/');
@@ -686,6 +692,7 @@ string Led::MakeSophistsAppNameVersionURL (const string& relURL, const string& a
  ******************************* Led_CasedCharsEqual ****************************
  ********************************************************************************
  */
+
 bool Led::Led_CasedCharsEqual (char lhs, char rhs, bool ignoreCase)
 {
     if (lhs == rhs) {

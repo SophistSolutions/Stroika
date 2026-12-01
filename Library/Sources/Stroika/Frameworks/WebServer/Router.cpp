@@ -53,6 +53,7 @@ namespace {
  ******************************* Route::Matches *********************************
  ********************************************************************************
  */
+
 bool Route::Matches (const Request& request, Sequence<String>* pathRegExpMatches) const
 {
     return Matches (request.httpMethod, ExtractHostRelPath_ (request.url ()), request, pathRegExpMatches);
@@ -80,6 +81,7 @@ bool Route::Matches (const String& method, const String& hostRelPath, const Requ
  ************************* WebServer::Router::Rep_ ******************************
  ********************************************************************************
  */
+
 struct Router::Rep_ final : Interceptor::_IRep {
     static const optional<Set<String>> MapStartToNullOpt_ (const Set<String>& s)
     {
@@ -280,6 +282,7 @@ struct Router::Rep_ final : Interceptor::_IRep {
  *************************** WebServer::Router **********************************
  ********************************************************************************
  */
+
 Router::Router (const Sequence<Route>& routes, const CORSOptions& corsOptions)
     : inherited{MakeSharedPtr<Rep_> (routes, corsOptions)}
 {

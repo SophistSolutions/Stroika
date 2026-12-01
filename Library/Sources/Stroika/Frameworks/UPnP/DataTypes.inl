@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::UPnP::DataTypes {
      ********************** UPnP::DataTypes::DefaultDataType ************************
      ********************************************************************************
      */
+
     template <IValue T>
     constexpr DataType DefaultDataType ()
     {
@@ -78,6 +79,7 @@ namespace Stroika::Frameworks::UPnP::DataTypes {
      ************************* UPnP::DataTypes::IsTypeOf ****************************
      ********************************************************************************
      */
+
     template <IValue T>
     constexpr bool IsTypeOf (DataType t)
     {
@@ -137,6 +139,7 @@ namespace Stroika::Frameworks::UPnP::DataTypes {
      ************************** UPnP::DataTypes::ToText *****************************
      ********************************************************************************
      */
+
     template <IValue T>
     inline String ToText (const T& v)
     {
@@ -148,6 +151,7 @@ namespace Stroika::Frameworks::UPnP::DataTypes {
      ************************* UPnP::DataTypes::FromText ****************************
      ********************************************************************************
      */
+
     template <IValue T>
     inline optional<T> FromText (const String& text, DataType t)
     {

@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** BlockingQueue<T> ******************************
      ********************************************************************************
      */
+
     template <typename T>
     BlockingQueue<T>::BlockingQueue (const Containers::Queue<T>& useQueue)
         : fQueue_{useQueue}

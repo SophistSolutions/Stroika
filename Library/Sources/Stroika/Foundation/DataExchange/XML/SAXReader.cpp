@@ -34,6 +34,7 @@ using namespace Stroika::Foundation::Streams;
  ************************************* SAXParse *********************************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_DataExchange_XML_SupportParsing
 void XML::SAXParse (const Streams::InputStream::Ptr<byte>& in, StructuredStreamEvents::IConsumer* callback, const Schema::Ptr& schema,
                     Execution::ProgressMonitor::Updater progress, const Options& o)

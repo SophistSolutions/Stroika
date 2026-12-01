@@ -23,6 +23,7 @@ using namespace Stroika::Frameworks::WebServer;
  ************************* WebServer::Router::Rep_ ******************************
  ********************************************************************************
  */
+
 struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
     Rep_ (SensitiveData exceptionText)
         : fExceptionText_{exceptionText}
@@ -103,6 +104,7 @@ struct DefaultFaultInterceptor::Rep_Explicit_ : Interceptor::_IRep {
  ****************** WebServer::DefaultFaultInterceptor **************************
  ********************************************************************************
  */
+
 DefaultFaultInterceptor::DefaultFaultInterceptor ()
     : DefaultFaultInterceptor{eMaskSensitiveData}
 {

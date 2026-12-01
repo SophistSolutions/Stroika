@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Streams::BinaryToText::Reader {
      **************************** BinaryToText::Reader::New *******************************
      ********************************************************************************
      */
+
     inline auto New (const InputStream::Ptr<Character>& src) -> InputStream::Ptr<Character>
     {
         return src;

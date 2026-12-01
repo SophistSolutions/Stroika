@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ****************** Execution::Private_::FinallySentry **************************
      ********************************************************************************
      */
+
     template <Common::INoThrowInvocable FUNCTION>
     inline Private_::FinallySentry<FUNCTION>::FinallySentry (FUNCTION&& f)
         : fCleanupCodeBlock_{std::forward<FUNCTION> (f)}
@@ -27,6 +28,7 @@ namespace Stroika::Foundation::Execution {
      ******************************* Execution::Finally *****************************
      ********************************************************************************
      */
+
     template <Common::INoThrowInvocable FUNCTION>
     inline auto Finally (FUNCTION&& f) -> Private_::FinallySentry<FUNCTION>
     {

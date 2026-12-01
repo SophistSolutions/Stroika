@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Auth {
      ************************* Auth::CurrentIdentityManager *************************
      ********************************************************************************
      */
+
     template <IIdentityManagerCompatibleID ID_OBJ>
     inline CurrentIdentityManager<ID_OBJ>::Establish::Establish (const IDType& id)
     {

@@ -35,6 +35,7 @@ using namespace Stroika::Foundation::Execution::Platform::Windows;
  ***************************** ThrowIfShellExecError ****************************
  ********************************************************************************
  */
+
 void Execution::Platform::Windows::ThrowIfShellExecError (HINSTANCE r)
 {
     DISABLE_COMPILER_MSC_WARNING_START (4302)
@@ -86,6 +87,7 @@ void Execution::Platform::Windows::ThrowIfShellExecError (HINSTANCE r)
  *********** Execution::RegisterDefaultHandler_invalid_parameter ****************
  ********************************************************************************
  */
+
 namespace {
     /*
      *  Because of Microsoft's new secure-runtime-lib  - we must provide a handler to catch errors (shouldn't occur - but in case.

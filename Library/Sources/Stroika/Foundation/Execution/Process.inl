@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** GetCurrentProcessID ******************************
      ********************************************************************************
      */
+
     inline pid_t GetCurrentProcessID ()
     {
 #if qStroika_Platform_Windows

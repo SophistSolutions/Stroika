@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents {
      *********************** StructuredStreamEvents::Name ***************************
      ********************************************************************************
      */
+
     inline Name::Name ([[maybe_unused]] NameType type)
         : fType{eValue}
     {

@@ -31,6 +31,7 @@ using namespace Stroika::Foundation::Streams;
  ********************* Transfer::Response::SSLResultInfo ************************
  ********************************************************************************
  */
+
 String Response::SSLResultInfo::ToString () const
 {
     StringBuilder sb;
@@ -49,6 +50,7 @@ String Response::SSLResultInfo::ToString () const
  ******************************* Transfer::Response *****************************
  ********************************************************************************
  */
+
 Response::Response (const BLOB& data, HTTP::Status status, const Mapping<String, String>& headers, const optional<SSLResultInfo>& sslInfo)
     : fData_{data}
     , fStatus_{status}

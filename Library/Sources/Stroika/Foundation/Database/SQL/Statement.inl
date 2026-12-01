@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Database::SQL {
      ****************************** SQL::Statement **********************************
      ********************************************************************************
      */
+
     inline Statement::Statement (unique_ptr<IRep>&& rep)
         : _fRep{move (rep)}
     {

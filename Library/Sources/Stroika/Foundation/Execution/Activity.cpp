@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Execution;
  ****************** Execution::CaptureCurrentActivities *************************
  ********************************************************************************
  */
+
 Containers::Stack<Activity<>> Execution::CaptureCurrentActivities ()
 {
     list<Activity<>> rv;
@@ -36,6 +37,7 @@ Containers::Stack<Activity<>> Execution::CaptureCurrentActivities ()
  ********************** Execution::AnyCurrentActivities *************************
  ********************************************************************************
  */
+
 bool Execution::AnyCurrentActivities ()
 {
     return Private_::Activities_::sTop_ != nullptr;

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ****** SortedAssociation_SkipList<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ ***********
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<KEY_TYPE>) KEY_COMPARER>
     class SortedAssociation_SkipList<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_
@@ -184,6 +185,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********* SortedAssociation_SkipList<KEY_TYPE,MAPPED_VALUE_TYPE> ***************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline SortedAssociation_SkipList<KEY_TYPE, MAPPED_VALUE_TYPE>::SortedAssociation_SkipList ()
         : SortedAssociation_SkipList{compare_three_way{}}

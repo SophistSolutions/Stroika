@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers::Factory {
      **************** MultiSet_Factory<T, TRAITS, EQUALS_COMPARER> ******************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, IEqualsComparer<T> EQUALS_COMPARER>
     constexpr MultiSet_Factory<T, TRAITS, EQUALS_COMPARER>::MultiSet_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -72,6 +73,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, IEqualsComparer<T> EQUALS_COMPARER>
     inline auto MultiSet_Factory<T, TRAITS, EQUALS_COMPARER>::Default () -> const MultiSet_Factory&
     {

@@ -18,6 +18,7 @@ namespace Stroika::Foundation::Containers::STL {
      ************************ Containers::STL::Append *******************************
      ********************************************************************************
      */
+
     template <typename TARGET_CONTAINER>
     inline void Append (TARGET_CONTAINER* v)
     {
@@ -44,6 +45,7 @@ namespace Stroika::Foundation::Containers::STL {
      ***************************** Containers::STL::Concat **************************
      ********************************************************************************
      */
+
     template <typename TARGET_CONTAINER, typename SRC_CONTAINER, typename... Args>
     TARGET_CONTAINER Concat (const SRC_CONTAINER& v2, Args... args)
     {
@@ -57,6 +59,7 @@ namespace Stroika::Foundation::Containers::STL {
      ************************ Containers::STL::Concatenate **************************
      ********************************************************************************
      */
+
     template <typename SRC_CONTAINER, typename... Args>
     inline vector<typename SRC_CONTAINER::value_type> Concatenate (const SRC_CONTAINER& v2, Args... args)
     {
@@ -68,6 +71,7 @@ namespace Stroika::Foundation::Containers::STL {
      ************************ Containers::STL::Intersects ***************************
      ********************************************************************************
      */
+
     template <typename T>
     bool Intersects (const set<T>& s1, const set<T>& s2)
     {
@@ -84,6 +88,7 @@ namespace Stroika::Foundation::Containers::STL {
      ********************* Containers::STL::Intersection ****************************
      ********************************************************************************
      */
+
     template <typename T>
     vector<T> Intersection (const vector<T>& s1, const vector<T>& s2)
     {
@@ -122,6 +127,7 @@ namespace Stroika::Foundation::Containers::STL {
      **************************** Containers::STL::Union ****************************
      ********************************************************************************
      */
+
     template <typename T, typename FROMCONTAINER>
     void Union (set<T>* s1, const FROMCONTAINER& s2)
     {
@@ -144,6 +150,7 @@ namespace Stroika::Foundation::Containers::STL {
      **************************** Containers::STL::Difference ***********************
      ********************************************************************************
      */
+
     template <typename T, typename FROMCONTAINER>
     void Difference (set<T>* s1, const FROMCONTAINER& s2)
     {

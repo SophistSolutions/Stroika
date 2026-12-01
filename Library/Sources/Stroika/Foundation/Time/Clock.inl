@@ -78,6 +78,7 @@ namespace Stroika::Foundation::Time {
      ****************************** Time::clock_cast ********************************
      ********************************************************************************
      */
+
     template <typename DESTINATION_CLOCK_T, typename SOURCE_CLOCK_T, typename DURATION_T>
     inline auto clock_cast (chrono::time_point<SOURCE_CLOCK_T, DURATION_T> tp) -> typename DESTINATION_CLOCK_T::time_point
     {
@@ -126,6 +127,7 @@ namespace Stroika::Foundation::Time {
      **************** AppStartZeroedClock<BASE_CLOCK_T, DURATION_T> *****************
      ********************************************************************************
      */
+
     template <typename BASE_CLOCK_T, typename DURATION_T>
     [[nodiscard]] inline auto AppStartZeroedClock<BASE_CLOCK_T, DURATION_T>::now () noexcept -> time_point
     {

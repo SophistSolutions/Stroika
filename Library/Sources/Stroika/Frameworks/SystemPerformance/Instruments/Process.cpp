@@ -292,6 +292,7 @@ namespace {
  ****************** Instruments::Process::ProcessType ***************************
  ********************************************************************************
  */
+
 String Instruments::Process::ProcessType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Process::Instrument::kObjectVariantMapper.FromObject (*this));
@@ -1737,6 +1738,7 @@ namespace {
  ********************** Instruments::Process::Instrument ************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Instruments::Process::Instrument::kObjectVariantMapper = [] () -> ObjectVariantMapper {
     ObjectVariantMapper mapper;
     mapper.Add (mapper.MakeCommonSerializer_NamedEnumerations<ProcessType::RunStatus> ());
@@ -1797,6 +1799,7 @@ Instruments::Process::Instrument::Instrument (const Options& options)
  ********* SystemPerformance::Instrument::CaptureOneMeasurement *****************
  ********************************************************************************
  */
+
 template <>
 Instruments::Process::Info SystemPerformance::Instrument::CaptureOneMeasurement (Range<TimePointSeconds>* outMeasuredAt)
 {

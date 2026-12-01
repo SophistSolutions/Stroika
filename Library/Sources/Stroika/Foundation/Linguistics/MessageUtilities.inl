@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Linguistics::MessageUtilities {
      *************** Linguistics::MessageUtilities::Manager *************************
      ********************************************************************************
      */
+
     inline pair<String, optional<String>> Manager::RemoveTrailingSentencePunctuation (const String& msg) const
     {
         return LookupHandler ()->RemoveTrailingSentencePunctuation (msg);

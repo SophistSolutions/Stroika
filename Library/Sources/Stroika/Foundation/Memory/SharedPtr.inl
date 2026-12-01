@@ -24,6 +24,7 @@ namespace Stroika::Foundation::Memory {
      ************ Private_::ReferenceCounterContainerType_ **************************
      ********************************************************************************
      */
+
     inline Private_::ReferenceCounterContainerType_::ReferenceCounterContainerType_ ()
         : fCount{0}
         , fDeleteCounter_{true}
@@ -40,6 +41,7 @@ namespace Stroika::Foundation::Memory {
      *************************** Private_::Envelope_ ********************************
      ********************************************************************************
      */
+
     namespace Private_ {
         template <typename T>
         class Envelope_ {
@@ -183,6 +185,7 @@ namespace Stroika::Foundation::Memory {
      ********************************** SharedPtr<T> ********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline SharedPtr<T>::SharedPtr () noexcept
         : fEnvelope_ (nullptr, nullptr)
@@ -454,6 +457,7 @@ namespace Stroika::Foundation::Memory {
      ************************* enable_shared_from_this<T> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr inline enable_shared_from_this<T>::enable_shared_from_this ()
         : ReferenceCounterContainerType_ (false)

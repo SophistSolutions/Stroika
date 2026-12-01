@@ -48,6 +48,7 @@ CompileTimeFlagChecker_SOURCE (Stroika::Frameworks::Led::Platform, qStroika_Fram
  ******************** Led_MFCReaderDAndDFlavorPackage ***************************
  ********************************************************************************
  */
+
 Led_MFCReaderDAndDFlavorPackage::Led_MFCReaderDAndDFlavorPackage (COleDataObject* dataObject)
     : ReaderFlavorPackage ()
     , fDataObject (dataObject)
@@ -123,6 +124,7 @@ COleDataObject* Led_MFCReaderDAndDFlavorPackage::GetOleDataObject () const
  ******************** Led_MFCWriterDAndDFlavorPackage ***************************
  ********************************************************************************
  */
+
 Led_MFCWriterDAndDFlavorPackage::Led_MFCWriterDAndDFlavorPackage (COleDataSource* dataObject)
     : WriterFlavorPackage ()
     , fDataObject (dataObject)
@@ -156,6 +158,7 @@ COleDataSource* Led_MFCWriterDAndDFlavorPackage::GetOleDataSource () const
  ***************************** MFC_CommandNumberMapping *************************
  ********************************************************************************
  */
+
 MFC_CommandNumberMapping::MFC_CommandNumberMapping ()
 {
     AddAssociation (ID_EDIT_UNDO, TextInteractor::kUndo_CmdID);
@@ -173,6 +176,7 @@ MFC_CommandNumberMapping::MFC_CommandNumberMapping ()
  ****************************** Led_MFC_TmpCmdUpdater ***************************
  ********************************************************************************
  */
+
 Led_MFC_TmpCmdUpdater::CommandNumber Led_MFC_TmpCmdUpdater::GetCmdID () const
 {
     return fCmdNum;

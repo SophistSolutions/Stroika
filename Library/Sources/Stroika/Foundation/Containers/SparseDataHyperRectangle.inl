@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Containers {
      ******************** SparseDataHyperRectangle<T, INDEXES...> *******************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     SparseDataHyperRectangle<T, INDEXES...>::SparseDataHyperRectangle (Common::ArgByValueType<T> defaultItem)
         : inherited{Factory::SparseDataHyperRectangle_Factory<T, INDEXES...>::sThe (defaultItem)}

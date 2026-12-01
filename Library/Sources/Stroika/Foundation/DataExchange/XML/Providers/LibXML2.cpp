@@ -1101,6 +1101,7 @@ namespace {
  ******************* Provider::Xerces::libXMLString2String **********************
  ********************************************************************************
  */
+
 String Providers::LibXML2::libXMLString2String (const xmlChar* s, int len)
 {
     return String::FromUTF8 (span{reinterpret_cast<const char*> (s), static_cast<size_t> (len)});
@@ -1115,6 +1116,7 @@ String Providers::LibXML2::libXMLString2String (const xmlChar* t)
  ***************** Provider::Xerces::Providers::LibXML2::Provider ***************
  ********************************************************************************
  */
+
 namespace {
     // libxml2 itself: the provider, and each schema and document it makes, hold one of these (as a shared_ptr<const void>), so
     // xmlCleanupParser runs once the last of them is gone, in whatever order they go

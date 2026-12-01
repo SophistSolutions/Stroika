@@ -18,6 +18,7 @@ using namespace Stroika::Foundation::Memory;
  ************************** Execution::SignalToName *****************************
  ********************************************************************************
  */
+
 Characters::String Execution::SignalToName (SignalID signal)
 {
     switch (signal) {
@@ -84,6 +85,7 @@ Characters::String Execution::SignalToName (SignalID signal)
  **************************** Execution::SendSignal *****************************
  ********************************************************************************
  */
+
 errno_t Execution::SendSignal ([[maybe_unused]] std::thread::native_handle_type target, [[maybe_unused]] SignalID signal)
 {
 #if qStroika_Platform_POSIX

@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      ****************** Platform::Windows::ThrowIfErrorHRESULT **********************
      ********************************************************************************
      */
+
     inline void ThrowIfErrorHRESULT (HRESULT hr)
     {
         if (not SUCCEEDED (hr)) {

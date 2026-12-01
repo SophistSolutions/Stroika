@@ -28,6 +28,7 @@ using Memory::BLOB;
  ********************************** JSON::JWT ***********************************
  ********************************************************************************
  */
+
 JWT::JWT (const String& encodedString, bool fullyValidate)
 {
     // super quick and dirty incomplete impl

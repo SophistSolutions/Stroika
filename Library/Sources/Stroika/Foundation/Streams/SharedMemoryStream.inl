@@ -517,6 +517,7 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
      ********************** SharedMemoryStream<ELEMENT_TYPE> ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (Options options) -> Ptr<ELEMENT_TYPE>
     {
@@ -546,6 +547,7 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
      ****************** SharedMemoryStream::Ptr<ELEMENT_TYPE> ***********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<Private_::IRep_<ELEMENT_TYPE>>& from)
         : inherited{from}

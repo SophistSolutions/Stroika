@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
      ********************* OpenSSL::SocketStream::LibRepType ************************
      ********************************************************************************
      */
+
     inline LibRepType::LibRepType (nullptr_t)
         : inherited{nullptr, &::SSL_free}
     {
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
      *************************** OpenSSL::SocketStream::Ptr *************************
      ********************************************************************************
      */
+
     /*inline Ptr::Ptr (const shared_ptr<IRep>& p)
         : inherited{p}
     {

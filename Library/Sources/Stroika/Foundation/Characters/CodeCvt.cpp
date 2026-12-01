@@ -27,6 +27,7 @@ using namespace Stroika::Foundation::Memory;
  ************ Private_::ThrowErrorConvertingBytes2Characters_ *******************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowErrorConvertingBytes2Characters_ (size_t nSrcCharsWhereError)
 {
     Execution::Throw (CharacterEncodingException{CharacterEncodingException::eDecoding, nSrcCharsWhereError});
@@ -37,6 +38,7 @@ void Characters::Private_::ThrowErrorConvertingBytes2Characters_ (size_t nSrcCha
  ************ Private_::ThrowErrorConvertingCharacters2Bytes_ *******************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowErrorConvertingCharacters2Bytes_ (size_t nSrcCharsWhereError)
 {
     Execution::Throw (CharacterEncodingException{CharacterEncodingException::eEncoding, nSrcCharsWhereError});
@@ -47,6 +49,7 @@ void Characters::Private_::ThrowErrorConvertingCharacters2Bytes_ (size_t nSrcCha
  ************** Private_::ThrowCodePageNotSupportedException_ *******************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowCodePageNotSupportedException_ (CodePage cp)
 {
     Execution::Throw (CodePageNotSupportedException{cp});
@@ -57,6 +60,7 @@ void Characters::Private_::ThrowCodePageNotSupportedException_ (CodePage cp)
  *************** Private_::ThrowCharsetNotSupportedException_ *******************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowCharsetNotSupportedException_ (const Charset& charset)
 {
     Execution::Throw (Execution::Exception<runtime_error>{"Cannot construct CodeCvt with provided charset': "sv + static_cast<String> (charset)});
@@ -67,6 +71,7 @@ void Characters::Private_::ThrowCharsetNotSupportedException_ (const Charset& ch
  ************** Private_::BuiltinSingleByteTableCodePageRep_ ********************
  ********************************************************************************
  */
+
 #if qGenTableDumper_
 void dumpTable (CodePage cp, std::filesystem::path p)
 {
@@ -346,6 +351,7 @@ size_t Characters::Private_::BuiltinSingleByteTableCodePageRep_::ComputeTargetBy
  ****************** Characters::Private_::GetANSICodePage_ **********************
  ********************************************************************************
  */
+
 CodePage Characters::Private_::GetANSICodePage_ ()
 {
     return static_cast<CodePage> (::GetACP ());
@@ -356,6 +362,7 @@ CodePage Characters::Private_::GetANSICodePage_ ()
  ***************** Characters::Private_::WindowsNative_ *************************
  ********************************************************************************
  */
+
 span<char16_t> Characters::Private_::WindowsNative_::Bytes2Characters (span<const byte>* from, span<char16_t> to) const
 {
     RequireNotNull (from);

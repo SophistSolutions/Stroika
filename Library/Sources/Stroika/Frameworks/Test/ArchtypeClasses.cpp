@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::Test::ArchtypeClasses;
  ******************** OnlyCopyableMoveableAndTotallyOrdered *********************
  ********************************************************************************
  */
+
 namespace {
     constexpr int kKnownGoodBitPatternValue_ = 0x0BADBEEF;
 }
@@ -90,6 +91,7 @@ auto OnlyCopyableMoveableAndTotallyOrdered::operator<=> (const OnlyCopyableMovea
  ************************* OnlyCopyableMoveable *********************************
  ********************************************************************************
  */
+
 OnlyCopyableMoveable::OnlyCopyableMoveable (size_t v)
     : fValue_{v}
     , fConstructed_{kKnownGoodBitPatternValue_}

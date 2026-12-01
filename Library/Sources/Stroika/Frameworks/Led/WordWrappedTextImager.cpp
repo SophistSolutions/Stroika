@@ -32,6 +32,7 @@ inline DistanceType LookupLengthInVector (const DistanceType* widthsVector, size
  ********************************* WordWrappedTextImager ************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        WordWrappedTextImager::FillCache
 @DESCRIPTION:   <p>Hook the MultiRowTextImager's FillCache () call to compute the row information for

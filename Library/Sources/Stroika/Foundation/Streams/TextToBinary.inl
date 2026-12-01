@@ -144,6 +144,7 @@ namespace Stroika::Foundation::Streams::TextToBinary {
      ************************ TextToBinary::Writer::New *****************************
      ********************************************************************************
      */
+
     namespace Writer {
         inline auto New (const OutputStream::Ptr<Character>& src) -> OutputStream::Ptr<Character>
         {

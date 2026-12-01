@@ -25,6 +25,7 @@ using namespace Stroika::Frameworks::Led;
  ********************************* MultiRowTextImager ***************************
  ********************************************************************************
  */
+
 MultiRowTextImager::~MultiRowTextImager ()
 {
     Assert (fTopLinePartitionMarkerInWindow == nullptr);
@@ -1232,6 +1233,7 @@ size_t MultiRowTextImager::RemoveMappedDisplayCharacters (Led_tChar* copyText, s
  ******************* MultiRowTextImager::PartitionElementCacheInfo **************
  ********************************************************************************
  */
+
 void MultiRowTextImager::PartitionElementCacheInfo::Clear ()
 {
     fRep = MakeSharedPtr<Rep> ();
@@ -1287,6 +1289,7 @@ void MultiRowTextImager::PartitionElementCacheInfo::IncrementRowCountAndFixCache
         *********************** MultiRowTextImager::PMInfoCacheMgr *********************
         ********************************************************************************
         */
+
 MultiRowTextImager::PMInfoCacheMgr::PMInfoCacheMgr (MultiRowTextImager& imager)
     : fPMCache ()
     , fCurFillCachePM (nullptr)
@@ -1467,6 +1470,7 @@ void MultiRowTextImager::PMInfoCacheMgr::MyMarkerDidUpdateCallback ()
         *************** MultiRowTextImager::PMInfoCacheMgr::MyMarker *******************
         ********************************************************************************
         */
+
 MultiRowTextImager::PMInfoCacheMgr::MyMarker::MyMarker (PMInfoCacheMgr& pmInfoCacheMgr)
     : fPMInfoCacheMgr (pmInfoCacheMgr)
 {

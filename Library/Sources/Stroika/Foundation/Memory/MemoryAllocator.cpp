@@ -58,6 +58,7 @@ namespace {
  ********************* Memory::SimpleAllocator_CallLIBCMallocFree ***************
  ********************************************************************************
  */
+
 void* SimpleAllocator_CallLIBCMallocFree::Allocate (size_t size)
 {
     void* p = malloc (size);
@@ -78,6 +79,7 @@ void SimpleAllocator_CallLIBCMallocFree::Deallocate (void* p)
  ******************* Memory::SimpleAllocator_CallLIBCNewDelete ******************
  ********************************************************************************
  */
+
 void* SimpleAllocator_CallLIBCNewDelete::Allocate (size_t size)
 {
     return ::operator new (size);
@@ -104,6 +106,7 @@ namespace {
  ************* Memory::SimpleSizeCountingGeneralPurposeAllocator ****************
  ********************************************************************************
  */
+
 SimpleSizeCountingGeneralPurposeAllocator::SimpleSizeCountingGeneralPurposeAllocator ()
     : fBaseAllocator_{sDefaultAllocator_}
 {
@@ -163,6 +166,7 @@ size_t SimpleSizeCountingGeneralPurposeAllocator::GetNetAllocatedByteCount () co
  ********************* Memory::LeakTrackingGeneralPurposeAllocator **************
  ********************************************************************************
  */
+
 namespace {
     using PTRMAP = LeakTrackingGeneralPurposeAllocator::PTRMAP;
     void ExtractInfo_ (const PTRMAP& m, set<size_t>* sizeSet, size_t* totalAllocated)

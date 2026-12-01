@@ -351,6 +351,7 @@ DiscontiguousRun<bool> StyledTextIOWriter::SrcStream::GetHidableTextRuns () cons
  *************************** StyledTextIOSrcStream_Memory ***********************
  ********************************************************************************
  */
+
 StyledTextIOSrcStream_Memory::StyledTextIOSrcStream_Memory (const void* data, size_t nBytes)
     : StyledTextIOReader::SrcStream ()
     , fData (data)
@@ -412,6 +413,7 @@ size_t StyledTextIOSrcStream_Memory::read1 (char* c)
  ******************** StyledTextIOWriterSinkStream_Memory ***********************
  ********************************************************************************
  */
+
 StyledTextIOWriterSinkStream_Memory::StyledTextIOWriterSinkStream_Memory ()
     : StyledTextIOWriter::SinkStream ()
     , fData (nullptr)
@@ -487,6 +489,7 @@ void StyledTextIOWriterSinkStream_Memory::write (const void* buffer, size_t byte
  ***************************** StyledTextIOReader *******************************
  ********************************************************************************
  */
+
 string StyledTextIOReader::GrabString (size_t from, size_t to)
 {
     size_t onEntrySeekPos = GetSrcStream ().current_offset ();
@@ -514,6 +517,7 @@ string StyledTextIOReader::GrabString (size_t from, size_t to)
  ******************************* StyledTextIOWriter *****************************
  ********************************************************************************
  */
+
 void StyledTextIOWriter::write (const void* data, size_t nBytes)
 {
     GetSinkStream ().write (data, nBytes);
@@ -541,6 +545,7 @@ void StyledTextIOWriter::write (const string& str)
  ***************************** EmbeddingSinkStream ******************************
  ********************************************************************************
  */
+
 EmbeddingSinkStream::EmbeddingSinkStream (StyledTextIOWriter::SinkStream& realSinkStream)
     : fRealSinkStream{realSinkStream}
 {

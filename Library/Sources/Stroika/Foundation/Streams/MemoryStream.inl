@@ -231,6 +231,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
      **************************** MemoryStream<ELEMENT_TYPE> ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New () -> Ptr<ELEMENT_TYPE>
     {
@@ -260,6 +261,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
      *********************** MemoryStream::Ptr<ELEMENT_TYPE> ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (nullptr_t)
         : inherited{nullptr}

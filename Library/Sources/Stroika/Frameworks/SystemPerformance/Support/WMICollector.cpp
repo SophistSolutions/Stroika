@@ -49,6 +49,7 @@ using Debug::AssertExternallySynchronizedChecker;
  ********** SystemPerformance::Support::WMICollector::PerInstanceData_ **********
  ********************************************************************************
  */
+
 WMICollector::PerInstanceData_::PerInstanceData_ (const String& objectName, const String& instance, const Iterable<String>& counterNames)
     : fObjectName_{objectName}
     , fInstance_{instance}
@@ -150,6 +151,7 @@ Mapping<String, double> WMICollector::PerInstanceData_::GetCurrentValues (const 
  ********************* SystemPerformance::Support::WMICollector *****************
  ********************************************************************************
  */
+
 String WMICollector::kWildcardInstance = "*"sv;
 
 WMICollector::WMICollector (const String& objectName, const Iterable<String>& instances, const Iterable<String>& counterName)

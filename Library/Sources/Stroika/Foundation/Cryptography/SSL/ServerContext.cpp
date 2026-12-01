@@ -23,6 +23,7 @@ using namespace Stroika::Foundation::Execution;
  ************************ Cryptography::SSL::ServerContext **********************
  ********************************************************************************
  */
+
 auto Cryptography::SSL::ServerContext::New ([[maybe_unused]] const Options& o) -> Ptr
 {
 #if qStroika_HasComponent_OpenSSL

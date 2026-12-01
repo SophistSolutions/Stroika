@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Memory {
      *************************************** Bit ************************************
      ********************************************************************************
      */
+
     template <integral INT_TYPE>
     inline constexpr INT_TYPE Bit (unsigned int bitNumber)
     {
@@ -29,6 +30,7 @@ namespace Stroika::Foundation::Memory {
      ********************************* BitSubstring *********************************
      ********************************************************************************
      */
+
     template <integral INT_TYPE>
     inline constexpr INT_TYPE BitSubstring (INT_TYPE bitField, unsigned int startOffset, unsigned int endOffset)
     {

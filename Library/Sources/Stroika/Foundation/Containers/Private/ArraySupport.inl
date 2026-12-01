@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers::Private {
      ************* ArrayBasedContainer<THIS_CONTAINER,BASE_CONTAINER> ***************
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER, typename BASE_CONTAINER, bool USING_IREP>
     inline size_t ArrayBasedContainer<THIS_CONTAINER, BASE_CONTAINER, USING_IREP>::capacity () const
     {
@@ -53,6 +54,7 @@ namespace Stroika::Foundation::Containers::Private {
      ***** ArrayBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP> *******
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER_REP, typename BASE_CONTAINER_REP>
     void ArrayBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP>::shrink_to_fit ()
     {

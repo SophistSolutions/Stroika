@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
      ***** SystemPerformance::Support::InstrumentHelpers::InstrumentRep_COMMON ******
      ********************************************************************************
      */
+
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     inline InstrumentRep_COMMON<OPTIONS, CONTEXT>::InstrumentRep_COMMON (const OPTIONS& options, const shared_ptr<CONTEXT>& context)
         : _fOptions{options}

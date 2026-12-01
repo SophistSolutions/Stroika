@@ -44,6 +44,7 @@ public:
 ***************************** WindowsResourceManager ***************************
 ********************************************************************************
 */
+
 WindowsResourceManager::WindowsResourceManager (HMODULE hModule)
     : Manager{Memory::MakeSharedPtr<Rep_> (hModule)}
 {

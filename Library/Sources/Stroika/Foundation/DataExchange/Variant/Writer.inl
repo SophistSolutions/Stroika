@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Variant {
      ***************************** DataExchange::Writer *****************************
      ********************************************************************************
      */
+
     inline Writer::Writer (const shared_ptr<const _IRep>& rep)
         : fRep_{rep}
     {

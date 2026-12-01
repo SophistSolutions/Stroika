@@ -81,6 +81,7 @@ namespace {
  **************************** Characters::GetCharsetString **********************
  ********************************************************************************
  */
+
 wstring Characters::GetCharsetString (CodePage cp)
 {
     switch (cp) {
@@ -532,6 +533,7 @@ namespace {
  ******************** CodePageNotSupportedException *****************************
  ********************************************************************************
  */
+
 CodePageNotSupportedException::CodePageNotSupportedException (CodePage codePage)
     : fMsg_{"Code page {} not supported"_f(codePage).AsNarrowSDKString ()}
     , fCodePage_{codePage}
@@ -548,6 +550,7 @@ const char* CodePageNotSupportedException::what () const noexcept
  ******************************** CodePageConverter *****************************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -837,6 +840,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  ***************************** CodePagesInstalled *******************************
  ********************************************************************************
  */
+
 namespace {
 #if qStroika_Platform_Windows
     shared_ptr<set<CodePage>> s_EnumCodePagesProc_Accumulator_;
@@ -875,6 +879,7 @@ CodePagesInstalled::CodePagesInstalled ()
  ********************************** CodePagesGuesser ****************************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -938,6 +943,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  ****************************** CodePagePrettyNameMapper ************************
  ********************************************************************************
  */
+
 CodePagePrettyNameMapper::CodePageNames CodePagePrettyNameMapper::sCodePageNames_ = CodePagePrettyNameMapper::MakeDefaultCodePageNames ();
 
 CodePagePrettyNameMapper::CodePageNames CodePagePrettyNameMapper::MakeDefaultCodePageNames ()
@@ -1014,6 +1020,7 @@ wstring CodePagePrettyNameMapper::GetName (CodePage cp)
  *********************** Characters::WideStringToNarrow *************************
  ********************************************************************************
  */
+
 void Characters::WideStringToNarrow (const wchar_t* wsStart, const wchar_t* wsEnd, CodePage codePage, string* intoResult)
 {
     RequireNotNull (intoResult);
@@ -1030,6 +1037,7 @@ void Characters::WideStringToNarrow (const wchar_t* wsStart, const wchar_t* wsEn
  *********************** Characters::NarrowStringToWide *************************
  ********************************************************************************
  */
+
 #if 0
 namespace {
     void PortableNarrowStringToWide_ (const char* sStart, const char* sEnd, CodePage codePage, wstring* intoResult)
@@ -1071,6 +1079,7 @@ void Characters::NarrowStringToWide (const char* sStart, const char* sEnd, CodeP
  *********************** MapUNICODETextWithMaybeBOMTowstring ********************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -1106,6 +1115,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  *********************** MapUNICODETextWithMaybeBOMTowstring ********************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");

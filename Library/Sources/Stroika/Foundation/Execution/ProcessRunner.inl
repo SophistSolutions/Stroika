@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ******************* Execution::ProcessRunner::Exception ************************
      ********************************************************************************
      */
+
     inline ProcessRunner::Exception::Exception (const String& failureMessage, const optional<String>& stderrFragment,
                                                 const optional<ExitStatusType>& wExitStatus, const optional<SignalID>& wTermSig)
         : inherited{mkMsg_ (failureMessage, stderrFragment, wExitStatus, wTermSig)}
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Execution {
      *************************** Execution::ProcessRunner ***************************
      ********************************************************************************
      */
+
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
     inline ProcessRunner::ProcessRunner (const filesystem::path& executable, const CommandLine& args)
         : ProcessRunner{executable, args, Options{}}
@@ -133,6 +135,7 @@ namespace Stroika::Foundation::Execution {
      ******************* Execution::ProcessRunner::BackgroundProcess ****************
      ********************************************************************************
      */
+
     inline optional<ProcessRunner::ProcessResultType> ProcessRunner::BackgroundProcess::GetProcessResult () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};

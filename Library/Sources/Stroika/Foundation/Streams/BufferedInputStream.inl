@@ -343,6 +343,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
      ******************* BufferedInputStream::Ptr<ELEMENT_TYPE> *********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<Private_::IRep_<ELEMENT_TYPE>>& from)
         : inherited{from}

@@ -27,6 +27,7 @@ using namespace Stroika::Foundation::Memory;
  ************************** OpenSSL::DigestAlgorithm ****************************
  ********************************************************************************
  */
+
 DigestAlgorithm::DigestAlgorithm (const ::EVP_MD* digester)
     : name{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> String {
         const DigestAlgorithm* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &DigestAlgorithm::name);
@@ -57,6 +58,7 @@ optional<DigestAlgorithm> DigestAlgorithm::GetByNameQuietly (const String& diges
  *********** Cryptography::Providers::OpenSSL::DigestAlgorithms *****************
  ********************************************************************************
  */
+
 const Execution::LazyInitialized<DigestAlgorithm> DigestAlgorithms::kMD5{[] () { return ::EVP_md5 (); }};
 const Execution::LazyInitialized<DigestAlgorithm> DigestAlgorithms::kSHA1{[] () { return ::EVP_sha1 (); }};
 const Execution::LazyInitialized<DigestAlgorithm> DigestAlgorithms::kSHA1_224{[] () { return ::EVP_sha224 (); }};

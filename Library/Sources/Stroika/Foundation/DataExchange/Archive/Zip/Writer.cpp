@@ -171,6 +171,7 @@ namespace {
  ******************* DataExchange::Archive::Zip::Writer::New ********************
  ********************************************************************************
  */
+
 Archive::Writer::Ptr Archive::Zip::Writer::New (const OutputStream::Ptr<byte>& writeTo)
 {
     Require (writeTo.IsSeekable ());

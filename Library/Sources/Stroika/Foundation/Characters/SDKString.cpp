@@ -97,6 +97,7 @@ namespace {
  ******************************* Characters::SDK2Wide ***************************
  ********************************************************************************
  */
+
 #if !qStroika_Foundation_Characters_SDKUseswchar_t
 wstring Characters::SDK2Wide (span<const SDKChar> s)
 {
@@ -123,6 +124,7 @@ wstring Characters::SDK2Wide (span<const SDKChar> s, AllowMissingCharacterErrors
  ******************************* Characters::Wide2SDK ***************************
  ********************************************************************************
  */
+
 #if !qStroika_Foundation_Characters_SDKUseswchar_t
 SDKString Characters::Wide2SDK (span<const wchar_t> s)
 {

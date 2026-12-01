@@ -49,6 +49,7 @@ using namespace Stroika::Foundation::IO::Network::SystemFirewall;
  ******************** IO::Network::SystemFirewall::Rule *************************
  ********************************************************************************
  */
+
 String Rule::ToString () const
 {
     StringBuilder sb;
@@ -76,6 +77,7 @@ String Rule::ToString () const
  ***************** IO::Network::SystemFirewall::Manager *************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 namespace {
     Rule ReadRule_ (INetFwRule* pFwRule)

@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Database::Document::Connection {
      ************************* Document::Connection::Ptr ****************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const inherited& i) noexcept
         : inherited{i}
     {

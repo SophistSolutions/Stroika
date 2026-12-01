@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********************** MultiSet_LinkedList<T, TRAITS>::Rep_ ********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) EQUALS_COMPARER>
     class MultiSet_LinkedList<T, TRAITS>::Rep_ : public IImplRepBase_, public Memory::UseBlockAllocationIfAppropriate<Rep_<EQUALS_COMPARER>> {
@@ -216,6 +217,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************ MultiSet_LinkedList<T, TRAITS> ************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     MultiSet_LinkedList<T, TRAITS>::MultiSet_LinkedList ()
         : MultiSet_LinkedList{equal_to<T>{}}

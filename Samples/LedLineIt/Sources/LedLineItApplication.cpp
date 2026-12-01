@@ -273,6 +273,7 @@ const char kAppName[] = "LedLineIt";
  ******************************** LedLineItApplication **************************
  ********************************************************************************
  */
+
 LedLineItApplication theApp;
 
 // This identifier was generated to be statistically unique for your app.

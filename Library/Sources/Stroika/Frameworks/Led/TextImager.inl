@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ******************************** StandardTabStopList ***************************
      ********************************************************************************
      */
+
     inline StandardTabStopList::StandardTabStopList ()
         : TabStopList ()
         , fDefaultTabWidth (720)
@@ -89,6 +90,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** TextImager::SimpleTabStopList ********************
      ********************************************************************************
      */
+
     inline TextImager::SimpleTabStopList::SimpleTabStopList (TWIPS twipsPerTabStop)
         : TabStopList ()
         , fTWIPSPerTabStop (twipsPerTabStop)
@@ -114,6 +116,7 @@ namespace Stroika::Frameworks::Led {
      ****************** TextImager::GoalColumnRecomputerControlContext **************
      ********************************************************************************
      */
+
     inline TextImager::GoalColumnRecomputerControlContext::GoalColumnRecomputerControlContext (TextImager& imager, bool suppressRecompute)
         : fTextImager (imager)
         , fSavedSuppressRecompute (imager.fSuppressGoalColumnRecompute)
@@ -130,6 +133,7 @@ namespace Stroika::Frameworks::Led {
      ************************************** TextImager ******************************
      ********************************************************************************
      */
+
     inline void TextImager::SetWindowRect_ (const Led_Rect& windowRect)
     {
         fWindowRect = windowRect;

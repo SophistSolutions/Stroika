@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Characters {
      ********************** Characters::RegularExpression ***************************
      ********************************************************************************
      */
+
     inline RegularExpression::RegularExpression ()
         : fCompiledRegExp_{}
     {
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Characters {
      *********************** Literals::operator "" _RegEx ***************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         inline RegularExpression operator""_RegEx (const char* str, size_t len)
         {

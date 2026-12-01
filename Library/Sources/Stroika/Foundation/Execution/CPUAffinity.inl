@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ******************* Execution::SetCPUAffinityQuietly ***************************
      ********************************************************************************
      */
+
     inline bool SetCPUAffinityQuietly (const LogicalCPUCoreSet& cores) noexcept
     {
         // The if constexpr matters: where affinity is unsupported this compiles to 'return false', so a

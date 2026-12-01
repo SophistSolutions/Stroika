@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      *************************** ThrowIfZeroGetLastError ****************************
      ********************************************************************************
      */
+
     template <typename WINDOWS_API_RESULT>
     inline void ThrowIfZeroGetLastError (WINDOWS_API_RESULT test)
     {
@@ -29,6 +30,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      *************************** ThrowIfNotERROR_SUCCESS ****************************
      ********************************************************************************
      */
+
     inline void ThrowIfNotERROR_SUCCESS (DWORD win32ErrCode)
     {
         if (win32ErrCode != ERROR_SUCCESS) [[unlikely]] {
@@ -41,6 +43,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      ***************************** ThrowIfNot_NO_ERROR ******************************
      ********************************************************************************
      */
+
     inline void ThrowIfNot_NO_ERROR (DWORD win32ErrCode)
     {
         if (win32ErrCode != NO_ERROR) [[unlikely]] {

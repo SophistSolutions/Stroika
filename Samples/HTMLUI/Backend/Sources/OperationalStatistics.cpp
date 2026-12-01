@@ -35,6 +35,7 @@ using namespace Stroika::Samples::HTMLUI;
  ***************** OperationalStatisticsMgr::ProcessAPICmd **********************
  ********************************************************************************
  */
+
 OperationalStatisticsMgr::ProcessAPICmd::~ProcessAPICmd ()
 {
     TimePointSeconds now{Time::GetTickCount ()};
@@ -52,6 +53,7 @@ void OperationalStatisticsMgr::ProcessAPICmd::NoteError ()
  ****************** OperationalStatisticsMgr::ProcessDBCmd **********************
  ********************************************************************************
  */
+
 OperationalStatisticsMgr::ProcessDBCmd::~ProcessDBCmd ()
 {
     Time::TimePointSeconds now{Time::GetTickCount ()};
@@ -69,6 +71,7 @@ void OperationalStatisticsMgr::ProcessDBCmd::NoteError ()
  ***************************** OperationalStatisticsMgr *************************
  ********************************************************************************
  */
+
 void OperationalStatisticsMgr::RecordActiveRunningTasksCount (size_t length)
 {
     TimePointSeconds now{Time::GetTickCount ()};

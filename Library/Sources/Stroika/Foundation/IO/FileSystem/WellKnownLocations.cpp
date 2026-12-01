@@ -32,6 +32,7 @@ using Characters::SDKString;
  ************ FileSystem::WellKnownLocations::GetMyDocuments ********************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::WellKnownLocations::GetMyDocuments (bool createIfNotPresent)
 {
 #if qStroika_Platform_POSIX
@@ -73,6 +74,7 @@ filesystem::path FileSystem::WellKnownLocations::GetMyDocuments (bool createIfNo
  ********* FileSystem::WellKnownLocations::GetSpoolDirectory ********************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::WellKnownLocations::GetSpoolDirectory ()
 {
 #if qStroika_Platform_POSIX
@@ -104,6 +106,7 @@ filesystem::path FileSystem::WellKnownLocations::GetSpoolDirectory ()
  ******** FileSystem::WellKnownLocations::GetApplicationData ********************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::WellKnownLocations::GetApplicationData (bool createIfNotPresent)
 {
 #if qStroika_Platform_POSIX
@@ -131,6 +134,7 @@ filesystem::path FileSystem::WellKnownLocations::GetApplicationData (bool create
  ******** FileSystem::WellKnownLocations::GetRuntimeVariableData ****************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::WellKnownLocations::GetRuntimeVariableData ()
 {
 #if qStroika_Platform_POSIX
@@ -150,6 +154,7 @@ filesystem::path FileSystem::WellKnownLocations::GetRuntimeVariableData ()
  ************** FileSystem::WellKnownLocations::GetWinSxS ***********************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::WellKnownLocations::GetWinSxS ()
 {
     Stroika_ATTRIBUTE_INDETERMINATE wchar_t fileBuf[MAX_PATH]; // SHGetSpecialFolderPathW fills in with OUT parameter

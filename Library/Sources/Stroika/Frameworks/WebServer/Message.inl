@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::WebServer {
      ******************************** WebServer::Message ****************************
      ********************************************************************************
      */
+
     inline Message::Message (Message&& src) noexcept
         : Message{move (src.fRequest_), move (src.fResponse_), src.fPeerAddress_}
     {

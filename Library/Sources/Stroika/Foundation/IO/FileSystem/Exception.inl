@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      ***************************** FileSystem::Exception ****************************
      ********************************************************************************
      */
+
     inline Exception::Exception (error_code errCode, const path& p1, const path& p2)
         : inherited{mkMsg_ (errCode, p1, p2), mkMsg_ (errCode, p1, p2).AsNarrowSDKString (Characters::eIgnoreErrors), p1, p2, errCode}
     {

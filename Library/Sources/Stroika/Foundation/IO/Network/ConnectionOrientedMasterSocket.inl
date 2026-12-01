@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network {
      ********** Foundation::IO::Network::ConnectionOrientedMasterSocket::Ptr ********
      ********************************************************************************
      */
+
     inline ConnectionOrientedMasterSocket::Ptr::Ptr (nullptr_t)
         : inherited{nullptr}
     {

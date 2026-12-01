@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Common {
      **************** SystemConfiguration::CPU::CoreDetails *************************
      ********************************************************************************
      */
+
     inline SystemConfiguration::SystemConfiguration (const BootInformation& bi, const CPU& ci, const Memory& mi, const OperatingSystem& oi,
                                                      const ComputerNames& cn, const optional<GUID>& machineID)
         : SystemConfiguration{bi, ci, mi, oi, oi, cn, machineID}
@@ -31,6 +32,7 @@ namespace Stroika::Foundation::Common {
      **************** SystemConfiguration::CPU::CoreDetails *************************
      ********************************************************************************
      */
+
     inline SystemConfiguration::CPU::CoreDetails::CoreDetails (unsigned int socketID, const String& modelName)
         : fSocketID{socketID}
         , fModelName{modelName}
@@ -42,6 +44,7 @@ namespace Stroika::Foundation::Common {
      **************************** SystemConfiguration::CPU **************************
      ********************************************************************************
      */
+
     inline unsigned int SystemConfiguration::CPU::GetNumberOfLogicalCores () const
     {
         return static_cast<unsigned int> (fCores.size ());

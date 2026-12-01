@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********************** Deque_DoublyLinkedList<T>::Rep_ ************************
      ********************************************************************************
      */
+
     template <typename T>
     class Deque_DoublyLinkedList<T>::Rep_ : public Deque<T>::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
     private:
@@ -141,6 +142,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *************************** Deque_DoublyLinkedList<T> **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Deque_DoublyLinkedList<T>::Deque_DoublyLinkedList ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

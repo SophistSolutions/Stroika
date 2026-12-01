@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ******************** DenseDataHyperRectangle_Factory<T> ************************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     constexpr DenseDataHyperRectangle_Factory<T, INDEXES...>::DenseDataHyperRectangle_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -59,6 +60,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     inline auto DenseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const DenseDataHyperRectangle_Factory&
     {

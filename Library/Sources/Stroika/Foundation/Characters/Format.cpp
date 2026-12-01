@@ -27,6 +27,7 @@ using namespace Stroika::Foundation::Memory;
  ************************************* Format ***********************************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (6262)
 String Characters::FormatV (const wchar_t* format, va_list argsList)
 {
@@ -102,6 +103,7 @@ DISABLE_COMPILER_MSC_WARNING_END (6262)
  ************************************* Format ***********************************
  ********************************************************************************
  */
+
 String Characters::Format (const wchar_t* format, ...)
 {
     va_list argsList;

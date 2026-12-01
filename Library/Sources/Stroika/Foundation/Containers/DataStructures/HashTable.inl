@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ****************** HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS> ********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTable_Support::IValidTraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     inline HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::HashTable (const KeyHasherType& hashFunction, const KeyEqualsComparerType& keyComparer)
         : HashTable{kBufferedBuckets_, hashFunction, keyComparer}
@@ -427,6 +428,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ********* HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator ************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTable_Support::IValidTraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     constexpr HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::ForwardIterator (const HashTable* data) noexcept
         : ForwardIterator{data, make_tuple (0, 0)}

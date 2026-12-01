@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Compression {
      ************************ DataExchange::Compression::Ptr ************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& s)
         : shared_ptr<IRep>{s}
     {

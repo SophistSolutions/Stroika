@@ -64,6 +64,7 @@ namespace {
  ************************************ IsNCName **********************************
  ********************************************************************************
  */
+
 bool XML::IsNCName (const String& s)
 {
     bool first = true;
@@ -81,6 +82,7 @@ bool XML::IsNCName (const String& s)
  ****************************** QuoteForXMLAttribute ****************************
  ********************************************************************************
  */
+
 string XML::QuoteForXMLAttribute (const string& s)
 {
     string r;
@@ -164,6 +166,7 @@ String XML::QuoteForXMLAttributeW (const String& s)
  ******************************** QuoteForXML ***********************************
  ********************************************************************************
  */
+
 string XML::QuoteForXML (const string& s)
 {
     string r;
@@ -263,6 +266,7 @@ string XML::QuoteForXML (const optional<String>& s)
  ****************************** XML::Indenter ***********************************
  ********************************************************************************
  */
+
 Indenter::Indenter (const String& indentText)
     : fTabS_{indentText.AsUTF8<string> ()}
     , fTabW_{indentText.As<wstring> ()}

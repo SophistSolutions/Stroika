@@ -138,6 +138,7 @@ namespace {
  **************************** IO::Network::SocketStream *************************
  ********************************************************************************
  */
+
 auto SocketStream::New (const ConnectionOrientedStreamSocket::Ptr& sd) -> Ptr
 {
     return Ptr{Memory::MakeSharedPtr<Rep_> (sd)};

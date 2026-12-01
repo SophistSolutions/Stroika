@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Streams {
      **************************** Streams::EOFException *****************************
      ********************************************************************************
      */
+
     inline bool EOFException::GetPartialReadCompleted () const
     {
         return fPartialReadCompleted_;

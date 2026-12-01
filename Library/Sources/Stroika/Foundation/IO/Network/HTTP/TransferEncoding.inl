@@ -12,6 +12,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *************************** HTTP::TransferEncoding *****************************
      ********************************************************************************
      */
+
     inline TransferEncoding::TransferEncoding (AtomType a)
         : fRep_{a}
     {
@@ -36,6 +37,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ****************************** HTTP::TransferCodings ***************************
      ********************************************************************************
      */
+
     inline TransferEncodings::TransferEncodings (const Traversal::Iterable<TransferEncoding>& src)
         : Sequence<TransferEncoding>{src}
     {

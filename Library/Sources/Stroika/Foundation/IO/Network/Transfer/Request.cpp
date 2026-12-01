@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::IO::Network::Transfer;
  ******************************* Transfer::Request ******************************
  ********************************************************************************
  */
+
 optional<InternetMediaType> Request::GetContentType () const
 {
     return fOverrideHeaders.contentType ();

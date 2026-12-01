@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ********** SortedKeyedCollection_Factory<KEY_TYPE, VALUE_TYPE, TRAITS> *********
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     constexpr SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::SortedKeyedCollection_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -61,6 +62,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS, ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     inline auto SortedKeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_COMPARER>::Default () -> const SortedKeyedCollection_Factory&
     {

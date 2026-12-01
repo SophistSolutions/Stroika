@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************* Collection_stdforward_list<T>::Rep_ ************************
      ********************************************************************************
      */
+
     template <typename T>
     class Collection_stdforward_list<T>::Rep_ : public Collection<T>::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
     private:
@@ -138,6 +139,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************* Collection_stdforward_list<T> ************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Collection_stdforward_list<T>::Collection_stdforward_list ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

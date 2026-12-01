@@ -143,6 +143,7 @@ namespace {
  *************************** SQLite::CompiledOptions ****************************
  ********************************************************************************
  */
+
 namespace {
     struct VerifyFlags_ {
         VerifyFlags_ ()
@@ -426,6 +427,7 @@ namespace {
  *********************** SQL::SQLite::Connection::Ptr ***************************
  ********************************************************************************
  */
+
 SQL::SQLite::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
     : inherited{src}
     , busyTimeout{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
@@ -461,6 +463,7 @@ SQL::SQLite::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
  ************************** SQL::SQLite::Connection *****************************
  ********************************************************************************
  */
+
 auto SQL::SQLite::Connection::New (const Options& options) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (options)};
@@ -471,6 +474,7 @@ auto SQL::SQLite::Connection::New (const Options& options) -> Ptr
  ******************************* SQLite::Statement ******************************
  ********************************************************************************
  */
+
 struct Statement::MyRep_ : IRep {
     MyRep_ (const Connection::Ptr& db, const String& query)
         : fConnectionPtr_{db}
@@ -693,6 +697,7 @@ Statement::Statement (const Connection::Ptr& db, const String& query)
  ******************************* SQLite::Transaction ****************************
  ********************************************************************************
  */
+
 struct Transaction::MyRep_ : public SQL::Transaction::IRep {
     MyRep_ (const Connection::Ptr& db, Flag f)
         : fConnectionPtr_{db}

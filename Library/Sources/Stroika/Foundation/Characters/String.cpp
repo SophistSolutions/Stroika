@@ -573,6 +573,7 @@ namespace {
  ******* Characters::Private_::RegularExpression_GetCompiled ********************
  ********************************************************************************
  */
+
 const wregex& Characters::Private_::RegularExpression_GetCompiled (const RegularExpression& regExp)
 {
     return regExp.GetCompiled ();
@@ -583,6 +584,7 @@ const wregex& Characters::Private_::RegularExpression_GetCompiled (const Regular
  ************************************* String ***********************************
  ********************************************************************************
  */
+
 // Each: shares the characters viewed if they are in the program's read-only image (a literal's), else copies them
 shared_ptr<String::_IRep> String::CTORFromBasicStringView_ (const basic_string_view<ASCII>& str)
 {
@@ -2050,6 +2052,7 @@ std::filesystem::path String::As<std::filesystem::path> () const
  ****************************** StringCombiner **********************************
  ********************************************************************************
  */
+
 template <>
 String StringCombiner<String>::operator() (const String& lhs, const String& rhs, bool isLast) const
 {
@@ -2069,6 +2072,7 @@ String StringCombiner<String>::operator() (const String& lhs, const String& rhs,
  ******************* Iterable<Characters::String>::Join *************************
  ********************************************************************************
  */
+
 namespace Stroika::Foundation::Traversal {
     // specialized as performance optimization
     template <>
@@ -2109,6 +2113,7 @@ namespace Stroika::Foundation::Traversal {
  ********************************** operator<< **********************************
  ********************************************************************************
  */
+
 wostream& Characters::operator<< (wostream& out, const String& s)
 {
     Memory::StackBuffer<wchar_t> maybeIgnoreBuf1;
@@ -2126,6 +2131,7 @@ ostream& Characters::operator<< (ostream& out, const String& s)
  *********** hash<Stroika::Foundation::Characters::String> **********************
  ********************************************************************************
  */
+
 size_t std::hash<String>::operator() (const String& arg) const
 {
     using namespace Cryptography::Digest;
@@ -2150,6 +2156,7 @@ size_t std::hash<String>::operator() (const String& arg) const
  ******************** DataExchange::DefaultSerializer<String> *******************
  ********************************************************************************
  */
+
 Memory::BLOB DataExchange::DefaultSerializer<String>::operator() (const String& arg) const
 {
     //

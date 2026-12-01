@@ -9,6 +9,7 @@
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
 #include "Stroika/Foundation/Memory/Optional.h"
 
 namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
@@ -18,6 +19,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ******************* UniformResourceIdentification::SchemeType ******************
      ********************************************************************************
      */
+
     template <Characters::IConvertibleToString STRINGISH_T>
     inline SchemeType::SchemeType (STRINGISH_T&& s)
         : inherited{s}
@@ -37,6 +39,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ************************************* Host *************************************
      ********************************************************************************
      */
+
     inline Host::Host (const String& registeredName)
         : fEncodedName_{EncodeAsRawURL_ (registeredName)}
         , fRegisteredName_{registeredName}
@@ -116,6 +119,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ********************************* UserInfo *************************************
      ********************************************************************************
      */
+
     inline UserInfo::UserInfo (const String& decodedUserInfo)
         : fEncodedUserInfo_{EncodeAsRawURL_ (decodedUserInfo)}
         , fUserInfo_{decodedUserInfo}
@@ -167,6 +171,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ********************************* Authority ************************************
      ********************************************************************************
      */
+
     inline Authority::Authority (const optional<Host>& h, const optional<PortType>& port, const optional<UserInfo>& userInfo)
         : fHost_{h}
         , fPort_{port}
@@ -221,6 +226,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ************************************ Query *************************************
      ********************************************************************************
      */
+
     inline const Containers::Mapping<String, String>& Query::GetMap () const
     {
         return fMap_;

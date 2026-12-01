@@ -68,6 +68,7 @@ using Memory::StackBuffer;
  ***************** SystemConfiguration::BootInformation *************************
  ********************************************************************************
  */
+
 String SystemConfiguration::BootInformation::ToString () const
 {
     StringBuilder sb;
@@ -98,6 +99,7 @@ String SystemConfiguration::CPU::CoreDetails::ToString () const
  ************************** SystemConfiguration::CPU ****************************
  ********************************************************************************
  */
+
 String SystemConfiguration::CPU::ToString () const
 {
     StringBuilder sb;
@@ -112,6 +114,7 @@ String SystemConfiguration::CPU::ToString () const
  ************************** SystemConfiguration::Memory *************************
  ********************************************************************************
  */
+
 String SystemConfiguration::Memory::ToString () const
 {
     StringBuilder sb;
@@ -128,6 +131,7 @@ String SystemConfiguration::Memory::ToString () const
  ********************** SystemConfiguration::ComputerNames **********************
  ********************************************************************************
  */
+
 String SystemConfiguration::ComputerNames::ToString () const
 {
     StringBuilder sb;
@@ -142,6 +146,7 @@ String SystemConfiguration::ComputerNames::ToString () const
  ********************* SystemConfiguration::OperatingSystem *********************
  ********************************************************************************
  */
+
 String SystemConfiguration::OperatingSystem::ToString () const
 {
     StringBuilder sb;
@@ -165,6 +170,7 @@ String SystemConfiguration::OperatingSystem::ToString () const
  ******************************* SystemConfiguration ****************************
  ********************************************************************************
  */
+
 String SystemConfiguration::ToString () const
 {
     StringBuilder sb;
@@ -185,6 +191,7 @@ String SystemConfiguration::ToString () const
  ***************** Configuration::SystemConfiguration::CPU **********************
  ********************************************************************************
  */
+
 unsigned int SystemConfiguration::CPU::GetNumberOfSockets () const
 {
     Set<unsigned int> socketIds;
@@ -199,6 +206,7 @@ unsigned int SystemConfiguration::CPU::GetNumberOfSockets () const
  ****************** Common::GetSystemConfiguration_BootInformation **************
  ********************************************************************************
  */
+
 SystemConfiguration::BootInformation Common::GetSystemConfiguration_BootInformation ()
 {
     // nb: this cannot change after app start, so cache it
@@ -270,6 +278,7 @@ SystemConfiguration::BootInformation Common::GetSystemConfiguration_BootInformat
  ********************* Common::GetSystemConfiguration_CPU ***********************
  ********************************************************************************
  */
+
 SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
 {
     // @todo - basically all these implementations assume same # logical cores per physical CPU socket
@@ -519,6 +528,7 @@ SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
  ******************* Common::GetSystemConfiguration_Memory **********************
  ********************************************************************************
  */
+
 SystemConfiguration::Memory Common::GetSystemConfiguration_Memory ()
 {
     using Memory = SystemConfiguration::Memory;
@@ -548,6 +558,7 @@ SystemConfiguration::Memory Common::GetSystemConfiguration_Memory ()
  *************** Common::GetSystemConfiguration_OperatingSystem *****************
  ********************************************************************************
  */
+
 SystemConfiguration::OperatingSystem Common::GetSystemConfiguration_ActualOperatingSystem ()
 {
     using OperatingSystem                       = SystemConfiguration::OperatingSystem;
@@ -855,6 +866,7 @@ SystemConfiguration::OperatingSystem Common::GetSystemConfiguration_ApparentOper
  ***************** GetSystemConfiguration_ComputerNames *************************
  ********************************************************************************
  */
+
 #if 0 && qStroika_Platform_POSIX
 // ALTERNATE APPROACH TO CONSIDER
 string  name;
@@ -910,6 +922,7 @@ SystemConfiguration::ComputerNames Common::GetSystemConfiguration_ComputerNames 
  ****************** Common::GetSystemConfiguration_MachineID ********************
  ********************************************************************************
  */
+
 namespace {
     // from its 32 hex digits, in the order its text is written in (RFC 9562's), as /etc/machine-id holds them
     optional<Common::GUID> GUIDFromHexDigits_ (const string& text)
@@ -989,6 +1002,7 @@ optional<Common::GUID> Common::GetSystemConfiguration_MachineID (const Common::G
  ************************ Common::GetNumberOfLogicalCPUCores ********************
  ********************************************************************************
  */
+
 unsigned int Common::GetNumberOfLogicalCPUCores (const chrono::duration<double>& allowedStaleness)
 {
     [[maybe_unused]] static auto computeViaStdThreadHardwareConcurrency = [] () { return std::thread::hardware_concurrency (); };
@@ -1021,6 +1035,7 @@ unsigned int Common::GetNumberOfLogicalCPUCores (const chrono::duration<double>&
  ****************** SystemConfiguration GetSystemConfiguration ******************
  ********************************************************************************
  */
+
 SystemConfiguration Common::GetSystemConfiguration ()
 {
     return SystemConfiguration{GetSystemConfiguration_BootInformation (),

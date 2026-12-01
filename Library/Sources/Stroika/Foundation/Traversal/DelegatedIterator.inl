@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Traversal {
      *********************** DelegatedIterator<T, EXTRA_DATA>::Rep ******************
      ********************************************************************************
      */
+
     template <typename T, typename EXTRA_DATA>
     DelegatedIterator<T, EXTRA_DATA>::Rep::Rep (const Iterator<T>& delegateTo, const EXTRA_DATA& extraData)
         : fDelegateTo{delegateTo}
@@ -57,6 +58,7 @@ namespace Stroika::Foundation::Traversal {
      *********************** DelegatedIterator<T, EXTRA_DATA> ***********************
      ********************************************************************************
      */
+
     template <typename T, typename EXTRA_DATA>
     DelegatedIterator<T, EXTRA_DATA>::DelegatedIterator (const Iterator<T>& delegateTo, const EXTRA_DATA& extraData)
         : Iterator<T>{make_unique<Rep> (delegateTo, extraData)}

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::DataExchange {
      ***************************** DataExchange::Private_ ***************************
      ********************************************************************************
      */
+
     namespace Private_ {
         template <typename T>
         inline T CheckedConverter_Range_Helper_Pinner_ (T t, T lower, T upper)
@@ -32,6 +33,7 @@ namespace Stroika::Foundation::DataExchange {
      ******************** DataExchange::CheckedConverter_Range **********************
      ********************************************************************************
      */
+
     template <typename RANGE_TYPE>
     RANGE_TYPE CheckedConverter_Range (const typename RANGE_TYPE::value_type& s, const typename RANGE_TYPE::value_type& e)
     {
@@ -57,6 +59,7 @@ namespace Stroika::Foundation::DataExchange {
      *************** DataExchange::CheckedConverter_ValueInRange ********************
      ********************************************************************************
      */
+
     template <typename RANGE_TYPE>
     typename RANGE_TYPE::value_type CheckedConverter_ValueInRange (typename RANGE_TYPE::value_type val, const RANGE_TYPE& range)
     {

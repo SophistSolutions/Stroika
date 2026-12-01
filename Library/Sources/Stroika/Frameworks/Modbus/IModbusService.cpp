@@ -18,6 +18,7 @@ using namespace Stroika::Frameworks::Modbus;
  ************************ Frameworks::Modbus::Exception *************************
  ********************************************************************************
  */
+
 Modbus::Exception::Exception (ExceptionCode exceptionCode)
     : Execution::Exception<runtime_error>{"Modbus Exception: {}"_f(static_cast<int> (exceptionCode))}
     , fExceptionCode{exceptionCode}

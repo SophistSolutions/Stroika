@@ -91,6 +91,7 @@ namespace {
  ************************ Debug::IsThisProcessBeingDebugged *********************
  ********************************************************************************
  */
+
 optional<bool> Debug::IsThisProcessBeingDebugged ()
 {
 #if defined(__cpp_lib_debugging)
@@ -119,6 +120,7 @@ optional<bool> Debug::IsThisProcessBeingDebugged ()
  ************************ Debug::DropIntoDebuggerIfPresent **********************
  ********************************************************************************
  */
+
 void Debug::DropIntoDebuggerIfPresent ()
 {
     if (IsThisProcessBeingDebugged () == true) {

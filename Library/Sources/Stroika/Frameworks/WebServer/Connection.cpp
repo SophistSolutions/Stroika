@@ -53,6 +53,7 @@ using IO::Network::HTTP::KeepAlive;
  ******************** WebServer::Connection::MyMessage_ *************************
  ********************************************************************************
  */
+
 Connection::MyMessage_::MyMessage_ (const ConnectionOrientedStreamSocket::Ptr&   socket,
                                     const Streams::InputOutputStream::Ptr<byte>& socketStream, const Headers& defaultResponseHeaders,
                                     const optional<bool> autoComputeETagResponse, const optional<size_t>& automaticTransferChunkSize)
@@ -156,6 +157,7 @@ Connection::MyMessage_::ReadHeadersResult Connection::MyMessage_::ReadHeaders ()
  ************************* WebServer::Connection::Stats *************************
  ********************************************************************************
  */
+
 String Connection::Stats::ToString () const
 {
     StringBuilder sb;
@@ -202,6 +204,7 @@ String Connection::Stats::ToString () const
  ***************************** WebServer::Connection ****************************
  ********************************************************************************
  */
+
 Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const InterceptorChain& interceptorChain, const Headers& defaultResponseHeaders,
                         const optional<Headers>& defaultGETResponseHeaders, const optional<bool> autoComputeETagResponse)
     : Connection{s, Options{.fInterceptorChain          = interceptorChain,

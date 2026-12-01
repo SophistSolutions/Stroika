@@ -40,6 +40,7 @@ using namespace Stroika::Frameworks::NetworkMonitor::Ping;
  ********************** NetworkMonitor::Ping::Options ***************************
  ********************************************************************************
  */
+
 String Ping::Options::ToString () const
 {
     StringBuilder sb;
@@ -56,6 +57,7 @@ String Ping::Options::ToString () const
  ********************** NetworkMonitor::Ping::Pinger::ResultType ****************
  ********************************************************************************
  */
+
 String Pinger::ResultType::ToString () const
 {
     StringBuilder sb;
@@ -202,6 +204,7 @@ namespace {
  *************************** NetworkMonitor::Ping::Pinger ***********************
  ********************************************************************************
  */
+
 Pinger::Pinger (const InternetAddress& addr, const Options& options)
     : fDestination_{addr}
     , fOptions_{options}
@@ -321,6 +324,7 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
  ********************** NetworkMonitor::Ping::SampleOptions *********************
  ********************************************************************************
  */
+
 Characters::String SampleOptions::ToString () const
 {
     StringBuilder sb;
@@ -336,6 +340,7 @@ Characters::String SampleOptions::ToString () const
  ******************* NetworkMonitor::Ping::SampleResults ************************
  ********************************************************************************
  */
+
 String SampleResults::ToString () const
 {
     StringBuilder sb;
@@ -358,6 +363,7 @@ String SampleResults::ToString () const
  ************************* NetworkMonitor::Ping::Sample *************************
  ********************************************************************************
  */
+
 SampleResults NetworkMonitor::Ping::Sample (const InternetAddress& addr, const SampleOptions& sampleOptions, const Options& options)
 {
     Debug::TraceContextBumper ctx{"Frameworks::NetworkMonitor::Ping::Sample", "addr={}, sampleOptions={}, options={}"_f, addr, sampleOptions, options};

@@ -22,6 +22,7 @@ using namespace Stroika::Frameworks::WebServer;
  ******************************* WebServer::ILogHandler *************************
  ********************************************************************************
  */
+
 shared_ptr<ILogHandler::MessageInstance> ILogHandler::Started (Message& m)
 {
     return Memory::MakeSharedPtr<MessageInstance> (m, Time::GetTickCount ());
@@ -32,6 +33,7 @@ shared_ptr<ILogHandler::MessageInstance> ILogHandler::Started (Message& m)
  *********************** WebServer::LoggingInterceptor **************************
  ********************************************************************************
  */
+
 struct LoggingInterceptor::Rep_ : Interceptor::_IRep {
     Rep_ (const shared_ptr<ILogHandler>& logger)
         : fLogger_{logger}

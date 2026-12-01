@@ -99,6 +99,7 @@ namespace {
  *********** Platform::Windows::StructuredException_error_category **************
  ********************************************************************************
  */
+
 const std::error_category& Execution::Platform::Windows::StructuredException_error_category () noexcept
 {
     return Common::Immortalize<StructuredException_error_category_> ();
@@ -141,6 +142,7 @@ namespace {
  ******** Platform::Windows::RegisterDefaultHandler_StructuredException *********
  ********************************************************************************
  */
+
 void Execution::Platform::Windows::RegisterDefaultHandler_StructuredException ()
 {
     DISABLE_COMPILER_MSC_WARNING_START (4535) // disable warning cuz MSVC appears to offer no way to check if this function is available, and harmless to register if not available

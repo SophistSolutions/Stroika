@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      *************************** StyledInfoSummaryRecord ****************************
      ********************************************************************************
      */
+
     inline StyledInfoSummaryRecord::StyledInfoSummaryRecord (const FontSpecification& fontSpec, size_t length)
         : FontSpecification{fontSpec}
         , fLength{length}
@@ -20,6 +21,7 @@ namespace Stroika::Frameworks::Led {
      **************************** StyledInfoSummaryRecord ***************************
      ********************************************************************************
      */
+
     inline void AbstractStyleDatabaseRep::SetStyleInfo (size_t charAfterPos, size_t nTCharsFollowing, const vector<StyledInfoSummaryRecord>& styleInfos)
     {
         SetStyleInfo (charAfterPos, nTCharsFollowing, styleInfos.size (), &styleInfos.front ());
@@ -36,6 +38,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** StandardStyleMarker *****************************
      ********************************************************************************
      */
+
     inline StandardStyleMarker::StandardStyleMarker (const FontSpecification& styleInfo)
         : fFontSpecification{styleInfo}
     {
@@ -54,6 +57,7 @@ namespace Stroika::Frameworks::Led {
      ** SimpleStyleMarkerByIncrementalFontSpecStandardStyleMarkerHelper<BASECLASS> **
      ********************************************************************************
      */
+
     template <class BASECLASS>
     StyleRunElement SimpleStyleMarkerByIncrementalFontSpecStandardStyleMarkerHelper<BASECLASS>::MungeRunElement (const StyleRunElement& inRunElt) const
     {
@@ -87,6 +91,7 @@ namespace Stroika::Frameworks::Led {
      *************************** StandardStyledTextImager ***************************
      ********************************************************************************
      */
+
     inline shared_ptr<AbstractStyleDatabaseRep> StandardStyledTextImager::GetStyleDatabase () const
     {
         return fStyleDatabase;

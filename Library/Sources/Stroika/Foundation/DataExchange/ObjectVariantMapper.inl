@@ -28,6 +28,7 @@ namespace Stroika::Foundation::DataExchange {
      ************************** DefaultConstructForRead *****************************
      ********************************************************************************
      */
+
     template <>
     struct DefaultConstructForRead<Time::Date> {
         constexpr Time::Date operator() () const
@@ -63,6 +64,7 @@ namespace Stroika::Foundation::DataExchange {
      ******************** ObjectVariantMapper::StructFieldInfo **********************
      ********************************************************************************
      */
+
     inline ObjectVariantMapper::StructFieldInfo::StructFieldInfo (const String& serializedFieldName, const StructFieldMetaInfo& fieldMetaInfo)
         : StructFieldInfo{serializedFieldName, fieldMetaInfo, optional<TypeMappingDetails>{}}
     {
@@ -93,6 +95,7 @@ namespace Stroika::Foundation::DataExchange {
      *********** DataExchange::ObjectVariantMapper::TypeMappingDetails **************
      ********************************************************************************
      */
+
     inline ObjectVariantMapper::TypeMappingDetails::TypeMappingDetails (const FromGenericObjectMapperType& fromObjectMapper,
                                                                         const ToGenericObjectMapperType& toObjectMapper, const type_index& forTypeInfo)
         : fForType_{forTypeInfo}
@@ -197,6 +200,7 @@ namespace Stroika::Foundation::DataExchange {
      ************** DataExchange::ObjectVariantMapper::TypesRegistry ****************
      ********************************************************************************
      */
+
     inline ObjectVariantMapper::TypesRegistry::TypesRegistry (const Traversal::Iterable<TypeMappingDetails>& src)
         : fSerializers_{src}
     {
@@ -231,6 +235,7 @@ namespace Stroika::Foundation::DataExchange {
      ******************************** ObjectVariantMapper ***************************
      ********************************************************************************
      */
+
     template <Characters::IFormattable T>
     inline const ObjectVariantMapper::FromObjectMapperType<T> ObjectVariantMapper::kTraceFromObjectMapper =
         [] (const ObjectVariantMapper& mapper, const T* objOfType) -> VariantValue {

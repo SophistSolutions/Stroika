@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network {
      ************************************* Interface ********************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_POSIX
     /**
      *  On unix, its the interface name, e.g. eth0, eth1, etc.

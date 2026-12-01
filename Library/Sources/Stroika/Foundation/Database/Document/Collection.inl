@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Database::Document::Collection {
      ************************* Document::Connection::Ptr ****************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& src)
         : inherited{src}
     {

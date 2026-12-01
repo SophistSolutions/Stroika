@@ -17,6 +17,7 @@ using namespace Stroika::Frameworks::SystemPerformance;
  ****************** SystemPerformance::Instrument::Measurement ******************
  ********************************************************************************
  */
+
 String Measurement::ToString () const
 {
     StringBuilder sb;

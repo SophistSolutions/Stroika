@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Database::SQL::ODBC {
      ****************************** ODBC::Connection::Ptr ***************************
      ********************************************************************************
      */
+
     inline Connection::Ptr::Ptr (const Ptr& src)
         : Ptr{Debug::UncheckedDynamicPointerCast<IRep> (src._fRep)}
     {

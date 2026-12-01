@@ -14,6 +14,7 @@ using namespace Stroika::Foundation::Execution;
  ************************** ResourceNotFoundException ***************************
  ********************************************************************************
  */
+
 ResourceNotFoundException::ResourceNotFoundException ()
     : Execution::Exception<runtime_error>{"Resource Not Found"sv}
 {

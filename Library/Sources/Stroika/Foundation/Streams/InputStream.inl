@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Streams::InputStream {
      *********************** InputStream::IRep<ELEMENT_TYPE> ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     optional<size_t> InputStream::IRep<ELEMENT_TYPE>::AvailableToRead ()
     {
@@ -52,6 +53,7 @@ namespace Stroika::Foundation::Streams::InputStream {
      *********************** InputStream::Ptr<ELEMENT_TYPE> *************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline InputStream::Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<IRep<ELEMENT_TYPE>>& rep)
         : inherited{rep}

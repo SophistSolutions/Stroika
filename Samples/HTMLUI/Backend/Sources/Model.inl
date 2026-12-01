@@ -9,6 +9,7 @@ namespace Stroika::Samples::HTMLUI::Model {
      ******************************* Auth::TokenRequest *****************************
      ********************************************************************************
      */
+
     template <>
     inline Stroika::Frameworks::Auth::OAuth::TokenRequest Auth::TokenRequest::As () const
     {
@@ -25,6 +26,7 @@ namespace Stroika::Samples::HTMLUI::Model {
      ****************************** Auth::TokenResponse *****************************
      ********************************************************************************
      */
+
     inline Auth::TokenResponse::TokenResponse (const Stroika::Frameworks::Auth::OAuth::TokenResponse& tr)
         : access_token{tr.access_token}
         , expires_at{tr.expires_at}
@@ -39,6 +41,7 @@ namespace Stroika::Samples::HTMLUI::Model {
      **************************** Auth::TokenRevocationRequest **********************
      ********************************************************************************
      */
+
     template <>
     inline Stroika::Frameworks::Auth::OAuth::TokenRevocationRequest Auth::TokenRevocationRequest::As () const
     {
@@ -51,6 +54,7 @@ namespace Stroika::Samples::HTMLUI::Model {
      *********************************** Auth::UserInfo *****************************
      ********************************************************************************
      */
+
     inline Auth::UserInfo::UserInfo (const Stroika::Frameworks::Auth::OAuth::UserInfo& ui)
         : fName{ui.name}
         , fEmail{ui.email}

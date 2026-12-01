@@ -16,6 +16,7 @@ using namespace Stroika::Frameworks::Led;
  *************************** LedLineItInPlaceFrame ******************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNCREATE (LedLineItInPlaceFrame, COleIPFrameWnd)
 
 BEGIN_MESSAGE_MAP (LedLineItInPlaceFrame, COleIPFrameWnd)

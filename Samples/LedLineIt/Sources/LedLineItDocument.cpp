@@ -159,6 +159,7 @@ namespace {
  **************************** LedLineItDocument *********************************
  ********************************************************************************
  */
+
 CodePage LedLineItDocument::sHiddenDocOpenArg = kIGNORECodePage;
 
 IMPLEMENT_DYNCREATE (LedLineItDocument, COleServerDoc)

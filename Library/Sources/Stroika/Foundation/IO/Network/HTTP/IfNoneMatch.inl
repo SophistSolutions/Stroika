@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ***************************** HTTP::IfNoneMatch ********************************
      ********************************************************************************
      */
+
     inline IfNoneMatch::IfNoneMatch (const Containers::Sequence<ETag>& etags)
         : fETags{etags}
     {

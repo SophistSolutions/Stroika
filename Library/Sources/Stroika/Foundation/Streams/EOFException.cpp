@@ -14,6 +14,7 @@ using namespace Stroika::Foundation::Streams;
  *************************** Streams::EOFException ******************************
  ********************************************************************************
  */
+
 EOFException::EOFException (bool partialReadCompleted)
     : inherited{partialReadCompleted ? "End-Of-Stream (partial read)"sv : "End-Of-Stream"sv}
     , fPartialReadCompleted_{partialReadCompleted}

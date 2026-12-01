@@ -101,6 +101,7 @@ namespace {
  ****************************** OpenSSL::Certificate ****************************
  ********************************************************************************
  */
+
 auto OpenSSL::Certificate::New (LibRepType&& x509) -> Ptr
 {
     return MakeSharedPtr<Rep_> (move (x509));

@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Streams {
      ******************** Streams::StreamReader::CacheBlock_ ************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline size_t StreamReader<ELEMENT_TYPE>::CacheBlock_::GetSize () const
     {
@@ -106,6 +107,7 @@ namespace Stroika::Foundation::Streams {
      *************************** Streams::StreamReader ******************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     StreamReader<ELEMENT_TYPE>::StreamReader (const typename Streams::InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted)
         : fStrm_{underlyingReadFromStreamAdopted}

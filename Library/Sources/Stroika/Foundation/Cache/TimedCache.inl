@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Cache {
      ************************* TimedCache<KEY,VALUE,TRAITS> *************************
      ********************************************************************************
      */
+
     template <IKey KEY, IValue VALUE, TimedCacheSupport::ITraits<KEY, VALUE> TRAITS>
     template <typename K>
     inline auto TimedCache<KEY, VALUE, TRAITS>::MyResult_::MakeCacheElement (const K& key) const -> CacheElement
@@ -40,6 +41,7 @@ namespace Stroika::Foundation::Cache {
      ************************* TimedCache<KEY,VALUE,TRAITS> *************************
      ********************************************************************************
      */
+
     template <IKey KEY, IValue VALUE, TimedCacheSupport::ITraits<KEY, VALUE> TRAITS>
     TimedCache<KEY, VALUE, TRAITS>::TimedCache ()
         requires (not is_empty_v<decltype (TRAITS::kDefaultMaxAge)>)

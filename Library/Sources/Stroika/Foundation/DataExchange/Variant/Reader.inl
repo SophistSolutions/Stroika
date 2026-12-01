@@ -10,6 +10,7 @@ namespace Stroika::Foundation::DataExchange::Variant {
      ******************************* Variant::Reader ********************************
      ********************************************************************************
      */
+
     inline Reader::Reader (const shared_ptr<const _IRep>& rep)
         : fRep_{rep}
     {

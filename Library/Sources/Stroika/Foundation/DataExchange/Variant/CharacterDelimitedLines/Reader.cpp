@@ -32,6 +32,7 @@ using Traversal::Iterable;
  ************** DataExchange::::CharacterDelimitedLines::Reader *****************
  ********************************************************************************
  */
+
 class CharacterDelimitedLines::Reader::Rep_ final : public Variant::Reader::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
 public:
     Set<Character> fDelimiters_;

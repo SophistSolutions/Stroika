@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ********************** Cryptography::Providers::OpenSSL::DerivedKey ***********************
      ********************************************************************************
      */
+
     inline DerivedKey::DerivedKey (const BLOB& key, const BLOB& iv)
         : fKey{key}
         , fIV{iv}
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ********************* Cryptography::Providers::OpenSSL::EVP_BytesToKey ********************
      ********************************************************************************
      */
+
     template <typename PASSWORD_TYPE>
     inline EVP_BytesToKey::EVP_BytesToKey (CipherAlgorithm cipherAlgorithm, DigestAlgorithm digestAlgorithm, const PASSWORD_TYPE& passwd,
                                            unsigned int nRounds, const optional<BLOB>& salt)
@@ -47,6 +49,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ******************** Cryptography::Providers::OpenSSL::PKCS5_PBKDF2_HMAC ******************
      ********************************************************************************
      */
+
     template <typename PASSWORD_TYPE>
     inline PKCS5_PBKDF2_HMAC::PKCS5_PBKDF2_HMAC (size_t keyLen, size_t ivLen, DigestAlgorithm digestAlgorithm, const PASSWORD_TYPE& passwd,
                                                  unsigned int nRounds, const optional<BLOB>& salt)
@@ -65,6 +68,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      *************** Cryptography::Providers::OpenSSL::PKCS5_PBKDF2_HMAC_SHA1 ******************
      ********************************************************************************
      */
+
     template <typename PASSWORD_TYPE>
     inline PKCS5_PBKDF2_HMAC_SHA1::PKCS5_PBKDF2_HMAC_SHA1 (size_t keyLen, size_t ivLen, const PASSWORD_TYPE& passwd, unsigned int nRounds,
                                                            const optional<BLOB>& salt)

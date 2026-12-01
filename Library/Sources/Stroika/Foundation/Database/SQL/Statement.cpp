@@ -27,6 +27,7 @@ using namespace Time;
  ********************* SQL::Statement::ColumnDescription ************************
  ********************************************************************************
  */
+
 String Statement::ColumnDescription::ToString () const
 {
     StringBuilder sb;
@@ -42,6 +43,7 @@ String Statement::ColumnDescription::ToString () const
  ****************** SQL::Statement::ParameterDescription ************************
  ********************************************************************************
  */
+
 String Statement::ParameterDescription::ToString () const
 {
     StringBuilder sb;
@@ -57,6 +59,7 @@ String Statement::ParameterDescription::ToString () const
  ****************************** SQL::Statement **********************************
  ********************************************************************************
  */
+
 auto Statement::GetAllRemainingRows () -> Sequence<Row>
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_

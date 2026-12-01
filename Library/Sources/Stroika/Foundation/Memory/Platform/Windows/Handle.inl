@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Memory::Platform::Windows {
      ***************************** StackBasedHandleLocker ***************************
      ********************************************************************************
      */
+
     inline StackBasedHandleLocker::StackBasedHandleLocker (HANDLE h)
         : fHandle_{h}
         , fPointer_{reinterpret_cast<byte*> (::GlobalLock (h))}

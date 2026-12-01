@@ -55,6 +55,7 @@ namespace {
      ** documentation and/or software.                                   **
      **********************************************************************
      */
+
     /*
      **********************************************************************
      ** End of md5.h                                                     **
@@ -330,6 +331,7 @@ void Algorithm::DigesterAlgorithm<Algorithm::MD5>::Transform (UINT4* buf, UINT4*
  **************** Algorithm::DigesterAlgorithm<Algorithm::MD5> ******************
  ********************************************************************************
  */
+
 Algorithm::DigesterAlgorithm<Algorithm::MD5>::DigesterAlgorithm ()
 {
     MD5Init_ (&fCtx_);

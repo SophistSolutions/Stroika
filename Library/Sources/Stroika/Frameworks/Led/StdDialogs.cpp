@@ -80,6 +80,7 @@ namespace {
  ******************************* StdColorPopupHelper ****************************
  ********************************************************************************
  */
+
 StdColorPopupHelper::StdColorPopupHelper (bool allowNone)
     : fIsSelectedColor{allowNone}
     , fAllowNone{allowNone}
@@ -303,6 +304,7 @@ void StdColorPopupHelper::AppendMenuString (const SDKString& s)
  ********************************* LedDialogWidget ******************************
  ********************************************************************************
  */
+
 LedDialogWidget::LedDialogWidget ()
     : inherited ()
     , fTextStore ()
@@ -395,6 +397,7 @@ void LedDialogWidget::SetText (const Led_tString& t)
  ************************** LedComboBoxWidget::MyButton *************************
  ********************************************************************************
  */
+
 LedComboBoxWidget::MyButton::MyButton ()
     : fComboBox (NULL)
     , fDropDownArrow ()
@@ -566,6 +569,7 @@ void LedComboBoxWidget::MyComboListBoxPopup::ComputePreferedHeight (DistanceType
  *********************** LedComboBoxWidget::MyTextWidget ************************
  ********************************************************************************
  */
+
 LedComboBoxWidget::MyTextWidget::MyTextWidget ()
     : inherited (eDerivedClassSpecifiesTextStore)
     , fComboBox (NULL)
@@ -613,6 +617,7 @@ LRESULT LedComboBoxWidget::MyTextWidget::WndProc (UINT message, WPARAM wParam, L
  ******************************* LedComboBoxWidget ******************************
  ********************************************************************************
  */
+
 LedComboBoxWidget::LedComboBoxWidget ()
     : fPopupButton ()
     , fComboListBoxPopup ()
@@ -903,6 +908,7 @@ void LedComboBoxWidget::TogglePopupShown ()
  ********************************* Led_StdDialogHelper **************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper::Led_StdDialogHelper (HINSTANCE hInstance, const Characters::SDKChar* resID, HWND parentWnd)
     : fSetFocusItemCalled{false}
@@ -1116,6 +1122,7 @@ void Led_StdDialogHelper::OnCancel ()
  *************************** Led_StdDialogHelper_AboutBox ***********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_AboutBox::Led_StdDialogHelper_AboutBox (HINSTANCE hInstance, HWND parentWnd, const Characters::SDKChar* resID)
     : inherited (hInstance, resID, parentWnd)
@@ -1258,6 +1265,7 @@ void Led_StdDialogHelper_FindDialog::OnDontFindButton ()
  ************************* Led_StdDialogHelper_ReplaceDialog ********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_ReplaceDialog::Led_StdDialogHelper_ReplaceDialog (HINSTANCE hInstance, HWND parentWnd, const Characters::SDKChar* resID)
     : inherited (hInstance, resID, parentWnd)
@@ -1400,6 +1408,7 @@ void Led_StdDialogHelper_ReplaceDialog::SaveItems ()
  ********************************** StdColorPickBox *****************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 StdColorPickBox::StdColorPickBox (const Color& initialColor)
     : fColor (initialColor)
@@ -1512,6 +1521,7 @@ void Led_StdDialogHelper_UpdateWin32FileAssocsDialog::OnCancel ()
  ******************* Led_StdDialogHelper_ParagraphIndentsDialog *****************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_ParagraphIndentsDialog::Led_StdDialogHelper_ParagraphIndentsDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                         const Characters::SDKChar* resID)
@@ -1585,6 +1595,7 @@ void Led_StdDialogHelper_ParagraphIndentsDialog::OnOK ()
  ******************* Led_StdDialogHelper_ParagraphSpacingDialog *****************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_ParagraphSpacingDialog::Led_StdDialogHelper_ParagraphSpacingDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                         const Characters::SDKChar* resID)
@@ -1706,6 +1717,7 @@ void Led_StdDialogHelper_ParagraphSpacingDialog::OnOK ()
  ******************** Led_StdDialogHelper_OtherFontSizeDialog *******************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_OtherFontSizeDialog::Led_StdDialogHelper_OtherFontSizeDialog (HINSTANCE hInstance, HWND parentWnd, const Characters::SDKChar* resID)
     : inherited (hInstance, resID, parentWnd)
@@ -1745,6 +1757,7 @@ void Led_StdDialogHelper_OtherFontSizeDialog::OnOK ()
  ******************* Led_StdDialogHelper_UnknownEmbeddingInfoDialog *************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_UnknownEmbeddingInfoDialog::Led_StdDialogHelper_UnknownEmbeddingInfoDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                                 const Characters::SDKChar* resID)
@@ -1774,6 +1787,7 @@ void Led_StdDialogHelper_UnknownEmbeddingInfoDialog::PreDoModalHook ()
  ******************* Led_StdDialogHelper_URLXEmbeddingInfoDialog ****************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_URLXEmbeddingInfoDialog::Led_StdDialogHelper_URLXEmbeddingInfoDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                           const Characters::SDKChar* resID)
@@ -1826,6 +1840,7 @@ void Led_StdDialogHelper_URLXEmbeddingInfoDialog::OnOK ()
  ******************* Led_StdDialogHelper_AddURLXEmbeddingInfoDialog *************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_AddURLXEmbeddingInfoDialog::Led_StdDialogHelper_AddURLXEmbeddingInfoDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                                 const Characters::SDKChar* resID)
@@ -1864,6 +1879,7 @@ void Led_StdDialogHelper_AddURLXEmbeddingInfoDialog::OnOK ()
  ********************* Led_StdDialogHelper_AddNewTableDialog ********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_AddNewTableDialog::Led_StdDialogHelper_AddNewTableDialog (HINSTANCE hInstance, HWND parentWnd, const Characters::SDKChar* resID)
     : inherited (hInstance, resID, parentWnd)
@@ -1909,6 +1925,7 @@ void Led_StdDialogHelper_AddNewTableDialog::OnOK ()
  ***************** Led_StdDialogHelper_EditTablePropertiesDialog ****************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_EditTablePropertiesDialog::Led_StdDialogHelper_EditTablePropertiesDialog (HINSTANCE hInstance, HWND parentWnd,
                                                                                               const Characters::SDKChar* resID)
@@ -2025,6 +2042,7 @@ void Led_StdDialogHelper_EditTablePropertiesDialog::OnOK ()
  ************************ Led_StdDialogHelper_SpellCheckDialog ******************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 Led_StdDialogHelper_SpellCheckDialog::Led_StdDialogHelper_SpellCheckDialog (SpellCheckDialogCallback& callback, HINSTANCE hInstance,
                                                                             HWND parentWnd, const Characters::SDKChar* resID)

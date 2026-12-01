@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Database::SQL {
      **************************** SQL::Transaction **********************************
      ********************************************************************************
      */
+
     inline Transaction::Transaction (unique_ptr<IRep>&& rep)
         : _fRep{move (rep)}
     {

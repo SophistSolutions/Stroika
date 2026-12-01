@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      ****************** IncrementalDigester<ALGORITHM, RETURN_TYPE> *****************
      ********************************************************************************
      */
+
     template <typename ALGORITHM, typename RETURN_TYPE>
     inline void IncrementalDigester<ALGORITHM, RETURN_TYPE>::Write (const byte* from, const byte* to)
     {
@@ -73,6 +74,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      *********************** Digester<ALGORITHM, RETURN_TYPE> ***********************
      ********************************************************************************
      */
+
     template <typename ALGORITHM, typename RETURN_TYPE>
     inline auto Digester<ALGORITHM, RETURN_TYPE>::operator() (const Streams::InputStream::Ptr<byte>& from) const -> ReturnType
     {
@@ -110,6 +112,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      ****************** ComputeDigest<ALGORITHM, RETURN_TYPE> ***********************
      ********************************************************************************
      */
+
     template <typename ALGORITHM, typename RETURN_TYPE>
     RETURN_TYPE ComputeDigest (const byte* from, const byte* to)
     {

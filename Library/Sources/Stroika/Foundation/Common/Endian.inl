@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::GetEndianness ***************************
      ********************************************************************************
      */
+
     inline constexpr Endian GetEndianness ()
     {
         // The byte order of a known value. bit_cast may look at an object's bytes in a constant expression; reading a
@@ -31,6 +32,7 @@ namespace Stroika::Foundation::Common {
      **************************** Common::EndianConverter ***************************
      ********************************************************************************
      */
+
     template <integral T>
     constexpr inline T EndianConverter (T value, Endian from, Endian to)
     {

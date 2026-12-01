@@ -135,6 +135,7 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputStream {
      ************* InternallySynchronizedInputStream<BASE_REP_TYPE>::New ************
      ********************************************************************************
      */
+
     template <Common::ClassNotFinal BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline Ptr<typename BASE_REP_TYPE::ElementType> New (const OPTIONS& o, ARGS&&... args)
     {

@@ -28,6 +28,7 @@ namespace {
  ********************** iostream::OpenInputFileStream ***************************
  ********************************************************************************
  */
+
 ifstream& Streams::iostream::OpenInputFileStream (ifstream* ifStream, const filesystem::path& fileName, ios_base::openmode mode)
 {
     RequireNotNull (ifStream);
@@ -48,6 +49,7 @@ ifstream& Streams::iostream::OpenInputFileStream (ifstream& tmpIFStream, const f
  ****************** StreamUtils::OpenOutputFileStream ***************************
  ********************************************************************************
  */
+
 ofstream& Streams::iostream::OpenOutputFileStream (ofstream* ofStream, const filesystem::path& fileName, ios_base::openmode mode)
 {
     RequireNotNull (ofStream);

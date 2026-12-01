@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Cache {
      ********************** Cache::BloomFilter<T>::Statistics ***********************
      ********************************************************************************
      */
+
     template <typename T>
     inline double BloomFilter<T>::Statistics::GetFractionFull () const
     {
@@ -45,6 +46,7 @@ namespace Stroika::Foundation::Cache {
      ****************************** Cache::BloomFilter ******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline BloomFilter<T>::BloomFilter (const Containers::Sequence<HashFunctionType>& hashFunctions, size_t bitCount)
         : fHashFunctions_{hashFunctions.template As<vector<HashFunctionType>> ()}

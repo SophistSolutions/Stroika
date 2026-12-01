@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Archive::Reader {
      ********************* DataExchange::Archive::Reader::Ptr ***********************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& rep)
         : fRep_{rep}
     {

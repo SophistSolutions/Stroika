@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Execution {
      ********************* PIDLoop<CONTROL_VAR_TYPE>::ControlParams *****************
      ********************************************************************************
      */
+
     template <typename CONTROL_VAR_TYPE>
     inline PIDLoop<CONTROL_VAR_TYPE>::ControlParams::ControlParams (ValueType p, ValueType i, ValueType d)
         : P{p}
@@ -39,6 +40,7 @@ namespace Stroika::Foundation::Execution {
      ************************** PIDLoop<CONTROL_VAR_TYPE> ***************************
      ********************************************************************************
      */
+
     template <typename CONTROL_VAR_TYPE>
     PIDLoop<CONTROL_VAR_TYPE>::PIDLoop (const ControlParams& pidParams, Time::DurationSeconds updatePeriod, const function<ValueType ()>& measureFunction,
                                         const function<void (ValueType o)>& outputFunction, ValueType initialSetPoint)

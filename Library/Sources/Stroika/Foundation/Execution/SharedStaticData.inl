@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** SharedStaticData<T> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     SharedStaticData<T>::SharedStaticData ()
     {

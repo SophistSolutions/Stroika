@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      *********************** EmbeddedObjectCreatorRegistry::Assoc *******************
      ********************************************************************************
      */
+
     inline Led_ClipFormat EmbeddedObjectCreatorRegistry::Assoc::GetIthFormat (size_t i) const
     {
         Assert (fFormatTagCount >= 1);

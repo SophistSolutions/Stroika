@@ -22,6 +22,7 @@ using Characters::SDKChar;
  *************************************** Command ********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        Command::GetName
 @DESCRIPTION:   <p>Returns the name associated with a command. This is used for UI purposes in constructing the
@@ -42,6 +43,7 @@ bool Command::UpdateSimpleTextInsert (size_t /*insertAt*/, Led_tChar /*c*/)
  ******************************** CommandHandler ********************************
  ********************************************************************************
  */
+
 bool CommandHandler::PostUpdateSimpleTextInsert (size_t /*insertAt*/, Led_tChar /*c*/)
 {
     IdleManager::NonIdleContext nonIdleContext;
@@ -73,6 +75,7 @@ size_t CommandHandler::GetUndoRedoWhatMessageText (char* buf, size_t bufSize)
  ************************* SingleUndoCommandHandler *****************************
  ********************************************************************************
  */
+
 SingleUndoCommandHandler::SingleUndoCommandHandler ()
     : CommandHandler{}
     , fLastCmd{nullptr}
@@ -204,6 +207,7 @@ const SDKChar* SingleUndoCommandHandler::GetRedoCmdName ()
  ***************************** MultiLevelUndoCommandHandler *********************
  ********************************************************************************
  */
+
 MultiLevelUndoCommandHandler::MultiLevelUndoCommandHandler (size_t maxUndoLevels, size_t maxCmdsPerLevel)
     : CommandHandler{}
     , fMaxUndoLevels{maxUndoLevels}
@@ -751,6 +755,7 @@ const SDKChar* InteractiveReplaceCommand::GetName () const
  ******************** InteractiveReplaceCommand::SavedTextRep *******************
  ********************************************************************************
  */
+
 void InteractiveReplaceCommand::SavedTextRep::ApplySelection (TextInteractor* imager)
 {
     RequireNotNull (imager);
@@ -762,6 +767,7 @@ void InteractiveReplaceCommand::SavedTextRep::ApplySelection (TextInteractor* im
  ******************** InteractiveReplaceCommand::PlainTextRep *******************
  ********************************************************************************
  */
+
 InteractiveReplaceCommand::PlainTextRep::PlainTextRep (size_t selStart, size_t selEnd, const Led_tChar* text, size_t textLen)
     : inherited (selStart, selEnd)
     , fText (nullptr)

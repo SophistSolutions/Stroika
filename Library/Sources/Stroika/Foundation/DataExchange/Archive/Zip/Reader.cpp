@@ -364,6 +364,7 @@ namespace {
  ***************** DataExchange::Archive::Zip::Reader::New **********************
  ********************************************************************************
  */
+
 Archive::Reader::Ptr Archive::Zip::Reader::New (const InputStream::Ptr<byte>& readFrom)
 {
     return Archive::Reader::Ptr{Memory::MakeSharedPtr<Rep_> (readFrom)};

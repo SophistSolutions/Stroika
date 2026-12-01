@@ -88,6 +88,7 @@ namespace {
  *********************************** TimeOfDay **********************************
  ********************************************************************************
  */
+
 TimeOfDay::FormatException::FormatException ()
     : Execution::Exception<runtime_error>{"Invalid Time Format"sv}
 {
@@ -98,6 +99,7 @@ TimeOfDay::FormatException::FormatException ()
  *********************************** TimeOfDay **********************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 namespace {
     TimeOfDay Parse_ (const String& rep, LCID lcid)

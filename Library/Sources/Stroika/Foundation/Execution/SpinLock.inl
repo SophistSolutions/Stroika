@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** Execution::SpinLock ***************************
      ********************************************************************************
      */
+
     inline bool SpinLock::try_lock ()
     {
         /*

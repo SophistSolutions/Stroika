@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ************************************** Activity ********************************
      ********************************************************************************
      */
+
     template <convertible_to<Characters::String> STRINGISH_T>
     constexpr Activity<STRINGISH_T>::Activity (const STRINGISH_T& arg)
         requires (is_array_v<STRINGISH_T>)
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Execution {
      ************************ LazyEvalActivity<CTOR_ARG> ****************************
      ********************************************************************************
      */
+
     template <typename CTOR_ARG>
     constexpr LazyEvalActivity<CTOR_ARG>::LazyEvalActivity (const CTOR_ARG& arg)
         requires (is_invocable_r_v<Characters::String, CTOR_ARG>)
@@ -52,6 +54,7 @@ namespace Stroika::Foundation::Execution {
      *************************** DeclareActivity<ACTIVITY> **************************
      ********************************************************************************
      */
+
     template <typename ACTIVITY>
     inline DeclareActivity<ACTIVITY>::DeclareActivity (const ACTIVITY* activity) noexcept
         : fNewTopOfStackElt_{activity, Private_::Activities_::sTop_}

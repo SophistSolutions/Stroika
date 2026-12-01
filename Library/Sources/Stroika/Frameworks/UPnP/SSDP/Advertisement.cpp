@@ -36,6 +36,7 @@ using namespace Stroika::Frameworks::UPnP::SSDP;
  ****************************** SSDP::Advertisement *****************************
  ********************************************************************************
  */
+
 String Advertisement::ToString () const
 {
     Characters::StringBuilder sb;
@@ -83,6 +84,7 @@ ObjectVariantMapper Advertisement::kMapperGetter_ ()
  ******************************* SSDP::Serialize ********************************
  ********************************************************************************
  */
+
 Memory::BLOB SSDP::Serialize (const String& headLine, SearchOrNotify searchOrNotify, const Advertisement& ad,
                               const optional<IO::Network::SocketAddress>& notifyGroup)
 {
@@ -140,6 +142,7 @@ Memory::BLOB SSDP::Serialize (const String& headLine, SearchOrNotify searchOrNot
  **************************** SSDP::DeSerialize *********************************
  ********************************************************************************
  */
+
 void SSDP::DeSerialize (const Memory::BLOB& b, String* headLine, Advertisement* advertisement)
 {
     using namespace Characters::Literals;

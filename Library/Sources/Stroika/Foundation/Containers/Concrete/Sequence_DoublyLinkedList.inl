@@ -224,6 +224,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************* Sequence_DoublyLinkedList<T> *************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Sequence_DoublyLinkedList<T>::Sequence_DoublyLinkedList ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

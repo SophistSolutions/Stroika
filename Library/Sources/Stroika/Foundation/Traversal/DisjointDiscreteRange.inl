@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Traversal {
      ************* DisjointDiscreteRange<T, RANGE_TYPE>::FindHints ******************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRange RANGE_TYPE>
     inline DisjointDiscreteRange<T, RANGE_TYPE>::FindHints::FindHints (value_type seedPosition, bool forwardFirst)
         : fSeedPosition{seedPosition}
@@ -23,6 +24,7 @@ namespace Stroika::Foundation::Traversal {
      ********************* DisjointDiscreteRange<T, RANGE_TYPE> *********************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRange RANGE_TYPE>
     inline DisjointDiscreteRange<T, RANGE_TYPE>::DisjointDiscreteRange (const RangeType& from)
         : inherited{from}

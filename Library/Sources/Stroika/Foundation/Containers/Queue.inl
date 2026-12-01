@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers {
      ************************************ Queue<T> **********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Queue<T>::Queue ()
         : inherited{Factory::Queue_Factory<T>::sThe ()}

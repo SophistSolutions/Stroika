@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Streams {
      ****************************** Streams::CopyAll ********************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline void CopyAll (typename InputStream::Ptr<ELEMENT_TYPE> from, typename OutputStream::Ptr<ELEMENT_TYPE> to, size_t bufferSize)
     {
@@ -22,6 +23,7 @@ namespace Stroika::Foundation::Streams {
      ************************ Streams::CopyAll_OneRead ******************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline void CopyAll_OneRead (typename InputStream::Ptr<ELEMENT_TYPE> from, typename OutputStream::Ptr<ELEMENT_TYPE> to)
     {
@@ -33,6 +35,7 @@ namespace Stroika::Foundation::Streams {
      ************************** Streams::CopyAll_Buffered ***************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     void CopyAll_Buffered (typename InputStream::Ptr<ELEMENT_TYPE> from, typename OutputStream::Ptr<ELEMENT_TYPE> to, size_t bufferSize)
     {

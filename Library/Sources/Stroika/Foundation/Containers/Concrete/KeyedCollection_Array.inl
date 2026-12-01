@@ -173,6 +173,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ***************************** KeyedCollection_Array<T> *************************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
     inline KeyedCollection_Array<T, KEY_TYPE, TRAITS>::KeyedCollection_Array (KEY_EQUALS_COMPARER&& keyComparer)

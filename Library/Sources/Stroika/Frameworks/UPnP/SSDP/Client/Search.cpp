@@ -269,6 +269,7 @@ private:
  ********************************** Search **************************************
  ********************************************************************************
  */
+
 const String Search::kSSDPAny    = SSDP::kTarget_SSDPAll;
 const String Search::kRootDevice = "upnp:rootdevice"sv;
 

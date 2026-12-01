@@ -35,6 +35,7 @@ inline LedLineItView* GetActiveLedItView ()
  ***************** LedLineItMainFrame::StatusBar::GotoEdit **********************
  ********************************************************************************
  */
+
 using StatusBar = LedLineItMainFrame::StatusBar;
 using GotoEdit  = StatusBar::GotoEdit;
 BEGIN_MESSAGE_MAP (GotoEdit, CEdit)
@@ -65,6 +66,7 @@ void GotoEdit::OnKeyDown (UINT nChar, UINT nRepCnt, UINT nFlags)
  ************************ LedLineItMainFrame::StatusBar *************************
  ********************************************************************************
  */
+
 const int kMagicGotoWidgetID = 9991;
 using StatusBar              = LedLineItMainFrame::StatusBar;
 BEGIN_MESSAGE_MAP (StatusBar, CStatusBar)
@@ -128,6 +130,7 @@ void StatusBar::OnMagicLoseFocus ()
  ******************************** LedLineItMainFrame ****************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNCREATE (LedLineItMainFrame, CMDIFrameWnd)
 BEGIN_MESSAGE_MAP (LedLineItMainFrame, LedLineItMainFrame::inherited)
 ON_WM_CREATE ()

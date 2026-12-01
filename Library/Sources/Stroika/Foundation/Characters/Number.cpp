@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Characters;
  ******************************* Number::Precision ******************************
  ********************************************************************************
  */
+
 String Characters::Number::Precision::ToString () const
 {
     StringBuilder sb;
@@ -36,6 +37,7 @@ String Characters::Number::Precision::ToString () const
  ************************** Number::SignificantFigures **************************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996)
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -61,6 +63,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  ****************************** Number::Punctuation *****************************
  ********************************************************************************
  */
+
 String Characters::Number::Punctuation::ToString () const
 {
     StringBuilder sb;
@@ -80,6 +83,7 @@ String Characters::Number::Punctuation::ToString () const
  ************************* Number::FloatToStringOptions *************************
  ********************************************************************************
  */
+
 String Characters::Number::FloatToStringOptions::ToString () const
 {
     StringBuilder sb;

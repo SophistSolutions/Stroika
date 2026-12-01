@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers {
      ************************ DataHyperRectangle<T, INDEXES> ************************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     inline DataHyperRectangle<T, INDEXES...>::DataHyperRectangle (const DataHyperRectangle<T, INDEXES...>& src) noexcept
         : inherited{src}
@@ -67,6 +68,7 @@ namespace Stroika::Foundation::Containers {
      ************* DataHyperRectangle<T, INDEXES...>::EqualsComparer ****************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     template <typename ELEMENT_EQUALS_COMPARER>
     constexpr DataHyperRectangle<T, INDEXES...>::EqualsComparer<ELEMENT_EQUALS_COMPARER>::EqualsComparer (const ELEMENT_EQUALS_COMPARER& elementComparer)

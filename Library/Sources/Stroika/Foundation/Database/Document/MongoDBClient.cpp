@@ -834,6 +834,7 @@ namespace {
  ********************* Document::MongoDBClient::Activator ***********************
  ********************************************************************************
  */
+
 unique_ptr<mongocxx::instance> Document::MongoDBClient::Activator::sMongoInstance_;
 
 Document::MongoDBClient::Activator::Activator ()
@@ -867,6 +868,7 @@ Document::MongoDBClient::Activator::~Activator ()
  ******************* Document::MongoDBClient::ConnectionPool ********************
  ********************************************************************************
  */
+
 ConnectionPool::ConnectionPool (shared_ptr<mongocxx::pool>&& poolRep)
     : fPool_{move (poolRep)}
 {
@@ -887,6 +889,7 @@ mongocxx::pool& ConnectionPool::PeekPool () const
  ****************** Document::MongoDBClient::Connection::Ptr ********************
  ********************************************************************************
  */
+
 Document::MongoDBClient::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
     : inherited{src}
 {
@@ -897,6 +900,7 @@ Document::MongoDBClient::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
  **************** Document::MongoDBClient::AdminConnection::New *****************
  ********************************************************************************
  */
+
 auto Document::MongoDBClient::AdminConnection::New (const AdminConnection::Options& options) -> Ptr
 {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -918,6 +922,7 @@ auto Document::MongoDBClient::AdminConnection::New (const AdminConnection::Optio
  ******************* Document::MongoDBClient::Connection::New *******************
  ********************************************************************************
  */
+
 auto Document::MongoDBClient::Connection::New (const Connection::Options& options) -> Ptr
 {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -939,6 +944,7 @@ auto Document::MongoDBClient::Connection::New (const Connection::Options& option
  ******************************* SQLite::Transaction ****************************
  ********************************************************************************
  */
+
 struct Transaction::MyRep_ : public MongoDBClient::Transaction::IRep {
     MyRep_ (const Connection::Ptr& db)
         : fConnectionPtr_{db}

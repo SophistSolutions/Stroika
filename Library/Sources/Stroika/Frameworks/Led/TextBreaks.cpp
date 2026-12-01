@@ -173,6 +173,7 @@ inline unsigned GetJapaneseKutenRow (wchar_t c)
  ******************************** TextBreaks_Basic ******************************
  ********************************************************************************
  */
+
 TextBreaks_Basic::TextBreaks_Basic ()
 {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -412,6 +413,7 @@ void TextBreaks_Basic::RegressionTest ()
  ***************************** TextBreaks_Basic_WP ******************************
  ********************************************************************************
  */
+
 TextBreaks_Basic_WP::TextBreaks_Basic_WP ()
 {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -500,6 +502,7 @@ void TextBreaks_Basic_WP::RegressionTest ()
  ************************* TextBreaks_Basic_TextEditor **************************
  ********************************************************************************
  */
+
 TextBreaks_Basic_TextEditor::TextBreaks_Basic_TextEditor ()
 {
 #if qStroika_Foundation_Debug_AssertionsChecked

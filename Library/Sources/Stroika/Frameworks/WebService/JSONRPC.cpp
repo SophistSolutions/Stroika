@@ -22,6 +22,7 @@ using namespace Stroika::Frameworks::WebService;
 ****************************** JSONRPC::Error **********************************
 ********************************************************************************
 */
+
 nonvirtual String JSONRPC::Error::ToString () const
 {
     StringBuilder sb;

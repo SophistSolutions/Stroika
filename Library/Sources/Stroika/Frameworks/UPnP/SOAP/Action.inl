@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::UPnP::SOAP {
      ***************************** UPnP::SOAP::Argument *****************************
      ********************************************************************************
      */
+
     template <DataTypes::IValue T>
     inline Argument::Argument (const String& name, const T& value)
         : Foundation::Common::KeyValuePair<String, String>{name, DataTypes::ToText (value)}
@@ -45,6 +46,7 @@ namespace Stroika::Frameworks::UPnP::SOAP {
      ************************** UPnP::SOAP::ActionRequest ***************************
      ********************************************************************************
      */
+
     template <DataTypes::IValue T>
     inline optional<T> ActionRequest::LookupArgument (const String& name) const
     {
@@ -62,6 +64,7 @@ namespace Stroika::Frameworks::UPnP::SOAP {
      ************************* UPnP::SOAP::ActionResponse ***************************
      ********************************************************************************
      */
+
     template <DataTypes::IValue T>
     inline optional<T> ActionResponse::LookupArgument (const String& name) const
     {

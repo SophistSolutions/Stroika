@@ -53,6 +53,7 @@ namespace {
  ******************************** HTTP::Headers *********************************
  ********************************************************************************
  */
+
 Headers::Headers ()
     : acceptEncoding{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<ContentEncodings> {
                          const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::acceptEncoding);

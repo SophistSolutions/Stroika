@@ -19,6 +19,7 @@ using namespace Execution;
  *********** Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ **************
  ********************************************************************************
  */
+
 #if !qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
 void Memory::Private_::DoDeleteHandlingLocksExceptionsEtc_ (void* p, void** staticNextLinkP, size_t blockSize) noexcept
 {

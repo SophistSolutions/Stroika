@@ -23,6 +23,7 @@ using namespace Stroika::Foundation::Common;
  ********************* Common::LocaleNotFoundException **************************
  ********************************************************************************
  */
+
 LocaleNotFoundException::LocaleNotFoundException (const optional<String>& iso2LetterLanguageCode, const optional<String>& iso2LetterTerritoryCode)
     : Execution::Exception<runtime_error>{(iso2LetterLanguageCode.has_value () or iso2LetterTerritoryCode.has_value ())
                                               ? "Locale ({}-{}) not found"_f(iso2LetterLanguageCode.value_or (""sv), iso2LetterTerritoryCode.value_or (""sv))
@@ -35,6 +36,7 @@ LocaleNotFoundException::LocaleNotFoundException (const optional<String>& iso2Le
  *************** Common::UsePlatformDefaultLocaleAsDefaultLocale ****************
  ********************************************************************************
  */
+
 void Common::UsePlatformDefaultLocaleAsDefaultLocale ()
 {
     locale::global (GetPlatformDefaultLocale ());
@@ -45,6 +47,7 @@ void Common::UsePlatformDefaultLocaleAsDefaultLocale ()
  ************************* Common::GetAvailableLocales **************************
  ********************************************************************************
  */
+
 #if 0
 EnumSystemLocales(EnumLocalesProc, LCID_INSTALLED);
 // the enumeration callback function
@@ -77,6 +80,7 @@ vector<Characters::String> Common::GetAvailableLocales ()
  **************************** Common::FindLocaleName ****************************
  ********************************************************************************
  */
+
 Characters::String Common::FindLocaleName (const Characters::String& iso2LetterLanguageCode, const Characters::String& iso2LetterTerritoryCode)
 {
     if (auto r = FindLocaleNameQuietly (iso2LetterLanguageCode, iso2LetterTerritoryCode)) {
@@ -140,6 +144,7 @@ optional<Characters::String> Common::FindLocaleNameQuietly (const Characters::St
  ******************************* Common::FindNamedLocale ************************
  ********************************************************************************
  */
+
 locale Common::FindNamedLocale (const Characters::String& iso2LetterLanguageCode, const Characters::String& iso2LetterTerritoryCode)
 {
     return locale{FindLocaleName (iso2LetterLanguageCode, iso2LetterTerritoryCode).AsNarrowSDKString ().c_str ()};
@@ -150,6 +155,7 @@ locale Common::FindNamedLocale (const Characters::String& iso2LetterLanguageCode
  ********************** Common::FindNamedLocaleQuietly **************************
  ********************************************************************************
  */
+
 optional<locale> Common::FindNamedLocaleQuietly (const Characters::String& iso2LetterLanguageCode, const Characters::String& iso2LetterTerritoryCode)
 {
     if (auto o = FindLocaleNameQuietly (iso2LetterLanguageCode, iso2LetterTerritoryCode)) {

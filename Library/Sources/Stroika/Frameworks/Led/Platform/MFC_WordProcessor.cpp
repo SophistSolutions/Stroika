@@ -48,6 +48,7 @@ inline SIZE DPtoHIMETRIC (SIZE s)
  ***************************** Led_MFC_ControlItem ******************************
  ********************************************************************************
  */
+
 COleDocument* Led_MFC_ControlItem::DocContextDefiner::sDoc = NULL;
 
 // Note sure this is the right type????

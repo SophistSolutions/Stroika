@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Private {
      *************************** ContainerDebugChangeCounts_ ************************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Debug_AssertionsChecked
     inline ContainerDebugChangeCounts_::ChangeCountType ContainerDebugChangeCounts_::mkInitial_ ()
     {
@@ -54,6 +55,7 @@ namespace Stroika::Foundation::Containers::Private {
      ******* IteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS, BASE_IREP> ******
      ********************************************************************************
      */
+
     template <typename T, typename DATASTRUCTURE_CONTAINER, typename TRAITS, typename BASE_IREP>
     template <typename... ADDITIONAL_BACKEND_ITERATOR_CTOR_ARGUMENTS>
     inline IteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS, BASE_IREP>::IteratorImplHelper_ (const DATASTRUCTURE_CONTAINER* data,
@@ -165,6 +167,7 @@ namespace Stroika::Foundation::Containers::Private {
      * BidirectionalIteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS, BASE_IREP> *
      ********************************************************************************
      */
+
     template <typename T, typename DATASTRUCTURE_CONTAINER, typename TRAITS, typename BASE_IREP>
     auto BidirectionalIteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS, BASE_IREP>::Clone () const -> unique_ptr<typename Iterator<T>::IRep>
     {
@@ -199,6 +202,7 @@ namespace Stroika::Foundation::Containers::Private {
      ***** RandomAccessIteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS> ******
      ********************************************************************************
      */
+
     template <typename T, typename DATASTRUCTURE_CONTAINER, typename TRAITS>
     auto RandomAccessIteratorImplHelper_<T, DATASTRUCTURE_CONTAINER, TRAITS>::Clone () const -> unique_ptr<typename Iterator<T>::IRep>
     {

@@ -19,6 +19,7 @@ namespace Stroika::Foundation::Containers {
      ************************************* Start ************************************
      ********************************************************************************
      */
+
     template <typename CONTAINER>
     inline typename CONTAINER::value_type* Start (CONTAINER& c)
     {
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Containers {
      ************************************* End **************************************
      ********************************************************************************
      */
+
     template <typename CONTAINER>
     inline typename CONTAINER::value_type* End (CONTAINER& c)
     {

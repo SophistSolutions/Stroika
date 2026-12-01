@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** SignalHandler *********************************
      ********************************************************************************
      */
+
     inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID), Type type)
         : fType_{type}
         , fCall_{signalHandler}

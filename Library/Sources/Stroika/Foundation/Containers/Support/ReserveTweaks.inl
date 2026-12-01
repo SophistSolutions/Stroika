@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers::Support::ReserveTweaks {
      ****************************** GetScaledUpCapacity *****************************
      ********************************************************************************
      */
+
     constexpr inline size_t GetScaledUpCapacity (size_t targetSize, [[maybe_unused]] size_t eltSizeInBytes, size_t minChunk)
     {
         Require (minChunk > 0u);
@@ -55,6 +56,7 @@ namespace Stroika::Foundation::Containers::Support::ReserveTweaks {
      ******************************* GetScaledUpCapacity4AddN ***********************
      ********************************************************************************
      */
+
     template <typename CONTAINER>
     constexpr inline optional<size_t> GetScaledUpCapacity4AddN (const CONTAINER& c, size_t addN, size_t minChunk)
     {
@@ -71,6 +73,7 @@ namespace Stroika::Foundation::Containers::Support::ReserveTweaks {
      ********************************** Reserve4AddN ********************************
      ********************************************************************************
      */
+
     template <typename CONTAINER>
     inline void Reserve4AddN (CONTAINER& c, size_t n, size_t minChunk)
     {
@@ -84,6 +87,7 @@ namespace Stroika::Foundation::Containers::Support::ReserveTweaks {
      ******************************* Reserve4Add1 ***********************************
      ********************************************************************************
      */
+
     template <typename CONTAINER>
     inline void Reserve4Add1 (CONTAINER& c, size_t minChunk)
     {

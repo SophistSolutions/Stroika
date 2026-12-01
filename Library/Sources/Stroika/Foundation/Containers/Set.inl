@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers {
      ************************************* Set<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Set<T>::Set ()
         requires (IEqualsComparer<equal_to<T>, T>)
@@ -574,6 +575,7 @@ namespace Stroika::Foundation::Containers {
      ******************************** Set<T>::_IRep *********************************
      ********************************************************************************
      */
+
     template <typename T>
     bool Set<T>::_IRep::_Equals_Reference_Implementation (const typename Iterable<value_type>::_IRep& rhs) const
     {
@@ -607,6 +609,7 @@ namespace Stroika::Foundation::Containers {
      ************************* Set<T>::EqualsComparer *******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline bool Set<T>::EqualsComparer::operator() (const Set& lhs, const Set& rhs) const
     {
@@ -630,6 +633,7 @@ namespace Stroika::Foundation::Containers {
      ******************************* Set<T> operators *******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Set<T> operator+ (const Set<T>& lhs, const Iterable<T>& rhs)
     {

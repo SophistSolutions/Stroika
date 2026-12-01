@@ -104,6 +104,7 @@ namespace {
  ********************** Execution::GetCPUAffinity *******************************
  ********************************************************************************
  */
+
 optional<LogicalCPUCoreSet> Execution::GetCPUAffinity ()
 {
 #if qStroika_Platform_Windows
@@ -132,6 +133,7 @@ optional<LogicalCPUCoreSet> Execution::GetCPUAffinity ()
  ********************** Execution::SetCPUAffinity *******************************
  ********************************************************************************
  */
+
 void Execution::SetCPUAffinity ([[maybe_unused]] const LogicalCPUCoreSet& cores)
 {
     Require (not cores.empty ());
@@ -169,6 +171,7 @@ void Execution::SetCPUAffinity ([[maybe_unused]] const LogicalCPUCoreSet& cores)
  *************** Execution::PinToOneLogicalCPUCoreQuietly ***********************
  ********************************************************************************
  */
+
 optional<unsigned int> Execution::PinToOneLogicalCPUCoreQuietly () noexcept
 {
     if constexpr (not kCPUAffinitySupported) {

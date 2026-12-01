@@ -43,6 +43,7 @@ using namespace Stroika::Frameworks::Led;
  ******************************** TextLayoutBlock *******************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        TextLayoutBlock::GetCharacterDirection
 @DESCRIPTION:
@@ -248,6 +249,7 @@ bool TextLayoutBlock::operator== (const TextLayoutBlock& rhs) const
  ****************************** TextLayoutBlock_Basic ***************************
  ********************************************************************************
  */
+
 TextLayoutBlock_Basic::TextLayoutBlock_Basic (const Led_tChar* realText, const Led_tChar* realTextEnd)
     : fTextLength{0}
     , fRealText{0}
@@ -345,6 +347,7 @@ vector<TextLayoutBlock::ScriptRunElt> TextLayoutBlock_Basic::GetScriptRuns () co
  ***************************** TextLayoutBlock_Copy *****************************
  ********************************************************************************
  */
+
 TextLayoutBlock_Copy::TextLayoutBlock_Copy (const TextLayoutBlock& from)
 {
     /*
@@ -416,6 +419,7 @@ vector<TextLayoutBlock_Copy::ScriptRunElt> TextLayoutBlock_Copy::GetScriptRuns (
  ************************ TextLayoutBlock_Copy::BlockRep ************************
  ********************************************************************************
  */
+
 void TextLayoutBlock_Copy::BlockRep::operator delete (void* p)
 {
     // Because we allocate using new byte[] in TextLayoutBlock_Copy::CTOR (see SPR#1596)
@@ -427,6 +431,7 @@ void TextLayoutBlock_Copy::BlockRep::operator delete (void* p)
  *********************** TextLayoutBlock_VirtualSubset **************************
  ********************************************************************************
  */
+
 TextLayoutBlock_VirtualSubset::TextLayoutBlock_VirtualSubset (const TextLayoutBlock& subsetOf, size_t start, size_t end)
     : fSubsetOf{subsetOf}
     , fStart{start}

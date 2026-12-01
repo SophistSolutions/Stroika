@@ -20,6 +20,7 @@ using namespace Stroika::Frameworks::Led;
  *********************************** Unit ***************************************
  ********************************************************************************
  */
+
 Unit::Unit (int nTPU, int nSmallDiv, int nMediumDiv, int nLargeDiv, int nMinMove, const char* nAbbrev, BOOL bSpaceAbbrev)
 {
     m_nTPU         = nTPU;
@@ -36,6 +37,7 @@ Unit::Unit (int nTPU, int nSmallDiv, int nMediumDiv, int nLargeDiv, int nMinMove
  *********************************** StandardUnits ******************************
  ********************************************************************************
  */
+
 const char IDS_INCH1_ABBREV[]                              = "\"\"";
 const char IDS_INCH2_ABBREV[]                              = "in";
 const char IDS_INCH3_ABBREV[]                              = "inch";

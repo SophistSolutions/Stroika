@@ -19,6 +19,7 @@ using namespace Stroika::Foundation::IO::Network::InternetProtocol;
  ********** IO::Network::InternetProtocol::IP::GetHostIPVersionSupport **********
  ********************************************************************************
  */
+
 IP::IPVersionSupport InternetProtocol::IP::GetHostIPVersionSupport ()
 {
     // only the OS saying it has no such address family counts as no - a socket failing for another reason (too many open
@@ -48,6 +49,7 @@ IP::IPVersionSupport InternetProtocol::IP::GetHostIPVersionSupport ()
  ***************** IO::Network::InternetProtocol::ip_checksum *******************
  ********************************************************************************
  */
+
 uint16_t InternetProtocol::IP::ip_checksum (const void* packetStart, const void* packetEnd)
 {
     const uint16_t* buffer = reinterpret_cast<const uint16_t*> (packetStart);

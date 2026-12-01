@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********** KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_ ***************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
     class KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_
@@ -183,6 +184,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************ KeyedCollection_HashTable<KEY_TYPE,MAPPED_VALUE_TYPE> *************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::KeyedCollection_HashTable ()
         requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and

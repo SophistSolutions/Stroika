@@ -43,6 +43,7 @@ using FileSuffixType = InternetMediaTypeRegistry::FileSuffixType;
  ****************** InternetMediaTypeRegistry::OverrideRecord *******************
  ********************************************************************************
  */
+
 String InternetMediaTypeRegistry::OverrideRecord::ToString () const
 {
     StringBuilder sb;
@@ -296,6 +297,7 @@ struct InternetMediaTypeRegistry::FrontendRep_ : InternetMediaTypeRegistry::IFro
  *************************** InternetMediaTypeRegistry **************************
  ********************************************************************************
  */
+
 InternetMediaTypeRegistry::InternetMediaTypeRegistry (const shared_ptr<IBackendRep>& backendRep)
     : fFrontEndRep_{backendRep == nullptr ? nullptr : MakeSharedPtr<FrontendRep_> (backendRep)}
 {

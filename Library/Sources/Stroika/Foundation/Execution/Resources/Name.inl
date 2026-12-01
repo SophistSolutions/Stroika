@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution::Resources {
      ********************************* Resources::Name ******************************
      ********************************************************************************
      */
+
     inline Name::Name (const String& name, ResourceType type)
         : fName_ (name.AsSDKString ())
 #if qStroika_Platform_Windows

@@ -16,6 +16,7 @@ namespace Stroika::Frameworks::Led {
      ********************************* Led::MarkerOwner *****************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        MarkerOwner::GetTextStore
     @DESCRIPTION:   <p>This is a trivial wrapper on @'MarkerOwner::PeekAtTextStore' which asserts that
@@ -136,6 +137,7 @@ namespace Stroika::Frameworks::Led {
      ********************* Led::MarkerOwner::UpdateInfo *****************************
      ********************************************************************************
      */
+
     inline MarkerOwner::UpdateInfo::UpdateInfo (size_t from, size_t to, const Led_tChar* withWhat, size_t withWhatCharCount,
                                                 bool textModified, bool realContentUpdate)
         : fReplaceFrom{from}
@@ -156,6 +158,7 @@ namespace Stroika::Frameworks::Led {
      ********************** Led::MarkerMortuary<MARKER> *****************************
      ********************************************************************************
      */
+
     template <typename MARKER>
     inline MarkerMortuary<MARKER>::~MarkerMortuary ()
     {
@@ -248,6 +251,7 @@ namespace Stroika::Frameworks::Led {
      ********************************** Led::Contains *******************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        Contains
     @DESCRIPTION:   <p>Four overloads. Basically this tests if the first marker is contained in the second.
@@ -292,6 +296,7 @@ namespace Stroika::Frameworks::Led {
      ******************************** Led::TempMarker *******************************
      ********************************************************************************
      */
+
     inline size_t TempMarker::GetStart () const
     {
         return fMarker.GetStart ();
@@ -314,6 +319,7 @@ namespace Stroika::Frameworks::Led {
      **************** Led::TemporaryMarkerSlideDown<MARKER> *************************
      ********************************************************************************
      */
+
     template <typename MARKER>
     TemporaryMarkerSlideDown<MARKER>::TemporaryMarkerSlideDown (TextStore& ts, const vector<MARKER*>& m, ptrdiff_t slideBy)
         : fTextStore (ts)

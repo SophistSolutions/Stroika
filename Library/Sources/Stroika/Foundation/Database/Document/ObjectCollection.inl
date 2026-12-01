@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Database::Document::ObjectCollection {
      ********************* Document::ObjectCollection::Ptr **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Ptr<T>::Ptr (const Database::Document::Collection::Ptr& underlyingCollection, const ObjectVariantMapper& mapper)
         : inherited{underlyingCollection}
@@ -88,6 +89,7 @@ namespace Stroika::Foundation::Database::Document::ObjectCollection {
      ********************* Document::ObjectCollection::New **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Ptr<T> New (const Database::Document::Collection::Ptr& underlyingCollection, const ObjectVariantMapper& mapper)
     {

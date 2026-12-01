@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** SimpleTextInteractor ****************************
      ********************************************************************************
      */
+
     inline void SimpleTextInteractor::SetDefaultFont (const IncrementalFontSpecification& defaultFont, TextInteractor::UpdateMode updateMode)
     {
         TextInteractor::SetDefaultFont (defaultFont, updateMode);

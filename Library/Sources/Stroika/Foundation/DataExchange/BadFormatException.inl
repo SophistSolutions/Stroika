@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange {
      ******************** DataExchange::BadFormatException **************************
      ********************************************************************************
      */
+
     inline Characters::String BadFormatException::GetDetails () const
     {
         return fDetails_;

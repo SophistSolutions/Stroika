@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************* HTTP::Headers ********************************
      ********************************************************************************
      */
+
     inline void Headers::Add (const KeyValuePair<String, String>& hrdAndValue)
     {
         Add (hrdAndValue.fKey, hrdAndValue.fValue);

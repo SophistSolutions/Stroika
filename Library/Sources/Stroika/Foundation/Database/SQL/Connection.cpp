@@ -18,6 +18,7 @@ using namespace Database::SQL;
  ****************************** SQL::Connection::Ptr ****************************
  ********************************************************************************
  */
+
 Statement Connection::Ptr::mkStatement (const String& sql)
 {
     return _fRep->mkStatement (sql);

@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network::Transfer {
      *********************** Connection::Options::Authentication ********************
      ********************************************************************************
      */
+
     inline Connection::Options::Authentication::Authentication (const String& authToken)
         : fOptions_{Options::eProactivelySendAuthentication}
         , fExplicitAuthToken_{authToken}
@@ -34,6 +35,7 @@ namespace Stroika::Foundation::IO::Network::Transfer {
      ******************************* Connection::Ptr ********************************
      ********************************************************************************
      */
+
     inline Connection::Ptr::Ptr (const shared_ptr<IRep>& rep)
         : fRep_{rep}
     {
@@ -71,6 +73,7 @@ namespace Stroika::Foundation::IO::Network::Transfer {
      ********************************** Connection **********************************
      ********************************************************************************
      */
+
     inline Connection::Ptr Connection::New ()
     {
         return New ({});

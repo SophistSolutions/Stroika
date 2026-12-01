@@ -24,6 +24,7 @@ using namespace Stroika::Samples::HTMLUI;
  ************************* HTMLUI::WebServiceIdentity ***************************
  ********************************************************************************
  */
+
 String WebServiceIdentity::ToString () const
 {
     StringBuilder sb;

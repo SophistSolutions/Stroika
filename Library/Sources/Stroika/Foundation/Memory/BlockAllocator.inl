@@ -188,6 +188,7 @@ namespace Stroika::Foundation::Memory {
      ***************** Private_::BlockAllocationPool_<SIZE> *************************
      ********************************************************************************
      */
+
     template <size_t SIZE>
     inline void* Private_::BlockAllocationPool_<SIZE>::Allocate ([[maybe_unused]] size_t n)
     {
@@ -441,6 +442,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** BlockAllocator<T> *****************************
      ********************************************************************************
      */
+
     template <typename T>
     template <typename U>
     constexpr BlockAllocator<T>::BlockAllocator (const BlockAllocator<U>&) noexcept

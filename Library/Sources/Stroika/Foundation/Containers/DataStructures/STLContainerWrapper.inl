@@ -34,6 +34,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ******************* STLContainerWrapper<STL_CONTAINER_OF_T> ********************
      ********************************************************************************
      */
+
     template <typename STL_CONTAINER_OF_T>
     template <typename... EXTRA_ARGS>
     inline STLContainerWrapper<STL_CONTAINER_OF_T>::STLContainerWrapper (EXTRA_ARGS&&... args)
@@ -136,6 +137,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *********** STLContainerWrapper<STL_CONTAINER_OF_T>::ForwardIterator ***********
      ********************************************************************************
      */
+
     template <typename STL_CONTAINER_OF_T>
     constexpr STLContainerWrapper<STL_CONTAINER_OF_T>::ForwardIterator::ForwardIterator (const STLContainerWrapper* data, UnderlyingIteratorRep startAt) noexcept
         : _fData{data}
@@ -230,6 +232,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ******** STLContainerWrapper<STL_CONTAINER_OF_T>::BidirectionalIterator ********
      ********************************************************************************
      */
+
     template <typename STL_CONTAINER_OF_T>
     inline auto STLContainerWrapper<STL_CONTAINER_OF_T>::BidirectionalIterator::operator++ () noexcept -> BidirectionalIterator&
     {
@@ -269,6 +272,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ********* STLContainerWrapper<STL_CONTAINER_OF_T>::RandomAccessIterator ********
      ********************************************************************************
      */
+
     template <typename STL_CONTAINER_OF_T>
     inline auto STLContainerWrapper<STL_CONTAINER_OF_T>::RandomAccessIterator::operator++ () noexcept -> RandomAccessIterator&
     {

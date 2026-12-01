@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Debug {
      ***************************** Debug::TimingTrace *******************************
      ********************************************************************************
      */
+
     inline TimingTrace::TimingTrace ([[maybe_unused]] Time::DurationSeconds warnIfLongerThan)
 #if qStroika_Foundation_Debug_DefaultTracingOn
         : WhenTimeExceeded{warnIfLongerThan, [this] (Time::DurationSeconds timeTaken) noexcept {

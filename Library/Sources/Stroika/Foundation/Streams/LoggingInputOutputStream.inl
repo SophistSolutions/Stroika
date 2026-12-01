@@ -124,6 +124,7 @@ namespace Stroika::Foundation::Streams::LoggingInputOutputStream {
      **************** Streams::LoggingInputOutputStream::Rep_ ***********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE> New (const typename InputOutputStream::Ptr<ELEMENT_TYPE>& realStream,
                                   const typename OutputStream::Ptr<ELEMENT_TYPE>& logInput, const typename OutputStream::Ptr<ELEMENT_TYPE>& logOutput)

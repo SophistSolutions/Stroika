@@ -29,6 +29,7 @@ namespace Stroika::Foundation::Execution {
      **************************** Synchronized<T, TRAITS> ***************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     template <typename... ARGUMENT_TYPES>
     constexpr Synchronized<T, TRAITS>::Synchronized (ARGUMENT_TYPES&&... args)
@@ -373,6 +374,7 @@ namespace Stroika::Foundation::Execution {
      ***************** Synchronized<T, TRAITS>::ReadableReference *******************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::ReadableReference::ReadableReference (const Synchronized* s, _ExternallyLocked)
         : fT{(RequireExpression (s != nullptr), &s->fProtectedValue_)}
@@ -477,6 +479,7 @@ namespace Stroika::Foundation::Execution {
      *************** Synchronized<T, TRAITS>::WritableReference *********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::WritableReference::WritableReference (Synchronized* s)
         : ReadableReference{s, ReadableReference::_ExternallyLocked::_eExternallyLocked}
@@ -559,6 +562,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator^ ***********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline auto operator^ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} ^ T{})
     {
@@ -583,6 +587,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator* ***********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline auto operator* (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} * T{})
     {
@@ -607,6 +612,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator+ ***********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline auto operator+ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} + T{})
     {
@@ -631,6 +637,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator-= **********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, typename RHSTYPE>
     inline auto operator-= (Synchronized<T, TRAITS>& lhs, RHSTYPE rhs) -> decltype (lhs.rwget ()->operator-= (rhs))
     {
@@ -642,6 +649,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator+= **********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, typename RHSTYPE>
     inline auto operator+= (Synchronized<T, TRAITS>& lhs, RHSTYPE rhs) -> decltype (lhs.rwget ()->operator+= (rhs))
     {
@@ -653,6 +661,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** operator- ***********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline auto operator- (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} - T{})
     {

@@ -55,6 +55,7 @@ using Execution::Platform::Windows::ThrowIfZeroGetLastError;
  ********************************** FileSystem::Ptr *****************************
  ********************************************************************************
  */
+
 bool IO::FileSystem::Ptr::Access (const filesystem::path& fileFullPath, AccessMode accessMode) const noexcept
 {
 // @todo FIX to only do ONE system call, not two!!!
@@ -173,6 +174,7 @@ optional<DateTime> IO::FileSystem::Ptr::GetFileCreationDate (const filesystem::p
  **************************** FileSystem::Default *******************************
  ********************************************************************************
  */
+
 IO::FileSystem::Ptr IO::FileSystem::Default ()
 {
     static IO::FileSystem::Ptr sThe_;

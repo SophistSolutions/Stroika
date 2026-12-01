@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
      ***************** InputOutputStream::Ptr<ELEMENT_TYPE> *************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<IRep<ELEMENT_TYPE>>& rep)
         : InputStream::Ptr<ELEMENT_TYPE>{rep}

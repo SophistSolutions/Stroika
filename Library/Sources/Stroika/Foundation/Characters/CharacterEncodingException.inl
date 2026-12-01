@@ -8,6 +8,7 @@ namespace Stroika::Foundation::Characters {
      ************************ Characters::CharacterEncodingException ****************
      ********************************************************************************
      */
+
     inline auto CharacterEncodingException::GetEncodingOrDecoding () const -> EncodingOrDecoding
     {
         return fEncodingOrDecoding_;

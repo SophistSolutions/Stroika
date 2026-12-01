@@ -80,6 +80,7 @@ namespace {
  ************ Instruments::Memory::Info::PhysicalRAMDetailsType *****************
  ********************************************************************************
  */
+
 String Instruments::Memory::Info::PhysicalRAMDetailsType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -90,6 +91,7 @@ String Instruments::Memory::Info::PhysicalRAMDetailsType::ToString () const
  ************ Instruments::Memory::Info::VirtualMemoryDetailsType ***************
  ********************************************************************************
  */
+
 String Instruments::Memory::Info::VirtualMemoryDetailsType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -100,6 +102,7 @@ String Instruments::Memory::Info::VirtualMemoryDetailsType::ToString () const
  **************** Instruments::Memory::Info::PagingDetailsType ******************
  ********************************************************************************
  */
+
 String Instruments::Memory::Info::PagingDetailsType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -110,6 +113,7 @@ String Instruments::Memory::Info::PagingDetailsType::ToString () const
  ********************** Instruments::Memory::Info *******************************
  ********************************************************************************
  */
+
 String Instruments::Memory::Info::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -453,6 +457,7 @@ namespace {
  ********************** Instruments::Memory::Instrument *************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Instruments::Memory::Instrument::kObjectVariantMapper = [] () -> ObjectVariantMapper {
     ObjectVariantMapper mapper;
     mapper.AddClass<Info::PhysicalRAMDetailsType> ({
@@ -497,6 +502,7 @@ Instruments::Memory::Instrument::Instrument (const Options& options)
  ********* SystemPerformance::Instrument::CaptureOneMeasurement *****************
  ********************************************************************************
  */
+
 template <>
 Instruments::Memory::Info SystemPerformance::Instrument::CaptureOneMeasurement (Range<TimePointSeconds>* outMeasuredAt)
 {

@@ -67,6 +67,7 @@ namespace {
  **************************** Instruments::CPU::Info ****************************
  ********************************************************************************
  */
+
 String Instruments::CPU::Info::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (CPU::Instrument::kObjectVariantMapper.FromObject (*this));
@@ -430,6 +431,7 @@ namespace {
  ************************ Instruments::CPU::Instrument **************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Instruments::CPU::Instrument::kObjectVariantMapper = [] () -> ObjectVariantMapper {
     ObjectVariantMapper mapper;
 #if qStroika_Frameworks_SystemPerformance_CPU_SupportLoadAverage
@@ -466,6 +468,7 @@ Instruments::CPU::Instrument::Instrument (const Options& options)
  ********* SystemPerformance::Instrument::CaptureOneMeasurement *****************
  ********************************************************************************
  */
+
 template <>
 Instruments::CPU::Info SystemPerformance::Instrument::CaptureOneMeasurement (Range<TimePointSeconds>* outMeasuredAt)
 {

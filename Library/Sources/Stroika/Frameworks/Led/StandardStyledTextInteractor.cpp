@@ -31,6 +31,7 @@ using namespace Stroika::Frameworks::Led::StyledTextIO;
  ************************** StandardStyledTextIOSrcStream ***********************
  ********************************************************************************
  */
+
 StandardStyledTextIOSrcStream::StandardStyledTextIOSrcStream (TextStore* textStore, const shared_ptr<AbstractStyleDatabaseRep>& textStyleDatabase,
                                                               size_t selectionStart, size_t selectionEnd)
     : fTextStore (textStore)
@@ -150,6 +151,7 @@ size_t StandardStyledTextIOSrcStream::GetEmbeddingMarkerPosOffset () const
  ************************* StandardStyledTextIOSinkStream ***********************
  ********************************************************************************
  */
+
 StandardStyledTextIOSinkStream::StandardStyledTextIOSinkStream (TextStore* textStore, const shared_ptr<AbstractStyleDatabaseRep>& textStyleDatabase,
                                                                 size_t insertionStart)
     : fTextStore{textStore}
@@ -328,6 +330,7 @@ const Led_ClipFormat Led::kHTMLClipFormat       = static_cast<Led_ClipFormat> (:
  *************************** StandardStyledTextInteractor ***********************
  ********************************************************************************
  */
+
 StandardStyledTextInteractor::CommandNames StandardStyledTextInteractor::sCommandNames = StandardStyledTextInteractor::MakeDefaultCommandNames ();
 
 StandardStyledTextInteractor::StandardStyledTextInteractor ()
@@ -784,6 +787,7 @@ InteractiveReplaceCommand::SavedTextRep* StandardStyledTextInteractor::Interacti
  ************************* StyledTextFlavorPackageInternalizer ******************
  ********************************************************************************
  */
+
 using StyledTextFlavorPackageInternalizer = StandardStyledTextInteractor::StyledTextFlavorPackageInternalizer;
 StyledTextFlavorPackageInternalizer::StyledTextFlavorPackageInternalizer (TextStore& ts, const shared_ptr<AbstractStyleDatabaseRep>& styleDatabase)
     : inherited (ts)
@@ -1036,6 +1040,7 @@ StandardStyledTextIOSinkStream* StyledTextFlavorPackageInternalizer::mkStandardS
  ************************* StyledTextFlavorPackageExternalizer ******************
  ********************************************************************************
  */
+
 using StyledTextFlavorPackageExternalizer = StandardStyledTextInteractor::StyledTextFlavorPackageExternalizer;
 StyledTextFlavorPackageExternalizer::StyledTextFlavorPackageExternalizer (TextStore& ts, const shared_ptr<AbstractStyleDatabaseRep>& styleDatabase)
     : inherited (ts)
@@ -1135,6 +1140,7 @@ StandardStyledTextIOSrcStream* StyledTextFlavorPackageExternalizer::mkStandardSt
  ***************************** EmptySelStyleTextRep *****************************
  ********************************************************************************
  */
+
 using EmptySelStyleTextRep = StandardStyledTextInteractor::EmptySelStyleTextRep;
 
 EmptySelStyleTextRep::EmptySelStyleTextRep (StandardStyledTextInteractor* interactor, size_t selStart, size_t selEnd)

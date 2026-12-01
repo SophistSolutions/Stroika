@@ -64,6 +64,7 @@ namespace {
  *************************** Execution::SignalHandler ***************************
  ********************************************************************************
  */
+
 Characters::String SignalHandler::ToString () const
 {
     Characters::StringBuilder sb;
@@ -86,6 +87,7 @@ Characters::String SignalHandler::ToString () const
  *********** Execution::SignalHandlerRegistry::SafeSignalsManager ***************
  ********************************************************************************
  */
+
 /*
  *  Design note:
  *      Though it would be logical to use a BlockQueue<> here to implement the signal forwarding,
@@ -298,6 +300,7 @@ private:
  *********** Execution::SignalHandlerRegistry::SafeSignalsManager ***************
  ********************************************************************************
  */
+
 SignalHandlerRegistry::SafeSignalsManager::SafeSignalsManager ()
 {
     Debug::TraceContextBumper trcCtx{"Stroika::Foundation::Execution::SignalHandlerRegistry::SafeSignalsManager::CTOR"};
@@ -355,6 +358,7 @@ SignalHandlerRegistry::SafeSignalsManager::~SafeSignalsManager ()
  ******************** Execution::SignalHandlerRegistry **************************
  ********************************************************************************
  */
+
 const SignalHandler SignalHandlerRegistry::kIGNORED = SignalHandler{SIG_IGN, SignalHandler::Type::eDirect};
 
 SignalHandlerRegistry::~SignalHandlerRegistry ()

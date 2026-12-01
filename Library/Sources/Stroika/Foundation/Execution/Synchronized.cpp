@@ -31,6 +31,7 @@ void Execution::Private_::DbgTraceHelper_ (const wchar_t* w1, const optional<std
  ************************ Execution::Private_::ThrowTimeout_ ********************
  ********************************************************************************
  */
+
 void Execution::Private_::ThrowTimeout_ ()
 {
     // Out-of-line purely so Synchronized.inl can declare it: Synchronized.h cannot include Exceptions.h, and

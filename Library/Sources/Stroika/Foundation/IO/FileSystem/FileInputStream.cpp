@@ -310,6 +310,7 @@ namespace {
  **************************** FileSystem::FileInputStream ***********************
  ********************************************************************************
  */
+
 auto FileInputStream::New (const filesystem::path& fileName, SeekableFlag seekable) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (fileName, seekable)};

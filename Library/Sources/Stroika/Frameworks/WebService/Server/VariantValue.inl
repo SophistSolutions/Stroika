@@ -14,6 +14,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ****************** WebService::Server::VariantValue::ApplyArgs *****************
      ********************************************************************************
      */
+
     namespace STROIKA_PRIVATE_ {
         // use tuple_cat to put all the args together (but in a tuple) and then apply on the function to expand the args to call f
         template <typename IGNORED_F_RETURN_TYPE>
@@ -72,6 +73,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ******* WebService::Server::VariantValue::PickoutParamValuesFromBody ***********
      ********************************************************************************
      */
+
     inline Mapping<String, VariantValue> PickoutParamValuesFromBody (Request& request)
     {
         return PickoutParamValuesFromBody (request.GetBody (), request.contentType ());
@@ -82,6 +84,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ******** WebService::Server::VariantValue::PickoutParamValuesFromURL ***********
      ********************************************************************************
      */
+
     inline Mapping<String, VariantValue> PickoutParamValuesFromURL (const Request& request)
     {
         return PickoutParamValuesFromURL (request.url ());
@@ -92,6 +95,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ************ WebService::Server::VariantValue::OrderParamValues ****************
      ********************************************************************************
      */
+
     inline Sequence<VariantValue> OrderParamValues (const Iterable<String>& paramNames, Request& request)
     {
         return OrderParamValues (paramNames, PickoutParamValues (request));
@@ -102,6 +106,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ***************** WebService::Server::VariantValue::WriteResponse **************
      ********************************************************************************
      */
+
     inline void WriteResponse ([[maybe_unused]] Response& response, [[maybe_unused]] const WebServiceMethodDescription& webServiceDescription)
     {
         // nothing todo to write empty (void) response

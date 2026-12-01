@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem::FileInputStream {
      ********************************** FileInputStream *****************************
      ********************************************************************************
      */
+
     inline Streams::InputStream::Ptr<byte> New (const filesystem::path& fileName, BufferFlag bufferFlag)
     {
         return New (fileName, kSeekableFlag_DEFAULT, bufferFlag);

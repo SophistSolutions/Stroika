@@ -137,6 +137,7 @@ namespace {
  ******************** RTFIO::FontTableEntry::FontTableEntry *********************
  ********************************************************************************
  */
+
 RTFIO::FontTableEntry::FontTableEntry ()
     : fFontName ()
     , fFNum (-1)
@@ -152,6 +153,7 @@ RTFIO::FontTableEntry::FontTableEntry ()
  ********************************** RTFIO::FontTable ****************************
  ********************************************************************************
  */
+
 using FontTableEntry = RTFIO::FontTableEntry;
 using FontTable      = RTFIO::FontTable;
 FontTable::FontTable ()
@@ -228,6 +230,7 @@ Again:
  ******************************** RTFIO::ColorTable *****************************
  ********************************************************************************
  */
+
 RTFIO::ColorTable::ColorTable ()
     : fEntries ()
 {
@@ -289,6 +292,7 @@ RTFIO::ListTableEntry::ListTableEntry ()
  ***************************** RTFIO::ListOverrideTableEntry ********************
  ********************************************************************************
  */
+
 RTFIO::ListOverrideTableEntry::ListOverrideTableEntry ()
     : fListID (0)
 {
@@ -299,6 +303,7 @@ RTFIO::ListOverrideTableEntry::ListOverrideTableEntry ()
  ******************************** RTFIO::ListTables *****************************
  ********************************************************************************
  */
+
 RTFIO::ListTables::ListTables ()
     : fEntries ()
     , fOverrideEntries ()
@@ -316,6 +321,7 @@ RTFIO::ListTables::ListTables (const vector<ListTableEntry>& listTableEntries, c
  ********************************** RTFInfo *************************************
  ********************************************************************************
  */
+
 #if qStroika_Frameworks_Led_SupportGDI
 const Led_PrivateEmbeddingTag RTFIO::kRTFBodyGroupFragmentEmbeddingTag = "RTFBFrag";
 #if qStroika_Platform_Windows
@@ -559,6 +565,7 @@ RTFIO::ControlWordAtom RTFIO::EnterControlWord (
  ************************ RTFIO::RTFOLEEmbedding ********************************
  ********************************************************************************
  */
+
 const Led_PrivateEmbeddingTag RTFIO::RTFOLEEmbedding::kEmbeddingTag = "OLE2RTFEm";
 #endif
 
@@ -567,6 +574,7 @@ const Led_PrivateEmbeddingTag RTFIO::RTFOLEEmbedding::kEmbeddingTag = "OLE2RTFEm
  **************** StyledTextIOReader_RTF::ReaderContext *************************
  ********************************************************************************
  */
+
 using ReaderContext = StyledTextIOReader_RTF::ReaderContext;
 
 /*
@@ -574,6 +582,7 @@ using ReaderContext = StyledTextIOReader_RTF::ReaderContext;
  ********** StyledTextIOReader_RTF::ReaderContext::SinkStreamDestination ********
  ********************************************************************************
  */
+
 /*
  *  SPR#0952,0968.
  *  EndParagraph/SetContext/AboutToChange () delayed handling code.
@@ -1123,6 +1132,7 @@ void SinkStreamDestination::FlushParaEndings () const
  **** StyledTextIOReader_RTF::ReaderContext::SinkStreamDestination::CellInfo ****
  ********************************************************************************
  */
+
 SinkStreamDestination::CellInfo::CellInfo ()
     : f_cellx{TWIPS{0}}
     , f_clcbpat{Color::kWhite}
@@ -1135,6 +1145,7 @@ SinkStreamDestination::CellInfo::CellInfo ()
  **** StyledTextIOReader_RTF::ReaderContext::SinkStreamDestination::RowInfo ****
  ********************************************************************************
  */
+
 SinkStreamDestination::RowInfo::RowInfo ()
     : f_trrh{TWIPS{0}}
     , f_trleft{TWIPS{0}}
@@ -1149,6 +1160,7 @@ SinkStreamDestination::RowInfo::RowInfo ()
  ******************** StyledTextIOReader_RTF::ReaderContext *********************
  ********************************************************************************
  */
+
 StyledTextIOReader_RTF::ReaderContext::ReaderContext (StyledTextIOReader_RTF& reader)
     : fReader{reader}
     , fDocumentCharacterSet (Characters::WellKnownCodePages::kANSI)
@@ -1249,6 +1261,7 @@ void StyledTextIOReader_RTF::ReaderContext::PutRawCharToDestination (char c)
  *********** StyledTextIOReader_RTF:ReaderContext::GroupContext *****************
  ********************************************************************************
  */
+
 StyledTextIOReader_RTF::ReaderContext::GroupContext::GroupContext (ReaderContext& readerContext)
     : fReaderContext (readerContext)
     , fParentGroup (readerContext.fCurrentGroup)
@@ -1287,6 +1300,7 @@ RTFIO::ControlWordAtomName::ControlWordAtomName (const char* c)
  ******************************** StyledTextIOReader_RTF ************************
  ********************************************************************************
  */
+
 const StyledTextIOReader_RTF::SpecialCharMappings StyledTextIOReader_RTF::kMappings[8] = {
     {RTFIO::eControlAtom_tab, 0x0009},       {RTFIO::eControlAtom_bullet, 0x2022},    {RTFIO::eControlAtom_endash, 0x2014},
     {RTFIO::eControlAtom_emdash, 0x2013},    {RTFIO::eControlAtom_lquote, 0x2018},    {RTFIO::eControlAtom_rquote, 0x2019},
@@ -3873,6 +3887,7 @@ RTFInfo& StyledTextIOReader_RTF::GetRTFInfo () const
  ************************ StyledTextIOWriter_RTF::WriterContext *****************
  ********************************************************************************
  */
+
 size_t StyledTextIOWriter_RTF::WriterContext::GetCurSrcOffset () const
 {
     return GetSrcStream ().current_offset ();
@@ -3905,6 +3920,7 @@ StyledTextIOWriter_RTF::Table* StyledTextIOWriter_RTF::WriterContext::GetCurRTFT
  ***************************** StyledTextIOWriter_RTF ***************************
  ********************************************************************************
  */
+
 StyledTextIOWriter_RTF::StyledTextIOWriter_RTF (SrcStream* srcStream, SinkStream* sinkStream, RTFInfo* rtfInfo)
     : StyledTextIOWriter (srcStream, sinkStream)
     , fCurrentOutputCharSetEncoding{WellKnownCodePages::kANSI}

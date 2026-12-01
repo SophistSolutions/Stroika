@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network {
      *************************************** URI ************************************
      ********************************************************************************
      */
+
     inline URI::URI (const optional<SchemeType>& scheme, const optional<Authority>& authority, const String& path,
                      const optional<String>& query, const optional<String>& fragment)
         : fScheme_{scheme}

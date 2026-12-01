@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Led {
      *************************** TextStore::SimpleUpdater ***************************
      ********************************************************************************
      */
+
     inline TextStore::SimpleUpdater::SimpleUpdater (TextStore& ts, const UpdateInfo& updateInfo)
         : fTextStore (ts)
         , fMarkerSink ()
@@ -49,6 +50,7 @@ namespace Stroika::Frameworks::Led {
      ************************ TextStore::SearchParameters ***************************
      ********************************************************************************
      */
+
     inline TextStore::SearchParameters::SearchParameters (const Led_tString& searchString, bool wrap, bool wholeWord, bool caseSensative)
         : fMatchString (searchString)
         , fWrapSearch (wrap)
@@ -62,6 +64,7 @@ namespace Stroika::Frameworks::Led {
      ************************ TextStore::VectorMarkerSink ***************************
      ********************************************************************************
      */
+
     inline TextStore::VectorMarkerSink::VectorMarkerSink (vector<Marker*>* markers)
         : fMarkers (markers)
     {
@@ -73,6 +76,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ TextStore *********************************
      ********************************************************************************
      */
+
     inline TextStore::TextStore ()
     {
         fMarkerOwners.push_back (this);
@@ -395,6 +399,7 @@ namespace Stroika::Frameworks::Led {
      ************************** MarkerOfATypeMarkerSink<T> **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline MarkerOfATypeMarkerSink<T>::MarkerOfATypeMarkerSink ()
         : fResult (nullptr)
@@ -416,6 +421,7 @@ namespace Stroika::Frameworks::Led {
      ******************** MarkersOfATypeMarkerSink2Vector<T> ************************
      ********************************************************************************
      */
+
     template <typename T>
     inline MarkersOfATypeMarkerSink2Vector<T>::MarkersOfATypeMarkerSink2Vector ()
         : fResult ()
@@ -436,6 +442,7 @@ namespace Stroika::Frameworks::Led {
      ************ MarkersOfATypeMarkerSink2SmallStackBuffer<T> **********************
      ********************************************************************************
      */
+
     template <typename T>
     inline MarkersOfATypeMarkerSink2SmallStackBuffer<T>::MarkersOfATypeMarkerSink2SmallStackBuffer ()
         : fResult ()

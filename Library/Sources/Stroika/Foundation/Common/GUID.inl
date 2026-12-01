@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Common {
      ********************************* Common::GUID *********************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_MacOS
     inline GUID::GUID (const uuid_t& src) noexcept
         : GUID{FromRFC9562Bytes (as_bytes (span<const unsigned char, 16>{src}))}
@@ -124,6 +125,7 @@ namespace Stroika::Foundation::Common {
  ********* formatter<Stroika::Foundation::Common::GUID, char/wchar_t> ***********
  ********************************************************************************
  */
+
 template <class FmtContext>
 inline typename FmtContext::iterator qStroika_Foundation_Characters_FMT_PREFIX_::formatter<Stroika::Foundation::Common::GUID, wchar_t>::format (
     const Stroika::Foundation::Common::GUID& s, FmtContext& ctx) const

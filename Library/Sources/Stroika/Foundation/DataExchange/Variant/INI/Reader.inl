@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Variant::INI {
      ********************************** INI::Reader *********************************
      ********************************************************************************
      */
+
     inline Profile Reader::ReadProfile (const Streams::InputStream::Ptr<byte>& in) const
     {
         return Convert (Read (in));

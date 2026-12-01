@@ -110,6 +110,7 @@ public:
  ************************ Execution::ThreadPool::Statistics *********************
  ********************************************************************************
  */
+
 Characters::String ThreadPool::Statistics::ToString () const
 {
     StringBuilder sb;
@@ -126,6 +127,7 @@ Characters::String ThreadPool::Statistics::ToString () const
  ****************************** Execution::ThreadPool ***************************
  ********************************************************************************
  */
+
 ThreadPool::ThreadPool (const Options& options)
     : fCollectStatistics_{options.fCollectStatistics}
     , fDefaultQMax_{options.fQMax}

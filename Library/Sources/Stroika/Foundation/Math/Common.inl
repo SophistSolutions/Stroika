@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Math {
      ************************************ Math::nan *********************************
      ********************************************************************************
      */
+
     template <floating_point T>
     constexpr T nan ()
     {
@@ -26,6 +27,7 @@ namespace Stroika::Foundation::Math {
      ******************************* Math::infinity *********************************
      ********************************************************************************
      */
+
     template <floating_point T>
     constexpr T infinity ()
     {
@@ -37,6 +39,7 @@ namespace Stroika::Foundation::Math {
      ****************************** Math::RoundUpTo *********************************
      ********************************************************************************
      */
+
     namespace Private {
         template <unsigned_integral T>
         constexpr T RoundUpTo_UnSignedHelper_ (T x, T toNearest)
@@ -105,6 +108,7 @@ namespace Stroika::Foundation::Math {
      **************************** Math::RoundDownTo *********************************
      ********************************************************************************
      */
+
     template <Common::IBuiltinArithmetic T>
     constexpr T RoundDownTo (T x, T toNearest)
     {
@@ -117,6 +121,7 @@ namespace Stroika::Foundation::Math {
      ********************************* Math::Round **********************************
      ********************************************************************************
      */
+
     template <integral INT_TYPE, floating_point FLOAT_TYPE>
     constexpr INT_TYPE Round (FLOAT_TYPE n)
     {
@@ -153,6 +158,7 @@ namespace Stroika::Foundation::Math {
      ******************************** Math::Trunc ***********************************
      ********************************************************************************
      */
+
     namespace Private_ {
         void ThrowTruncOfNAN_ ();
     }
@@ -179,6 +185,7 @@ namespace Stroika::Foundation::Math {
      **************************** Math::NearlyEquals ********************************
      ********************************************************************************
      */
+
     template <Common::IBuiltinArithmetic T1, Common::IBuiltinArithmetic T2, typename EPSILON_TYPE>
     constexpr bool NearlyEquals (T1 l, T2 r, EPSILON_TYPE epsilon)
     {
@@ -218,6 +225,7 @@ namespace Stroika::Foundation::Math {
      ************************* Math::PinToSpecialPoint ******************************
      ********************************************************************************
      */
+
     template <floating_point T>
     constexpr T PinToSpecialPoint (T p, T special)
     {
@@ -240,6 +248,7 @@ namespace Stroika::Foundation::Math {
      ***************************** Math::PinInRange *********************************
      ********************************************************************************
      */
+
     template <typename T>
     [[deprecated ("Since Stroika v3.0d12 - use std::clamp")]] constexpr T PinInRange (T initialValue, T lowerBound, T upperBound)
     {
@@ -255,6 +264,7 @@ namespace Stroika::Foundation::Math {
      ******************************** Math::AtLeast *********************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr T AtLeast (T initialValue, T lowerBound)
     {
@@ -266,6 +276,7 @@ namespace Stroika::Foundation::Math {
      ******************************** Math::AtMost **********************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr T AtMost (T initialValue, T upperBound)
     {
@@ -277,6 +288,7 @@ namespace Stroika::Foundation::Math {
      ********************************** Math::Abs ***********************************
      ********************************************************************************
      */
+
     template <Common::IBuiltinArithmetic T, typename RESULT_TYPE>
     constexpr RESULT_TYPE Abs (T v)
     {
@@ -293,6 +305,7 @@ namespace Stroika::Foundation::Math {
      ********************************** Math::IsOdd *********************************
      ********************************************************************************
      */
+
     template <integral T>
     constexpr bool IsOdd (T v)
     {
@@ -304,6 +317,7 @@ namespace Stroika::Foundation::Math {
      ********************************* Math::IsEven *********************************
      ********************************************************************************
      */
+
     template <integral T>
     constexpr bool IsEven (T v)
     {
@@ -316,6 +330,7 @@ namespace Stroika::Foundation::Math {
      ******************************** Math::IsPrime *********************************
      ********************************************************************************
      */
+
     template <integral T>
     bool IsPrime (T v)
     {
@@ -343,6 +358,7 @@ namespace Stroika::Foundation::Math {
      *************************** Math::PrimeAtLeastThisBig **************************
      ********************************************************************************
      */
+
     template <integral T>
     T PrimeAtLeastThisBig (T v)
     {

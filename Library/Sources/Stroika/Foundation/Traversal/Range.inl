@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Traversal {
      **** RangeTraits::ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE> ****
      ********************************************************************************
      */
+
     template <typename T, typename OPENNESS, typename DIFF_TYPE>
     inline constexpr auto RangeTraits::ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE>::Difference (Common::ArgByValueType<value_type> lhs,
                                                                                                               Common::ArgByValueType<value_type> rhs)
@@ -31,6 +32,7 @@ namespace Stroika::Foundation::Traversal {
      **********& RangeTraits::Explicit<T, OPENNESS, BOUNDS, DIFF_TYPE> **************
      ********************************************************************************
      */
+
     template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
     constexpr T RangeTraits::Explicit<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetNext (value_type i)
         requires (is_integral_v<T> or is_enum_v<T>)
@@ -65,6 +67,7 @@ namespace Stroika::Foundation::Traversal {
      ***************************** Range<T, TRAITS> *********************************
      ********************************************************************************
      */
+
     template <IRangeable T, IRangeableTraits<T> TRAITS>
     constexpr Range<T, TRAITS>::Range ()
         : fBegin_{TRAITS::kUpperBound}
@@ -514,6 +517,7 @@ namespace Stroika::Foundation::Traversal {
      *************************** Range<T,TRAITS> Operators **************************
      ********************************************************************************
      */
+
     template <IRangeable T, IRangeableTraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator+ (const T& lhs, const Range<T, TRAITS>& rhs)
     {

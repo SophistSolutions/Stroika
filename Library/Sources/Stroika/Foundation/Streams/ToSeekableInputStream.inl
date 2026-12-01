@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
      ****************** Streams::ToSeekableInputStream::New *************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     auto New (const Ptr<ELEMENT_TYPE>& in) -> Ptr<ELEMENT_TYPE>
     {

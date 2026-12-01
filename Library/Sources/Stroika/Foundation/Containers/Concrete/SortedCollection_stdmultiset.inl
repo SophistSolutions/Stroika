@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************** SortedCollection_stdmultiset<T>::Rep_ *********************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (Common::IInOrderComparer<T>) INORDER_COMPARER>
     class SortedCollection_stdmultiset<T>::Rep_ : public IImplRepBase_, public Memory::UseBlockAllocationIfAppropriate<Rep_<INORDER_COMPARER>> {
@@ -173,6 +174,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************* SortedCollection_stdmultiset<T> **********************
      ********************************************************************************
      */
+
     template <typename T>
     inline SortedCollection_stdmultiset<T>::SortedCollection_stdmultiset ()
         : SortedCollection_stdmultiset{less<T>{}}

@@ -28,6 +28,7 @@ namespace Stroika::Foundation::Characters {
      *************************** Characters::UTFConvert *****************************
      ********************************************************************************
      */
+
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
     constexpr UTFConvert::UTFConvert ()
         : UTFConvert{Options{}}

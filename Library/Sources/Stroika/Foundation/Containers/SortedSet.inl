@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers {
      ********************************** SortedSet<T> ********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline SortedSet<T>::SortedSet ()
         requires (ITotallyOrderingComparer<less<T>, T>)

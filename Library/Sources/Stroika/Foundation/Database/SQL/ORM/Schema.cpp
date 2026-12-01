@@ -26,6 +26,7 @@ using namespace Stroika::Foundation::Debug;
  *************************** ORM::Schema::CatchAllField *************************
  ********************************************************************************
  */
+
 ORM::Schema::CatchAllField::CatchAllField ()
 {
     fName             = "_other_fields_"sv;
@@ -119,6 +120,7 @@ using namespace std;
  ****************************** ORM::Schema::Table ******************************
  ********************************************************************************
  */
+
 Mapping<String, VariantValue> ORM::Schema::Table::MapToDB (const Mapping<String, VariantValue>& fields) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -227,6 +229,7 @@ auto ORM::Schema::Table::GetIDField () const -> optional<Field>
  ************************* ORM::Schema::StandardSQLStatements *******************
  ********************************************************************************
  */
+
 namespace {
     string_view GetSQLiteFldType_ (const ORM::Schema::Field& f)
     {

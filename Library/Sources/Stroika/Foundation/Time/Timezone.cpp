@@ -66,6 +66,7 @@ namespace {
  ******************************* ThisYearsBiases_ *******************************
  ********************************************************************************
  */
+
 namespace {
     /*
      *  This year's bias from UTC in standard time, and in daylight saving time (the same, in a zone without it): wherever
@@ -106,6 +107,7 @@ namespace {
  ********************************* GetLocalTime_ ********************************
  ********************************************************************************
  */
+
 namespace {
     /*
      *  At a local date and time, by the rules in effect then: the bias from UTC, and whether daylight saving time is in effect.
@@ -264,6 +266,7 @@ namespace {
  ******************** Time::Private_::GetLocalTimeOffsetAtUTC_ ******************
  ********************************************************************************
  */
+
 optional<int> Time::Private_::GetLocalTimeOffsetAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay)
 {
 #if qStroika_Platform_POSIX
@@ -294,6 +297,7 @@ optional<int> Time::Private_::GetLocalTimeOffsetAtUTC_ (const Date& utcDate, con
  ********************************* Time::Timezone *******************************
  ********************************************************************************
  */
+
 optional<Timezone> Timezone::ParseTimezoneOffsetString (const char* tzStr)
 {
     RequireNotNull (tzStr);
@@ -433,6 +437,7 @@ Characters::String Timezone::ToString () const
  ********************** Time::GetCurrentLocaleTimezoneInfo **********************
  ********************************************************************************
  */
+
 TimeZoneInformationType Time::GetCurrentLocaleTimezoneInfo ()
 {
     TimeZoneInformationType result;

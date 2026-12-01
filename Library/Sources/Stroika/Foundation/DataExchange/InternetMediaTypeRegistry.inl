@@ -10,6 +10,7 @@ namespace Stroika::Foundation::DataExchange {
      ************************** InternetMediaTypeRegistry ***************************
      ********************************************************************************
      */
+
     inline optional<InternetMediaType> InternetMediaTypeRegistry::GetAssociatedContentType (const filesystem::path& fileSuffix) const
     {
         return GetAssociatedContentType (String{fileSuffix});

@@ -440,6 +440,7 @@ static LedIt_DialogSupport sLedIt_DialogSupport;
  ************************************ LedItView *********************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 IMPLEMENT_DYNCREATE (LedItView, CView)
 

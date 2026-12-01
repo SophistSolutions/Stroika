@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Led {
      ************************************* Led_tStrlen ******************************
      ********************************************************************************
      */
+
     inline size_t Led_tStrlen (const Led_tChar* s)
     {
         RequireNotNull (s);
@@ -71,6 +72,7 @@ namespace Stroika::Frameworks::Led {
      ************************** Led_ByteSwapFromWindows *****************************
      ********************************************************************************
      */
+
     inline unsigned short Led_ByteSwapFromWindows (unsigned short src)
     {
         return Common::EndianConverter (src, Common::Endian::eLittle, Common::GetEndianness ());
@@ -222,6 +224,7 @@ namespace Stroika::Frameworks::Led {
      ************************** Led_ClipboardObjectAcquire **************************
      ********************************************************************************
      */
+
     inline bool Led_ClipboardObjectAcquire::FormatAvailable (Led_ClipFormat clipType)
     {
 #if qStroika_Platform_Windows
@@ -271,6 +274,7 @@ namespace Stroika::Frameworks::Led {
      ******************************* Led_CasedStringsEqual **************************
      ********************************************************************************
      */
+
     namespace {
         template <typename LHS_STRINGISH, typename RHS_STRINGISH>
         bool Led_CasedStringsEqual_ (const LHS_STRINGISH& lhs, const RHS_STRINGISH& rhs, bool ignoreCase)

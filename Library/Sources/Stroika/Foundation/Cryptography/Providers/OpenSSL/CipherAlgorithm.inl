@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ***************************** OpenSSL::CipherAlgorithm *************************
      ********************************************************************************
      */
+
     inline CipherAlgorithm::CipherAlgorithm (const CipherAlgorithm& src)
         : CipherAlgorithm{src.fCipher_}
     {

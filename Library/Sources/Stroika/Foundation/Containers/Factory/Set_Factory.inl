@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ************************ Set_Factory<T, EQUALS_COMPARER> ***********************
      ********************************************************************************
      */
+
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
     constexpr Set_Factory<T, EQUALS_COMPARER>::Set_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -65,6 +66,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, IEqualsComparer<T> EQUALS_COMPARER>
     inline auto Set_Factory<T, EQUALS_COMPARER>::Default () -> const Set_Factory&
     {

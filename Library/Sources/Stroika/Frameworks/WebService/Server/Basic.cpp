@@ -32,6 +32,7 @@ using IO::Network::HTTP::ClientErrorException;
  ************************ WebService::Server::ExpectedMethod ********************
  ********************************************************************************
  */
+
 void WebService::Server::ExpectedMethod (const Request& request, const Set<String>& methods, const optional<String>& fromInMessage)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -61,6 +62,7 @@ void WebService::Server::ExpectedMethod (const Request& request, const WebServic
  ************************ WebService::Server::WriteDocsPage *********************
  ********************************************************************************
  */
+
 const String WebService::Server::DocsOptions::kDefaultCSSSection =
     "div.mainDocs {margin-left: .3in; margin-right: .3in; }\n"
     "div.mainDocs div { padding-top: 6pt; padding-bottom: 6pt; }\n"

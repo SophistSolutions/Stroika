@@ -17,6 +17,7 @@ using namespace Stroika::Foundation::Characters;
  ********************************** Stats_Basic *********************************
  ********************************************************************************
  */
+
 String Stats_Basic::ToString () const
 {
     size_t hits   = fCachedCollected_Hits.load (); // use local variable so if changes behind the scenes we report consistenly
@@ -33,6 +34,7 @@ String Stats_Basic::ToString () const
  ************************************ Stats_Null ********************************
  ********************************************************************************
  */
+
 String Stats_Null::ToString () const
 {
     return {};

@@ -123,6 +123,7 @@ namespace {
  *********************** Streams::TextToBinary::Reader::New *********************
  ********************************************************************************
  */
+
 auto TextToBinary::Reader::New (const InputStream::Ptr<Character>& srcStream, optional<SeekableFlag> seekable) -> InputStream::Ptr<byte>
 {
     auto result = InputStream::Ptr<byte>{Memory::MakeSharedPtr<Rep_> (srcStream)};

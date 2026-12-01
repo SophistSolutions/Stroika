@@ -25,6 +25,7 @@ using namespace Stroika::Foundation::Characters;
  ************************ DataExchange::BadFormatException **********************
  ********************************************************************************
  */
+
 namespace {
     String mkMessage_OffsetInfo_ (const optional<unsigned int>& lineNumber, const optional<unsigned int>& columnNumber, const optional<uint64_t>& fileOffset)
     {

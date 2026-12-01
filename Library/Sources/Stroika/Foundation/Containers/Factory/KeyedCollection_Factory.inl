@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ****** KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER> *******
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
     constexpr KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::KeyedCollection_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -85,6 +86,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS, typename KEY_EQUALS_COMPARER>
     inline auto KeyedCollection_Factory<T, KEY_TYPE, TRAITS, KEY_EQUALS_COMPARER>::Default () -> const KeyedCollection_Factory&
     {

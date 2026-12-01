@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********** SparseDataHyperRectangle_stdmap<T, INDEXES...>::Rep_ ***************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     class SparseDataHyperRectangle_stdmap<T, INDEXES...>::Rep_ : public DataHyperRectangle<T, INDEXES...>::_IRep,
                                                                  public Memory::UseBlockAllocationIfAppropriate<Rep_> {
@@ -195,6 +196,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************** SparseDataHyperRectangle_stdmap<T, INDEXES...> ******************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     SparseDataHyperRectangle_stdmap<T, INDEXES...>::SparseDataHyperRectangle_stdmap (Common::ArgByValueType<T> defaultItem)
         : inherited{Memory::MakeSharedPtr<Rep_> (defaultItem)}

@@ -468,6 +468,7 @@ namespace {
  ************************* Variant::JSON::Reader ********************************
  ********************************************************************************
  */
+
 class Variant::JSON::Reader::NativeRep_ : public Variant::Reader::_IRep {
 public:
     NativeRep_ ()                  = default;

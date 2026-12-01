@@ -244,6 +244,7 @@ namespace {
  *************************** SQLite::CompiledOptions ****************************
  ********************************************************************************
  */
+
 namespace {
     struct VerifyFlags_ {
         VerifyFlags_ ()
@@ -1037,6 +1038,7 @@ namespace {
  *********************** SQL::SQLite::Connection::Ptr ***************************
  ********************************************************************************
  */
+
 Document::SQLite::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
     : inherited{src}
     , busyTimeout{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
@@ -1072,6 +1074,7 @@ Document::SQLite::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
  ************************** SQL::SQLite::Connection *****************************
  ********************************************************************************
  */
+
 auto Document::SQLite::Connection::New (const Options& options) -> Ptr
 {
     switch (options.fInternallySynchronizedLetter) {
@@ -1090,6 +1093,7 @@ auto Document::SQLite::Connection::New (const Options& options) -> Ptr
  ******************************* SQLite::Transaction ****************************
  ********************************************************************************
  */
+
 struct Transaction::MyRep_ : public Database::Document::Transaction::IRep {
     MyRep_ (const Connection::Ptr& db, Flag f)
         : fConnectionPtr_{db}

@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ TextLayoutBlock ***************************
      ********************************************************************************
      */
+
     inline const Led_tChar* TextLayoutBlock::PeekAtRealText () const
     {
         const Led_tChar* s = nullptr;

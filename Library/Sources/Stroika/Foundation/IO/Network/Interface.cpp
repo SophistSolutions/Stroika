@@ -111,6 +111,7 @@ namespace {
  ********************** Interface::WirelessInfo *********************************
  ********************************************************************************
  */
+
 String Interface::WirelessInfo::ToString () const
 {
     StringBuilder sb;
@@ -136,6 +137,7 @@ String Interface::WirelessInfo::ToString () const
  ****************************** Interface::VLANInfo *****************************
  ********************************************************************************
  */
+
 String Interface::VLANInfo::ToString () const
 {
     StringBuilder sb;
@@ -153,6 +155,7 @@ String Interface::VLANInfo::ToString () const
  ******************************* Interface::Bindings ****************************
  ********************************************************************************
  */
+
 String Interface::Bindings::ToString () const
 {
     StringBuilder sb;
@@ -167,6 +170,7 @@ String Interface::Bindings::ToString () const
  *********************************** Interface **********************************
  ********************************************************************************
  */
+
 String Interface::ToString () const
 {
     StringBuilder sb;
@@ -222,6 +226,7 @@ String Interface::ToString () const
  ************************** Network::GetInterfaces ******************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_POSIX
 namespace {
 
@@ -1356,6 +1361,7 @@ namespace {
  ************************* Network::SystemInterfacesMgr *************************
  ********************************************************************************
  */
+
 InterfacesByID SystemInterfacesMgr::GetAll ()
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -1412,6 +1418,7 @@ optional<Interface> SystemInterfacesMgr::GetContainingAddress (const InternetAdd
  ********************** Network::GetLocalAddressToReach *************************
  ********************************************************************************
  */
+
 optional<InternetAddress> Network::GetLocalAddressToReach (const SocketAddress& peer)
 {
     Require (peer.IsInternetAddress ());

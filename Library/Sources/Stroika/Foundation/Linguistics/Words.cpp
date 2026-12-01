@@ -26,6 +26,7 @@ using namespace Stroika::Foundation::Linguistics;
  ************************************ CapitalizeEachWord ************************
  ********************************************************************************
  */
+
 String Linguistics::CapitalizeEachWord (const String& s)
 {
     StringBuilder r;
@@ -48,6 +49,7 @@ String Linguistics::CapitalizeEachWord (const String& s)
  ******************************* CapitalizeEachSentence *************************
  ********************************************************************************
  */
+
 String Linguistics::CapitalizeEachSentence (const String& s)
 {
     // WAY too kludgy - but hopefully adequate for primitive message cleanups...
@@ -75,6 +77,7 @@ String Linguistics::CapitalizeEachSentence (const String& s)
  ******************************** UnCapitalizeFirstWord *************************
  ********************************************************************************
  */
+
 String Linguistics::UnCapitalizeFirstWord (const String& s)
 {
     // WAY too kludgy - but hopefully adequate for primitive message cleanups...
@@ -93,6 +96,7 @@ String Linguistics::UnCapitalizeFirstWord (const String& s)
  ********************************** IsAllCaps ***********************************
  ********************************************************************************
  */
+
 bool Linguistics::IsAllCaps (const String& s)
 {
     return not s.empty () and s == s.ToUpperCase ();

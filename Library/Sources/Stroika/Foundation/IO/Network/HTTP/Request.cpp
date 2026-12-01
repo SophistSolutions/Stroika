@@ -37,6 +37,7 @@ using Debug::AssertExternallySynchronizedChecker;
  ******************* IO::Network::HTTP::Request *********************************
  ********************************************************************************
  */
+
 static_assert (not copyable<Request>); // ensure 'Satisfies Concepts' valid
 static_assert (movable<Request>);
 

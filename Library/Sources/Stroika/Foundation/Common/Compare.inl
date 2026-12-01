@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Common {
      ********** ComparisonRelationDeclaration<TYPE, ACTUAL_COMPARER> ****************
      ********************************************************************************
      */
+
     template <ComparisonRelationType KIND, typename ACTUAL_COMPARER>
         requires (not is_reference_v<ACTUAL_COMPARER>)
     template <typename... ARGS>
@@ -27,6 +28,7 @@ namespace Stroika::Foundation::Common {
      **************************** DeclareEqualsComparer *****************************
      ********************************************************************************
      */
+
     template <typename FUNCTOR>
     constexpr inline Common::ComparisonRelationDeclaration<ComparisonRelationType::eEquals, remove_cvref_t<FUNCTOR>> DeclareEqualsComparer (FUNCTOR&& f)
     {
@@ -39,6 +41,7 @@ namespace Stroika::Foundation::Common {
      ******************************* DeclareInOrderComparer *************************
      ********************************************************************************
      */
+
     template <typename FUNCTOR>
     constexpr inline Common::ComparisonRelationDeclaration<ComparisonRelationType::eStrictInOrder, remove_cvref_t<FUNCTOR>>
     DeclareInOrderComparer (FUNCTOR&& f)
@@ -52,6 +55,7 @@ namespace Stroika::Foundation::Common {
      ********************* EqualsComparerAdapter<BASE_COMPARER> *********************
      ********************************************************************************
      */
+
     template <typename ARG_T, IComparer<ARG_T> BASE_COMPARER>
     constexpr EqualsComparerAdapter<ARG_T, BASE_COMPARER>::EqualsComparerAdapter (const BASE_COMPARER& baseComparer)
         : fBASE_COMPARER_{baseComparer}
@@ -103,6 +107,7 @@ namespace Stroika::Foundation::Common {
      ********************* InOrderComparerAdapter<BASE_COMPARER> ********************
      ********************************************************************************
      */
+
     template <typename ARG_T, IComparer<ARG_T> BASE_COMPARER>
         requires (ExtractComparisonTraits_v<ARG_T, BASE_COMPARER> == ComparisonRelationType::eStrictInOrder or
                   ExtractComparisonTraits_v<ARG_T, BASE_COMPARER> == ComparisonRelationType::eInOrderOrEquals or
@@ -150,6 +155,7 @@ namespace Stroika::Foundation::Common {
      ********************* ThreeWayComparerAdapter<BASE_COMPARER> *******************
      ********************************************************************************
      */
+
     template <typename ARG_T, ITotallyOrderingComparer<ARG_T> BASE_COMPARER>
     constexpr ThreeWayComparerAdapter<ARG_T, BASE_COMPARER>::ThreeWayComparerAdapter (const BASE_COMPARER& baseComparer)
         : fBASE_COMPARER_{baseComparer}
@@ -189,6 +195,7 @@ namespace Stroika::Foundation::Common {
      *************** OptionalThreeWayCompare<T, TCOMPARER> **************************
      ********************************************************************************
      */
+
     template <typename ARG_T, IComparer<ARG_T> TCOMPARER>
     constexpr OptionalThreeWayComparer<ARG_T, TCOMPARER>::OptionalThreeWayComparer (TCOMPARER&& comparer)
         : fTComparer_{move (comparer)}
@@ -222,6 +229,7 @@ namespace Stroika::Foundation::Common {
      *************************** CompareResultNormalizer ****************************
      ********************************************************************************
      */
+
     template <typename FROM_INT_TYPE>
     constexpr strong_ordering CompareResultNormalizer (FROM_INT_TYPE f)
     {
@@ -239,6 +247,7 @@ namespace Stroika::Foundation::Common {
      ******************************* ReverseCompareOrder ****************************
      ********************************************************************************
      */
+
     constexpr strong_ordering ReverseCompareOrder (strong_ordering so)
     {
         if (so == strong_ordering::less) {

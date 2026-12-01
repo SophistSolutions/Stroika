@@ -19,6 +19,7 @@ using namespace Database::Document;
  ********************** Document::FilterElements::Equals ************************
  ********************************************************************************
  */
+
 bool FilterElements::Equals::Matches (const Database::Document::Document& doc) const
 {
     if (optional<VariantValue> elt = doc.Lookup (fLHS)) {
@@ -49,6 +50,7 @@ String FilterElements::Equals::ToString () const
  ********************** Document::FilterElements::Matches ***********************
  ********************************************************************************
  */
+
 bool FilterElements::Matches (const Operation& op, const Database::Document::Document& doc)
 {
     if (auto ei = get_if<Equals> (&op)) {
@@ -63,6 +65,7 @@ bool FilterElements::Matches (const Operation& op, const Database::Document::Doc
  ******************************* Document::Filter *******************************
  ********************************************************************************
  */
+
 bool Filter::Matches (const Database::Document::Document& doc) const
 {
     for (FilterElements::Operation op : fConjunction_) {

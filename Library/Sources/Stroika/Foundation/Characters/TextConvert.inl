@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Characters {
      ************************** Characters::GetByteOrderMark ************************
      ********************************************************************************
      */
+
     namespace Private_ {
         using namespace Memory;
         constexpr byte kUTF8_bom[]     = {0xEF_b, 0xBB_b, 0xBF_b};
@@ -68,6 +69,7 @@ namespace Stroika::Foundation::Characters {
      *********************** Characters::ReadByteOrderMark **************************
      ********************************************************************************
      */
+
     constexpr optional<tuple<UnicodeExternalEncodings, size_t>> ReadByteOrderMark (span<const byte> d) noexcept
     {
         auto check1 = [&d] (UnicodeExternalEncodings e) -> optional<tuple<UnicodeExternalEncodings, size_t>> {
@@ -93,6 +95,7 @@ namespace Stroika::Foundation::Characters {
      *********************** Characters::WriteByteOrderMark *************************
      ********************************************************************************
      */
+
     inline span<byte> WriteByteOrderMark (UnicodeExternalEncodings e, span<byte> into)
     {
         Require (into.size () >= GetByteOrderMark (e).size ());

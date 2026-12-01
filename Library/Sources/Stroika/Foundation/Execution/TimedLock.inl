@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ************************* Execution::TryLockUntil ******************************
      ********************************************************************************
      */
+
     template <Common::StdCompat::TimedMutex TIMED_MUTEX, typename EXCEPTION>
     inline void TryLockUntil (TIMED_MUTEX& m, Time::TimePointSeconds afterTickCount, EXCEPTION&& exception2Throw)
     {
@@ -30,6 +31,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** Execution::UniqueLock ****************************
      ********************************************************************************
      */
+
     template <Common::StdCompat::TimedMutex TIMED_MUTEX, typename EXCEPTION>
     inline unique_lock<TIMED_MUTEX> UniqueLock (TIMED_MUTEX& m, const chrono::duration<double>& d, EXCEPTION&& exception2Throw)
     {

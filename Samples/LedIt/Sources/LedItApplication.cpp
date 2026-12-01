@@ -378,6 +378,7 @@ public:
  ******************************** LedItApplication ******************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 LedItApplication theApp;
 
@@ -963,6 +964,7 @@ SDKString LedItApplication::CmdNumToFontName (UINT cmdNum)
  ******************************** LedItDocManager *******************************
  ********************************************************************************
  */
+
 SimpleLedTemplate::SimpleLedTemplate (const char* daStr)
     : CSingleDocTemplate (IDR_MAINFRAME, RUNTIME_CLASS (LedItDocument), RUNTIME_CLASS (LedItMainFrame), RUNTIME_CLASS (LedItView))
 {
@@ -1008,6 +1010,7 @@ void SimpleLedTemplate::LoadTemplate ()
  ******************************** LedItDocManager *******************************
  ********************************************************************************
  */
+
 // Some private, but externed, MFC 4.0 routines needed to subclass CDocManager... See below...
 // LGP 960222
 extern BOOL AFXAPI AfxFullPath (LPTSTR lpszPathOut, LPCTSTR lpszFileIn);

@@ -173,6 +173,7 @@ namespace Stroika::Foundation::Streams::InputSubStream {
      ********************* Streams::InputSubStream::New *****************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, const optional<SeekOffsetType>& start,
                      const optional<SeekOffsetType>& end) -> Ptr<ELEMENT_TYPE>

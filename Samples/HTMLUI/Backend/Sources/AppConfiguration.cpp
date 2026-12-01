@@ -24,6 +24,7 @@ using Stroika::Samples::HTMLUI::Private_::AppConfiguration_Storage_IMPL_;
  *************************** AppConfigurationType *******************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper AppConfigurationType::kMapper = [] () {
     // note - set fOmitNullEntriesInFromObject=false so easier review config file and see where values are defaulted/defaulting
     ObjectVariantMapper mapper;
@@ -71,6 +72,7 @@ const ObjectVariantMapper AppConfigurationType::kMapper = [] () {
  ******************** Private_::AppConfiguration_Storage_IMPL_ ******************
  ********************************************************************************
  */
+
 AppConfiguration_Storage_IMPL_::AppConfiguration_Storage_IMPL_ ()
     : fOptionsFile_{"Server"sv, AppConfigurationType::kMapper, OptionsFile::kDefaultUpgrader, OptionsFile::mkFilenameMapper ("Stroika-Sample-HTMLUI"sv)}
     , fActualCurrentConfigData_{fOptionsFile_.Read<AppConfigurationType> (AppConfigurationType{})}

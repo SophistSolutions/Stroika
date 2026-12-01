@@ -33,6 +33,7 @@ namespace Stroika::Foundation::Traversal {
      ***************************** Iterable<T>::_IRep *******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline size_t Iterable<T>::_IRep::size () const
     {
@@ -119,6 +120,7 @@ namespace Stroika::Foundation::Traversal {
      ******************* Iterable<T>::_SafeReadRepAccessor **************************
      ********************************************************************************
      */
+
     template <typename T>
     template <typename REP_SUB_TYPE>
     inline Iterable<T>::_SafeReadRepAccessor<REP_SUB_TYPE>::_SafeReadRepAccessor (const Iterable<T>* it) noexcept
@@ -174,6 +176,7 @@ namespace Stroika::Foundation::Traversal {
      ************* Iterable<CONTAINER_OF_T, T>::_SafeReadWriteRepAccessor ***********
      ********************************************************************************
      */
+
     template <typename T>
     template <typename REP_SUB_TYPE>
     inline Iterable<T>::_SafeReadWriteRepAccessor<REP_SUB_TYPE>::_SafeReadWriteRepAccessor (Iterable<T>* iterableEnvelope)
@@ -239,6 +242,7 @@ namespace Stroika::Foundation::Traversal {
      ********************************** Iterable<T> *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Iterable<T>::Iterable (const shared_ptr<typename Iterable<T>::_IRep>& rep) noexcept
         : _fRep{(RequireExpression (rep != nullptr), rep)}
@@ -1502,6 +1506,7 @@ namespace Stroika::Foundation::Traversal {
      ******************** Iterable<T>::SequentialEqualsComparer *********************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) T_EQUALS_COMPARER>
     constexpr Iterable<T>::SequentialEqualsComparer<T_EQUALS_COMPARER>::SequentialEqualsComparer (const T_EQUALS_COMPARER& elementEqualsComparer)
@@ -1533,6 +1538,7 @@ namespace Stroika::Foundation::Traversal {
      ******************** Iterable<T>::SequentialThreeWayComparer *******************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<T>) T_THREEWAY_COMPARER>
     constexpr Iterable<T>::SequentialThreeWayComparer<T_THREEWAY_COMPARER>::SequentialThreeWayComparer (const T_THREEWAY_COMPARER& elementComparer)

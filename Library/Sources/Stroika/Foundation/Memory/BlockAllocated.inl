@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Memory {
      ************************* BlockAllocationUseHelper<T> **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline void* BlockAllocationUseHelper<T>::operator new ([[maybe_unused]] size_t n)
     {
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Memory {
      *************************** UsesBlockAllocation<T> *****************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr bool UsesBlockAllocation ()
     {
@@ -48,6 +50,7 @@ namespace Stroika::Foundation::Memory {
      ********************************* MakeSharedPtr<T> *****************************
      ********************************************************************************
      */
+
     template <typename T, typename... ARGS_TYPE>
     inline auto MakeSharedPtr (ARGS_TYPE&&... args) -> shared_ptr<T>
     {
@@ -64,6 +67,7 @@ namespace Stroika::Foundation::Memory {
      ******************* BlockAllocationUseGlobalAllocatorHelper<T> *****************
      ********************************************************************************
      */
+
     template <typename T>
     inline void* BlockAllocationUseGlobalAllocatorHelper<T>::operator new (size_t n)
     {
@@ -90,6 +94,7 @@ namespace Stroika::Foundation::Memory {
      *************************** ManuallyBlockAllocated<T> **************************
      ********************************************************************************
      */
+
     template <typename T>
     template <typename... ARGS>
     inline T* ManuallyBlockAllocated<T>::New (ARGS&&... args)

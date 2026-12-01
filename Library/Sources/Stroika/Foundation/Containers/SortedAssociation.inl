@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers {
      ************* SortedAssociation<KEY_TYPE, MAPPED_VALUE_TYPE> *******************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline SortedAssociation<KEY_TYPE, MAPPED_VALUE_TYPE>::SortedAssociation ()
         requires (ITotallyOrderingComparer<less<KEY_TYPE>, KEY_TYPE>)

@@ -24,6 +24,7 @@ using namespace Stroika::Frameworks::Led::StyledTextIO;
  ************************** StyledTextIOReader_PlainText ************************
  ********************************************************************************
  */
+
 StyledTextIOReader_PlainText::StyledTextIOReader_PlainText (SrcStream* srcStream, SinkStream* sinkStream)
     : StyledTextIOReader{srcStream, sinkStream}
 {
@@ -69,6 +70,7 @@ bool StyledTextIOReader_PlainText::QuickLookAppearsToBeRightFormat ()
  ************************** StyledTextIOWriter_PlainText ************************
  ********************************************************************************
  */
+
 StyledTextIOWriter_PlainText::StyledTextIOWriter_PlainText (SrcStream* srcStream, SinkStream* sinkStream)
     : StyledTextIOWriter{srcStream, sinkStream}
 {

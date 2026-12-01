@@ -139,6 +139,7 @@ namespace {
  *********************** WebServer::FileSystemRequestHandler ********************
  ********************************************************************************
  */
+
 FileSystemRequestHandler::FileSystemRequestHandler (const filesystem::path& filesystemRoot, const Options& options)
     : RequestHandler{[rep = MakeSharedPtr<FSRouterRep_> (filesystemRoot, options.fURLPrefix2Strip, Memory::NullCoalesce (options.fDefaultIndexFileNames),
                                                          options.fCacheControlSettings, options.fFallbackFile)] (

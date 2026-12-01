@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Execution;
  ****************** RequiredComponentVersionMismatchException *******************
  ********************************************************************************
  */
+
 namespace {
     wstring mkMsg (const wstring& component, const wstring& requiredVersion)
     {

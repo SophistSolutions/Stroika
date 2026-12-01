@@ -20,6 +20,7 @@ using namespace Stroika::Foundation;
  ******************* Memory::GetGlobalAllocationStatistics **********************
  ********************************************************************************
  */
+
 Memory::GlobalAllocationStatistics Memory::GetGlobalAllocationStatistics ()
 {
     GlobalAllocationStatistics s;

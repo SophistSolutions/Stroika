@@ -43,6 +43,7 @@ namespace {
  *********************************** Specification ******************************
  ********************************************************************************
  */
+
 Specification::Specification (const Streams::InputStream::Ptr<byte>& b, const optional<DataExchange::InternetMediaType>& mediaType)
     : Specification{rd_ (b, mediaType)}
 {

@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
      ******************** CharacterDelimitedLines::Reader ***************************
      ********************************************************************************
      */
+
     inline Iterable<Sequence<String>> Reader::ReadMatrix (const Traversal::Iterable<Characters::Character>& in) const
     {
         return ReadMatrix (_ToCharacterReader (in));

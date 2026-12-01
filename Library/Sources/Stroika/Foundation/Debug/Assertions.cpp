@@ -86,6 +86,7 @@ namespace {
  **************************** Debug::GetAssertionHandler ************************
  ********************************************************************************
  */
+
 AssertionHandlerType Stroika::Foundation::Debug::GetAssertionHandler ()
 {
     return sAssertFailureHandler_;
@@ -96,6 +97,7 @@ AssertionHandlerType Stroika::Foundation::Debug::GetAssertionHandler ()
  ************************** Debug::GetDefaultAssertionHandler *******************
  ********************************************************************************
  */
+
 AssertionHandlerType Stroika::Foundation::Debug::GetDefaultAssertionHandler ()
 {
     return DefaultAssertionHandler_;
@@ -106,6 +108,7 @@ AssertionHandlerType Stroika::Foundation::Debug::GetDefaultAssertionHandler ()
  ***************************** Debug::SetAssertionHandler ***********************
  ********************************************************************************
  */
+
 void Stroika::Foundation::Debug::SetAssertionHandler (AssertionHandlerType assertionHandler)
 {
     sAssertFailureHandler_ = (assertionHandler == nullptr) ? DefaultAssertionHandler_ : assertionHandler;
@@ -140,6 +143,7 @@ void Stroika::Foundation::Debug::SetAssertionHandler (void (*legacyHandler) (con
  ************************** Debug::GetWeakAssertionHandler **********************
  ********************************************************************************
  */
+
 AssertionHandlerType Stroika::Foundation::Debug::GetWeakAssertionHandler ()
 {
     return sWeakAssertFailureHandler_;
@@ -150,6 +154,7 @@ AssertionHandlerType Stroika::Foundation::Debug::GetWeakAssertionHandler ()
  ********************** Debug::GetDefaultWeakAssertionHandler *******************
  ********************************************************************************
  */
+
 AssertionHandlerType Stroika::Foundation::Debug::GetDefaultWeakAssertionHandler ()
 {
     return DefaultWeakAssertionHandler_;
@@ -160,6 +165,7 @@ AssertionHandlerType Stroika::Foundation::Debug::GetDefaultWeakAssertionHandler 
  ************************** Debug::SetWeakAssertionHandler **********************
  ********************************************************************************
  */
+
 void Stroika::Foundation::Debug::SetWeakAssertionHandler (AssertionHandlerType assertionHandler)
 {
     sWeakAssertFailureHandler_ = (assertionHandler == nullptr) ? DefaultWeakAssertionHandler_ : assertionHandler;

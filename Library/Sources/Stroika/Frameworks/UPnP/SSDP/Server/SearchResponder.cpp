@@ -45,6 +45,7 @@ using namespace Stroika::Frameworks::UPnP::SSDP::Server;
 ******************************** SearchResponder *******************************
 ********************************************************************************
 */
+
 namespace {
     // the LOCATION to answer asker with: location's, given this machine's address as asker reaches it - from where the search
     // arrived (arrived: the address it was sent to, and the interface it came in on) and the asker's subnet:

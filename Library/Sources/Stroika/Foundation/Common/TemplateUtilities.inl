@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::Immortalize *****************************
      ********************************************************************************
      */
+
     template <typename T, typename... ARGS>
     inline T& Immortalize (ARGS... args)
     {

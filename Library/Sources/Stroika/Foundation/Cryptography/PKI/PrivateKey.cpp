@@ -24,6 +24,7 @@ using namespace Stroika::Foundation::Execution;
  ******************* Cryptography::PKI::PrivateKey::Ptr *************************
  ********************************************************************************
  */
+
 auto Cryptography::PKI::PrivateKey::Ptr::ToString () const -> String
 {
     if (*this == nullptr) {

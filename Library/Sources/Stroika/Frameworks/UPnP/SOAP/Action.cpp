@@ -92,6 +92,7 @@ namespace {
  ************************** UPnP::SOAP::ActionRequest ***************************
  ********************************************************************************
  */
+
 String ActionRequest::GetSOAPAction () const
 {
     return "\"{}#{}\""_f(fServiceType, fAction);
@@ -113,6 +114,7 @@ String ActionRequest::ToString () const
  ************************* UPnP::SOAP::ActionResponse ***************************
  ********************************************************************************
  */
+
 String ActionResponse::ToString () const
 {
     StringBuilder sb;
@@ -129,6 +131,7 @@ String ActionResponse::ToString () const
  *************************** UPnP::SOAP::ActionError ****************************
  ********************************************************************************
  */
+
 /*
  *  Deliberately NOT checked against UPnP's control-1-0.xsd, where the two descriptions are checked against theirs
  *  (@see UPnP::DeviceDescriptionSchema): an unsigned int and an escaped string, in two fixed elements, cannot come out
@@ -191,6 +194,7 @@ String ActionError::ToString () const
  ************************* UPnP::SOAP::ActionException **************************
  ********************************************************************************
  */
+
 ActionException::ActionException (const ActionError& error)
     : Execution::Exception<runtime_error>{"UPnP error {}: {}"_f(error.fErrorCode, error.fErrorDescription)}
     , fError_{error}
@@ -212,6 +216,7 @@ ActionError ActionException::GetError () const
  ****************************** UPnP::SOAP::Serialize ***************************
  ********************************************************************************
  */
+
 Memory::BLOB SOAP::Serialize (const ActionRequest& request, const GenericSOAP_::Options& options)
 {
     return GenericSOAP_::Serialize (
@@ -236,6 +241,7 @@ Memory::BLOB SOAP::Serialize (const ActionError& error, const GenericSOAP_::Opti
  ***************************** UPnP::SOAP::DeSerialize **************************
  ********************************************************************************
  */
+
 void SOAP::DeSerialize (const Memory::BLOB& b, ActionRequest* request, const GenericSOAP_::Options& options)
 {
     RequireNotNull (request);
@@ -269,6 +275,7 @@ void SOAP::DeSerialize (const Memory::BLOB& b, ActionError* error, const Generic
  ******************************* UPnP::SOAP::Invoke *****************************
  ********************************************************************************
  */
+
 ActionResponse SOAP::Invoke (const URI& controlURL, const ActionRequest& request, const GenericSOAP_::Options& options)
 {
     return Invoke (IO::Network::Transfer::Connection::New (), controlURL, request, options);
@@ -297,6 +304,7 @@ ActionResponse SOAP::Invoke (IO::Network::Transfer::Connection::Ptr connection, 
  **************************** UPnP::SOAP::HandleAction **************************
  ********************************************************************************
  */
+
 void SOAP::HandleAction (WebServer::Message& m, const String& serviceType, const ActionHandler& doAction, const GenericSOAP_::Options& options)
 {
     GenericSOAP_::HandleRequest (
@@ -352,6 +360,7 @@ void SOAP::HandleAction (WebServer::Message& m, const String& serviceType, const
  **************************** UPnP::SOAP::CheckRequest **************************
  ********************************************************************************
  */
+
 namespace {
     // whether value is in range: each end read as value's data type, and compared as its C++ type - true if either end is not one
     bool InRange_ (const DataTypes::Value& value, const ServiceDescription::AllowedValueRange& range, DataTypes::DataType t)

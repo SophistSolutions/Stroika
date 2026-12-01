@@ -24,6 +24,7 @@ using IO::Network::HTTP::ClientErrorException;
  *********************** ObjectRequestHandler::Context **************************
  ********************************************************************************
  */
+
 String ObjectRequestHandler::Context::ToString () const
 {
     StringBuilder sb;
@@ -40,6 +41,7 @@ String ObjectRequestHandler::Context::ToString () const
  *********************** ObjectRequestHandler::Options **************************
  ********************************************************************************
  */
+
 String ObjectRequestHandler::Options::ToString () const
 {
     StringBuilder sb;

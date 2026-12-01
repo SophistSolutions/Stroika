@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::DataExchange;
  ********************* DataExchange::StructFieldMetaInfo ************************
  ********************************************************************************
  */
+
 Characters::String StructFieldMetaInfo::ToString () const
 {
     Characters::StringBuilder sb;

@@ -164,6 +164,7 @@ namespace {
  *********************** Variant::XML::Binding::Member **************************
  ********************************************************************************
  */
+
 Binding::Member::Member (const String& key)
     : fKey{key}
 {
@@ -196,6 +197,7 @@ String Binding::Member::ToString () const
  ***************************** Variant::XML::Binding ****************************
  ********************************************************************************
  */
+
 const Binding Binding::kDefaultArrayItems{.fName = NameWithNamespace{"Array"sv}};
 const Binding Binding::kRepeatedArrayItems{};
 

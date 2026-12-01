@@ -31,6 +31,7 @@ using namespace Stroika::Foundation;
  ************************ Debug::DropIntoDebuggerIfPresent **********************
  ********************************************************************************
  */
+
 Characters::String Debug::Demangle (const Characters::String& originalName)
 {
 #if defined(__GNUC__) && defined(__GLIBCXX__)

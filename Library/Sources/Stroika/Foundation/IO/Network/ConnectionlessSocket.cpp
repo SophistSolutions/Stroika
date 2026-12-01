@@ -493,6 +493,7 @@ namespace {
  *********************** ConnectionlessSocket::PacketInfo ***********************
  ********************************************************************************
  */
+
 String ConnectionlessSocket::PacketInfo::ToString () const
 {
     StringBuilder sb;
@@ -511,6 +512,7 @@ String ConnectionlessSocket::PacketInfo::ToString () const
  ************************** ConnectionlessSocket::Ptr ***************************
  ********************************************************************************
  */
+
 void ConnectionlessSocket::Ptr::Bind (const SocketAddress& sockAddr, BindFlags bindFlags)
 {
     // @see BindFlags for what each flag means, and these mappings
@@ -556,6 +558,7 @@ void ConnectionlessSocket::Ptr::SetMulticastInterface (const Interface& i) const
  ************************** ConnectionlessSocket ********************************
  ********************************************************************************
  */
+
 ConnectionlessSocket::Ptr ConnectionlessSocket::New (SocketAddress::FamilyType family, Type socketKind, const optional<IPPROTO>& protocol)
 {
     Require (socketKind != Type::STREAM); // use ConnectionOrientedStreamSocket or ConnectionOrientedMasterSocket

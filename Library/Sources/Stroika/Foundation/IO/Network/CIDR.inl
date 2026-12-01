@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network {
      ******************************** Netowrk::CIDR *********************************
      ********************************************************************************
      */
+
     inline CIDR::CIDR (const InternetAddress& internetAddress, optional<unsigned int> significantBits)
         : CIDR{internetAddress, significantBits.value_or (static_cast<unsigned int> (*internetAddress.GetAddressSize () * 8))}
     {

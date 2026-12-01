@@ -113,6 +113,7 @@ namespace {
  ************************* DeviceDescription::Icon ******************************
  ********************************************************************************
  */
+
 String DeviceDescription::Icon::ToString () const
 {
     Characters::StringBuilder sb;
@@ -131,6 +132,7 @@ String DeviceDescription::Icon::ToString () const
  ************************ DeviceDescription::Service ****************************
  ********************************************************************************
  */
+
 String DeviceDescription::Service::ToString () const
 {
     Characters::StringBuilder sb;
@@ -149,6 +151,7 @@ String DeviceDescription::Service::ToString () const
  ******************************* DeviceDescription ******************************
  ********************************************************************************
  */
+
 String DeviceDescription::ToString () const
 {
     Characters::StringBuilder sb;
@@ -272,6 +275,7 @@ ObjectVariantMapper DeviceDescription::mkMapper_ ()
  ********************************* UPnP::Serialize ******************************
  ********************************************************************************
  */
+
 Memory::BLOB UPnP::Serialize (const DeviceDescription& dd, [[maybe_unused]] const DeviceDescription::Options& options)
 {
     // DeviceDescription is flat, where the document is not: <URLBase> is <device>'s sibling, in <root>
@@ -300,6 +304,7 @@ Memory::BLOB UPnP::Serialize (const DeviceDescription& dd, [[maybe_unused]] cons
  ******************************* UPnP::DeSerialize ******************************
  ********************************************************************************
  */
+
 DeviceDescription UPnP::DeSerialize (const Memory::BLOB& b, const DeviceDescription::Options& options)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_

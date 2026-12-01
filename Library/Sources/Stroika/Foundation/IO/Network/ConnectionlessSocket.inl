@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network {
      ************ Foundation::IO::Network::ConnectionlessSocket::Ptr ****************
      ********************************************************************************
      */
+
     inline ConnectionlessSocket::Ptr::Ptr (nullptr_t)
         : Socket::Ptr{nullptr}
     {

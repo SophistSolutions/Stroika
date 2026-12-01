@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Modbus {
      *************************** Modbus::SplitSrcAcrossOutputs **********************
      ********************************************************************************
      */
+
     template <typename MODBUS_REGISTER_DESCRIPTOR, typename SRC_TYPE>
     void SplitSrcAcrossOutputs (const SRC_TYPE& s, typename MODBUS_REGISTER_DESCRIPTOR::NameType baseRegister,
                                 Containers::Mapping<typename MODBUS_REGISTER_DESCRIPTOR::NameType, typename MODBUS_REGISTER_DESCRIPTOR::ValueType>* update)

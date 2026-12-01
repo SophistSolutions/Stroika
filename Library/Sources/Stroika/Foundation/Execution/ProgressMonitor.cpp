@@ -17,6 +17,7 @@ using Memory::MakeSharedPtr;
  ******************************* ProgressMonitor ********************************
  ********************************************************************************
  */
+
 ProgressMonitor::ProgressMonitor ()
     : fRep_{MakeSharedPtr<Rep_> ()}
 {
@@ -62,6 +63,7 @@ void ProgressMonitor::Cancel ()
  *************************** ProgressMonitor::Updater ***************************
  ********************************************************************************
  */
+
 void ProgressMonitor::Updater::CallNotifyProgress_ () const noexcept
 {
     RequireNotNull (fRep_);

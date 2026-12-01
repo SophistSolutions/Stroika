@@ -21,6 +21,7 @@ using Characters::String;
  ***************** MemoryStream::Private_::MemStream2StringHelper_ **************
  ********************************************************************************
  */
+
 Characters::String MemoryStream::Private_::MemStream2StringHelper_ (const span<const byte>& s)
 {
     return Characters::ToString (Memory::BLOB{s}); // wrap in BLOB for its ToString function

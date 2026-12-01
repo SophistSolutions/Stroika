@@ -321,6 +321,7 @@ inline StyledInfoSummaryRecord mkInfoSummaryRecordFromPortData (const PortableSt
  ******************* StyledTextIOReader_LedNativeFileFormat *********************
  ********************************************************************************
  */
+
 StyledTextIOReader_LedNativeFileFormat::StyledTextIOReader_LedNativeFileFormat (SrcStream* srcStream, SinkStream* sinkStream)
     : StyledTextIOReader (srcStream, sinkStream)
 {
@@ -715,6 +716,7 @@ SimpleEmbeddedObjectStyleMarker* StyledTextIOReader_LedNativeFileFormat::Interna
  ******************* StyledTextIOWriter_LedNativeFileFormat *********************
  ********************************************************************************
  */
+
 StyledTextIOWriter_LedNativeFileFormat::StyledTextIOWriter_LedNativeFileFormat (SrcStream* srcStream, SinkStream* sinkStream)
     : StyledTextIOWriter (srcStream, sinkStream)
 {

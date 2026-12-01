@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers {
      ************************* MultiSet<T, TRAITS>::_IRep ***************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     bool MultiSet<T, TRAITS>::_IRep::_Equals_Reference_Implementation (const _IRep& rhs) const
     {
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Containers {
      ***************************** MultiSet<T, TRAITS> ******************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     MultiSet<T, TRAITS>::MultiSet ()
         requires (IEqualsComparer<equal_to<T>, T>)

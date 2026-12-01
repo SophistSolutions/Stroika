@@ -20,6 +20,7 @@ namespace Stroika::Foundation::Characters {
      *************************** Characters::Private_ *******************************
      ********************************************************************************
      */
+
     namespace Private_ {
         template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static size_t StrLen_ (const CHAR_T* s)
@@ -1132,6 +1133,7 @@ namespace Stroika::Foundation::Characters {
      *************************** Literals::operator"" _k ****************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         inline String operator""_k (const ASCII* s, size_t len)
         {
@@ -1160,6 +1162,7 @@ namespace Stroika::Foundation::Characters {
      **************************** String::EqualsComparer ****************************
      ********************************************************************************
      */
+
     constexpr String::EqualsComparer::EqualsComparer (CompareOptions co)
         : fCompareOptions{co}
     {
@@ -1234,6 +1237,7 @@ namespace Stroika::Foundation::Characters {
      **************************** String::ThreeWayComparer **************************
      ********************************************************************************
      */
+
     constexpr String::ThreeWayComparer::ThreeWayComparer (CompareOptions co)
         : fCompareOptions{co}
     {
@@ -1279,6 +1283,7 @@ namespace Stroika::Foundation::Characters {
      **************************** String::LessComparer ******************************
      ********************************************************************************
      */
+
     constexpr String::LessComparer::LessComparer (CompareOptions co)
         : fComparer_{co}
     {
@@ -1294,6 +1299,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** operator+ **********************************
      ********************************************************************************
      */
+
     template <IConvertibleToString LHS_T, IConvertibleToString RHS_T>
     inline String operator+ (LHS_T&& lhs, RHS_T&& rhs)
         requires (derived_from<remove_cvref_t<LHS_T>, String> or derived_from<remove_cvref_t<RHS_T>, String>)

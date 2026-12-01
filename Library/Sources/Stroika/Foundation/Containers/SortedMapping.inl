@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers {
      **************** SortedMapping<KEY_TYPE, MAPPED_VALUE_TYPE> ********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline SortedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::SortedMapping ()
         requires (ITotallyOrderingComparer<less<KEY_TYPE>, KEY_TYPE>)

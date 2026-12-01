@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::WebServer {
      ************************** WebServer::RequestHandler ***************************
      ********************************************************************************
      */
+
 #if qCompilerAndStdLib_template_ConstraintDiffersInTemplateRedeclaration_Buggy
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (invocable<Message&, const Sequence<String>&, bool&>) HANDLER_FUNCTION>
     inline RequestHandler::RequestHandler (HANDLER_FUNCTION&& messageHandler)

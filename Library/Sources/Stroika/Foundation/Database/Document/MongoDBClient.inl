@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Database::Document::MongoDBClient {
      **************** Document::MongoDBClient::AdminConnection::Ptr *****************
      ********************************************************************************
      */
+
     inline AdminConnection::Ptr::Ptr (const shared_ptr<IRep>& src) noexcept
         : inherited{src}
     {
@@ -46,6 +47,7 @@ namespace Stroika::Foundation::Database::Document::MongoDBClient {
      ******************* Document::MongoDBClient::Connection::Ptr *******************
      ********************************************************************************
      */
+
     inline Connection::Ptr::Ptr (const Ptr& src)
         : Ptr{Debug::UncheckedDynamicPointerCast<IRep> (src)}
     {

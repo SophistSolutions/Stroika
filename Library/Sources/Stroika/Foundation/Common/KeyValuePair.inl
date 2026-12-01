@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Common {
      ******************** Common::KeyValuePair<KEY_TYPE,VALUE_TYPE> *****************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename VALUE_TYPE>
     constexpr KeyValuePair<KEY_TYPE, VALUE_TYPE>::KeyValuePair (const KeyType& key,
                                                                 const ValueType& value) noexcept (is_nothrow_constructible_v<KEY_TYPE, KEY_TYPE> and
@@ -88,6 +89,7 @@ namespace Stroika::Foundation::Common {
      *********************** Common::KeyValuePair<KEY_TYPE,void> ********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE>
     constexpr KeyValuePair<KEY_TYPE, void>::KeyValuePair (const KeyType& key)
         requires (copy_constructible<KEY_TYPE>)

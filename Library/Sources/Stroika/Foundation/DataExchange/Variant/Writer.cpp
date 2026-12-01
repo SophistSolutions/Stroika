@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Streams;
  ******************************* Variant::Writer ********************************
  ********************************************************************************
  */
+
 Memory::BLOB Variant::Writer::_WriteAsBLOBHelper (const function<void (Streams::OutputStream::Ptr<byte>)>& f)
 {
     MemoryStream::Ptr<byte> buf = MemoryStream::New<byte> ();

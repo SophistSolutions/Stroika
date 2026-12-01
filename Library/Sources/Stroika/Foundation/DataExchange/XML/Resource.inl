@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::XML::Resource {
      ********************************** ResolverPtr *********************************
      ********************************************************************************
      */
+
     inline ResolverPtr::ResolverPtr (nullptr_t)
         : fRep_{nullptr}
     {

@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange {
      ************************** DataExchange::OptionsFile ***************************
      ********************************************************************************
      */
+
     template <typename T>
     optional<T> OptionsFile::Read ()
     {

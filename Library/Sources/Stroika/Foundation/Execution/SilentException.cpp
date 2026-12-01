@@ -13,6 +13,7 @@ using namespace Stroika::Foundation::Execution;
  ******************************** SilentException *******************************
  ********************************************************************************
  */
+
 const char* SilentException::what () const noexcept
 {
     return "Silent Exception";

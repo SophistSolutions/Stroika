@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Database::SQL::Connection {
      ****************************** SQL::Connection::Ptr ****************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const Ptr& src)
         : Ptr{src._fRep}
     {

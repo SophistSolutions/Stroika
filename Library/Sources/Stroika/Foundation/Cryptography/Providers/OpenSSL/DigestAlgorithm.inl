@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ***************************** OpenSSL::DigestAlgorithm *************************
      ********************************************************************************
      */
+
     inline DigestAlgorithm::DigestAlgorithm (const DigestAlgorithm& src)
         : DigestAlgorithm{src.fDigester_}
     {

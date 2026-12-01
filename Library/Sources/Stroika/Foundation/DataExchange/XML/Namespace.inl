@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange::XML {
      ************************** XML::NamespaceDefinitions ***************************
      ********************************************************************************
      */
+
     inline NamespaceDefinitions::NamespaceDefinitions (const optional<URI>& defaultNamespace, const Mapping<String, URI>& prefixedNamespaces)
         : fDefaultNamespace_{defaultNamespace}
         , fPrefixedNS_{prefixedNamespaces}
@@ -47,6 +48,7 @@ namespace Stroika::Foundation::DataExchange::XML {
      ************************* XML::NameWithNamespace *******************************
      ********************************************************************************
      */
+
     template <Characters::IConvertibleToString NAME_TYPE>
     inline NameWithNamespace::NameWithNamespace (NAME_TYPE&& name)
         : fName{name}

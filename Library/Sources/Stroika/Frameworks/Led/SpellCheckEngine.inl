@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** SpellCheckEngine ***************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        SpellCheckEngine::LookupWord
     @DESCRIPTION:   <p>Lookup the given word and see if its found in the system (dictionaries). Return true

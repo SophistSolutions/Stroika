@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Execution;
  ************************ FeatureNotSupportedException **************************
  ********************************************************************************
  */
+
 FeatureNotSupportedException::FeatureNotSupportedException ()
     : Execution::Exception<runtime_error>{"Feature Not Supported"sv}
 {

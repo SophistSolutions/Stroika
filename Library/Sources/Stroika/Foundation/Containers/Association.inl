@@ -7,6 +7,7 @@
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
 #include "Stroika/Foundation/Containers/Factory/Association_Factory.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Cast.h"
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::Containers {
      **************** Association<KEY_TYPE, MAPPED_VALUE_TYPE> **********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline Association<KEY_TYPE, MAPPED_VALUE_TYPE>::Association ()
         requires (IEqualsComparer<equal_to<KEY_TYPE>, KEY_TYPE>)
@@ -507,6 +509,7 @@ namespace Stroika::Foundation::Containers {
      ********** Association<KEY_TYPE, MAPPED_VALUE_TYPE>::EqualsComparer ************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (Common::IEqualsComparer<MAPPED_VALUE_TYPE>) VALUE_EQUALS_COMPARER>
     constexpr Association<KEY_TYPE, MAPPED_VALUE_TYPE>::EqualsComparer<VALUE_EQUALS_COMPARER>::EqualsComparer (const VALUE_EQUALS_COMPARER& valueEqualsComparer)

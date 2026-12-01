@@ -105,6 +105,7 @@ namespace {
  *********************** IO::Network::InternetAddress ***************************
  ********************************************************************************
  */
+
 InternetAddress::InternetAddress (const string& s, AddressFamily af)
     : fAddressFamily_{AddressFamily::UNKNOWN}
 {
@@ -427,6 +428,7 @@ InternetAddress InternetAddress::PinLowOrderBitsToMax (unsigned int o) const
  ********************* IO::Network::InternetAddresses_Any ***********************
  ********************************************************************************
  */
+
 Traversal::Iterable<InternetAddress> Network::InternetAddresses_Any (InternetProtocol::IP::IPVersionSupport ipSupport)
 {
     Containers::Collection<InternetAddress> result;
@@ -444,6 +446,7 @@ Traversal::Iterable<InternetAddress> Network::InternetAddresses_Any (InternetPro
  ****************** IO::Network::InternetAddresses_Localhost ********************
  ********************************************************************************
  */
+
 Traversal::Iterable<InternetAddress> Network::InternetAddresses_Localhost (InternetProtocol::IP::IPVersionSupport ipSupport)
 {
     Containers::Collection<InternetAddress> result;
@@ -461,6 +464,7 @@ Traversal::Iterable<InternetAddress> Network::InternetAddresses_Localhost (Inter
  ********** hash<Stroika::Foundation::IO::Network::InternetAddress> *************
  ********************************************************************************
  */
+
 size_t std::hash<Stroika::Foundation::IO::Network::InternetAddress>::operator() (const Stroika::Foundation::IO::Network::InternetAddress& arg) const
 {
     return hash<Characters::String>{}(arg.As<Characters::String> ());
@@ -471,6 +475,7 @@ size_t std::hash<Stroika::Foundation::IO::Network::InternetAddress>::operator() 
  ******** DataExchange::DefaultSerializer<IO::Network::InternetAddress> *********
  ********************************************************************************
  */
+
 Memory::BLOB DataExchange::DefaultSerializer<IO::Network::InternetAddress>::operator() (const IO::Network::InternetAddress& arg) const
 {
     return DefaultSerializer<Characters::String>{}(arg.As<Characters::String> ());

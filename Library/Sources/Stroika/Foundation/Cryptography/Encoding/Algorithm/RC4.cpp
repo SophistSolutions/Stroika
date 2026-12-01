@@ -32,6 +32,7 @@ namespace {
  ***************************** Algorithm::DecodeRC4 *****************************
  ********************************************************************************
  */
+
 Streams::InputStream::Ptr<byte> Algorithm::DecodeRC4 (const BLOB& key, const Streams::InputStream::Ptr<byte>& in)
 {
     return OpenSSLInputStream::New (cvt_ (key), Direction::eDecrypt, in);
@@ -48,6 +49,7 @@ Memory::BLOB Algorithm::DecodeRC4 (const BLOB& key, const BLOB& in)
  ****************************** Algorithm::EncodeRC4 ****************************
  ********************************************************************************
  */
+
 Streams::InputStream::Ptr<byte> Algorithm::EncodeRC4 (const BLOB& key, const Streams::InputStream::Ptr<byte>& in)
 {
     return OpenSSLInputStream::New (cvt_ (key), Direction::eEncrypt, in);
@@ -64,6 +66,7 @@ BLOB Algorithm::EncodeRC4 (const Memory::BLOB& key, const BLOB& in)
  **************************** Algorithm::RC4Encoder *****************************
  ********************************************************************************
  */
+
 Streams::OutputStream::Ptr<byte> Algorithm::RC4Decoder (const Memory::BLOB& key, const Streams::OutputStream::Ptr<byte>& out)
 {
     return OpenSSLOutputStream::New (cvt_ (key), Direction::eDecrypt, out);
@@ -76,6 +79,7 @@ Streams::OutputStream::Ptr<byte> Algorithm::RC4Decoder (const Memory::BLOB& key,
  ****************************** Algorithm::RC4Encoder ***************************
  ********************************************************************************
  */
+
 Streams::OutputStream::Ptr<byte> Algorithm::RC4Encoder (const Memory::BLOB& key, const Streams::OutputStream::Ptr<byte>& out)
 {
     return OpenSSLOutputStream::New (cvt_ (key), Direction::eEncrypt, out);

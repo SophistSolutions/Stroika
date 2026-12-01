@@ -27,6 +27,7 @@ using Memory::MakeSharedPtr;
  ************** DataExchange::Variant::FormURLEncoded::Writer *******************
  ********************************************************************************
  */
+
 class FormURLEncoded::Writer::Rep_ final : public Variant::Writer::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
 public:
     Rep_ () = default;

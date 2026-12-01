@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      *********************** StandardStyledTextIOSrcStream **************************
      ********************************************************************************
      */
+
     inline size_t StandardStyledTextIOSrcStream::GetCurOffset () const
     {
         return fCurOffset;
@@ -27,6 +28,7 @@ namespace Stroika::Frameworks::Led {
      *********************** StandardStyledTextIOSrcStream **************************
      ********************************************************************************
      */
+
     inline TextStore& StandardStyledTextIOSinkStream::GetTextStore () const
     {
         EnsureNotNull (fTextStore);
@@ -72,6 +74,7 @@ namespace Stroika::Frameworks::Led {
      *********************** StandardStyledTextInteractor ***************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        StandardStyledTextInteractor::GetCommandNames
     @DESCRIPTION:   <p>Returns command name for each of the user-visible commands produced by this module.

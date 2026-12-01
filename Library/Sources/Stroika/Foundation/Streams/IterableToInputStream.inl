@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Streams::IterableToInputStream {
      **************** Streams::IterableToInputStream::New ***************************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (const Traversal::Iterable<ELEMENT_TYPE>& it) -> Ptr<ELEMENT_TYPE>
     {

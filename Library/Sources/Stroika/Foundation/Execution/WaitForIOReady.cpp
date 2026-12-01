@@ -335,6 +335,7 @@ namespace {
  *********** Execution::WaitForIOReady::WaitForIOReady_Support::mkEventFD *******
  ********************************************************************************
  */
+
 unique_ptr<EventFD> WaitForIOReady_Support::mkEventFD ()
 {
     Debug::TraceContextBumper ctx{"WaitForIOReady_Support::mkEventFD"};
@@ -400,6 +401,7 @@ namespace {
  **************** Execution::WaitForIOReady::WaitForIOReady_Base ****************
  ********************************************************************************
  */
+
 auto WaitForIOReady_Base::_WaitQuietlyUntil (const pair<SDKPollableType, TypeOfMonitorSet>* start,
                                              const pair<SDKPollableType, TypeOfMonitorSet>* end, TimePointSeconds timeoutAt) -> Containers::Set<size_t>
 {

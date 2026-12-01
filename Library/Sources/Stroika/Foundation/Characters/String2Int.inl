@@ -66,6 +66,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** String2Int *********************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // String2Int's implementation, so the deprecated overloads need not call one another
         template <integral T, IUNICODECodePoint CHAR_T>
@@ -141,6 +142,7 @@ namespace Stroika::Foundation::Characters {
      ********************************* HexString2Int ********************************
      ********************************************************************************
      */
+
     inline unsigned int HexString2Int (const String& s)
     {
         Memory::StackBuffer<wchar_t> sPossibleBackingStore;

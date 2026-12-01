@@ -169,6 +169,7 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
      ******** InternallySynchronizedInputOutputStream<BASE_REP_TYPE>::New ***********
      ********************************************************************************
      */
+
     template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline auto New (const OPTIONS& o, ARGS&&... args) -> Ptr<typename BASE_REP_TYPE::ElementType>
     {

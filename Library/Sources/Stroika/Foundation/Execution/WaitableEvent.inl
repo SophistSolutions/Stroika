@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Execution {
      ********************** Execution::WaitableEvent::WE_ ***************************
      ********************************************************************************
      */
+
     inline void WaitableEvent::WE_::Reset ()
     {
         /*
@@ -44,6 +45,7 @@ namespace Stroika::Foundation::Execution {
      *************************** Execution::WaitableEvent ***************************
      ********************************************************************************
      */
+
     inline WaitableEvent::WaitableEvent ()
         : fWE_{}
     {

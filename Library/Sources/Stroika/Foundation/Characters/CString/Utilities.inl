@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Characters::CString {
      ********************************** Length **************************************
      ********************************************************************************
      */
+
     template <IPossibleCharacterRepresentation T>
     inline size_t Length (const T* p)
     {
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Characters::CString {
      *************************************** Equals *********************************
      ********************************************************************************
      */
+
     template <>
     inline bool Equals (const char* lhs, const char* rhs)
     {
@@ -96,6 +98,7 @@ namespace Stroika::Foundation::Characters::CString {
      *************************************** Copy ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     void Copy (T* dest, size_t nEltsInDest, const T* src)
     {
@@ -146,6 +149,7 @@ namespace Stroika::Foundation::Characters::CString {
      *************************************** Cat ************************************
      ********************************************************************************
      */
+
     template <typename T>
     void Cat (T* dest, size_t nEltsInDest, const T* src)
     {
@@ -196,6 +200,7 @@ namespace Stroika::Foundation::Characters::CString {
      ************************** LTrim/RTrim/Trim ************************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     basic_string<TCHAR> LTrim (const basic_string<TCHAR>& text)
     {

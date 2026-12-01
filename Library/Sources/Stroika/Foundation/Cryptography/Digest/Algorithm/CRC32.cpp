@@ -75,6 +75,7 @@ namespace {
  **************** Algorithm::DigesterAlgorithm<Algorithm::CRC32> ****************
  ********************************************************************************
  */
+
 void Algorithm::DigesterAlgorithm<Algorithm::CRC32>::Write (const byte* start, const byte* end)
 {
 #if qStroika_Foundation_Debug_AssertionsChecked

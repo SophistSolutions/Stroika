@@ -26,6 +26,7 @@ using namespace Stroika::Samples::HTMLUI::Model;
  ******************************** Model::HealthStatus ***************************
  ********************************************************************************
  */
+
 String HealthStatus::ToString () const
 {
     StringBuilder sb;
@@ -54,6 +55,7 @@ const ObjectVariantMapper HealthStatus::kMapper = [] () {
  ****************************** Auth::TokenRequest ******************************
  ********************************************************************************
  */
+
 String Auth::TokenRequest::ToString () const
 {
     StringBuilder sb;
@@ -79,6 +81,7 @@ String Auth::TokenRequest::ToString () const
  ****************************** Auth::TokenResponse *****************************
  ********************************************************************************
  */
+
 String Auth::TokenResponse::ToString () const
 {
     StringBuilder sb;
@@ -101,6 +104,7 @@ String Auth::TokenResponse::ToString () const
  ************************ Auth::TokenRevocationRequest **************************
  ********************************************************************************
  */
+
 String Auth::TokenRevocationRequest::ToString () const
 {
     StringBuilder sb;
@@ -119,6 +123,7 @@ String Auth::TokenRevocationRequest::ToString () const
  ********************************* Auth::UserInfo *******************************
  ********************************************************************************
  */
+
 String Auth::UserInfo::ToString () const
 {
     StringBuilder sb;
@@ -135,6 +140,7 @@ String Auth::UserInfo::ToString () const
  ********************************** Auth::kMapper *******************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Auth::kMapper = [] () {
     ObjectVariantMapper mapper;
 
@@ -190,6 +196,7 @@ const ObjectVariantMapper Auth::kMapper = [] () {
  **************** Model::About::APIServerInfo::OperatingSystem ******************
  ********************************************************************************
  */
+
 String About::APIServerInfo::OperatingSystem::ToString () const
 {
     StringBuilder sb;
@@ -214,6 +221,7 @@ const ObjectVariantMapper About::APIServerInfo::OperatingSystem::kMapper = [] ()
  ************** Model::About::APIServerInfo::ComponentInfo **********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::ComponentInfo::ToString () const
 {
     StringBuilder sb;
@@ -230,6 +238,7 @@ String About::APIServerInfo::ComponentInfo::ToString () const
  ************** Model::About::APIServerInfo::CurrentMachine *********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::CurrentMachine::ToString () const
 {
     StringBuilder sb;
@@ -247,6 +256,7 @@ String About::APIServerInfo::CurrentMachine::ToString () const
  ************** Model::About::APIServerInfo::CurrentProcess *********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::CurrentProcess::ToString () const
 {
     StringBuilder sb;
@@ -265,6 +275,7 @@ String About::APIServerInfo::CurrentProcess::ToString () const
  ***************** Model::About::APIServerInfo::APIEndpoint *********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::APIEndpoint::ToString () const
 {
     StringBuilder sb;
@@ -282,6 +293,7 @@ String About::APIServerInfo::APIEndpoint::ToString () const
  ******************* Model::About::APIServerInfo::WebServer *********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::WebServer::ToString () const
 {
     StringBuilder sb;
@@ -299,6 +311,7 @@ String About::APIServerInfo::WebServer::ToString () const
  ******************** Model::About::APIServerInfo::Database *********************
  ********************************************************************************
  */
+
 String About::APIServerInfo::Database::ToString () const
 {
     StringBuilder sb;
@@ -318,6 +331,7 @@ String About::APIServerInfo::Database::ToString () const
  ************************** Model::About::APIServerInfo *************************
  ********************************************************************************
  */
+
 String About::APIServerInfo::ToString () const
 {
     StringBuilder sb;
@@ -338,6 +352,7 @@ String About::APIServerInfo::ToString () const
  *********************************** Model::About *******************************
  ********************************************************************************
  */
+
 String About::ToString () const
 {
     StringBuilder sb;
@@ -457,6 +472,7 @@ const ObjectVariantMapper About::kMapper = [] () {
  ********************************** Model::kMapper ******************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Stroika::Samples::HTMLUI::Model::kMapper = [] () {
     ObjectVariantMapper mapper;
 

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********** SortedKeyedCollection_SkipList<T, KEY_TYPE, TRAITS>::Rep_ ***********
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<KEY_TYPE>) COMPARER>
     class SortedKeyedCollection_SkipList<T, KEY_TYPE, TRAITS>::Rep_ : public Private::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>,
@@ -189,6 +190,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********** SortedKeyedCollection_SkipList<KEY_TYPE,MAPPED_VALUE_TYPE> **********
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <IThreeWayComparer<KEY_TYPE> COMPARER>
     inline SortedKeyedCollection_SkipList<T, KEY_TYPE, TRAITS>::SortedKeyedCollection_SkipList (COMPARER&& keyComparer)

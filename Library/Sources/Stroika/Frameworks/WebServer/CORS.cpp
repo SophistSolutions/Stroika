@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::WebServer;
  ******************************* WebServer::CORSOptions *************************
  ********************************************************************************
  */
+
 Characters::String CORSOptions::ToString () const
 {
     StringBuilder sb;

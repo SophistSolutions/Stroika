@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cache {
      ******************************** Cache::Memoizer *******************************
      ********************************************************************************
      */
+
     template <typename RESULT, template <qStroika_template_template_BWA (typename, typename)> class CACHE, typename... ARGS>
         requires (ICache<CACHE<tuple<ARGS...>, RESULT>, tuple<ARGS...>, RESULT>)
     Memoizer<RESULT, CACHE, ARGS...>::Memoizer (const function<RESULT (ARGS...)>& f, CACHE<tuple<ARGS...>, RESULT>&& cache)
@@ -30,6 +31,7 @@ namespace Stroika::Foundation::Cache {
      ************************ Cache::Factory::Memoizer::Make ************************
      ********************************************************************************
      */
+
     namespace Private_ {
         template <template <typename...> typename CACHE, typename F, typename Tuple>
         struct memoizer_builder;

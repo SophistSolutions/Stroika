@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
      ****************************** SQLite::CompiledOptions *************************
      ********************************************************************************
      */
+
     inline constexpr CompiledOptions CompiledOptions::kThe{
 #ifdef SQLITE_ENABLE_NORMALIZE
         .ENABLE_NORMALIZE = true
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
      ****************************** SQLite::Connection::Ptr *************************
      ********************************************************************************
      */
+
     inline Connection::Ptr::Ptr (const Ptr& src)
         : Ptr{Debug::UncheckedDynamicPointerCast<IRep> (src._fRep)}
     {

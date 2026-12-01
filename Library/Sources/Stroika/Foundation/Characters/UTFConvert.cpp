@@ -799,6 +799,7 @@ namespace {
  ***************************** Characters::UTFConvert ***************************
  ********************************************************************************
  */
+
 namespace {
     using ConversionResultWithStatus = Characters::UTFConvert::ConversionResultWithStatus;
     using ConversionStatusFlag       = Characters::UTFConvert::ConversionStatusFlag;

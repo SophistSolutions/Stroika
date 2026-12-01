@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Streams::OutputStream {
      ************************ OutputStream::Ptr<ELEMENT_TYPE> ***********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<IRep<ELEMENT_TYPE>>& rep)
         : inherited{rep}

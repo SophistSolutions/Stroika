@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
      ********************************** DNS::Ptr ************************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& rep)
         : fRep_{rep}
     {
@@ -48,6 +49,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     inline Ptr Default ()
     {
         return sThe;

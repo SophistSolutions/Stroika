@@ -35,6 +35,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** ExceptionStringHelper *************************
      ********************************************************************************
      */
+
     inline Characters::String ExceptionStringHelper::GetBasicErrorMessage () const
     {
         return fRawErrorMessage_;
@@ -71,6 +72,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** Exception ***********************************
      ********************************************************************************
      */
+
     template <derived_from<exception> BASE_EXCEPTION>
     inline Exception<BASE_EXCEPTION>::Exception (const Characters::String& reasonForError)
         requires (default_initializable<BASE_EXCEPTION>)
@@ -103,6 +105,7 @@ namespace Stroika::Foundation::Execution {
      ******************* RuntimeErrorException [[deprecated]] ***********************
      ********************************************************************************
      */
+
     /**
      *  \deprecated Since Stroika v3.0d25 - say Execution::Exception<runtime_error>, or whichever std exception type you
      *              actually mean (Exception<logic_error>, Exception<out_of_range>, ...). Since v3.0d25
@@ -124,6 +127,7 @@ namespace Stroika::Foundation::Execution {
      ******************************* NestedException ********************************
      ********************************************************************************
      */
+
     inline NestedException::NestedException (const Characters::String& msg, const exception_ptr& basedOnException)
         : Execution::Exception<runtime_error>{msg}
         , fBasedOnException{basedOnException}
@@ -135,6 +139,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** SystemErrorException *****************************
      ********************************************************************************
      */
+
     inline SystemErrorException::SystemErrorException (error_code errCode)
         : SystemErrorException{errCode, Private_::SystemErrorExceptionPrivate_::mkMsg_ (errCode)}
     {
@@ -157,6 +162,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** ThrowPOSIXErrNo *******************************
      ********************************************************************************
      */
+
     inline void ThrowPOSIXErrNo (errno_t errNo)
     {
 #if Stroika_Foundation_Execution_Exceptions_USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -177,6 +183,7 @@ namespace Stroika::Foundation::Execution {
      ************************* ThrowPOSIXErrNoIfNegative ****************************
      ********************************************************************************
      */
+
     template <typename INT_TYPE>
     inline INT_TYPE ThrowPOSIXErrNoIfNegative (INT_TYPE returnCode)
     {
@@ -191,6 +198,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** ThrowSystemErrNo ******************************
      ********************************************************************************
      */
+
     inline void ThrowSystemErrNo (int sysErr)
     {
 #if Stroika_Foundation_Execution_Exceptions_USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -210,6 +218,7 @@ namespace Stroika::Foundation::Execution {
      ************************************ ThrowError ********************************
      ********************************************************************************
      */
+
     [[noreturn]] inline void ThrowError (error_code ec)
     {
         Require (ec != error_code{});
@@ -238,6 +247,7 @@ namespace Stroika::Foundation::Execution {
      ****************************** ThrowSystemErrNo () *****************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_POSIX or qStroika_Platform_Windows
     [[noreturn]] inline void ThrowSystemErrNo ()
     {
@@ -254,6 +264,7 @@ namespace Stroika::Foundation::Execution {
      ************************ Handle_ErrNoResultInterruption ************************
      ********************************************************************************
      */
+
     template <invocable CALL>
     auto Handle_ErrNoResultInterruption (CALL&& call) -> decltype (call ())
     {
@@ -270,6 +281,7 @@ namespace Stroika::Foundation::Execution {
      ****************************** ThrowPOSIXErrNoIfNull ***************************
      ********************************************************************************
      */
+
     inline void ThrowPOSIXErrNoIfNull (void* returnValue)
     {
         if (returnValue == nullptr) [[unlikely]] {
@@ -282,6 +294,7 @@ namespace Stroika::Foundation::Execution {
      ************************** TranslateExceptionToOptional ************************
      ********************************************************************************
      */
+
     template <typename F>
     inline auto TranslateExceptionToOptional (F&& f) -> optional<remove_cvref_t<invoke_result_t<F>>>
     {

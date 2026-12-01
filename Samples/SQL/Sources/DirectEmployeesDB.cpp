@@ -27,11 +27,13 @@ void Stroika::Samples::SQL::DirectEmployeesDB (const std::function<Connection::P
     /*
      ***** CONNECT TO DATABASE ****
      */
+
     Connection::Ptr conn = connectionFactory ();
 
     /*
      ***** SETUP SCHEMA ****
      */
+
     // Example schema roughly from https://www.tutorialspoint.com/sqlite/sqlite_insert_query.htm
     constexpr Common::Version kCurrentVersion_ = Common::Version{1, 0, Common::VersionStage::Alpha, 0};
     ORM::ProvisionForVersion (conn, kCurrentVersion_,
@@ -74,6 +76,7 @@ void Stroika::Samples::SQL::DirectEmployeesDB (const std::function<Connection::P
     /*
      ***** INSERT ROWS ****
      */
+
     // Use Statement with named parameters (to avoid sql injection and to add clarity)
     Statement addDepartment = conn.mkStatement ("INSERT INTO DEPARTMENT (ID, NAME) values (:ID, :NAME);"sv);
     addDepartment.Execute (initializer_list<Statement::ParameterDescription>{
@@ -134,6 +137,7 @@ void Stroika::Samples::SQL::DirectEmployeesDB (const std::function<Connection::P
     /*
      ***** INSERT ROWS (ERROR CHECKING) ****
      */
+
     // This call will generate a REQUIRE assertion error - terminating your program. Don't violate assertions!
     if (false) {
         addEmployeeStatement.Execute (initializer_list<Statement::ParameterDescription>{
@@ -163,6 +167,7 @@ void Stroika::Samples::SQL::DirectEmployeesDB (const std::function<Connection::P
     /*
      ***** SIMPLE QUERIES ****
      */
+
     Statement   getAllNames = conn.mkStatement ("Select NAME from EMPLOYEES;"sv);
     Set<String> allNames    = getAllNames.GetAllRows (0).Map<Set<String>> ([] (const VariantValue& v) { return v.As<String> (); });
     Assert ((allNames == Set<String>{"Paul", "Allen", "Kim", "David", "Mark", "James", "Teddy"}));

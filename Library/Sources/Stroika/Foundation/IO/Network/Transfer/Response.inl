@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::Transfer {
      ********************************* Transfer::Response ***************************
      ********************************************************************************
      */
+
     inline BLOB Response::GetData () const
     {
         return fData_;

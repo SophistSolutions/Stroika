@@ -25,6 +25,7 @@ using namespace Stroika::Foundation::Execution;
  *********************** Cryptography::Certificate::Ptr *************************
  ********************************************************************************
  */
+
 String Cryptography::PKI::Certificate::SubjectInfo::ToString () const
 {
     StringBuilder sb;
@@ -41,6 +42,7 @@ String Cryptography::PKI::Certificate::SubjectInfo::ToString () const
  *********************** Cryptography::Certificate::Ptr *************************
  ********************************************************************************
  */
+
 auto Cryptography::PKI::Certificate::Ptr::ToString () const -> String
 {
     if (*this == nullptr) {
@@ -59,6 +61,7 @@ auto Cryptography::PKI::Certificate::Ptr::ToString () const -> String
  ************************ Cryptography::Certificate::New ************************
  ********************************************************************************
  */
+
 auto Cryptography::PKI::Certificate::New ([[maybe_unused]] const SelfSignedCertParams& params) -> tuple<Cryptography::PKI::PrivateKey::Ptr, Ptr>
 {
 #if qStroika_HasComponent_OpenSSL

@@ -99,6 +99,7 @@ namespace {
  ************* Platform::Windows::HRESULT_error_category ************************
  ********************************************************************************
  */
+
 const error_category& Execution::Platform::Windows::HRESULT_error_category () noexcept
 {
     return Common::Immortalize<HRESULT_error_category_> ();

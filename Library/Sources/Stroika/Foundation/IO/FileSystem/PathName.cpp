@@ -21,6 +21,7 @@ using Memory::StackBuffer;
  ************** FileSystem::AssureDirectoryPathSlashTerminated ******************
  ********************************************************************************
  */
+
 String FileSystem::AssureDirectoryPathSlashTerminated (const String& dirPath)
 {
     if (dirPath.empty ()) {
@@ -45,6 +46,7 @@ String FileSystem::AssureDirectoryPathSlashTerminated (const String& dirPath)
  *********************** FileSystem::SafeFilenameChars **************************
  ********************************************************************************
  */
+
 String FileSystem::SafeFilenameChars (const String& s)
 {
     // analyze as wide-char string so we don't mis-identify characters (by looking at lead bytes etc)
@@ -74,6 +76,7 @@ Again:
  ********************* FileSystem::AssureLongFileName ***************************
  ********************************************************************************
  */
+
 String FileSystem::AssureLongFileName (const String& fileName)
 {
 #if qStroika_Platform_Windows

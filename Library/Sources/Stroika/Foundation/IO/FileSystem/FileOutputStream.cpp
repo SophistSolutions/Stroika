@@ -253,6 +253,7 @@ namespace {
  ************************* FileSystem::FileOutputStream *************************
  ********************************************************************************
  */
+
 auto FileOutputStream::New (const filesystem::path& fileName, FlushFlag flushFlag) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (fileName, AppendFlag::eDEFAULT, flushFlag)};

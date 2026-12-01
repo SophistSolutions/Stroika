@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Common {
      *********************************** Version ************************************
      ********************************************************************************
      */
+
     constexpr Version::Version ()
         : fMajorVer{0}
         , fMinorVer{0}

@@ -196,6 +196,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************ SortedMultiSet_stdmap<T, TRAITS> **********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline SortedMultiSet_stdmap<T, TRAITS>::SortedMultiSet_stdmap ()
         : SortedMultiSet_stdmap{less<T>{}}

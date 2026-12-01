@@ -26,6 +26,7 @@ using namespace Stroika::Foundation::Streams;
  ****************************** PKI::PEMFile::Ptr *******************************
  ********************************************************************************
  */
+
 Characters::String PEMFile::Ptr::ToString () const
 {
     return BinaryToText::Convert (get ()->GetData ());
@@ -36,6 +37,7 @@ Characters::String PEMFile::Ptr::ToString () const
  ********************************* PKI::PEMFile *********************************
  ********************************************************************************
  */
+
 auto PKI::PEMFile::New (const filesystem::path& pemFile) -> Ptr
 {
     return New (IO::FileSystem::FileInputStream::New (pemFile).ReadAll ());

@@ -12,6 +12,7 @@ namespace Stroika::Frameworks::Auth {
      ***************** Auth::CurrentIdentityAuthInterceptor *************************
      ********************************************************************************
      */
+
     template <IIdentityManagerCompatibleID ID_TYPE>
     struct CurrentIdentityAuthInterceptor<ID_TYPE>::Rep_ : Interceptor::_IRep {
         function<ID_TYPE (WebServer::Request&)> fCallback_;

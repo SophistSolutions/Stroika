@@ -269,6 +269,7 @@ void FormatToolbar::NotifyOwner (UINT nCode)
  ******************************** FontComboBox **********************************
  ********************************************************************************
  */
+
 using FontComboBox = FormatToolbar::FontComboBox;
 
 const int BMW = 16;
@@ -404,6 +405,7 @@ void FontComboBox::MatchFont (LPCTSTR lpszName)
  ******************************** SizeComboBox **********************************
  ********************************************************************************
  */
+
 using SizeComboBox = FormatToolbar::SizeComboBox;
 
 SizeComboBox::SizeComboBox ()
@@ -528,6 +530,7 @@ void SizeComboBox::InsertSize (int nSize)
  ******************************** LocalComboBox *********************************
  ********************************************************************************
  */
+
 using LocalComboBox = FormatToolbar::LocalComboBox;
 
 int LocalComboBox::m_nFontHeight = 0;

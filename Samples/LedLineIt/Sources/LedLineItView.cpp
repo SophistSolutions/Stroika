@@ -251,6 +251,7 @@ namespace {
  ************************************ LedLineItView *****************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNCREATE (LedLineItView, CView)
 
 DISABLE_COMPILER_MSC_WARNING_START (4407) // Not sure this is safe to ignore but I think it is due to qStroika_Frameworks_Led_MFCRequiresCWndLeftmostBaseClass
@@ -914,6 +915,7 @@ LedLineItDocument& LedLineItView::GetDocument () const // non-debug version is i
  ************************* FontDlgWithNoColorNoStyles ***************************
  ********************************************************************************
  */
+
 FontDlgWithNoColorNoStyles::FontDlgWithNoColorNoStyles (LOGFONT* lf)
     : CFontDialog (lf, CF_SCREENFONTS | CF_SCALABLEONLY | CF_NOVERTFONTS)
 {

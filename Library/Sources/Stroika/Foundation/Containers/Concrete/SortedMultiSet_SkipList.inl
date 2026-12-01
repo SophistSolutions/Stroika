@@ -206,6 +206,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********************** SortedMultiSet_SkipList<T, TRAITS> **********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline SortedMultiSet_SkipList<T, TRAITS>::SortedMultiSet_SkipList ()
         : SortedMultiSet_SkipList{compare_three_way{}}

@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ****************************** Collection_Factory<T> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr Collection_Factory<T>::Collection_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -106,6 +107,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline auto Collection_Factory<T>::Default () -> const Collection_Factory&
     {

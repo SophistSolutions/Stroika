@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::Led::StyledTextIO;
  ******************************** LedItServerItem *******************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNAMIC (LedItServerItem, COleServerItem)
 
 LedItServerItem::LedItServerItem (LedItDocument* pContainerDoc)

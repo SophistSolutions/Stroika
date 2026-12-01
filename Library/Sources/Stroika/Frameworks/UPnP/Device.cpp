@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::UPnP;
  ************************************* Device ***********************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Device::kMapper = [] () {
     ObjectVariantMapper mapper;
     mapper.AddClass<Device> ({
@@ -34,6 +35,7 @@ const ObjectVariantMapper Device::kMapper = [] () {
 ********************** MungePrimaryMacAddrIntoBaseDeviceID *********************
 ********************************************************************************
 */
+
 String UPnP::MungePrimaryMacAddrIntoBaseDeviceID (String baseDeviceID)
 {
     Require (baseDeviceID.length () == 36); // also require layout normal as in 315CAAE0-1335-57BF-A178-24C9EE756627 but check later

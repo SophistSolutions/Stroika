@@ -21,6 +21,7 @@ using DataExchange::BadFormatException;
  ******************* Cryptography::Encoding::Algorithm::Hex *********************
  ********************************************************************************
  */
+
 string Hex::Encode (span<const byte> from)
 {
     constexpr char kDigits_[] = "0123456789abcdef";

@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Execution {
      ************************ ModuleGetterSetter<T, IMPL> ***************************
      ********************************************************************************
      */
+
     template <typename T, IModuleGetterSetterImpl<T> IMPL>
     inline void ModuleGetterSetter<T, IMPL>::AssureLoaded () const
     {

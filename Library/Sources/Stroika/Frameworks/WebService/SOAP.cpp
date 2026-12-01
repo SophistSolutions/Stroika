@@ -169,6 +169,7 @@ namespace {
  ************************* WebService::SOAP::Request ****************************
  ********************************************************************************
  */
+
 optional<String> SOAP::Request::LookupArgument (const String& name) const
 {
     return Lookup_ (fArguments, name);
@@ -190,6 +191,7 @@ String SOAP::Request::ToString () const
  ************************** WebService::SOAP::Response **************************
  ********************************************************************************
  */
+
 optional<String> SOAP::Response::LookupArgument (const String& name) const
 {
     return Lookup_ (fArguments, name);
@@ -211,6 +213,7 @@ String SOAP::Response::ToString () const
  **************************** WebService::SOAP::Fault ***************************
  ********************************************************************************
  */
+
 String SOAP::Fault::ToString () const
 {
     StringBuilder sb;
@@ -229,6 +232,7 @@ String SOAP::Fault::ToString () const
  ************************ WebService::SOAP::FaultException **********************
  ********************************************************************************
  */
+
 FaultException::FaultException (const Fault& fault)
     : Execution::Exception<runtime_error>{"SOAP fault {}: {}"_f(fault.fFaultCode, fault.fFaultString)}
     , fFault_{fault}
@@ -245,6 +249,7 @@ Fault FaultException::GetFault () const
  ************************** WebService::SOAP::Serialize *************************
  ********************************************************************************
  */
+
 Memory::BLOB SOAP::Serialize ([[maybe_unused]] const Request& request, [[maybe_unused]] const Options& options)
 {
 #if qStroika_Foundation_DataExchange_XML_SupportDOM
@@ -297,6 +302,7 @@ Memory::BLOB SOAP::Serialize ([[maybe_unused]] const Fault& fault, [[maybe_unuse
  ************************* WebService::SOAP::DeSerialize ************************
  ********************************************************************************
  */
+
 void SOAP::DeSerialize ([[maybe_unused]] const Memory::BLOB& b, Request* request, [[maybe_unused]] const Options& options)
 {
     RequireNotNull (request);
@@ -379,6 +385,7 @@ void SOAP::DeSerialize ([[maybe_unused]] const Memory::BLOB& b, Fault* fault, [[
  **************************** WebService::SOAP::Invoke **************************
  ********************************************************************************
  */
+
 SOAP::Response SOAP::Invoke (const URI& url, const String& soapAction, const Request& request, const Options& options)
 {
     return Invoke (Transfer::Connection::New (), url, soapAction, request, options);
@@ -420,6 +427,7 @@ SOAP::Response SOAP::Invoke (Transfer::Connection::Ptr c, const URI& url, const 
  ************************ WebService::SOAP::HandleRequest ***********************
  ********************************************************************************
  */
+
 void SOAP::HandleRequest (WebServer::Message& m, const function<Response (const Request&)>& handler, const Options& options)
 {
     static const InternetMediaType kTextXML_{"text/xml"sv};

@@ -21,6 +21,7 @@ using Memory::MakeSharedPtr;
  ********************************* Resource::Name *******************************
  ********************************************************************************
  */
+
 String Name::ToString () const
 {
     StringBuilder sb;
@@ -46,6 +47,7 @@ String Name::ToString () const
  ************************** Resource::MemoryResolver ****************************
  ********************************************************************************
  */
+
 ResolverPtr MemoryResolver::New (const Iterable<Definition>& defs)
 {
     struct R final : IResolverRep {

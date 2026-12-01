@@ -185,6 +185,7 @@ void ChunkedArrayMarkerHook::GetStartEnd (size_t* start, size_t* end) const
  ********************** Some private inline function definitions ****************
  ********************************************************************************
  */
+
 static inline ChunkedArrayMarkerHook* OurStuff (const Marker* marker)
 {
     RequireNotNull (marker);

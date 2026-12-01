@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution::Resources {
      ************************************* Accessor *********************************
      ********************************************************************************
      */
+
     inline Accessor::Accessor (span<const byte> s)
         : fData_{s}
     {

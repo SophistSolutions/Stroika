@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Factory {
      *************** SortedMultiSet_Factory<T, TRAITS, COMPARER> ********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, ITotallyOrderingComparer<T> COMPARER>
     constexpr SortedMultiSet_Factory<T, TRAITS, COMPARER>::SortedMultiSet_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -62,6 +63,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS, ITotallyOrderingComparer<T> COMPARER>
     inline auto SortedMultiSet_Factory<T, TRAITS, COMPARER>::Default () -> const SortedMultiSet_Factory&
     {

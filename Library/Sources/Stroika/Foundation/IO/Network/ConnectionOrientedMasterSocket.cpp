@@ -88,6 +88,7 @@ namespace {
  ************************ ConnectionOrientedMasterSocket ************************
  ********************************************************************************
  */
+
 ConnectionOrientedMasterSocket::Ptr ConnectionOrientedMasterSocket::New (SocketAddress::FamilyType family, Type socketKind, const optional<IPPROTO>& protocol)
 {
     return Ptr{Memory::MakeSharedPtr<Rep_> (_Protected::mkLowLevelSocket_ (family, socketKind, protocol))};
@@ -103,6 +104,7 @@ ConnectionOrientedMasterSocket::Ptr ConnectionOrientedMasterSocket::Attach (Plat
  ****************** ConnectionOrientedMasterSocket::Ptr ************************
  ********************************************************************************
  */
+
 void ConnectionOrientedMasterSocket::Ptr::Bind (const SocketAddress& sockAddr, BindFlags bindFlags)
 {
     // @see BindFlags for what each flag means, and these mappings

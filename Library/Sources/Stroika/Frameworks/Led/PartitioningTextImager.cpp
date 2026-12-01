@@ -16,6 +16,7 @@ using PartitionMarker = Partition::PartitionMarker;
  ************************************ Partition *********************************
  ********************************************************************************
  */
+
 Partition::Partition (TextStore& textStore)
     :
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -359,6 +360,7 @@ void Partition::Invariant_ () const
  ****************************** PartitioningTextImager **************************
  ********************************************************************************
  */
+
 PartitioningTextImager::PartitioningTextImager ()
     : fPartition{nullptr}
 #if qStroika_Frameworks_Led_CacheTextMeasurementsForPM
@@ -775,6 +777,7 @@ void PartitioningTextImager::Invariant_ () const
  ************* PartitioningTextImager::MeasureTextCache *************************
  ********************************************************************************
  */
+
 PartitioningTextImager::MeasureTextCache::MeasureTextCache (const PartitionPtr& partition)
     : fPartition (partition)
     , fCache (1)
@@ -863,6 +866,7 @@ void PartitioningTextImager::MeasureTextCache::EarlyDidUpdateText (const UpdateI
  ********************************** PartitionMarker *****************************
  ********************************************************************************
  */
+
 void PartitionMarker::DidUpdateText (const UpdateInfo& updateInfo) noexcept
 {
     inherited::DidUpdateText (updateInfo);

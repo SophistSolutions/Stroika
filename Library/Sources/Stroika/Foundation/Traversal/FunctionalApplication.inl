@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Traversal {
      ******************** Traversal::DirectPushMapEngine ****************************
      ********************************************************************************
      */
+
     template <typename IN_T, typename OUT_T>
     Iterable<OUT_T> DirectPushMapEngine::Map (const Iterable<IN_T>& from, const function<OUT_T (IN_T)>& do2Each)
     {
@@ -57,6 +58,7 @@ namespace Stroika::Foundation::Traversal {
      ******************** Traversal::FunctionalApplicationContext *******************
      ********************************************************************************
      */
+
     template <typename T, typename MAPPER_ENGINE>
     inline FunctionalApplicationContext<T, MAPPER_ENGINE>::FunctionalApplicationContext (Iterable<T> i, MAPPER_ENGINE m)
         : inherited{i}

@@ -88,6 +88,7 @@ namespace {
  ******** InternetProtocol::ICMP::DestinationUnreachableException ***************
  ********************************************************************************
  */
+
 InternetProtocol::ICMP::DestinationUnreachableException::DestinationUnreachableException (uint8_t code, const InternetAddress& unreachedIP)
     : inherited{IsV6_ (unreachedIP) ? mkMessageV6_ (code) : mkMessageV4_ (code)}
     , fCode_{code}
@@ -100,6 +101,7 @@ InternetProtocol::ICMP::DestinationUnreachableException::DestinationUnreachableE
  **************** InternetProtocol::ICMP::V4::UnknownICMPPacket *****************
  ********************************************************************************
  */
+
 InternetProtocol::ICMP::V4::UnknownICMPPacket::UnknownICMPPacket (ICMP_PacketTypes type)
     : inherited{"ICMP Unknown packet type: {}."_f(type)}
     , fType_{type}
@@ -111,6 +113,7 @@ InternetProtocol::ICMP::V4::UnknownICMPPacket::UnknownICMPPacket (ICMP_PacketTyp
  *************** InternetProtocol::ICMP::TTLExpiredException ********************
  ********************************************************************************
  */
+
 InternetProtocol::ICMP::TTLExpiredException::TTLExpiredException (const InternetAddress& unreachedIP)
     : inherited{IsV6_ (unreachedIP) ? "ICMPv6 Hop Limit Exceeded."sv : "ICMP TTL Expired."sv}
     , fUnreachedIP_{unreachedIP}

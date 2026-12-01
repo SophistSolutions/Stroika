@@ -280,6 +280,7 @@ private:
  ******************** IO::FileSystem::DirectoryIterator *************************
  ********************************************************************************
  */
+
 DirectoryIterator::DirectoryIterator (const filesystem::path& directoryName, IteratorReturnType iteratorReturns)
     : Iterator<filesystem::path>{make_unique<Rep_> (String{directoryName}, iteratorReturns)}
 {

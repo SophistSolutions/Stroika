@@ -291,6 +291,7 @@ namespace {
  ******************** IO::FileSystem::MountedFilesystemType *********************
  ********************************************************************************
  */
+
 String MountedFilesystemType::ToString () const
 {
     StringBuilder sb;
@@ -314,6 +315,7 @@ String MountedFilesystemType::ToString () const
  ******************** IO::FileSystem::GetMountedFilesystems *********************
  ********************************************************************************
  */
+
 Containers::KeyedCollection<MountedFilesystemType, filesystem::path> IO::FileSystem::GetMountedFilesystems ()
 {
 #if qStroika_Platform_Linux

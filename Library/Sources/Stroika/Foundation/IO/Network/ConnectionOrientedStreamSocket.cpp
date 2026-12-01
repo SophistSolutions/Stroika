@@ -380,6 +380,7 @@ namespace {
  ********** Network::ConnectionOrientedStreamSocket::KeepAliveOptions ***********
  ********************************************************************************
  */
+
 Characters::String Network::ConnectionOrientedStreamSocket::KeepAliveOptions::ToString () const
 {
     Characters::StringBuilder sb;
@@ -405,6 +406,7 @@ Characters::String Network::ConnectionOrientedStreamSocket::KeepAliveOptions::To
  ******************** ConnectionOrientedStreamSocket ****************************
  ********************************************************************************
  */
+
 ConnectionOrientedStreamSocket::Ptr ConnectionOrientedStreamSocket::New (SocketAddress::FamilyType family, Type socketKind, const optional<IPPROTO>& protocol)
 {
     return Ptr{Memory::MakeSharedPtr<Rep_> (_Protected::mkLowLevelSocket_ (family, socketKind, protocol))};
@@ -442,6 +444,7 @@ auto ConnectionOrientedStreamSocket::NewPair (SocketAddress::FamilyType family, 
  ******************** ConnectionOrientedStreamSocket::Ptr ***********************
  ********************************************************************************
  */
+
 optional<int> ConnectionOrientedStreamSocket::Ptr::GetLinger () const
 {
     linger lr = getsockopt<linger> (SOL_SOCKET, SO_LINGER);

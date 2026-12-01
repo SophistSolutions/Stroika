@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
      ******************** SystemPerformance::Support::WMICollector ******************
      ********************************************************************************
      */
+
     inline optional<Foundation::Time::TimePointSeconds> WMICollector::GetTimeOfLastCollection () const
     {
         return fTimeOfLastCollection_;

@@ -38,6 +38,7 @@ using namespace Stroika::Foundation::Memory;
  ************************ FileSystem::AppTmpFileManager *************************
  ********************************************************************************
  */
+
 namespace {
     filesystem::path GetSysTmpRelativePath_ (const AppTmpFileManager::Options& o)
     {
@@ -188,6 +189,7 @@ filesystem::path AppTmpFileManager::GetTmpDir (const String& dirNameBase)
  **************************** FileSystem::ScopedTmpDir **************************
  ********************************************************************************
  */
+
 ScopedTmpDir::ScopedTmpDir (const String& fileNameBase)
     : fTmpDir_{AppTmpFileManager::sThe.GetTmpDir (fileNameBase)}
 {
@@ -209,6 +211,7 @@ ScopedTmpDir::~ScopedTmpDir ()
  *********************** FileSystem::ScopedTmpFile ******************************
  ********************************************************************************
  */
+
 ScopedTmpFile::ScopedTmpFile (const String& fileBaseName)
     : fTmpFile_{AppTmpFileManager::sThe.GetTmpFile (fileBaseName)}
 {
@@ -229,6 +232,7 @@ ScopedTmpFile::~ScopedTmpFile ()
  ************************ FileSystem::CreateTmpFile *****************************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::CreateTmpFile (const String& baseName)
 {
     return CreateTmpFile (baseName, WellKnownLocations::GetTemporary ());

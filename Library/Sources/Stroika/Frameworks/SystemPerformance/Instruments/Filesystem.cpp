@@ -73,6 +73,7 @@ using Instruments::Filesystem::Options;
  ********* Instruments::Filesystem::IOStatsType::EstimatedPercentInUse **********
  ********************************************************************************
  */
+
 optional<double> IOStatsType::EstimatedPercentInUse () const
 {
     if (fInUsePercent) {
@@ -105,6 +106,7 @@ using SystemPerformance::Support::WMICollector;
  ***************** Instruments::Filesystem::MountedFilesystemInfoType ***********
  ********************************************************************************
  */
+
 String Instruments::Filesystem::MountedFilesystemInfoType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -115,6 +117,7 @@ String Instruments::Filesystem::MountedFilesystemInfoType::ToString () const
  ********************* Instruments::Filesystem::IOStatsType *********************
  ********************************************************************************
  */
+
 String Instruments::Filesystem::IOStatsType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -125,6 +128,7 @@ String Instruments::Filesystem::IOStatsType::ToString () const
  ******************** Instruments::Filesystem::DiskInfoType *********************
  ********************************************************************************
  */
+
 String Instruments::Filesystem::DiskInfoType::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -135,6 +139,7 @@ String Instruments::Filesystem::DiskInfoType::ToString () const
  ********************** Instruments::Filesystem::Info ***************************
  ********************************************************************************
  */
+
 String Instruments::Filesystem::Info::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Instrument::kObjectVariantMapper.FromObject (*this));
@@ -994,6 +999,7 @@ namespace {
  ******************** Instruments::Filesystem::Instrument ***********************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Instruments::Filesystem::Instrument::kObjectVariantMapper = [] () -> ObjectVariantMapper {
     ObjectVariantMapper mapper;
     mapper.Add (mapper.MakeCommonSerializer_NamedEnumerations<BlockDeviceKind> ());
@@ -1053,6 +1059,7 @@ Instruments::Filesystem::Instrument::Instrument (const Options& options)
  ********* SystemPerformance::Instrument::CaptureOneMeasurement *****************
  ********************************************************************************
  */
+
 template <>
 Instruments::Filesystem::Info SystemPerformance::Instrument::CaptureOneMeasurement (Range<TimePointSeconds>* outMeasuredAt)
 {

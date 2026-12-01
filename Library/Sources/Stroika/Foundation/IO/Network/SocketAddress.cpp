@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::IO::Network;
  ********************* IO::Network::SocketAddress *******************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 SocketAddress::SocketAddress (const SOCKET_ADDRESS& sockaddr)
     : fSocketAddress_{}
@@ -49,6 +50,7 @@ String SocketAddress::ToString () const
  ********************* IO::Network::SocketAddresses *****************************
  ********************************************************************************
  */
+
 Traversal::Iterable<SocketAddress> Network::SocketAddresses (const Traversal::Iterable<InternetAddress>& internetAddresses, PortType portNumber)
 {
     Containers::Collection<SocketAddress> tmp;

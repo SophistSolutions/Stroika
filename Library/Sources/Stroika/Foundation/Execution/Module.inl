@@ -20,6 +20,7 @@ namespace Stroika::Foundation::Execution {
      *************** Execution::IsAddressReadOnlyApplicationLifetime ****************
      ********************************************************************************
      */
+
     inline optional<bool> IsAddressReadOnlyApplicationLifetime (span<const byte> s)
     {
         // inline, with the image kept by reference: String asks this of every string view it is constructed from

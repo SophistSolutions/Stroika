@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************** HTTP::Cookie ********************************
      ********************************************************************************
      */
+
     inline Cookie::Cookie (const String& name, const String& value)
         : KeyValuePair<String, String>{name, value}
     {
@@ -23,6 +24,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ******************************** HTTP::CookieList ******************************
      ********************************************************************************
      */
+
     inline CookieList::CookieList (const CookieList& src)
         : CookieList{}
     {

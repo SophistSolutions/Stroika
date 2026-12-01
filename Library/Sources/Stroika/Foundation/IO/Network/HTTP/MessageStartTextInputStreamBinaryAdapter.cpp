@@ -290,6 +290,7 @@ namespace {
  ********* IO::Network::HTTP::MessageStartTextInputStreamBinaryAdapter **********
  ********************************************************************************
  */
+
 MessageStartTextInputStreamBinaryAdapter::Ptr MessageStartTextInputStreamBinaryAdapter::New (const InputStream::Ptr<byte>& src)
 {
     return Ptr{MakeSharedPtr<Rep_> (src)};
@@ -300,6 +301,7 @@ MessageStartTextInputStreamBinaryAdapter::Ptr MessageStartTextInputStreamBinaryA
  ******** IO::Network::HTTP::MessageStartTextInputStreamBinaryAdapter::Ptr ******
  ********************************************************************************
  */
+
 MessageStartTextInputStreamBinaryAdapter::Ptr::Ptr (const shared_ptr<InputStream::IRep<Character>>& from)
     : inherited{from}
 {

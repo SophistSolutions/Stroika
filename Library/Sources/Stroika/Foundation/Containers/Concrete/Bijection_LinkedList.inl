@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********** Bijection_LinkedList<DOMAIN_TYPE, RANGE_TYPE>::Rep_*****************
      ********************************************************************************
      */
+
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<DOMAIN_TYPE>) DOMAIN_EQUALS_COMPARER,
               qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<RANGE_TYPE>) RANGE_EQUALS_COMPARER>
@@ -225,6 +226,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      **************** Bijection_LinkedList<DOMAIN_TYPE, RANGE_TYPE> *****************
      ********************************************************************************
      */
+
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     inline Bijection_LinkedList<DOMAIN_TYPE, RANGE_TYPE>::Bijection_LinkedList ()
         : Bijection_LinkedList{equal_to<DOMAIN_TYPE>{}, equal_to<RANGE_TYPE>{}}

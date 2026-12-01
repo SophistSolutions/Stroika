@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Variant::FormURLEncoded {
      **************************** FormURLEncoded::Reader ****************************
      ********************************************************************************
      */
+
     inline Association<String, String> Reader::ReadAssociation (const Traversal::Iterable<Character>& in) const
     {
         return ReadAssociation (_ToCharacterReader (in));

@@ -100,6 +100,7 @@ namespace Stroika::Foundation::Characters {
      ************************************* Latin1 ***********************************
      ********************************************************************************
      */
+
     constexpr inline Latin1::operator uint8_t () const
     {
         return data;
@@ -110,6 +111,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** Character **********************************
      ********************************************************************************
      */
+
     template <IPossibleCharacterRepresentation CHAR_T>
     constexpr bool Character::IsASCII (CHAR_T c) noexcept
     {
@@ -584,6 +586,7 @@ namespace Stroika::Foundation::Characters {
      *************************** Character::EqualsComparer **************************
      ********************************************************************************
      */
+
     constexpr Character::EqualsComparer::EqualsComparer (CompareOptions co) noexcept
         : fCompareOptions{co}
     {
@@ -599,6 +602,7 @@ namespace Stroika::Foundation::Characters {
      ************************* Character::ThreeWayComparer **************************
      ********************************************************************************
      */
+
     constexpr Character::ThreeWayComparer::ThreeWayComparer (Stroika::Foundation::Characters::CompareOptions co) noexcept
         : fCompareOptions{co}
     {

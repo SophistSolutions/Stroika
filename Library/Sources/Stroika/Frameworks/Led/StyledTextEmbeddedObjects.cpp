@@ -47,6 +47,7 @@ namespace {
  ************************** EmbeddedObjectCreatorRegistry ***********************
  ********************************************************************************
  */
+
 EmbeddedObjectCreatorRegistry* EmbeddedObjectCreatorRegistry::sThe = nullptr;
 
 void EmbeddedObjectCreatorRegistry::AddStandardTypes ()
@@ -93,6 +94,7 @@ bool EmbeddedObjectCreatorRegistry::Lookup (const char* embeddingTag, Assoc* res
  ********************* SimpleEmbeddedObjectStyleMarker **************************
  ********************************************************************************
  */
+
 SimpleEmbeddedObjectStyleMarker::CommandNames SimpleEmbeddedObjectStyleMarker::sCommandNames =
     SimpleEmbeddedObjectStyleMarker::MakeDefaultCommandNames ();
 
@@ -215,6 +217,7 @@ SimpleEmbeddedObjectStyleMarker::CommandNames SimpleEmbeddedObjectStyleMarker::M
  ************************** StandardMacPictureStyleMarker ***********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 // Surprising, the QuickTime for windows 2.1 picture viewer doesn't appear to export (on copy) a
 // native format rep of the picture. So I've no guess what the RIGHT arg is to RegisterClipboardFormat.
@@ -336,6 +339,7 @@ const char* StandardMacPictureStyleMarker::GetTag () const
  ************************** StandardDIBStyleMarker ******************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 const Led_ClipFormat StandardDIBStyleMarker::kClipFormat = CF_DIB;
 #endif
@@ -451,6 +455,7 @@ const char* StandardDIBStyleMarker::GetTag () const
  ****************************** StandardURLStyleMarker **************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 // Netscape USED to have some sort of predefined name like Netscsape Bookmark, or something like that.
 // Apparently not any more. Will have to investigate further to see what todo for Netscape...
@@ -658,6 +663,7 @@ FontSpecification StandardURLStyleMarker::GetDisplayFont (const StyleRunElement&
  ************************ StandardMacPictureWithURLStyleMarker ******************
  ********************************************************************************
  */
+
 const Led_ClipFormat StandardMacPictureWithURLStyleMarker::kClipFormats[]   = {kPICTClipFormat, StandardURLStyleMarker::kURLDClipFormat};
 const size_t         StandardMacPictureWithURLStyleMarker::kClipFormatCount = sizeof (kClipFormats) / sizeof (kClipFormats[0]);
 constexpr Led_PrivateEmbeddingTag StandardMacPictureWithURLStyleMarker::kEmbeddingTag = "Pict&URL";
@@ -852,6 +858,7 @@ const char* StandardMacPictureWithURLStyleMarker::GetTag () const
  **************************** StandardDIBWithURLStyleMarker *********************
  ********************************************************************************
  */
+
 const Led_ClipFormat StandardDIBWithURLStyleMarker::kClipFormats[] = {StandardDIBStyleMarker::kClipFormat, StandardURLStyleMarker::kURLDClipFormat};
 const size_t                  StandardDIBWithURLStyleMarker::kClipFormatCount = sizeof (kClipFormats) / sizeof (kClipFormats[0]);
 const Led_PrivateEmbeddingTag StandardDIBWithURLStyleMarker::kEmbeddingTag    = "DIB&URL";
@@ -1034,6 +1041,7 @@ const char* StandardDIBWithURLStyleMarker::GetTag () const
  ************************* StandardUnknownTypeStyleMarker ***********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 const Led_DIB* StandardUnknownTypeStyleMarker::sUnknownPict = nullptr;
 #endif
@@ -1188,6 +1196,7 @@ const char* StandardUnknownTypeStyleMarker::GetTag () const
  ************************ InsertEmbeddingForExistingSentinel ********************
  ********************************************************************************
  */
+
 void Led::InsertEmbeddingForExistingSentinel (SimpleEmbeddedObjectStyleMarker* embedding, TextStore& textStore, size_t insertAt, MarkerOwner* ownerForEmbedding)
 {
     RequireNotNull (embedding);
@@ -1201,6 +1210,7 @@ void Led::InsertEmbeddingForExistingSentinel (SimpleEmbeddedObjectStyleMarker* e
  ********************************* AddEmbedding *********************************
  ********************************************************************************
  */
+
 void Led::AddEmbedding (SimpleEmbeddedObjectStyleMarker* embedding, TextStore& textStore, size_t insertAt, MarkerOwner* ownerForEmbedding)
 {
     RequireNotNull (embedding);
@@ -1215,6 +1225,7 @@ void Led::AddEmbedding (SimpleEmbeddedObjectStyleMarker* embedding, TextStore& t
  ************************** MacPictureDrawSegment *******************************
  ********************************************************************************
  */
+
 static void MacPictureDrawSegment (StandardMacPictureStyleMarker::PictureHandle pictureHandle, Tablet* tablet, Color foreColor,
                                    Color backColor, const Led_Rect& drawInto, CoordinateType useBaseLine, DistanceType* pixelsDrawn,
                                    const Led_Size& imageSize, const Led_Size& margin) noexcept

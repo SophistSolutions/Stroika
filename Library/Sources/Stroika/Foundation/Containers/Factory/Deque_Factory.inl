@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ******************************* Deque_Factory<T> *******************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr Deque_Factory<T>::Deque_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -52,6 +53,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline auto Deque_Factory<T>::Default () -> const Deque_Factory&
     {

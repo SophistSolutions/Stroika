@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ******************* Execution::UpdatableWaitForIOReady *************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     UpdatableWaitForIOReady<T, TRAITS>::UpdatableWaitForIOReady (const Traversal::Iterable<pair<T, TypeOfMonitorSet>>& fds)
         : fEventFD_{WaitForIOReady_Support::mkEventFD ()}

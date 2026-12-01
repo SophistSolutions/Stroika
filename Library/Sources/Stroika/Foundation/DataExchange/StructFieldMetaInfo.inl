@@ -10,6 +10,7 @@ namespace Stroika::Foundation::DataExchange {
      **************************** StructFieldMetaInfo *******************************
      ********************************************************************************
      */
+
     template <typename FIELD_VALUE_TYPE, typename OWNING_OBJECT>
     inline StructFieldMetaInfo::StructFieldMetaInfo (FIELD_VALUE_TYPE OWNING_OBJECT::* member)
         : fTypeInfo_{typeid (FIELD_VALUE_TYPE)}

@@ -29,6 +29,7 @@ using IO::Network::HTTP::ClientErrorException;
  ******** WebService::Server::VariantValue::PickoutParamValuesFromURL ***********
  ********************************************************************************
  */
+
 Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamValuesFromURL (const URI& url)
 {
     return ClientErrorException::TreatExceptionsAsClientError ([&] () {
@@ -46,6 +47,7 @@ Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamVa
  ******* WebService::Server::VariantValue::PickoutParamValuesFromBody ***********
  ********************************************************************************
  */
+
 Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamValuesFromBody (const BLOB& body, const optional<InternetMediaType>& bodyContentType)
 {
     static const InternetMediaType kDefaultCT_ = DataExchange::InternetMediaTypes::kJSON;
@@ -62,6 +64,7 @@ Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamVa
  **** WebService::Server::VariantValue::CombineWebServiceArgsAsVariantValue *****
  ********************************************************************************
  */
+
 DataExchange::VariantValue Server::VariantValue::CombineWebServiceArgsAsVariantValue (Request& request)
 {
     return ClientErrorException::TreatExceptionsAsClientError ([&] () {
@@ -92,6 +95,7 @@ DataExchange::VariantValue Server::VariantValue::CombineWebServiceArgsAsVariantV
  ************* WebService::Server::VariantValue::PickoutParamValues *************
  ********************************************************************************
  */
+
 Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamValues (Request& request)
 {
     Mapping<String, DataExchange::VariantValue> result = PickoutParamValuesFromURL (request);
@@ -105,6 +109,7 @@ Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamVa
  *************** Server::VariantValue::PickOutNamedArguments ********************
  ********************************************************************************
  */
+
 Iterable<DataExchange::VariantValue> Server::VariantValue::PickOutNamedArguments (const Iterable<String>&              argNames,
                                                                                   const Mapping<String, VariantValue>& argumentValueMap)
 {
@@ -121,6 +126,7 @@ Iterable<DataExchange::VariantValue> Server::VariantValue::PickOutNamedArguments
  ********* Server::VariantValue::ExtractArgumentsAsVariantValue *****************
  ********************************************************************************
  */
+
 DataExchange::VariantValue Server::VariantValue::ExtractArgumentsAsVariantValue::FromRequestBody (Request& request)
 {
     return ClientErrorException::TreatExceptionsAsClientError ([&] () { return request.GetBodyVariantValue (); });
@@ -168,6 +174,7 @@ DataExchange::VariantValue Server::VariantValue::ExtractArgumentsAsVariantValue:
  ************ WebService::Server::VariantValue::OrderParamValues ****************
  ********************************************************************************
  */
+
 Sequence<DataExchange::VariantValue> Server::VariantValue::OrderParamValues (const Iterable<String>&                            paramNames,
                                                                              const Mapping<String, DataExchange::VariantValue>& paramValues)
 {
@@ -188,6 +195,7 @@ Sequence<DataExchange::VariantValue> Server::VariantValue::OrderParamValues (con
  ***************** WebService::Server::VariantValue::WriteResponse **************
  ********************************************************************************
  */
+
 void Server::VariantValue::WriteResponse (Response& response, const WebServiceMethodDescription& webServiceDescription, const Memory::BLOB& responseValue)
 {
     if (webServiceDescription.fResponseType) {

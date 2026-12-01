@@ -29,6 +29,7 @@ namespace {
  ********************** Characters::RegularExpression ***************************
  ********************************************************************************
  */
+
 RegularExpression::RegularExpression (SyntaxType syntaxType, const String& re, CompareOptions co)
     : fCompiledRegExp_{re.As<wstring> (), mkOption_ (syntaxType, co)}
 {
@@ -39,6 +40,7 @@ RegularExpression::RegularExpression (SyntaxType syntaxType, const String& re, C
  ***************** Characters::RegularExpressionMatch ***************************
  ********************************************************************************
  */
+
 RegularExpressionMatch::RegularExpressionMatch (const String& fullMatch)
     : fFullMatch_{fullMatch}
     , fSubMatches_{Containers::Sequence<String>{}}

@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************** MultiSet_Array<T, TRAITS>::Rep_ *********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) EQUALS_COMPARER>
     class MultiSet_Array<T, TRAITS>::Rep_ : public Private::ArrayBasedContainerRepImpl<Rep_<EQUALS_COMPARER>, IImplRepBase_>,
@@ -238,6 +239,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ***************************** MultiSet_Array<T, TRAITS> ************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     MultiSet_Array<T, TRAITS>::MultiSet_Array ()
         : MultiSet_Array{equal_to<T>{}}

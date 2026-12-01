@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange {
      ******************************** InternetMediaType *****************************
      ********************************************************************************
      */
+
     inline InternetMediaType::InternetMediaType (AtomType type, AtomType subType, optional<AtomType> suffix,
                                                  const Containers::Mapping<String, String>& parameters)
         : fType_{type}

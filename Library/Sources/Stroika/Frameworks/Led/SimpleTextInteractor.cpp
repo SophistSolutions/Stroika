@@ -16,6 +16,7 @@ using namespace Stroika::Frameworks::Led;
  ***************************** SimpleTextInteractor *****************************
  ********************************************************************************
  */
+
 SimpleTextInteractor::SimpleTextInteractor ()
     : InteractorImagerMixinHelper<SimpleTextImager> ()
 {

@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      *************************** WordWrappedTextInteractor **************************
      ********************************************************************************
      */
+
     inline void WordWrappedTextInteractor::SetTopRowInWindow (size_t newTopRow, UpdateMode updateMode)
     {
         TemporarilySetUpdateMode updateModeSetter (*this, updateMode);

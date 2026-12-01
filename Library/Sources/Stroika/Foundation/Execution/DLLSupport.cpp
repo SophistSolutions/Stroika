@@ -26,6 +26,7 @@ using Debug::TraceContextBumper;
  **************************** DLLSupport::DLLLoader *****************************
  ********************************************************************************
  */
+
 namespace {
 #if qStroika_Platform_POSIX
     // CAN RETURN NULL

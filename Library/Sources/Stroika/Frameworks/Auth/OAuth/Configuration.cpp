@@ -30,6 +30,7 @@ using namespace Stroika::Frameworks::Auth::OAuth;
  ************************ Auth::OAuth::ProviderConfiguration ********************
  ********************************************************************************
  */
+
 String ProviderConfiguration::ToString () const
 {
     StringBuilder sb;
@@ -126,6 +127,7 @@ ProviderConfiguration ProviderConfiguration::FetchAdditionsFromOpenIDConfigurati
  ************************ Auth::OAuth::ClientConfiguration **********************
  ********************************************************************************
  */
+
 String ClientConfiguration::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;

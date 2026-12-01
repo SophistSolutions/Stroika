@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::SystemPerformance {
      ********************************* MeasurementSet *******************************
      ********************************************************************************
      */
+
     inline void MeasurementSet::MergeAdditions (const MeasurementSet& m)
     {
         Require (this != &m);

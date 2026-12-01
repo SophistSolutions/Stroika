@@ -39,6 +39,7 @@ using Stroika::Foundation::Time::Duration;
  ****************************** WaitableEvent::WE_ ******************************
  ********************************************************************************
  */
+
 void WaitableEvent::WE_::WaitUntil (Time::TimePointSeconds timeoutAt)
 {
     if (WaitUntilQuietly (timeoutAt) == WaitStatus::eTimeout) {
@@ -74,6 +75,7 @@ auto WaitableEvent::WE_::WaitUntilQuietly (Time::TimePointSeconds timeoutAt) -> 
  ********************************** WaitableEvent *******************************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");

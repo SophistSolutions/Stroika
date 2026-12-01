@@ -96,6 +96,7 @@ SignalHandler kCallInRepThreadAbortProcSignalHandler_ = SIG_IGN;
  ************** Thread::SuppressInterruptionInContext ***************************
  ********************************************************************************
  */
+
 Thread::SuppressInterruptionInContext::SuppressInterruptionInContext ()
 {
     ++t_InterruptionSuppressDepth_;
@@ -120,6 +121,7 @@ Thread::SuppressInterruptionInContext::~SuppressInterruptionInContext ()
  ************************** Thread::AbortException ******************************
  ********************************************************************************
  */
+
 Thread::AbortException::AbortException ()
     : Exception<>{"Thread Abort"sv}
 {
@@ -130,6 +132,7 @@ Thread::AbortException::AbortException ()
  ************************** Thread::IndexRegistrar ******************************
  ********************************************************************************
  */
+
 Thread::IndexRegistrar::~IndexRegistrar ()
 {
     fDestroyed_ = true;
@@ -167,6 +170,7 @@ unsigned int Thread::IndexRegistrar::GetIndex (const IDType& threadID, bool* was
  ***************************** Thread::Ptr::Rep_ ********************************
  ********************************************************************************
  */
+
 Thread::Ptr::Rep_::Rep_ (const function<void ()>& runnable, [[maybe_unused]] const optional<Configuration>& configuration)
     : fRunnable_{runnable}
 {
@@ -576,6 +580,7 @@ void CALLBACK Thread::Ptr::Rep_::CalledInRepThreadAbortProc_ (ULONG_PTR lpParame
  ******************************** Thread::Ptr ***********************************
  ********************************************************************************
  */
+
 namespace {
     Synchronized<Thread::Configuration> sDefaultConfiguration_;
 }
@@ -862,6 +867,7 @@ void Thread::Ptr::WaitForDoneWhilePumpingMessages (Time::DurationSeconds timeout
  **************************** Thread::CleanupPtr ********************************
  ********************************************************************************
  */
+
 Thread::CleanupPtr::~CleanupPtr ()
 {
     /*
@@ -891,6 +897,7 @@ Thread::CleanupPtr::~CleanupPtr ()
  *********************************** Thread *************************************
  ********************************************************************************
  */
+
 Thread::Ptr Thread::New (const function<void ()>& fun2CallOnce, const optional<Characters::String>& name, const optional<Configuration>& configuration)
 {
     // All Thread::New () overloads vector through this one...
@@ -988,6 +995,7 @@ SignalID Thread::SignalUsedForThreadInterrupt (optional<SignalID> signalNumber)
  **************************** Thread::FormatThreadID ****************************
  ********************************************************************************
  */
+
 wstring Thread::FormatThreadID (Thread::IDType threadID, const FormatThreadInfo& formatThreadInfo)
 {
     return String::FromNarrowSDKString (FormatThreadID_A (threadID, formatThreadInfo)).As<wstring> ();
@@ -1049,6 +1057,7 @@ string Thread::FormatThreadID_A (Thread::IDType threadID, const FormatThreadInfo
  ************************ Thread::GetCurrentThreadStopToken *********************
  ********************************************************************************
  */
+
 optional<stop_token> Thread::GetCurrentThreadStopToken ()
 {
     if (Ptr curThread = GetCurrent ()) [[likely]] {
@@ -1065,6 +1074,7 @@ optional<stop_token> Thread::GetCurrentThreadStopToken ()
  ******************* Thread::IsCurrentThreadInterruptible ***********************
  ********************************************************************************
  */
+
 bool Thread::IsCurrentThreadInterruptible ()
 {
     return GetCurrent () != nullptr;
@@ -1075,6 +1085,7 @@ bool Thread::IsCurrentThreadInterruptible ()
  *************************** Thread::CheckForInterruption ***********************
  ********************************************************************************
  */
+
 void Thread::CheckForInterruption ()
 {
     /*
@@ -1115,6 +1126,7 @@ void Thread::CheckForInterruption ()
  ********************************** Thread::Yield *******************************
  ********************************************************************************
  */
+
 void Thread::Yield ()
 {
     /*

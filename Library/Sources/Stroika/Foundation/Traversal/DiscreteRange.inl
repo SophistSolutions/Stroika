@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Traversal {
      ***************** DiscreteRange<T, TRAITS>::MyIteratorRep_ *********************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS>
     struct DiscreteRange<T, TRAITS>::MyIteratorRep_ : Iterator<T>::IRep, public Memory::UseBlockAllocationIfAppropriate<MyIteratorRep_> {
         using inherited = typename Iterator<T>::IRep;
@@ -75,6 +76,7 @@ namespace Stroika::Foundation::Traversal {
      ***************** DiscreteRange<T, TRAITS>::MyIterable_ ************************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS>
     struct DiscreteRange<T, TRAITS>::MyIterable_ : Iterable<T> {
         struct MyRep_ : Iterable<T>::_IRep, public Memory::UseBlockAllocationIfAppropriate<MyRep_> {
@@ -143,6 +145,7 @@ namespace Stroika::Foundation::Traversal {
      ***************************** DiscreteRange<T> *********************************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS>
     constexpr DiscreteRange<T, TRAITS>::DiscreteRange (T begin, T end)
         : inherited{begin, end}
@@ -237,6 +240,7 @@ namespace Stroika::Foundation::Traversal {
      *********************************** operator^ **********************************
      ********************************************************************************
      */
+
     template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS>
     inline DiscreteRange<T, TRAITS> operator^ (const DiscreteRange<T, TRAITS>& lhs, const DiscreteRange<T, TRAITS>& rhs)
     {

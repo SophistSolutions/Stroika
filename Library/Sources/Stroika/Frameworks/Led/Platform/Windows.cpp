@@ -80,6 +80,7 @@ namespace Stroika::Frameworks::Led::Platform {
         ******************** FunnyMSPageUpDownAdjustSelectionHelper ********************
         ********************************************************************************
         */
+
     FunnyMSPageUpDownAdjustSelectionHelper::FunnyMSPageUpDownAdjustSelectionHelper ()
         : fRowNum (0)
     {
@@ -188,6 +189,7 @@ namespace Stroika::Frameworks::Led::Platform {
         **************************** IdleManagerOSImpl_Win32 ***************************
         ********************************************************************************
         */
+
     IdleManagerOSImpl_Win32::IdleManagerOSImpl_Win32 ()
         : fIdleWnd (NULL)
         , fSuggestedFrequency (0)

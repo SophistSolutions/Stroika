@@ -397,6 +397,7 @@ namespace {
  *********************************** DNS::Ptr ***********************************
  ********************************************************************************
  */
+
 DNS::Ptr::Ptr (const Ptr& src)
     : fRep_{[&] () {
         lock_guard critSec{src.fLock_};
@@ -497,6 +498,7 @@ auto DNS::Ptr::GetHostAddressQuietly (const String& hostNameOrAddress, InternetA
  ************************** DNS::NativePlatform::New ****************************
  ********************************************************************************
  */
+
 DNS::Ptr DNS::NativePlatform::New (const Options& options)
 {
     Require (options.fThreadCount.value_or (1) >= 1);
@@ -676,6 +678,7 @@ namespace {
  ******************************* DNS::CAres::New ********************************
  ********************************************************************************
  */
+
 DNS::Ptr DNS::CAres::New (const Options& options)
 {
     return Ptr{MakeSharedPtr<CAresRep_> (options)};

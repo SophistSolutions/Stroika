@@ -18,6 +18,7 @@ namespace Stroika::Foundation::Memory {
      ************************** InlineBuffer<T, BUF_SIZE> ***************************
      ********************************************************************************
      */
+
     template <typename T, size_t BUF_SIZE>
     inline InlineBuffer<T, BUF_SIZE>::InlineBuffer () noexcept
         : fLiveData_{BufferAsT_ ()}

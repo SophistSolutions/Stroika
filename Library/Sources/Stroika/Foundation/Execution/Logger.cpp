@@ -51,6 +51,7 @@ using Time::Duration;
  ******************************** Execution::Logger *****************************
  ********************************************************************************
  */
+
 struct Logger::Rep_ : enable_shared_from_this<Logger::Rep_> {
     using PriorityAndMessageType_ = pair<Logger::Priority, String>;
     atomic<bool>                                       fBufferingEnabled_{false};
@@ -354,6 +355,7 @@ void Logger::Log (Priority logLevel, const wchar_t* format, ...)
  ************************ Execution::SysLogAppender *****************************
  ********************************************************************************
  */
+
 namespace {
     string mkMsg_ (const String& applicationName)
     {
@@ -419,6 +421,7 @@ void Logger::SysLogAppender::Log (Priority logLevel, const String& message)
  ************************** Execution::StreamAppender ***************************
  ********************************************************************************
  */
+
 struct Logger::StreamAppender::Rep_ {
 public:
     template <typename T>
@@ -456,6 +459,7 @@ void Logger::StreamAppender::Log (Priority logLevel, const String& message)
  ************************** Execution::FileAppender *****************************
  ********************************************************************************
  */
+
 struct Logger::FileAppender::Rep_ {
 public:
     Rep_ (const filesystem::path& fileName, bool truncateOnOpen)
@@ -487,6 +491,7 @@ void Logger::FileAppender::Log (Priority logLevel, const String& message)
  ********************** Execution::WindowsEventLogAppender **********************
  ********************************************************************************
  */
+
 Logger::WindowsEventLogAppender::WindowsEventLogAppender (const String& eventSourceName)
     : fEventSourceName_{eventSourceName}
 {
@@ -555,6 +560,7 @@ void Logger::WindowsEventLogAppender::Log (Priority logLevel, const String& mess
  ************************** Logger::Activator ***********************************
  ********************************************************************************
  */
+
 Logger::Activator::Activator (const Options& options)
 {
     Debug::TraceContextBumper ctx{"Logger::Activator::Activator"};
@@ -582,6 +588,7 @@ Logger::Activator::~Activator ()
  ***************** Execution::DefaultLoggingFatalErrorHandler *******************
  ********************************************************************************
  */
+
 void Execution::DefaultLoggingFatalErrorHandler (const Characters::SDKChar* msg) noexcept
 {
     Thread::SuppressInterruptionInContext suppressCtx;
@@ -598,6 +605,7 @@ void Execution::DefaultLoggingFatalErrorHandler (const Characters::SDKChar* msg)
  ***************** Execution::DefaultLoggingCrashSignalHandler ******************
  ********************************************************************************
  */
+
 void Execution::DefaultLoggingCrashSignalHandler (Execution::SignalID signal) noexcept
 {
     Thread::SuppressInterruptionInContext suppressCtx;

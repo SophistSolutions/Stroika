@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Characters {
      ********************* Characters::Private_::WithFormatArgs_ ********************
      ********************************************************************************
      */
+
     namespace Private_ {
 #if qCompilerAndStdLib_formatter_narrowStringIntoWide_Buggy
         // the narrow strings the standard disables formatting into a wide string
@@ -54,6 +55,7 @@ namespace Stroika::Foundation::Characters {
      ********************** Characters::Private_::FixedString_ **********************
      ********************************************************************************
      */
+
     template <typename CHAR_T, size_t N>
     consteval Private_::FixedString_<CHAR_T, N>::FixedString_ (const CHAR_T (&s)[N])
     {
@@ -88,6 +90,7 @@ namespace Stroika::Foundation::Characters {
      ***************************** FormatString<CHAR_T> *****************************
      ********************************************************************************
      */
+
     template <typename CHAR_T>
     constexpr FormatString<CHAR_T>::FormatString (const basic_string_view<CHAR_T>& s)
         : fSV_{s}
@@ -187,6 +190,7 @@ namespace Stroika::Foundation::Characters {
      ************************ FormatLiteral<LITERAL> ********************************
      ********************************************************************************
      */
+
     template <Private_::FixedString_ LITERAL>
     constexpr FormatLiteral<LITERAL>::FormatLiteral ()
         : FormatString<wchar_t>{wstring_view{kWide_.data (), decltype (LITERAL)::kChars}, Unchecked_{}}
@@ -251,6 +255,7 @@ namespace Stroika::Foundation::Characters {
      ************************* Characters::Literals *********************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         template <Private_::FixedString_ LITERAL>
         consteval FormatLiteral<LITERAL> operator""_f ()
@@ -267,6 +272,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** VFormat ************************************
      ********************************************************************************
      */
+
     template <typename CHAR_T>
     [[nodiscard]] inline String VFormat (const FormatString<CHAR_T>& f, const Common::StdCompat::wformat_args& args)
     {
@@ -283,6 +289,7 @@ namespace Stroika::Foundation::Characters {
      ************************************ Format ************************************
      ********************************************************************************
      */
+
     template <typename CHAR_T, IFormattable... ARGS>
     inline String Format (const FormatString<CHAR_T>& f, ARGS&&... args)
     {

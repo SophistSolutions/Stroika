@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Time {
      ********************************** DateTime ************************************
      ********************************************************************************
      */
+
     inline constexpr DateTime::DateTime (const Date& d) noexcept
         : fTimezone_{Timezone::kUnknown}
         , fDate_{d}
@@ -144,6 +145,7 @@ namespace Stroika::Foundation::Time {
      ************************* DateTime::ThreeWayComparer ***************************
      ********************************************************************************
      */
+
     constexpr DateTime::ThreeWayComparer::ThreeWayComparer (bool coerceToCommonTimezone)
         : fCoerceToCommonTimezone{coerceToCommonTimezone}
     {

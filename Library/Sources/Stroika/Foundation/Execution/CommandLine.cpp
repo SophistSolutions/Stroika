@@ -36,6 +36,7 @@ using namespace Stroika::Foundation::Traversal;
  ******************* Execution::InvalidCommandLineArgument **********************
  ********************************************************************************
  */
+
 InvalidCommandLineArgument::InvalidCommandLineArgument ()
     : Execution::Exception<runtime_error>{"Invalid Command Argument"sv}
 {
@@ -55,6 +56,7 @@ InvalidCommandLineArgument::InvalidCommandLineArgument (const String& message, c
  ****************** Execution::MatchesCommandLineArgument ***********************
  ********************************************************************************
  */
+
 DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
@@ -120,6 +122,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  ************************** CommandLine::Option *********************************
  ********************************************************************************
  */
+
 String CommandLine::Option::GetArgumentDescription (bool includeArgName) const
 {
     if (not this->fSupportsArgument and not this->IsPositionArgument ()) {
@@ -215,6 +218,7 @@ String CommandLine::Option::ToString () const
  ************************* CommandLine::OptionValues ****************************
  ********************************************************************************
  */
+
 CommandLine::OptionValues::OptionValues (const Iterable<Option>& options, const Sequence<Given_>& given)
     : fOptions_{options}
     , fGiven_{given}
@@ -283,6 +287,7 @@ String CommandLine::OptionValues::ToString () const
  ********************************** CommandLine *********************************
  ********************************************************************************
  */
+
 namespace {
     Sequence<String> ParseArgs_ (const String& cmdLine)
     {

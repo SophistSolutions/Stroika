@@ -33,6 +33,7 @@ using Memory::MakeSharedPtr;
  ********************************* RegistryKey **********************************
  ********************************************************************************
  */
+
 RegistryKey::RegistryKey (HKEY parentKey, const String& path, REGSAM samDesired)
     : fKey_{OpenPath_ (parentKey, path, samDesired)}
     , fOwned_{true}

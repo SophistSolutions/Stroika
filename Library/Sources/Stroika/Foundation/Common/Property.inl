@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Common {
      ****************************** ReadOnlyProperty<T> *****************************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<const ReadOnlyProperty<T>*>) G>
     constexpr ReadOnlyProperty<T>::ReadOnlyProperty (G getter)
@@ -62,6 +63,7 @@ namespace Stroika::Foundation::Common {
      ****************************** WriteOnlyProperty<T> ****************************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<WriteOnlyProperty<T>*, T>) S>
     constexpr WriteOnlyProperty<T>::WriteOnlyProperty (S setter)
@@ -90,6 +92,7 @@ namespace Stroika::Foundation::Common {
      ******************************** Property<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     template <invocable<const ReadOnlyProperty<T>*> G, invocable<WriteOnlyProperty<remove_cvref_t<T>>*, remove_cvref_t<T>> S>
     inline Property<T>::Property (G getter, S setter)
@@ -122,6 +125,7 @@ namespace Stroika::Foundation::Common {
      ************************** ExtendableProperty<T> *******************************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<const ExtendableProperty<T>*>) G,
               qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<ExtendableProperty<T>*, remove_cvref_t<T>>) S>

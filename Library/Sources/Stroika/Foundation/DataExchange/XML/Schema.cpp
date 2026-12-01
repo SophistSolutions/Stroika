@@ -25,6 +25,7 @@ using namespace Stroika::Foundation::DataExchange::XML::Schema;
  ********************************* Schema::Ptr **********************************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_DataExchange_XML_SupportDOM
 template <>
 XML::DOM::Document::Ptr Ptr::As ()
@@ -48,6 +49,7 @@ XML::DOM::Document::Ptr Schema::Ptr::As (const Providers::IDOMProvider& p)
  ********************************* Schema::New **********************************
  ********************************************************************************
  */
+
 Ptr Schema::New (const Providers::ISchemaProvider& p, const Streams::InputStream::Ptr<byte>& schemaData, const Resource::ResolverPtr& resolver)
 {
     return Ptr{p.SchemaFactory (schemaData, resolver)};
@@ -65,6 +67,7 @@ Ptr Schema::New (const Streams::InputStream::Ptr<byte>& schemaData, const Resour
  ************************************ ValidateFile ******************************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_DataExchange_XML_SupportSchema and qStroika_Foundation_DataExchange_XML_SupportParsing
 void DataExchange::XML::Schema::ValidateFile (const filesystem::path& externalFileName, const Ptr& schema)
 {

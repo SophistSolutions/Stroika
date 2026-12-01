@@ -37,6 +37,7 @@ using Memory::BLOB;
  ***************** DataExchange::OptionsFile::LoggerMessage *********************
  ********************************************************************************
  */
+
 OptionsFile::LoggerMessage::LoggerMessage (Msg msg, const filesystem::path& fn, const optional<String>& details)
     : fMsg{msg}
     , fFileName{fn}
@@ -84,6 +85,7 @@ String OptionsFile::LoggerMessage::FormatMessage () const
  ************************** DataExchange::OptionsFile ***************************
  ********************************************************************************
  */
+
 const OptionsFile::ModuleDataUpgraderType OptionsFile::kDefaultUpgrader =
     [] (const optional<Common::Version>& /*version*/, const VariantValue& rawVariantValue) -> VariantValue { return rawVariantValue; };
 

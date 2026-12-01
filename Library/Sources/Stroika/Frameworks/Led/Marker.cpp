@@ -17,6 +17,7 @@ using namespace Stroika::Frameworks::Led;
  ********************************** MarkerOwner *********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        MarkerOwner::FindNextCharacter
 @DESCRIPTION:   <p>Return the associated @'TextStore::FindNextCharacter' ().</p>
@@ -67,6 +68,7 @@ void MarkerOwner::CopyOut (size_t from, size_t count, Led_tChar* buffer) const
  ************************************ TempMarker ********************************
  ********************************************************************************
  */
+
 TempMarker::TempMarker (TextStore& ts, size_t start, size_t end)
     : fTextStore{ts}
 {

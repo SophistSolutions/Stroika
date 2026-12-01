@@ -49,6 +49,7 @@ namespace {
  ********************* DataExchange::JSON::PrettyPrint **************************
  ********************************************************************************
  */
+
 namespace {
     void Indent_ (const OptionValues_& options, const OutputStream::Ptr<Character>& out, int indentLevel)
     {
@@ -247,6 +248,7 @@ namespace {
  ************************** DataExchange::JSON::Writer **************************
  ********************************************************************************
  */
+
 class Variant::JSON::Writer::Rep_ final : public Variant::Writer::_IRep, Memory::UseBlockAllocationIfAppropriate<Rep_> {
 public:
     OptionValues_ fOptions_;

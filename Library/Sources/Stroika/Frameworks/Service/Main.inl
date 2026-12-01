@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Service {
      ********************************* Service::Main ********************************
      ********************************************************************************
      */
+
     inline const Main::IServiceIntegrationRep& Main::GetServiceRep_ () const
     {
         RequireNotNull (fServiceRep_);

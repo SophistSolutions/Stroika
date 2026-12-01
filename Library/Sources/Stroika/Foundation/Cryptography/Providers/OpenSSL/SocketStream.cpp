@@ -311,6 +311,7 @@ namespace {
  ************** Cryptography::Providers::OpenSSL::SocketStream ******************
  ********************************************************************************
  */
+
 auto Cryptography::Providers::OpenSSL::SocketStream::New (LibRepType&& r) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (move (r))};

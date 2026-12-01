@@ -58,6 +58,7 @@ struct InterceptorChain::Rep_ : InterceptorChain::_IRep {
  *********************** WebServer::InterceptorChain ****************************
  ********************************************************************************
  */
+
 InterceptorChain::InterceptorChain (const Sequence<Interceptor>& interceptors)
     : InterceptorChain{MakeSharedPtr<Rep_> (interceptors)}
 {

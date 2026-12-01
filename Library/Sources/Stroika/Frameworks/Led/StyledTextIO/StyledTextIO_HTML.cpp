@@ -99,6 +99,7 @@ namespace {
  ************************************ HTMLInfo **********************************
  ********************************************************************************
  */
+
 HTMLInfo::EntityRefMapEntry HTMLInfo::sDefaultEntityRefMapTable[] = {
 
     EntityRefMapEntry{"euro", 0x20ac}, // As part of bug request SPR#0852 - this number was given to us. Not in the HTML 4.0 spec (but must be somewhere!)
@@ -453,6 +454,7 @@ int HTMLInfo::RealFontSizeToHTMLFontSize (FontSpecification::FontSize size)
  ******************************* StyledTextIOReader_HTML ************************
  ********************************************************************************
  */
+
 StyledTextIOReader_HTML::StyledTextIOReader_HTML (SrcStream* srcStream, SinkStream* sinkStream, HTMLInfo* saveHTMLInfoInto)
     : StyledTextIOReader{srcStream, sinkStream}
     , fSaveHTMLInfoInto{saveHTMLInfoInto}
@@ -1933,6 +1935,7 @@ SimpleEmbeddedObjectStyleMarker* StyledTextIOWriter_HTML::WriterContext::GetCurS
  ************************** StyledTextIOWriter_HTML *****************************
  ********************************************************************************
  */
+
 StyledTextIOWriter_HTML::StyledTextIOWriter_HTML (SrcStream* srcStream, SinkStream* sinkStream, const HTMLInfo* getHTMLInfoFrom)
     : StyledTextIOWriter (srcStream, sinkStream)
     , fGetHTMLInfoFrom (getHTMLInfoFrom)

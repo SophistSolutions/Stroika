@@ -26,6 +26,7 @@ namespace Stroika::Foundation::Memory {
      *********** SharedByValueSupport::DefaultValueCopier<T,SHARED_IMPL> ************
      ********************************************************************************
      */
+
     template <typename T, typename SHARED_IMPL>
     SHARED_IMPL SharedByValueSupport::DefaultValueCopier (const T& t)
     {
@@ -51,6 +52,7 @@ namespace Stroika::Foundation::Memory {
      *************************** SharedByValue<T, TRAITS> ***************************
      ********************************************************************************
      */
+
 #if !qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     template <typename T, SharedByValueSupport::ITraits<T> TRAITS>
     inline SharedByValue<T, TRAITS>::SharedByValue () noexcept

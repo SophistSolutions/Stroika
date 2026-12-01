@@ -25,6 +25,7 @@ using namespace Stroika::Frameworks::Led;
  ****************************** HidableTextMarkerOwner **************************
  ********************************************************************************
  */
+
 HidableTextMarkerOwner::HidableTextMarkerOwner (TextStore& textStore)
     : fTextStore{textStore}
 {
@@ -488,6 +489,7 @@ void HidableTextMarkerOwner::Invariant_ () const
  ********* HidableTextMarkerOwner::LightUnderlineHidableTextMarker **************
  ********************************************************************************
  */
+
 HidableTextMarkerOwner::LightUnderlineHidableTextMarker::LightUnderlineHidableTextMarker (const IncrementalFontSpecification& fsp)
 {
     fFontSpecification = fsp;
@@ -508,6 +510,7 @@ Color HidableTextMarkerOwner::LightUnderlineHidableTextMarker::GetUnderlineBaseC
  *********************** UniformHidableTextMarkerOwner **************************
  ********************************************************************************
  */
+
 UniformHidableTextMarkerOwner::UniformHidableTextMarkerOwner (TextStore& textStore)
     : inherited{textStore}
 {
@@ -549,6 +552,7 @@ void UniformHidableTextMarkerOwner::MakeRegionHidable (size_t from, size_t to)
  ************* HidableTextMarkerOwner::FontSpecHidableTextMarker ****************
  ********************************************************************************
  */
+
 FontSpecification HidableTextMarkerOwner::FontSpecHidableTextMarker::MakeFontSpec (const StyledTextImager* /*imager*/, const StyleRunElement& runElement) const
 {
     FontSpecification fsp;
@@ -567,6 +571,7 @@ FontSpecification HidableTextMarkerOwner::FontSpecHidableTextMarker::MakeFontSpe
  ******************* ColoredUniformHidableTextMarkerOwner ***********************
  ********************************************************************************
  */
+
 void ColoredUniformHidableTextMarkerOwner::FixupSubMarkers ()
 {
     // Now walk all existing markers, and set their fColor field!!!

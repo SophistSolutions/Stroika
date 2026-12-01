@@ -46,6 +46,7 @@ namespace {
  ******************************** Network::Socket *******************************
  ********************************************************************************
  */
+
 Socket::PlatformNativeHandle Socket::_Protected::mkLowLevelSocket_ (SocketAddress::FamilyType family, Socket::Type socketKind,
                                                                     const optional<IPPROTO>& protocol)
 {
@@ -194,6 +195,7 @@ auto Socket::_Protected::mkLowLevelSocketPair_ (SocketAddress::FamilyType family
  ***************************** Network::Socket::Ptr *****************************
  ********************************************************************************
  */
+
 Socket::PlatformNativeHandle Socket::Ptr::Detach ()
 {
     Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{this->_fThisAssertExternallySynchronized};

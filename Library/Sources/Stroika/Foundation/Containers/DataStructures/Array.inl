@@ -20,6 +20,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *********************************** Array<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline void Array<T>::Invariant () const noexcept
     {
@@ -547,6 +548,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ****************************** Array<>::IteratorBase ***************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Array<T>::IteratorBase::IteratorBase (const Array* data)
         : _fData{data}
@@ -651,6 +653,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *************************** Array<T>::ForwardIterator **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Array<T>::ForwardIterator::ForwardIterator (const Array* data, UnderlyingIteratorRep startAt)
         : inherited{data}
@@ -834,6 +837,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      **************************** Array<T>::BackwardIterator ************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Array<T>::BackwardIterator::BackwardIterator (const Array* data, UnderlyingIteratorRep startAt)
         : inherited{data}

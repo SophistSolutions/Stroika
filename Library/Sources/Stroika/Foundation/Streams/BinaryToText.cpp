@@ -370,6 +370,7 @@ namespace {
  ********************** Streams::BinaryToText::Reader::New **********************
  ********************************************************************************
  */
+
 namespace {
     auto New_ (const InputStream::Ptr<byte>& src, const Characters::CodeCvt<>& codeConverter, SeekableFlag seekable, Reader::ReadAhead readAhead)
         -> InputStream::Ptr<Character>
@@ -450,6 +451,7 @@ auto BinaryToText::Reader::New (const Traversal::Iterable<Character>& src) -> In
  ************************* Streams::BinaryToText::Convert ***********************
  ********************************************************************************
  */
+
 String BinaryToText::Convert (const Memory::BLOB& src)
 {
     return BinaryToText::Reader::New (src).ReadAll ();

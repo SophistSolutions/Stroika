@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
      ************************ XML::DOM::XPath::Expression ***************************
      ********************************************************************************
      */
+
     template <Characters::IConvertibleToString ST>
     inline XPath::Expression::Expression (ST&& e, const Options& o)
         : Expression{String{e}, o}
@@ -34,6 +35,7 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
      ****************************** XML::DOM::Node::Ptr *****************************
      ********************************************************************************
      */
+
     inline Node::Ptr::Ptr (const shared_ptr<IRep>& from)
         : fRep_{from}
     {
@@ -111,6 +113,7 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
      ************************* XML::DOM::Element::Ptr *******************************
      ********************************************************************************
      */
+
     inline Element::Ptr::Ptr (nullptr_t)
         : Node::Ptr{nullptr}
     {
@@ -352,6 +355,7 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
      ************************ XML::DOM::Document::Ptr *******************************
      ********************************************************************************
      */
+
     inline Document::Ptr::Ptr (nullptr_t)
         : fRep_{}
     {

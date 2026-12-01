@@ -10,6 +10,7 @@ namespace Stroika::Foundation::DataExchange {
      ********************* InternetMediaTypeNotSupportedException *******************
      ********************************************************************************
      */
+
     inline InternetMediaTypeNotSupportedException::InternetMediaTypeNotSupportedException ()
         : Execution::Exception<runtime_error>{"Internet Media Type not supported"sv}
     {

@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Time {
      ************************************ TimeOfDay *********************************
      ********************************************************************************
      */
+
     inline constexpr TimeOfDay::TimeOfDay (uint32_t t)
         : fTime_{t}
     {

@@ -105,6 +105,7 @@ void AppSettings::Private_::MoreOptionsData_Storage_IMPL_::Set (const MoreOption
  *************************** AppSettings::TestUse1 ******************************
  ********************************************************************************
  */
+
 void AppSettings::TestUse1 ()
 {
     // This will be by far the most common use pattern - just read some field of the configuration object
@@ -118,6 +119,7 @@ void AppSettings::TestUse1 ()
  *************************** AppSettings::TestUse2 ******************************
  ********************************************************************************
  */
+
 void AppSettings::TestUse2 ()
 {
     // or read several fields all guaranteed within this same snapshot (not holding a lock duing the action)
@@ -133,6 +135,7 @@ void AppSettings::TestUse2 ()
  *************************** AppSettings::TestUse3 ******************************
  ********************************************************************************
  */
+
 void AppSettings::TestUse3 ()
 {
     if (gModuleConfiguration.Get ().fEnabled) {
@@ -148,6 +151,7 @@ void AppSettings::TestUse3 ()
  *************************** AppSettings::TestUse4 ******************************
  ********************************************************************************
  */
+
 void AppSettings::TestUse4 ()
 {
     // Use Update () to atomically update data

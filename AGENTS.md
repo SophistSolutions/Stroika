@@ -528,6 +528,9 @@ still compile". Say which one you did.
   Do NOT use `@copydoc` for this: doxygen expands it, the extension does not, so hover shows the raw
   `@copydoc ...` text. `@see` is dropped by the extension entirely. Apply this opportunistically when
   touching a header; a whole-tree sweep would bury real changes.
+- **A blank line after each section banner** (`/* *** Name *** */`) in a `.inl` or `.cpp`. The C/C++ extension shows the
+  comment directly above a function's DEFINITION, where there is one, in place of the doc on its declaration - so a banner
+  touching the first definition after it made that function's hover show the banner (BufferedInputStream::New, 2026-12-01).
 - **`not` / `or` / `and`, not `!` / `||` / `&&`** - in expressions and in `#if` (`#if not defined(X)`), on lines you
   write or touch, even when the neighbouring line uses the symbol. Not a sweep.
 - **Platform `#if` / `#elif` chains in alphabetical order** (Linux, MacOS, ..., Windows); insert a new platform in order.

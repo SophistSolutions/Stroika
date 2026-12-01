@@ -31,6 +31,7 @@ using namespace Stroika::Foundation::Characters::CString;
  ************************* Characters::CString::FormatV *************************
  ********************************************************************************
  */
+
 string Characters::CString::FormatV (const char* format, va_list argsList)
 {
     RequireNotNull (format);
@@ -186,6 +187,7 @@ DISABLE_COMPILER_MSC_WARNING_END (6262)
  ************************* Characters::CString::Format **************************
  ********************************************************************************
  */
+
 string Characters::CString::Format (const char* format, ...)
 {
     va_list argsList;
@@ -218,6 +220,7 @@ wstring Characters::CString::Format (const wchar_t* format, ...)
  ********************************* LimitLength **********************************
  ********************************************************************************
  */
+
 namespace {
     template <typename STRING>
     inline STRING LimitLength_HLPR_ (const STRING& str, size_t maxLen, bool keepLeft, const STRING& kELIPSIS)
@@ -255,6 +258,7 @@ wstring Characters::CString::LimitLength (const wstring& str, size_t maxLen, boo
  *************************** StripTrailingCharIfAny *****************************
  ********************************************************************************
  */
+
 namespace {
     template <typename STRING>
     inline STRING StripTrailingCharIfAny_HLPR_ (const STRING& str, typename STRING::value_type c)
@@ -283,6 +287,7 @@ wstring Characters::CString::StripTrailingCharIfAny (const wstring& s, wchar_t c
  ****************************** HexString2Int ***********************************
  ********************************************************************************
  */
+
 unsigned int Characters::CString::HexString2Int (const string& s)
 {
     unsigned long l = strtoul (s.c_str (), nullptr, 16);
@@ -316,6 +321,7 @@ unsigned int Characters::CString::HexString2Int (const wstring& s)
  ********************************* String2Int ***********************************
  ********************************************************************************
  */
+
 long long int Characters::CString::Private_::String2Int_ (const string& s)
 {
     // nothing needed todo to pin the value to min/max
@@ -333,6 +339,7 @@ long long int Characters::CString::Private_::String2Int_ (const wstring& s)
  ********************************* String2UInt ***********************************
  ********************************************************************************
  */
+
 unsigned long long int Characters::CString::Private_::String2UInt_ (const string& s)
 {
     // nothing needed todo to pin the value to min/max

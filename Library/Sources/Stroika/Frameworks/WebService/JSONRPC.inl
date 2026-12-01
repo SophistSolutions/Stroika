@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::WebService::JSONRPC {
      ****************************** JSONRPC::Request ********************************
      ********************************************************************************
      */
+
     inline const Foundation::DataExchange::ObjectVariantMapper Request::kMapper = [] () {
         using namespace Foundation::DataExchange;
         ObjectVariantMapper m;
@@ -52,6 +53,7 @@ namespace Stroika::Frameworks::WebService::JSONRPC {
      ****************************** JSONRPC::Error **********************************
      ********************************************************************************
      */
+
     inline const Foundation::DataExchange::ObjectVariantMapper Error::kMapper = [] () {
         using namespace Foundation::DataExchange;
         ObjectVariantMapper m;
@@ -68,6 +70,7 @@ namespace Stroika::Frameworks::WebService::JSONRPC {
      ***************************** JSONRPC::Response ********************************
      ********************************************************************************
      */
+
     inline const Foundation::DataExchange::ObjectVariantMapper Response::kMapper = [] () {
         using namespace Foundation::DataExchange;
         ObjectVariantMapper m;

@@ -54,6 +54,7 @@ using Execution::Platform::Windows::ThrowIfZeroGetLastError;
  ******************* FileSystem::FileSizeToDisplayString ************************
  ********************************************************************************
  */
+
 String IO::FileSystem::FileSizeToDisplayString (FileOffset_t bytes)
 {
     if (bytes < 1000) {
@@ -72,6 +73,7 @@ String IO::FileSystem::FileSizeToDisplayString (FileOffset_t bytes)
  ************************ FileSystem::SetFileAccessWideOpened *******************
  ********************************************************************************
  */
+
 /*
  * Sets permissions for users on a given folder to full control
  *
@@ -148,6 +150,7 @@ void IO::FileSystem::SetFileAccessWideOpened (const filesystem::path& filePathNa
  ********************** FileSystem::is_cygwin_symlink ***************************
  ********************************************************************************
  */
+
 bool FileSystem::is_cygwin_symlink (const filesystem::path& p)
 {
     if (filesystem::exists (p)) {
@@ -170,6 +173,7 @@ bool FileSystem::is_cygwin_symlink (const filesystem::path& p)
  ********************** FileSystem::read_cygwin_symlink *************************
  ********************************************************************************
  */
+
 filesystem::path FileSystem::read_cygwin_symlink (const filesystem::path& p)
 {
     if (filesystem::exists (p)) [[likely]] {
@@ -196,6 +200,7 @@ filesystem::path FileSystem::read_cygwin_symlink (const filesystem::path& p)
  ************************** FileSystem::GetVolumeName ***************************
  ********************************************************************************
  */
+
 String IO::FileSystem::GetVolumeName (const filesystem::path& driveLetterAbsPath)
 {
 #if qStroika_Platform_Windows
@@ -221,6 +226,7 @@ String IO::FileSystem::GetVolumeName (const filesystem::path& driveLetterAbsPath
  ******************************* FileSystem::CopyFile ***************************
  ********************************************************************************
  */
+
 void IO::FileSystem::CopyFile (const filesystem::path& srcFile, const filesystem::path& destPath)
 {
 #if qStroika_Platform_Windows
@@ -240,6 +246,7 @@ void IO::FileSystem::CopyFile (const filesystem::path& srcFile, const filesystem
  ***************************** FileSystem::FindFiles ****************************
  ********************************************************************************
  */
+
 vector<String> IO::FileSystem::FindFiles (const filesystem::path& path, const String& fileNameToMatch)
 {
     vector<String> result;
@@ -277,6 +284,7 @@ vector<String> IO::FileSystem::FindFiles (const filesystem::path& path, const St
  ************************* FileSystem::FindFilesOneDirUnder *********************
  ********************************************************************************
  */
+
 vector<String> IO::FileSystem::FindFilesOneDirUnder (const filesystem::path& path, const String& fileNameToMatch)
 {
     if (path.empty ()) {
@@ -314,6 +322,7 @@ vector<String> IO::FileSystem::FindFilesOneDirUnder (const filesystem::path& pat
  ********************* FileSystem::DirectoryChangeWatcher ***********************
  ********************************************************************************
  */
+
 IO::FileSystem::DirectoryChangeWatcher::DirectoryChangeWatcher (const filesystem::path& directoryName, bool watchSubTree, DWORD notifyFilter)
     : fDirectory{directoryName}
     , fWatchSubTree{watchSubTree}
@@ -367,6 +376,7 @@ void IO::FileSystem::DirectoryChangeWatcher::ThreadProc (void* lpParameter)
  ********************** FileSystem::AdjustSysErrorMode **************************
  ********************************************************************************
  */
+
 UINT AdjustSysErrorMode::GetErrorMode ()
 {
     UINT good = ::SetErrorMode (0);

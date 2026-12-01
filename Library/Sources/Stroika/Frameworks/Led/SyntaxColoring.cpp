@@ -24,6 +24,7 @@ using ColoredStyleMarker    = SyntaxColoringMarkerOwner::ColoredStyleMarker;
  ******************************** TrivialRGBSyntaxAnalyzer **********************
  ********************************************************************************
  */
+
 void TrivialRGBSyntaxAnalyzer::AdjustLookBackRange (TextStore* /*ts*/, size_t* /*lookBackStart*/, size_t* /*lookBackTo*/) const
 {
 }
@@ -68,6 +69,7 @@ void TrivialRGBSyntaxAnalyzer::AddMarkers (TextStore* ts, TextInteractor* /*inte
  ************************* TableDrivenKeywordSyntaxAnalyzer *********************
  ********************************************************************************
  */
+
 const Led_tChar* kCPlusPlusKeywordTable[] = {
     //nb: do to quirky lookup code, arrange table so no prefixing keyword comes before
     // longer one. Cuz we always match shortest one first!
@@ -453,6 +455,7 @@ void TableDrivenKeywordSyntaxAnalyzer::AddMarkers (TextStore* ts, TextInteractor
  ************************** SyntaxColoringMarkerOwner ***************************
  ********************************************************************************
  */
+
 SyntaxColoringMarkerOwner::SyntaxColoringMarkerOwner (TextInteractor& interactor, TextStore& textStore, const SyntaxAnalyzer& syntaxAnalyzer)
     : inherited ()
     , fInteractor (interactor)
@@ -482,6 +485,7 @@ void SyntaxColoringMarkerOwner::RecheckAll ()
  ************************* SimpleSyntaxColoringMarkerOwner **********************
  ********************************************************************************
  */
+
 SimpleSyntaxColoringMarkerOwner::SimpleSyntaxColoringMarkerOwner (TextInteractor& interactor, TextStore& textStore, const SyntaxAnalyzer& syntaxAnalyzer)
     : inherited (interactor, textStore, syntaxAnalyzer)
     , fMarkers ()
@@ -551,6 +555,7 @@ void SimpleSyntaxColoringMarkerOwner::RecheckRange (size_t updateFrom, size_t up
  *************************** WindowedSyntaxColoringMarkerOwner ******************
  ********************************************************************************
  */
+
 WindowedSyntaxColoringMarkerOwner::WindowedSyntaxColoringMarkerOwner (TextInteractor& interactor, TextStore& textStore, const SyntaxAnalyzer& syntaxAnalyzer)
     : inherited (interactor, textStore, syntaxAnalyzer)
     , fMarkers ()
@@ -686,6 +691,7 @@ void WindowedSyntaxColoringMarkerOwner::RecheckRange (size_t updateFrom, size_t 
  ******************************** ColoredStyleMarker ****************************
  ********************************************************************************
  */
+
 FontSpecification ColoredStyleMarker::MakeFontSpec (const StyledTextImager* imager, const StyleRunElement& /*runElement*/) const
 {
     RequireNotNull (imager);

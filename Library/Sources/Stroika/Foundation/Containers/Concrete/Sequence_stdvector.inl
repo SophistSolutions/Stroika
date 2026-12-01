@@ -199,6 +199,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************************* Sequence_stdvector<T> **************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Sequence_stdvector<T>::Sequence_stdvector ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

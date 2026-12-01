@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Characters {
      ***************** Characters::AdjustNulTerminatedStringSpan ********************
      ********************************************************************************
      */
+
     template <typename CHAR_T, size_t EXTENT>
         requires (same_as<remove_cv_t<CHAR_T>, char> or same_as<remove_cv_t<CHAR_T>, SDKChar>)
     span<CHAR_T, EXTENT> AdjustNulTerminatedStringSpan (span<CHAR_T, EXTENT> s)
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Characters {
      ***************************** Characters::Narrow2SDK ***************************
      ********************************************************************************
      */
+
     inline SDKString Narrow2SDK (span<const char> s)
     {
 #if qStroika_Foundation_Characters_SDKUseswchar_t
@@ -99,6 +101,7 @@ namespace Stroika::Foundation::Characters {
      **************************** Characters::NarrowSDK2Wide ************************
      ********************************************************************************
      */
+
     inline wstring NarrowSDK2Wide (span<const char> s)
     {
         // No need to special case qStroika_Foundation_Characters_SDKUseswchar_t cuz SDK2Wide is a no-op inlinable in that case
@@ -123,6 +126,7 @@ namespace Stroika::Foundation::Characters {
      ***************************** Characters::SDK2Narrow ***************************
      ********************************************************************************
      */
+
     inline string SDK2Narrow (span<const SDKChar> s)
     {
 #if qStroika_Foundation_Characters_SDKUseswchar_t
@@ -191,6 +195,7 @@ namespace Stroika::Foundation::Characters {
      ******************************* Characters::SDK2Wide ***************************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Characters_SDKUseswchar_t
     inline wstring SDK2Wide (span<const SDKChar> s)
     {
@@ -225,6 +230,7 @@ namespace Stroika::Foundation::Characters {
      ******************************* Characters::Wide2SDK ***************************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Characters_SDKUseswchar_t
     inline SDKString Wide2SDK (span<const SDKChar> s)
     {

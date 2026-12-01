@@ -44,6 +44,7 @@ String UPnP::SSDP::MakeServerHeaderValue (const String& useProductTokenWithVersi
  *************************** SSDP::DefaultInterfaceFilter ***********************
  ********************************************************************************
  */
+
 bool UPnP::SSDP::DefaultInterfaceFilter (const Interface& i)
 {
     return i.fType != Interface::Type::eLoopback and i.fStatus and i.fStatus->Contains (Interface::Status::eRunning);
@@ -54,6 +55,7 @@ bool UPnP::SSDP::DefaultInterfaceFilter (const Interface& i)
  ********************** SSDP::Private_::GetSSDPInterfaces ***********************
  ********************************************************************************
  */
+
 InterfacesByID UPnP::SSDP::Private_::GetSSDPInterfaces (const InterfaceFilter& filter)
 {
     return SystemInterfacesMgr{}.GetAll ().Where ([&] (const Interface& i) { return filter (i); });
@@ -64,6 +66,7 @@ InterfacesByID UPnP::SSDP::Private_::GetSSDPInterfaces (const InterfaceFilter& f
  ********************** SSDP::Private_::UpdateMemberships ***********************
  ********************************************************************************
  */
+
 InterfacesByID UPnP::SSDP::Private_::UpdateMemberships (const Traversal::Iterable<pair<ConnectionlessSocket::Ptr, InternetAddress>>& socketsAndGroups,
                                                         const InterfaceFilter& filter, const InterfacesByID& joinedBefore)
 {
@@ -143,6 +146,7 @@ InterfacesByID UPnP::SSDP::Private_::UpdateMemberships (const Traversal::Iterabl
  ************************* SSDP::Private_::ReceivedOn ***************************
  ********************************************************************************
  */
+
 optional<Interface::SystemIDType> UPnP::SSDP::Private_::ReceivedOn (const optional<ConnectionlessSocket::PacketInfo>& packetInfo,
                                                                     const InterfacesByID&                             interfaces)
 {
@@ -159,6 +163,7 @@ optional<Interface::SystemIDType> UPnP::SSDP::Private_::ReceivedOn (const option
  ******************** SSDP::Private_::NetworkChangeFollower *********************
  ********************************************************************************
  */
+
 namespace {
     // how long address additions must stop for, before acting on them - a network coming up adds its addresses within moments
     constexpr Time::DurationSeconds kNetworkChangesQuietPeriod_{1.0};
@@ -246,6 +251,7 @@ UPnP::SSDP::Private_::NetworkChangeFollower::~NetworkChangeFollower ()          
  ********************* SSDP::Private_::FollowNetworkChanges *********************
  ********************************************************************************
  */
+
 optional<UPnP::SSDP::Private_::NetworkChangeFollower> UPnP::SSDP::Private_::FollowNetworkChanges (const function<void ()>& onNetworkAppeared)
 {
     try {
@@ -265,6 +271,7 @@ optional<UPnP::SSDP::Private_::NetworkChangeFollower> UPnP::SSDP::Private_::Foll
  ************************ SSDP::Private_::RandomDuration ************************
  ********************************************************************************
  */
+
 Time::DurationSeconds UPnP::SSDP::Private_::RandomDuration (Time::DurationSeconds atMost)
 {
     Require (atMost >= 0s);
@@ -280,6 +287,7 @@ Time::DurationSeconds UPnP::SSDP::Private_::RandomDuration (Time::DurationSecond
  ************************** SSDP::Private_::StopThread **************************
  ********************************************************************************
  */
+
 void UPnP::SSDP::Private_::StopThread (Execution::Thread::CleanupPtr* thread)
 {
     RequireNotNull (thread);

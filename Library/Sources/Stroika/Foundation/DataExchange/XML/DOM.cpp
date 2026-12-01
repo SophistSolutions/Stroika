@@ -36,6 +36,7 @@ using Memory::MakeSharedPtr;
  ********************** XPath::XPathExpressionNotSupported **********************
  ********************************************************************************
  */
+
 XPath::XPathExpressionNotSupported::XPathExpressionNotSupported ()
     : Execution::Exception<runtime_error> ("XPath implementation doesn't support that XML expression"_k)
 {
@@ -46,6 +47,7 @@ XPath::XPathExpressionNotSupported::XPathExpressionNotSupported ()
  ********************** XPath::Expression::Options ******************************
  ********************************************************************************
  */
+
 String XPath::Expression::Options::ToString () const
 {
     StringBuilder sb;
@@ -65,6 +67,7 @@ String XPath::Expression::Options::ToString () const
  ************************** XPath::Expression ***********************************
  ********************************************************************************
  */
+
 namespace {
     struct XPathExpRep_ final : XPath::Expression ::IRep {
         String                     fExpression_;
@@ -105,6 +108,7 @@ String XPath::Expression::ToString () const
  ****************************** Element::IRep ***********************************
  ********************************************************************************
  */
+
 Element::Ptr Element::IRep::GetChildElementByID (const String& id) const
 {
     for (Node::Ptr c : this->GetChildren ()) {
@@ -123,6 +127,7 @@ Element::Ptr Element::IRep::GetChildElementByID (const String& id) const
  ********************************* Node::Ptr ************************************
  ********************************************************************************
  */
+
 String Node::Ptr::ToString () const
 {
     if (PeekRep () == nullptr) {
@@ -148,6 +153,7 @@ auto Element::Ptr::GetChild (const NameWithNamespace& eltName) const -> Ptr
  *************************** DOM::Document::Ptr *********************************
  ********************************************************************************
  */
+
 void Document::Ptr::Validate (const Schema::Ptr& schema) const
 {
     RequireNotNull (schema);
@@ -170,6 +176,7 @@ String Document::Ptr::ToString () const
  *************************** DOM::Document::New *********************************
  ********************************************************************************
  */
+
 Document::Ptr Document::New (const Providers::IDOMProvider& p)
 {
     return Document::Ptr{p.DocumentFactory (nullptr, nullptr)};

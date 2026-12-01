@@ -16,6 +16,7 @@ using namespace Stroika::Frameworks::Led;
  ******************************** LedLineItServerItem ***************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNAMIC (LedLineItServerItem, COleServerItem)
 
 LedLineItServerItem::LedLineItServerItem (LedLineItDocument* pContainerDoc)

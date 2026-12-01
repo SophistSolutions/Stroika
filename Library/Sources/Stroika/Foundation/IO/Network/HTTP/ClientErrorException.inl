@@ -12,6 +12,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ************************* HTTP::ClientErrorException ***************************
      ********************************************************************************
      */
+
     inline ClientErrorException::ClientErrorException (Status status, const String& reason)
         : inherited{status, reason}
     {

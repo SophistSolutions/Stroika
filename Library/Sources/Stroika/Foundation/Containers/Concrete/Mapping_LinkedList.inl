@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********** Mapping_LinkedList<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_***************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
     class Mapping_LinkedList<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ : public IImplRepBase_,
@@ -186,6 +187,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *************** Mapping_LinkedList<KEY_TYPE, MAPPED_VALUE_TYPE> ****************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline Mapping_LinkedList<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_LinkedList ()
         : Mapping_LinkedList{equal_to<KEY_TYPE>{}}

@@ -19,6 +19,7 @@ namespace Stroika::Foundation::Containers {
      ******************************** Collection<T> *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Collection<T>::Collection ()
         : inherited{Factory::Collection_Factory<value_type>::sThe ()}
@@ -352,6 +353,7 @@ namespace Stroika::Foundation::Containers {
      ********************************* operator+ ************************************
      ********************************************************************************
      */
+
     template <typename T>
     Collection<T> operator+ (const Iterable<T>& lhs, const Collection<T>& rhs)
     {

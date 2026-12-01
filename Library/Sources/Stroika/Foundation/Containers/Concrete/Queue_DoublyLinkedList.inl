@@ -114,6 +114,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      **************************** Queue_DoublyLinkedList<T> *************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Queue_DoublyLinkedList<T>::Queue_DoublyLinkedList ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

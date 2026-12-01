@@ -22,6 +22,7 @@ using namespace Stroika::Foundation::Streams;
  ************************* Cryptography::SSL::SocketStream **********************
  ********************************************************************************
  */
+
 auto Cryptography::SSL::SocketStream::New ([[maybe_unused]] const ConnectionOrientedStreamSocket::Ptr& sd,
                                            [[maybe_unused]] const ClientContext::Options&              o) -> Ptr
 {

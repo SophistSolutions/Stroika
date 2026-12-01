@@ -52,6 +52,7 @@ using Memory::BLOB;
  **************************** WebServer::Response *******************************
  ********************************************************************************
  */
+
 namespace {
     /**
      *  Very confused about what is going on here. Only tested with HTTP 1.1, but both chrome and msft edge dont

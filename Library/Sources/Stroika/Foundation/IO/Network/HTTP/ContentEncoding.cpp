@@ -15,6 +15,7 @@ using namespace Stroika::Foundation::IO::Network::HTTP;
  ************************** HTTPs::ContentEncoding ******************************
  ********************************************************************************
  */
+
 template <>
 String ContentEncodings::As<String> () const
 {

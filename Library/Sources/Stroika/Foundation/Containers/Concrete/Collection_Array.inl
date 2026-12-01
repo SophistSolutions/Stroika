@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********************** Collection_Array<T,TRAITS>::Rep_ ************************
      ********************************************************************************
      */
+
     template <typename T>
     class Collection_Array<T>::Rep_ : public Collection_Array<T>::IImplRep_, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
     private:
@@ -140,6 +141,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************* Collection_Array<T,TRAITS> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Collection_Array<T>::Collection_Array ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

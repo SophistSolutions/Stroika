@@ -36,6 +36,7 @@ using namespace Stroika::Frameworks::UPnP::SSDP::Client;
  *************************** CachingListener::Rep_ ******************************
  ********************************************************************************
  */
+
 class CachingListener::Rep_ {
 private:
     // where it is in force: each network it was heard on (nullopt: one not known), until its max-age runs out there
@@ -316,6 +317,7 @@ private:
  ******************************** CachingListener *******************************
  ********************************************************************************
  */
+
 CachingListener::CachingListener (const Options& options)
     : fRep_{MakeSharedPtr<Rep_> (options)}
 {

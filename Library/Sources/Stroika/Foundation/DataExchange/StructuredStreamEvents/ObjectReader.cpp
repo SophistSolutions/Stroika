@@ -36,6 +36,7 @@ using Time::TimeOfDay;
  *********************** ObjectReaderIElementConsumer ***************************
  ********************************************************************************
  */
+
 shared_ptr<IElementConsumer> IElementConsumer::HandleChildStart ([[maybe_unused]] const Name& name)
 {
     return nullptr;
@@ -58,6 +59,7 @@ void IElementConsumer::Deactivating ()
  **************************** Registry::SimpleReader_<> *************************
  ********************************************************************************
  */
+
 String Registry::TrimXMLWhitespace_ (const String& text)
 {
     return text.Trim ([] (Characters::Character c) { return c == ' ' or c == '\t' or c == '\r' or c == '\n'; });
@@ -181,6 +183,7 @@ void Registry::SimpleReader_<Time::Duration>::Deactivating ()
  ****************************** IgnoreNodeReader ********************************
  ********************************************************************************
  */
+
 shared_ptr<IElementConsumer> IgnoreNodeReader::HandleChildStart ([[maybe_unused]] const StructuredStreamEvents::Name& name)
 {
     return shared_from_this ();
@@ -191,6 +194,7 @@ shared_ptr<IElementConsumer> IgnoreNodeReader::HandleChildStart ([[maybe_unused]
  *********************************** Context ************************************
  ********************************************************************************
  */
+
 Context::Context (const Registry& registry, const shared_ptr<IElementConsumer>& initialTop)
     : fObjectReaderRegistry_ (registry)
 {
@@ -210,6 +214,7 @@ String Context::TraceLeader_ () const
  ********************* Registry::IConsumerDelegateToContext *********************
  ********************************************************************************
  */
+
 void IConsumerDelegateToContext::StartElement (const Name& name, const Mapping<Name, String>& attributes)
 {
     AssertNotNull (fContext.GetTop ());
@@ -255,6 +260,7 @@ void IConsumerDelegateToContext::TextInsideElement (const String& text)
  ****************************** Registry::ReadDownToReader **********************
  ********************************************************************************
  */
+
 ReadDownToReader::ReadDownToReader (const shared_ptr<IElementConsumer>& theUseReader)
     : fReader2Delegate2_ (theUseReader)
 {
@@ -295,6 +301,7 @@ shared_ptr<IElementConsumer> ReadDownToReader::HandleChildStart (const Name& nam
  ****** StructuredStreamEvents::ObjectReader::ThrowUnRecognizedStartElt *********
  ********************************************************************************
  */
+
 [[noreturn]] void StructuredStreamEvents::ObjectReader::ThrowUnRecognizedStartElt (const StructuredStreamEvents::Name& name)
 {
     Execution::Throw (BadFormatException{Characters::CString::Format (L"Unrecognized start tag '%s'", name.fLocalName.As<wstring> ().c_str ())});

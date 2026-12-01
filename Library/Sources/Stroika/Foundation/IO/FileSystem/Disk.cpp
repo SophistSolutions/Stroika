@@ -44,6 +44,7 @@ DEFINE_GUID (GUID_DEVINTERFACE_DISK, 0x53f56307L, 0xb6bf, 0x11d0, 0x94, 0xf2, 0x
  ************************** IO::FileSystem::DiskInfoType ************************
  ********************************************************************************
  */
+
 String DiskInfoType::ToString () const
 {
     StringBuilder sb;
@@ -64,6 +65,7 @@ String DiskInfoType::ToString () const
  **************************** FileSystem::GetAvailableDisks *********************
  ********************************************************************************
  */
+
 #if qCaptureDiskDeviceInfoWindows_
 namespace {
     list<wstring> GetPhysicalDiskDeviceInfo_ ()

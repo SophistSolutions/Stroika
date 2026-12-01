@@ -174,6 +174,7 @@ namespace {
  ********************** NeighborsMonitor::Neighbor ******************************
  ********************************************************************************
  */
+
 String NeighborsMonitor::Neighbor::ToString () const
 {
     StringBuilder sb;
@@ -190,6 +191,7 @@ String NeighborsMonitor::Neighbor::ToString () const
  ******************************** NeighborsMonitor ******************************
  ********************************************************************************
  */
+
 class NeighborsMonitor::Rep_ {
 public:
     Rep_ (const Options& o)

@@ -40,6 +40,7 @@ namespace Stroika::Foundation::Characters {
      ***************************** CodeCvt<CHAR_T>::IRep ****************************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
     size_t CodeCvt<CHAR_T>::IRep::_Bytes2Characters (span<const byte> from) const
     {
@@ -58,6 +59,7 @@ namespace Stroika::Foundation::Characters {
      *********************** CodeCvt<CHAR_T>::UTFConvertRep_ ************************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
 #if qCompilerAndStdLib_template_second_concept_Buggy
     template <typename SERIALIZED_CHAR_T>
@@ -136,6 +138,7 @@ namespace Stroika::Foundation::Characters {
      ********************* CodeCvt<CHAR_T>::Latin1ConvertRep_ ***********************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
     struct CodeCvt<CHAR_T>::Latin1ConvertRep_ : CodeCvt<CHAR_T>::IRep {
         using ConversionResult           = UTFConvert::ConversionResult;
@@ -202,6 +205,7 @@ namespace Stroika::Foundation::Characters {
      ****************** CodeCvt<CHAR_T>::UTFConvertSwappedRep_ **********************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
 #if qCompilerAndStdLib_template_second_concept_Buggy
     template <typename SERIALIZED_CHAR_T>
@@ -250,6 +254,7 @@ namespace Stroika::Foundation::Characters {
      *********************** CodeCvt<CHAR_T>::UTF2UTFRep_ ***************************
      ********************************************************************************
      */
+
     /*
      * Utility rep to wrap some kind of rep along with (optional) UTFConvert, to complete
      * conversion from bytes to/from desired rep generally through some intermediary rep.
@@ -615,6 +620,7 @@ namespace Stroika::Foundation::Characters {
      ************************* CodeCvt<CHAR_T>::Options *****************************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IUNICODECanAlwaysConvertTo) FROM_CHAR_T_OPTIONS>
     constexpr inline auto CodeCvt<CHAR_T>::Options::New (typename CodeCvt<FROM_CHAR_T_OPTIONS>::Options o) -> Options
@@ -627,6 +633,7 @@ namespace Stroika::Foundation::Characters {
      ******************************* CodeCvt<CHAR_T> ********************************
      ********************************************************************************
      */
+
     template <IUNICODECanAlwaysConvertTo CHAR_T>
     inline CodeCvt<CHAR_T>::CodeCvt (const Options& options)
         : fRep_{Memory::MakeSharedPtr<UTFConvertRep_<char8_t>> (options)} // default, is to serialize to UTF-8

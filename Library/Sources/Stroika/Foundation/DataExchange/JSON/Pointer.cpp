@@ -22,6 +22,7 @@ using namespace Stroika::Foundation::DataExchange::JSON;
  ************************ JSON::PointerType::MapElt *****************************
  ********************************************************************************
  */
+
 String JSON::PointerType::Context::MapElt::ToString () const
 {
     StringBuilder sb;
@@ -37,6 +38,7 @@ String JSON::PointerType::Context::MapElt::ToString () const
  *********************** JSON::PointerType::SeqElt ******************************
  ********************************************************************************
  */
+
 String JSON::PointerType::Context::SeqElt::ToString () const
 {
     StringBuilder sb;
@@ -52,6 +54,7 @@ String JSON::PointerType::Context::SeqElt::ToString () const
  *********************** JSON::PointerType::Context *****************************
  ********************************************************************************
  */
+
 namespace {
     using MapElt = JSON::PointerType::Context::MapElt;
     using SeqElt = JSON::PointerType::Context::SeqElt;
@@ -105,6 +108,7 @@ String JSON::PointerType::Context::ToString () const
  ******************************** JSON::PointerType *****************************
  ********************************************************************************
  */
+
 namespace Stroika::Foundation::DataExchange::JSON {
     template <>
     PointerType::PointerType (const String& s)

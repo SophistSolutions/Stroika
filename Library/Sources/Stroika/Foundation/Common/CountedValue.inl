@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Common {
      *************** Common::CountedValue<VALUE_TYPE, COUNTER_TYPE> *****************
      ********************************************************************************
      */
+
     template <typename VALUE_TYPE, typename COUNTER_TYPE>
         requires (default_initializable<COUNTER_TYPE> and unsigned_integral<COUNTER_TYPE>)
     constexpr CountedValue<VALUE_TYPE, COUNTER_TYPE>::CountedValue ()

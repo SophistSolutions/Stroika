@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange::Compression {
      ********************* DataExchange::Compression::Reader ************************
      ********************************************************************************
      */
+
     inline Reader::Reader (const shared_ptr<IRep>& rep)
         : fRep_{rep}
     {

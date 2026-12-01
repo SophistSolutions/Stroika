@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ************************ IO::Network::HTTP::Response ***************************
      ********************************************************************************
      */
+
     inline Response::Response (Response&& src)
         : Response{}
     {

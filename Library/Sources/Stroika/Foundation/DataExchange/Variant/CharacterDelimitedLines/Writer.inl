@@ -9,6 +9,7 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
      ******************** CharacterDelimitedLines::Writer ***************************
      ********************************************************************************
      */
+
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
     inline Writer::Writer ()
         : Writer{Options{}}

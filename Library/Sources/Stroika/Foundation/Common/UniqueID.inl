@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Common {
      ****************************** Common::UniqueID ********************************
      ********************************************************************************
      */
+
     template <typename TAG>
     constexpr UniqueID<TAG>::UniqueID (uint64_t id)
         : fID_{id}

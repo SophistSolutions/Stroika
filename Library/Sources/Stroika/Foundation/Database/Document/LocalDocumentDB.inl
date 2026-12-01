@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Database::Document::LocalDocumentDB {
      ****************************** LocalDocumentDB::Ptr ****************************
      ********************************************************************************
      */
+
     inline LocalDocumentDB::Ptr::Ptr (const Ptr& src)
         : Ptr{Debug::UncheckedDynamicPointerCast<IRep> (src)}
     {

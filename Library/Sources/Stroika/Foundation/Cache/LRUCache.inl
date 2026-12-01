@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Cache {
      ************ LRUCache<KEY, VALUE, TRAITS>::LRUCache_::CacheIterator_ ***********
      ********************************************************************************
      */
+
     template <typename KEY, typename VALUE, LRUCacheSupport::ITraits<KEY, VALUE> TRAITS>
     struct LRUCache<KEY, VALUE, TRAITS>::CacheIterator_ {
         explicit CacheIterator_ (CacheElement_** start, CacheElement_** end)
@@ -60,6 +61,7 @@ namespace Stroika::Foundation::Cache {
      ************* LRUCache<KEY, VALUE, TRAITS>::CacheIterator_ *********************
      ********************************************************************************
      */
+
     template <typename KEY, typename VALUE, LRUCacheSupport::ITraits<KEY, VALUE> TRAITS>
     struct LRUCache<KEY, VALUE, TRAITS>::CacheElement_ {
         CacheElement_*          fNext{nullptr};
@@ -72,6 +74,7 @@ namespace Stroika::Foundation::Cache {
      ********************** LRUCache<KEY, VALUE, TRAITS>> ***************************
      ********************************************************************************
      */
+
     template <typename KEY, typename VALUE, LRUCacheSupport::ITraits<KEY, VALUE> TRAITS>
     inline LRUCache<KEY, VALUE, TRAITS>::LRUCache ()
         requires (same_as<typename TRAITS::KeyHashFunctionType, nullptr_t> and same_as<typename TRAITS::KeyEqualsCompareFunctionType, equal_to<KEY>>)
@@ -427,6 +430,7 @@ namespace Stroika::Foundation::Cache {
      **** Factory::LRUCache::Maker<KEY,VALUE,InternallySynchronized,STATS_TYPE> *****
      ********************************************************************************
      */
+
     namespace Factory::LRUCache {
         template <typename KEY, typename VALUE, InternallySynchronized internallySynchronized, typename STATS_TYPE>
         template <Common::IEqualsComparer<KEY> KEY_EQUALS_COMPARER>

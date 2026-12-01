@@ -17,6 +17,7 @@ namespace Stroika::Foundation::DataExchange {
      ********************************** VariantValue ********************************
      ********************************************************************************
      */
+
     inline VariantValue::VariantValue (nullptr_t)
         : VariantValue{}
     {

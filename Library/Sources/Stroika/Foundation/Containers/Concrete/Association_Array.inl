@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************ Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ **************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
     class Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_
@@ -182,6 +183,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************* Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE> *******************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>::Association_Array ()
         : Association_Array{equal_to<KEY_TYPE>{}}

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *************************** SortedSet_stdset<T>::Rep_ **************************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IInOrderComparer<T>) INORDER_COMPARER>
     class SortedSet_stdset<T>::Rep_ : public IImplRepBase_, public Memory::UseBlockAllocationIfAppropriate<Rep_<INORDER_COMPARER>> {
@@ -172,6 +173,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ****************************** SortedSet_stdset<T> *****************************
      ********************************************************************************
      */
+
     template <typename T>
     inline SortedSet_stdset<T>::SortedSet_stdset ()
         requires (totally_ordered<T>)

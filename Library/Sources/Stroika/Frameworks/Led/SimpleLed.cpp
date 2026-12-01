@@ -17,6 +17,7 @@ using namespace Stroika::Frameworks::Led;
  ***************************** SimpleLedWordProcessor ***************************
  ********************************************************************************
  */
+
 SimpleLedWordProcessor::SimpleLedWordProcessor ()
     : inherited ()
     , fCommandHandler (kMaxUndoLevels)
@@ -43,6 +44,7 @@ END_MESSAGE_MAP ()
  ******************************** SimpleLedLineEditor ***************************
  ********************************************************************************
  */
+
 SimpleLedLineEditor::SimpleLedLineEditor ()
     : inherited ()
     , fCommandHandler (kMaxUndoLevels)

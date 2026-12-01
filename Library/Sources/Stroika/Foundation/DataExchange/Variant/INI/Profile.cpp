@@ -18,6 +18,7 @@ using namespace Stroika::Foundation::DataExchange::Variant::INI;
  ************************** DataExchange::INI::Section **************************
  ********************************************************************************
  */
+
 String Section::ToString () const
 {
     return "{ properties: "sv + Characters::ToString (fProperties) + "}"sv;
@@ -28,6 +29,7 @@ String Section::ToString () const
  ************************** DataExchange::INI::Profile **************************
  ********************************************************************************
  */
+
 String Profile::ToString () const
 {
     Characters::StringBuilder sb;
@@ -47,6 +49,7 @@ String Profile::ToString () const
  ************************** DataExchange::INI::Convert **************************
  ********************************************************************************
  */
+
 Profile INI::Convert (const VariantValue& v)
 {
     Profile                       profile;

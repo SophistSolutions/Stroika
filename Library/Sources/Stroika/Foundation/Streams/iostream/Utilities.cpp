@@ -31,6 +31,7 @@ DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-d
  ********************* Streams::iostream::ReadTextStream ************************
  ********************************************************************************
  */
+
 wstring Streams::iostream::ReadTextStream (istream& in)
 {
     streamoff start = in.tellg ();
@@ -84,6 +85,7 @@ wstring Streams::iostream::ReadTextStream (wistream& in)
  *********************** Streams::iostream::ReadBytes ***************************
  ********************************************************************************
  */
+
 vector<byte> Streams::iostream::ReadBytes (istream& in)
 {
     streamoff start = in.tellg ();
@@ -112,6 +114,7 @@ vector<byte> Streams::iostream::ReadBytes (istream& in)
  ********************** Streams::iostream::WriteBytes ***************************
  ********************************************************************************
  */
+
 void Streams::iostream::WriteBytes (ostream& out, const vector<byte>& s)
 {
     out.write (reinterpret_cast<const char*> (Containers::Start (s)), s.size ());

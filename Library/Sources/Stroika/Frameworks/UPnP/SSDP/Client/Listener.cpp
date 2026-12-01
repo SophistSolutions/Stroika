@@ -48,6 +48,7 @@ using namespace Stroika::Frameworks::UPnP::SSDP::Client;
  ****************************** Listener::Rep_ **********************************
  ********************************************************************************
  */
+
 class Listener::Rep_ : public enable_shared_from_this<Listener::Rep_> {
 public:
     Rep_ (const Options& options)
@@ -232,6 +233,7 @@ private:
  ************************************* Listener *********************************
  ********************************************************************************
  */
+
 Listener::Listener (const Options& options)
     : fRep_{Memory::MakeSharedPtr<Rep_> (options)}
 {

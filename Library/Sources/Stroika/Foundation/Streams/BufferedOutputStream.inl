@@ -166,6 +166,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
      ********************* Streams::BufferedOutputStream::New ***********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (const typename OutputStream::Ptr<ELEMENT_TYPE>& realOut, const optional<size_t>& bufferSize) -> Ptr<ELEMENT_TYPE>
     {
@@ -216,6 +217,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
      ****************** BufferedOutputStream::Ptr<ELEMENT_TYPE> *********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline Ptr<ELEMENT_TYPE>::Ptr (const shared_ptr<Private_::IRep_<ELEMENT_TYPE>>& from)
         : inherited{from}

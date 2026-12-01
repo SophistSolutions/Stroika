@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers::Private {
      *********** SkipListBasedContainer<THIS_CONTAINER,BASE_CONTAINER> **************
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER, typename BASE_CONTAINER, bool USING_IREP>
     inline void SkipListBasedContainer<THIS_CONTAINER, BASE_CONTAINER, USING_IREP>::ReBalance ()
     {
@@ -29,6 +30,7 @@ namespace Stroika::Foundation::Containers::Private {
      *** SkipListBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP> ******
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER_REP, typename BASE_CONTAINER_REP>
     void SkipListBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP>::ReBalance ()
     {

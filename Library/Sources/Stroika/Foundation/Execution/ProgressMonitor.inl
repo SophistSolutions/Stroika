@@ -19,6 +19,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** ProgressMonitor::Rep_ ****************************
      ********************************************************************************
      */
+
     class ProgressMonitor::Rep_ : public Memory::UseBlockAllocationIfAppropriate<Rep_> {
     public:
         Rep_ () = default;
@@ -35,6 +36,7 @@ namespace Stroika::Foundation::Execution {
      *********************** ProgressMonitor::CurrentTaskInfo ***********************
      ********************************************************************************
      */
+
     inline ProgressMonitor::CurrentTaskInfo::CurrentTaskInfo (const Characters::String& taskName, const DataExchange::VariantValue& details)
         : fName{taskName}
         , fDetails{details}
@@ -46,6 +48,7 @@ namespace Stroika::Foundation::Execution {
      ****************************** ProgressMonitor *********************************
      ********************************************************************************
      */
+
     inline ProgressMonitor::ProgressMonitor (const shared_ptr<Rep_>& rep)
         : fRep_{rep}
     {
@@ -71,6 +74,7 @@ namespace Stroika::Foundation::Execution {
      *************************** ProgressMonitor::Updater ***************************
      ********************************************************************************
      */
+
     inline ProgressMonitor::Updater::Updater (const Updater& src)
         : fRep_{src.fRep_}
         , fFromProg_{src.fFromProg_}
@@ -168,6 +172,7 @@ namespace Stroika::Foundation::Execution {
      ************************ MakeInputStreamWithProgress ***************************
      ********************************************************************************
      */
+
     template <typename T>
     Streams::InputStream::Ptr<T> MakeInputStreamWithProgress (const Streams::InputStream::Ptr<T>& in, ProgressMonitor::Updater progress)
     {

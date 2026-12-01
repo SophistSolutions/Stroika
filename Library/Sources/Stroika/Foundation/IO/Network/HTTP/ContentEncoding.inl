@@ -11,6 +11,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ***************************** HTTP::ContentEncoding ****************************
      ********************************************************************************
      */
+
     inline ContentEncoding::ContentEncoding (AtomType a)
         : fRep_{a}
     {
@@ -46,6 +47,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ****************************** HTTP::ContentEncodings **************************
      ********************************************************************************
      */
+
     inline ContentEncodings::ContentEncodings (const Traversal::Iterable<ContentEncoding>& src)
         : Sequence<ContentEncoding>{src}
     {

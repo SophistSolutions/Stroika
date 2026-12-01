@@ -295,6 +295,7 @@ namespace {
  ******************** Cryptography::OpenSSLInputStream **************************
  ********************************************************************************
  */
+
 namespace {
     void ApplySettings2CTX_ (EVP_CIPHER_CTX* ctx, const EVP_CIPHER* cipher, Direction d, bool nopad, bool useArgumentKeyLength,
                              const Memory::BLOB& key, const Memory::BLOB& initialIV)
@@ -353,6 +354,7 @@ OpenSSLCryptoParams::OpenSSLCryptoParams (CipherAlgorithm alg, const DerivedKey&
  ******************** Cryptography::OpenSSLInputStream **************************
  ********************************************************************************
  */
+
 auto OpenSSLInputStream::New (const OpenSSLCryptoParams& cryptoParams, Direction direction, const InputStream::Ptr<byte>& realIn)
     -> Streams::InputStream::Ptr<byte>
 {
@@ -378,6 +380,7 @@ auto OpenSSLInputStream::New (Execution::InternallySynchronized internallySynchr
  ******************* Cryptography::OpenSSLOutputStream **************************
  ********************************************************************************
  */
+
 auto OpenSSLOutputStream::New (const OpenSSLCryptoParams& cryptoParams, Direction direction, const OutputStream::Ptr<byte>& realOut)
     -> Streams::OutputStream::Ptr<byte>
 {

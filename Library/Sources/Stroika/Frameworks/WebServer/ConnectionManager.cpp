@@ -125,6 +125,7 @@ namespace {
  ************ WebServer::ConnectionManager::Statistics::ThreadPool **************
  ********************************************************************************
  */
+
 String WebServer::ConnectionManager::Statistics::ThreadPool::ToString () const
 {
     StringBuilder sb = this->ThreadPool::Statistics::ToString ().SubString (0, -1);
@@ -138,6 +139,7 @@ String WebServer::ConnectionManager::Statistics::ThreadPool::ToString () const
  ******* WebServer::ConnectionManager::Statistics::ConnectionStatistics *********
  ********************************************************************************
  */
+
 String WebServer::ConnectionManager::Statistics::ConnectionStatistics::ToString () const
 {
     StringBuilder sb;
@@ -158,6 +160,7 @@ String WebServer::ConnectionManager::Statistics::ConnectionStatistics::ToString 
  **************** WebServer::ConnectionManager::Statistics **********************
  ********************************************************************************
  */
+
 Characters::String WebServer::ConnectionManager::Statistics::ToString () const
 {
     StringBuilder sb;
@@ -173,6 +176,7 @@ Characters::String WebServer::ConnectionManager::Statistics::ToString () const
  ************************ WebServer::ConnectionManager **************************
  ********************************************************************************
  */
+
 ConnectionManager::ConnectionManager (const SocketAddress& bindAddress, const Sequence<Route>& routes, const Options& options)
     : ConnectionManager{Sequence<SocketAddress>{bindAddress}, routes, options}
 {

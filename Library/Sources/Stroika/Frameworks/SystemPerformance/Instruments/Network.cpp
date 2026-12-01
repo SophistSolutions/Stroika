@@ -93,6 +93,7 @@ namespace {
  *********************** Instruments::Network::IOStatistics *********************
  ********************************************************************************
  */
+
 IOStatistics& IOStatistics::operator+= (const IOStatistics& rhs)
 {
     Memory::AccumulateIf (&fTotalBytesSent, rhs.fTotalBytesSent);
@@ -117,6 +118,7 @@ IOStatistics& IOStatistics::operator+= (const IOStatistics& rhs)
  ******************* Instruments::Network::IOStatistics *************************
  ********************************************************************************
  */
+
 String Instruments::Network::IOStatistics::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Network::Instrument::kObjectVariantMapper.FromObject (*this));
@@ -127,6 +129,7 @@ String Instruments::Network::IOStatistics::ToString () const
 ********************** Instruments::Network::Info ******************************
 ********************************************************************************
 */
+
 String Instruments::Network::Info::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Network::Instrument::kObjectVariantMapper.FromObject (*this));
@@ -137,6 +140,7 @@ String Instruments::Network::Info::ToString () const
 ********************** Instruments::Network::InterfaceInfo *********************
 ********************************************************************************
 */
+
 String Instruments::Network::InterfaceInfo::ToString () const
 {
     return DataExchange::Variant::JSON::Writer{}.WriteAsString (Network::Instrument::kObjectVariantMapper.FromObject (*this));
@@ -567,6 +571,7 @@ namespace {
  ********************** Instruments::Network::Instrument ************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper Instruments::Network::Instrument::kObjectVariantMapper = [] () -> ObjectVariantMapper {
     ObjectVariantMapper mapper;
     mapper.Add (mapper.MakeCommonSerializer_NamedEnumerations<Interface::Type> ());
@@ -637,6 +642,7 @@ Instruments::Network::Instrument::Instrument (const Options& options)
  ********* SystemPerformance::Instrument::CaptureOneMeasurement *****************
  ********************************************************************************
  */
+
 template <>
 Instruments::Network::Info SystemPerformance::Instrument::CaptureOneMeasurement (Range<TimePointSeconds>* outMeasuredAt)
 {

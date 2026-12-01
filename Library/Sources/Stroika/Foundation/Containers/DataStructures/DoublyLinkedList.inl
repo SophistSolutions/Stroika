@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ***************************** DoublyLinkedList<T>::Link_ ***********************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr DoublyLinkedList<T>::Link_::Link_ (ArgByValueType<T> item, Link_* prev, Link_* next)
         : fItem{item}
@@ -28,6 +29,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ******************************* DoublyLinkedList<T> ****************************
      ********************************************************************************
      */
+
     template <typename T>
     inline DoublyLinkedList<T>::DoublyLinkedList ()
     {
@@ -610,6 +612,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ********************** DoublyLinkedList<T>::ForwardIterator ********************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr DoublyLinkedList<T>::ForwardIterator::ForwardIterator ([[maybe_unused]] const DoublyLinkedList* data, UnderlyingIteratorRep startAt) noexcept
         : _fCurrent{startAt}
@@ -748,6 +751,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ***************** DoublyLinkedList<T>::BidirectionalIterator *******************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr DoublyLinkedList<T>::BidirectionalIterator::BidirectionalIterator ([[maybe_unused]] const DoublyLinkedList* data,
                                                                                  UnderlyingIteratorRep                    startAt) noexcept

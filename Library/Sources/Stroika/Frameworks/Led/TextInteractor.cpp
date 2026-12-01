@@ -250,6 +250,7 @@ namespace {
  ************************* TextInteractor::DialogSupport ************************
  ********************************************************************************
  */
+
 void TextInteractor::DialogSupport::DisplayFindDialog (Led_tString* /*findText*/, const vector<Led_tString>& /*recentFindSuggestions*/,
                                                        bool* /*wrapSearch*/, bool* /*wholeWordSearch*/, bool* /*caseSensative*/, bool* /*pressedOK*/)
 {
@@ -293,6 +294,7 @@ void TextInteractor::DialogSupport::DisplaySpellCheckDialog (SpellCheckDialogCal
  ******************** TextInteractor::UndoableContextHelper *********************
  ********************************************************************************
  */
+
 TextInteractor::UndoableContextHelper::UndoableContextHelper (TextInteractor& ti, const SDKString& cmdName, bool allowSmartCNPExpansion)
     : fSimplePlainTextInsertOptimization (false)
     , fTextInteractor (ti)
@@ -400,6 +402,7 @@ void TextInteractor::UndoableContextHelper::CommandComplete (size_t endOfInsert)
  ************************* TextInteractor::PreReplaceInfo ***********************
  ********************************************************************************
  */
+
 TextInteractor::PreReplaceInfo::PreReplaceInfo ()
     : fTextInteractor (nullptr)
     , fUpdateMode (TextInteractor::eNoUpdate)

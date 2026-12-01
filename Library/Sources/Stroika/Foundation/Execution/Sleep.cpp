@@ -20,6 +20,7 @@ using namespace Stroika::Foundation::Time;
  *************************** Execution::SleepUntil ******************************
  ********************************************************************************
  */
+
 void Execution::SleepUntil (Time::TimePointSeconds untilTickCount)
 {
     Thread::CheckForInterruption (); // assure always check at least once, since interruption point

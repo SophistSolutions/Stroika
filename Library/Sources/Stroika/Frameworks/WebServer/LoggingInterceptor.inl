@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::WebServer {
      ************************* ILogHandler::MessageInstance *************************
      ********************************************************************************
      */
+
     inline ILogHandler::MessageInstance::MessageInstance (Message& m, Time::TimePointSeconds startedAt)
         : fMessage{m}
         , fStartedAt{startedAt}

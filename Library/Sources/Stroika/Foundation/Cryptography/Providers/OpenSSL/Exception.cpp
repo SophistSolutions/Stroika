@@ -57,6 +57,7 @@ namespace {
  ***************************** Cryptography::Exception **************************
  ********************************************************************************
  */
+
 Exception::Exception (InternalErrorCodeType errorCode)
     : inherited{GetMessage (errorCode)}
     , fErrorCode_{errorCode}

@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Memory {
      *************************** GetObjectOwningField *******************************
      ********************************************************************************
      */
+
     template <typename APPARENT_MEMBER_TYPE, typename OUTER_OBJECT, typename AGGREGATED_OBJECT_TYPE>
     inline OUTER_OBJECT* GetObjectOwningField (APPARENT_MEMBER_TYPE* aggregatedMember, AGGREGATED_OBJECT_TYPE (OUTER_OBJECT::* aggregatedPtrToMember))
     {

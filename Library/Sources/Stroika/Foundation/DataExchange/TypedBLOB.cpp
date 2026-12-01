@@ -20,6 +20,7 @@ using namespace Stroika::Foundation::DataExchange;
  *************************** DataExchange::TypedBLOB ****************************
  ********************************************************************************
  */
+
 String TypedBLOB::ToString () const
 {
     StringBuilder sb;

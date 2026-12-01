@@ -85,6 +85,7 @@ namespace Stroika::Foundation::Streams::SplitterOutputStream {
      ********************** Streams::SplitterOutputStream::New **********************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE>
     inline auto New (const typename OutputStream::Ptr<ELEMENT_TYPE>& realOut1, const typename OutputStream::Ptr<ELEMENT_TYPE>& realOut2)
         -> Ptr<ELEMENT_TYPE>

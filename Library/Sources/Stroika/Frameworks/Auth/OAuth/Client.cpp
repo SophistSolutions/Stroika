@@ -38,6 +38,7 @@ using Memory::BLOB;
  ************************* Auth::OAuth::TokenRequest ****************************
  ********************************************************************************
  */
+
 namespace {
     // a secret as ToString prints it: '*', for eMaskSensitiveData
     template <typename T>
@@ -160,6 +161,7 @@ TokenRequest TokenRequest::FromWireFormat (const TypedBLOB& src)
  ************************* Auth::OAuth::TokenResponse ***************************
  ********************************************************************************
  */
+
 String TokenResponse::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
@@ -235,6 +237,7 @@ TokenResponse TokenResponse::FromWireFormat (const TypedBLOB& src)
  ********************* Auth::OAuth::TokenRevocationRequest **********************
  ********************************************************************************
  */
+
 String TokenRevocationRequest::ToString (SensitiveData sensitiveData) const
 {
     StringBuilder sb;
@@ -298,6 +301,7 @@ TypedBLOB TokenRevocationRequest::ToWireFormat () const
  ******************** Auth::OAuth::TokenIntrospectionResponse *******************
  ********************************************************************************
  */
+
 String TokenIntrospectionResponse::ToString () const
 {
     StringBuilder sb;
@@ -349,6 +353,7 @@ TokenIntrospectionResponse TokenIntrospectionResponse::FromWireFormat (const Typ
  ****************************** Auth::OAuth::UserInfo ***************************
  ********************************************************************************
  */
+
 String UserInfo::ToString () const
 {
     StringBuilder sb;
@@ -402,6 +407,7 @@ UserInfo UserInfo::FromWireFormat (const TypedBLOB& src)
  ***************************** Auth::OAuth::Fetcher *****************************
  ********************************************************************************
  */
+
 Fetcher::Fetcher (const ProviderConfiguration& providerConfiguration, const Options& options)
     : fProviderConfiguration_{providerConfiguration}
     , fOptions_{options}

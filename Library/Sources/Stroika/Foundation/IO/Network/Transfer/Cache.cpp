@@ -189,6 +189,7 @@ namespace {
  ******************* Transfer::Cache::Element ***********************************
  ********************************************************************************
  */
+
 Transfer::Cache::Element::Element (const Response& response)
     : fBody{response.GetData ()}
 {
@@ -359,6 +360,7 @@ String Transfer::Cache::Element::ToString () const
  **************************** Transfer::Cache ***********************************
  ********************************************************************************
  */
+
 Transfer::Cache::Ptr Transfer::Cache::New (const Options& options)
 {
     return Ptr{Memory::MakeSharedPtr<DefaultCacheRep_> (options)};

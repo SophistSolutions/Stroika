@@ -16,6 +16,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ************************ SparseDataHyperRectangle_Factory<T> *******************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     constexpr SparseDataHyperRectangle_Factory<T, INDEXES...>::SparseDataHyperRectangle_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -60,6 +61,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     inline auto SparseDataHyperRectangle_Factory<T, INDEXES...>::Default () -> const SparseDataHyperRectangle_Factory&
     {

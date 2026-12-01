@@ -17,6 +17,7 @@ using namespace Stroika::Foundation::Characters;
  ******************** Characters::CharacterEncodingException ********************
  ********************************************************************************
  */
+
 CharacterEncodingException::CharacterEncodingException (EncodingOrDecoding encodingOrDecoding, optional<size_t> atSourceOffset,
                                                         const optional<String>& encoding)
     : inherited{[=] () {

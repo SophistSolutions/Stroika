@@ -30,6 +30,7 @@ using namespace Stroika::Foundation::Characters;
  *********************************** Common::GUID *******************************
  ********************************************************************************
  */
+
 Common::GUID Common::GUID::mk_ (const string& src)
 {
     Common::GUID r;
@@ -93,6 +94,7 @@ Common::GUID Common::GUID::GenerateNew () noexcept
  ************** DataExchange::DefaultSerializer<Common::GUID> *******************
  ********************************************************************************
  */
+
 Memory::BLOB DataExchange::DefaultSerializer<Common::GUID>::operator() (const Common::GUID& arg) const
 {
     return Memory::BLOB{arg.begin (), arg.end ()};

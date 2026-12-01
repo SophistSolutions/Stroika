@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ************************ Execution::WhenTimeExceeded ***************************
      ********************************************************************************
      */
+
     inline WhenTimeExceeded::WhenTimeExceeded ([[maybe_unused]] Time::DurationSeconds callIfTakesLongerThan, [[maybe_unused]] nullptr_t f)
         : fRunIfTakesTooLong_{nullptr}
     {

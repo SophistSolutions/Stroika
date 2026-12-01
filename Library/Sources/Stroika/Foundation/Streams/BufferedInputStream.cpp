@@ -19,6 +19,7 @@ using namespace Stroika::Foundation::Streams;
  ************** Streams::BufferedInputStream::Private_ **************************
  ********************************************************************************
  */
+
 [[noreturn]] void BufferedInputStream::Private_::ThrowCannotSeekFromEnd_ ()
 {
     // should throw or assert?

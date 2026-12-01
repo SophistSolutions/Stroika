@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Execution::Platform::POSIX;
  ************* Execution::Platform::POSIX::SemWaitableEvent *********************
  ********************************************************************************
  */
+
 SemWaitableEvent::SemWaitableEvent ()
 {
     [[maybe_unused]] constexpr int kpshared     = 0; // shared between threads of a process

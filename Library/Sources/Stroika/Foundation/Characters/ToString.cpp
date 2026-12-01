@@ -17,6 +17,7 @@ using namespace Stroika::Foundation::Characters;
  **************** Characters::ToStringDefaults::ToString ************************
  ********************************************************************************
  */
+
 String Characters::ToStringDefaults::ToString (const exception_ptr& e)
 {
     static const String kExceptPrefix_{"Exception: "sv};

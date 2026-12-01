@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Execution {
      *********************************** DLLLoader **********************************
      ********************************************************************************
      */
+
     inline DLLLoader::operator DLLHandle () const
     {
         EnsureNotNull (fModule_);

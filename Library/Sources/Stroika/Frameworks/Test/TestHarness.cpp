@@ -226,6 +226,7 @@ void Test::WarnTestIssue (const Foundation::Characters::String& issue)
  ***************************** Test::ExpectAbortEnds ****************************
  ********************************************************************************
  */
+
 void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop)
 {
     atomic<bool>           running{false};
@@ -281,6 +282,7 @@ void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>
  ******************* Test::ClockContinuitySampler *******************************
  ********************************************************************************
  */
+
 Test::ClockContinuitySampler::ClockContinuitySampler (Time::DurationSeconds sampleEvery)
     : fSampler_{[this, sampleEvery] () {
         Time::TimePointSeconds prev = Time::GetTickCount ();

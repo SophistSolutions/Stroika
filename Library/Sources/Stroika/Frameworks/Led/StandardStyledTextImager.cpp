@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::Led;
  ************************** AbstractStyleDatabaseRep ****************************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_Debug_AssertionsChecked
 void AbstractStyleDatabaseRep::Invariant_ () const
 {
@@ -30,6 +31,7 @@ void AbstractStyleDatabaseRep::Invariant_ () const
  *************** StandardStyledTextImager::StandardStyleMarker ******************
  ********************************************************************************
  */
+
 #if qStroika_Frameworks_Led_SupportGDI
 void StandardStyleMarker::DrawSegment (const StyledTextImager* imager, const StyleRunElement& /*runElement*/, Tablet* tablet, size_t from,
                                        size_t to, const TextLayoutBlock& text, const Led_Rect& drawInto, const Led_Rect& /*invalidRect*/,
@@ -64,6 +66,7 @@ DistanceType StandardStyleMarker::MeasureSegmentBaseLine (const StyledTextImager
  **************** StandardStyledTextImager::StyleDatabaseRep ********************
  ********************************************************************************
  */
+
 StyleDatabaseRep::StyleDatabaseRep (TextStore& textStore)
     : inheritedMC{textStore, GetStaticDefaultFont ()}
 {
@@ -137,6 +140,7 @@ void StyleDatabaseRep::Invariant_ () const
  ****************************** StandardStyledTextImager ************************
  ********************************************************************************
  */
+
 void StandardStyledTextImager::HookLosingTextStore ()
 {
     inherited::HookLosingTextStore ();

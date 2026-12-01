@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** Implementation Details ***************************
      ********************************************************************************
      */
+
     // defined out of order cuz used earlier
     inline SimpleTextImager::RowReference::RowReference (PartitionMarker* partitionMarker)
         : fPartitionMarker (partitionMarker)

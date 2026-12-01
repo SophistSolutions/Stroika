@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
         ***************************** Implementation Details ***************************
         ********************************************************************************
         */
+
     //  class   MarkerCover<MARKER,MARKERINFO,INCREMENTALMARKERINFO>
     template <typename MARKER, typename MARKERINFO, typename INCREMENTALMARKERINFO>
     MarkerCover<MARKER, MARKERINFO, INCREMENTALMARKERINFO>::MarkerCover (TextStore& useTextStore, MARKERINFO defaultInfo)

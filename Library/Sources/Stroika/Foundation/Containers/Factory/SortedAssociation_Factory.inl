@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ********* SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, TRAITS> **************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     constexpr SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::SortedAssociation_Factory (FactoryFunctionType f)
         : fFactory_{f}
@@ -63,6 +64,7 @@ namespace Stroika::Foundation::Containers::Factory {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename VALUE_TYPE, ITotallyOrderingComparer<KEY_TYPE> COMPARER>
     inline auto SortedAssociation_Factory<KEY_TYPE, VALUE_TYPE, COMPARER>::Default () -> const SortedAssociation_Factory&
     {

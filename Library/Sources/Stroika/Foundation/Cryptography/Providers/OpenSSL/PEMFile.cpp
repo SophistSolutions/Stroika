@@ -109,6 +109,7 @@ namespace {
  ********************* Cryptography::Providers::OpenSSL::PEMFile ****************
  ********************************************************************************
  */
+
 auto Cryptography::Providers::OpenSSL::PEMFile::New (const Memory::BLOB& pemData) -> Ptr
 {
     return MakeSharedPtr<Rep_> (pemData);

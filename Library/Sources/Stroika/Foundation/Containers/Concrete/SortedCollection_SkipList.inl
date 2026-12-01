@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********************** SortedCollection_SkipList<T>::Rep_ *********************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (Common::IThreeWayComparer<T>) COMPARER>
     class SortedCollection_SkipList<T>::Rep_ : public Private::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>,
@@ -178,6 +179,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********************** SortedCollection_SkipList<T> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     inline SortedCollection_SkipList<T>::SortedCollection_SkipList ()
         : SortedCollection_SkipList{compare_three_way{}}

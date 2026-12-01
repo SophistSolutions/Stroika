@@ -1621,6 +1621,7 @@ namespace {
  ********************* Provider::Xerces::xercesString2String ********************
  ********************************************************************************
  */
+
 String Providers::Xerces::xercesString2String (const XMLCh* s, const XMLCh* e)
 {
     if constexpr (same_as<XMLCh, char16_t>) {
@@ -1664,6 +1665,7 @@ String Providers::Xerces::xercesString2String (const XMLCh* t)
  ************************* XML::Providers::LibXML2::Provider ********************
  ********************************************************************************
  */
+
 namespace {
     // Xerces itself: the provider, and each schema and document it makes, hold one of these (as a shared_ptr<const void>), so
     // XMLPlatformUtils::Terminate runs once the last of them is gone, in whatever order they go

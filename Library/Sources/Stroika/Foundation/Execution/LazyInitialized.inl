@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Execution {
      ****************************** LazyInitialized<T> ******************************
      ********************************************************************************
      */
+
     template <typename T>
     template <invocable F>
     constexpr LazyInitialized<T>::LazyInitialized (F&& oneTimeGetter)

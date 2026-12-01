@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::PrivateKey {
      ********************* OpenSSL::PrivateKey::LibRepType **************************
      ********************************************************************************
      */
+
     inline LibRepType::LibRepType (nullptr_t)
         : inherited{nullptr, &::EVP_PKEY_free}
     {
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::PrivateKey {
      *************************** OpenSSL::PrivateKey::Ptr ***************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& p)
         : inherited{p}
     {

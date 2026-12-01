@@ -28,6 +28,7 @@ struct Charset::Rep_ : Memory::UseBlockAllocationIfAppropriate<Charset::Rep_> {
  ****************************** Characters::Charset *****************************
  ********************************************************************************
  */
+
 Charset::Charset (const std::string& charsetName)
     : fRep_{MakeSharedPtr<Rep_> (String{charsetName})} // conversion throws if not valid ascii
 {

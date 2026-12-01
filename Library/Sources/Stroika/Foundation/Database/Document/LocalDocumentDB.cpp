@@ -862,6 +862,7 @@ namespace {
  *********************** SQL::LocalDocumentDB::New ******************************
  ********************************************************************************
  */
+
 auto Document::LocalDocumentDB::New (const Options& options) -> Ptr
 {
     switch (options.fInternallySynchronizedLetter) {

@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Cryptography::PKI {
      ************************ Cryptography::PEMFile::Ptr ****************************
      ********************************************************************************
      */
+
     inline Memory::BLOB PEMFile::Ptr::GetData () const
     {
         return get ()->GetData ();

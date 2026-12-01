@@ -236,6 +236,7 @@ namespace {
  ***************** Execution::ProcessRunner::Exception **************************
  ********************************************************************************
  */
+
 String ProcessRunner::Exception::mkMsg_ (const String& errorMessage, const optional<String>& stderrSubset,
                                          const optional<ExitStatusType>& wExitStatus, const optional<SignalID>& wTermSig)
 {
@@ -268,6 +269,7 @@ String ProcessRunner::Exception::mkMsg_ (const String& errorMessage, const optio
  **************** Execution::ProcessRunner::ProcessResultType *******************
  ********************************************************************************
  */
+
 void ProcessRunner::ProcessResultType::ThrowIfFailed ()
 {
     if (fExitStatus and *fExitStatus != 0) {
@@ -300,6 +302,7 @@ String ProcessRunner::ProcessResultType::ToString () const
  **************** Execution::ProcessRunner::BackgroundProcess *******************
  ********************************************************************************
  */
+
 ProcessRunner::BackgroundProcess::BackgroundProcess ()
     : fRep_{MakeSharedPtr<Rep_> ()}
 {

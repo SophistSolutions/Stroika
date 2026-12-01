@@ -11,6 +11,7 @@ namespace Stroika::Foundation::DataExchange::JSON {
      ********************************** JSON::JWT ***********************************
      ********************************************************************************
      */
+
     inline Mapping<String, String> JWT::GetHeaderClaims () const
     {
         return fHeaderClaims_;

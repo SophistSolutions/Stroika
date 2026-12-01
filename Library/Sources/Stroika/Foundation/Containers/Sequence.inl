@@ -20,6 +20,7 @@ namespace Stroika::Foundation::Containers {
      ******************** Sequence<T>::TemporaryElementReference_ *******************
      ********************************************************************************
      */
+
     /*
      * TemporaryElementReference_ is a private implementation detail, so we can do:
      *      Sequence<int> x;    // and initialize with several items, and then
@@ -130,6 +131,7 @@ namespace Stroika::Foundation::Containers {
      ******** Sequence<T>::_IRep::IndexBasedRandomAccessIteratorRep_ ***************
      ********************************************************************************
      */
+
     /*
      *  Generic RandomAccessIterator<T>::IRep, implemented purely in terms of _IRep::GetAt ()/size () -
      *  so it works for ANY Sequence<T> backend, but at the cost of a GetAt () call per step (which could
@@ -221,6 +223,7 @@ namespace Stroika::Foundation::Containers {
      **************************** Sequence<T>::_IRep ********************************
      ********************************************************************************
      */
+
     template <typename T>
     BidirectionalIterator<T> Sequence<T>::_IRep::_MakeBidirectionalIterator_ViaGetAt () const
     {
@@ -237,6 +240,7 @@ namespace Stroika::Foundation::Containers {
      ******************************** Sequence<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Sequence<T>::Sequence ()
         : inherited{Factory::Sequence_Factory<T>::sThe ()}
@@ -865,6 +869,7 @@ namespace Stroika::Foundation::Containers {
      ********************************* operator+ ************************************
      ********************************************************************************
      */
+
     template <typename T>
     Sequence<T> operator+ (const Iterable<T>& lhs, const Sequence<T>& rhs)
     {

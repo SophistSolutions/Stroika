@@ -17,6 +17,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
      ****************** DownhillSimplexMinimization::Options ************************
      ********************************************************************************
      */
+
     template <typename FLOAT_TYPE>
     Characters::String Options<FLOAT_TYPE>::ToString () const
     {
@@ -33,6 +34,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
      ****************** DownhillSimplexMinimization::Results ************************
      ********************************************************************************
      */
+
     template <typename FLOAT_TYPE>
     Characters::String Results<FLOAT_TYPE>::ToString () const
     {
@@ -50,6 +52,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
      ******************** DownhillSimplexMinimization::Run **************************
      ********************************************************************************
      */
+
     namespace PRIVATE_ {
         using Containers::Sequence;
         using namespace LinearAlgebra;

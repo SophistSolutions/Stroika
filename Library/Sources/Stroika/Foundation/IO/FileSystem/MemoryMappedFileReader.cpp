@@ -43,6 +43,7 @@ using Execution::Platform::Windows::ThrowIfZeroGetLastError;
  ***************************** MemoryMappedFileReader ***************************
  ********************************************************************************
  */
+
 MemoryMappedFileReader::MemoryMappedFileReader (const filesystem::path& fileName)
 {
     auto            activity = LazyEvalActivity ([&] () -> String { return "memory mapping {} for read access"_f(fileName); });

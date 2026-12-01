@@ -173,6 +173,7 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
      ***************** InputStreamFromStdIStream<ELEMENT_TYPE>::New *****************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE, typename BASIC_ISTREAM_ELEMENT_TYPE, typename BASIC_ISTREAM_TRAITS_TYPE>
     inline auto New (basic_istream<BASIC_ISTREAM_ELEMENT_TYPE, BASIC_ISTREAM_TRAITS_TYPE>& originalStream) -> Ptr<ELEMENT_TYPE>
         requires ((same_as<ELEMENT_TYPE, byte> and same_as<BASIC_ISTREAM_ELEMENT_TYPE, char>) or

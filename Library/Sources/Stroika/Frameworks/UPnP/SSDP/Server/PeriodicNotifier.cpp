@@ -46,6 +46,7 @@ namespace {
  ******************************** PeriodicNotifier ******************************
  ********************************************************************************
  */
+
 PeriodicNotifier::PeriodicNotifier (const Iterable<Advertisement>& advertisements, const LocationProvider& location, const Options& options)
     : fNotifyingOn_{Memory::MakeSharedPtr<Execution::Synchronized<InterfacesByID>> ()}
 {

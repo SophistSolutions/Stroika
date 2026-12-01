@@ -118,6 +118,7 @@ namespace Stroika::Foundation::Containers::LockFreeDataStructures {
      ***************** LockFreeDataStructures::forward_list<T>::node_ ***************
      ********************************************************************************
      */
+
     template <typename T>
     class forward_list<T>::node_ {
     public:
@@ -160,6 +161,7 @@ namespace Stroika::Foundation::Containers::LockFreeDataStructures {
      ***************** LockFreeDataStructures::forward_list<T> **********************
      ********************************************************************************
      */
+
     template <typename T>
     inline forward_list<T>::forward_list ()
         : fFirst_{kTerminalSentinel_}

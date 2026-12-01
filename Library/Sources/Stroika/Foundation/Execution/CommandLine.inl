@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ************************** CommandLine::Option *********************************
      ********************************************************************************
      */
+
     constexpr bool CommandLine::Option::IsPositionArgument () const
     {
         return not fSingleCharName.has_value () and not fLongName.has_value ();
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::Execution {
      ********************************** CommandLine *********************************
      ********************************************************************************
      */
+
     inline CommandLine::CommandLine (const Sequence<String>& cmdLine)
         : fArgs_{cmdLine}
     {
@@ -73,11 +75,13 @@ namespace Stroika::Foundation::Execution {
      ************************* CommandLine::OptionValues ****************************
      ********************************************************************************
      */
+
     /*
      ********************************************************************************
      ************************* CommandLine::Option::AllowedValues *******************
      ********************************************************************************
      */
+
     template <Common::IBoundedEnum E>
     Sequence<String> CommandLine::Option::AllowedValues ()
     {

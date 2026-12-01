@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network {
      ********************* Foundation::IO::Network::Socket::Ptr *********************
      ********************************************************************************
      */
+
     inline Socket::Ptr::Ptr (nullptr_t)
     {
     }
@@ -114,6 +115,7 @@ namespace Stroika::Foundation::IO::Network {
      ******************* ThrowWSASystemErrorIfNegative ******************************
      ********************************************************************************
      */
+
     template <typename INT_TYPE>
     inline INT_TYPE ThrowWSASystemErrorIfSOCKET_ERROR (INT_TYPE returnCode)
         requires (is_signed_v<INT_TYPE>)

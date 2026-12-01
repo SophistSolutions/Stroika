@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Containers::Adapters {
      ******************************** Adapters::Adder *******************************
      ********************************************************************************
      */
+
     template <IAddableTo CONTAINER_TYPE>
     inline void Adder<CONTAINER_TYPE>::Add (CONTAINER_TYPE* container, Common::ArgByValueType<value_type> value)
     {

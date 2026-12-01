@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      ********************************** COMInitializer ******************************
      ********************************************************************************
      */
+
     inline COMInitializer::COMInitializer (COINIT initFlag, bool worksWithAnyCoInitFlag)
     {
         using namespace Characters::Literals;

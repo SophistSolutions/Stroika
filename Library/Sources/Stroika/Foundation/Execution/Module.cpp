@@ -45,6 +45,7 @@ using namespace Stroika::Foundation::Execution;
  ***************************** Execution::GetEXEDir *****************************
  ********************************************************************************
  */
+
 filesystem::path Execution::GetEXEDir ()
 {
     return GetEXEPath ().parent_path ();
@@ -55,6 +56,7 @@ filesystem::path Execution::GetEXEDir ()
  **************************** Execution::GetEXEPath *****************************
  ********************************************************************************
  */
+
 filesystem::path Execution::GetEXEPath ()
 {
 // See also http://stackoverflow.com/questions/1023306/finding-current-executables-path-without-proc-self-exe
@@ -103,6 +105,7 @@ filesystem::path Execution::GetEXEPath ()
  ***************************** Execution::GetEXEPath ****************************
  ********************************************************************************
  */
+
 filesystem::path Execution::GetEXEPath ([[maybe_unused]] pid_t processID)
 {
 #if qStroika_Platform_MacOS
@@ -146,6 +149,7 @@ filesystem::path Execution::GetEXEPath ([[maybe_unused]] pid_t processID)
  *************** Execution::IsAddressReadOnlyApplicationLifetime ****************
  ********************************************************************************
  */
+
 namespace {
     void AddRange_ (Execution::Private_::ReadOnlyImage_& r, uintptr_t start, uintptr_t end)
     {
@@ -233,6 +237,7 @@ const Execution::Private_::ReadOnlyImage_& Execution::Private_::GetReadOnlyImage
  ******************** Execution::MayHaveApplicationLifetime *********************
  ********************************************************************************
  */
+
 bool Execution::MayHaveApplicationLifetime (span<const byte> s)
 {
     return s.empty () or IsAddressReadOnlyApplicationLifetime (s) != false;
@@ -243,6 +248,7 @@ bool Execution::MayHaveApplicationLifetime (span<const byte> s)
  ******************************** Execution::kPath ******************************
  ********************************************************************************
  */
+
 const LazyInitialized<Sequence<filesystem::path>> Execution::kPath{[] () -> Sequence<filesystem::path> {
     if (optional<String> pathVar = kEnvironment ().Lookup ("PATH"sv)) {
         if constexpr (qStroika_Platform_POSIX) {
@@ -264,6 +270,7 @@ const LazyInitialized<Sequence<filesystem::path>> Execution::kPath{[] () -> Sequ
  ***************************** Execution::kPathEXT ******************************
  ********************************************************************************
  */
+
 const LazyInitialized<Sequence<filesystem::path>> Execution::kPathEXT{[] () -> Sequence<filesystem::path> {
     if (optional<String> pathVar = kEnvironment ().Lookup ("PATHEXT"sv)) {
         return pathVar->Tokenize ({';'}).Map<Sequence<filesystem::path>> ([] (auto i) { return i.template As<filesystem::path> (); });
@@ -277,6 +284,7 @@ const LazyInitialized<Sequence<filesystem::path>> Execution::kPathEXT{[] () -> S
  ************************ Execution::kRawEnvironment ****************************
  ********************************************************************************
  */
+
 const LazyInitialized<Mapping<SDKString, SDKString>> Execution::kRawEnvironment{[] () -> Mapping<SDKString, SDKString> {
 #if qStroika_Platform_Windows
     // names match as Windows matches them: ordinal, ignoring case
@@ -340,6 +348,7 @@ const LazyInitialized<Mapping<SDKString, SDKString>> Execution::kRawEnvironment{
  *************************** Execution::kEnvironment ****************************
  ********************************************************************************
  */
+
 const LazyInitialized<Mapping<String, String>> Execution::kEnvironment{[] () -> Mapping<String, String> {
 #if qStroika_Platform_Windows
     Mapping<String, String> r{String::EqualsComparer{eCaseInsensitive}};
@@ -363,6 +372,7 @@ const LazyInitialized<Mapping<String, String>> Execution::kEnvironment{[] () -> 
  ********************** Execution::FindExecutableInPath *************************
  ********************************************************************************
  */
+
 optional<filesystem::path> Execution::FindExecutableInPath (const filesystem::path& fn)
 {
     auto checkExists = [] (const filesystem::path& exe) {

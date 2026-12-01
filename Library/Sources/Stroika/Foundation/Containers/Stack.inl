@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Containers {
      ************************************* Stack<T> *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Stack<T>::Stack ()
         : inherited{Factory::Stack_Factory<T>::sThe ()}

@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      *************** TrivialWordWrappedImager<TEXTSTORE,IMAGER> *********************
      ********************************************************************************
      */
+
     template <typename TEXTSTORE, typename IMAGER>
     /*
     @METHOD:        TrivialWordWrappedImager<TEXTSTORE,IMAGER>::TrivialWordWrappedImager

@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Execution {
      *********************************** ThreadPool *********************************
      ********************************************************************************
      */
+
     inline ThreadPool::ThreadPool ()
         : ThreadPool{ThreadPool::Options{}}
     {
@@ -94,6 +95,7 @@ namespace Stroika::Foundation::Execution {
      ********************** ThreadPool::TaskWithResult<R> ***************************
      ********************************************************************************
      */
+
     template <typename R>
     struct ThreadPool::TaskWithResult<R>::Rep_ {
         using ValueType_ = conditional_t<is_void_v<R>, bool, R>; // a void task's 'value' is just that it returned
@@ -167,6 +169,7 @@ namespace Stroika::Foundation::Execution {
      *************************** ThreadPool::TaskInfo *******************************
      ********************************************************************************
      */
+
     inline bool ThreadPool::TaskInfo::IsRunning () const
     {
         return fRunningSince.has_value ();
@@ -177,6 +180,7 @@ namespace Stroika::Foundation::Execution {
      *************************** ThreadPool::Statistics *****************************
      ********************************************************************************
      */
+
     inline optional<Time::DurationSeconds> ThreadPool::Statistics::GetMeanTimeConsumed () const
     {
         if (fNumberOfTasksReporting == 0) {

@@ -15,6 +15,7 @@ using Debug::AssertExternallySynchronizedChecker;
  ******************** SystemPerformance::Instrument *****************************
  ********************************************************************************
  */
+
 Instrument::Instrument (InstrumentNameType instrumentName, unique_ptr<IRep>&& capturer, const Set<MeasurementType>& capturedMeasurements,
                         const Mapping<type_index, MeasurementType>& typeToMeasurementTypeMap, const DataExchange::ObjectVariantMapper& objectVariantMapper)
     : context{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {

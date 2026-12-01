@@ -38,6 +38,7 @@ namespace Stroika::Foundation::DataExchange {
      ************************ DataExchange::DefaultSerializer<T> ********************
      ********************************************************************************
      */
+
     template <typename T>
     inline Memory::BLOB DefaultSerializer<T>::operator() (const T& t) const
     {

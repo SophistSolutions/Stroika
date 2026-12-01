@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      *************************** IntervalTimer::Manager *****************************
      ********************************************************************************
      */
+
     inline IntervalTimer::Manager::Manager (const shared_ptr<IRep>& rep)
         : fRep_{rep}
     {
@@ -54,6 +55,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** IntervalTimer::Adder *****************************
      ********************************************************************************
      */
+
     inline IntervalTimer::Adder::Adder (const TimerCallback& f, const Time::Duration& repeatInterval, RunImmediatelyFlag runImmediately,
                                         const optional<Time::Duration>& hysteresis)
         : Adder{Manager::sThe, f, repeatInterval, runImmediately, hysteresis}

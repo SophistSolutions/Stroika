@@ -21,6 +21,7 @@ using namespace Stroika::Frameworks::WebServer;
  ***************************** Interceptor::MyRep_ ******************************
  ********************************************************************************
  */
+
 class Interceptor::MyRep_ : public Interceptor::_IRep {
     function<void (Message&)>                         fHandleMessage_;
     function<void (Message&, const exception_ptr& e)> fHandleFault_;
@@ -46,6 +47,7 @@ public:
  ***************************** WebServer::Interceptor ***************************
  ********************************************************************************
  */
+
 Interceptor::Interceptor (const function<void (Message&)>& handleMessage, const function<void (Message&, const exception_ptr&)>& handleFault)
     : Interceptor{MakeSharedPtr<MyRep_> (handleMessage, handleFault)}
 {
@@ -56,6 +58,7 @@ Interceptor::Interceptor (const function<void (Message&)>& handleMessage, const 
  *********************** WebServer::Interceptor::_IRep **************************
  ********************************************************************************
  */
+
 void Interceptor::_IRep::HandleFault ([[maybe_unused]] Message& m, [[maybe_unused]] const exception_ptr& e) const noexcept
 {
 }

@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Execution;
  ********************** RequiredComponentMissingException ***********************
  ********************************************************************************
  */
+
 namespace {
     String mkMsg_ (const String& component)
     {

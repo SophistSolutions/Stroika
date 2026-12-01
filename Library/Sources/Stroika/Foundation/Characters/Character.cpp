@@ -21,6 +21,7 @@ static_assert (Common::IConstexprable<Character>);
  **************** Private_::ThrowSurrogatesOutOfRange_ **************************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowSurrogatesOutOfRange_ ()
 {
     static const auto kException_ = Execution::Exception<out_of_range>{"UNICODE char16_t surrogates out of range"sv};
@@ -32,6 +33,7 @@ void Characters::Private_::ThrowSurrogatesOutOfRange_ ()
  ************************** Private_::ThrowNotIsASCII_ **************************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowNotIsASCII_ ()
 {
     static const auto kException_ = Execution::Exception<out_of_range>{"Argument not valid ASCII"sv};
@@ -43,6 +45,7 @@ void Characters::Private_::ThrowNotIsASCII_ ()
  ************************** Private_::ThrowNotIsLatin1_ *************************
  ********************************************************************************
  */
+
 void Characters::Private_::ThrowNotIsLatin1_ ()
 {
     static const auto kException_ = Execution::Exception<out_of_range>{"Argument not valid Latin1 (UNICODE code point > U+00ff)"sv};
@@ -54,6 +57,7 @@ void Characters::Private_::ThrowNotIsLatin1_ ()
  ************************************ Character *********************************
  ********************************************************************************
  */
+
 template <>
 void Character::AsHelper_ (Memory::StackBuffer<char8_t>* buf) const
 {

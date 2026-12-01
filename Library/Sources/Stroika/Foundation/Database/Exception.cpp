@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::Database;
  **************************** ODBCSupport::Exception ****************************
  ********************************************************************************
  */
+
 Database::Exception::Exception (const String& message)
     : inherited{"Database error: {}"_f(message)}
 {
@@ -26,6 +27,7 @@ Database::Exception::Exception (const String& message)
  ************************* ODBCSupport::NoDataException *************************
  ********************************************************************************
  */
+
 Database::NoDataException::NoDataException ()
     : Exception{"No Data"sv}
 {

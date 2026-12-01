@@ -20,6 +20,7 @@ using namespace Stroika::Foundation::Execution;
  *********************************** Version ************************************
  ********************************************************************************
  */
+
 Version Version::FromWin32Version4DotString (const Characters::String& win32Version4DotString)
 {
     int    major               = 0;

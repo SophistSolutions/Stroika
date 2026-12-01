@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** ModuleDependency ******************************
      ********************************************************************************
      */
+
     inline ModuleDependency::ModuleDependency (void (*start) (), void (*end) ())
         : fEnd_{end}
     {
@@ -25,6 +26,7 @@ namespace Stroika::Foundation::Execution {
      ************************ ModuleInitializer<MODULE_DATA> ************************
      ********************************************************************************
      */
+
     template <typename MODULE_DATA>
     inline void ModuleInitializer<MODULE_DATA>::Start ()
     {

@@ -61,6 +61,7 @@ namespace {
  ****************************** ExceptionStringHelper ***************************
  ********************************************************************************
  */
+
 ExceptionStringHelper::ExceptionStringHelper (const Characters::String& reasonForError, const optional<Containers::Stack<Activity<>>>& activities)
     : fActivities_{activities}
     , fRawErrorMessage_{reasonForError}
@@ -118,6 +119,7 @@ void ExceptionStringHelper::EnsureBuilt_ () const noexcept
  ********************************* NestedException ******************************
  ********************************************************************************
  */
+
 NestedException::NestedException (const exception_ptr& basedOnException)
     : NestedException{Characters::ToString (basedOnException), basedOnException}
 {
@@ -128,6 +130,7 @@ NestedException::NestedException (const exception_ptr& basedOnException)
  ***************** Private_::SystemErrorExceptionPrivate_ ***********************
  ********************************************************************************
  */
+
 namespace {
     // the category the OS's own error numbers arrive in: on Windows Stroika tags them with Win32_error_category (), but the
     // standard library (and others) still use system_category ()
@@ -266,6 +269,7 @@ void Execution::Private_::SystemErrorExceptionPrivate_::ThrowTranslatedException
  *********************** Execution::GetAssociatedErrorCode **********************
  ********************************************************************************
  */
+
 optional<error_code> Execution::GetAssociatedErrorCode (const exception_ptr& e) noexcept
 {
     try {
@@ -284,6 +288,7 @@ optional<error_code> Execution::GetAssociatedErrorCode (const exception_ptr& e) 
  ******************************** Execution::IsA ********************************
  ********************************************************************************
  */
+
 bool Execution::IsA (const error_code& ec, error_condition cond) noexcept
 {
 #if qStroika_Platform_Windows
@@ -327,6 +332,7 @@ bool Execution::IsA (const exception_ptr& e, error_condition cond) noexcept
  *************** Execution::Platform::Windows::Win32_error_category *************
  ********************************************************************************
  */
+
 namespace {
     // Win32 codes std::system_category () maps onto no condition (or not onto all the ones they mean). An association, not a
     // mapping: a code may have several conditions - its FIRST row is its default_error_condition (). @see Win32_error_category and

@@ -115,6 +115,7 @@ namespace {
  *********************************** Options ************************************
  ********************************************************************************
  */
+
 SearchParameters Options::GetSearchParameters () const
 {
     return sOptions_.Get ().fSearchParameters;

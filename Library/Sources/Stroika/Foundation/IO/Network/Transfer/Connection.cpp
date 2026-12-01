@@ -34,6 +34,7 @@ using namespace Stroika::Foundation::Memory;
  ********************* Connection::Options::Authentication **********************
  ********************************************************************************
  */
+
 String Connection::Options::Authentication::GetAuthToken () const
 {
     if (fExplicitAuthToken_) {
@@ -83,6 +84,7 @@ namespace {
  ************************ Transfer::Connection::Ptr *****************************
  ********************************************************************************
  */
+
 Response Connection::Ptr::GET (const URI& l, const Mapping<String, String>& extraHeaders)
 {
     if (URI schemeAndAuthority = l.GetSchemeAndAuthority ()) {
@@ -184,6 +186,7 @@ Response Connection::Ptr::SendAndThrowOnFailure (const Request& r)
  **************************** Transfer::Connection ******************************
  ********************************************************************************
  */
+
 Connection::Ptr Transfer::Connection::New ([[maybe_unused]] const Connection::Options& options)
 {
 #if qStroika_HasComponent_libcurl

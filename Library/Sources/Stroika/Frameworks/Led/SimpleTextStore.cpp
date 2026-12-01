@@ -83,6 +83,7 @@ static inline SimpleTextStoreMarkerHook* OurStuff (const Marker* marker)
  ******************************** SimpleTextStore *******************************
  ********************************************************************************
  */
+
 SimpleTextStore::SimpleTextStore ()
     : TextStore ()
     , fLength (0)

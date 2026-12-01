@@ -12,6 +12,7 @@ namespace Stroika::Foundation::DataExchange {
      ****************************** Atom<ATOM_MANAGER> ******************************
      ********************************************************************************
      */
+
     template <typename ATOM_MANAGER>
     inline constexpr Atom<ATOM_MANAGER>::Atom () noexcept
         : fValue_{ATOM_MANAGER::kEmpty}

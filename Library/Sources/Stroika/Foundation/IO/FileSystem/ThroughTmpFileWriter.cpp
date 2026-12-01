@@ -72,6 +72,7 @@ namespace {
  ************************ FileSystem::ThroughTmpFileWriter **********************
  ********************************************************************************
  */
+
 ThroughTmpFileWriter::ThroughTmpFileWriter (const filesystem::path& realFileName, const String& tmpSuffix)
     : fRealFilePath_{realFileName}
 {

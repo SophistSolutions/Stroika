@@ -8,6 +8,7 @@ namespace Stroika::Foundation::Traversal {
      ****************** RandomAccessIterator<T, ITERATOR_TRAITS> ********************
      ********************************************************************************
      */
+
     template <typename T, typename ITERATOR_TRAITS>
     inline RandomAccessIterator<T, ITERATOR_TRAITS>::RandomAccessIterator (const unique_ptr<IRep>& rep) noexcept
         : inherited{rep}

@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ Point_Base ********************************
      ********************************************************************************
      */
+
     template <typename COORD_TYPE>
     constexpr Point_Base<COORD_TYPE>::Point_Base ()
         : v (COORD_TYPE (0))
@@ -37,6 +38,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ Led_Point *********************************
      ********************************************************************************
      */
+
     inline Led_Point operator- (const Led_Point& lhs, const Led_Point& rhs)
     {
         return (Led_Point (lhs.v - rhs.v, lhs.h - rhs.h));
@@ -47,6 +49,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ Rect_Base *********************************
      ********************************************************************************
      */
+
     template <typename POINT_TYPE, typename SIZE_TYPE>
     /*
     @METHOD:        Rect_Base<POINT_TYPE,SIZE_TYPE>::Rect_Base
@@ -248,6 +251,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ TWIPS *************************************
      ********************************************************************************
      */
+
     constexpr inline TWIPS::TWIPS (long v)
         : fValue (v)
     {
@@ -289,6 +293,7 @@ namespace Stroika::Frameworks::Led {
      ******************************** FontObject ************************************
      ********************************************************************************
      */
+
     inline FontObject::~FontObject ()
     {
         (void)DeleteObject ();
@@ -330,6 +335,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** Brush **************************************
      ********************************************************************************
      */
+
     inline Brush::Brush (COLORREF crColor)
         : m_hObject{nullptr}
     {
@@ -368,6 +374,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ Region ************************************
      ********************************************************************************
      */
+
     inline Region::Region ()
 #if qStroika_Platform_Windows
         : fRgn{::CreateRectRgn (0, 0, 0, 0)}
@@ -505,6 +512,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ TabStopList *******************************
      ********************************************************************************
      */
+
 #if qStroika_Frameworks_Led_SupportGDI
     inline DistanceType TabStopList::ComputeTabStopAfterPosition (Tablet* tablet, DistanceType afterPos) const
     {
@@ -519,6 +527,7 @@ namespace Stroika::Frameworks::Led {
      **************************************** Bitmap ********************************
      ********************************************************************************
      */
+
     inline Bitmap::~Bitmap ()
     {
         if (m_hObject != nullptr) {
@@ -550,6 +559,7 @@ namespace Stroika::Frameworks::Led {
      **************************************** Tablet ********************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_Windows
     inline Tablet::operator HDC () const
     {
@@ -904,6 +914,7 @@ namespace Stroika::Frameworks::Led {
      ****************************************** Globals *****************************
      ********************************************************************************
      */
+
     inline Globals& Globals::Get ()
     {
         if (sThe == nullptr) {
@@ -926,6 +937,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** Led_Rect ***********************************
      ********************************************************************************
      */
+
     inline Led_Rect operator- (const Led_Rect& lhs, const Led_Point& rhs)
     {
         return Led_Rect (lhs.GetTop () - rhs.v, lhs.GetLeft () - rhs.h, lhs.GetHeight (), lhs.GetWidth ());
@@ -944,6 +956,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** Intersect **********************************
      ********************************************************************************
      */
+
     inline bool Intersect (const Led_Rect& lhs, const Led_Rect& rhs)
     {
         if (rhs.GetTop () >= lhs.GetBottom ()) {
@@ -995,6 +1008,7 @@ namespace Stroika::Frameworks::Led {
      ******************************** Intersection **********************************
      ********************************************************************************
      */
+
     inline Led_Rect Intersection (const Led_Rect& lhs, const Led_Rect& rhs)
     {
         Led_Rect tmp = lhs;
@@ -1006,6 +1020,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ Led_Size **********************************
      ********************************************************************************
      */
+
     inline Led_Size operator+ (Led_Size lhs, Led_Size rhs)
     {
         return Led_Size (lhs.v + rhs.v, lhs.h + rhs.h);
@@ -1020,6 +1035,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** InsetRect **********************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        InsetRect
     @DESCRIPTION:   <p>Utility routine to convert shrink (if vBy/hBy posative), or expand (if negative) the given @'Led_Rect'.
@@ -1036,6 +1052,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** EnsureRectInRect ***************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        EnsureRectInRect
     @DESCRIPTION:   <p>Utility routine to ensure the first rect is entirely enclosed in the second (enclosing) rectangle.
@@ -1065,6 +1082,7 @@ namespace Stroika::Frameworks::Led {
      ********************************* EnsureRectOnScreen ***************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        EnsureRectOnScreen
     @DESCRIPTION:   <p>Utility routine to ensure the first rect (typically used for a window) fits on the sceen.
@@ -1095,6 +1113,7 @@ namespace Stroika::Frameworks::Led {
      ************************************* Led_Point ********************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_Windows
     inline Led_Point AsLedPoint (POINT p)
     {
@@ -1198,6 +1217,7 @@ namespace Stroika::Frameworks::Led {
      ******************************* FontMetrics ************************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_Windows
     inline FontMetrics::FontMetrics (const TEXTMETRIC& from)
         : fPlatformSpecific (from)
@@ -1263,6 +1283,7 @@ namespace Stroika::Frameworks::Led {
      ************************************* Color ************************************
      ********************************************************************************
      */
+
     constexpr inline Color::Color (ColorValue redValue, ColorValue greenValue, ColorValue blueValue)
         : fRed{redValue}
         , fGreen{greenValue}
@@ -1399,6 +1420,7 @@ namespace Stroika::Frameworks::Led {
      ************************************* LineSpacing ******************************
      ********************************************************************************
      */
+
     constexpr LineSpacing::LineSpacing (Rule rule)
         : fRule{rule}
     {
@@ -1445,6 +1467,7 @@ namespace Stroika::Frameworks::Led {
      ********************** FontSpecification::FontNameSpecifier ********************
      ********************************************************************************
      */
+
 #if qStroika_Platform_Windows
     inline FontSpecification::FontNameSpecifier::FontNameSpecifier ()
     {
@@ -1457,6 +1480,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** FontSpecification *******************************
      ********************************************************************************
      */
+
     inline FontSpecification::FontSpecification (const IncrementalFontSpecification& from)
 #if qStroika_Platform_Windows
         : fFontInfo (((const FontSpecification&)from).fFontInfo)
@@ -1789,6 +1813,7 @@ namespace Stroika::Frameworks::Led {
      ************************** IncrementalFontSpecification ************************
      ********************************************************************************
      */
+
     inline IncrementalFontSpecification::IncrementalFontSpecification (const FontSpecification& fontSpec)
         : FontSpecification{fontSpec}
         , fFontSpecifierValid (true)
@@ -2287,6 +2312,7 @@ namespace Stroika::Frameworks::Led {
      ********************************** InstalledFonts ******************************
      ********************************************************************************
      */
+
     inline const vector<SDKString>& InstalledFonts::GetUsableFontNames () const
     {
         return fFontNames;
@@ -2298,6 +2324,7 @@ namespace Stroika::Frameworks::Led {
      ******************************** Led_GetTextColor ******************************
      ********************************************************************************
      */
+
     inline Color Led_GetTextColor ()
     {
 #if qStroika_Platform_Windows
@@ -2310,6 +2337,7 @@ namespace Stroika::Frameworks::Led {
      ************************** Led_GetTextBackgroundColor **************************
      ********************************************************************************
      */
+
     inline Color Led_GetTextBackgroundColor ()
     {
 #if qStroika_Platform_Windows
@@ -2324,6 +2352,7 @@ namespace Stroika::Frameworks::Led {
      **************************** Led_GetSelectedTextColor **************************
      ********************************************************************************
      */
+
     inline Color Led_GetSelectedTextColor ()
     {
 #if qStroika_Platform_Windows
@@ -2346,6 +2375,7 @@ namespace Stroika::Frameworks::Led {
      ************************ Tablet::ClipNarrowAndRestore **************************
      ********************************************************************************
      */
+
     inline Tablet::ClipNarrowAndRestore::ClipNarrowAndRestore (Tablet* tablet)
         : fTablet (tablet)
         , fHasOldClip (false)
@@ -2414,6 +2444,7 @@ namespace Stroika::Frameworks::Led {
      ********************************** WindowDC ************************************
      ********************************************************************************
      */
+
     inline WindowDC::WindowDC (HWND hWnd)
         : fHWnd_{hWnd}
     {
@@ -2436,6 +2467,7 @@ namespace Stroika::Frameworks::Led {
      *********************************** GDI_Obj_Selector ***************************
      ********************************************************************************
      */
+
 #if qStroika_Platform_Windows
     inline GDI_Obj_Selector::GDI_Obj_Selector (Tablet* tablet, HGDIOBJ objToSelect)
         : fTablet (tablet)
@@ -2473,6 +2505,7 @@ namespace Stroika::Frameworks::Led {
      *************************** Led_GetMacPict* ************************************
      ********************************************************************************
      */
+
     inline short Led_GetMacPictTop (const Led_Picture* picture)
     {
         RequireNotNull (picture);
@@ -2512,6 +2545,7 @@ namespace Stroika::Frameworks::Led {
      *************************************** IME ************************************
      ********************************************************************************
      */
+
     DISABLE_COMPILER_MSC_WARNING_START (6011)
     inline IME& IME::Get ()
     {

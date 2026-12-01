@@ -100,6 +100,7 @@ namespace {
  *************************** SpellCheckEngine_Basic *****************************
  ********************************************************************************
  */
+
 #if qStroika_Frameworks_Led_IncludeBakedInDictionaries
 const SpellCheckEngine_Basic::CompiledDictionary SpellCheckEngine_Basic::kDictionary_US_English (Dictionary_US_English);
 #endif
@@ -779,6 +780,7 @@ void SpellCheckEngine_Basic::RegressionTest_1 ()
  ****************** SpellCheckEngine_Basic::EditableDictionary ******************
  ********************************************************************************
  */
+
 SpellCheckEngine_Basic::EditableDictionary::~EditableDictionary ()
 {
     delete[] fDictBufStart;
@@ -929,6 +931,7 @@ void SpellCheckEngine_Basic::EditableDictionary::ConstructInfoBlocksEtcFromWordL
  ***************** SpellCheckEngine_Basic::CompiledDictionary *******************
  ********************************************************************************
  */
+
 SpellCheckEngine_Basic::CompiledDictionary::CompiledDictionary (const CompiledDictionaryData& data)
     : fData{data}
 {
@@ -1016,6 +1019,7 @@ void TextBreaks_SpellChecker::RegressionTest ()
  *********************** SpellCheckEngine_Basic_Simple **************************
  ********************************************************************************
  */
+
 SpellCheckEngine_Basic_Simple::SpellCheckEngine_Basic_Simple ()
     : fMainDictionary{nullptr}
     , fUDName{}

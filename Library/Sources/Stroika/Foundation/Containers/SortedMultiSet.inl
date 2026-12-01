@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers {
      ************************ SortedMultiSet<T, TRAITS> *****************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline SortedMultiSet<T, TRAITS>::SortedMultiSet ()
         requires (Common::ITotallyOrderingComparer<less<T>, T>)

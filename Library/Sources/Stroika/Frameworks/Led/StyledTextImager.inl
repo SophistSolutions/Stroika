@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ********************************* StyleRunElement ******************************
      ********************************************************************************
      */
+
     inline StyleRunElement::StyleRunElement (StyleMarker* marker, size_t length)
         : fMarker{marker}
         , fLength{length}
@@ -20,6 +21,7 @@ namespace Stroika::Frameworks::Led {
      ******************* SimpleStyleMarkerByFontSpec<BASECLASS> *********************
      ********************************************************************************
      */
+
 #if qStroika_Frameworks_Led_SupportGDI
     template <class BASECLASS>
     FontSpecification SimpleStyleMarkerByFontSpec<BASECLASS>::MakeFontSpec (const StyledTextImager* imager, const StyleRunElement& /*runElement*/) const
@@ -63,6 +65,7 @@ namespace Stroika::Frameworks::Led {
      ************* SimpleStyleMarkerByIncrementalFontSpec<BASECLASS> ****************
      ********************************************************************************
      */
+
     template <class BASECLASS>
     inline SimpleStyleMarkerByIncrementalFontSpec<BASECLASS>::SimpleStyleMarkerByIncrementalFontSpec (const IncrementalFontSpecification& styleInfo)
         : fFontSpecification{styleInfo}
@@ -84,6 +87,7 @@ namespace Stroika::Frameworks::Led {
      *************************** TrivialFontSpecStyleMarker *************************
      ********************************************************************************
      */
+
     inline TrivialFontSpecStyleMarker::TrivialFontSpecStyleMarker (const IncrementalFontSpecification& styleInfo)
         : inherited{styleInfo}
     {
@@ -94,6 +98,7 @@ namespace Stroika::Frameworks::Led {
      ********************** SimpleStyleMarkerWithExtraDraw<BASECLASS> ***************
      ********************************************************************************
      */
+
     template <class BASECLASS>
     StyleRunElement SimpleStyleMarkerWithExtraDraw<BASECLASS>::MungeRunElement (const StyleRunElement& inRunElt) const
     {
@@ -175,6 +180,7 @@ namespace Stroika::Frameworks::Led {
      ************* SimpleStyleMarkerWithLightUnderline<BASECLASS> *******************
      ********************************************************************************
      */
+
 #if qStroika_Frameworks_Led_SupportGDI
     template <typename BASECLASS>
     void SimpleStyleMarkerWithLightUnderline<BASECLASS>::DrawExtra (const StyledTextImager* /*imager*/, const StyleRunElement& /*runElement*/,
@@ -206,6 +212,7 @@ namespace Stroika::Frameworks::Led {
      *************************** StyledTextImager ***********************************
      ********************************************************************************
      */
+
     inline void StyledTextImager::Invariant () const
     {
 #if qStroika_Foundation_Debug_AssertionsChecked and qStroika_Frameworks_Led_HeavyDebugging

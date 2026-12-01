@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Database::Document {
      ******************************* Document::Filter *******************************
      ********************************************************************************
      */
+
     inline Filter::Filter (const Sequence<FilterElements::Operation>& conjunction)
         : fConjunction_{conjunction}
     {

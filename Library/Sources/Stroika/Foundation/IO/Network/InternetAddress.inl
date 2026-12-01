@@ -13,6 +13,7 @@ namespace Stroika::Foundation::IO::Network {
      *********************** IO::Network::InternetAddress ***************************
      ********************************************************************************
      */
+
     constexpr InternetAddress::InternetAddress ()
         : fAddressFamily_{AddressFamily::UNKNOWN}
         , fV4_{}

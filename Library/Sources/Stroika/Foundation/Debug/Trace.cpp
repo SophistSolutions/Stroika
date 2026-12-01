@@ -98,6 +98,7 @@ namespace {
  ******************************* Debug::Private_::Emitter ***********************
  ********************************************************************************
  */
+
 template <typename CHARTYPE>
 inline void Debug::Private_::Emitter::EmitUnadornedText (const CHARTYPE* p)
 {
@@ -109,6 +110,7 @@ inline void Debug::Private_::Emitter::EmitUnadornedText (const CHARTYPE* p)
  ************************* Debug::Private_::ModuleInit_ *************************
  ********************************************************************************
  */
+
 namespace {
     struct PrivateModuleData_ {
         recursive_mutex fModuleMutex; // see GetEmitCritSection_
@@ -147,6 +149,7 @@ Debug::Private_::ModuleInit_::~ModuleInit_ ()
  ************************** Private_::Emitter ***********************************
  ********************************************************************************
  */
+
 auto Debug::Private_::Emitter::Get () noexcept -> Emitter&
 {
     auto emitFirstTime = [] () {
@@ -539,6 +542,7 @@ Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_ADDRESS
  ************************** Debug::GetDbgTraceThreadName ************************
  ********************************************************************************
  */
+
 wstring Debug::GetDbgTraceThreadName (thread::id threadID)
 {
     return String::FromNarrowSDKString (GetDbgTraceThreadName_A (threadID)).As<wstring> ();
@@ -554,6 +558,7 @@ string Debug::GetDbgTraceThreadName_A (thread::id threadID)
  ************************* Debug::GetTraceFileName ******************************
  ********************************************************************************
  */
+
 filesystem::path Debug::GetTraceFileName ()
 {
     auto mkTraceFileName_ = [] () -> filesystem::path {
@@ -607,6 +612,7 @@ filesystem::path Debug::GetTraceFileName ()
  ****************************** TraceContextBumper ******************************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_Debug_DefaultTracingOn
 TraceContextBumper::TraceContextBumper (CHAR_ARRAY_T mainName, CHAR_ARRAY_T extraTextAtTop) noexcept
     : fDoEndMarker{true}

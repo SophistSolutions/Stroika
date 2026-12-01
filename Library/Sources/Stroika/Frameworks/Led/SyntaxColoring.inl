@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Led {
      ********************* SyntaxColoringMarkerOwner::ColoredStyleMarker ************
      ********************************************************************************
      */
+
     inline SyntaxColoringMarkerOwner::ColoredStyleMarker::ColoredStyleMarker (const Color& color)
         : fColor{color}
     {
@@ -21,6 +22,7 @@ namespace Stroika::Frameworks::Led {
      ******************** TableDrivenKeywordSyntaxAnalyzer::KeywordTable ************
      ********************************************************************************
      */
+
     inline TableDrivenKeywordSyntaxAnalyzer::KeywordTable::KeywordTable (const Led_tChar* keyWords[], size_t nKeywords,
                                                                          int (*cmpFunction) (const Led_tChar*, const Led_tChar*, size_t))
         : fKeywords (keyWords)

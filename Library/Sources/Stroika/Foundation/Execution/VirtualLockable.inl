@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution {
      ****************************** VirtualLockable *********************************
      ********************************************************************************
      */
+
     template <Common::StdCompat::Lockable REAL_MUTEX>
     VirtualLockable VirtualLockable::Make ()
     {

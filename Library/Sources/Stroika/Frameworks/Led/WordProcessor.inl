@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ ParagraphInfo *****************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        ParagraphInfo::GetJustification
     @DESCRIPTION:
@@ -201,6 +202,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** IncrementalParagraphInfo ************************
      ********************************************************************************
      */
+
     inline IncrementalParagraphInfo::IncrementalParagraphInfo ()
         : fJustificationValid (false)
         , fTabStopListValid (false)
@@ -473,6 +475,7 @@ namespace Stroika::Frameworks::Led {
      *************************** AbstractParagraphDatabaseRep ***********************
      ********************************************************************************
      */
+
     inline AbstractParagraphDatabaseRep::AbstractParagraphDatabaseRep ()
         : fSomeInvalidTables (false)
         , fCachedFarthestRightMarginInDocument (kBadCachedFarthestRightMarginInDocument)
@@ -484,6 +487,7 @@ namespace Stroika::Frameworks::Led {
      *************************** ParagraphInfoMarker ********************************
      ********************************************************************************
      */
+
     inline ParagraphInfoMarker::ParagraphInfoMarker (ParagraphInfo paragraphInfo)
         : fParagraphInfo (paragraphInfo)
     {
@@ -502,6 +506,7 @@ namespace Stroika::Frameworks::Led {
      ******************************* ParagraphDatabaseRep ***************************
      ********************************************************************************
      */
+
     inline shared_ptr<Partition> ParagraphDatabaseRep::GetPartition () const
     {
         return fPartition;
@@ -512,6 +517,7 @@ namespace Stroika::Frameworks::Led {
      ******************* WordProcessor::WordProcessorTextIOSinkStream ***************
      ********************************************************************************
      */
+
     inline bool WordProcessorTextIOSinkStream::GetOverwriteTableMode () const
     {
         return fOverwriteTableMode;
@@ -536,6 +542,7 @@ namespace Stroika::Frameworks::Led {
      ******************* WordProcessor::WordProcessorTextIOSrcStream ****************
      ********************************************************************************
      */
+
     inline bool WordProcessorTextIOSrcStream::GetUseTableSelection () const
     {
         return fUseTableSelection;
@@ -550,6 +557,7 @@ namespace Stroika::Frameworks::Led {
      ********************************** WordProcessorTable **************************
      ********************************************************************************
      */
+
     inline TWIPS WordProcessorTable::GetCellSpacing () const
     {
         return fCellSpacing;
@@ -726,6 +734,7 @@ namespace Stroika::Frameworks::Led {
      ************************ WordProcessorTable::Cell ******************************
      ********************************************************************************
      */
+
     inline WordProcessorTable::CellMergeFlags WordProcessorTable::Cell::GetCellMergeFlags () const
     {
         return fCellMergeFlags;
@@ -754,6 +763,7 @@ namespace Stroika::Frameworks::Led {
      ************************************ WordProcessor *****************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        WordProcessor::GetSmartQuoteMode
     @DESCRIPTION:   <p>If true, then when a user types a quote character (&quot;) - it will be replaced
@@ -860,6 +870,7 @@ namespace Stroika::Frameworks::Led {
      ********** WordProcessor::WordProcessorFlavorPackageInternalizer ***************
      ********************************************************************************
      */
+
     inline bool WordProcessor::WordProcessorFlavorPackageInternalizer::GetOverwriteTableMode () const
     {
         return fOverwriteTableMode;
@@ -884,6 +895,7 @@ namespace Stroika::Frameworks::Led {
      ********** WordProcessor::WordProcessorFlavorPackageExternalizer ***************
      ********************************************************************************
      */
+
     inline bool WordProcessor::WordProcessorFlavorPackageExternalizer::GetUseTableSelection () const
     {
         return fUseTableSelection;
@@ -898,6 +910,7 @@ namespace Stroika::Frameworks::Led {
      ****** WordProcessorTable::SuppressCellUpdatePropagationContext **************
      ********************************************************************************
      */
+
     inline WordProcessorTable::SuppressCellUpdatePropagationContext::SuppressCellUpdatePropagationContext (WordProcessorTable& t)
         : fTable (t)
         , fOldVal (t.fSuppressCellUpdatePropagationContext)
@@ -914,6 +927,7 @@ namespace Stroika::Frameworks::Led {
      ********* WordProcessorTable::AllowUpdateInfoPropagationContext **************
      ********************************************************************************
      */
+
     inline WordProcessorTable::AllowUpdateInfoPropagationContext::AllowUpdateInfoPropagationContext (WordProcessorTable& t)
         : fTable (t)
         , fOldVal (t.fAllowUpdateInfoPropagationContext)
@@ -930,6 +944,7 @@ namespace Stroika::Frameworks::Led {
      *** WordProcessorTable::EmbeddedTableWordProcessor::TemporarilyUseTablet *****
      ********************************************************************************
      */
+
     inline WordProcessorTable::EmbeddedTableWordProcessor::TemporarilyUseTablet::TemporarilyUseTablet (WordProcessorTable::EmbeddedTableWordProcessor& editor,
                                                                                                        Tablet* t, DoTextMetricsChangedCall tmChanged)
         : fEditor (editor)
@@ -954,6 +969,7 @@ namespace Stroika::Frameworks::Led {
      *** WordProcessorTable::EmbeddedTableWordProcessor::DisableRefreshContext ****
      ********************************************************************************
      */
+
     inline WordProcessorTable::EmbeddedTableWordProcessor::DisableRefreshContext::DisableRefreshContext (WordProcessorTable::EmbeddedTableWordProcessor& wp)
         : fWP (wp)
         , fOldVal (wp.fSuppressRefreshCalls)
@@ -975,6 +991,7 @@ namespace Stroika::Frameworks::Led {
      ******************* WordProcessorTable::TemporarilySetOwningWP *****************
      ********************************************************************************
      */
+
     inline WordProcessorTable::TemporarilySetOwningWP::TemporarilySetOwningWP (const WordProcessorTable& forTable, WordProcessor& forWordProcessor)
         : fOwningTable (const_cast<WordProcessorTable&> (forTable))
         , fSavedTableOwningWP (forTable.fCurrentOwningWP)
@@ -991,6 +1008,7 @@ namespace Stroika::Frameworks::Led {
      ******************* WordProcessorTable::TemporarilyAllocateCellWP **************
      ********************************************************************************
      */
+
     inline WordProcessorTable::TemporarilyAllocateCellWP::TemporarilyAllocateCellWP (WordProcessorTable& forTable, WordProcessor& forWordProcessor,
                                                                                      size_t forRow, size_t forColumn,
                                                                                      const Led_Rect& cellWindowRect, bool captureChangesForUndo)
@@ -1024,6 +1042,7 @@ namespace Stroika::Frameworks::Led {
      *********** WordProcessorTable::TemporarilyAllocateCellWithTablet ************
      ********************************************************************************
      */
+
     inline WordProcessorTable::TemporarilyAllocateCellWithTablet::TemporarilyAllocateCellWithTablet (WordProcessorTable& forTable, size_t row,
                                                                                                      size_t column, bool captureChangesForUndo)
         : fWP (forTable, *forTable.fCurrentOwningWP, row, column,
@@ -1050,6 +1069,7 @@ namespace Stroika::Frameworks::Led {
      *********** WordProcessor::DialogSupport::TableSelectionPropertiesInfo *********
      ********************************************************************************
      */
+
     inline WordProcessor::DialogSupport::TableSelectionPropertiesInfo::TableSelectionPropertiesInfo ()
         : fTableBorderWidth (TWIPS{0})
         , fTableBorderColor (Color::kWhite)

@@ -81,6 +81,7 @@ namespace {
  ************************ Transfer::ConnectionPool::Rep_ ************************
  ********************************************************************************
  */
+
 class ConnectionPool::Rep_ {
 public:
     Options fOptions;
@@ -192,6 +193,7 @@ public:
  ************************** Transfer::ConnectionPool ****************************
  ********************************************************************************
  */
+
 #if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
 ConnectionPool::ConnectionPool ()
     : ConnectionPool{Options{}}

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *********** DenseDataHyperRectangle_Vector<T, INDEXES...>::Rep_ ****************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     class DenseDataHyperRectangle_Vector<T, INDEXES...>::Rep_ : public DenseDataHyperRectangle<T, INDEXES...>::_IRep,
                                                                 public Memory::UseBlockAllocationIfAppropriate<Rep_> {
@@ -127,6 +128,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************** DenseDataHyperRectangle_Vector<T, INDEXES...> *******************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     DenseDataHyperRectangle_Vector<T, INDEXES...>::DenseDataHyperRectangle_Vector (INDEXES... dimensions)
         : inherited{Memory::MakeSharedPtr<Rep_> (forward<INDEXES> (dimensions)...)}

@@ -97,6 +97,7 @@ struct VariantValue::TIRep_ final : VariantValue::IRep_, public Memory::UseBlock
  ******************************** VariantValue **********************************
  ********************************************************************************
  */
+
 const shared_ptr<VariantValue::IRep_> VariantValue::kFalseRep_ = MakeSharedPtr<TIRep_<bool>> (false);
 const shared_ptr<VariantValue::IRep_> VariantValue::kTrueRep_  = MakeSharedPtr<TIRep_<bool>> (true);
 
@@ -819,6 +820,7 @@ Sequence<VariantValue> VariantValue::AsSequence_ () const
  ***************** DataExchange::VariantValue::EqualsComparer *******************
  ********************************************************************************
  */
+
 bool Stroika::Foundation::DataExchange::VariantValue::EqualsComparer::operator() (const VariantValue& lhs, const VariantValue& rhs) const
 {
     VariantValue       ln = lhs.Normalize ();
@@ -862,6 +864,7 @@ bool Stroika::Foundation::DataExchange::VariantValue::EqualsComparer::operator()
  ************************* VariantValue::ThreeWayComparer ***********************
  ********************************************************************************
  */
+
 strong_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& lhs, const VariantValue& rhs) const
 {
     VariantValue       ln = lhs.Normalize ();

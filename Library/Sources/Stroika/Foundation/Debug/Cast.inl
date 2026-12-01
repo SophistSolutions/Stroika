@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Debug {
      ************************** Debug::UncheckedDynamicCast *************************
      ********************************************************************************
      */
+
     template <typename T, typename T1>
     inline T UncheckedDynamicCast (T1&& arg) noexcept
     {
@@ -36,6 +37,7 @@ namespace Stroika::Foundation::Debug {
      ************************* Debug::UncheckedDynamicPointerCast *******************
      ********************************************************************************
      */
+
     template <typename T, typename T1>
     inline std::shared_ptr<T> UncheckedDynamicPointerCast (const std::shared_ptr<T1>& arg) noexcept
     {

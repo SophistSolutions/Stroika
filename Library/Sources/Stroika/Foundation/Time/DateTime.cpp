@@ -157,6 +157,7 @@ namespace {
  ********************** DateTime::FormatException *******************************
  ********************************************************************************
  */
+
 DateTime::FormatException::FormatException ()
     : Execution::Exception<runtime_error>{"Invalid DateTime Format"sv}
 {
@@ -167,6 +168,7 @@ DateTime::FormatException::FormatException ()
  *********************************** DateTime ***********************************
  ********************************************************************************
  */
+
 DateTime::DateTime (time_t unixEpochTime) noexcept
     : DateTime{UTCFromUnixTime_ (unixEpochTime)}
 {
@@ -1014,6 +1016,7 @@ Duration DateTime::Difference (const DateTime& rhs) const
  ************************* DateTime::ThreeWayComparer ***************************
  ********************************************************************************
  */
+
 strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
 {
     if (lhs.GetTimezone () == rhs.GetTimezone () or (lhs.GetTimezone () == Timezone::kUnknown) or (rhs.GetTimezone () == Timezone::kUnknown)) {
@@ -1045,6 +1048,7 @@ strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, con
  ************************** DateTime operators  *********************************
  ********************************************************************************
  */
+
 DateTime Time::operator+ (const DateTime& lhs, const Duration& rhs)
 {
     // Define in .cpp file to avoid #include Duration in DateTime.h
@@ -1068,6 +1072,7 @@ Duration Time::operator- (const DateTime& lhs, const DateTime& rhs)
  ************************** Math::NearlyEquals **********************************
  ********************************************************************************
  */
+
 bool Math::NearlyEquals (Time::DateTime l, Time::DateTime r)
 {
     return NearlyEquals (l, r, static_cast<Time::DurationSeconds> (1.0));

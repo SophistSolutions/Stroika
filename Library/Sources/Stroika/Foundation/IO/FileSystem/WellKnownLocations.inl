@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      ********************* FileSystem::ThroughTmpFileWriter *************************
      ********************************************************************************
      */
+
     inline filesystem::path FileSystem::WellKnownLocations::GetTemporary ()
     {
         return filesystem::temp_directory_path ();

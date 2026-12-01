@@ -89,6 +89,7 @@ namespace {
  ************************* UPnP::GENA::Publisher::Rep_ **************************
  ********************************************************************************
  */
+
 class Publisher::Rep_ {
 public:
     Rep_ (const function<Mapping<String, String> ()>& currentState, const Options& options)
@@ -170,6 +171,7 @@ public:
  **************************** UPnP::GENA::Publisher *****************************
  ********************************************************************************
  */
+
 Publisher::Publisher (const function<Mapping<String, String> ()>& currentState, const Options& options)
     : fRep_{make_unique<Rep_> (currentState, options)}
 {

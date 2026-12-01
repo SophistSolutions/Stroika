@@ -24,6 +24,7 @@ namespace Stroika::Foundation::Time {
      ********************************** DayOfWeek ***********************************
      ********************************************************************************
      */
+
     constexpr DayOfWeek::DayOfWeek (weekday w, DataExchange::ValidationStrategy validationStrategy)
         : weekday{w}
     {
@@ -51,6 +52,7 @@ namespace Stroika::Foundation::Time {
      ********************************** MonthOfYear *********************************
      ********************************************************************************
      */
+
     constexpr MonthOfYear::MonthOfYear (month m, DataExchange::ValidationStrategy validationStrategy)
         : month{m}
     {
@@ -78,6 +80,7 @@ namespace Stroika::Foundation::Time {
      ********************************** DayOfMonth **********************************
      ********************************************************************************
      */
+
     constexpr DayOfMonth::DayOfMonth (day d, DataExchange::ValidationStrategy validationStrategy)
         : day{d}
     {
@@ -105,6 +108,7 @@ namespace Stroika::Foundation::Time {
      ************************************ Year **************************************
      ********************************************************************************
      */
+
     constexpr Year::Year (year y, DataExchange::ValidationStrategy validationStrategy)
         : year{y}
     {
@@ -131,6 +135,7 @@ namespace Stroika::Foundation::Time {
      ********************************* IsLeapYear ***********************************
      ********************************************************************************
      */
+
     [[deprecated ("Since Stroika v3.0d1, use year{}.is_leap ()")]] inline bool IsLeapYear (Year y)
     {
         return y.is_leap ();
@@ -145,6 +150,7 @@ namespace Stroika::Foundation::Time {
      *************************************** Date ***********************************
      ********************************************************************************
      */
+
     constexpr inline Date::JulianDayNumber Date::ToJulianRep (month m, day d, year y, DataExchange::ValidationStrategy validationStrategy)
     {
         if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {

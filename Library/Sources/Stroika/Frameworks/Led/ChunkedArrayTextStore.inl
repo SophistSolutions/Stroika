@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ********************** ChunkedArrayTextStore::ChunkAndOffset *******************
      ********************************************************************************
      */
+
     inline ChunkedArrayTextStore::ChunkAndOffset::ChunkAndOffset (size_t chunk, size_t offset)
         : fChunk (chunk)
         , fOffset (offset)
@@ -20,6 +21,7 @@ namespace Stroika::Frameworks::Led {
      **************************** ChunkedArrayTextStore *****************************
      ********************************************************************************
      */
+
     inline size_t ChunkedArrayTextStore::GetLength () const noexcept
     {
         return fLength;

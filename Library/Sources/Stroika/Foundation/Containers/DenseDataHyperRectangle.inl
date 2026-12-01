@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers {
      ******************** DenseDataHyperRectangle<T, INDEXES...> ********************
      ********************************************************************************
      */
+
     template <typename T, typename... INDEXES>
     DenseDataHyperRectangle<T, INDEXES...>::DenseDataHyperRectangle (INDEXES... dimensions)
         : inherited{Factory::DenseDataHyperRectangle_Factory<T, INDEXES...> () (forward<INDEXES> (dimensions)...)}

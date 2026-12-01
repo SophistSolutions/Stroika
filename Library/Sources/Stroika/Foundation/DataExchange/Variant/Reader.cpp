@@ -23,6 +23,7 @@ using std::byte;
  ******************************* Variant::Reader ********************************
  ********************************************************************************
  */
+
 InputStream::Ptr<byte> Variant::Reader::_ToByteReader (istream& in)
 {
     return InputStreamFromStdIStream::New<byte> (in);

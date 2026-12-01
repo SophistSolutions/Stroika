@@ -19,6 +19,7 @@ using namespace Stroika::Foundation::Execution::Platform::POSIX;
  ************* Execution::ScopedBlockCurrentThreadSignal ************************
  ********************************************************************************
  */
+
 ScopedBlockCurrentThreadSignal::ScopedBlockCurrentThreadSignal ()
     : fRestoreMask_{}
 {

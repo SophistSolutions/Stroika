@@ -71,6 +71,7 @@ namespace {
  ************* Cryptography::Providers::OpenSSL::LibraryContext::LibraryInit_ **************
  ********************************************************************************
  */
+
 LibraryContext::LibraryInit_::LibraryInit_ ()
 {
     constexpr auto kOpts_ = OPENSSL_INIT_LOAD_SSL_STRINGS;
@@ -82,6 +83,7 @@ LibraryContext::LibraryInit_::LibraryInit_ ()
  ******************* Cryptography::Providers::OpenSSL::LibraryContext **********************
  ********************************************************************************
  */
+
 LibraryContext::LibraryContext ()
     : availableCipherAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<CipherAlgorithm> {
         const LibraryContext* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &LibraryContext::availableCipherAlgorithms);

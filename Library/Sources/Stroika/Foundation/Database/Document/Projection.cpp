@@ -18,6 +18,7 @@ using namespace Database::Document;
  *************************** Document::Projection *******************************
  ********************************************************************************
  */
+
 Database::Document::Document Projection::Apply (const Database::Document::Document& d) const
 {
     Mapping<String, VariantValue> vv = d;

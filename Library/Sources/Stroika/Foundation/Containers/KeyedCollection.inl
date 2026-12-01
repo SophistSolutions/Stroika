@@ -7,6 +7,7 @@
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
 #include "Stroika/Foundation/Containers/Factory/KeyedCollection_Factory.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Traversal/Generator.h"
@@ -18,6 +19,7 @@ namespace Stroika::Foundation::Containers {
      ******************** KeyedCollection<T, KEY_TYPE, TRAITS> **********************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
     inline KeyedCollection<T, KEY_TYPE, TRAITS>::KeyedCollection (KEY_EQUALS_COMPARER&& keyComparer)
@@ -449,6 +451,7 @@ namespace Stroika::Foundation::Containers {
      ********** KeyedCollection<T, KEY_TYPE, TRAITS>::EqualsComparer ****************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     inline bool KeyedCollection<T, KEY_TYPE, TRAITS>::EqualsComparer::operator() (const KeyedCollection& lhs, const KeyedCollection& rhs) const
     {

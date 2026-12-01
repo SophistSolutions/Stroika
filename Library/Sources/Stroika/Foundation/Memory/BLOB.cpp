@@ -30,6 +30,7 @@ using Memory::BLOB;
  ************************* Memory::BLOB::BasicRep_ ******************************
  ********************************************************************************
  */
+
 namespace {
     size_t len_ (const initializer_list<pair<const byte*, const byte*>>& startEndPairs)
     {
@@ -92,6 +93,7 @@ span<const byte> BLOB::BasicRep_::GetBounds () const
  ************************** Memory::BLOB::ZeroRep_ ******************************
  ********************************************************************************
  */
+
 span<const byte> BLOB::ZeroRep_::GetBounds () const
 {
     return span<const byte>{};
@@ -102,6 +104,7 @@ span<const byte> BLOB::ZeroRep_::GetBounds () const
  ************************* Memory::BLOB::AdoptRep_ ******************************
  ********************************************************************************
  */
+
 BLOB::AdoptRep_::AdoptRep_ (const byte* start, const byte* end)
     : fStart{start}
     , fEnd{end}
@@ -120,6 +123,7 @@ span<const byte> BLOB::AdoptRep_::GetBounds () const
  ********************* Memory::BLOB::AdoptAndDeleteRep_ *************************
  ********************************************************************************
  */
+
 BLOB::AdoptAndDeleteRep_::AdoptAndDeleteRep_ (const byte* start, const byte* end)
     : fStart{start}
     , fEnd{end}
@@ -143,6 +147,7 @@ span<const byte> BLOB::AdoptAndDeleteRep_::GetBounds () const
  ********************************* Memory::BLOB *********************************
  ********************************************************************************
  */
+
 BLOB BLOB::FromHex (span<const char> s)
 {
     return Cryptography::Encoding::Algorithm::Hex::Decode (s);

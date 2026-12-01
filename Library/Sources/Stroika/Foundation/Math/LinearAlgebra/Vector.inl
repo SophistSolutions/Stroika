@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Math::LinearAlgebra {
      ******************************** Vector<T>::IRep_ ******************************
      ********************************************************************************
      */
+
     template <typename T>
     class Vector<T>::IRep_ {
     public:
@@ -25,6 +26,7 @@ namespace Stroika::Foundation::Math::LinearAlgebra {
      ********************************** Vector<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Vector<T>::Vector (size_t dimension)
         : Vector{dimension, 0}

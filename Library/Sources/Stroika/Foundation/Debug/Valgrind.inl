@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Debug {
      ***************************** IsRunningUnderValgrind ***************************
      ********************************************************************************
      */
+
     inline bool IsRunningUnderValgrind ()
     {
 #if qStroika_FeatureSupported_Valgrind

@@ -30,6 +30,7 @@ using Memory::StackBuffer;
  ************************ Execution::GetCurrentUserName *************************
  ********************************************************************************
  */
+
 String Execution::GetCurrentUserName ([[maybe_unused]] UserNameFormat format)
 {
 #if qStroika_Platform_Windows && 0

@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Traversal {
      ****************** BidirectionalIterator<T, ITERATOR_TRAITS> *******************
      ********************************************************************************
      */
+
     template <typename T, typename ITERATOR_TRAITS>
     inline BidirectionalIterator<T, ITERATOR_TRAITS>::BidirectionalIterator (const unique_ptr<IRep>& rep) noexcept
         : inherited{rep}

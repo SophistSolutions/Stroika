@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************************** Set_Array<T>::Rep_ ****************************
      ********************************************************************************
      */
+
     template <typename T>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) EQUALS_COMPARER>
     class Set_Array<T>::Rep_
@@ -176,6 +177,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************************** Set_Array<T> **********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Set_Array<T>::Set_Array ()
         : Set_Array{equal_to<value_type>{}}

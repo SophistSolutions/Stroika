@@ -7,6 +7,7 @@
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
 #include "Stroika/Foundation/Containers/Factory/Mapping_Factory.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Cast.h"
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::Containers {
      ******************** Mapping<KEY_TYPE, MAPPED_VALUE_TYPE> **********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping ()
         requires (IEqualsComparer<equal_to<KEY_TYPE>, KEY_TYPE>)
@@ -533,6 +535,7 @@ namespace Stroika::Foundation::Containers {
      ************ Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::EqualsComparer **************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename VALUE_EQUALS_COMPARER>
     constexpr Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::EqualsComparer<VALUE_EQUALS_COMPARER>::EqualsComparer (const VALUE_EQUALS_COMPARER& valueEqualsComparer)

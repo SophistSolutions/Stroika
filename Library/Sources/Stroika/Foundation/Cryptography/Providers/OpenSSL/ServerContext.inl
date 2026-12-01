@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::ServerContext {
      ******************* OpenSSL::ServerContext::LibRepType *************************
      ********************************************************************************
      */
+
     inline LibRepType::LibRepType (nullptr_t)
         : inherited{nullptr, SSL_CTX_free}
     {
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::ServerContext {
      ************************* OpenSSL::ServerContext::Ptr **************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& p)
         : inherited{p}
     {

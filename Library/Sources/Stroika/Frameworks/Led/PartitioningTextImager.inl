@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ************************** Partition::PartitionMarker **************************
      ********************************************************************************
      */
+
     inline Partition::PartitionMarker::PartitionMarker (Partition& owner, PartitionMarker* insertAfterMe)
         : inherited ()
         , fPrevious (insertAfterMe)

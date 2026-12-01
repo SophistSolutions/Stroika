@@ -36,6 +36,7 @@ using namespace Stroika::Foundation::Traversal;
  ************************* IO::Network::Listener::Rep_ **************************
  ********************************************************************************
  */
+
 struct Listener::Rep_ final {
     Rep_ (const Iterable<SocketAddress>& addrs, const ConnectionOrientedMasterSocket::BindFlags& bindFlags, unsigned int backlog,
           const function<void (const ConnectionOrientedStreamSocket::Ptr& newConnection)>& newConnectionAcceptor)
@@ -116,6 +117,7 @@ struct Listener::Rep_ final {
 **************************** IO::Network::Listener *****************************
 ********************************************************************************
 */
+
 const unsigned int Listener::kDefaultBacklog = SOMAXCONN;
 
 Listener::Listener (const SocketAddress& addr,

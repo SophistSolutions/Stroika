@@ -160,6 +160,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************************** Set_LinkedList<T> *****************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Set_LinkedList<T>::Set_LinkedList ()
         : Set_LinkedList{equal_to<value_type>{}}

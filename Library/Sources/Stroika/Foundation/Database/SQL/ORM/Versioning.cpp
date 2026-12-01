@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Debug;
  *************************** ORM::ProvisionForVersion ***************************
  ********************************************************************************
  */
+
 void ORM::ProvisionForVersion (SQL::Connection::Ptr conn, Common::Version targetDBVersion, const Traversal::Iterable<Schema::Table>& tables)
 {
     Collection<TableProvisioner> provisioners;

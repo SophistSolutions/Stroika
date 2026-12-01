@@ -20,6 +20,7 @@ using namespace Database;
  ********************* SQL::Utils::QuoteStringForDB *****************************
  ********************************************************************************
  */
+
 String SQL::Utils::QuoteStringForDB (const String& s)
 {
     if (s.Contains ('\'')) {

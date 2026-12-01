@@ -25,6 +25,7 @@ using StroikaSample::AppSettings::Private_::AppConfiguration_Storage_IMPL_;
  *************************** AppConfigurationType *******************************
  ********************************************************************************
  */
+
 const ObjectVariantMapper AppConfigurationType::kMapper = [] () {
     ObjectVariantMapper mapper;
     mapper.AddCommonType<optional<IO::Network::PortType>> ();
@@ -39,6 +40,7 @@ const ObjectVariantMapper AppConfigurationType::kMapper = [] () {
  ******************** Private_::AppConfiguration_Storage_IMPL_ ******************
  ********************************************************************************
  */
+
 AppConfiguration_Storage_IMPL_::AppConfiguration_Storage_IMPL_ ()
     // by default fOptionsFile_ requires Execution::Logger::Activator logMgrActivator in main(), or use different Logger CTOR argument
     : fOptionsFile_{/*

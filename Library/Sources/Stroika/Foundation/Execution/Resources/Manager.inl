@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution::Resources {
      ************************************ Manager ***********************************
      ********************************************************************************
      */
+
     inline Manager::Manager (const shared_ptr<_IRep>& rep)
         : fRep_ (rep)
     {

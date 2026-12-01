@@ -57,6 +57,7 @@ namespace {
  ******************** DataExchange::AtomManager_Default *************************
  ********************************************************************************
  */
+
 auto AtomManager_Default::Intern (const String& s) -> AtomInternalType
 {
     AtomInternalType v;
@@ -93,6 +94,7 @@ String AtomManager_Default::Extract (AtomInternalType atomI)
  ****************** DataExchange::AtomManager_CaseInsensitive *******************
  ********************************************************************************
  */
+
 auto AtomManager_CaseInsensitive::Intern (const String& s) -> AtomInternalType
 {
     AtomInternalType v;

@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::WebServer {
      ********************* Framework::WebServer::Response ***************************
      ********************************************************************************
      */
+
     template <Characters::IConvertibleToString T>
     inline void Response::write (T&& s)
     {

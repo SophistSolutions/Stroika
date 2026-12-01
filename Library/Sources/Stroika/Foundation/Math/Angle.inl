@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Math {
      *********************************** Math::Angle ********************************
      ********************************************************************************
      */
+
     inline constexpr Angle::Angle ()
         : fAngleInRadians_{0}
     {
@@ -63,6 +64,7 @@ namespace Stroika::Foundation::Math {
      ************************* Math::Angle operators ********************************
      ********************************************************************************
      */
+
     constexpr Angle operator+ (const Angle& lhs, const Angle& rhs)
     {
         return Angle{lhs.AsRadians () + rhs.AsRadians (), Angle::eRadians};
@@ -93,6 +95,7 @@ namespace Stroika::Foundation::Math {
      ****************************** Math::Literals **********************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         constexpr Angle operator""_deg (long double n) noexcept
         {
@@ -117,6 +120,7 @@ namespace Stroika::Foundation::Math {
      *********************************** Math::Min **********************************
      ********************************************************************************
      */
+
     constexpr Angle Min (const Angle& a1, const Angle& a2)
     {
         return (a1 < a2) ? a1 : a2;
@@ -127,6 +131,7 @@ namespace Stroika::Foundation::Math {
      *********************************** Math::Max **********************************
      ********************************************************************************
      */
+
     constexpr Angle Max (const Angle& a1, const Angle& a2)
     {
         return (a1 > a2) ? a1 : a2;

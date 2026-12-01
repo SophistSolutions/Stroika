@@ -15,6 +15,7 @@ using namespace Stroika::Frameworks::SystemPerformance;
  *********************** SystemPerformance::CaptureSet **************************
  ********************************************************************************
  */
+
 CaptureSet::CaptureSet (const Duration& period, const Set<Instrument>& instruments)
     : runPeriod{[this] ([[maybe_unused]] const auto* property) { return fPeriod_; },
                 [this] ([[maybe_unused]] auto* property, const auto& runPeriod) { fPeriod_ = runPeriod; }}

@@ -38,6 +38,7 @@ using Memory::StackBuffer;
  **************** Cryptography::Providers::OpenSSL::DerivedKey ******************
  ********************************************************************************
  */
+
 String DerivedKey::ToString () const
 {
     Characters::StringBuilder result;
@@ -54,6 +55,7 @@ String DerivedKey::ToString () const
  ************ Cryptography::Providers::OpenSSL::WinCryptDeriveKey ***************
  ********************************************************************************
  */
+
 #if qStroika_HasComponent_OpenSSL
 namespace {
     pair<BLOB, BLOB> mkWinCryptDeriveKey_ (size_t keyLen, [[maybe_unused]] DigestAlgorithm digestAlgorithm, const BLOB& passwd)
@@ -149,6 +151,7 @@ WinCryptDeriveKey::WinCryptDeriveKey (Provider provider, CipherAlgorithm cipherA
  ************** Cryptography::Providers::OpenSSL::EVP_BytesToKey ****************
  ********************************************************************************
  */
+
 namespace {
     pair<BLOB, BLOB> mkEVP_BytesToKey_ (CipherAlgorithm cipherAlgorithm, DigestAlgorithm digestAlgorithm, const BLOB& passwd,
                                         unsigned int nRounds, const optional<BLOB>& salt)
@@ -184,6 +187,7 @@ EVP_BytesToKey::EVP_BytesToKey (CipherAlgorithm cipherAlgorithm, DigestAlgorithm
  ************ Cryptography::Providers::OpenSSL::PKCS5_PBKDF2_HMAC ***************
  ********************************************************************************
  */
+
 namespace {
     pair<BLOB, BLOB> mkPKCS5_PBKDF2_HMAC_ (size_t keyLen, size_t ivLen, DigestAlgorithm digestAlgorithm, const BLOB& passwd,
                                            unsigned int nRounds, const optional<BLOB>& salt)

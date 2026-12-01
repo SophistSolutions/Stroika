@@ -57,6 +57,7 @@ static void AppendFilterSuffix (CString& filter, OPENFILENAME& ofn, CDocTemplate
  ******************************** LedItDocument *********************************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 FileFormat LedItDocument::sHiddenDocOpenArg = eUnknownFormat; // See LedItDocument::OnOpenDocument ()
 
@@ -678,6 +679,7 @@ void LedItDocument::AssertValid () const
  **************************** ExtractFileSuffix *********************************
  ********************************************************************************
  */
+
 SDKString ExtractFileSuffix (const SDKString& from)
 {
     size_t i = from.rfind ('.');

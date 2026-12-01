@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Debug {
      *********** Debug::AssertExternallySynchronizedChecker::SharedContext ************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
     inline AssertExternallySynchronizedChecker::SharedContext ::~SharedContext ()
     {
@@ -90,6 +91,7 @@ namespace Stroika::Foundation::Debug {
      **************** Debug::AssertExternallySynchronizedChecker **********************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
     inline AssertExternallySynchronizedChecker::AssertExternallySynchronizedChecker (const shared_ptr<SharedContext>& sharedContext) noexcept
         // https://github.com/SophistSolutions/Stroika/issues/634 (STK-500)

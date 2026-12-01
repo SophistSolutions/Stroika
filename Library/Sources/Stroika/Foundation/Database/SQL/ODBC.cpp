@@ -159,6 +159,7 @@ namespace {
  ************************* SQL::ODBC::Connection::Ptr ***************************
  ********************************************************************************
  */
+
 SQL::ODBC::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
     : inherited{src}
 {
@@ -174,6 +175,7 @@ SQL::ODBC::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
  ************************ SQL::ODBC::Connection::New ****************************
  ********************************************************************************
  */
+
 auto SQL::ODBC::Connection::New (const Options& options) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (options)};
@@ -184,6 +186,7 @@ auto SQL::ODBC::Connection::New (const Options& options) -> Ptr
  ******************************* SQLite::Statement ******************************
  ********************************************************************************
  */
+
 struct Statement::MyRep_ : IRep {
     MyRep_ (const Connection::Ptr& db, const String& query)
         : fConnectionPtr_{db}
@@ -290,6 +293,7 @@ Statement::Statement (const Connection::Ptr& db, const String& query)
  ******************************* SQLite::Transaction ****************************
  ********************************************************************************
  */
+
 struct Transaction::MyRep_ : public SQL::Transaction::IRep {
     MyRep_ (const Connection::Ptr& db)
         : fConnectionPtr_{db}

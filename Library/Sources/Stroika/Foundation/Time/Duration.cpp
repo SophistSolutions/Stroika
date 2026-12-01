@@ -36,6 +36,7 @@ using namespace Time;
  ********************** Duration::FormatException *******************************
  ********************************************************************************
  */
+
 Duration::FormatException::FormatException ()
     : inherited{"Invalid Duration Format"sv}
 {
@@ -51,6 +52,7 @@ Duration::FormatException::FormatException (const String& details)
  *********************************** Duration ***********************************
  ********************************************************************************
  */
+
 namespace {
     // built once: building a FormatOptions - a String per label - costs about as much as formatting with it
     const Duration::FormatOptions& DefaultFormatOptions_ ()
@@ -674,6 +676,7 @@ String Duration::UnParseTime_ (InternalNumericFormatType_ t, const AsStringOptio
  ******************************** Math::Abs *************************************
  ********************************************************************************
  */
+
 namespace Stroika::Foundation::Math {
     Time::Duration Abs (Time::Duration v)
     {

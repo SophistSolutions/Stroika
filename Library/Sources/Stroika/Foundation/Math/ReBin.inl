@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Math::ReBin {
      ********************** Math::ReBin::DataDescriptorBase *************************
      ********************************************************************************
      */
+
     template <typename X_TYPE, typename VALUE_TYPE>
     inline bool DataDescriptorBase<X_TYPE, VALUE_TYPE>::RangeElementsNearlyEqual (XType lhs, XType rhs)
     {
@@ -25,6 +26,7 @@ namespace Stroika::Foundation::Math::ReBin {
      ********************** Math::ReBin::BasicDataDescriptor ************************
      ********************************************************************************
      */
+
     template <typename X_TYPE, typename VALUE_TYPE>
     inline BasicDataDescriptor<X_TYPE, VALUE_TYPE>::BasicDataDescriptor (const ValueType* bucketStart, const ValueType* bucketEnd, XType xStart, XType xEnd)
         : _fBucketDataStart{bucketStart}
@@ -96,6 +98,7 @@ namespace Stroika::Foundation::Math::ReBin {
      ***************** Math::ReBin::UpdatableDataDescriptor *************************
      ********************************************************************************
      */
+
     template <typename X_TYPE, typename VALUE_TYPE>
     inline UpdatableDataDescriptor<X_TYPE, VALUE_TYPE>::UpdatableDataDescriptor (VALUE_TYPE* bucketStart, VALUE_TYPE* bucketEnd, X_TYPE xStart, X_TYPE xEnd)
         : inherited{bucketStart, bucketEnd, xStart, xEnd}
@@ -122,6 +125,7 @@ namespace Stroika::Foundation::Math::ReBin {
      ************************************* PRIVATE_ *********************************
      ********************************************************************************
      */
+
     namespace PRIVATE_ {
         template <typename DATA_DESCRIPTOR_TYPE>
         void CheckRebinDataDescriptorInvariant_ (const DATA_DESCRIPTOR_TYPE& d)
@@ -157,6 +161,7 @@ namespace Stroika::Foundation::Math::ReBin {
      ********************************** Math::ReBin *********************************
      ********************************************************************************
      */
+
     template <typename SRC_DATA_DESCRIPTOR, typename TRG_DATA_DESCRIPTOR>
     void ReBin (const SRC_DATA_DESCRIPTOR& srcData, TRG_DATA_DESCRIPTOR* trgData)
     {

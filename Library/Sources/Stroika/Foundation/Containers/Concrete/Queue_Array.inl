@@ -125,6 +125,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********************************** Queue_Array<T> ******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Queue_Array<T>::Queue_Array ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

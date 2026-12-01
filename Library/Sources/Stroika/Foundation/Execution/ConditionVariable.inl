@@ -21,6 +21,7 @@ namespace Stroika::Foundation::Execution {
      **************** ConditionVariable<MUTEX, CONDITION_VARIABLE> ******************
      ********************************************************************************
      */
+
     template <typename MUTEX, typename CONDITION_VARIABLE>
     inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::release_and_notify_one (LockType& lock) noexcept
     {

@@ -38,6 +38,7 @@ void Led::Private_::RemoveMarkers_ (TextStore& textstore, Marker* const markerAr
  ********************** TextStore::VectorMarkerSink *****************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        TextStore::VectorMarkerSink::Append
 @DESCRIPTION:   <p>Don't call directly. Called as a by-product of TextStore::CollectAllMarkersInRange ().
@@ -56,6 +57,7 @@ void TextStore::VectorMarkerSink::Append (Marker* m)
  *********************** TextStore::InlineBufferMarkerSink **********************
  ********************************************************************************
  */
+
 /*
 @METHOD:        TextStore::InlineBufferMarkerSink::Append
 @DESCRIPTION:   <p>Don't call directly. Called as a by-product of TextStore::CollectAllMarkersInRange ().
@@ -73,6 +75,7 @@ void TextStore::InlineBufferMarkerSink::Append (Marker* m)
  ********************************** TextStore ***********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        TextStore::kAnyMarkerOwner
 @DESCRIPTION:

@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      ***************************** FileSystem::ScopedTmpDir *************************
      ********************************************************************************
      */
+
     inline ScopedTmpDir::operator filesystem::path () const
     {
         return fTmpDir_;
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      **************************** FileSystem::ScopedTmpFile *************************
      ********************************************************************************
      */
+
     inline ScopedTmpFile::operator filesystem::path () const
     {
         return fTmpFile_;

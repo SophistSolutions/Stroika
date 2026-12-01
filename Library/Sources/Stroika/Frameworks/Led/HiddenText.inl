@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** HidableTextMarkerOwner ***************************
      ********************************************************************************
      */
+
     inline shared_ptr<FlavorPackageInternalizer> HidableTextMarkerOwner::GetInternalizer () const
     {
         return fInternalizer;
@@ -29,6 +30,7 @@ namespace Stroika::Frameworks::Led {
      ******************* HidableTextMarkerOwner::HidableTextMarker ******************
      ********************************************************************************
      */
+
     inline HidableTextMarkerOwner::HidableTextMarker::HidableTextMarker ()
         : inherited ()
         , fShown (true)
@@ -65,6 +67,7 @@ namespace Stroika::Frameworks::Led {
      ********************* HidableTextMarkerHelper<BASECLASS> ***********************
      ********************************************************************************
      */
+
     template <typename BASECLASS>
     int HidableTextMarkerHelper<BASECLASS>::GetPriority () const
     {
@@ -127,6 +130,7 @@ namespace Stroika::Frameworks::Led {
      *************** HidableTextMarkerOwner::FontSpecHidableTextMarker **************
      ********************************************************************************
      */
+
     inline HidableTextMarkerOwner::FontSpecHidableTextMarker::FontSpecHidableTextMarker (const IncrementalFontSpecification& styleInfo)
         : inherited{}
         , fFontSpecification{styleInfo}
@@ -138,6 +142,7 @@ namespace Stroika::Frameworks::Led {
      ************************ UniformHidableTextMarkerOwner *************************
      ********************************************************************************
      */
+
     inline bool UniformHidableTextMarkerOwner::IsHidden () const
     {
         return fHidden;
@@ -148,6 +153,7 @@ namespace Stroika::Frameworks::Led {
      ************************ ColoredUniformHidableTextMarkerOwner ******************
      ********************************************************************************
      */
+
     inline ColoredUniformHidableTextMarkerOwner::ColoredUniformHidableTextMarkerOwner (TextStore& textStore)
         : inherited{textStore}
         , fColor{Color::kRed}

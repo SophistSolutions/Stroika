@@ -23,6 +23,7 @@ using Debug::AssertExternallySynchronizedChecker;
  ************************* WebServer::Message ***********************************
  ********************************************************************************
  */
+
 static_assert (not copyable<Message>); // enforce docs Satisfies Concepts:
 static_assert (movable<Message>);
 

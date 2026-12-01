@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Execution {
      ********************************* Thread::Ptr::Rep_ ****************************
      ********************************************************************************
      */
+
     /**
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
@@ -105,6 +106,7 @@ namespace Stroika::Foundation::Execution {
      *********************************** Thread::Rep_ *******************************
      ********************************************************************************
      */
+
 #if defined(__cpp_lib_jthread)
     inline stop_token Thread::Ptr::Rep_::GetStopToken () const
     {
@@ -142,6 +144,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** Thread::Ptr ***********************************
      ********************************************************************************
      */
+
     inline Thread::Ptr::Ptr (nullptr_t)
     {
     }
@@ -303,6 +306,7 @@ namespace Stroika::Foundation::Execution {
      ******************************** Thread::CleanupPtr ****************************
      ********************************************************************************
      */
+
     inline Thread::CleanupPtr::CleanupPtr (AbortFlag abortFlag, Ptr threadPtr)
         : Ptr{threadPtr}
         , fAbort_{abortFlag == AbortFlag::eAbortBeforeWaiting}
@@ -320,6 +324,7 @@ namespace Stroika::Foundation::Execution {
      ************************************* Thread ***********************************
      ********************************************************************************
      */
+
     inline Thread::Ptr Thread::New (const function<void ()>& fun2CallOnce, const optional<Configuration>& configuration)
     {
         return New (fun2CallOnce, nullopt, configuration);
@@ -362,6 +367,7 @@ namespace Stroika::Foundation::Execution {
      ************************ Thread::GetCurrentThreadID ****************************
      ********************************************************************************
      */
+
     inline Thread::IDType Thread::GetCurrentThreadID () noexcept
     {
         return this_thread::get_id ();
@@ -372,6 +378,7 @@ namespace Stroika::Foundation::Execution {
      ***************************** Thread::GetCurrent *******************************
      ********************************************************************************
      */
+
     inline Thread::Ptr Thread::GetCurrent ()
     {
 #if qCompilerAndStdLib_thread_local_static_inline_twice_Buggy

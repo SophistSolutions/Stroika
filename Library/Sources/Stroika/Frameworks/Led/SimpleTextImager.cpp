@@ -23,6 +23,7 @@ using PartitionPtr = PartitioningTextImager::PartitionPtr;
  ********************** SimpleTextImager::MyPartitionWatcher ********************
  ********************************************************************************
  */
+
 void SimpleTextImager::MyPartitionWatcher::Init (PartitionPtr partition, SimpleTextImager* imager)
 {
     fImager = imager;
@@ -92,6 +93,7 @@ void SimpleTextImager::MyPartitionWatcher::DidCoalece (void* infoRecord) const n
  ********************************* SimpleTextImager *****************************
  ********************************************************************************
  */
+
 SimpleTextImager::SimpleTextImager ()
     : fICreatedPartition{false}
     , fMyPartitionWatcher{}

@@ -16,6 +16,7 @@ using namespace Stroika::Foundation::IO::Network::HTTP;
  ************************** ClientErrorException ********************************
  ********************************************************************************
  */
+
 ClientErrorException::ClientErrorException (const Exception& basedOnInnerException)
     : ClientErrorException{400, Characters::ToString (basedOnInnerException)}
 {

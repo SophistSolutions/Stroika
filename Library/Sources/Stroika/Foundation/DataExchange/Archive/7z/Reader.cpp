@@ -252,6 +252,7 @@ namespace {
  ***************** DataExchange::Archive::_7z::Reader::New **********************
  ********************************************************************************
  */
+
 Archive::Reader::Ptr Archive::_7z::Reader::New (const Streams::InputStream::Ptr<byte>& readFrom)
 {
     return Archive::Reader::Ptr{Memory::MakeSharedPtr<Rep_> (readFrom)};

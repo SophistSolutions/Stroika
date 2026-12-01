@@ -891,6 +891,7 @@ namespace {
  ********************** Transfer::WinHTTP::Connection ***************************
  ********************************************************************************
  */
+
 Connection::Ptr Transfer::WinHTTP::Connection::New (const Options& options)
 {
     return Connection::Ptr{Memory::MakeSharedPtr<Rep_> (options)};

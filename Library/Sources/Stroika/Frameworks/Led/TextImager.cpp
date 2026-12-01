@@ -20,6 +20,7 @@ using namespace Stroika::Frameworks::Led;
  *********************** TextImager::FontCacheInfoUpdater ***********************
  ********************************************************************************
  */
+
 #if qStroika_Platform_Windows
 namespace {
     inline bool LogFontsEqual_ (LOGFONT lhs, LOGFONT rhs)
@@ -102,6 +103,7 @@ TextImager::FontCacheInfoUpdater::FontCacheInfoUpdater (const TextImager* imager
  ************************************** TextImager ******************************
  ********************************************************************************
  */
+
 TextImager::TextImager ()
     : fTextStore{nullptr}
     , fDefaultFont{GetStaticDefaultFont ()}

@@ -24,6 +24,7 @@ using Traversal::Iterator;
  *********** DataExchange::Variant::CharacterDelimitedLines::Writer *************
  ********************************************************************************
  */
+
 class CharacterDelimitedLines::Writer::Rep_ final : public Variant::Writer::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
 public:
     Rep_ (const Options& options)

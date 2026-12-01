@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Common {
      ************************* Common::EmptyObjectForSideEffects ********************
      ********************************************************************************
      */
+
     template <typename CONSTRUCTOR_CALL>
     inline EmptyObjectForSideEffects::EmptyObjectForSideEffects (CONSTRUCTOR_CALL&& ctorCall)
     {
@@ -20,6 +21,7 @@ namespace Stroika::Foundation::Common {
      ************************** Common::ObjectForSideEffects ************************
      ********************************************************************************
      */
+
     template <typename CONSTRUCTOR_CALL, typename DESTRUCTOR_CALL>
     inline ObjectForSideEffects::ObjectForSideEffects (CONSTRUCTOR_CALL&& ctorCall, DESTRUCTOR_CALL&& dtorCall)
         : fDestructor_ (dtorCall) // no {} to allow conversion

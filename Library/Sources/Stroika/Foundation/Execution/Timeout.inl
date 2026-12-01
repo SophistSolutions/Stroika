@@ -17,6 +17,7 @@ namespace Stroika::Foundation::Execution {
      ******************* Execution::ThrowTimeoutExceptionAfter **********************
      ********************************************************************************
      */
+
     template <typename EXCEPTION>
     inline void ThrowTimeoutExceptionAfter (Time::TimePointSeconds afterTickCount, EXCEPTION&& exception2Throw)
     {
@@ -40,6 +41,7 @@ namespace Stroika::Foundation::Execution {
      ************************* Execution::ThrowIfTimeout ****************************
      ********************************************************************************
      */
+
     template <typename EXCEPTION>
     inline void ThrowIfTimeout (cv_status conditionVariableStatus, EXCEPTION&& exception2Throw)
     {

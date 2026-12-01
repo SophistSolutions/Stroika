@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Time {
      ***************************** Duration::AsStringOptions ************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // the innermost ScopedThreadDefault's options, or nullptr: AsStringOptions{}. constinit - constant initialized - so a read
         // needs no initialization guard (nor does g++'s bug 66944, two guarded inline thread_locals in one translation unit, apply)
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Time {
      ************************************ Duration **********************************
      ********************************************************************************
      */
+
     template <typename DURATION_REP, typename DURATION_PERIOD>
     constexpr Duration::Duration (const chrono::duration<DURATION_REP, DURATION_PERIOD>& d)
         : inherited{chrono::duration<InternalNumericFormatType_> (d).count ()}
@@ -358,6 +360,7 @@ namespace Stroika::Foundation::Time {
      ******************** Literals::operator "" _duration ***************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         [[nodiscard]] inline Duration operator""_duration (const char* str, size_t len)
         {
@@ -390,6 +393,7 @@ namespace Stroika::Foundation::Time {
      ***************************** Duration operators *******************************
      ********************************************************************************
      */
+
     inline Duration operator+ (const Duration& lhs, const Duration& rhs)
     {
         return Duration{lhs.As<DurationSeconds> () + rhs.As<DurationSeconds> ()};
@@ -447,6 +451,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      ****************************** RangeTraits::Default ****************************
      ********************************************************************************
      */
+
     inline constexpr Time::Duration Default<Time::Duration>::kLowerBound = Time::Duration::min ();
     inline constexpr Time::Duration Default<Time::Duration>::kUpperBound = Time::Duration::max ();
     inline Time::Duration           Default<Time::Duration>::GetNext (Time::Duration i)

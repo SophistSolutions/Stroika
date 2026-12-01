@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::WebServer {
      ***************************** WebServer::Request *******************************
      ********************************************************************************
      */
+
     inline Request::Request (Request&& src)
         : Request{src.fInputStream_}
     {

@@ -29,6 +29,7 @@ using namespace Stroika::Foundation::Memory;
  ***************** Cryptography::Providers::OpenSSL::CipherAlgorithms **********************
  ********************************************************************************
  */
+
 CipherAlgorithm::CipherAlgorithm (const ::EVP_CIPHER* cipher)
     : name{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> String {
         const CipherAlgorithm* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CipherAlgorithm::name);
@@ -59,6 +60,7 @@ optional<CipherAlgorithm> CipherAlgorithm::GetByNameQuietly (const String& ciphe
  ************ Cryptography::Providers::OpenSSL::CipherAlgorithms ****************
  ********************************************************************************
  */
+
 const Execution::LazyInitialized<CipherAlgorithm> CipherAlgorithms::kAES_128_CBC{[] () { return ::EVP_aes_128_cbc (); }};
 const Execution::LazyInitialized<CipherAlgorithm> CipherAlgorithms::kAES_128_ECB{[] () { return ::EVP_aes_128_ecb (); }};
 const Execution::LazyInitialized<CipherAlgorithm> CipherAlgorithms::kAES_128_OFB{[] () { return ::EVP_aes_128_ofb (); }};

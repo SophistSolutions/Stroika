@@ -437,6 +437,7 @@ namespace {
  *********** Frameworks::Modbus::MakeModbusTCPServerThread **********************
  ********************************************************************************
  */
+
 Thread::Ptr Modbus::MakeModbusTCPServerThread (const shared_ptr<IModbusService>& serviceHandler, const ServerOptions& options)
 {
     shared_ptr<ThreadPool> usingThreadPool = options.fThreadPool;

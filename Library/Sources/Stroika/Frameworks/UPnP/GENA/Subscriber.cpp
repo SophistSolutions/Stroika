@@ -84,6 +84,7 @@ namespace {
  ************************* UPnP::GENA::Subscriber::Rep_ *************************
  ********************************************************************************
  */
+
 class Subscriber::Rep_ {
 public:
     Rep_ (const URI& eventSubURL, const URI& callbackURL, const function<void (const Event&)>& onEvent, const Options& options)
@@ -228,6 +229,7 @@ public:
  *************************** UPnP::GENA::Subscriber *****************************
  ********************************************************************************
  */
+
 Subscriber::Subscriber (const URI& eventSubURL, const URI& callbackURL, const function<void (const Event&)>& onEvent, const Options& options)
     : fRep_{make_unique<Rep_> (eventSubURL, callbackURL, onEvent, options)}
 {

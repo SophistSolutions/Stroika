@@ -42,6 +42,7 @@ namespace {
  ***************** Algorithm::DigesterAlgorithm<Algorithm::Jenkins> *************
  ********************************************************************************
  */
+
 void Algorithm::DigesterAlgorithm<Algorithm::Jenkins>::Write (const byte* start, const byte* end)
 {
 #if qStroika_Foundation_Debug_AssertionsChecked

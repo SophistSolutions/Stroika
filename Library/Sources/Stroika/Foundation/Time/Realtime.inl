@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Time {
      ******************************* Time::GetTickCount *****************************
      ********************************************************************************
      */
+
     inline TimePointSeconds GetTickCount () noexcept
     {
         return RealtimeClock::now ();
@@ -52,6 +53,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      *********** Traversal::RangeTraits::Default<Time::DurationSeconds> *************
      ********************************************************************************
      */
+
     inline auto Default<Time::DurationSeconds>::GetNext (value_type i) -> value_type
     {
         using namespace Time;
@@ -72,6 +74,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      *********** Traversal::RangeTraits::Default<Time::TimePointSeconds> ************
      ********************************************************************************
      */
+
     inline auto Default<Time::TimePointSeconds>::GetNext (value_type i) -> value_type
     {
         using namespace Time;
@@ -94,6 +97,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      ** RangeTraits::Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> **
      ********************************************************************************
      */
+
     inline auto Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::GetNext (value_type i) -> value_type
     {
         using namespace Time;

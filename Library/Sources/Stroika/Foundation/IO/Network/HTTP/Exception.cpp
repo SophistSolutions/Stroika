@@ -98,6 +98,7 @@ namespace {
  ************************** IO::Network::HTTP::Exception ************************
  ********************************************************************************
  */
+
 Exception::Exception (Status status, const String& reason)
     : Execution::Exception<runtime_error>{mkExceptionMessage_ (status, reason)}
     , fStatus_{status}

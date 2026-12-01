@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::WebServer {
      ***************************** WebServer::Interceptor ***************************
      ********************************************************************************
      */
+
     inline Interceptor::Interceptor (const shared_ptr<_IRep>& rep)
         : fRep_{rep}
     {

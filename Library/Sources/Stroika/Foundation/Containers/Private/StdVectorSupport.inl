@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers::Private {
      ********* StdVectorBasedContainer<THIS_CONTAINER,BASE_CONTAINER> ***************
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER, typename BASE_CONTAINER>
     inline size_t StdVectorBasedContainer<THIS_CONTAINER, BASE_CONTAINER>::capacity () const
     {

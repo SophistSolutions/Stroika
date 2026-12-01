@@ -14,6 +14,7 @@ using namespace Stroika::Foundation::Execution::Resources;
  ********************* Execution::Resources::Manager ****************************
  ********************************************************************************
  */
+
 Accessor Manager::CheckedReadResource (const Name& name) const noexcept
 {
     try {

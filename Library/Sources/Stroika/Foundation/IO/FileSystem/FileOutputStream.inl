@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::FileSystem::FileOutputStream {
      ******************************* FileOutputStream *******************************
      ********************************************************************************
      */
+
     inline Streams::OutputStream::Ptr<byte> New (const filesystem::path& fileName, FlushFlag flushFlag, BufferFlag bufferedFlag)
     {
         if (bufferedFlag == eBuffered) {

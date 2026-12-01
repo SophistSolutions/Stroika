@@ -36,6 +36,7 @@ using namespace Stroika::Frameworks::UPnP::SSDP::Server;
  ******************************* BasicServer::Rep_ ******************************
  ********************************************************************************
  */
+
 class BasicServer::Rep_ final {
 public:
     Sequence<Advertisement> fAdvertisements; // without fLocation: the notifier and responder fill that in
@@ -98,6 +99,7 @@ public:
 ********************************** BasicServer *********************************
 ********************************************************************************
 */
+
 BasicServer::BasicServer (const Device& d, const DeviceDescription& dd, const LocationProvider& location, const Options& options)
     : fRep_{MakeSharedPtr<Rep_> (d, dd, location, options)}
 {

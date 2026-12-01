@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      *************** OpenSSL::LibraryContext::TemporarilyAddProvider ****************
      ********************************************************************************
      */
+
     inline LibraryContext::TemporarilyAddProvider::TemporarilyAddProvider (LibraryContext* context, const String& providerName)
         : fContext_{context}
         , fProviderName_{providerName}

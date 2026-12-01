@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network {
      *********************** IO::Network::SocketAddress *****************************
      ********************************************************************************
      */
+
     constexpr inline SocketAddress::SocketAddress () noexcept
         : fSocketAddress_{}
     {
@@ -155,6 +156,7 @@ namespace Stroika::Foundation::IO::Network {
      *************************** IO::Network::LocalHost *****************************
      ********************************************************************************
      */
+
     constexpr InternetAddress LocalHost (SocketAddress::FamilyType fm)
     {
         Require (fm == SocketAddress::INET or fm == SocketAddress::INET6);

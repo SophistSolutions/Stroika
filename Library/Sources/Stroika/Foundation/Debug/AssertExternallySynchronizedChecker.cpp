@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Debug;
  ****************** Debug::AssertExternallySynchronizedChecker ********************
  ********************************************************************************
  */
+
 void AssertExternallySynchronizedChecker::lock_ () noexcept
 {
     try {

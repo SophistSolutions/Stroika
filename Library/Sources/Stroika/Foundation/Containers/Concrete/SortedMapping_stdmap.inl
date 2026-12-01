@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ********** SortedMapping_stdmap<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ *************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IInOrderComparer<KEY_TYPE>) KEY_INORDER_COMPARER>
     class SortedMapping_stdmap<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ : public IImplRepBase_,
@@ -192,6 +193,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************* SortedMapping_stdmap<KEY_TYPE,MAPPED_VALUE_TYPE> *****************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline SortedMapping_stdmap<KEY_TYPE, MAPPED_VALUE_TYPE>::SortedMapping_stdmap ()
         requires (totally_ordered<KEY_TYPE>)

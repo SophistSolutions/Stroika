@@ -29,6 +29,7 @@ inline void ThrowIfRegError (LONG e)
  ************ Win32FileAssociationRegistrationHelper::KeyHolder *****************
  ********************************************************************************
  */
+
 inline Win32FileAssociationRegistrationHelper::KeyHolder::KeyHolder (HKEY hk)
     : fKey (hk)
 {
@@ -59,6 +60,7 @@ inline Win32FileAssociationRegistrationHelper::KeyHolder::operator HKEY ()
  ***************** Win32FileAssociationRegistrationHelper ***********************
  ********************************************************************************
  */
+
 Win32FileAssociationRegistrationHelper::Win32FileAssociationRegistrationHelper (const SDKString& fileSuffix)
     : fFileSuffix (fileSuffix)
 {
@@ -169,6 +171,7 @@ void Win32FileAssociationRegistrationHelper::SetAssociatedProgIDAndOpenCommand (
  ************************ Win32UIFileAssociationInfo ****************************
  ********************************************************************************
  */
+
 SDKString Win32UIFileAssociationInfo::kNoChange;
 Win32UIFileAssociationInfo::Win32UIFileAssociationInfo (const SDKString& fileSuffix, const SDKString& fileProgID, const SDKString& fileProgIDPrettyName,
                                                         const SDKString& defaultIcon, const SDKString& shellEditNOpenCommandLine)
@@ -198,6 +201,7 @@ Win32UIFileAssociationInfo::Win32UIFileAssociationInfo (const SDKString& fileSuf
  *************** Win32UIFileAssociationRegistrationHelper ***********************
  ********************************************************************************
  */
+
 Win32UIFileAssociationRegistrationHelper::Win32UIFileAssociationRegistrationHelper (HINSTANCE hInstance)
     : fHINSTANCE (hInstance)
     , fInfoRecs ()

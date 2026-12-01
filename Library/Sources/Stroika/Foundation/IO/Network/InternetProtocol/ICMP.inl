@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::InternetProtocol::ICMP {
      **************************** TTLExpiredException *******************************
      ********************************************************************************
      */
+
     inline InternetAddress TTLExpiredException::GetUnreachedIP () const
     {
         return fUnreachedIP_;
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::IO::Network::InternetProtocol::ICMP {
      ************************ DestinationUnreachableException ***********************
      ********************************************************************************
      */
+
     inline uint8_t DestinationUnreachableException::GetCode () const
     {
         return fCode_;
@@ -35,6 +37,7 @@ namespace Stroika::Foundation::IO::Network::InternetProtocol::ICMP {
          ***************************** UnknownICMPPacket ********************************
          ********************************************************************************
          */
+
         inline ICMP_PacketTypes UnknownICMPPacket::GetType () const
         {
             return fType_;

@@ -19,6 +19,7 @@ namespace Stroika::Foundation::Characters {
      ************ CodePageConverter::CodePageNotSupportedException ******************
      ********************************************************************************
      */
+
     inline CodePage CodePageNotSupportedException::GetCodePage () const
     {
         return fCodePage_;
@@ -29,6 +30,7 @@ namespace Stroika::Foundation::Characters {
      ****************************** CodePagesInstalled ******************************
      ********************************************************************************
      */
+
     inline vector<CodePage> CodePagesInstalled::GetAll ()
     {
         return fCodePages_;
@@ -205,6 +207,7 @@ namespace Stroika::Foundation::Characters {
      ****************************** GetDefaultSDKCodePage ***************************
      ********************************************************************************
      */
+
     [[deprecated ("Since Stroika v3.0d2 - on windows use CP_ACP, and elsewhere probably dont use")]] inline CodePage GetDefaultSDKCodePage ()
     {
 #if qStroika_Platform_Windows
@@ -227,6 +230,7 @@ namespace Stroika::Foundation::Characters {
      ******************************* CodePageConverter ******************************
      ********************************************************************************
      */
+
     inline CodePageConverter::CodePageConverter (CodePage codePage)
         : fHandleBOM{false}
         , fCodePage{codePage}

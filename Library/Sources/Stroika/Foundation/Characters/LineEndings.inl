@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Characters {
      ********************************** GetEOL **************************************
      ********************************************************************************
      */
+
     template <IPossibleCharacterRepresentation T>
     [[deprecated ("Since Stroika v3.0d7 - use kEOL")]] inline
 #if __cpp_constexpr >= 202211L
@@ -39,6 +40,7 @@ namespace Stroika::Foundation::Characters {
      ************************ AssureHasLineTermination ******************************
      ********************************************************************************
      */
+
     template <typename CHAR>
     void AssureHasLineTermination (basic_string<CHAR>* text)
     {
@@ -60,6 +62,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** CRLFToNL ***********************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     size_t CRLFToNL (const TCHAR* srcText, size_t srcTextBytes, TCHAR* outBuf, [[maybe_unused]] size_t outBufSize)
     {
@@ -104,6 +107,7 @@ namespace Stroika::Foundation::Characters {
      *********************************** NLToCRLF ***********************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     size_t NLToCRLF (const TCHAR* srcText, size_t srcTextBytes, TCHAR* outBuf, [[maybe_unused]] size_t outBufSize)
     {
@@ -140,6 +144,7 @@ namespace Stroika::Foundation::Characters {
      ********************************* NativeToNL ***********************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     size_t NativeToNL (const TCHAR* srcText, size_t srcTextBytes, TCHAR* outBuf, [[maybe_unused]] size_t outBufSize)
     {
@@ -182,6 +187,7 @@ namespace Stroika::Foundation::Characters {
      ********************************* NLToNative ***********************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     size_t NLToNative (const TCHAR* srcText, size_t srcTextBytes, TCHAR* outBuf, [[maybe_unused]] size_t outBufSize)
     {
@@ -222,6 +228,7 @@ namespace Stroika::Foundation::Characters {
      ************************** NormalizeTextToNL ***********************************
      ********************************************************************************
      */
+
     template <typename TCHAR>
     size_t NormalizeTextToNL (const TCHAR* srcText, size_t srcTextBytes, TCHAR* outBuf, [[maybe_unused]] size_t outBufSize)
     {

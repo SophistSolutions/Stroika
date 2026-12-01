@@ -20,6 +20,7 @@ using namespace Stroika::Foundation::IO::Network::HTTP;
  ********************************* HTTP::KeepAlive ******************************
  ********************************************************************************
  */
+
 KeepAlive KeepAlive::Parse (const String& headerValue)
 {
     // https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Keep-Alive: timeout and max, in any order; a parameter whose

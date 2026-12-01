@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Database::Document {
      ***************************** Document::Projection *****************************
      ********************************************************************************
      */
+
     inline Projection::Projection (Flag f, const Set<String>& fields)
         : fFields_{f == eOmit ? MyVariant_{in_place_index<0>, fields} : MyVariant_{in_place_index<1>, fields}}
     {

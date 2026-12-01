@@ -163,6 +163,7 @@ namespace {
  *********************** Transfer::LibCurl::error_category **********************
  ********************************************************************************
  */
+
 const std::error_category& Transfer::LibCurl::error_category () noexcept
 {
     class LibCurl_error_category_ : public error_category {
@@ -819,6 +820,7 @@ namespace {
  ****************** Transfer::LibCurl::Connection::New **************************
  ********************************************************************************
  */
+
 Connection::Ptr Transfer::LibCurl::Connection::New (const Options& options)
 {
     return Connection::Ptr{Memory::MakeSharedPtr<Rep_> (options)};

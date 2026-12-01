@@ -21,6 +21,7 @@ using Characters::String;
  *********************** Platform::Windows::SID22UserName ***********************
  ********************************************************************************
  */
+
 String Platform::Windows::SID22UserName (PSID sid)
 {
     SID_NAME_USE iUse{};

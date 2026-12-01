@@ -10,6 +10,7 @@ namespace Stroika::Frameworks::Led {
      ********************* InteractorImagerMixinHelper<IMAGER> **********************
      ********************************************************************************
      */
+
     template <typename IMAGER>
     void InteractorImagerMixinHelper<IMAGER>::Draw (const Led_Rect& subsetToDraw, bool printing)
     {

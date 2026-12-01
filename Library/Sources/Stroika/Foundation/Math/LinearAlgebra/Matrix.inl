@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Math::LinearAlgebra {
      ******************************** Matrix<T>::Rep_ *******************************
      ********************************************************************************
      */
+
     template <typename T>
     class Matrix<T>::Rep_ {
     public:
@@ -63,6 +64,7 @@ namespace Stroika::Foundation::Math::LinearAlgebra {
      ********************************** Matrix<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Matrix<T>::Matrix (const DimensionType& dimensions)
         : Matrix{dimensions, T{0}}

@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ********************************* WideStringToNarrow ***************************
      ********************************************************************************
      */
+
     inline void WideStringToNarrow (const wchar_t* wsStart, const wchar_t* wsEnd, CodePage codePage, string* intoResult)
     {
         RequireNotNull (intoResult);
@@ -57,6 +58,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ********************************* NarrowStringToWide ***************************
      ********************************************************************************
      */
+
     inline void NarrowStringToWide (const char* sStart, const char* sEnd, CodePage codePage, wstring* intoResult)
     {
         RequireNotNull (intoResult);
@@ -95,6 +97,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ********************************* BSTR2wstring *********************************
      ********************************************************************************
      */
+
     inline wstring BSTR2wstring (BSTR b)
     {
         if (b == nullptr) {
@@ -110,6 +113,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ****************************** Win32CharSetToCodePage **************************
      ********************************************************************************
      */
+
     inline CodePage Win32CharSetToCodePage (uint8_t lfCharSet)
     {
 // See MSFT info article Q165478. No routine to map from these charset values - just this table... Sigh...
@@ -273,6 +277,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ************************ Win32PrimaryLangIDToCodePage **************************
      ********************************************************************************
      */
+
     inline CodePage Win32PrimaryLangIDToCodePage (USHORT languageIdenifier)
     {
 #ifdef CP_ACP
@@ -332,6 +337,7 @@ namespace Stroika::Foundation::Characters::Platform::Windows {
      ************************ PlatformCodePageConverter *****************************
      ********************************************************************************
      */
+
     inline PlatformCodePageConverter::PlatformCodePageConverter (CodePage codePage)
         : fCodePage_{codePage}
     {

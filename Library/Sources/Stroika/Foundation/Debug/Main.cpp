@@ -30,6 +30,7 @@ namespace {
  ************************ Debug::AppearsDuringMainLifetime **********************
  ********************************************************************************
  */
+
 bool Debug::AppearsDuringMainLifetime ()
 {
     return not sKnownBadBeforeMainOrAfterMain_;

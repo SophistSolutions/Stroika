@@ -17,6 +17,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ************************ LinkedList<T,TRAITS>::Link_ ***************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr LinkedList<T>::Link_::Link_ (ArgByValueType<T> item, Link_* next)
         : fItem{item}
@@ -29,6 +30,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      **************************** LinkedList<T,TRAITS> ******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline LinkedList<T>::LinkedList ()
     {
@@ -556,6 +558,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ************************* LinkedList<T>::ForwardIterator ***********************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr LinkedList<T>::ForwardIterator::ForwardIterator ([[maybe_unused]] const LinkedList* data, UnderlyingIteratorRep startAt) noexcept
         : fCurrent_{startAt}

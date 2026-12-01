@@ -42,6 +42,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ************** SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Link_ ******************
      ********************************************************************************
      */
+
 #if !qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
     template <typename MAPPED_TYPE2>
@@ -68,6 +69,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ******************* SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS> ********************
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
     inline SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::SkipList (const KeyComparerType& keyComparer)
         : fKeyThreeWayComparer_{keyComparer}
@@ -859,6 +861,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *********** SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator ***********
      ********************************************************************************
      */
+
     template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::ForwardIterator (const SkipList* data, UnderlyingIteratorRep startAt) noexcept
         : fCurrent_{startAt}

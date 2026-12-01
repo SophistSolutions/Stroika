@@ -18,6 +18,7 @@ namespace Stroika::Foundation::Containers {
      ******************** Bijection_Base::InjectivityViolation **********************
      ********************************************************************************
      */
+
     inline Bijection_Base::InjectivityViolation::InjectivityViolation ()
         : inherited{"Injectivity violation"sv}
     {
@@ -28,6 +29,7 @@ namespace Stroika::Foundation::Containers {
      ******************** Bijection<DOMAIN_TYPE, RANGE_TYPE> ************************
      ********************************************************************************
      */
+
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     inline Bijection<DOMAIN_TYPE, RANGE_TYPE>::Bijection ()
         requires (IEqualsComparer<equal_to<DOMAIN_TYPE>, DOMAIN_TYPE> and IEqualsComparer<equal_to<RANGE_TYPE>, RANGE_TYPE>)
@@ -473,6 +475,7 @@ namespace Stroika::Foundation::Containers {
      ************** Bijection<DOMAIN_TYPE, RANGE_TYPE>::_IRep ***********************
      ********************************************************************************
      */
+
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     bool Bijection<DOMAIN_TYPE, RANGE_TYPE>::_IRep::_Equals_Reference_Implementation (const _IRep& rhs) const
     {

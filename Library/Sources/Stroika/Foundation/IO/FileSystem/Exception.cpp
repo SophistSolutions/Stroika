@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::IO::FileSystem;
  ******************************* FileSystem::Exception **************************
  ********************************************************************************
  */
+
 Characters::String FileSystem::Exception::mkMsg_ (error_code errCode, const path& p1, const path& p2)
 {
     StringBuilder sb = Execution::Private_::SystemErrorExceptionPrivate_::mkMsg_ (errCode);

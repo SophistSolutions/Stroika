@@ -37,6 +37,7 @@ namespace {
  *********************** IntervalTimer::RegisteredTask **************************
  ********************************************************************************
  */
+
 Characters::String IntervalTimer::RegisteredTask::ToString () const
 {
     StringBuilder sb;
@@ -54,6 +55,7 @@ Characters::String IntervalTimer::RegisteredTask::ToString () const
  ******************** IntervalTimer::Manager::DefaultRep ************************
  ********************************************************************************
  */
+
 struct IntervalTimer::Manager::DefaultRep ::Rep_ {
     Rep_ ()          = default;
     virtual ~Rep_ () = default;
@@ -213,6 +215,7 @@ auto IntervalTimer::Manager::DefaultRep::GetAllRegisteredTasks () const -> Regis
  ********************* IntervalTimer::Manager::Activator ************************
  ********************************************************************************
  */
+
 IntervalTimer::Manager::Activator::Activator ()
 {
     Debug::TraceContextBumper ctx{"IntervalTimer::Manager::Activator::Activator"};
@@ -234,6 +237,7 @@ IntervalTimer::Manager::Activator::~Activator ()
  ***************************** IntervalTimer::Adder *****************************
  ********************************************************************************
  */
+
 IntervalTimer::Adder::Adder (IntervalTimer::Manager& manager, const TimerCallback& f, const Time::Duration& repeatInterval,
                              RunImmediatelyFlag runImmediately, const optional<Time::Duration>& hysteresis)
     : fManager_{&manager}

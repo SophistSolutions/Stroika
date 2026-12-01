@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************* HTTP::Exception ******************************
      ********************************************************************************
      */
+
     inline Status Exception::GetStatus () const
     {
         return fStatus_;

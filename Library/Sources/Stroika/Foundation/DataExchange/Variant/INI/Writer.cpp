@@ -26,6 +26,7 @@ using Memory::MakeSharedPtr;
  *********************** DataExchange::Variant::INI::Writer *********************
  ********************************************************************************
  */
+
 class INI::Writer::Rep_ final : public Variant::Writer::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
 public:
     Rep_ () = default;

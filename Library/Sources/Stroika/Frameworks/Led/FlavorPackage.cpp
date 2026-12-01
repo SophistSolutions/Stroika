@@ -110,6 +110,7 @@ void FlavorPackageExternalizer::ExternalizeFlavor_TEXT (WriterFlavorPackage& fla
  *************************** FlavorPackageInternalizer **************************
  ********************************************************************************
  */
+
 TextStore* FlavorPackageInternalizer::PeekAtTextStore () const
 {
     return &fTextStore;
@@ -328,6 +329,7 @@ size_t ReaderClipboardFlavorPackage::ReadFlavorData (Led_ClipFormat clipFormat, 
  **************************** WriterClipboardFlavorPackage **********************
  ********************************************************************************
  */
+
 void WriterClipboardFlavorPackage::AddFlavorData (Led_ClipFormat clipFormat, size_t bufSize, const void* buf)
 {
 #if qStroika_Platform_Windows
@@ -357,6 +359,7 @@ void WriterClipboardFlavorPackage::AddFlavorData (Led_ClipFormat clipFormat, siz
  ***************************** ReadWriteMemBufferPackage ************************
  ********************************************************************************
  */
+
 ReadWriteMemBufferPackage::ReadWriteMemBufferPackage ()
     : ReaderFlavorPackage{}
     , WriterFlavorPackage{}

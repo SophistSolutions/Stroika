@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ************************** Execution::WaitForIOReady ***************************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline WaitForIOReady<T, TRAITS>::WaitForIOReady (const Traversal::Iterable<pair<T, TypeOfMonitorSet>>& fds,
                                                       optional<pair<SDKPollableType, TypeOfMonitorSet>>     pollable2Wakeup)

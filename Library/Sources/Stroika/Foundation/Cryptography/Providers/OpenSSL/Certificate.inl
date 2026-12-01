@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::Certificate {
      ********************* OpenSSL::Certificate::LibRepType *************************
      ********************************************************************************
      */
+
     inline LibRepType::LibRepType (nullptr_t)
         : inherited{nullptr, &::X509_free}
     {
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::Certificate {
      *************************** OpenSSL::Certificate::Ptr **************************
      ********************************************************************************
      */
+
     inline Ptr::Ptr (const shared_ptr<IRep>& p)
         : inherited{p}
     {

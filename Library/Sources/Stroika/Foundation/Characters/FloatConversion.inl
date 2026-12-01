@@ -263,6 +263,7 @@ namespace Stroika::Foundation::Characters::FloatConversion {
      ********************** FloatConversion::ToStringOptions ************************
      ********************************************************************************
      */
+
     constexpr ToStringOptions::ToStringOptions (Common::PredefinedLocale p)
         : fPunctuation_{Number::PunctuationSpecifier{p}}
     {
@@ -388,6 +389,7 @@ namespace Stroika::Foundation::Characters::FloatConversion {
      ************************** FloatConversion::ToString ***************************
      ********************************************************************************
      */
+
     template <Common::IAnyOf<String, string, wstring> STRING_TYPE, floating_point FLOAT_TYPE>
     inline STRING_TYPE ToString (FLOAT_TYPE f, const ToStringOptions& options)
     {
@@ -413,6 +415,7 @@ namespace Stroika::Foundation::Characters::FloatConversion {
      *************************** FloatConversion::ToFloat ***************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // ToFloat's implementation - and Number::Parse's, so not deprecated with ToFloat
         template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>

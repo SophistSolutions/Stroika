@@ -30,6 +30,7 @@ using namespace Stroika::Foundation::IO::Network::Platform::Windows;
  ******************* Network::Platform::Windows::WinSock ************************
  ********************************************************************************
  */
+
 bool WinSock::sStarted_{false};
 
 void WinSock::ForceStartup ()

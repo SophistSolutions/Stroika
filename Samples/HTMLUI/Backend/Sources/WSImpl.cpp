@@ -130,6 +130,7 @@ namespace {
  ************************************* WSImpl ***********************************
  ********************************************************************************
  */
+
 struct WSImpl::Rep_ final {
     MyCapturer_                                       fMyCapturer;
     function<void (const WithWebServerCallbackType&)> fAccessWebServer;

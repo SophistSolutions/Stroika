@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Execution {
      ********************************* Logger ***************************************
      ********************************************************************************
      */
+
     inline constinit Logger Logger::sThe;
     inline Logger::Priority Logger::GetMinLogLevel () const
     {

@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Memory {
      ************************ OptionalFromNullable **********************************
      ********************************************************************************
      */
+
     template <typename RHS_CONVERTIBLE_TO_OPTIONAL_OF_T, constructible_from<RHS_CONVERTIBLE_TO_OPTIONAL_OF_T> T>
     constexpr optional<T> OptionalFromNullable (const RHS_CONVERTIBLE_TO_OPTIONAL_OF_T* from)
     {
@@ -24,6 +25,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** AccumulateIf **********************************
      ********************************************************************************
      */
+
     template <typename T, convertible_to<T> CONVERTIBLE_TO_T, convertible_to<function<T (T, T)>> OP>
     void AccumulateIf (optional<T>* lhsOptionalValue, const optional<CONVERTIBLE_TO_T>& rhsOptionalValue, const OP& op)
     {
@@ -106,6 +108,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ CopyToIf **********************************
      ********************************************************************************
      */
+
     template <typename T, typename CONVERTABLE_TO_TYPE>
     constexpr void CopyToIf (CONVERTABLE_TO_TYPE* to, const optional<T>& copyFromIfHasValue)
     {
@@ -130,6 +133,7 @@ namespace Stroika::Foundation::Memory {
      ********************************* NullCoalesce *********************************
      ********************************************************************************
      */
+
     template <Private_::INullCoalescable OT>
     inline const OT& NullCoalesce (const OT& l, const OT& r)
     {
@@ -152,6 +156,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ ValueOf ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     constexpr const T& ValueOf (const optional<T>& t)
     {
@@ -164,6 +169,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** ValueOfOrThrow ********************************
      ********************************************************************************
      */
+
     template <typename T, typename EXCEPT>
     inline const T& ValueOfOrThrow (const optional<T>& t, const EXCEPT& throwIfNull)
     {
@@ -176,6 +182,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** OptionallyCopy ********************************
      ********************************************************************************
      */
+
     template <typename OUT_T, Common::explicitly_convertible_to<OUT_T> IN_T>
     inline optional<OUT_T> OptionallyCopy (const optional<IN_T>& in)
     {
@@ -199,6 +206,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ operator+ *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline optional<T> operator+ (const optional<T>& lhs, const optional<T>& rhs)
     {
@@ -229,6 +237,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ operator- *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline optional<T> operator- (const optional<T>& lhs, const optional<T>& rhs)
     {
@@ -259,6 +268,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ operator* *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline optional<T> operator* (const optional<T>& lhs, const optional<T>& rhs)
     {
@@ -289,6 +299,7 @@ namespace Stroika::Foundation::Memory {
      ************************************ operator/ *********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline optional<T> operator/ (const optional<T>& lhs, const optional<T>& rhs)
     {

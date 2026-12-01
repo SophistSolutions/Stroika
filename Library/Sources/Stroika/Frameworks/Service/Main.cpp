@@ -110,6 +110,7 @@ namespace {
  *********************** Service::Main::CommandArgs *****************************
  ********************************************************************************
  */
+
 Main::CommandArgs::CommandArgs (const CommandLine::OptionValues& args)
 {
     Iterable<CommandLine::Option> allMajorsSet = Map2Major_ ().Keys ().Where ([&] (const CommandLine::Option& o) { return args.Has (o); });
@@ -161,6 +162,7 @@ DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-dec
  ******************* Service::Main::IApplicationRep *****************************
  ********************************************************************************
  */
+
 bool Main::IApplicationRep::HandleCommandLineArgument (const String& /*s*/)
 {
     return false;
@@ -181,6 +183,7 @@ String Main::IApplicationRep::GetServiceStatusMessage () const
  ********************* Main::IServiceIntegrationRep *****************************
  ********************************************************************************
  */
+
 bool Main::IServiceIntegrationRep::HandleCommandLineArgument (const String& s)
 {
     return _GetAttachedAppRep ()->HandleCommandLineArgument (s);
@@ -191,6 +194,7 @@ bool Main::IServiceIntegrationRep::HandleCommandLineArgument (const String& s)
  ********************************* Service::Main ********************************
  ********************************************************************************
  */
+
 shared_ptr<Main::IServiceIntegrationRep> Main::mkDefaultServiceIntegrationRep ()
 {
 #if qStroika_Platform_POSIX
@@ -399,6 +403,7 @@ void Main::Restart (Time::DurationSeconds timeout)
  **************** Service::Main::LoggerServiceWrapper ***************************
  ********************************************************************************
  */
+
 Main::LoggerServiceWrapper::LoggerServiceWrapper (const shared_ptr<Main::IServiceIntegrationRep>& delegateTo)
     : fDelegateTo_{delegateTo}
 {
@@ -501,6 +506,7 @@ pid_t Main::LoggerServiceWrapper::_GetServicePID () const
  ******************* Service::Main::BasicUNIXServiceImpl ************************
  ********************************************************************************
  */
+
 Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl ()
     : fOurSignalHandler_{[this] (SignalID signum) { SignalHandler_ (signum); }}
 {
@@ -774,6 +780,7 @@ void Main::BasicUNIXServiceImpl::SignalHandler_ (SignalID signum)
  ************************* Service::Main::WindowsService ************************
  ********************************************************************************
  */
+
 Main::WindowsService* Main::WindowsService::s_SvcRunningTHIS_ = nullptr;
 
 Main::WindowsService::WindowsService ()

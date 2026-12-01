@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers {
      ***************************** SortedCollection<T> ******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline SortedCollection<T>::SortedCollection ()
         requires (ITotallyOrderingComparer<less<T>, T>)

@@ -15,6 +15,7 @@ namespace Stroika::Foundation::Memory {
      ***************************** Memory::make_span_BWA ****************************
      ********************************************************************************
      */
+
     template <typename T, typename IT>
     constexpr span<T> make_span_BWA (IT first, size_t count)
     {
@@ -30,6 +31,7 @@ namespace Stroika::Foundation::Memory {
      *************************** Memory::CompareBytes *******************************
      ********************************************************************************
      */
+
     template <>
     constexpr strong_ordering CompareBytes (const uint8_t* lhs, const uint8_t* rhs, size_t count)
     {
@@ -70,6 +72,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** Memory::AsBytes *******************************
      ********************************************************************************
      */
+
     template <typename T>
     inline span<const byte> AsBytes (const T& elt)
         requires (is_trivial_v<T>)
@@ -82,6 +85,7 @@ namespace Stroika::Foundation::Memory {
      ***************************** Memory::ConstSpan ********************************
      ********************************************************************************
      */
+
     template <class T, size_t EXTENT>
     constexpr span<const T, EXTENT> ConstSpan (span<T, EXTENT> s)
     {
@@ -93,6 +97,7 @@ namespace Stroika::Foundation::Memory {
      ***************************** Memory::Intersects *******************************
      ********************************************************************************
      */
+
     template <typename T1, typename T2, size_t E1, size_t E2>
     constexpr bool Intersects (span<T1, E1> lhs, span<T2, E2> rhs)
     {
@@ -130,6 +135,7 @@ namespace Stroika::Foundation::Memory {
      ***************************** Memory::SpanBytesCast ****************************
      ********************************************************************************
      */
+
     template <ISpan TO_SPAN, ISpanBytesCastable<TO_SPAN> FROM_SPAN>
     constexpr TO_SPAN SpanBytesCast (FROM_SPAN src)
     {
@@ -150,6 +156,7 @@ namespace Stroika::Foundation::Memory {
      ***************************** Memory::CopyBytes ********************************
      ********************************************************************************
      */
+
     template <Common::trivially_copyable FROM_T, size_t FROM_E, Common::trivially_copyable TO_T, size_t TO_E>
     constexpr span<TO_T, TO_E> CopyBytes (span<FROM_T, FROM_E> src, span<TO_T, TO_E> target) noexcept
         requires (same_as<remove_cv_t<FROM_T>, TO_T>)
@@ -165,6 +172,7 @@ namespace Stroika::Foundation::Memory {
      ************************ Memory::CopyOverlappingBytes **************************
      ********************************************************************************
      */
+
     template <Common::trivially_copyable FROM_T, size_t FROM_E, Common::trivially_copyable TO_T, size_t TO_E>
     constexpr span<TO_T, TO_E> CopyOverlappingBytes (span<FROM_T, FROM_E> src, span<TO_T, TO_E> target) noexcept
         requires (same_as<remove_cv_t<FROM_T>, TO_T>)
@@ -200,6 +208,7 @@ namespace Stroika::Foundation::Memory {
      ****************************** Memory::CopySpanData ****************************
      ********************************************************************************
      */
+
     template <typename FROM_T, size_t FROM_E, typename TO_T, size_t TO_E>
     constexpr span<TO_T, TO_E> CopySpanData (span<FROM_T, FROM_E> src, span<TO_T, TO_E> target)
         requires (not is_const_v<TO_T>)
@@ -226,6 +235,7 @@ namespace Stroika::Foundation::Memory {
      ********************* Memory::CopyOverlappingSpanData **************************
      ********************************************************************************
      */
+
     template <typename T, size_t FROM_E, size_t TO_E>
     constexpr span<T, TO_E> CopyOverlappingSpanData (span<T, FROM_E> src, span<T, TO_E> target)
         requires (not is_const_v<T>)
@@ -257,6 +267,7 @@ namespace Stroika::Foundation::Memory {
      ********************************* Memory::Insert *******************************
      ********************************************************************************
      */
+
     template <ISpan INTO_SPAN, ISpan FROM_SPAN>
         requires (same_as<remove_const_t<typename INTO_SPAN::value_type>, remove_const_t<typename FROM_SPAN::value_type>>)
     remove_cvref_t<INTO_SPAN> Insert (const INTO_SPAN& intoLiveSpan, const INTO_SPAN& intoReservedSpan, size_t at, const FROM_SPAN& copyFrom) noexcept
@@ -313,6 +324,7 @@ namespace Stroika::Foundation::Memory {
      ********************************* Memory::Remove *******************************
      ********************************************************************************
      */
+
     template <ISpan FROM_SPAN>
         requires (not is_const_v<typename FROM_SPAN::value_type>)
     remove_cvref_t<FROM_SPAN> Remove (FROM_SPAN&& spanToEdit, FROM_SPAN&& reservedSpan, size_t from, size_t to) noexcept
@@ -356,6 +368,7 @@ namespace Stroika::Foundation::Memory {
      ******************************** Memory::OffsetOf ******************************
      ********************************************************************************
      */
+
     namespace Private_ {
         namespace OffsetOfImpl_ {
             namespace UsingRecursiveSideStruct_ {
@@ -563,6 +576,7 @@ namespace Stroika::Foundation::Memory {
      ********************* Memory::Literals::operator""_b ***************************
      ********************************************************************************
      */
+
     inline namespace Literals {
         constexpr byte operator""_b (unsigned long long b)
         {

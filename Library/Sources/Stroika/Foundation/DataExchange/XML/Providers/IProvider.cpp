@@ -35,6 +35,7 @@ const XML::Providers::IXMLProvider* XML::Providers::Private_::GetDefaultProvider
  ********************************** XML::Options ********************************
  ********************************************************************************
  */
+
 const XML::Providers::IXMLProvider& XML::Options::GetProvider () const
 {
     if (fProvider != nullptr) {

@@ -24,6 +24,7 @@ using Memory::StackBuffer;
  ************************** StyledTextIOReader_MIMETextEnriched *****************
  ********************************************************************************
  */
+
 // SEE RFC 1563
 StyledTextIOReader_MIMETextEnriched::StyledTextIOReader_MIMETextEnriched (SrcStream* srcStream, SinkStream* sinkStream)
     : StyledTextIOReader (srcStream, sinkStream)

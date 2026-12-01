@@ -94,6 +94,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ********************************** IElementConsumer ****************************
      ********************************************************************************
      */
+
     template <typename TARGET_TYPE, typename READER, typename... ARGS>
     inline ReaderFromVoidStarFactory IElementConsumer::AsFactory (ARGS&&... args)
     {
@@ -105,6 +106,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ******************************** Registry::Context *****************************
      ********************************************************************************
      */
+
     inline Context::Context (const Registry& registry)
         : fObjectReaderRegistry_{registry}
     {
@@ -166,6 +168,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ************* ObjectReaderRegistry::IConsumerDelegateToContext *****************
      ********************************************************************************
      */
+
     inline IConsumerDelegateToContext::IConsumerDelegateToContext (Context&& r)
         : fContext{move (r)}
     {
@@ -184,6 +187,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ************** ObjectReaderRegistry::StructFieldInfo ***************************
      ********************************************************************************
      */
+
     inline StructFieldInfo::StructFieldInfo (const Name& serializedFieldName, const StructFieldMetaInfo& fieldMetaInfo,
                                              const optional<ReaderFromVoidStarFactory>& typeMapper)
         : fSerializedFieldName{serializedFieldName}
@@ -197,6 +201,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ************************************ ClassReader *******************************
      ********************************************************************************
      */
+
     template <typename T>
     ClassReader<T>::ClassReader (const Traversal::Iterable<StructFieldInfo>& fieldDescriptions, T* vp)
         : fFieldDescriptions_{fieldDescriptions}
@@ -296,6 +301,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ********************* ObjectReaderRegistry::ListOfObjectsReader ****************
      ********************************************************************************
      */
+
     template <typename CONTAINER_OF_T>
     inline ListOfObjectsReader<CONTAINER_OF_T>::ListOfObjectsReader (CONTAINER_OF_T* v)
         : fValuePtr_{v}
@@ -351,6 +357,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
       *************** ObjectReaderRegistry::OptionalTypesReader **********************
       ********************************************************************************
       */
+
     template <typename T, typename TRAITS>
     OptionalTypesReader<T, TRAITS>::OptionalTypesReader (optional<T>* intoVal)
         : fValue_{intoVal}
@@ -395,6 +402,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ********************* ObjectReaderRegistry::MixinReader ************************
      ********************************************************************************
      */
+
     template <typename T>
     const function<byte*(T*)> MixinReader<T>::MixinEltTraits::kDefaultAddressOfSubElementFetcher =
         [] (T* b) { return reinterpret_cast<byte*> (b); };
@@ -502,6 +510,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ********************* ObjectReaderRegistry::RangeReader ************************
      ********************************************************************************
      */
+
     template <typename T>
     RangeReader<T>::RangeReader (T* intoVal, const pair<Name, Name>& pairNames)
         : fPairNames{pairNames}
@@ -550,6 +559,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ****************** ObjectReaderRegistry::IgnoreNodeReader **********************
      ********************************************************************************
      */
+
     inline ReaderFromVoidStarFactory IgnoreNodeReader::AsFactory ()
     {
         return [] (void*) -> shared_ptr<IElementConsumer> { return Memory::MakeSharedPtr<IgnoreNodeReader> (); };
@@ -560,6 +570,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ****************** ObjectReaderRegistry::ReadDownToReader **********************
      ********************************************************************************
      */
+
     inline ReaderFromVoidStarFactory ReadDownToReader::AsFactory (const ReaderFromVoidStarFactory& theUseReader)
     {
         return
@@ -577,6 +588,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ************** ObjectReaderRegistry::RepeatedElementReader *********************
      ********************************************************************************
      */
+
     template <typename T, typename TRAITS>
     inline RepeatedElementReader<T, TRAITS>::RepeatedElementReader (ContainerType* v)
         : fValuePtr_{v}
@@ -667,6 +679,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      ***************************** ObjectReaderRegistry *****************************
      ********************************************************************************
      */
+
     inline void Registry::Add (type_index forType, const ReaderFromVoidStarFactory& readerFactory)
     {
         fFactories_.Add (forType, readerFactory);

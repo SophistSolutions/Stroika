@@ -9,6 +9,7 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
      ****************************** CriticalSectionMutex ****************************
      ********************************************************************************
      */
+
     inline CriticalSectionMutex::CriticalSectionMutex ()
         : fCritSec_ ()
     {

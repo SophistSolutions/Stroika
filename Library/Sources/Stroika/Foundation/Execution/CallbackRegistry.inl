@@ -18,6 +18,7 @@ namespace Stroika::Foundation::Execution {
      ************************** Execution::CallbackRegistry *************************
      ********************************************************************************
      */
+
     template <typename... ARGS>
     inline CallbackRegistry<void (ARGS...)>::Entry_::Entry_ (ID id, const Callback& callback)
         : fID{id}

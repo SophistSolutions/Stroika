@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      ******************* IO::FileSystem::MemoryMappedFileReader *********************
      ********************************************************************************
      */
+
     inline const byte* MemoryMappedFileReader::begin () const
     {
         return fSpan_.data ();

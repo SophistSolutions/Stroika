@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ************************************ HTTP::ETag ********************************
      ********************************************************************************
      */
+
     inline ETag::ETag (const String& value, bool weak)
         : fValue{value}
         , fWeak{weak}

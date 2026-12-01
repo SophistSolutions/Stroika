@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Containers {
      *********************************** Deque<T> ***********************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Deque<T>::Deque ()
         : inherited{Factory::Deque_Factory<T>::sThe ()}

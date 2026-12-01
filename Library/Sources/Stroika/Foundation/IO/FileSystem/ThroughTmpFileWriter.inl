@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      ********************* FileSystem::ThroughTmpFileWriter *************************
      ********************************************************************************
      */
+
     inline filesystem::path ThroughTmpFileWriter::GetTmpFilePath () const
     {
         Require (not fTmpFilePath_.empty ()); // cannot access after Commit ()

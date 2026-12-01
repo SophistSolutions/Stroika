@@ -168,6 +168,7 @@ namespace {
  ********************* UPnP::ServiceDescription::Argument ***********************
  ********************************************************************************
  */
+
 String SD_::Argument::ToString () const
 {
     StringBuilder sb;
@@ -187,6 +188,7 @@ String SD_::Argument::ToString () const
  ********************** UPnP::ServiceDescription::Action ************************
  ********************************************************************************
  */
+
 String SD_::Action::ToString () const
 {
     StringBuilder sb;
@@ -202,6 +204,7 @@ String SD_::Action::ToString () const
  **************** UPnP::ServiceDescription::AllowedValueRange *******************
  ********************************************************************************
  */
+
 String SD_::AllowedValueRange::ToString () const
 {
     StringBuilder sb;
@@ -220,6 +223,7 @@ String SD_::AllowedValueRange::ToString () const
  ******************* UPnP::ServiceDescription::StateVariable ********************
  ********************************************************************************
  */
+
 String SD_::StateVariable::ToString () const
 {
     StringBuilder sb;
@@ -245,6 +249,7 @@ String SD_::StateVariable::ToString () const
  ************************** UPnP::ServiceDescription ****************************
  ********************************************************************************
  */
+
 String SD_::ToString () const
 {
     StringBuilder sb;
@@ -260,6 +265,7 @@ String SD_::ToString () const
  ********************************* UPnP::Serialize ******************************
  ********************************************************************************
  */
+
 Memory::BLOB UPnP::Serialize (const ServiceDescription& sd, [[maybe_unused]] const ServiceDescription::Options& options)
 {
     // the Writer writes the text itself, with no XML provider - options' provider only checks it
@@ -279,6 +285,7 @@ Memory::BLOB UPnP::Serialize (const ServiceDescription& sd, [[maybe_unused]] con
  ******************************* UPnP::DeSerialize ******************************
  ********************************************************************************
  */
+
 void UPnP::DeSerialize (const Memory::BLOB& b, ServiceDescription* sd, const ServiceDescription::Options& options)
 {
     RequireNotNull (sd);

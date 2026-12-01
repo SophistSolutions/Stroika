@@ -654,6 +654,7 @@ struct LinkMonitor::Rep_ {
  ************************* IO::Network::LinkMonitor *****************************
  ********************************************************************************
  */
+
 String LinkMonitor::Event::ToString () const
 {
     Characters::StringBuilder sb;

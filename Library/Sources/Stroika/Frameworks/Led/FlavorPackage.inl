@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** FlavorPackageExternalizer ************************
      ********************************************************************************
      */
+
     inline FlavorPackageExternalizer::FlavorPackageExternalizer (TextStore& ts)
         : fTextStore{ts}
     {
@@ -19,6 +20,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** FlavorPackageInternalizer ************************
      ********************************************************************************
      */
+
     inline FlavorPackageInternalizer::FlavorPackageInternalizer (TextStore& ts)
         : fTextStore{ts}
     {
@@ -29,6 +31,7 @@ namespace Stroika::Frameworks::Led {
      ***************************** ReaderFlavorPackage ******************************
      ********************************************************************************
      */
+
     inline bool ReaderFlavorPackage::GetFlavorAvailable_TEXT () const
     {
         if (GetFlavorAvailable (kTEXTClipFormat)) {

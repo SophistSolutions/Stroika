@@ -16,6 +16,7 @@ using namespace Stroika::Frameworks::Led;
  ********************************** StyleMarker *********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        StyledTextImager::StyleMarker::GetPriority
 @DESCRIPTION:   <p>Since we can have style markers overlap, we need someway to deal with conflicting
@@ -37,6 +38,7 @@ int StyleMarker::GetPriority () const
  **************************** StyleMarkerSummarySink ****************************
  ********************************************************************************
  */
+
 StyleMarkerSummarySink::StyleMarkerSummarySink (size_t from, size_t to)
     : fBuckets{}
     , fText{nullptr}
@@ -220,6 +222,7 @@ vector<StyleRunElement> StyleMarkerSummarySink::ProduceOutputSummary () const
  ******************** StyleMarkerSummarySinkForSingleOwner **********************
  ********************************************************************************
  */
+
 StyleMarkerSummarySinkForSingleOwner::StyleMarkerSummarySinkForSingleOwner (const MarkerOwner& owner, size_t from, size_t to)
     : inherited{from, to}
     , fOwner{owner}
@@ -267,6 +270,7 @@ void StyleMarkerSummarySinkForSingleOwner::CombineElements (StyleRunElement* run
  ************************** TrivialFontSpecStyleMarker **************************
  ********************************************************************************
  */
+
 int TrivialFontSpecStyleMarker::GetPriority () const
 {
     return eBaselinePriority + 1;
@@ -279,6 +283,7 @@ int TrivialFontSpecStyleMarker::GetPriority () const
  ****************************** StyledTextImager ********************************
  ********************************************************************************
  */
+
 /*
 @METHOD:        StyledTextImager::SummarizeStyleMarkers
 @DESCRIPTION:   <p>Create a summary of the style markers applied to a given range of text (by default using

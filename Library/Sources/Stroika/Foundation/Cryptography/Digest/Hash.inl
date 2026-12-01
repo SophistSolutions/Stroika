@@ -13,6 +13,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      ***************************** SystemHashDigester<T> ****************************
      ********************************************************************************
      */
+
     template <typename T>
     size_t SystemHashDigester<T>::operator() (const Streams::InputStream::Ptr<byte>& from) const
     {
@@ -36,6 +37,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      ********************** Cryptography::Digest::Hash<T> ***************************
      ********************************************************************************
      */
+
     template <typename T, typename DIGESTER, typename HASH_RETURN_TYPE, typename SERIALIZER>
     constexpr inline Hash<T, DIGESTER, HASH_RETURN_TYPE, SERIALIZER>::Hash (const T& seed)
         : fSeed{nullopt}
@@ -65,6 +67,7 @@ namespace Stroika::Foundation::Cryptography::Digest {
      ****************** Cryptography::Digest::HashValueCombine **********************
      ********************************************************************************
      */
+
     namespace Private_ {
         // @todo VERY WEAK impl - of template matching - but good enuf for now - really want to use concept to see if << defined and returns same type
         template <typename RESULT_TYPE>

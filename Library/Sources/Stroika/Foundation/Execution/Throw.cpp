@@ -22,6 +22,7 @@ using namespace Stroika::Foundation::Execution;
  ********************* Execution::Private_::JustDbgTrace_ ***********************
  ********************************************************************************
  */
+
 void Execution::Private_::JustDbgTrace_ (const string& msg)
 {
     DbgTrace ("{}"_f, String::FromNarrowSDKString (msg));
@@ -36,6 +37,7 @@ void Execution::Private_::JustDbgTrace_ (const wstring& msg)
  ************* Execution::Private_::ThrowingExceptionDbgTrace_ ******************
  ********************************************************************************
  */
+
 void Execution::Private_::ThrowingExceptionDbgTrace_ (const string& msg)
 {
     if constexpr (qStroika_Foundation_Execution_Throw_TraceThrowpoint) {
@@ -62,6 +64,7 @@ void Execution::Private_::ThrowingExceptionDbgTrace_ (const wstring& msg)
  ************ Execution::Private_::ReThrowingExceptionDbgTrace_ *****************
  ********************************************************************************
  */
+
 void Execution::Private_::ReThrowingExceptionDbgTrace_ (const string& msg)
 {
     if constexpr (qStroika_Foundation_Execution_Throw_TraceThrowpoint) {
@@ -89,6 +92,7 @@ void Execution::Private_::ReThrowingExceptionDbgTrace_ (const wstring& msg)
  ******************** Execution::Private_::GetBT_s/GetBT_ws *********************
  ********************************************************************************
  */
+
 #if qStroika_Foundation_Execution_Throw_TraceThrowpointBacktrace
 string Execution::Private_::GetBT_s ()
 {

@@ -131,6 +131,7 @@ namespace Stroika::Foundation::Streams::ExternallyOwnedSpanInputStream {
      ************ Streams::ExternallyOwnedSpanInputStream<ELEMENT_TYPE> *************
      ********************************************************************************
      */
+
     template <typename ELEMENT_TYPE, Memory::ISpanBytesCastable<span<const ELEMENT_TYPE>> FROM_SPAN>
     Ptr<ELEMENT_TYPE> New (FROM_SPAN s)
     {

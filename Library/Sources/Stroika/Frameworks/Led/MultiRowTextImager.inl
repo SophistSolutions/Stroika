@@ -11,6 +11,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** MultiRowTextImager ******************************
      ********************************************************************************
      */
+
     inline void MultiRowTextImager::InvalidateTotalRowsInWindow ()
     {
         fTotalRowsInWindow = 0; // zero is sentinel meaning invalid
@@ -37,6 +38,7 @@ namespace Stroika::Frameworks::Led {
      ************ MultiRowTextImager::PartitionElementCacheInfo::Rep ****************
      ********************************************************************************
      */
+
     inline MultiRowTextImager::PartitionElementCacheInfo::Rep::Rep ()
         : fPixelHeightCache (DistanceType (-1))
         , fInterlineSpace (0)
@@ -60,6 +62,7 @@ namespace Stroika::Frameworks::Led {
      *************** MultiRowTextImager::PartitionElementCacheInfo ******************
      ********************************************************************************
      */
+
     inline MultiRowTextImager::PartitionElementCacheInfo::PartitionElementCacheInfo ()
         : fRep{Memory::MakeSharedPtr<Rep> ()}
     {
@@ -248,6 +251,7 @@ namespace Stroika::Frameworks::Led {
      ************************ MultiRowTextImager::RowReference **********************
      ********************************************************************************
      */
+
     inline MultiRowTextImager::RowReference::RowReference (PartitionMarker* partitionMarker, size_t subRow)
         : fPartitionMarker (partitionMarker)
         , fSubRow (subRow)
@@ -277,6 +281,7 @@ namespace Stroika::Frameworks::Led {
      ********************************* MultiRowTextImager ***************************
      ********************************************************************************
      */
+
     /*
     @METHOD:        MultiRowTextImager::GetNextRowReference
     @DESCRIPTION:   <p>Advance the given row reference argument to the next row. Return true if there

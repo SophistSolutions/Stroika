@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Auth::OAuth {
      ************************ Auth::OAuth::ProviderConfiguration ********************
      ********************************************************************************
      */
+
     inline const ObjectVariantMapper ProviderConfiguration::kMapper = [] () {
         ObjectVariantMapper mapper;
         mapper.AddCommonType<URI> ();
@@ -32,6 +33,7 @@ namespace Stroika::Frameworks::Auth::OAuth {
      ************************ Auth::OAuth::ClientConfiguration **********************
      ********************************************************************************
      */
+
     inline const ObjectVariantMapper ClientConfiguration::kMapper = [] () {
         ObjectVariantMapper mapper;
         mapper.AddCommonType<optional<String>> ();
@@ -53,6 +55,7 @@ namespace Stroika::Frameworks::Auth::OAuth {
      ****************** Auth::OAuth::kDefaultProviderConfigurations *****************
      ********************************************************************************
      */
+
     inline const ProvidersConfigurations kDefaultProviderConfigurations{
         ProviderConfiguration{.name                        = "google"sv,
                               .openid_configuration_uri    = "https://accounts.google.com/"sv,

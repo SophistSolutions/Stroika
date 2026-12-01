@@ -42,6 +42,7 @@ using Debug::AssertExternallySynchronizedChecker;
  *************************** WebServer::Request *********************************
  ********************************************************************************
  */
+
 static_assert (not copyable<Request>); // enforce Satisfies Concepts
 static_assert (movable<Request>);
 

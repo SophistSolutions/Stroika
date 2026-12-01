@@ -29,6 +29,7 @@ namespace {
  *************************** Server::LocationContext ****************************
  ********************************************************************************
  */
+
 String LocationContext::ToString () const
 {
     StringBuilder sb;
@@ -46,6 +47,7 @@ String LocationContext::ToString () const
  ************************ Server::LocationFromBindings **************************
  ********************************************************************************
  */
+
 LocationProvider Server::LocationFromBindings (const Traversal::Iterable<SocketAddress>& webServerBindings, const String& path, const URI::SchemeType& scheme)
 {
     Containers::Sequence<SocketAddress> bindings{webServerBindings}; // a copy, independent of where they came from
@@ -74,6 +76,7 @@ LocationProvider Server::LocationFromBindings (const Traversal::Iterable<SocketA
  **************************** Server::FixedLocation *****************************
  ********************************************************************************
  */
+
 LocationProvider Server::FixedLocation (const URI& url)
 {
     return [url] ([[maybe_unused]] const LocationContext& context) -> optional<URI> { return url; };
@@ -84,6 +87,7 @@ LocationProvider Server::FixedLocation (const URI& url)
  ************************ Server::LocationFillingInHost *************************
  ********************************************************************************
  */
+
 LocationProvider Server::LocationFillingInHost (const URI& location)
 {
     return [location] (const LocationContext& context) -> optional<URI> {
@@ -107,6 +111,7 @@ LocationProvider Server::LocationFillingInHost (const URI& location)
  ******************** Server::Private_::AdvertisableAddress *********************
  ********************************************************************************
  */
+
 optional<InternetAddress> Server::Private_::LocalAddressOnAskersNetwork (const InternetAddress& asker, const Traversal::Iterable<Interface>& interfaces)
 {
     if (asker.GetAddressFamily () == InternetAddress::AddressFamily::V6 and asker.IsLinkLocalAddress ()) {

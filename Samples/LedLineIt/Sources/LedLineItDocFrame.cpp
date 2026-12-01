@@ -19,6 +19,7 @@ using namespace Stroika::Frameworks::Led;
  ******************************** LedLineItDocFrame *****************************
  ********************************************************************************
  */
+
 IMPLEMENT_DYNCREATE (LedLineItDocFrame, CMDIChildWnd)
 BEGIN_MESSAGE_MAP (LedLineItDocFrame, LedLineItDocFrame::inherited)
 ON_WM_CREATE ()

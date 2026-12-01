@@ -22,6 +22,7 @@ using Memory::StackBuffer;
  ************************ Platform::POSIX::UserName2UID *************************
  ********************************************************************************
  */
+
 uid_t Platform::POSIX::UserName2UID (const String& name)
 {
     size_t bufsize = ::sysconf (_SC_GETPW_R_SIZE_MAX);
@@ -47,6 +48,7 @@ uid_t Platform::POSIX::UserName2UID (const String& name)
  ********************** Platform::POSIX::uid_t2UserName *************************
  ********************************************************************************
  */
+
 String Platform::POSIX::uid_t2UserName (uid_t uid)
 {
     size_t bufsize = ::sysconf (_SC_GETPW_R_SIZE_MAX);
@@ -73,6 +75,7 @@ String Platform::POSIX::uid_t2UserName (uid_t uid)
  ****************************** Platform::POSIX::GetUID *************************
  ********************************************************************************
  */
+
 uid_t Platform::POSIX::GetUID ()
 {
     return ::getuid ();
@@ -83,6 +86,7 @@ uid_t Platform::POSIX::GetUID ()
  ********************* Platform::POSIX::GetEffectiveUID *************************
  ********************************************************************************
  */
+
 uid_t Platform::POSIX::GetEffectiveUID ()
 {
     return ::geteuid ();

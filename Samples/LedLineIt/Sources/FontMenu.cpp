@@ -24,6 +24,7 @@ static InstalledFonts sInstalledFonts; // Keep a static copy for speed, and so f
  *********************************** FixupFontMenu ******************************
  ********************************************************************************
  */
+
 void FixupFontMenu (CMenu* fontMenu)
 {
     AssertMember (fontMenu, CMenu);

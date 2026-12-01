@@ -9,6 +9,7 @@ namespace Stroika::Samples::HTMLUI {
      ***************** OperationalStatisticsMgr::ProcessAPICmd **********************
      ********************************************************************************
      */
+
     inline OperationalStatisticsMgr::ProcessAPICmd::ProcessAPICmd ()
         : fStart_{Time::GetTickCount ()}
     {
@@ -19,6 +20,7 @@ namespace Stroika::Samples::HTMLUI {
      ****************** OperationalStatisticsMgr::ProcessDBCmd **********************
      ********************************************************************************
      */
+
     inline OperationalStatisticsMgr::ProcessDBCmd::ProcessDBCmd (DBCommandType cmdType)
         : fStart_{Time::GetTickCount ()}
     {
@@ -39,6 +41,7 @@ namespace Stroika::Samples::HTMLUI {
      ************************** OperationalStatisticsMgr ****************************
      ********************************************************************************
      */
+
     inline void OperationalStatisticsMgr::Add_ (const Rec_& r)
     {
         lock_guard lk{fMutex_};

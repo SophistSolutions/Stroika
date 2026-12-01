@@ -23,6 +23,7 @@ using namespace Stroika::Foundation::Characters::Platform::Windows;
  *************** Characters::Platform::Windows::BSTRStringToUTF8 ****************
  ********************************************************************************
  */
+
 string Characters::Platform::Windows::BSTRStringToUTF8 (const BSTR bstr)
 {
     if (bstr == nullptr) {
@@ -44,6 +45,7 @@ string Characters::Platform::Windows::BSTRStringToUTF8 (const BSTR bstr)
  *************** Characters::Platform::Windows::UTF8StringToBSTR ****************
  ********************************************************************************
  */
+
 BSTR Characters::Platform::Windows::UTF8StringToBSTR (const char* ws)
 {
     RequireNotNull (ws);
@@ -62,6 +64,7 @@ BSTR Characters::Platform::Windows::UTF8StringToBSTR (const char* ws)
  ******************* Characters::Platform::Windows::BSTR2wstring ****************
  ********************************************************************************
  */
+
 wstring Characters::Platform::Windows::BSTR2wstring (VARIANT b)
 {
     if (b.vt == VT_BSTR) {
@@ -77,6 +80,7 @@ wstring Characters::Platform::Windows::BSTR2wstring (VARIANT b)
  **************************** PlatformCodePageConverter *************************
  ********************************************************************************
  */
+
 void PlatformCodePageConverter::MapToUNICODE (const char* inMBChars, size_t inMBCharCnt, wchar_t* outChars, size_t* outCharCnt) const
 {
     Require (inMBCharCnt == 0 or inMBChars != nullptr);

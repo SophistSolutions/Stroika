@@ -25,6 +25,7 @@ using Traversal::Iterable;
  ********************************* HTTP::Cookie *********************************
  ********************************************************************************
  */
+
 Cookie::Cookie (const String& name, const String& value, const Mapping<String, String>& attributes)
     : Cookie{name, value}
 {
@@ -192,6 +193,7 @@ Cookie Cookie::Parse (const String& src)
  ***************************** HTTP::CookieList *********************************
  ********************************************************************************
  */
+
 CookieList::CookieList ()
     : cookies{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Mapping<String, String> {
                   const CookieList* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookies);

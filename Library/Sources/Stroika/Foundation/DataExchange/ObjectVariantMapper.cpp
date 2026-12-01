@@ -47,6 +47,7 @@ namespace {
  **************** DataExchange::ObjectVariantMapper::TypeMappingDetails *********
  ********************************************************************************
  */
+
 String ObjectVariantMapper::TypeMappingDetails::ToString () const
 {
     Characters::StringBuilder sb;
@@ -62,6 +63,7 @@ String ObjectVariantMapper::TypeMappingDetails::ToString () const
  ****************** DataExchange::ObjectVariantMapper::TypesRegistry ************
  ********************************************************************************
  */
+
 String ObjectVariantMapper::TypesRegistry::ToString () const
 {
     Characters::StringBuilder sb;
@@ -76,6 +78,7 @@ String ObjectVariantMapper::TypesRegistry::ToString () const
  ********************* DataExchange::ObjectVariantMapper ************************
  ********************************************************************************
  */
+
 namespace {
     template <typename T, typename UseVariantType>
     TypeMappingDetails mkSerializerInfo_ ()

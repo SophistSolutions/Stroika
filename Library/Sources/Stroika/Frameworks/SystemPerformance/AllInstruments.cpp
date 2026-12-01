@@ -23,6 +23,7 @@ using namespace Stroika::Frameworks::SystemPerformance;
  ******************* SystemPerformance::GetAllInstruments ***********************
  ********************************************************************************
  */
+
 Set<Instrument> SystemPerformance::GetAllInstruments ()
 {
     /*

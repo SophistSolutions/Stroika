@@ -25,6 +25,7 @@ namespace Stroika::Foundation::Traversal {
      ********************** Iterator<T, ITERATOR_TRAITS>::IRep **********************
      ********************************************************************************
      */
+
 #if qStroika_Foundation_Debug_AssertionsChecked
     template <typename T, Support::IIteratorTraits ITERATOR_TRAITS>
     inline void Iterator<T, ITERATOR_TRAITS>::IRep::Invariant () const noexcept
@@ -37,6 +38,7 @@ namespace Stroika::Foundation::Traversal {
      *************************** Iterator<T, ITERATOR_TRAITS> ***********************
      ********************************************************************************
      */
+
     template <typename T, Support::IIteratorTraits ITERATOR_TRAITS>
     inline Iterator<T, ITERATOR_TRAITS>::Iterator (const unique_ptr<IRep>& rep) noexcept
         : fRep_{rep}
@@ -250,6 +252,7 @@ namespace Stroika::Foundation::Traversal {
      ***************************** Iterator2Pointer *********************************
      ********************************************************************************
      */
+
     template <typename ITERATOR>
     constexpr inline typename iterator_traits<ITERATOR>::pointer Iterator2Pointer (ITERATOR i)
     {

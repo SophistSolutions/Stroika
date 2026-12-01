@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Execution;
  **************************** InternetMediaType *********************************
  ********************************************************************************
  */
+
 InternetMediaType::InternetMediaType (const String& ct)
 {
     // @todo RECALL / DOCUMENT where I got this regexp from - roughly corresponds to https://tools.ietf.org/html/rfc2045#section-5.1
@@ -139,6 +140,7 @@ strong_ordering InternetMediaType::THREEWAYCOMPARE_ (const InternetMediaType& rh
  ******** hash<Stroika::Foundation::DataExchange::InternetMediaType> ************
  ********************************************************************************
  */
+
 size_t std::hash<Stroika::Foundation::DataExchange::InternetMediaType>::operator() (const Stroika::Foundation::DataExchange::InternetMediaType& arg) const
 {
     return hash<wstring>{}(arg.As<wstring> ());
@@ -149,6 +151,7 @@ size_t std::hash<Stroika::Foundation::DataExchange::InternetMediaType>::operator
  ****** DataExchange::DefaultSerializer<DataExchange::InternetMediaType> ********
  ********************************************************************************
  */
+
 Memory::BLOB DataExchange::DefaultSerializer<InternetMediaType>::operator() (const InternetMediaType& arg) const
 {
     return DefaultSerializer<String>{}(arg.As<String> ());

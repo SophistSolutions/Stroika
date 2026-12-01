@@ -44,6 +44,7 @@ using Tablet_Acquirer        = WordProcessor::Tablet_Acquirer;
  **************************** ParagraphDatabaseRep ******************************
  ********************************************************************************
  */
+
 ParagraphDatabaseRep::ParagraphDatabaseRep (TextStore& textStore)
     : inheritedMC{textStore, GetStaticDefaultParagraphInfo ()}
 {
@@ -299,6 +300,7 @@ void ParagraphDatabaseRep::Invariant_ () const
  ***************************** WordProcessorTable *******************************
  ********************************************************************************
  */
+
 #if qStroika_Frameworks_Led_SupportGDI
 class WordProcessorTable::TableCMD : public InteractiveReplaceCommand, public Memory::UseBlockAllocationIfAppropriate<TableCMD> {
 private:
@@ -505,6 +507,7 @@ void WordProcessorTable::GetCellWordProcessorDatabases (size_t row, size_t colum
  ************************** WordProcessorTable::Cell ****************************
  ********************************************************************************
  */
+
 WordProcessorTable::Cell::Cell (WordProcessorTable& forTable, CellMergeFlags mergeFlags)
     : fCellMergeFlags{mergeFlags}
     , fCellRep{mergeFlags == ePlainCell ? (new CellRep (forTable)) : nullptr}
@@ -579,6 +582,7 @@ void WordProcessorTable::Cell::SetBackColor (Color c)
  ************************ WordProcessorTable::CellRep ***************************
  ********************************************************************************
  */
+
 WordProcessorTable::CellRep::CellRep (WordProcessorTable& forTable)
     : fForTable (forTable)
     , fTextStore (nullptr)
@@ -654,6 +658,7 @@ void WordProcessorTable::CellRep::DidUpdateText (const UpdateInfo& updateInfo) n
  *************************** WordProcessorTextIOSinkStream **********************
  ********************************************************************************
  */
+
 namespace {
     inline TWIPS CalcDefaultRHSMargin_ ()
     {
@@ -1285,6 +1290,7 @@ void WordProcessorTextIOSinkStream::Flush ()
  *************************** WordProcessorTextIOSrcStream ***********************
  ********************************************************************************
  */
+
 WordProcessorTextIOSrcStream::WordProcessorTextIOSrcStream (TextStore* textStore, const shared_ptr<AbstractStyleDatabaseRep>& textStyleDatabase,
                                                             const shared_ptr<AbstractParagraphDatabaseRep>& paragraphDatabase,
                                                             const shared_ptr<HidableTextMarkerOwner>&       hidableTextDatabase,
@@ -1499,6 +1505,7 @@ void WordProcessorTextIOSrcStream::SummarizeFontAndColorTable (set<SDKString>* f
  *********** WordProcessor::WordProcessorTextIOSrcStream::TableIOMapper *********
  ********************************************************************************
  */
+
 WordProcessorTextIOSrcStream::TableIOMapper::TableIOMapper (WordProcessorTable& realTable, size_t startRow, size_t endRow, size_t startCol, size_t endCol)
     : fRealTable{realTable}
     , fStartRow{startRow}
@@ -1818,6 +1825,7 @@ struct DoIt_IndentUnIndentList {
  ********************************* WordProcessor ********************************
  ********************************************************************************
  */
+
 WordProcessor::WPIdler::WPIdler ()
     : fWP (nullptr)
 {
@@ -1858,6 +1866,7 @@ void WordProcessor::WPIdler::SpendIdleTime ()
  ******************* WordProcessor::DialogSupport *******************************
  ********************************************************************************
  */
+
 WordProcessor::DialogSupport::FontNameSpecifier WordProcessor::DialogSupport::CmdNumToFontName (CommandNumber /*cmdNum*/)
 {
 
@@ -2159,6 +2168,7 @@ bool WordProcessor::DialogSupport::EditTablePropertiesDialog ([[maybe_unused]] T
  ********************************* WordProcessor ********************************
  ********************************************************************************
  */
+
 WordProcessor::CommandNames   WordProcessor::sCommandNames  = WordProcessor::MakeDefaultCommandNames ();
 WordProcessor::DialogSupport* WordProcessor::sDialogSupport = nullptr;
 
@@ -5541,6 +5551,7 @@ DistanceType WordProcessor::CalcSpaceToEat (size_t rowContainingCharPos) const
  ********************* WordProcessorFlavorPackageInternalizer *******************
  ********************************************************************************
  */
+
 using WordProcessorFlavorPackageInternalizer = WordProcessor::WordProcessorFlavorPackageInternalizer;
 
 WordProcessorFlavorPackageInternalizer::WordProcessorFlavorPackageInternalizer (TextStore& ts, const shared_ptr<AbstractStyleDatabaseRep>& styleDatabase,
@@ -5577,6 +5588,7 @@ StandardStyledTextIOSinkStream* WordProcessorFlavorPackageInternalizer::mkStanda
  **************************** WordProcessor::WPPartition ************************
  ********************************************************************************
  */
+
 WordProcessor::WPPartition::WPPartition (TextStore& textStore, MarkerOwner& tableMarkerOwner)
     : inherited{textStore, eSpecialHackToDisableInit}
     , fTableMarkerOwner{tableMarkerOwner}
@@ -5801,6 +5813,7 @@ void WordProcessor::WPPartition::Invariant_ () const
  ********************* WordProcessorFlavorPackageExternalizer *******************
  ********************************************************************************
  */
+
 using WordProcessorFlavorPackageExternalizer = WordProcessor::WordProcessorFlavorPackageExternalizer;
 
 WordProcessorFlavorPackageExternalizer::WordProcessorFlavorPackageExternalizer (TextStore& ts, const shared_ptr<AbstractStyleDatabaseRep>& styleDatabase,
@@ -7822,6 +7835,7 @@ DistanceType WordProcessorTable::EmbeddedTableWordProcessor::GetDesiredHeight ()
  ****************** WordProcessorTable::SavedTextRepWSel **********************
  ********************************************************************************
  */
+
 WordProcessorTable::SavedTextRepWSel::SavedTextRepWSel (SavedTextRep* delegateTo, WordProcessorTable& table, WPRelativeFlag wPRelativeFlag)
     : inherited (table.GetStart (), table.GetEnd ())
     , fWPRelativeFlag (wPRelativeFlag)
@@ -7884,6 +7898,7 @@ void WordProcessorTable::SavedTextRepWSel::ApplySelection (TextInteractor* inter
  ************************ EmptySelectionParagraphSavedTextRep *******************
  ********************************************************************************
  */
+
 using EmptySelectionParagraphSavedTextRep = WordProcessor::EmptySelectionParagraphSavedTextRep;
 
 EmptySelectionParagraphSavedTextRep::EmptySelectionParagraphSavedTextRep (WordProcessor* interactor, size_t selStart, size_t selEnd, size_t at)

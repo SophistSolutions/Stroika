@@ -27,6 +27,7 @@ using namespace Stroika::Foundation::Execution;
  *********************************** Impl_en ************************************
  ********************************************************************************
  */
+
 bool Impl_en::AppliesToThisLocale (const locale& l) const
 {
     return String::FromNarrowSDKString (locale{}.name ()).StartsWith (String::FromNarrowSDKString (l.name ()), eCaseInsensitive);
@@ -109,6 +110,7 @@ String Impl_en::MakeNounSingular (const String& s) const
  ************************************ Manager ***********************************
  ********************************************************************************
  */
+
 struct Manager::Rep_ {
     Rep_ (const Containers::Sequence<shared_ptr<const IRep>>& utilObjs = {})
         : fMessageHandlers{utilObjs}

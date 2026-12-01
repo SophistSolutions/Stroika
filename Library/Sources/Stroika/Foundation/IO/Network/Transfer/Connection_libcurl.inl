@@ -8,6 +8,7 @@
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
 CompileTimeFlagChecker_HEADER (Stroika::Foundation::IO::Network::Transfer, qStroika_HasComponent_libcurl, qStroika_HasComponent_libcurl);
 
 #if qStroika_HasComponent_libcurl

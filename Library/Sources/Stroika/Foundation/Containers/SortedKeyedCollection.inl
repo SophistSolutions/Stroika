@@ -12,6 +12,7 @@ namespace Stroika::Foundation::Containers {
      **************** SortedKeyedCollection<T, KEY_TYPE, TRAITS> ********************
      ********************************************************************************
      */
+
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <ITotallyOrderingComparer<KEY_TYPE> KEY_COMPARER>
     inline SortedKeyedCollection<T, KEY_TYPE, TRAITS>::SortedKeyedCollection (KEY_COMPARER&& keyComparer)

@@ -51,6 +51,7 @@ namespace {
  *************** UniformResourceIdentification::SchemeType **********************
  ********************************************************************************
  */
+
 SchemeType SchemeType::Normalize () const
 {
     // replace all uppercase with lowercase - don't validate here
@@ -100,6 +101,7 @@ strong_ordering SchemeType::TWC_ (const SchemeType& lhs, const SchemeType& rhs)
  ************************************ Host **************************************
  ********************************************************************************
  */
+
 pair<optional<String>, optional<InternetAddress>> Host::ParseRaw_ (const String& raw)
 {
     Require (not raw.empty ());
@@ -168,6 +170,7 @@ String Host::ToString () const
  ************************************ UserInfo **********************************
  ********************************************************************************
  */
+
 String UserInfo::ParseRaw_ (const String& raw)
 {
     Require (not raw.empty ());
@@ -204,6 +207,7 @@ UserInfo UniformResourceIdentification::Private_::MaskPassword (const UserInfo& 
  ********************************* Authority ************************************
  ********************************************************************************
  */
+
 optional<Authority> Authority::Parse (const String& rawURLAuthorityText)
 {
     if (rawURLAuthorityText.empty ()) {
@@ -306,6 +310,7 @@ Authority UniformResourceIdentification::Private_::MaskPassword (const Authority
  *********************************** Query **************************************
  ********************************************************************************
  */
+
 namespace {
     // According to http://tools.ietf.org/html/rfc3986 - URLs need to be treated as UTF-8 before
     // doing % etc substitution
@@ -408,6 +413,7 @@ strong_ordering Query::TWC_ (const Query& lhs, const Query& rhs)
  ********** UniformResourceIdentification::EncodeURLQueryStringField ************
  ********************************************************************************
  */
+
 u8string UniformResourceIdentification::EncodeURLQueryStringField (const String& s)
 {
     //
@@ -445,6 +451,7 @@ u8string UniformResourceIdentification::EncodeURLQueryStringField (const String&
  ****************** UniformResourceIdentification::PCTEncode ********************
  ********************************************************************************
  */
+
 u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTEncodeOptions& options)
 {
     u8string result;
@@ -552,6 +559,7 @@ String UniformResourceIdentification::PCTEncode2String (const String& s, const P
  ************** UniformResourceIdentification::PCTDecode ************************
  ********************************************************************************
  */
+
 u8string UniformResourceIdentification::PCTDecode (const u8string& s)
 {
     u8string result;
@@ -582,6 +590,7 @@ u8string UniformResourceIdentification::PCTDecode (const u8string& s)
  ************** UniformResourceIdentification::PCTDecode2String *****************
  ********************************************************************************
  */
+
 String UniformResourceIdentification::PCTDecode2String (const u8string& s)
 {
     return String::FromUTF8 (PCTDecode (s));
@@ -597,6 +606,7 @@ String UniformResourceIdentification::PCTDecode2String (const String& s)
  * hash<Stroika::Foundation::IO::Network::UniformResourceIdentification::Host> **
  ********************************************************************************
  */
+
 size_t std::hash<Stroika::Foundation::IO::Network::UniformResourceIdentification::Host>::operator() (
     const Stroika::Foundation::IO::Network::UniformResourceIdentification::Host& arg) const
 {

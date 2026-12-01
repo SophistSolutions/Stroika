@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ************************* Stack_LinkedList<T>::Rep_ ****************************
      ********************************************************************************
      */
+
     template <typename T>
     class Stack_LinkedList<T>::Rep_ : public Stack<T>::_IRep, public Memory::UseBlockAllocationIfAppropriate<Rep_> {
     private:
@@ -103,6 +104,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      ******************************** Stack_LinkedList<T> ***************************
      ********************************************************************************
      */
+
     template <typename T>
     inline Stack_LinkedList<T>::Stack_LinkedList ()
         : inherited{Memory::MakeSharedPtr<Rep_> ()}

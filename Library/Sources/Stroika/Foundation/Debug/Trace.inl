@@ -104,6 +104,7 @@ namespace Stroika::Foundation::Debug {
      ******************************* TraceContextBumper *****************************
      ********************************************************************************
      */
+
     inline TraceContextBumper::TraceContextBumper () noexcept
     {
 #if qStroika_Foundation_Debug_DefaultTracingOn
@@ -196,6 +197,7 @@ namespace Stroika::Foundation::Debug {
      ******************************* TraceContextBumper *****************************
      ********************************************************************************
      */
+
     inline TraceContextSuppressor::TraceContextSuppressor () noexcept
     {
         ++tSuppressCnt_;

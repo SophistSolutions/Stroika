@@ -17,6 +17,7 @@ namespace Stroika::Foundation::Characters {
      ***************************** StringBuilder<OPTIONS> ***************************
      ********************************************************************************
      */
+
     template <typename OPTIONS>
     inline StringBuilder<OPTIONS>::StringBuilder (const String& initialValue)
     {

@@ -23,6 +23,7 @@ namespace Stroika::Foundation::Characters::Number {
      ********************************** Precision ***********************************
      ********************************************************************************
      */
+
     constexpr Precision::Precision (Kind_ kind, MinMax digits)
         : fKind_{kind}
         , fDigits_{digits}
@@ -78,6 +79,7 @@ namespace Stroika::Foundation::Characters::Number {
      ****************************** Number::Punctuation *****************************
      ********************************************************************************
      */
+
     namespace Private_ {
         // a numpunct with the given punctuation - and the words for true and false of the locale it is made from
         template <typename CHAR_T>
@@ -166,6 +168,7 @@ namespace Stroika::Foundation::Characters::Number {
      ***************************** FloatToStringOptions *****************************
      ********************************************************************************
      */
+
     template <typename... ARGS>
     constexpr FloatToStringOptions FloatToStringOptions::With (ARGS&&... args) const
     {
@@ -442,6 +445,7 @@ namespace Stroika::Foundation::Characters::Number {
      ******************* Number::Parse, ParseQuietly (integral T) *******************
      ********************************************************************************
      */
+
     namespace Private_ {
         template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseIntegerReference_ (span<const CHAR_T> s, const IntegerParseOptions& options)
@@ -613,6 +617,7 @@ namespace Stroika::Foundation::Characters::Number {
      **************** Number::Parse, ParseQuietly (floating_point T) ****************
      ********************************************************************************
      */
+
     template <floating_point T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     Common::StdCompat::expected<T, DataExchange::BadFormatException> ParseQuietly (span<const CHAR_T> s, const FloatParseOptions& options)
     {
@@ -869,6 +874,7 @@ namespace Stroika::Foundation::Characters::Number {
      ******************************** Number::Parse *********************************
      ********************************************************************************
      */
+
     template <integral T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     inline T Parse (span<const CHAR_T> s, const IntegerParseOptions& options)
     {

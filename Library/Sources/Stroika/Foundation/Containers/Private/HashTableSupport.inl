@@ -11,6 +11,7 @@ namespace Stroika::Foundation::Containers::Private {
      *********** HashTableBasedContainer<THIS_CONTAINER,BASE_CONTAINER> *************
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER, typename BASE_CONTAINER>
     inline void HashTableBasedContainer<THIS_CONTAINER, BASE_CONTAINER>::ReHash (size_t newBucketCount)
     {
@@ -59,6 +60,7 @@ namespace Stroika::Foundation::Containers::Private {
      *** HashTableBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP> *****
      ********************************************************************************
      */
+
     template <typename THIS_CONTAINER_REP, typename BASE_CONTAINER_REP>
     void HashTableBasedContainerRepImpl<THIS_CONTAINER_REP, BASE_CONTAINER_REP>::ReHash (size_t newBucketCount)
     {

@@ -77,6 +77,7 @@ namespace {
  ***************************** Algorithm::DecodeAES *****************************
  ********************************************************************************
  */
+
 Streams::InputStream::Ptr<byte> Algorithm::DecodeAES (const OpenSSL::DerivedKey& key, const InputStream::Ptr<byte>& in, AESOptions options)
 {
     return OpenSSLInputStream::New (cvt_ (key, options), Direction::eDecrypt, in);
@@ -93,6 +94,7 @@ Memory::BLOB Algorithm::DecodeAES (const OpenSSL::DerivedKey& key, const Memory:
  ****************************** Algorithm::EncodeAES ****************************
  ********************************************************************************
  */
+
 Streams::InputStream::Ptr<byte> Algorithm::EncodeAES (const OpenSSL::DerivedKey& key, const InputStream::Ptr<byte>& in, AESOptions options)
 {
     return OpenSSLInputStream::New (cvt_ (key, options), Direction::eEncrypt, in);
@@ -109,6 +111,7 @@ Memory::BLOB Algorithm::EncodeAES (const OpenSSL::DerivedKey& key, const Memory:
  **************************** Algorithm::AESEncoder *****************************
  ********************************************************************************
  */
+
 OutputStream::Ptr<byte> Algorithm::AESDecoder (const OpenSSL::DerivedKey& key, const OutputStream::Ptr<byte>& out, AESOptions options)
 {
     return OpenSSLOutputStream::New (cvt_ (key, options), Direction::eDecrypt, out);
@@ -121,6 +124,7 @@ OutputStream::Ptr<byte> Algorithm::AESDecoder (const OpenSSL::DerivedKey& key, c
  ****************************** Algorithm::AESEncoder ***************************
  ********************************************************************************
  */
+
 OutputStream::Ptr<byte> Algorithm::AESEncoder (const OpenSSL::DerivedKey& key, const OutputStream::Ptr<byte>& out, AESOptions options)
 {
     return OpenSSLOutputStream::New (cvt_ (key, options), Direction::eEncrypt, out);

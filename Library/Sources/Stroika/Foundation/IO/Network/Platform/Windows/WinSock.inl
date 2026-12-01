@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network::Platform::Windows {
      ************************ Network::Platform::Windows::WinSock *******************
      ********************************************************************************
      */
+
     inline void WinSock::NoteExternallyStarted ()
     {
         Require (not sStarted_);

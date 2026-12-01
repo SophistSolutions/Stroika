@@ -21,6 +21,7 @@ using namespace Stroika::Foundation::Execution;
  ************************ Debug::DefaultFatalErrorHandler ***********************
  ********************************************************************************
  */
+
 void Debug::DefaultFatalErrorHandler ([[maybe_unused]] const SDKChar* msg) noexcept
 {
     DbgTrace ("Fatal Error {} encountered"_f, String::FromSDKString (msg));
@@ -44,6 +45,7 @@ void Debug::DefaultFatalErrorHandler ([[maybe_unused]] const SDKChar* msg) noexc
  ******************* Debug::RegisterDefaultFatalErrorHandlers *******************
  ********************************************************************************
  */
+
 namespace {
     void (*sFatalErrorHandler_) (const SDKChar* msg) noexcept = nullptr; // our handlers can never get called until  RegisterDefaultFatalErrorHandlers () is called, so nullptr better (BSS storage in case never used)
     void TerminateHandler_ ()

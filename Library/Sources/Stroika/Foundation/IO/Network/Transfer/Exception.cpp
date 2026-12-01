@@ -94,6 +94,7 @@ namespace {
  ***************************** Transfer::Exception ******************************
  ********************************************************************************
  */
+
 Exception::Exception (const Response& response)
     : HTTP::Exception{response.GetStatus (), ExtractReasonFromResponse_ (response)}
     , fResponse_{response}

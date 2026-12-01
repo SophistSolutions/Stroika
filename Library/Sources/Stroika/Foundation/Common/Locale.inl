@@ -10,6 +10,7 @@ namespace Stroika::Foundation::Common {
      ***************************** Common::ResolveLocale ****************************
      ********************************************************************************
      */
+
     inline locale ResolveLocale (const LocaleSpecifier& l)
     {
         if (const PredefinedLocale* p = get_if<PredefinedLocale> (&l)) {
@@ -23,6 +24,7 @@ namespace Stroika::Foundation::Common {
      *********************** Common::GetPlatformDefaultLocale ***********************
      ********************************************************************************
      */
+
     inline locale GetPlatformDefaultLocale ()
     {
         // From https://en.cppreference.com/w/cpp/locale/setlocale
@@ -38,6 +40,7 @@ namespace Stroika::Foundation::Common {
      ***************************** Common::ScopedUseLocale **************************
      ********************************************************************************
      */
+
     inline ScopedUseLocale::ScopedUseLocale (const optional<locale>& l)
     {
         if (l) {

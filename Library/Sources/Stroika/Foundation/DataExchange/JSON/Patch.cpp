@@ -20,6 +20,7 @@ using namespace Stroika::Foundation::DataExchange::JSON::Patch;
  ********************** JSON::Patch::OperationItemType **************************
  ********************************************************************************
  */
+
 String JSON::Patch::OperationItemType::ToString () const
 {
     StringBuilder sb;
@@ -101,6 +102,7 @@ const DataExchange::ObjectVariantMapper JSON::Patch::OperationItemType::kMapper 
  ********************** JSON::Patch::OperationItemsType *************************
  ********************************************************************************
  */
+
 const DataExchange::ObjectVariantMapper JSON::Patch::OperationItemsType::kMapper = [] () {
     ObjectVariantMapper mapper;
     mapper += OperationItemType::kMapper;

@@ -9,6 +9,7 @@ namespace Stroika::Frameworks::Led {
      ****************************** NonIdleContext **********************************
      ********************************************************************************
      */
+
     inline IdleManager::NonIdleContext::NonIdleContext ()
     {
         IdleManager::Get ().SetInIdleMode (false);
@@ -25,6 +26,7 @@ namespace Stroika::Frameworks::Led {
      ********************************* IdleManager **********************************
      ********************************************************************************
      */
+
     inline IdleManager::IdleManager ()
         : fNonIdleContextCount{0}
         , fIdleManagerOSImpl{nullptr}

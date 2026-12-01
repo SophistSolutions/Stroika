@@ -923,6 +923,7 @@ namespace Stroika::Foundation::Characters {
      *************************** Characters::ToString *******************************
      ********************************************************************************
      */
+
     template <typename T, typename... ARGS>
     inline String ToString (T&& t, ARGS... args)
     {
@@ -934,6 +935,7 @@ namespace Stroika::Foundation::Characters {
      *********************** Characters::UnoverloadedToString ***********************
      ********************************************************************************
      */
+
     template <typename T>
     inline String UnoverloadedToString (const T& t)
     {

@@ -10,6 +10,7 @@ namespace Stroika::Foundation::IO::Network {
      ******* Foundation::IO::Network::ConnectionOrientedStreamSocket::Ptr ***********
      ********************************************************************************
      */
+
     inline ConnectionOrientedStreamSocket::Ptr::Ptr (nullptr_t)
         : inherited{nullptr}
     {
@@ -114,6 +115,7 @@ namespace Stroika::Foundation::IO::Network {
      ********* Foundation::IO::Network::ConnectionOrientedStreamSocket **************
      ********************************************************************************
      */
+
     inline ConnectionOrientedStreamSocket::Ptr ConnectionOrientedStreamSocket::NewConnection (const SocketAddress& sockAddr)
     {
         ConnectionOrientedStreamSocket::Ptr s = ConnectionOrientedStreamSocket::New (sockAddr.GetAddressFamily (), Socket::STREAM);

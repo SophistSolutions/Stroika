@@ -9,6 +9,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************* HTTP::IsOK ***********************************
      ********************************************************************************
      */
+
     constexpr bool IsOK (Status s)
     {
         return 200 <= s and s <= 299;
@@ -19,6 +20,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ***************************** HTTP::IsClientError ******************************
      ********************************************************************************
      */
+
     constexpr bool IsClientError (Status s)
     {
         return 400 <= s and s <= 499;
@@ -29,6 +31,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *************************** HTTP::IsServerError ********************************
      ********************************************************************************
      */
+
     constexpr bool IsServerError (Status s)
     {
         return 500 <= s and s <= 599;
