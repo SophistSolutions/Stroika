@@ -30,11 +30,6 @@
  *
  *  Every lookup is a cancellation point: aborting the thread doing one (Thread::Abort) ends it at once, with
  *  Thread::AbortException - whatever the operating system's own lookup is doing.
- *
- *  \note This code used to return Collection<String>/Collection<InternetAddress> but I noticed that
- *        http://man7.org/linux/man-pages/man3/getaddrinfo.3.html says "the application should try using
- *        the addresses in the order in which they are returned" so i switched to Sequence<> to preserve
- *        the order.
  */
 namespace Stroika::Foundation::IO::Network {
     using Characters::String;
@@ -44,6 +39,10 @@ namespace Stroika::Foundation::IO::Network {
 namespace Stroika::Foundation::IO::Network::DNS {
 
     /**
+     *  \note HostEntry used to return Collection<String>/Collection<InternetAddress> but I noticed that
+     *        http://man7.org/linux/man-pages/man3/getaddrinfo.3.html says "the application should try using
+     *        the addresses in the order in which they are returned" so i switched to Sequence<> to preserve
+     *        the order.
      */
     struct HostEntry {
         Sequence<InternetAddress> fAddressList;
