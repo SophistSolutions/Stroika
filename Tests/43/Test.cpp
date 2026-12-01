@@ -1088,6 +1088,78 @@ GTEST_TEST (Foundation_IO_Network, Test4_DNS_)
     }
 }
 
+namespace {
+    /*
+     *  An address a reverse lookup takes seconds over, on Windows - none answers, and its NetBIOS fallback asks the address
+     *  itself, about 9s: .250 in this machine's first IPv4 network, where usually nothing is. Elsewhere, or where a name server
+     *  answers for it, the lookup returns at once - and a test using it passes without proving anything.
+     */
+    optional<InternetAddress> AddressNoneAnswers_ ()
+    {
+        for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+            if (i.fType == Interface::Type::eLoopback) {
+                continue;
+            }
+            for (const CIDR& r : i.fBindings.fAddressRanges) {
+                InternetAddress base = r.GetBaseInternetAddress ();
+                if (base.GetAddressFamily () == InternetAddress::AddressFamily::V4 and r.GetNumberOfSignificantBits () <= 24) {
+                    auto octets = base.As<InternetAddress::IPv4AddressOctets> ();
+                    octets[3]   = 250;
+                    return InternetAddress{octets};
+                }
+            }
+        }
+        return nullopt;
+    }
+}
+
+GTEST_TEST (Foundation_IO_Network, DNS_LookupEndsWhenAborted_)
+{
+    Debug::TraceContextBumper ctx{"DNS_LookupEndsWhenAborted_"};
+    // aborting a thread blocked in a lookup ends the lookup at once (with Thread::AbortException)
+    optional<InternetAddress> address = AddressNoneAnswers_ ();
+    if (not address) {
+        GTEST_SKIP () << "no IPv4 network";
+    }
+    Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)DNS::sThe.QuietReverseLookup (*address); }, Execution::Thread::eAutoStart);
+    Execution::Sleep (100ms);
+    Time::TimePointSeconds start = Time::GetTickCount ();
+    t.AbortAndWaitForDone ();
+    DbgTrace ("lookup of {} ended {} after its abort"_f, *address, Time::GetTickCount () - start);
+    EXPECT_LT (Time::GetTickCount () - start, 1s);
+}
+
+GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
+{
+    Debug::TraceContextBumper ctx{"DNS_LookupTimesOut_"};
+    // a lookup gives up after fTimeout: with errc::timed_out
+    optional<InternetAddress> address = AddressNoneAnswers_ ();
+    if (not address) {
+        GTEST_SKIP () << "no IPv4 network";
+    }
+    DNS::NativePlatform::Options o;
+    o.fTimeout                   = 100ms;
+    DNS::Ptr               dns   = DNS::NativePlatform::New (o);
+    Time::TimePointSeconds start = Time::GetTickCount ();
+    DNS::Expected<String>  name  = dns.QuietReverseLookup (*address);
+    EXPECT_FALSE (name); // timed out - or, where the lookup is quick, no name
+    DbgTrace ("lookup of {} ended after {}"_f, *address, Time::GetTickCount () - start);
+    EXPECT_LT (Time::GetTickCount () - start, 1s);
+}
+
+GTEST_TEST (Foundation_IO_Network, DNS_Quiet_)
+{
+    Debug::TraceContextBumper ctx{"DNS_Quiet_"};
+    // a Quiet lookup gives its answer, or why not - and the throwing one throws that why
+    DNS::Expected<Containers::Sequence<InternetAddress>> addresses = DNS::sThe.QuietGetHostAddresses ("127.0.0.1"sv);
+    ASSERT_TRUE (addresses);
+    EXPECT_EQ (*addresses, Containers::Sequence<InternetAddress>{V4::kLocalhost});
+    DNS::Expected<InternetAddress> v6 = DNS::sThe.QuietGetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6);
+    ASSERT_FALSE (v6);
+    EXPECT_TRUE (Execution::IsA (v6.error (), errc::no_such_device));
+    EXPECT_THROW (DNS::sThe.GetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6), system_error);
+}
+
 GTEST_TEST (Foundation_IO_Network, DNS_AddressLiteral_)
 {
     Debug::TraceContextBumper ctx{"DNS_AddressLiteral_"};

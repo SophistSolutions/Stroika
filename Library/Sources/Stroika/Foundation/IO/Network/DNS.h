@@ -6,66 +6,119 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <memory>
 #include <optional>
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/SpinLock.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
+#include "Stroika/Foundation/Time/Realtime.h"
 
 /**
  *  \file
  *
- *  \note Code-Status:  <a href="Code-Status.md#Alpha">Alpha</a>
+ *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
  *
- * TODO:
- *      @todo   DNS::Default() vs DNS::kThe???
- * 
- *      @todo   How to add/integrate alternate dns implementations (maybe rename this to network-name-resolver???)
- * 
- *      @todo   add CTOR args for DNS resolve instances with params like timeouts.
- *
- *      @todo   add ctor params for prefer IPV4, IPV6 or both
- *
- *      @todo   Possibly support async lookup - getaddrinfo_a() or Windows variation doing async lookup
  */
 
+/**
+ *  DNS (Domain Name Service) resolvers: a DNS::Ptr, made by an implementation's New () (NativePlatform::New ()), and DNS::sThe,
+ *  the one Stroika uses.
+ *
+ *  Every lookup is a cancellation point: aborting the thread doing one (Thread::Abort) ends it at once, with
+ *  Thread::AbortException - whatever the operating system's own lookup is doing.
+ *
+ *  \note This code used to return Collection<String>/Collection<InternetAddress> but I noticed that
+ *        http://man7.org/linux/man-pages/man3/getaddrinfo.3.html says "the application should try using
+ *        the addresses in the order in which they are returned" so i switched to Sequence<> to preserve
+ *        the order.
+ */
 namespace Stroika::Foundation::IO::Network {
-
     using Characters::String;
     using Containers::Sequence;
+}
+
+namespace Stroika::Foundation::IO::Network::DNS {
 
     /**
-     *  DNS (Domain Name Service) Resolver.
+     */
+    struct HostEntry {
+        Sequence<InternetAddress> fAddressList;
+        Sequence<String>          fAliases;
+        String                    fCanonicalName; // aka hostname?
+    };
+
+    /**
+     *  A lookup's answer, or why not - a SystemErrorException: errc::no_such_device for a name (or address) with no answer,
+     *  errc::timed_out where it gave up (Options::fTimeout), else the implementation's own error. What the Quiet lookups (and
+     *  IRep's) return; ThrowIfFailed () throws the why - which is just what the lookups that throw throw.
+     */
+    template <typename T>
+    using Expected = Common::StdCompat::expected<T, Execution::SystemErrorException>;
+
+    /**
+     *  What every implementation takes (each implementation's Options adds its own).
+     */
+    struct Options {
+        /**
+         *  How long a lookup waits for its answer: then it fails with errc::timed_out.
+         */
+        Time::DurationSeconds fTimeout{Time::kInfinity};
+    };
+
+    /**
+     *  What a DNS implementation provides; Ptr builds the rest of its API on these.
      *
-     *  \note This code used to return Collection<String>/Collection<InternetAddress> but I noticed that
-     *        http://man7.org/linux/man-pages/man3/getaddrinfo.3.html says "the application should try using
-     *        the addresses in the order in which they are returned" so i switched to Sequence<> to preserve
-     *        the order.
+     *  Each returns its answer, or why not (@see Expected); each throws only Thread::AbortException, if its thread is aborted -
+     *  an abort is not an answer - and in extreme (low memory) circumstances.
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
-    class DNS {
+    class IRep {
+    public:
+        virtual ~IRep () = default;
+
     public:
         /**
-         *  The default DNS resolver. Assigning to it replaces it - internally synchronized: safe at any time, from any thread,
-         *  even while others use it (a lookup under way finishes with the old resolver).
+         *  \note   ***Cancelation Point***
+         */
+        virtual Expected<HostEntry> GetHostEntry (const String& hostNameOrAddress) const = 0;
+
+    public:
+        /**
+         *  The address's name; an address with none fails with errc::no_such_device.
          *
-         *  \note NOTE - future versions of Stroika may allow specification
-         *  of alternate DNS resolvers, somehow, probably by just constructing them and using a backend rep.
+         *  \note   ***Cancelation Point***
          */
-        static DNS sThe;
+        virtual Expected<String> ReverseLookup (const InternetAddress& address) const = 0;
+    };
 
+    /**
+     *  A DNS resolver: a copy shares its rep.
+     *
+     *  Each lookup comes in two forms: one that throws if it fails, and a Quiet one that returns its answer, or why not
+     *  (@see Expected). Both throw Thread::AbortException, if their thread is aborted - an abort is not an error to swallow.
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
+     */
+    class Ptr {
     public:
-        constexpr DNS () = default;
+        /**
+         *  The default constructed Ptr is the default resolver - NativePlatform::New ()'s, made on first use, and shared.
+         */
+        constexpr Ptr () = default;
+        Ptr (const shared_ptr<IRep>& rep);
+        Ptr (const Ptr& src);
 
     public:
         /**
+         *  Replaces this resolver with rhs's. Internally synchronized: safe at any time, from any thread, even while others use
+         *  this one - a lookup under way finishes with the old resolver.
          */
-        struct HostEntry {
-            Sequence<InternetAddress> fAddressList;
-            Sequence<String>          fAliases;
-            String                    fCanonicalName; // aka hostname?
-        };
+        nonvirtual Ptr& operator= (const Ptr& rhs);
 
     public:
         /**
@@ -73,48 +126,114 @@ namespace Stroika::Foundation::IO::Network {
          *  Also, see https://tools.ietf.org/html/rfc2732 for 'Literal IPv6 Address Format in URL's Syntax'
          *  Or an IP address (e.g. 192.168.2.2, or fe80::3d83:d6d5:3823:33ea). Note - IP addresses (numeric) maybe wrapped in [] (required by SMTP)
          *  and if so, those names are automatically interpretted correctly (as numeric IP addresses).
+         *
+         *  \note   ***Cancelation Point***
          */
         nonvirtual HostEntry GetHostEntry (const String& hostNameOrAddress) const;
+        nonvirtual Expected<HostEntry> QuietGetHostEntry (const String& hostNameOrAddress) const; ///< \brief the entry, or why not
 
     public:
         /**
-         *  Lookup the dns name associated with the given ip address. This uses internet
-         *  DNS PTR records.
+         *  Lookup the dns name associated with the given ip address (DNS PTR records, and whatever else the implementation
+         *  consults). nullopt if it has none; throws if the lookup fails.
+         *
+         *  \note   ***Cancelation Point***
          */
         nonvirtual optional<String> ReverseLookup (const InternetAddress& address) const;
 
     public:
         /**
-         *  Lookup the dns name associated with the given ip address. This uses internet
-         *  DNS PTR records, but don't through except in extreme (low memory) circumstances. Just return missing.
+         *  The address's name, or why not: an address with none fails with errc::no_such_device.
+         *
+         *  \par Example Usage
+         *      \code
+         *          if (Expected<String> name = DNS::sThe.QuietReverseLookup (address)) {
+         *              use (*name);
+         *          }
+         *      \endcode
+         *
+         *  \note   Before Stroika v3.0d26 it returned optional<String>, nullopt for no name or a failure alike.
+         *
+         *  \note   ***Cancelation Point***
          */
-        nonvirtual optional<String> QuietReverseLookup (const InternetAddress& address) const;
+        nonvirtual Expected<String> QuietReverseLookup (const InternetAddress& address) const;
 
     public:
         /**
          *  \brief simple wrapper on GetHostEntry - looking up the hostname/ip address and returning the list of associated ip addresses (or the argument ip address).
+         *
+         *  \note   ***Cancelation Point***
          */
         nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress) const;
-        nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const;
+        nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief only the addresses of that family
+        nonvirtual Expected<Sequence<InternetAddress>> QuietGetHostAddresses (const String& hostNameOrAddress) const; ///< \brief the addresses, or why not
+        nonvirtual Expected<Sequence<InternetAddress>> QuietGetHostAddresses (const String& hostNameOrAddress,
+                                                                              InternetAddress::AddressFamily family) const; ///< \brief the addresses of that family, or why not
 
     public:
         /**
          *  \brief simple wrapper on GetHostEntry.
          *
          *  Return the primary host address for the given argument hostnameOrAddress. Throws exception if
-         *  it somehow cannot (e.g. if there are zero addresses associated with the given argument or a network
-         *  error retrieving the information).
+         *  it somehow cannot (e.g. if there are zero addresses associated with the given argument - errc::no_such_device - or a
+         *  network error retrieving the information).
+         *
+         *  \note   ***Cancelation Point***
          */
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress) const;
-        nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const;
+        nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family
+        nonvirtual Expected<InternetAddress> QuietGetHostAddress (const String& hostNameOrAddress) const; ///< \brief the address, or why not
+        nonvirtual Expected<InternetAddress> QuietGetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family, or why not
 
-    public:
-        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] static const DNS kThe;
-        [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] static DNS       Default ();
+    private:
+        // The rep - copied under fLock_, so it stays while used, if this is assigned to meanwhile
+        nonvirtual shared_ptr<IRep> GetRep_ () const;
+
+    private:
+        mutable Execution::SpinLock fLock_; // for fRep_
+        shared_ptr<IRep>            fRep_;  // null for the default resolver
     };
-    inline constinit DNS DNS::sThe;
-    inline const DNS     DNS::kThe{};
+
+    /**
+     *  The default DNS resolver - the one Stroika uses. Assigning to it replaces it - internally synchronized: safe at any time,
+     *  from any thread, even while others use it (a lookup under way finishes with the old resolver).
+     *
+     *  \par Example Usage
+     *      \code
+     *          DNS::NativePlatform::Options o;
+     *          o.fTimeout = 5s;
+     *          DNS::sThe = DNS::NativePlatform::New (o);   // lookups give up after 5 seconds
+     *      \endcode
+     */
+    inline constinit Ptr sThe;
+
+    /**
+     *  The operating system's resolver (getaddrinfo, getnameinfo) - so it gives every name the system resolves: DNS, the hosts
+     *  file, and (where the system does them) mDNS, NetBIOS and LLMNR.
+     *
+     *  Those calls block, and cannot be interrupted, so each lookup runs on one of a small, fixed pool of threads, while its
+     *  caller waits for the answer - interruptibly, and for at most fTimeout. A lookup given up (aborted, or timed out) finishes
+     *  on its pool thread in the background, its answer dropped; while every pool thread is busy, lookups wait their turn.
+     *  A numeric address is answered at once, with no thread.
+     */
+    namespace NativePlatform {
+        struct Options : DNS::Options {
+            /**
+             *  How many lookups can run at once - the pool's threads, made by its first lookup. Unset, the number is the
+             *  implementation's choice (2, today), and may differ from machine to machine, and release to release: set it if you
+             *  care.
+             */
+            optional<unsigned int> fThreadCount;
+        };
+
+        /**
+         */
+        Ptr New (const Options& options = {});
+    }
+
+    // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+    [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] inline const Ptr& kThe = sThe;
+    [[deprecated ("Since Stroika v3.0d26 - use DNS::sThe")]] Ptr               Default ();
 
 }
 

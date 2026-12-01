@@ -670,12 +670,12 @@ Where replacing it makes sense, assigning to it is how: `operator=` is the repla
   and assignment swaps it);
 - a copy of `sThe` is an ordinary value (for a `Ptr`, a handle to the same rep) - only assigning *into* `sThe` replaces the global.
 
-An `sThe` is mutable for one of two reasons, or both: it is changed in place (timers added to `IntervalTimer::Manager::sThe`,
-an appender set on `Logger::sThe`), or it is replaced whole (`AppTmpFileManager::sThe = AppTmpFileManager{...}`). Only replacing
-it is done by assigning to it, and only then does `operator=` make the promises above. Where replacing makes no sense, `operator=`
-is deleted (`Logger`'s); where the type also serves for objects of its own (an `IntervalTimer::Manager` made for one's own timers),
-`sThe`'s documentation says instead that it is not for assigning to - replacing `IntervalTimer::Manager::sThe`'s rep would
-silently drop every timer in it.
+An `sThe` is mutable for one of two reasons, or both: it is changed in place (timers added to `IntervalTimer::Manager::sThe`, an
+appender set on `Logger::sThe`), or it is replaced whole (`DNS::sThe = DNS::NativePlatform::New (options)`, another resolver;
+`AppTmpFileManager::sThe = AppTmpFileManager{...}`). Only replacing it is done by assigning to it, and only then does `operator=`
+make the promises above. Where replacing makes no sense, `operator=` is deleted (`Logger`'s); where the type also serves for
+objects of its own (an `IntervalTimer::Manager` made for one's own timers), `sThe`'s documentation says instead that it is not for
+assigning to - replacing `IntervalTimer::Manager::sThe`'s rep would silently drop every timer in it.
 
 Make an `sThe` `constinit`: give its type a `constexpr` default constructor. It is then constant-initialized - it exists before any
 code runs - so it is safe before `main ()` too. State whose type has no `constexpr` constructor (a `filesystem::path`, a `Mapping`)
