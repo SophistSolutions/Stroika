@@ -4,6 +4,7 @@
 //  TEST    Foundation::Execution::Exceptions
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <iostream>
 #include <sstream>
 
@@ -23,6 +24,7 @@
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
 #endif
+#include "Stroika/Foundation/Execution/Thread.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
@@ -798,6 +800,64 @@ namespace {
         Private_::UnpromotedCodesPassThroughUnchanged_ ();
         Private_::TestTheConditionNotTheCode_ ();
         Private_::UnicodeAndActivitiesSurviveABaseClassCatch_ ();
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_Exceptions, Handle_ErrNoResultInterruption_AbortBeforeCall_)
+    {
+        Debug::TraceContextBumper ctx{"Handle_ErrNoResultInterruption_AbortBeforeCall_"};
+        // an abort already requested is thrown before call - so call never runs
+        atomic<bool> running{false};
+        atomic<bool> aborted{false};
+        atomic<bool> called{false};
+        Thread::Ptr  t = Thread::New (
+            [&] () {
+                running = true;
+                while (not aborted) {
+                    this_thread::yield ();
+                }
+                (void)Handle_ErrNoResultInterruption ([&] () {
+                    called = true;
+                    return 0;
+                });
+            },
+            Thread::eAutoStart);
+        while (not running) {
+            this_thread::yield ();
+        }
+        t.Abort ();
+        aborted = true;
+        t.WaitForDone ();
+        EXPECT_FALSE (called);
+    }
+    GTEST_TEST (Foundation_Execution_Exceptions, Handle_ErrNoResultInterruption_AbortDuringCall_)
+    {
+        Debug::TraceContextBumper ctx{"Handle_ErrNoResultInterruption_AbortDuringCall_"};
+        // an abort that comes while call runs, and does not interrupt it, leaves call's result to its caller - who sees the abort
+        // at its next cancelation point: thrown on the way out, it would lose what call did (data read, a descriptor made)
+        atomic<bool> inCall{false};
+        atomic<bool> aborted{false};
+        atomic<int>  result{0};
+        Thread::Ptr  t = Thread::New (
+            [&] () {
+                result = Handle_ErrNoResultInterruption ([&] () {
+                    inCall = true;
+                    while (not aborted) {
+                        this_thread::yield ();
+                    }
+                    return 42;
+                });
+                Thread::CheckForInterruption ();
+            },
+            Thread::eAutoStart);
+        while (not inCall) {
+            this_thread::yield ();
+        }
+        t.Abort ();
+        aborted = true;
+        t.WaitForDone ();
+        EXPECT_EQ (result, 42);
     }
 }
 

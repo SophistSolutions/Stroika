@@ -254,13 +254,13 @@ namespace Stroika::Foundation::Execution {
      ************************ Handle_ErrNoResultInterruption ************************
      ********************************************************************************
      */
-    template <typename CALL>
-    auto Handle_ErrNoResultInterruption (CALL call) -> decltype (call ())
+    template <invocable CALL>
+    auto Handle_ErrNoResultInterruption (CALL&& call) -> decltype (call ())
     {
-        decltype (call ()) ret; // intentionally uninitialized since always set at least once before read
+        Stroika_ATTRIBUTE_INDETERMINATE decltype (call ()) ret;
         do {
+            Execution::Thread::CheckForInterruption (); // before call, never after it: thrown then, it would lose what call did
             ret = call ();
-            Execution::Thread::CheckForInterruption ();
         } while (ret < 0 and errno == EINTR);
         return ThrowPOSIXErrNoIfNegative (ret);
     }

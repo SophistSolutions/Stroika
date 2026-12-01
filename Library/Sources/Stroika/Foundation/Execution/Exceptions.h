@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cerrno>
+#include <concepts>
 #include <exception>
 #include <mutex>
 #include <optional>
@@ -691,7 +692,7 @@ namespace Stroika::Foundation::Execution {
     /**
      *  \brief Handle UNIX EINTR system call behavior - fairly transparently - just effectively removes them from the set of errors that can be returned
      *
-     *  Run the given (argument) call. After each call, invoke Thread::CheckForInterruption ().
+     *  Run the given (argument) call. Before each call, invoke Thread::CheckForInterruption ().
      *  If the call returns < 0 and errno == EINTR, repeat the call.
      *  If the result was < 0, but errno != EINTR, then ThrowErrNoIfNegative ();
      *  Then return the result.
@@ -701,7 +702,8 @@ namespace Stroika::Foundation::Execution {
      *
      *  This behavior is meant to work with the frequent POSIX API semantics of a return value of < 0
      *  implying an error, and < 0 but errno == EINTR means retry the call. This API also provides a
-     *  cancelation point, after the call.
+     *  cancelation point, before the call - never after one that succeeded: an abort thrown then would lose what call did (data
+     *  read, a descriptor made), so the caller sees it at its next cancelation point instead.
      *
      *  \note An Abort () that comes while call is blocked interrupts it (Stroika's interruption signal has no SA_RESTART), and is
      *        then thrown; but one that comes just before call blocks is seen only once call returns - perhaps never. So
@@ -713,8 +715,8 @@ namespace Stroika::Foundation::Execution {
      *
      *  \note   ***Cancelation Point***
      */
-    template <typename CALL>
-    auto Handle_ErrNoResultInterruption (CALL call) -> decltype (call ());
+    template <invocable CALL>
+    auto Handle_ErrNoResultInterruption (CALL&& call) -> decltype (call ());
 
     /**
      *  Check the argument 'return value' from some function, and if its null, throw a SystemError exception with
