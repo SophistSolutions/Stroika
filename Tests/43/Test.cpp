@@ -1764,6 +1764,38 @@ namespace {
                 });
         }
     }
+    GTEST_TEST (Foundation_IO_Network, SocketConnectSeesAnAbortBeforeIt_)
+    {
+        Debug::TraceContextBumper ctx{"SocketConnectSeesAnAbortBeforeIt_"};
+        // a listener whose queue of connections not yet accepted is full: Linux and BSD then drop a new connection's first
+        // packet (SYN), so its Connect waits - till the queue has room, and the client tries again
+        ConnectionOrientedMasterSocket::Ptr listener = ConnectionOrientedMasterSocket::New (SocketAddress::INET, Socket::STREAM);
+        listener.Bind (SocketAddress{V4::kLocalhost, 0});
+        listener.Listen (1);
+        const SocketAddress                         addr = *listener.GetLocalAddress ();
+        vector<ConnectionOrientedStreamSocket::Ptr> queued;
+        while (true) {
+            ConnectionOrientedStreamSocket::Ptr c = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+            try {
+                c.Connect (addr, 500ms); // the client tries again only after a second
+            }
+            catch (...) {
+                break; // full
+            }
+            queued.push_back (c);
+            if (queued.size () > 100) {
+                Stroika::Frameworks::Test::WarnTestIssue ("SocketConnectSeesAnAbortBeforeIt_: the listener's queue never filled");
+                return;
+            }
+        }
+        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        AbortBeforeSocketIO_::Check_ ([&] () { client.Connect (addr); }, // no timeout
+                                      [&] () {
+                                          for (size_t i = 0; i < queued.size (); ++i) {
+                                              (void)listener.Accept (); // room in the queue, for the client's next try
+                                          }
+                                      });
+    }
 #endif
 
 #if qStroika_Platform_POSIX

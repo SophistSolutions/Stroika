@@ -94,29 +94,20 @@ namespace {
             return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
         }
 #endif
+#if qStroika_Platform_Windows
         nonvirtual void Connect_Sync_ (const SocketAddress& sockAddr) const
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
             sockaddr_storage                                 useSockAddr = sockAddr.As<sockaddr_storage> ();
-#if qStroika_Platform_POSIX
-            Handle_ErrNoResultInterruption ([&] () -> int { return ::connect (fSD_, (sockaddr*)&useSockAddr, sockAddr.GetRequiredSize ()); });
-#elif qStroika_Platform_Windows
             ThrowWSASystemErrorIfSOCKET_ERROR (::connect (fSD_, (sockaddr*)&useSockAddr, static_cast<int> (sockAddr.GetRequiredSize ())));
-#else
-            AssertNotImplemented ();
-#endif
         }
+#endif
         nonvirtual void Connect_AsyncWTimeout_ (const SocketAddress& sockAddr, Time::TimePointSeconds timeoutAt) const
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
             sockaddr_storage                                 useSockAddr = sockAddr.As<sockaddr_storage> ();
 #if qStroika_Platform_POSIX
-            // what is left of the deadline, in poll ()'s milliseconds, rounded up: never below zero, which poll () reads as no
-            // timeout at all, nor above what an int holds (a longer wait polls again)
-            auto millisecondsLeft = [timeoutAt] () {
-                double ms = ceil (Math::AtLeast<Time::DurationSeconds> (timeoutAt - Time::GetTickCount (), 0s).count () * 1000);
-                return static_cast<int> (Math::AtMost<double> (ms, numeric_limits<int>::max ()));
-            };
+            Execution::Thread::CheckForInterruption (); // here too, as the connect may never have to wait
             // http://developerweb.net/viewtopic.php?id=3196.
             // and see https://stackoverflow.com/questions/4181784/how-to-set-socket-timeout-in-c-when-making-multiple-connections/4182564#4182564 for why not using SO_RCVTIMEO/SO_SNDTIMEO
             long savedFlags{};
@@ -133,10 +124,10 @@ namespace {
                     case EINTR:
                         break; // ignore - try again
                     case EINPROGRESS: {
-                        // wait until it can write - connected, or failed. poll, not select: select's fd_set holds only FD_SETSIZE
-                        // (1024) descriptors, and FD_SET writes past it for a socket numbered that or more
-                        pollfd pollData{fSD_, POLLOUT, 0};
-                        while (Handle_ErrNoResultInterruption ([&] () { return ::poll (&pollData, 1, millisecondsLeft ()); }) == 0) {
+                        // wait until it can write - connected, or failed - in WaitForIOReady, which sees an abort however it is
+                        // timed: a blocking call sees one only if the abort's signal comes while it is blocked (#1195)
+                        Execution::WaitForIOReady writable{fSD_, { Execution::WaitForIOReady<>::TypeOfMonitor::eWrite }};
+                        while (writable.WaitQuietlyUntil (timeoutAt).empty ()) {
                             if (Time::GetTickCount () >= timeoutAt) {
                                 Execution::ThrowError (errc::timed_out);
                             }
@@ -204,12 +195,20 @@ namespace {
         virtual void Connect (const SocketAddress& sockAddr, const optional<Time::Duration>& timeout) const override
         {
             Debug::TraceContextBumper ctx{"ConnectionOrientedStreamSocket_IMPL_::Connect", "sockAddr={}, timeout={}"_f, sockAddr, timeout};
+            // a deadline: time left is computed at each wait
+#if qStroika_Platform_POSIX
+            // with no timeout too: a blocking connect would miss an abort just before it (#1195)
+            Connect_AsyncWTimeout_ (sockAddr, timeout ? Time::GetTickCount () + *timeout : Time::TimePointSeconds{Time::kInfinity});
+#elif qStroika_Platform_Windows
             if (timeout) {
-                Connect_AsyncWTimeout_ (sockAddr, Time::GetTickCount () + *timeout); // a deadline: time left is computed at each wait
+                Connect_AsyncWTimeout_ (sockAddr, Time::GetTickCount () + *timeout);
             }
             else {
                 Connect_Sync_ (sockAddr);
             }
+#else
+            AssertNotImplemented ();
+#endif
         }
         virtual span<byte> Read (span<byte> into) const override
         {
