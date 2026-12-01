@@ -4,22 +4,37 @@
 //  TEST    Foundation::IO::Other
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+#include <functional>
 #include <iostream>
+#include <thread>
+
+#if qStroika_Platform_POSIX
+#include <fcntl.h>
+#include <signal.h>
+#include <unistd.h>
+#endif
 
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Process.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/IO/FileSystem/DirectoryIterable.h"
 #include "Stroika/Foundation/IO/FileSystem/DirectoryIterator.h"
+#include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
 #include "Stroika/Foundation/IO/FileSystem/FileOutputStream.h"
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 #include "Stroika/Foundation/IO/FileSystem/MountedFilesystem.h"
 #include "Stroika/Foundation/IO/FileSystem/WellKnownLocations.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
+
+using std::byte;
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters::Literals;
@@ -200,6 +215,85 @@ namespace {
         EXPECT_EQ (String{"\\\\foo/bar"}.As<filesystem::path> (), filesystem::path{"\\\\foo/bar"});
 #endif
     }
+
+#if qStroika_Platform_POSIX
+    namespace AbortBeforeFileIO_ {
+        /*
+         *  Runs io on a thread whose thread-abort signal is blocked - so the signal never arrives, as one that comes just before a
+         *  blocking call is lost (#1195) - aborts the thread once io has had time to block, and expects io to end at once. If it
+         *  does not, stop () unblocks it, so the thread ends.
+         */
+        void Check_ (const function<void ()>& io, const function<void ()>& stop)
+        {
+            atomic<bool> running{false};
+            auto         t = Execution::Thread::New (
+                [&] () {
+                    sigset_t interruptSignal;
+                    sigemptyset (&interruptSignal); // not ::sigemptyset - a macro on macOS
+                    sigaddset (&interruptSignal, Execution::Thread::SignalUsedForThreadInterrupt ());
+                    Verify (::pthread_sigmask (SIG_BLOCK, &interruptSignal, nullptr) == 0);
+                    running = true;
+                    io ();
+                },
+                Execution::Thread::eAutoStart);
+            while (not running) {
+                this_thread::yield ();
+            }
+            Execution::Sleep (250ms); // time for io to block - if it has not yet, it sees the abort before it, and nothing is tested
+            t.Abort ();
+            try {
+                t.WaitForDone (5s);
+            }
+            catch (...) {
+                ADD_FAILURE () << "the file stream call did not see the abort";
+                stop ();
+                t.WaitForDone ();
+            }
+        }
+    }
+    GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamReadOfAPipeSeesAnAbort_)
+    {
+        Debug::TraceContextBumper ctx{"FileInputStreamReadOfAPipeSeesAnAbort_"};
+        int                       fds[2];
+        ASSERT_EQ (::pipe (fds), 0);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[1]); });
+        auto in = FileInputStream::New (fds[0], FileStream::AdoptFDPolicy::eCloseOnDestruction, FileInputStream::eNotSeekable);
+        AbortBeforeFileIO_::Check_ (
+            [&] () {
+                byte buf[10];
+                (void)in.ReadBlocking (span{buf}); // nothing comes
+            },
+            [&] () { (void)::write (fds[1], "x", 1); });
+    }
+    GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamWriteToAFullPipeSeesAnAbort_)
+    {
+        Debug::TraceContextBumper ctx{"FileOutputStreamWriteToAFullPipeSeesAnAbort_"};
+        int                       fds[2];
+        ASSERT_EQ (::pipe (fds), 0);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[0]); });
+        // fill the pipe - in big writes, then single bytes, to the last byte - so a write blocks
+        int  flags = ::fcntl (fds[1], F_GETFL);
+        char chunk[4096]{};
+        ASSERT_EQ (::fcntl (fds[1], F_SETFL, flags | O_NONBLOCK), 0);
+        for (size_t n : {sizeof (chunk), size_t{1}}) {
+            while (::write (fds[1], chunk, n) > 0) {
+            }
+        }
+        ASSERT_EQ (::fcntl (fds[1], F_SETFL, flags), 0);
+        auto out = FileOutputStream::New (fds[1], FileStream::AdoptFDPolicy::eCloseOnDestruction);
+        AbortBeforeFileIO_::Check_ (
+            [&] () {
+                byte b{0};
+                out.Write (span{&b, 1}); // no room
+            },
+            [&] () {
+                // drain the pipe, so the write can end
+                ::fcntl (fds[0], F_SETFL, ::fcntl (fds[0], F_GETFL) | O_NONBLOCK);
+                while (::read (fds[0], chunk, sizeof (chunk)) > 0) {
+                }
+            });
+    }
+#endif
 }
 #endif
 

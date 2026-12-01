@@ -22,6 +22,7 @@
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Throw.h"
+#include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
 #endif
@@ -48,6 +49,15 @@ using Streams::SeekOffsetType;
 //#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
 
 namespace {
+#if qStroika_Platform_POSIX
+    // a read or write of a pipe, a socket or a tty can block; one of a regular file cannot
+    bool CanBlock_ (int fd)
+    {
+        struct stat s{};
+        return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
+    }
+#endif
+
     class Rep_ : public InputStream::IRep<byte> {
     public:
         Rep_ ()            = delete;
@@ -69,6 +79,7 @@ namespace {
             }
 #else
             FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_ = ::open (fileName.generic_string ().c_str (), O_RDONLY), fileName);
+            fCanBlock_ = CanBlock_ (fFD_);
 #endif
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             DbgTrace ("opened fd: {}"_f, fFD_);
@@ -79,6 +90,9 @@ namespace {
             , fSeekable_{seekable}
             , fAdoptFDPolicy_{adoptFDPolicy}
         {
+#if qStroika_Platform_POSIX
+            fCanBlock_ = CanBlock_ (fFD_);
+#endif
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             DbgTrace ("attached fd: {}"_f, fFD_);
 #endif
@@ -206,6 +220,12 @@ namespace {
             return intoBuffer.subspan (0, static_cast<size_t> (ThrowPOSIXErrNoIfNegative (::_read (
                                               fFD_, intoBuffer.data (), Common::StdCompat::saturating_cast<unsigned int> (nRequested)))));
 #else
+            if (fCanBlock_) {
+                // A read blocked on a pipe or a tty sees an abort only through its one signal - lost if it came just before the
+                // read (#1195) - so wait for data first, in WaitForIOReady, which sees an abort however it is timed. Another reader
+                // of the pipe (the shell, of a shared stdin) can still take the data in between: then the read blocks, as before.
+                (void)Execution::WaitForIOReady{fFD_}.WaitQuietly ();
+            }
             return intoBuffer.subspan (0, static_cast<size_t> (Execution::Handle_ErrNoResultInterruption (
                                               [&] () { return ::read (fFD_, intoBuffer.data (), nRequested); })));
 #endif
@@ -271,6 +291,9 @@ namespace {
         AdoptFDPolicy                                                                   fAdoptFDPolicy_{AdoptFDPolicy::eCloseOnDestruction};
         optional<filesystem::path>                                                      fFileName_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+#if qStroika_Platform_POSIX
+        bool fCanBlock_{false}; // @see CanBlock_
+#endif
     };
 }
 

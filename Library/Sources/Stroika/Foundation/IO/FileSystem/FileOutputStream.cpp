@@ -20,6 +20,7 @@
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Throw.h"
+#include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
 #endif
@@ -48,6 +49,15 @@ using Execution::Platform::Windows::ThrowIfZeroGetLastError;
 using Memory::MakeSharedPtr;
 
 namespace {
+#if qStroika_Platform_POSIX
+    // a read or write of a pipe, a socket or a tty can block; one of a regular file cannot
+    bool CanBlock_ (int fd)
+    {
+        struct stat s{};
+        return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
+    }
+#endif
+
     class Rep_ : public Streams::OutputStream::IRep<byte> {
     public:
         Rep_ ()            = delete;
@@ -74,6 +84,7 @@ namespace {
             const mode_t kCreateMode_  = S_IRUSR | S_IWUSR | S_IRGRP | S_IWGRP | S_IROTH | S_IWOTH;
             FileSystem::Exception::ThrowPOSIXErrNoIfNegative (
                 fFD_ = ::open (fileName.generic_string ().c_str (), O_WRONLY | O_CREAT | appendFlag2Or, kCreateMode_), fileName);
+            fCanBlock_ = CanBlock_ (fFD_);
 #endif
         }
         Rep_ (FileDescriptorType fd, AdoptFDPolicy adoptFDPolicy, SeekableFlag seekableFlag, FlushFlag flushFlag)
@@ -82,6 +93,9 @@ namespace {
             , fAdoptFDPolicy_{adoptFDPolicy}
             , fSeekable_{seekableFlag == SeekableFlag::eSeekable}
         {
+#if qStroika_Platform_POSIX
+            fCanBlock_ = CanBlock_ (fFD_);
+#endif
         }
         ~Rep_ ()
         {
@@ -129,6 +143,11 @@ namespace {
 #if qStroika_Platform_Windows
                 int n = ThrowPOSIXErrNoIfNegative (_write (fFD_, i, Common::StdCompat::saturating_cast<unsigned int> (end - i)));
 #else
+                if (fCanBlock_) {
+                    // A write blocked on a full pipe sees an abort only through its one signal - lost if it came just before the
+                    // write (#1195) - so wait for room first, in WaitForIOReady, which sees an abort however it is timed
+                    (void)Execution::WaitForIOReady{fFD_, { Execution::WaitForIOReady<>::TypeOfMonitor::eWrite }}.WaitQuietly ();
+                }
                 auto n = Execution::Handle_ErrNoResultInterruption ([&] () { return ::write (fFD_, i, end - i); });
 #endif
                 Assert (n <= (end - i));
@@ -211,6 +230,9 @@ namespace {
         bool                                                                            fSeekable_{true};
         optional<filesystem::path>                                                      fFileName_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+#if qStroika_Platform_POSIX
+        bool fCanBlock_{false}; // @see CanBlock_
+#endif
     };
 }
 
