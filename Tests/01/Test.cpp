@@ -770,6 +770,33 @@ namespace {
 }
 
 namespace {
+    /*
+     *  A keyless cache's clear () and ClearExpiredData () drop its one value, as a keyed cache's drop its entries
+     *  (https://github.com/SophistSolutions/Stroika/issues/1319: neither compiled for a keyless cache)
+     */
+    GTEST_TEST (Foundation_Caching, KeylessClear_)
+    {
+        using Time::DurationSeconds;
+        TimedCache<void, int> c; // keeps a value 60 seconds (kDefaultMaxAge)
+        c.Add (3);
+        c.clear ();
+        EXPECT_FALSE (c.LookupDetails (DurationSeconds{3600}));
+        c.Add (4);
+        c.ClearExpiredData (); // keeps a fresh value
+        EXPECT_EQ (c.Lookup (), 4);
+        c.Add (5, Time::GetTickCount () - DurationSeconds{120}); // refreshed longer ago than the cache keeps a value
+        EXPECT_TRUE (c.LookupDetails (DurationSeconds{3600}));   // LookupDetails checks only the age it is given...
+        c.ClearExpiredData ();
+        EXPECT_FALSE (c.LookupDetails (DurationSeconds{3600})); // ... so this sees that ClearExpiredData dropped it
+
+        SynchronizedTimedCache<void, int> s;
+        s.Add (6);
+        s.clear ();
+        EXPECT_FALSE (s.Lookup ());
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Caching, Statistics_)
     {
         Statistics::Stats_Basic s;

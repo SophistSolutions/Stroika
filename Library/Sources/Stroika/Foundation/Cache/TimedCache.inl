@@ -851,7 +851,12 @@ namespace Stroika::Foundation::Cache {
     inline void TimedCache<KEY, VALUE, TRAITS>::clear ()
     {
         scoped_lock critSec{fMaybeMutex_};
-        fData_.clear ();
+        if constexpr (IKeyedCache<KEY>) {
+            fData_.clear ();
+        }
+        else {
+            fData_ = nullopt; // a keyless cache holds at most one value
+        }
     }
     template <IKey KEY, IValue VALUE, TimedCacheSupport::ITraits<KEY, VALUE> TRAITS>
     inline void TimedCache<KEY, VALUE, TRAITS>::ClearExpiredData ()
@@ -886,16 +891,20 @@ namespace Stroika::Foundation::Cache {
     }
     template <IKey KEY, IValue VALUE, TimedCacheSupport::ITraits<KEY, VALUE> TRAITS>
     void TimedCache<KEY, VALUE, TRAITS>::ClearExpired_ ()
-        requires (IKeyedCache<KEY>)
     {
         TimeStampType now = TRAITS::GetCurrentTimestamp ();
-        for (typename MyMapType_::iterator i = fData_.begin (); i != fData_.end ();) {
-            if (Expired_ (i->second, now)) {
-                i = fData_.erase (i);
+        if constexpr (IKeyedCache<KEY>) {
+            for (typename MyMapType_::iterator i = fData_.begin (); i != fData_.end ();) {
+                if (Expired_ (i->second, now)) {
+                    i = fData_.erase (i);
+                }
+                else {
+                    ++i;
+                }
             }
-            else {
-                ++i;
-            }
+        }
+        else if (fData_ and Expired_ (*fData_, now)) {
+            fData_ = nullopt;
         }
         if constexpr (TRAITS::kAutomaticPurgeFrequency != TimeStampDifferenceType{TimedCacheSupport::kNoAutomaticPurgeSentinal}) {
             fNextAutoClearAt_ = now + TRAITS::kAutomaticPurgeFrequency;
@@ -903,16 +912,21 @@ namespace Stroika::Foundation::Cache {
     }
     template <IKey KEY, IValue VALUE, TimedCacheSupport::ITraits<KEY, VALUE> TRAITS>
     void TimedCache<KEY, VALUE, TRAITS>::ClearExpired_ (TimeStampDifferenceType maxAge)
-        requires (IKeyedCache<KEY> and TRAITS::kTrackFreshness)
+        requires (TRAITS::kTrackFreshness)
     {
         TimeStampType now = TRAITS::GetCurrentTimestamp ();
-        for (typename MyMapType_::iterator i = fData_.begin (); i != fData_.end ();) {
-            if (i->second.fLastRefreshedAt + maxAge <= now) {
-                i = fData_.erase (i);
+        if constexpr (IKeyedCache<KEY>) {
+            for (typename MyMapType_::iterator i = fData_.begin (); i != fData_.end ();) {
+                if (i->second.fLastRefreshedAt + maxAge <= now) {
+                    i = fData_.erase (i);
+                }
+                else {
+                    ++i;
+                }
             }
-            else {
-                ++i;
-            }
+        }
+        else if (fData_ and fData_->fLastRefreshedAt + maxAge <= now) {
+            fData_ = nullopt;
         }
         if constexpr (TRAITS::kAutomaticPurgeFrequency != TimeStampDifferenceType{TimedCacheSupport::kNoAutomaticPurgeSentinal}) {
             fNextAutoClearAt_ = now + TRAITS::kAutomaticPurgeFrequency;
