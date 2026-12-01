@@ -1693,9 +1693,13 @@ namespace {
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
                 byte buf[10];
-                (void)server.Read (span{buf}); // nothing comes
+                (void)server.Read (span{buf}); // blocks: the client sends nothing
             },
-            [&] () { client.Close (); });
+            [&] () {
+                // called only if the abort did not end the read: closing the client's end makes the read see the end of the
+                // stream, and return
+                client.Close ();
+            });
     }
 #if qStroika_Platform_POSIX
     // not on Windows: there a send to a peer on loopback that never reads takes even 64MB at once, so it cannot be made to block
@@ -1708,10 +1712,13 @@ namespace {
         ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
-                vector<byte> lots (64 * 1024 * 1024); // more than both sides' buffers hold, and nothing reads it
-                server.Write (span{lots});
+                vector<byte> lots (64 * 1024 * 1024); // 64MB of zeros: more than both sides' socket buffers hold
+                server.Write (span{lots});            // blocks: the buffers fill, and the client never reads
             },
-            [&] () { client.Close (); });
+            [&] () {
+                // called only if the abort did not end the write: closing the client's end makes the write fail, which ends it
+                client.Close ();
+            });
     }
 #endif
     GTEST_TEST (Foundation_IO_Network, SocketReceiveFromSeesAnAbortBeforeIt_)
@@ -1719,16 +1726,19 @@ namespace {
         Debug::TraceContextBumper ctx{"SocketReceiveFromSeesAnAbortBeforeIt_"};
         ConnectionlessSocket::Ptr receiver = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
         receiver.Bind (SocketAddress{V4::kLocalhost, 0});
-        const SocketAddress       to     = *receiver.GetLocalAddress (); // got here: while unblocking it, another thread is using it
+        // read here, not in the stop lambda below: stop runs while the io lambda's thread is still using receiver
+        const SocketAddress       to     = *receiver.GetLocalAddress ();
         ConnectionlessSocket::Ptr sender = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        for (bool askPacketInfo : {false, true}) { // the two ways it receives: without packetInfo, and with
+        for (bool askPacketInfo : {false, true}) { // ReceiveFrom receives in two ways - without packetInfo, and with it: test both
             Stroika::Frameworks::Test::ExpectAbortEnds (
                 [&] () {
                     byte                                       buf[16];
                     optional<ConnectionlessSocket::PacketInfo> info;
-                    (void)receiver.ReceiveFrom (buf, 0, nullptr, askPacketInfo ? &info : nullptr); // nothing comes, and no timeout
+                    // blocks: nothing is sent to receiver, and ReceiveFrom has no timeout
+                    (void)receiver.ReceiveFrom (buf, 0, nullptr, askPacketInfo ? &info : nullptr);
                 },
                 [&] () {
+                    // called only if the abort did not end the receive: a datagram to receive lets it return
                     const byte kHi[]{byte{'h'}, byte{'i'}};
                     sender.SendTo (kHi, to);
                 });
@@ -1761,12 +1771,17 @@ namespace {
             }
         }
         ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { client.Connect (addr); }, // no timeout
-                                                    [&] () {
-                                                        for (size_t i = 0; i < queued.size (); ++i) {
-                                                            (void)listener.Accept (); // room in the queue, for the client's next try
-                                                        }
-                                                    });
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                client.Connect (addr); // blocks: the listener's queue is full, and this Connect has no timeout
+            },
+            [&] () {
+                // called only if the abort did not end the connect: accepting the queued connections makes room in the queue,
+                // so the client's next try connects
+                for (size_t i = 0; i < queued.size (); ++i) {
+                    (void)listener.Accept ();
+                }
+            });
     }
 #endif
     GTEST_TEST (Foundation_IO_Network, SocketAcceptSeesAnAbortBeforeIt_)
@@ -1775,8 +1790,14 @@ namespace {
         ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
         const SocketAddress                 addr     = *listener.GetLocalAddress ();
         ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { (void)listener.Accept (); }, // no one connects
-                                                    [&] () { client.Connect (addr); });
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                (void)listener.Accept (); // blocks: no one connects
+            },
+            [&] () {
+                // called only if the abort did not end the accept: a connection to accept lets it return
+                client.Connect (addr);
+            });
         // and one that takes a connection leaves both sockets blocking, as they were
         ConnectionOrientedStreamSocket::Ptr client2 = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
         client2.Connect (addr);
