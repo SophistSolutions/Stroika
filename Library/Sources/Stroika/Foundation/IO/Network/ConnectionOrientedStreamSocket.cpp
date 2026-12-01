@@ -33,19 +33,6 @@ using namespace ConnectionOrientedStreamSocket;
 using Debug::AssertExternallySynchronizedChecker;
 
 namespace {
-#if qStroika_Platform_POSIX
-    // a blocking socket's read or write fails with EAGAIN only once its SO_RCVTIMEO or SO_SNDTIMEO has passed (man 7 socket):
-    // report that as timed out, as Windows does (WSAETIMEDOUT)
-    template <typename INT>
-    INT ThrowIfTimedOut_ (INT n)
-    {
-        if (n < 0 and (errno == EAGAIN or errno == EWOULDBLOCK)) {
-            Execution::ThrowError (errc::timed_out);
-        }
-        return n;
-    }
-#endif
-
     struct Rep_ final : NativeSocketRep_<ConnectionOrientedStreamSocket::_IRep> {
         using inherited = NativeSocketRep_<ConnectionOrientedStreamSocket::_IRep>;
         Rep_ (Socket::PlatformNativeHandle sd)
@@ -95,6 +82,18 @@ namespace {
             }
             inherited::Close ();
         }
+#if qStroika_Platform_POSIX
+        // when a Read or Write that has to wait gives up, as a blocking call would: once the socket's own timeout for it (optName:
+        // SO_RCVTIMEO or SO_SNDTIMEO; zero is none) has passed - reported as errc::timed_out, as Windows reports it (WSAETIMEDOUT)
+        nonvirtual Time::TimePointSeconds IOTimeoutAt_ (int optName) const
+        {
+            timeval tv = getsockopt<timeval> (SOL_SOCKET, optName);
+            if (tv.tv_sec == 0 and tv.tv_usec == 0) {
+                return Time::TimePointSeconds{Time::kInfinity};
+            }
+            return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
+        }
+#endif
         nonvirtual void Connect_Sync_ (const SocketAddress& sockAddr) const
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
@@ -225,9 +224,10 @@ namespace {
             }
 
 #if qStroika_Platform_POSIX
-            auto result = into.subspan (0, Handle_ErrNoResultInterruption ([this, &into] () -> int {
-                                            return ThrowIfTimedOut_ (::read (fSD_, into.data (), into.size ()));
-                                        }));
+            auto result = into.subspan (0, IOInterruptibly_ (
+                                               fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead,
+                                               [this] () { return IOTimeoutAt_ (SO_RCVTIMEO); },
+                                               [&] () { return ::recv (fSD_, into.data (), into.size (), MSG_DONTWAIT); }));
 #elif qStroika_Platform_Windows
             int  flags        = 0;
             int  nBytesToRead = Common::StdCompat::saturating_cast<int> (into.size ());
@@ -312,11 +312,11 @@ namespace {
              */
             BreakWriteIntoParts_<byte> (data, numeric_limits<int>::max (), [this] (span<const byte> data) -> size_t {
                 Assert (data.size () < numeric_limits<int>::max ());
-                ssize_t n = Handle_ErrNoResultInterruption (
-                    [this, &data] () -> ssize_t { return ThrowIfTimedOut_ (::write (fSD_, data.data (), data.size ())); });
-                ThrowPOSIXErrNoIfNegative (n);
-                Assert (0 <= n and n <= data.size ());
-                return static_cast<size_t> (n);
+                size_t n = IOInterruptibly_ (
+                    fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eWrite, [this] () { return IOTimeoutAt_ (SO_SNDTIMEO); },
+                    [&] () { return ::send (fSD_, data.data (), data.size (), MSG_DONTWAIT); });
+                Assert (n <= data.size ());
+                return n;
             });
 #elif qStroika_Platform_Windows
             /*

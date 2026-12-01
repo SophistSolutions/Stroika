@@ -1682,6 +1682,71 @@ namespace {
 #endif
 
 #if qStroika_Platform_POSIX
+    namespace AbortBeforeSocketIO_ {
+        /*
+         *  Runs io on a thread aborted just before it - spinning till then, where it cannot see the abort - and expects io to end
+         *  at once: the abort's signal came and went before io blocked, so a plain blocking call never sees it (#1195). If io
+         *  does not end, stop () unblocks it, so the thread ends.
+         */
+        void Check_ (const function<void ()>& io, const function<void ()>& stop)
+        {
+            atomic<bool> running{false};
+            atomic<bool> aborted{false};
+            auto         t = Execution::Thread::New (
+                [&] () {
+                    running = true;
+                    while (not aborted) {
+                        this_thread::yield (); // not a cancelation point
+                    }
+                    io ();
+                },
+                Execution::Thread::eAutoStart);
+            while (not running) {
+                this_thread::yield ();
+            }
+            t.Abort ();
+            aborted = true;
+            try {
+                t.WaitForDone (5s);
+            }
+            catch (...) {
+                ADD_FAILURE () << "the socket call did not see the abort";
+                stop ();
+                t.WaitForDone ();
+            }
+        }
+    }
+    GTEST_TEST (Foundation_IO_Network, SocketReadSeesAnAbortBeforeIt_)
+    {
+        Debug::TraceContextBumper           ctx{"SocketReadSeesAnAbortBeforeIt_"};
+        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
+        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        client.Connect (*listener.GetLocalAddress ());
+        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+        AbortBeforeSocketIO_::Check_ (
+            [&] () {
+                byte buf[10];
+                (void)server.Read (span{buf}); // nothing comes
+            },
+            [&] () { client.Close (); });
+    }
+    GTEST_TEST (Foundation_IO_Network, SocketWriteSeesAnAbortBeforeIt_)
+    {
+        Debug::TraceContextBumper           ctx{"SocketWriteSeesAnAbortBeforeIt_"};
+        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
+        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        client.Connect (*listener.GetLocalAddress ());
+        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+        AbortBeforeSocketIO_::Check_ (
+            [&] () {
+                vector<byte> lots (64 * 1024 * 1024); // more than both sides' buffers hold, and nothing reads it
+                server.Write (span{lots});
+            },
+            [&] () { client.Close (); });
+    }
+#endif
+
+#if qStroika_Platform_POSIX
     // A socket numbered FD_SETSIZE (1024) or more - in a process with that many files open, where its limit allows that (docker's
     // does) - connects with a timeout, and says what it can read, as any other: no wait uses select (), whose fd_set holds only
     // FD_SETSIZE descriptors - for such a socket, FD_SET writes past it

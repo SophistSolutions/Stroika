@@ -33,6 +33,8 @@
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/OperationNotSupportedException.h"
+#include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
 #include "Stroika/Foundation/IO/Network/Platform/Windows/WinSock.h"
@@ -93,6 +95,46 @@ namespace Stroika::Foundation::IO::Network {
 #endif
             }
         }
+
+#if qStroika_Platform_POSIX
+        /*
+         *  Runs io - a call on socket sd that never blocks: it passes MSG_DONTWAIT, or sd is non-blocking - till it does not fail
+         *  with EAGAIN (would block), waiting between tries for sd to be ready (waitFor). A blocking call sees a thread abort only
+         *  if the abort's signal comes while it is blocked: one that came just before is not seen till the call returns, if it ever
+         *  does (#1195). WaitForIOReady sees an abort however it is timed.
+         *
+         *  getTimeoutAt () - called once, only if io would block - says when to stop waiting: past it, errc::timed_out.
+         *
+         *  Returns what io returned: never negative.
+         */
+        template <invocable IO, invocable GET_TIMEOUT_AT>
+        auto IOInterruptibly_ (int sd, Execution::WaitForIOReady<>::TypeOfMonitor waitFor, GET_TIMEOUT_AT&& getTimeoutAt, IO&& io)
+            -> invoke_result_t<IO>
+        {
+            Execution::Thread::CheckForInterruption (); // here too, as io may never have to wait
+            optional<Time::TimePointSeconds> timeoutAt;
+            while (true) {
+                auto n = io ();
+                if (n >= 0) {
+                    return n;
+                }
+                if (errno == EINTR) {
+                    Execution::Thread::CheckForInterruption ();
+                    continue;
+                }
+                if (errno != EAGAIN and errno != EWOULDBLOCK) {
+                    Execution::ThrowPOSIXErrNo ();
+                }
+                if (not timeoutAt) {
+                    timeoutAt = getTimeoutAt ();
+                }
+                if (Time::GetTickCount () >= *timeoutAt) {
+                    Execution::ThrowError (errc::timed_out);
+                }
+                (void)Execution::WaitForIOReady{sd, {waitFor}}.WaitQuietlyUntil (*timeoutAt);
+            }
+        }
+#endif
 
         // The part of every socket rep that owns its native socket (fSD_), implementing the _IRep calls that do not depend on
         // the kind of socket. Each socket's Rep_ (ConnectionOrientedStreamSocket, ConnectionOrientedMasterSocket,
