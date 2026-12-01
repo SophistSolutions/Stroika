@@ -208,7 +208,10 @@ namespace {
             // and a timeout below zero - or one passed - none
             const Time::TimePointSeconds timeoutAt = Time::GetTickCount () + timeout;
 
-            if constexpr (qStroika_Platform_Windows) {
+            // POSIX receives without blocking, waiting only while there is nothing to receive (IOInterruptibly_); Windows waits
+            // first, then receives
+#if qStroika_Platform_Windows
+            {
                 // TMPHACK for - https://github.com/SophistSolutions/Stroika/issues/1096 (STK-964)
                 auto s = Execution::WaitForIOReady{fSD_}.WaitQuietlyUntil (timeoutAt);
                 Execution::Thread::CheckForInterruption ();
@@ -228,29 +231,29 @@ namespace {
                 pollfd pollData{};
                 pollData.fd     = fSD_;
                 pollData.events = POLLIN;
-#if qStroika_Platform_Windows
                 int nresults;
                 if ((nresults = ::WSAPoll (&pollData, 1, millisecondsLeft ())) == SOCKET_ERROR) {
                     Execution::ThrowSystemErrNo (::WSAGetLastError ());
                 }
-#else
-                int nresults = Handle_ErrNoResultInterruption ([&] () { return ::poll (&pollData, 1, millisecondsLeft ()); });
-#endif
                 if (nresults == 0) [[unlikely]] {
                     Execution::ThrowError (errc::timed_out);
                 }
             }
+#endif
 
             if (packetInfo != nullptr) {
-                return ReceiveMsg_ (intoStart, intoEnd, flag, fromAddress, packetInfo);
+                return ReceiveMsg_ (intoStart, intoEnd, flag, fromAddress, packetInfo, timeoutAt);
             }
             struct sockaddr_storage sa;
             socklen_t               salen = sizeof (sa);
 #if qStroika_Platform_POSIX
-            size_t result = static_cast<size_t> (Handle_ErrNoResultInterruption ([&] () -> int {
-                return ::recvfrom (fSD_, reinterpret_cast<char*> (intoStart), intoEnd - intoStart, flag,
-                                   fromAddress == nullptr ? nullptr : reinterpret_cast<sockaddr*> (&sa), fromAddress == nullptr ? nullptr : &salen);
-            }));
+            size_t result = static_cast<size_t> (IOInterruptibly_ (
+                fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, [&] () { return timeoutAt; },
+                [&] () {
+                    return ::recvfrom (fSD_, intoStart, intoEnd - intoStart, flag | MSG_DONTWAIT,
+                                       fromAddress == nullptr ? nullptr : reinterpret_cast<sockaddr*> (&sa),
+                                       fromAddress == nullptr ? nullptr : &salen);
+                }));
             if (fromAddress != nullptr) {
                 *fromAddress = sa;
             }
@@ -269,8 +272,10 @@ namespace {
 #endif
         }
         // as recvfrom, but with recvmsg (Windows: WSARecvMsg) - which also reads the IP_PKTINFO / IPV6_PKTINFO the OS sends with
-        // the datagram, once SetReceivePacketInfo (true) - into *packetInfo (else nullopt)
-        size_t ReceiveMsg_ (byte* intoStart, byte* intoEnd, int flag, SocketAddress* fromAddress, optional<PacketInfo>* packetInfo)
+        // the datagram, once SetReceivePacketInfo (true) - into *packetInfo (else nullopt). POSIX waits for one till timeoutAt;
+        // Windows has waited already
+        size_t ReceiveMsg_ (byte* intoStart, byte* intoEnd, int flag, SocketAddress* fromAddress, optional<PacketInfo>* packetInfo,
+                            [[maybe_unused]] Time::TimePointSeconds timeoutAt)
         {
             RequireNotNull (packetInfo);
             sockaddr_storage sa{};
@@ -285,7 +290,11 @@ namespace {
             m.msg_iovlen     = 1;
             m.msg_control    = control;
             m.msg_controllen = sizeof (control);
-            size_t result    = static_cast<size_t> (Handle_ErrNoResultInterruption ([&] () -> int { return ::recvmsg (fSD_, &m, flag); }));
+
+            size_t result = static_cast<size_t> (IOInterruptibly_ (
+                fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, [&] () { return timeoutAt; },
+                [&] () { return ::recvmsg (fSD_, &m, flag | MSG_DONTWAIT); }));
+
             optional<uint8_t> hopLimit; // its control message may come before or after the PKTINFO one
             for (cmsghdr* c = CMSG_FIRSTHDR (&m); c != nullptr; c = CMSG_NXTHDR (&m, c)) {
                 if (c->cmsg_level == IPPROTO_IP and c->cmsg_type == IP_PKTINFO) {

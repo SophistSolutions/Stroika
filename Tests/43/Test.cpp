@@ -1686,7 +1686,7 @@ namespace {
         /*
          *  Runs io on a thread aborted just before it - spinning till then, where it cannot see the abort - and expects io to end
          *  at once: the abort's signal came and went before io blocked, so a plain blocking call never sees it (#1195). If io
-         *  does not end, stop () unblocks it, so the thread ends.
+         *  does not end, stop () unblocks it, so the thread ends - without touching io's socket, which that thread is still using.
          */
         void Check_ (const function<void ()>& io, const function<void ()>& stop)
         {
@@ -1743,6 +1743,26 @@ namespace {
                 server.Write (span{lots});
             },
             [&] () { client.Close (); });
+    }
+    GTEST_TEST (Foundation_IO_Network, SocketReceiveFromSeesAnAbortBeforeIt_)
+    {
+        Debug::TraceContextBumper ctx{"SocketReceiveFromSeesAnAbortBeforeIt_"};
+        ConnectionlessSocket::Ptr receiver = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
+        receiver.Bind (SocketAddress{V4::kLocalhost, 0});
+        const SocketAddress       to     = *receiver.GetLocalAddress (); // got here: while unblocking it, another thread is using it
+        ConnectionlessSocket::Ptr sender = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
+        for (bool askPacketInfo : {false, true}) { // the two ways it receives: without packetInfo, and with
+            AbortBeforeSocketIO_::Check_ (
+                [&] () {
+                    byte                                       buf[16];
+                    optional<ConnectionlessSocket::PacketInfo> info;
+                    (void)receiver.ReceiveFrom (buf, 0, nullptr, askPacketInfo ? &info : nullptr); // nothing comes, and no timeout
+                },
+                [&] () {
+                    const byte kHi[]{byte{'h'}, byte{'i'}};
+                    sender.SendTo (kHi, to);
+                });
+        }
     }
 #endif
 
