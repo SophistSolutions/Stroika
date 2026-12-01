@@ -1796,6 +1796,21 @@ namespace {
                                           }
                                       });
     }
+    GTEST_TEST (Foundation_IO_Network, SocketAcceptSeesAnAbortBeforeIt_)
+    {
+        Debug::TraceContextBumper           ctx{"SocketAcceptSeesAnAbortBeforeIt_"};
+        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
+        const SocketAddress                 addr     = *listener.GetLocalAddress ();
+        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        AbortBeforeSocketIO_::Check_ ([&] () { (void)listener.Accept (); }, // no one connects
+                                      [&] () { client.Connect (addr); });
+        // and one that takes a connection leaves both sockets blocking, as they were
+        ConnectionOrientedStreamSocket::Ptr client2 = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        client2.Connect (addr);
+        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+        EXPECT_EQ (::fcntl (listener.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
+        EXPECT_EQ (::fcntl (server.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
+    }
 #endif
 
 #if qStroika_Platform_POSIX

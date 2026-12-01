@@ -3,7 +3,12 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#if qStroika_Platform_POSIX
+#include <fcntl.h>
+#endif
+
 #include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 
 #include "Stroika/Foundation/IO/Network/Socket-Private_.h"
@@ -47,8 +52,26 @@ namespace {
             sockaddr_storage                                  peer{};
             socklen_t                                         sz = sizeof (peer);
 #if qStroika_Platform_POSIX
-            return ConnectionOrientedStreamSocket::Attach (
-                Handle_ErrNoResultInterruption ([&] () -> int { return ::accept (fSD_, reinterpret_cast<sockaddr*> (&peer), &sz); }));
+            // non-blocking for the call, so it waits for a connection in IOInterruptibly_, which sees an abort however it is timed: a
+            // blocking accept sees one only if the abort's signal comes while it is blocked (#1195)
+            int savedFlags = ThrowPOSIXErrNoIfNegative (::fcntl (fSD_, F_GETFL));
+            ThrowPOSIXErrNoIfNegative (::fcntl (fSD_, F_SETFL, savedFlags | O_NONBLOCK));
+            [[maybe_unused]] auto&& cleanup = Finally ([this, savedFlags] () noexcept {
+                if (::fcntl (fSD_, F_SETFL, savedFlags) < 0) {
+                    AssertNotReached (); // cannot throw here
+                }
+            });
+
+            ConnectionOrientedStreamSocket::Ptr result = ConnectionOrientedStreamSocket::Attach (IOInterruptibly_ (
+                fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eRead, [] () { return Time::TimePointSeconds{Time::kInfinity}; },
+                [&] () { return ::accept (fSD_, reinterpret_cast<sockaddr*> (&peer), &sz); }));
+#if not qStroika_Platform_Linux
+            // BSD's accept - so macOS's - gives the new socket the listener's O_NONBLOCK; Linux's does not (accept(2), NOTES). It
+            // blocks, as any other
+            int flags = ThrowPOSIXErrNoIfNegative (::fcntl (result.GetNativeSocket (), F_GETFL));
+            ThrowPOSIXErrNoIfNegative (::fcntl (result.GetNativeSocket (), F_SETFL, flags & ~O_NONBLOCK));
+#endif
+            return result;
 #elif qStroika_Platform_Windows
             return ConnectionOrientedStreamSocket::Attach (
                 ThrowWSASystemErrorIfSOCKET_ERROR (::accept (fSD_, reinterpret_cast<sockaddr*> (&peer), &sz)));
