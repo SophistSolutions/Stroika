@@ -261,6 +261,16 @@ namespace {
              *  Actually, for most of the cases called out, we cannot really continue anyhow, so this maybe pointless, but the
              *  docs aren't fully clear, so play it safe --LGP 2017-04-13
              */
+#if qStroika_Platform_MacOS
+            /*
+             *  macOS's send ignores MSG_DONTWAIT (seen through macOS 26.5; Linux honors it - it is not POSIX): with the send buffer
+             *  full, it blocks - and so misses a thread abort that came just before it (#1195). So, there, the socket is non-blocking
+             *  for the Write. That is safe beside a Read on another thread: its recv passes MSG_DONTWAIT, which macOS does honor.
+             */
+            int savedFlags = Execution::ThrowPOSIXErrNoIfNegative (::fcntl (fSD_, F_GETFL));
+            Execution::ThrowPOSIXErrNoIfNegative (::fcntl (fSD_, F_SETFL, savedFlags | O_NONBLOCK));
+            [[maybe_unused]] auto&& restoreFlags = Execution::Finally ([&] () noexcept { (void)::fcntl (fSD_, F_SETFL, savedFlags); });
+#endif
             BreakWriteIntoParts_<byte> (data, numeric_limits<int>::max (), [this] (span<const byte> data) -> size_t {
                 Assert (data.size () < numeric_limits<int>::max ());
                 size_t n = IOInterruptibly_ (
