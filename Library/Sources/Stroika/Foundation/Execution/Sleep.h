@@ -10,64 +10,43 @@
 #include "Stroika/Foundation/Time/Duration.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
-/**
- * TODO
- *
- *  \file
- *
- *
- *      @todo   Should probably AMEND (though dangerous at this stage) behavior of Sleep and esp SleepUntil - so if interrupted (not throwing)
- *              with no 'sleep more seconds' arg- we re-sleep the balance. So interupots don't mess up how long we sleep.
- *
- */
-
 namespace Stroika::Foundation::Execution {
 
     /**
-     * The portable Sleep() function - will wait the given amount of time - blocking the calling thread.
-     * It CAN be interrupted (not talking about thread interrupt - e.g. POSIX signal).
-     *  
-     * If interrupted, one overload (/2) will return the amount of time remaining, allowing
-     * easy re-sleeping. 
-     * 
-     * The other overload (/1) - will check for aborting, but otherwise keep sleeping
-     * through interrupts until the time has elapsed.
-     * 
-     * So use /2 to sleep until interrupted (except for thread interruptions which are respected immediately for
-     * either version)
+     *  \brief Block the calling thread for the given time - as std::this_thread::sleep_for (), but a cancelation point
      *
-     *  @see SleepUntil
+     *  It sleeps the whole time given: nothing ends it early but a thread abort, which throws - however the abort is timed, even
+     *  just before the sleep starts. A signal (POSIX) does not end it.
      *
-     *  Sleep\1:    will restart sleeping to use up the full given sleep time, if interrupted (unless thread interruption causes throw)
-     *  Sleep\2:    may not use up the entire time given as argument, and if not, will place in remainingInSleep the time remaining.
+     *  \note   On Windows the wait is not alertable, so no APC runs during it: code that needs one to (a ReadFileEx completion
+     *          routine) calls SleepEx itself.
+     *
+     *  \note   Before Stroika v3.0d26 it was a loop of alertable SleepEx () calls on Windows, and that works too: an abort's APC
+     *          ends one, even if queued just before it starts.
      *
      *  \par Example Usage
      *      \code
      *          Execution::Sleep (30ms);
      *      \endcode
      *
-     *  \note   Sleep (0) will still yield the processor (so like std::thread::yield ())
+     *  \note   Sleep (0) still yields the processor (as std::this_thread::yield ())
      *
      *  \pre    seconds2Wait >= 0
-     *
-     *  \post    *remainingInSleep <= seconds2Wait
-     *  \post    *remainingInSleep >= 0
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      *
      *  \note   ***Cancelation Point***
      *
-     *  \note   Very similar to std::this_thread::sleep_for () - except for the overload returning remaining amount, and cancelation support
+     *  @see SleepUntil
      */
     void Sleep (Time::Duration seconds2Wait);
-    void Sleep (Time::Duration seconds2Wait, Time::DurationSeconds* remainingInSleep);
 
     /**
      *  Wait until the tickCount is >= the given value.
      *
      *  \par Example Usage
      *      \code
-     *          Time::DurationSeconds startedAt =   Time::GetTickCount ();
+     *          Time::TimePointSeconds startedAt = Time::GetTickCount ();
      *          do_something_dont_know_how_long_it_will_take();
      *          Execution::SleepUntil (1.0s + startedAt);        // make sure do_something_dont_know_how_long_it_will_take () took at least one second
      *      \endcode
@@ -76,13 +55,20 @@ namespace Stroika::Foundation::Execution {
      *
      *  \note   ***Cancelation Point***
      *
-     *  \note   Unlike Sleep () - this may or may not yield.
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      *
-     *  \note   SleepUntil restarts if interrupted, so if it returns, it will return after untilTickCount
+     *  \note   As Sleep (), nothing ends it early but a thread abort, which throws - however the abort is timed; not a signal
+     *          (POSIX). So if it returns, untilTickCount has passed.
      *
-     *  \note   This may or may not end up calling Sleep(). It is not an error to call with a tickCount which has already passed: it just returns quickly, and may not yield.
+     *  \note   On Windows the wait is not alertable, so no APC runs during it: code that needs one to (a ReadFileEx completion
+     *          routine) calls SleepEx itself.
      *
-     *  \note   Very similar to std::this_thread::sleep_until () - except for the cancelation support
+     *  \note   Before Stroika v3.0d26 it was a loop of alertable SleepEx () calls on Windows, and that works too: an abort's APC
+     *          ends one, even if queued just before it starts.
+     *
+     *  \note   It is not an error to call with a tickCount which has already passed: it just returns quickly.
+     *
+     *  \note   Very similar to std::this_thread::sleep_until () - except adding cancelation support
      */
     void SleepUntil (Time::TimePointSeconds untilTickCount);
 

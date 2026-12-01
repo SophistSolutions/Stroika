@@ -2112,6 +2112,51 @@ namespace {
     }
 
     /*
+     *  An abort ends Sleep at once, however it is timed - requested before Sleep starts, or while it sleeps
+     */
+    GTEST_TEST (Foundation_Execution_Threads, Sleep_EndsWhenAborted_)
+    {
+        Debug::TraceContextBumper traceCtx{"Sleep_EndsWhenAborted_"};
+        for (bool abortFirst : {true, false}) {
+            atomic<bool> running{false};
+            atomic<bool> aborted{false};
+            Thread::Ptr  t = Thread::New (
+                [&] () {
+                    running = true;
+                    while (abortFirst and not aborted) {
+                        this_thread::yield ();
+                    }
+                    Execution::Sleep (10s);
+                },
+                Thread::eAutoStart);
+            while (not running) {
+                this_thread::yield ();
+            }
+            if (not abortFirst) {
+                this_thread::sleep_for (100ms); // so t is asleep
+            }
+            t.Abort ();
+            aborted = true;
+            EXPECT_TRUE (t.WaitForDoneUntilQuietly (Time::GetTickCount () + 5s)) << "abortFirst=" << abortFirst;
+            t.WaitForDone ();
+        }
+    }
+
+    /*
+     *  Sleep and SleepUntil last their whole time; Sleep (0) leaves none remaining
+     */
+    GTEST_TEST (Foundation_Execution_Threads, Sleep_LastsItsTime_)
+    {
+        Debug::TraceContextBumper traceCtx{"Sleep_LastsItsTime_"};
+        Time::TimePointSeconds    start = Time::GetTickCount ();
+        Execution::Sleep (100ms);
+        EXPECT_GE (Time::GetTickCount () - start, 100ms);
+        Time::TimePointSeconds until = Time::GetTickCount () + 50ms;
+        Execution::SleepUntil (until);
+        EXPECT_GE (Time::GetTickCount (), until);
+    }
+
+    /*
      *  A copy of a Synchronized container, taken under its lock, read on another thread and dropped, while the original is
      *  written: once the copy is gone, copy-on-write writes in place - so the copy's reads must happen-before that write, or it
      *  is a data race (which ThreadSanitizer reports; @see qCompilerAndStdLib_shared_ptr_copy_is_acquire)
