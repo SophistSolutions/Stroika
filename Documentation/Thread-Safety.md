@@ -27,6 +27,11 @@ Stroika classes respect several different levels of thread safety:
 
 - <a href='#Thread-Safety-Rules-Depends-On-Subtype'>Thread-Safety-Rules-Depends-On-Subtype</a>
 
+## Writing such code
+
+- <a href='#Writing-Internally-Synchronized-Code'>Writing internally synchronized code</a> - the habits for code that
+  shares state between threads
+
 
 
 
@@ -130,3 +135,89 @@ Depending on the subclass, this might be:
 
     Some sub-types will be internally synchronized, and others C++-Standard-Thread-Safety
 
+---
+
+## <a name='Writing-Internally-Synchronized-Code'>Writing internally synchronized code</a>
+
+Code that shares state between threads - an internally synchronized class, or a thread working beside its owner - gets
+its locking right more easily than its timing. Each habit below would have prevented a real Stroika bug
+([#1205](https://github.com/SophistSolutions/Stroika/issues/1205) has their stories).
+
+### Shared state and its lock
+
+- **Keep shared state in an `Execution::Synchronized`** - and state sharing an invariant (two lists that must agree) in
+  ONE, of a struct: `Synchronized<State_>`. With more than one lock, write their order beside them.
+- **Name every lock.** Read the whole value with `load ()`, write it with `store ()`, and for several steps - a check
+  and the action it decides - hold one named lock object, in a block of its own:
+  ```c++
+  {
+      Synchronized<Mapping<String, int>>::WriteLock counts = fCounts_.rwget ();
+      if (counts->ContainsKey (k)) {
+          counts->Add (k, n);
+      }
+  }
+  ```
+  Each `load ()` and `store ()` is a lock of its own, so `s.store (s.load () + 1)` loses any update another thread makes
+  between its read and its write; `++s.rwget ().rwref ()` cannot, as it holds one lock throughout.
+- **Never lock a Synchronized again while holding it**, in any mode - a second read lock on a `std::shared_mutex` is
+  undefined behavior (on Windows, a deadlock once a writer waits). Debug builds assert it. `RecursiveSynchronized` is
+  the last resort, for re-entry by design.
+- **A read lock means no writes** - not even a "harmless" one: a cache that erased an expired entry under its shared
+  lock freed it twice when two readers found it.
+- **A `Synchronized<shared_ptr<T>>` guards the pointer, not the object**: under a read lock, `->` still reaches a
+  non-const `T`. Choose by what is shared: not shared, `Synchronized<T>`; shared but never changed in place,
+  `Synchronized<shared_ptr<const T>>` (a writer swaps in a new one); shared and changed in place,
+  `shared_ptr<Synchronized<T>>`, so all its sharers share its lock.
+
+Synchronized.h has tables for choosing among its kinds, and for reading then writing what that read decided.
+
+### Holding a lock
+
+- **Never block while holding a lock**: no waiting for a thread to finish, no waiting for another lock or an event, and
+  no calling user code (a callback) or another component - any of which may need the lock you hold. Gather what the
+  call needs under the lock, release it, then make the call. Watch for the waits that hide: a `Thread::CleanupPtr`
+  waits for its thread when it is destroyed, so letting one go out of scope - or assigning over it - while holding a
+  lock waits for that thread under the lock.
+- **Re-check after re-locking**: never write back a copy taken before the lock was released - look it up again. A timer
+  removed while its callback ran came back that way.
+
+### Threads and cancelation
+
+A Stroika thread can be canceled - aborted, by `Thread::Ptr::Abort ()` - which standard C++ offers only as a
+`std::stop_token` that the thread's own code must check. An abort is cooperative: the aborted thread throws
+`Thread::AbortException` at its next cancelation point - a function, usually one that blocks, that checks for an abort:
+`Sleep`, a `WaitableEvent` or `BlockingQueue` wait, socket and stream reads and writes (each documented ***Cancelation
+Point***). Code with a long loop of its own calls `Thread::CheckForInterruption ()` in it. Thread.h has the details.
+
+- **Code a thread runs expects an `AbortException` at each cancelation point**, and unwinds cleanly from it: its locks
+  held as lock objects, which release as they unwind, and no shared state left half changed.
+- **Locking a mutex is not a cancelation point** - nor is a `std::condition_variable` wait - so a thread blocked on a
+  lock cannot be aborted out of it. That is why waiting for a thread that may need a lock you hold deadlocks, even if
+  you abort the thread first.
+- **A wait that must not throw** - in a destructor, or a `noexcept` `Remove` - uses `std::condition_variable`:
+  `Execution::ConditionVariable`'s waits are cancelation points.
+- **A thread cannot wait for itself**: a stop-and-wait path its own callbacks can reach checks whether it is that
+  thread, and then only aborts. `Thread::Ptr`'s waits require that they are not called on the thread they wait for.
+- **Declare a thread member last**, so it is destroyed first - before what its thread uses. It is constructed last too,
+  so everything its thread reads - a callback into its owner - is set up in the member initializers before it, never in
+  the constructor body.
+
+### Callbacks
+
+- **Every callback registry says what unregistering guarantees** - whether removing a callback waits for a call under
+  way - and tests both removing one while it runs and removing one from inside it. `Execution::CallbackRegistry` gives
+  the usual answer: callbacks are called holding no lock, and `Remove` waits for a call under way, except from within it.
+
+### State a const method changes
+
+Concurrent `const` calls are safe (<a href='#C++-Standard-Thread-Safety'>C++-Standard-Thread-Safety</a>), so anything a
+`const` method changes is shared state:
+- a cache, or a third-party object reused across calls - held as its library documents it thread-safe (a Xerces
+  grammar pool shared by parsers needs `lockPool`);
+- a copy-on-write rep's "am I the only owner?" check, which must be an acquire;
+- a Debug-only counter in a rep that copies share, which must be atomic.
+
+### Checking
+
+ThreadSanitizer finds what review misses: CI's full runs include a ThreadSanitizer job, as do the release regression
+runs.

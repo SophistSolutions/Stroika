@@ -663,7 +663,8 @@ still compile". Say which one you did.
 - **Numbers**: performance as OLD -> NEW absolute values, naming both sides of any ratio.
 - **"Stroika has no X" needs a functional search** - where that job is done today - not a grep for one name.
 - **Concurrency bugs**: show the two-thread timeline with line numbers, prove it with a test that fails on the unchanged
-  code, then name the general rule (https://github.com/SophistSolutions/Stroika/issues/1205 collects them).
+  code, then name the general rule (Thread-Safety.md's "Writing internally synchronized code" lists them;
+  https://github.com/SophistSolutions/Stroika/issues/1205 collects their stories).
 - **Analyze from the real code** - class definitions, signatures, implementations - not READMEs or summaries. A bug report
   he picks up weeks later wants the raw evidence (symbolized backtraces, syscall arguments, the file:line race window).
 - **Don't suggest release prep as filler**: a release takes 2-3 days and does nothing else; he starts one, roughly

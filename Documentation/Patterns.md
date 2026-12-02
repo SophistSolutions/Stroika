@@ -126,14 +126,14 @@ If you see this, the object is documenting "the caller is responsible for synchr
 
 ## Real thread-safety wrapper: `Synchronized<T>` {#Synchronized}
 
-The actual mutex-holding wrapper, for state that must be genuinely thread-safe at runtime (not just assertion-checked). Access is through `.cget()`/`.rwget()` (or `->` for the const/read case), which return RAII lock-holding reference objects:
+The actual mutex-holding wrapper, for state that must be genuinely thread-safe at runtime (not just assertion-checked). Access is through `.cget()`/`.rwget()`, which return RAII lock-holding reference objects, or `.load()`/`.store()` for the whole value - each naming the lock it takes:
 
 ```c++
-auto lockedConfigData = fConfig_.rwget ();   // lock held for this object's lifetime
+Synchronized<Config>::WriteLock lockedConfigData = fConfig_.rwget ();   // lock held for this object's lifetime
 lockedConfigData->SomeValueChanged = 1;
 ```
 
-Used for things like `ConnectionManager`'s active-connections list, or a `Thread::Ptr` rep's saved exception. If a class needs to be safe to call from multiple threads without the caller doing external locking, look for a `Synchronized<T>` member — that's the real synchronization; `AssertExternallySynchronizedChecker` above is documentation-and-detection, not enforcement.
+Used for things like `ConnectionManager`'s active-connections list, or a `Thread::Ptr` rep's saved exception. If a class needs to be safe to call from multiple threads without the caller doing external locking, look for a `Synchronized<T>` member — that's the real synchronization; `AssertExternallySynchronizedChecker` above is documentation-and-detection, not enforcement. The habits for writing such code are in [Thread-Safety.md](Thread-Safety.md#Writing-Internally-Synchronized-Code).
 
 ## Compile-time contracts via concepts + `static_assert` {#Compile-Time-Contracts}
 
