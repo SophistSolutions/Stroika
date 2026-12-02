@@ -111,10 +111,11 @@ jobs:
       ARTIFACTS_DIR: "/tmp/Artifacts/"
       # spelled out: an env value naming another (${ARTIFACTS_DIR}) is not expanded - here it made a directory of that name
       ARTIFACTS_DIR_BUILDLOGS: "/tmp/Artifacts/BUILD_LOGS/"
-    # privileged only for the core_dumps input: see "Core files, in the workspace"
+    # privileged only for the core_dumps input (see "Core files, in the workspace"), or for a matrix entry that sets privileged
+    # (see "TSan: vm.mmap_rnd_bits=28")
     container:
       image: ${{ matrix.container_image }}:${{github.event.inputs.container_version || 'v3'}}
-      options: ${{ github.event.inputs.core_dumps == 'true' && '--privileged' || '' }}
+      options: ${{ (github.event.inputs.core_dumps == 'true' || matrix.privileged) && '--privileged' || '' }}
     steps:
       - uses: actions/checkout@v7
       - name: Build System Info (container version ${{github.event.inputs.container_version || 'v3'}})
@@ -139,6 +140,14 @@ jobs:
           echo "$GITHUB_WORKSPACE/cores/core.%E.%p" > /proc/sys/kernel/core_pattern
           echo "ASAN_OPTIONS=disable_coredump=0" >> "$GITHUB_ENV"
           echo "core_pattern: $(cat /proc/sys/kernel/core_pattern); core size limit: $(ulimit -c)"
+      # ThreadSanitizer needs vm.mmap_rnd_bits <= 28: Ubuntu 24.04 and later kernels - GitHub's runners' too - default to 32, and
+      # TSan then dies at startup ("unexpected memory mapping"). A setting of the runner's kernel, so only a privileged container
+      # can change it (the TSan matrix entry is privileged); the runner is discarded after the job. @see Documentation/Debugging.md
+      - name: "TSan: vm.mmap_rnd_bits=28"
+        if: contains(matrix.extra_config_args, ',thread')
+        run: |
+          echo 28 > /proc/sys/vm/mmap_rnd_bits
+          echo "vm.mmap_rnd_bits: $(cat /proc/sys/vm/mmap_rnd_bits)"
       # GitHub's ubuntu-latest runners do not all have the same disk. On 2026-11-05 a Release job failed - "No space left on device",
       # archiving libstroika-frameworks.a (run 41957252631) - on a runner with a 72G disk, 5.5G free at the start; the same job on a
       # 145G runner (75G free) passed, using about 8G. Removing packages in this container ("Save space (Before Start of Builds)")
