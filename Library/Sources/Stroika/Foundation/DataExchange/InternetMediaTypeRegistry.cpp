@@ -284,7 +284,7 @@ struct InternetMediaTypeRegistry::FrontendRep_ : InternetMediaTypeRegistry::IFro
 
         return false;
     }
-    static void CheckData_ (Synchronized<Data_>::WritableReference* lockedData)
+    static void CheckData_ (Synchronized<Data_>::WriteLock* lockedData)
     {
         if (lockedData->rwref ().fBackendRep == nullptr) {
             lockedData->rwref ().fBackendRep = InternetMediaTypeRegistry::DefaultBackend ();

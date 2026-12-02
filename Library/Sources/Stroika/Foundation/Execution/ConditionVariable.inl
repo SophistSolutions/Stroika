@@ -2,7 +2,7 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 
-#include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/Common.h"
 
 namespace Stroika::Foundation::Execution {
 
@@ -22,30 +22,30 @@ namespace Stroika::Foundation::Execution {
      ********************************************************************************
      */
 
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::release_and_notify_one (LockType& lock) noexcept
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::release_and_notify_one (LockType& lock) noexcept
     {
         lock.unlock ();
         notify_one ();
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::release_and_notify_all (LockType& lock) noexcept
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::release_and_notify_all (LockType& lock) noexcept
     {
         lock.unlock ();
         notify_all ();
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::notify_one () noexcept
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::notify_one () noexcept
     {
         fConditionVariable.notify_one ();
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::notify_all () noexcept
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::notify_all () noexcept
     {
         fConditionVariable.notify_all ();
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE>::WaitUntil_ (LockType& lock, Time::TimePointSeconds timeoutAt)
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::WaitUntil_ (LockType& lock, Time::TimePointSeconds timeoutAt)
     {
         /*
          *  NOTE: this CAN return spurrious wakeups, and just checks timeoutAt to see which cv_status to return.
@@ -96,9 +96,9 @@ namespace Stroika::Foundation::Execution {
         // can be spurious wakeup, or real, no way to know
         return (Time::GetTickCount () > timeoutAt) ? cv_status::timeout : cv_status::no_timeout;
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
     template <invocable PREDICATE>
-    bool ConditionVariable<MUTEX, CONDITION_VARIABLE>::wait_until (LockType& lock, Time::TimePointSeconds timeoutAt, PREDICATE&& readyToWake)
+    bool ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::wait_until (LockType& lock, Time::TimePointSeconds timeoutAt, PREDICATE&& readyToWake)
     {
         Require (lock.owns_lock ());
         Thread::CheckForInterruption ();
@@ -171,17 +171,18 @@ namespace Stroika::Foundation::Execution {
         Thread::CheckForInterruption (); // an aborted thread throws, even with readyToWake () true
         return true;
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
     template <invocable PREDICATE>
-    inline bool ConditionVariable<MUTEX, CONDITION_VARIABLE>::wait_for (LockType& lock, Time::DurationSeconds timeout, PREDICATE&& readyToWake)
+    inline bool ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::wait_for (LockType& lock, Time::DurationSeconds timeout, PREDICATE&& readyToWake)
     {
         Require (lock.owns_lock ());
         Assert (isinf (timeout.count ()) == isinf ((timeout + Time::GetTickCount ()).time_since_epoch ().count ())); // make sure arithmatic works right with inf
         return wait_until (lock, timeout + Time::GetTickCount (), forward<PREDICATE> (readyToWake));
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
     template <invocable FUNCTION>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::MutateDataNotifyAll (FUNCTION&& mutatorFunction)
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::MutateDataNotifyAll (FUNCTION&& mutatorFunction)
+        requires (MUTEX_OWNERSHIP == MutexOwnership::eOwned)
     {
         // See https://en.cppreference.com/w/cpp/thread/condition_variable for why we modify the data under the lock
         // but call the notify_all() after releasing the lock - also https://stackoverflow.com/questions/35775501/c-should-condition-variable-be-notified-under-lock
@@ -191,9 +192,10 @@ namespace Stroika::Foundation::Execution {
         }
         fConditionVariable.notify_all ();
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
     template <invocable FUNCTION>
-    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE>::MutateDataNotifyOne (FUNCTION&& mutatorFunction)
+    inline void ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::MutateDataNotifyOne (FUNCTION&& mutatorFunction)
+        requires (MUTEX_OWNERSHIP == MutexOwnership::eOwned)
     {
         // See https://en.cppreference.com/w/cpp/thread/condition_variable for why we modify the data under the lock
         // but call the notify_all() after releasing the lock - also https://stackoverflow.com/questions/35775501/c-should-condition-variable-be-notified-under-lock
@@ -206,13 +208,13 @@ namespace Stroika::Foundation::Execution {
 
     //////////////////////////// DEPRECATED BELOW.../////////////////////////////
 
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE>::wait_until (LockType& lock, Time::TimePointSeconds timeoutAt)
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::wait_until (LockType& lock, Time::TimePointSeconds timeoutAt)
     {
         return WaitUntil_ (lock, timeoutAt);
     }
-    template <typename MUTEX, typename CONDITION_VARIABLE>
-    inline cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE>::wait_for (LockType& lock, Time::DurationSeconds timeout)
+    template <typename MUTEX, typename CONDITION_VARIABLE, MutexOwnership MUTEX_OWNERSHIP>
+    inline cv_status ConditionVariable<MUTEX, CONDITION_VARIABLE, MUTEX_OWNERSHIP>::wait_for (LockType& lock, Time::DurationSeconds timeout)
     {
         Require (lock.owns_lock ());
         Assert (isinf (timeout.count ()) == isinf ((timeout + Time::GetTickCount ()).time_since_epoch ().count ())); // make sure arithmetic works right with inf

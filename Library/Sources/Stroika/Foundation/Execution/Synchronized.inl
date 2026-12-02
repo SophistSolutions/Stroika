@@ -52,6 +52,7 @@ namespace Stroika::Foundation::Execution {
             NoteLockStateChanged_ (L"Locked");
             ++fWriteLockCount_;
             fProtectedValue_ = value;
+            NotifyWaiters_ ();
         }
         return *this;
     }
@@ -63,6 +64,7 @@ namespace Stroika::Foundation::Execution {
         NoteLockStateChanged_ (L"Locked");
         fProtectedValue_ = move (rhs);
         ++fWriteLockCount_;
+        NotifyWaiters_ ();
         return *this;
     }
     template <typename T, typename TRAITS>
@@ -73,6 +75,7 @@ namespace Stroika::Foundation::Execution {
         NoteLockStateChanged_ (L"Locked");
         fProtectedValue_ = rhs;
         ++fWriteLockCount_;
+        NotifyWaiters_ ();
         return *this;
     }
     template <typename T, typename TRAITS>
@@ -145,39 +148,39 @@ namespace Stroika::Foundation::Execution {
         fProtectedValue_ = std::move (v);
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::cget () const -> ReadableReference
+    inline auto Synchronized<T, TRAITS>::cget () const -> ReadLock
     {
-        return ReadableReference{this};
+        return ReadLock{this};
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::cget (const chrono::duration<double>& tryFor) const -> ReadableReference
+    inline auto Synchronized<T, TRAITS>::cget (const chrono::duration<double>& tryFor) const -> ReadLock
         requires (TRAITS::kSupportsTimedLocks)
     {
         ReadLockType_ critSec{fMutex_, tryFor};
         if (not critSec) [[unlikely]] {
             Private_::ThrowTimeout_ ();
         }
-        return ReadableReference{this, move (critSec)};
+        return ReadLock{this, move (critSec)};
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::rwget () -> WritableReference
+    inline auto Synchronized<T, TRAITS>::rwget () -> WriteLock
     {
-        return WritableReference{this};
+        return WriteLock{this};
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::rwget (const chrono::duration<double>& tryFor) -> WritableReference
+    inline auto Synchronized<T, TRAITS>::rwget (const chrono::duration<double>& tryFor) -> WriteLock
         requires (TRAITS::kSupportsTimedLocks)
     {
         [[maybe_unused]] unique_lock critSec{fMutex_, tryFor};
         if (not critSec) [[unlikely]] {
             Private_::ThrowTimeout_ ();
         }
-        return WritableReference{this, move (critSec)};
+        return WriteLock{this, move (critSec)};
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::operator->() const -> ReadableReference
+    inline auto Synchronized<T, TRAITS>::operator->() const -> ReadLock
     {
-        return ReadableReference{this};
+        return ReadLock{this};
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::lock_shared () const
@@ -246,6 +249,7 @@ namespace Stroika::Foundation::Execution {
         Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::unlock", L"&fMutex_=%p", &fMutex_};
 #endif
         NoteLockStateChanged_ (L"Unlocked");
+        NotifyWaiters_ ();
         fMutex_.unlock ();
     }
     template <typename T, typename TRAITS>
@@ -273,14 +277,13 @@ namespace Stroika::Foundation::Execution {
         return load () <=> rhs;
     }
     template <typename T, typename TRAITS>
-    inline bool Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly ([[maybe_unused]] ReadableReference*         lockBeingUpgraded,
-                                                                          const function<void (WritableReference&&)>& doWithWriteLock,
-                                                                          Time::DurationSeconds                       timeout)
+    inline bool Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly ([[maybe_unused]] ReadLock* lockBeingUpgraded,
+                                                                          const function<void (WriteLock&&)>& doWithWriteLock, Time::DurationSeconds timeout)
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
         return UpgradeLockNonAtomicallyQuietly (
             lockBeingUpgraded,
-            [&] (WritableReference&& wRef, [[maybe_unused]] bool interveningWriteLock) {
+            [&] (WriteLock&& wRef, [[maybe_unused]] bool interveningWriteLock) {
                 if (interveningWriteLock) [[unlikely]] {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
                     DbgTrace ("in UpgradeLockNonAtomicallyQuietly - turning interveningWriteLock into fake timeout");
@@ -295,8 +298,8 @@ namespace Stroika::Foundation::Execution {
             timeout);
     }
     template <typename T, typename TRAITS>
-    bool Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly ([[maybe_unused]] ReadableReference* lockBeingUpgraded,
-                                                                   const function<bool (WritableReference&&, bool interveningWriteLock)>& doWithWriteLock,
+    bool Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly ([[maybe_unused]] ReadLock* lockBeingUpgraded,
+                                                                   const function<bool (WriteLock&&, bool interveningWriteLock)>& doWithWriteLock,
                                                                    Time::DurationSeconds timeout)
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
@@ -323,16 +326,15 @@ namespace Stroika::Foundation::Execution {
                 return false;
             }
         }
-        NoteLockStateChanged_ (L"in Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly acquired Lock"); // no need to message on unlock cuz lock transfered to WritableReference that messages on unlock
-        WritableReference wr                   = WritableReference{this, std::move (upgradeLock)};
-        bool              interveningWriteLock = fWriteLockCount_ > 1 + writeLockCountBeforeReleasingReadLock;
+        NoteLockStateChanged_ (L"in Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly acquired Lock"); // no need to message on unlock cuz lock transfered to WriteLock that messages on unlock
+        WriteLock wr                   = WriteLock{this, std::move (upgradeLock)};
+        bool      interveningWriteLock = fWriteLockCount_ > 1 + writeLockCountBeforeReleasingReadLock;
         // pass 'interveningWriteLock' flag to callback so IT can decide how to handle - ignore or throw
         return doWithWriteLock (std::move (wr), interveningWriteLock);
     }
     template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::UpgradeLockNonAtomically ([[maybe_unused]] ReadableReference*         lockBeingUpgraded,
-                                                                   const function<void (WritableReference&&)>& doWithWriteLock,
-                                                                   Time::DurationSeconds                       timeout)
+    inline void Synchronized<T, TRAITS>::UpgradeLockNonAtomically ([[maybe_unused]] ReadLock* lockBeingUpgraded,
+                                                                   const function<void (WriteLock&&)>& doWithWriteLock, Time::DurationSeconds timeout)
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -344,9 +346,9 @@ namespace Stroika::Foundation::Execution {
         }
     }
     template <typename T, typename TRAITS>
-    void Synchronized<T, TRAITS>::UpgradeLockNonAtomically ([[maybe_unused]] ReadableReference* lockBeingUpgraded,
-                                                            const function<bool (WritableReference&&, bool interveningWriteLock)>& doWithWriteLock,
-                                                            Time::DurationSeconds timeout)
+    void Synchronized<T, TRAITS>::UpgradeLockNonAtomically ([[maybe_unused]] ReadLock* lockBeingUpgraded,
+                                                            const function<bool (WriteLock&&, bool interveningWriteLock)>& doWithWriteLock,
+                                                            Time::DurationSeconds                                          timeout)
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
@@ -355,6 +357,13 @@ namespace Stroika::Foundation::Execution {
 #endif
         if (not UpgradeLockNonAtomicallyQuietly (lockBeingUpgraded, doWithWriteLock, timeout)) [[unlikely]] {
             Execution::Private_::ThrowTimeout_ (); // @todo a bit of a defect, could be returned false not due to timeout, but do to doWithWriteLock returning false...
+        }
+    }
+    template <typename T, typename TRAITS>
+    inline void Synchronized<T, TRAITS>::NotifyWaiters_ () const noexcept
+    {
+        if constexpr (Private_::IWaitableTraits_<TRAITS>) {
+            fChanged_.notify_all ();
         }
     }
     template <typename T, typename TRAITS>
@@ -371,99 +380,104 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
-     ***************** Synchronized<T, TRAITS>::ReadableReference *******************
+     ***************** Synchronized<T, TRAITS>::ReadLock *******************
      ********************************************************************************
      */
 
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::ReadableReference (const Synchronized* s, _ExternallyLocked)
+    inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized* s, _ExternallyLocked)
         : fT{(RequireExpression (s != nullptr), &s->fProtectedValue_)}
     {
         RequireNotNull (s);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadableReference::CTOR -- locks (_eExternallyLocked)");
+        DbgTrace (L"ReadLock::CTOR -- locks (_eExternallyLocked)");
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
         }
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::ReadableReference (const Synchronized* s, ReadLockType_&& readLock)
+    inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized* s, ReadLockType_&& readLock)
         : fT{(RequireExpression (s != nullptr), &s->fProtectedValue_)}
         , fSharedLock_{move (readLock)}
     {
         RequireNotNull (s);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadableReference::CTOR -- locks (readLock)");
+        DbgTrace (L"ReadLock::CTOR -- locks (readLock)");
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
         }
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::ReadableReference (const Synchronized* s)
+    inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized* s)
         : fT{(RequireExpression (s != nullptr), &s->fProtectedValue_)}
         , fSharedLock_{(RequireExpression (s != nullptr), s->fMutex_)}
     {
         RequireNotNull (fT);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadableReference::CTOR -- locks (fSharedLock_ with mutex_=%p)", &s->fMutex_);
+        DbgTrace (L"ReadLock::CTOR -- locks (fSharedLock_ with mutex_=%p)", &s->fMutex_);
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
         }
-        _NoteLockStateChanged (L"ReadableReference Locked");
+        _NoteLockStateChanged (L"ReadLock Locked");
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::ReadableReference (ReadableReference&& src)
+    inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized& s)
+        : ReadLock{&s}
+    {
+    }
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::ReadLock::ReadLock (ReadLock&& src)
         : fT{src.fT} // its a pointer so move same as copy
         , fSharedLock_{std::move (src.fSharedLock_)}
     {
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = move (src.fDbgTraceLocksName);
         }
-        _NoteLockStateChanged (L"ReadableReference move-Locked");
+        _NoteLockStateChanged (L"ReadLock move-Locked");
 #if qStroika_Foundation_Debug_AssertionsChecked
         src.fT = nullptr;
 #endif
         //src.fSharedLock_ = nullptr;
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::~ReadableReference ()
+    inline Synchronized<T, TRAITS>::ReadLock::~ReadLock ()
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadableReference::DTOR -- locks (fSharedLock_ mutex_=%p)", fSharedLock_);
+        DbgTrace (L"ReadLock::DTOR -- locks (fSharedLock_ mutex_=%p)", fSharedLock_);
 #endif
         if (fSharedLock_.owns_lock ()) {
-            _NoteLockStateChanged (L"ReadableReference Unlocked");
+            _NoteLockStateChanged (L"ReadLock Unlocked");
         }
     }
     template <typename T, typename TRAITS>
-    inline const T* Synchronized<T, TRAITS>::ReadableReference::operator->() const
+    inline const T* Synchronized<T, TRAITS>::ReadLock::operator->() const
     {
         EnsureNotNull (fT);
         return fT;
     }
     template <typename T, typename TRAITS>
-    inline const T& Synchronized<T, TRAITS>::ReadableReference::cref () const
+    inline const T& Synchronized<T, TRAITS>::ReadLock::cref () const
     {
         EnsureNotNull (fT);
         return *fT;
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::ReadableReference::operator const T&() const
+    inline Synchronized<T, TRAITS>::ReadLock::operator const T&() const
     {
         EnsureNotNull (fT);
         return *fT;
     }
     template <typename T, typename TRAITS>
-    inline T Synchronized<T, TRAITS>::ReadableReference::load () const
+    inline T Synchronized<T, TRAITS>::ReadLock::load () const
     {
         EnsureNotNull (fT);
         return *fT;
     }
     template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::ReadableReference::_NoteLockStateChanged ([[maybe_unused]] const wchar_t* m) const
+    inline void Synchronized<T, TRAITS>::ReadLock::_NoteLockStateChanged ([[maybe_unused]] const wchar_t* m) const
     {
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             if (this->fDbgTraceLocksName) {
@@ -476,83 +490,143 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
-     *************** Synchronized<T, TRAITS>::WritableReference *********************
+     *************** Synchronized<T, TRAITS>::WriteLock *********************
      ********************************************************************************
      */
 
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::WritableReference::WritableReference (Synchronized* s)
-        : ReadableReference{s, ReadableReference::_ExternallyLocked::_eExternallyLocked}
+    inline Synchronized<T, TRAITS>::WriteLock::WriteLock (Synchronized* s)
+        : ReadLock{s, ReadLock::_ExternallyLocked::_eExternallyLocked}
         , fWriteLock_{s->fMutex_}
     {
         RequireNotNull (s);
-        this->_NoteLockStateChanged (L"WritableReference Locked");
+        if constexpr (Private_::IWaitableTraits_<TRAITS>) {
+            fSynchronized_ = s;
+        }
+        this->_NoteLockStateChanged (L"WriteLock Locked");
         ++s->fWriteLockCount_;
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::WritableReference::WritableReference (Synchronized* s, WriteLockType_&& writeLock)
-        : ReadableReference{s, ReadableReference::_ExternallyLocked::_eExternallyLocked}
+    inline Synchronized<T, TRAITS>::WriteLock::WriteLock (Synchronized* s, WriteLockType_&& writeLock)
+        : ReadLock{s, ReadLock::_ExternallyLocked::_eExternallyLocked}
         , fWriteLock_{std::move (writeLock)}
     {
         RequireNotNull (s);
-        this->_NoteLockStateChanged (L"WritableReference move-Locked");
-        ++s->fWriteLockCount_; // update lock count cuz though not a new lock, new to WritableReference
-                               // and just used outside construct of WritableReference to control how lock acquired
+        if constexpr (Private_::IWaitableTraits_<TRAITS>) {
+            fSynchronized_ = s;
+        }
+        this->_NoteLockStateChanged (L"WriteLock move-Locked");
+        ++s->fWriteLockCount_; // update lock count cuz though not a new lock, new to WriteLock
+                               // and just used outside construct of WriteLock to control how lock acquired
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::WritableReference::WritableReference (Synchronized* s, Time::DurationSeconds timeout)
-        : ReadableReference{s, ReadableReference::_ExternallyLocked::_eExternallyLocked}
+    inline Synchronized<T, TRAITS>::WriteLock::WriteLock (Synchronized* s, Time::DurationSeconds timeout)
+        : ReadLock{s, ReadLock::_ExternallyLocked::_eExternallyLocked}
         , fWriteLock_{s->fMutex_, timeout}
     {
         RequireNotNull (s);
         if (not fWriteLock_.owns_lock ()) [[unlikely]] {
             Execution::Private_::ThrowTimeout_ ();
         }
-        this->_NoteLockStateChanged (L"WritableReference Locked");
+        if constexpr (Private_::IWaitableTraits_<TRAITS>) {
+            fSynchronized_ = s;
+        }
+        this->_NoteLockStateChanged (L"WriteLock Locked");
         ++s->fWriteLockCount_;
     }
     template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::WritableReference::WritableReference (WritableReference&& src)
-        : ReadableReference{std::move (src)}
+    inline Synchronized<T, TRAITS>::WriteLock::WriteLock (WriteLock&& src)
+        : ReadLock{std::move (src)}
         , fWriteLock_{std::move (src.fWriteLock_)}
+        , fSynchronized_{src.fSynchronized_}
     {
         // no change to writelock count cuz not a new lock - just moved
-        this->_NoteLockStateChanged (L"WritableReference move-Locked");
+        this->_NoteLockStateChanged (L"WriteLock move-Locked");
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::WritableReference::operator= (T rhs) -> const WritableReference&
+    inline Synchronized<T, TRAITS>::WriteLock::WriteLock (Synchronized& s)
+        : WriteLock{&s}
+    {
+    }
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::WriteLock::~WriteLock ()
+    {
+        if constexpr (Private_::IWaitableTraits_<TRAITS>) {
+            if (fWriteLock_.owns_lock ()) { // not moved from
+                fSynchronized_->NotifyWaiters_ ();
+            }
+        }
+    }
+    template <typename T, typename TRAITS>
+    template <predicate<const T&> PREDICATE>
+    inline void Synchronized<T, TRAITS>::WriteLock::Wait (PREDICATE&& readyToWake)
+        requires (Private_::IWaitableTraits_<TRAITS>)
+    {
+        (void)WaitQuietly (forward<PREDICATE> (readyToWake), Time::kInfinity);
+    }
+    template <typename T, typename TRAITS>
+    template <predicate<const T&> PREDICATE>
+    inline void Synchronized<T, TRAITS>::WriteLock::Wait (PREDICATE&& readyToWake, Time::DurationSeconds timeout)
+        requires (Private_::IWaitableTraits_<TRAITS>)
+    {
+        if (not WaitQuietly (forward<PREDICATE> (readyToWake), timeout)) [[unlikely]] {
+            Execution::Private_::ThrowTimeout_ ();
+        }
+    }
+    template <typename T, typename TRAITS>
+    template <predicate<const T&> PREDICATE>
+    inline bool Synchronized<T, TRAITS>::WriteLock::WaitQuietly (PREDICATE&& readyToWake, Time::DurationSeconds timeout)
+        requires (Private_::IWaitableTraits_<TRAITS>)
+    {
+        Require (fWriteLock_.owns_lock ());
+        // ConditionVariable's wait: ends on a thread abort however it is timed (the thread's stop_token), and honors
+        // Thread::SuppressInterruptionInContext
+        return fSynchronized_->fChanged_.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
+                                                     [&] () { return readyToWake (this->cref ()); });
+    }
+    template <typename T, typename TRAITS>
+    template <predicate<const T&> PREDICATE>
+    inline void Synchronized<T, TRAITS>::WriteLock::WaitUninterruptibly (PREDICATE&& readyToWake) noexcept
+        requires (Private_::IWaitableTraits_<TRAITS>)
+    {
+        Require (fWriteLock_.owns_lock ());
+        // the plain condition_variable_any wait, with no stop_token: neither a thread abort nor its signal ends it
+        fSynchronized_->fChanged_.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::WriteLock::operator= (T rhs) -> const WriteLock&
     {
         RequireNotNull (this->fT);
-        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WritableReference
+        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WriteLock
         *const_cast<T*> (this->fT) = rhs;
         return *this;
     }
     template <typename T, typename TRAITS>
-    inline T* Synchronized<T, TRAITS>::WritableReference::operator->()
+    inline T* Synchronized<T, TRAITS>::WriteLock::operator->()
     {
-        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WritableReference
+        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WriteLock
         EnsureNotNull (this->fT);
         return const_cast<T*> (this->fT);
     }
     template <typename T, typename TRAITS>
-    inline const T* Synchronized<T, TRAITS>::WritableReference::operator->() const
+    inline const T* Synchronized<T, TRAITS>::WriteLock::operator->() const
     {
-        return ReadableReference::operator->();
+        return ReadLock::operator->();
     }
     template <typename T, typename TRAITS>
-    inline T& Synchronized<T, TRAITS>::WritableReference::rwref ()
+    inline T& Synchronized<T, TRAITS>::WriteLock::rwref ()
     {
-        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WritableReference
+        // const_cast Safe because the only way to construct one of these is from a non-const pointer, or another WriteLock
         EnsureNotNull (this->fT);
         return *const_cast<T*> (this->fT);
     }
     template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::WritableReference::store (const T& v)
+    inline void Synchronized<T, TRAITS>::WriteLock::store (const T& v)
     {
         rwref () = v;
     }
     template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::WritableReference::store (T&& v)
+    inline void Synchronized<T, TRAITS>::WriteLock::store (T&& v)
     {
         rwref () = std::move (v);
     }

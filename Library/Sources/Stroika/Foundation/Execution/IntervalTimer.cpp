@@ -3,8 +3,6 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <condition_variable>
-#include <mutex>
 #include <random>
 
 #include "Stroika/Foundation/Characters/StringBuilder.h"
@@ -62,53 +60,54 @@ struct IntervalTimer::Manager::DefaultRep ::Rep_ {
     void AddOneShot (TimerID timer, const TimerCallback& intervalTimer, const Time::Duration& when)
     {
         Debug::TraceContextBumper ctx{"IntervalTimer::Manager: default implementation: AddOneShot"};
-        fData_.rwget ()->Add (RegisteredTask{timer, intervalTimer, Time::GetTickCount () + when});
-        DataChanged_ ();
+        fState_.rwget ()->fTasks.Add (RegisteredTask{timer, intervalTimer, Time::GetTickCount () + when}); // its end wakes the timer thread
+        StartTimerThreadIfNeeded_ ();
     }
     void AddRepeating (TimerID timer, const TimerCallback& intervalTimer, const Time::Duration& repeatInterval, const optional<Time::Duration>& hysteresis)
     {
         Debug::TraceContextBumper ctx{"IntervalTimer::Manager: default implementation: AddRepeating"};
-        fData_.rwget ()->Add ({timer, intervalTimer, Time::GetTickCount () + repeatInterval, repeatInterval, hysteresis});
-        DataChanged_ ();
+        fState_.rwget ()->fTasks.Add ({timer, intervalTimer, Time::GetTickCount () + repeatInterval, repeatInterval, hysteresis}); // its end wakes the timer thread
+        StartTimerThreadIfNeeded_ ();
     }
     bool Remove (TimerID timer) noexcept
     {
         Debug::TraceContextBumper ctx{"IntervalTimer::Manager: default implementation: Remove"};
         bool                      wasThere;
         {
-            unique_lock runningLock{fRunningMutex_};
+            StateLock_ lk{fState_};
             // not there: a one-shot already called (the timer thread removes it once its call ends), or removed already
-            wasThere = fData_.rwget ()->RemoveIf (timer);
+            wasThere = lk->fTasks.RemoveIf (timer);
             // if it is running now, wait for that call to finish: once removed, it is not running, and not called again. But not
-            // on the timer thread - the callback removing itself - which would wait for itself, forever
+            // on the timer thread - the callback removing itself - which would wait for itself, forever.
+            // Uninterruptibly - an abort of this thread does not end the wait - as Remove is noexcept: IntervalTimer::Adder's
+            // destructor calls it, and an aborted wait would throw. Safe to wait through an abort: what this waits for is the rest
+            // of one callback's run
             if (tRunnerOf_ != this) {
-                fRunningChanged_.wait (runningLock, [&] () { return fRunning_ != timer; });
+                lk.WaitUninterruptibly ([&] (const State_& s) { return s.fRunning != timer; });
             }
-        }
-        DataChanged_ ();
+        } // this lock's end wakes the timer thread
         return wasThere;
     }
     RegisteredTaskCollection GetAllRegisteredTasks () const
     {
         Debug::TraceContextBumper ctx{"IntervalTimer::Manager: default implementation: GetAllRegisteredTasks"};
-        return fData_.load ();
+        return fState_.cget ()->fTasks;
     }
 
-    // the timer whose callback the timer thread is running now, if any - so Remove can wait for it to finish. A
-    // std::condition_variable, not a Stroika ConditionVariable: Remove is noexcept, so its wait must not be interruptible
-    mutex              fRunningMutex_; // taken before fData_'s
-    condition_variable fRunningChanged_;
-    optional<TimerID>  fRunning_;
-
-    // @todo - re-implement using priority q, with next time at top of q
-    Synchronized<RegisteredTaskCollection>       fData_;
-    WaitableEvent                                fDataChanged_{};
+    // the timers, and the one whose callback the timer thread is running now, if any - under one lock, so Remove can wait, under
+    // the lock it removes a timer with, for that timer's call to finish
+    struct State_ {
+        RegisteredTaskCollection fTasks; // @todo - re-implement using priority q, with next time at top of q
+        optional<TimerID>        fRunning;
+    };
+    using StateLock_ = WaitableSynchronized<State_>::WriteLock;
+    WaitableSynchronized<State_>                 fState_;
     Synchronized<shared_ptr<Thread::CleanupPtr>> fThread_{}; // last, so destroyed first: the thread is stopped before what it uses goes
 
-    // this is where a priorityq would be better
-    TimePointSeconds GetNextWakeupTime_ ()
+    // when the earliest timer is due - kInfinity with none. This is where a priority queue would be better
+    static TimePointSeconds NextWakeupTime_ (const RegisteredTaskCollection& tasks)
     {
-        return fData_.cget ()->Map<Iterable<TimePointSeconds>> ([] (const RegisteredTask& i) { return i.fCallNextAt; }).MinValue (TimePointSeconds{kInfinity});
+        return tasks.Map<Iterable<TimePointSeconds>> ([] (const RegisteredTask& i) { return i.fCallNextAt; }).MinValue (TimePointSeconds{kInfinity});
     }
     void RunnerLoop_ ()
     {
@@ -118,44 +117,45 @@ struct IntervalTimer::Manager::DefaultRep ::Rep_ {
         mt19937       gen{rd ()};
         while (true) {
             Require (Debug::AppearsDuringMainLifetime ());
-            fDataChanged_.WaitUntilQuietly (GetNextWakeupTime_ ());
-            fDataChanged_.Reset (); // SUBTLE why this is not a race. Yes, another thread could post new data, but we haven't yet looked through the data so OK; and only one reader (us)
             // now process any timer events that are ready (could easily be more than one).
             // if we had a priority q, we would do them in order, but for now, just do all that are ready
             // NOTE - to avoid holding a lock (in case these guys remove themselves or whatever) - run them from a copy of the list;
             // so each is looked up again before it is run, and again after - it may have been removed meanwhile
-            TimePointSeconds           now      = Time::GetTickCount ();
-            Collection<RegisteredTask> elts2Run = fData_.cget ()->Where ([=] (const RegisteredTask& i) { return i.fCallNextAt <= now; });
-            // note - this could EASILY be empty, for example, if fDataChanged_ wakes too early due to a change/Signal/Set
+            Collection<RegisteredTask> elts2Run;
+            {
+                StateLock_       lk{fState_};
+                TimePointSeconds wakeAt = NextWakeupTime_ (lk->fTasks);
+                // till the earliest timer is due - or a timer added or removed moves the earliest one: then this loop waits again,
+                // till that one
+                (void)lk.WaitQuietly ([&] (const State_& s) { return NextWakeupTime_ (s.fTasks) != wakeAt; }, wakeAt - Time::GetTickCount ());
+                TimePointSeconds now = Time::GetTickCount ();
+                elts2Run             = lk->fTasks.Where ([=] (const RegisteredTask& i) { return i.fCallNextAt <= now; });
+            }
+            // note - this can be empty: when a change moved the earliest timer, say
             for (const RegisteredTask& i : elts2Run) {
                 {
-                    lock_guard runningLock{fRunningMutex_};
-                    if (not fData_.cget ()->Contains (i.fID)) {
+                    StateLock_ lk{fState_};
+                    if (not lk->fTasks.Contains (i.fID)) {
                         continue; // removed since the copy was taken
                     }
-                    fRunning_ = i.fID;
+                    lk->fRunning = i.fID;
                 }
-                [[maybe_unused]] auto&& doneRunning = Finally ([this] () noexcept {
-                    {
-                        lock_guard runningLock{fRunningMutex_};
-                        fRunning_ = nullopt;
-                    }
-                    fRunningChanged_.notify_all (); // for a Remove waiting for it to finish
-                });
+                // the write lock's end wakes a Remove waiting for this call to finish
+                [[maybe_unused]] auto&& doneRunning = Finally ([this] () noexcept { fState_.rwget ()->fRunning = nullopt; });
                 IgnoreExceptionsExceptThreadAbortForCall (i.fCallback ());
                 // set its next time - from when it finished - unless it was removed while running: adding it then would bring it back
-                auto rwDataLock = fData_.rwget ();
-                if (optional<RegisteredTask> current = rwDataLock->Lookup (i.fID)) {
+                StateLock_ lk{fState_};
+                if (optional<RegisteredTask> current = lk->fTasks.Lookup (i.fID)) {
                     if (current->fFrequency.has_value ()) {
                         current->fCallNextAt = Time::GetTickCount () + *current->fFrequency;
                         if (current->fHysteresis) {
                             uniform_real_distribution<> dis{-current->fHysteresis->count (), current->fHysteresis->count ()};
                             current->fCallNextAt += Time::DurationSeconds{dis (gen)}; // can use fCallNextAt to be called immediately again... or even be < now
                         }
-                        rwDataLock->Add (*current); // replaces it
+                        lk->fTasks.Add (*current); // replaces it
                     }
                     else {
-                        rwDataLock->Remove (i.fID); // a one-shot: done
+                        lk->fTasks.Remove (i.fID); // a one-shot: done
                     }
                 }
             }
@@ -164,18 +164,12 @@ struct IntervalTimer::Manager::DefaultRep ::Rep_ {
     // The timer thread starts with the first timer, and stays - idle while there are none - until this goes. Stopping it as the
     // last timer went (before v3.0d25) waited for it holding fThread_'s lock: a deadlock, with a callback adding or removing a
     // timer just then, which needs that lock too.
-    void DataChanged_ ()
+    void StartTimerThreadIfNeeded_ ()
     {
         auto lk = fThread_.rwget ();
-        if (lk.cref () == nullptr) {
-            if (not fData_.cget ()->empty ()) {
-                using namespace Execution;
-                lk.store (MakeSharedPtr<Thread::CleanupPtr> (Thread::CleanupPtr::eAbortBeforeWaiting,
-                                                             Thread::New ([this] () { RunnerLoop_ (); }, Thread::eAutoStart, "Default-Interval-Timer"sv)));
-            }
-        }
-        else {
-            fDataChanged_.Set (); // it may be sleeping too long - or with no timer to wait for - so wake it up
+        if (lk.cref () == nullptr and not fState_.cget ()->fTasks.empty ()) {
+            lk.store (MakeSharedPtr<Thread::CleanupPtr> (Thread::CleanupPtr::eAbortBeforeWaiting,
+                                                         Thread::New ([this] () { RunnerLoop_ (); }, Thread::eAutoStart, "Default-Interval-Timer"sv)));
         }
     }
 };

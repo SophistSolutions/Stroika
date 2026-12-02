@@ -181,7 +181,7 @@ namespace Stroika::Foundation::Execution {
 
     private:
         // separate this method out so the callers can be inlined, this more rarely executed, and longer segment of code is not
-        static void DoInitOutOfLine_ (typename RWSynchronized<optional<IMPL>>::WritableReference* ref);
+        static void DoInitOutOfLine_ (typename RWSynchronized<optional<IMPL>>::WriteLock* ref);
     };
 
 }

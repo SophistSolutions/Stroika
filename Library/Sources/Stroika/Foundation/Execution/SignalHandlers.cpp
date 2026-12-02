@@ -15,7 +15,6 @@
 #include "Stroika/Foundation/Debug/BackTrace.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Common.h"
-#include "Stroika/Foundation/Execution/ConditionVariable.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -142,20 +141,20 @@ public:
                                 Debug::TraceContextBumper trcCtx2{"Invoking SAFE signal handlers"};
                                 // a copy, so no lock is held while the handlers run - one may add or remove handlers (since C++23 a
                                 // temporary in a range-for's initializer - as a lock - lives until the loop ends)
-                                Set<SignalHandler> handlers = fHandlers_.cget ()->LookupValue (i);
+                                Set<SignalHandler> handlers = fState_.cget ()->fHandlers.LookupValue (i);
                                 for (const SignalHandler& sh : handlers) {
                                     Assert (sh.GetType () == SignalHandler::Type::eSafe);
                                     {
                                         // one removed since the copy is not called (see SetSignalHandlers); checked, and marked
-                                        // running, under fRunningChanged_.fMutex - which WaitWhileRunning takes after the removal
-                                        ConditionVariable<>::QuickLockType critSec{fRunningChanged_.fMutex};
-                                        if (not fHandlers_.cget ()->LookupValue (i).Contains (sh)) {
+                                        // running, under the lock the removal is made with
+                                        StateLock_ lk{fState_};
+                                        if (not lk->fHandlers.LookupValue (i).Contains (sh)) {
                                             continue;
                                         }
-                                        fRunning_ = sh;
+                                        lk->fRunning = sh;
                                     }
-                                    [[maybe_unused]] auto&& cleanup = Finally (
-                                        [this] () noexcept { fRunningChanged_.MutateDataNotifyAll ([this] () { fRunning_ = nullopt; }); });
+                                    // the write lock's end wakes a WaitWhileRunning waiting for this handler
+                                    [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept { fState_.rwget ()->fRunning = nullopt; });
                                     IgnoreExceptionsExceptThreadAbortForCall (sh (i));
                                 }
                             }
@@ -212,14 +211,13 @@ public:
      *  Returns once none of the (removed) handlers is running - at once on the safe thread, where the one running is the
      *  caller's (as std::stop_callback's destructor does)
      */
-    void WaitWhileRunning (const Set<SignalHandler>& removed) const
+    void WaitWhileRunning (const Set<SignalHandler>& removed)
     {
         if (Thread::GetCurrentThreadID () == fBlockingQueuePusherThread_.GetID ()) {
             return;
         }
-        ConditionVariable<>::LockType lock{fRunningChanged_.fMutex};
-        (void)fRunningChanged_.wait_until (lock, Time::GetTickCount () + Time::kInfinity,
-                                           [&] () { return not fRunning_.has_value () or not removed.Contains (*fRunning_); });
+        StateLock_ lk{fState_};
+        lk.Wait ([&] (const State_& s) { return not s.fRunning.has_value () or not removed.Contains (*s.fRunning); });
     }
 
 public:
@@ -241,26 +239,26 @@ public:
 public:
     Set<SignalID> GetHandledSignals () const
     {
-        return Set<SignalID>{fHandlers_.cget ()->Keys ()};
+        return Set<SignalID>{fState_.cget ()->fHandlers.Keys ()};
     }
 
 public:
     Set<SignalHandler> GetSignalHandlers (SignalID signal) const
     {
-        return fHandlers_.cget ()->LookupValue (signal);
+        return fState_.cget ()->fHandlers.LookupValue (signal);
     }
 
 public:
     void Remove (SignalID signal)
     {
-        fHandlers_.rwget ()->RemoveIf (signal);
+        fState_.rwget ()->fHandlers.RemoveIf (signal);
         PopulateSafeSignalHandlersCache_ (signal);
     }
 
 public:
     void Add (SignalID signal, const Containers::Set<SignalHandler>& safeHandlers)
     {
-        fHandlers_.rwget ()->Add (signal, safeHandlers);
+        fState_.rwget ()->fHandlers.Add (signal, safeHandlers);
         PopulateSafeSignalHandlersCache_ (signal);
     }
 
@@ -268,15 +266,20 @@ private:
     void PopulateSafeSignalHandlersCache_ (SignalID signal)
     {
         Require (0 <= signal and signal < static_cast<SignalID> (std::size (fHanlderAvailable_)));
-        fHanlderAvailable_[signal] = fHandlers_.rwget ()->Lookup (signal).has_value ();
+        fHanlderAvailable_[signal] = fState_.rwget ()->fHandlers.Lookup (signal).has_value ();
     }
 
 private:
-    Synchronized<Mapping<SignalID, Set<SignalHandler>>> fHandlers_;
-    atomic<bool> fHanlderAvailable_[NSIG]{}; // if true post to blocking q; the signal handler reads it
-private:
-    mutable ConditionVariable<> fRunningChanged_; // its fMutex guards fRunning_
-    optional<SignalHandler>     fRunning_;        // the safe handler the safe thread is calling, if any
+    // the safe handlers, and the one the safe thread is calling now, if any - under one lock, so WaitWhileRunning can wait for a
+    // removed handler to finish under the lock the removal is made with
+    struct State_ {
+        Mapping<SignalID, Set<SignalHandler>> fHandlers;
+        optional<SignalHandler>               fRunning;
+    };
+    using StateLock_ = WaitableSynchronized<State_>::WriteLock;
+    WaitableSynchronized<State_> fState_;
+    atomic<bool>                 fHanlderAvailable_[NSIG]{}; // if true post to blocking q; the signal handler reads it
+
 private:
     /*
      *  Instead of maintaining an acutal Q, just maintain a count of number of signals recieved for each signal number.
@@ -286,6 +289,7 @@ private:
     atomic<unsigned int> fIncomingSignalCounts_[NSIG]{};
     atomic<SignalID>     fLastSignalRecieved_{NSIG};
     Thread::Ptr fBlockingQueuePusherThread_; // no need to synchonize cuz only called from thread which constructs/destroys safetymfg
+
 private:
     atomic<bool> fWorkMaybeAvailable_{false};
 #if qStroika_Platform_POSIX

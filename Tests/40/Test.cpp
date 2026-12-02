@@ -459,8 +459,8 @@ namespace {
                         {
                             syncofint* argP = reinterpret_cast<syncofint*> (ignored);
                             for (int i = 0; i < 10; i++) {
-                                syncofint::WritableReference r   = argP->rwget ();
-                                int                          tmp = r;
+                                syncofint::WriteLock r   = argP->rwget ();
+                                int                  tmp = r;
                                 Execution::Sleep (10ms);
                                 //DbgTrace ("Updating value in thread id %d", ::GetCurrentThreadId  ());
                                 r = tmp + 1;

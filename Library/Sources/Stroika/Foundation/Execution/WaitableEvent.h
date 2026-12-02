@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Execution/ConditionVariable.h"
 #include "Stroika/Foundation/Execution/SpinLock.h"
+#include "Stroika/Foundation/Time/Duration.h"
 
 /**
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>

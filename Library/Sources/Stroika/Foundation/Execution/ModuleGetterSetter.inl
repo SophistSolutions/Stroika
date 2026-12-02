@@ -15,7 +15,7 @@ namespace Stroika::Foundation::Execution {
     template <typename T, IModuleGetterSetterImpl<T> IMPL>
     inline void ModuleGetterSetter<T, IMPL>::AssureLoaded () const
     {
-        typename RWSynchronized<optional<IMPL>>::WritableReference l = fIndirect_.rwget ();
+        typename RWSynchronized<optional<IMPL>>::WriteLock l = fIndirect_.rwget ();
         if (not l->has_value ()) {
             DoInitOutOfLine_ (&l);
         }
@@ -25,7 +25,7 @@ namespace Stroika::Foundation::Execution {
     {
         {
             // most of the time, the value will have already been initialized, so use a readlock
-            typename RWSynchronized<optional<IMPL>>::ReadableReference l = fIndirect_.cget ();
+            typename RWSynchronized<optional<IMPL>>::ReadLock l = fIndirect_.cget ();
             if (l->has_value ()) {
                 return l.cref ()->Get (); // IMPL::Get () must be const method
             }
@@ -36,7 +36,7 @@ namespace Stroika::Foundation::Execution {
     template <typename T, IModuleGetterSetterImpl<T> IMPL>
     inline void ModuleGetterSetter<T, IMPL>::Set (const T& v)
     {
-        typename RWSynchronized<optional<IMPL>>::WritableReference l = fIndirect_.rwget ();
+        typename RWSynchronized<optional<IMPL>>::WriteLock l = fIndirect_.rwget ();
         if (not l->has_value ()) {
             DoInitOutOfLine_ (&l);
         }
@@ -55,7 +55,7 @@ namespace Stroika::Foundation::Execution {
          *  its found the update caused a change. In fact, using this->Get () and this->Set () would do that,
          *  except for not making update atomic.
          */
-        typename RWSynchronized<optional<IMPL>>::WritableReference l = fIndirect_.rwget ();
+        typename RWSynchronized<optional<IMPL>>::WriteLock l = fIndirect_.rwget ();
         if (not l->has_value ()) {
             DoInitOutOfLine_ (&l);
         }
@@ -66,7 +66,7 @@ namespace Stroika::Foundation::Execution {
         return {};
     }
     template <typename T, IModuleGetterSetterImpl<T> IMPL>
-    dont_inline void ModuleGetterSetter<T, IMPL>::DoInitOutOfLine_ (typename RWSynchronized<optional<IMPL>>::WritableReference* ref)
+    dont_inline void ModuleGetterSetter<T, IMPL>::DoInitOutOfLine_ (typename RWSynchronized<optional<IMPL>>::WriteLock* ref)
     {
         RequireNotNull (ref);
         Require (not ref->cref ().has_value ());

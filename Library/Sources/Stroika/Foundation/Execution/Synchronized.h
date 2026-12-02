@@ -8,6 +8,7 @@
 
 #include <compare>
 #include <concepts>
+#include <condition_variable>
 #include <functional>
 #include <mutex>
 #include <optional>
@@ -18,6 +19,7 @@
 #include "Stroika/Foundation/Common/Empty.h"
 #include "Stroika/Foundation/Common/TypeHints.h"
 #include "Stroika/Foundation/Execution/Common.h"
+#include "Stroika/Foundation/Execution/ConditionVariable.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/SpinLock.h"
 
@@ -30,7 +32,7 @@
  *      @todo   Deadlock from two threads doing UpgradeLockNonAtomically(quietly) is ??? detectable, so in DEBUG builds translate that to an
  *              assert error?
  *
- *      @todo   https://github.com/SophistSolutions/Stroika/issues/749 (STK-613) - Synchronized<>::ReadableReference and WritableReference could be more efficient if not subclassing each other
+ *      @todo   https://github.com/SophistSolutions/Stroika/issues/749 (STK-613) - Synchronized<>::ReadLock and WriteLock could be more efficient if not subclassing each other
  *
  *      @todo   https://github.com/SophistSolutions/Stroika/issues/792 (STK-657) - experiment with some sort of shared_recursive_mutex - not sure good idea in general, but maybe a limited form can be used in synchronized
  *
@@ -133,6 +135,22 @@ namespace Stroika::Foundation::Execution {
             // avoid use of Stroika String, due to mutual dependencies - this is low level code
             optional<std::wstring> fDbgTraceLocksName;
         };
+
+        /*
+         *  A Synchronized can wait (WriteLock::Wait) when its TRAITS name a ConditionVariableType (@see
+         *  Waitable_Synchronized_Traits). Detected, not required of every traits type, so traits written before waiting existed
+         *  still work.
+         */
+        template <typename TRAITS>
+        concept IWaitableTraits_ = requires { typename TRAITS::ConditionVariableType; };
+        template <typename TRAITS>
+        struct ConditionVariableOf_ {
+            using type = Common::Empty;
+        };
+        template <IWaitableTraits_ TRAITS>
+        struct ConditionVariableOf_<TRAITS> {
+            using type = typename TRAITS::ConditionVariableType;
+        };
     }
 
     /**
@@ -140,6 +158,25 @@ namespace Stroika::Foundation::Execution {
     template <typename MUTEX>
     struct Tracing_Synchronized_Traits : Synchronized_Traits<MUTEX> {
         static constexpr bool kDbgTraceLockUnlockIfNameSet = true;
+    };
+
+    /**
+     *  \brief Synchronized_Traits for a Synchronized whose WriteLock can wait till its value is ready (@see WaitableSynchronized)
+     *
+     *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, and its unlock () - so no change can be
+     *  made without waking them.
+     *
+     *  MUTEX must not be recursive: a wait releases the mutex once, so a recursive one held twice would stay locked, and the
+     *  wait never end.
+     *
+     *  ConditionVariableType is what the waits are built on - its wait ends on a thread abort, however it is timed. It holds no
+     *  mutex of its own (MutexOwnership::eExternal): the waits are on the Synchronized's.
+     */
+    template <typename MUTEX = mutex>
+    struct Waitable_Synchronized_Traits : Synchronized_Traits<MUTEX> {
+        static_assert (not Synchronized_Traits<MUTEX>::kIsRecursiveLockMutex,
+                       "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
+        using ConditionVariableType = ConditionVariable<MUTEX, condition_variable_any, MutexOwnership::eExternal>;
     };
 
     /**
@@ -279,10 +316,14 @@ namespace Stroika::Foundation::Execution {
         using MutexType = typename TRAITS::MutexType;
 
     public:
-        class ReadableReference;
+        class ReadLock;
 
     public:
-        class WritableReference;
+        class WriteLock;
+
+    public:
+        using ReadableReference [[deprecated ("Since Stroika v3.0d26 - use ReadLock")]]  = ReadLock;
+        using WritableReference [[deprecated ("Since Stroika v3.0d26 - use WriteLock")]] = WriteLock;
 
     public:
         /**
@@ -375,7 +416,7 @@ namespace Stroika::Foundation::Execution {
     public:
         /**
          *  \brief  get a read-only smart pointer to the underlying Synchronized<> object, holding the readlock the whole
-         *          time the return (often temporary) ReadableReference exists.
+         *          time the return (often temporary) ReadLock exists.
          *
          *  \note   this supports multiple readers/single writer, iff the mutex used with Synchronized<> supports it (@see Synchronized)
          *
@@ -404,14 +445,14 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveReadMutex if using this in a place where the same thread may have a lock.
          */
-        nonvirtual ReadableReference cget () const;
-        nonvirtual ReadableReference cget (const chrono::duration<double>& tryFor) const ///< \brief cget (), giving up (throwing a timeout) after tryFor
+        nonvirtual ReadLock cget () const;
+        nonvirtual ReadLock cget (const chrono::duration<double>& tryFor) const ///< \brief cget (), giving up (throwing a timeout) after tryFor
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
         /**
          *  \brief  get a read-write smart pointer to the underlying Synchronized<> object, holding the full lock the whole
-         *          time the (often temporary) WritableReference exists.
+         *          time the (often temporary) WriteLock exists.
          *
          *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveLockMutex if using this in a place where the same thread may have a lock.
          *
@@ -426,8 +467,8 @@ namespace Stroika::Foundation::Execution {
          *          }
          *      \endcode
          */
-        nonvirtual WritableReference rwget ();
-        nonvirtual WritableReference rwget (const chrono::duration<double>& tryFor) ///< \brief rwget (), giving up (throwing a timeout) after tryFor
+        nonvirtual WriteLock rwget ();
+        nonvirtual WriteLock rwget (const chrono::duration<double>& tryFor) ///< \brief rwget (), giving up (throwing a timeout) after tryFor
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
@@ -440,14 +481,14 @@ namespace Stroika::Foundation::Execution {
          *  \note   Considered deprecating, due to confusion between the const and non-const overload of operator->. That was confusing
          *          because the overload was not based on need, but based on the constness of the underlying object.
          *
-         *          But just having operator-> always return a const const ReadableReference is just convenient. Don't use it if
+         *          But just having operator-> always return a const const ReadLock is just convenient. Don't use it if
          *          you don't like it, but it adds to clarity.
          *
          *          And for the more rare 'write locks' - you are forced to use rwget ().
          *
          *  @see load ()
          */
-        nonvirtual ReadableReference operator->() const;
+        nonvirtual ReadLock operator->() const;
 
     public:
         /**
@@ -533,7 +574,7 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \brief Upgrade a shared_lock (ReadableReference) to a (WritableReference) full lock temporarily in the context of argument function; return true if succeeds, and false if fails (timeout trying to full-lock) or argument doWithWriteLock () returns false
+         *  \brief Upgrade a shared_lock (ReadLock) to a (WriteLock) full lock temporarily in the context of argument function; return true if succeeds, and false if fails (timeout trying to full-lock) or argument doWithWriteLock () returns false
          * 
          *  @see UpgradeLockNonAtomically - to just calls UpgradeLockNonAtomicallyQuietly () and throws timeout on timeout intervening WriteLock or doWithWriteLock returns false
          *
@@ -552,7 +593,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note - This does NOT require the mutex be recursive  - just supporting both lock_shared and lock ()
          * 
-         *  \note - This function takes as argument an existing ReadableReference, which MUST come from a cget on this Synchronized object
+         *  \note - This function takes as argument an existing ReadLock, which MUST come from a cget on this Synchronized object
          *          (and therefore must be locked) and DURING the context of this function call that becomes invalid, but when this call returns
          *          it will still be locked READONLY. This does NOT change the lock to writable (after the call) - but ONLY during the call
          *          of the argument function.
@@ -575,11 +616,11 @@ namespace Stroika::Foundation::Execution {
          *          }
          *      \endcode
          */
-        nonvirtual bool UpgradeLockNonAtomicallyQuietly (ReadableReference* lockBeingUpgraded, const function<void (WritableReference&&)>& doWithWriteLock,
+        nonvirtual bool UpgradeLockNonAtomicallyQuietly (ReadLock* lockBeingUpgraded, const function<void (WriteLock&&)>& doWithWriteLock,
                                                          Time::DurationSeconds timeout = Time::kInfinity)
             requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks);
-        nonvirtual bool UpgradeLockNonAtomicallyQuietly (ReadableReference* lockBeingUpgraded,
-                                                         const function<bool (WritableReference&&, bool interveningWriteLock)>& doWithWriteLock,
+        nonvirtual bool UpgradeLockNonAtomicallyQuietly (ReadLock*                                                      lockBeingUpgraded,
+                                                         const function<bool (WriteLock&&, bool interveningWriteLock)>& doWithWriteLock,
                                                          Time::DurationSeconds timeout = Time::kInfinity)
             requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks);
         ;
@@ -588,7 +629,7 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief Same as UpgradeLockNonAtomicallyQuietly, but throws on failure (either timeout or if argument function returns false)
          * 
-         *  \note - the 'ReadableReference' must be shared_locked coming in, and will be identically shared_locked on return.
+         *  \note - the 'ReadLock' must be shared_locked coming in, and will be identically shared_locked on return.
          *
          *  \note - throws on timeout OR if interveningWriteLock and doWithWriteLock/1 passed, or if doWithWriteLock returns false
          *
@@ -610,11 +651,10 @@ namespace Stroika::Foundation::Execution {
          *          }
          *      \endcode
          */
-        nonvirtual void UpgradeLockNonAtomically (ReadableReference* lockBeingUpgraded, const function<void (WritableReference&&)>& doWithWriteLock,
+        nonvirtual void UpgradeLockNonAtomically (ReadLock* lockBeingUpgraded, const function<void (WriteLock&&)>& doWithWriteLock,
                                                   Time::DurationSeconds timeout = Time::kInfinity)
             requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks);
-        nonvirtual void UpgradeLockNonAtomically (ReadableReference*                                                     lockBeingUpgraded,
-                                                  const function<bool (WritableReference&&, bool interveningWriteLock)>& doWithWriteLock,
+        nonvirtual void UpgradeLockNonAtomically (ReadLock* lockBeingUpgraded, const function<bool (WriteLock&&, bool interveningWriteLock)>& doWithWriteLock,
                                                   Time::DurationSeconds timeout = Time::kInfinity)
             requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks);
         ;
@@ -623,10 +663,19 @@ namespace Stroika::Foundation::Execution {
         nonvirtual void NoteLockStateChanged_ (const wchar_t* m) const noexcept;
 
     private:
+        // with waiting traits, wakes each WriteLock waiting (WriteLock::Wait) to check its condition again; called
+        // still holding the lock, at the end of each change - after it, another thread may destroy this Synchronized
+        nonvirtual void NotifyWaiters_ () const noexcept;
+
+    private:
         using ReadLockType_ = typename TRAITS::ReadLockType;
 
     private:
         using WriteLockType_ = typename TRAITS::WriteLockType;
+
+    private:
+        static_assert (not Private_::IWaitableTraits_<TRAITS> or not TRAITS::kIsRecursiveLockMutex,
+                       "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
 
     private:
         T                 fProtectedValue_;
@@ -636,15 +685,26 @@ namespace Stroika::Foundation::Execution {
          *  its ONLY INCREMENETED and EXAMINED when fMutex_ is owned.
          */
         mutable unsigned int fWriteLockCount_{0};
+        // with waiting traits, what a WriteLock waits on, with a lock on fMutex_ (it holds no mutex of its own) - else empty
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable typename Private_::ConditionVariableOf_<TRAITS>::type fChanged_;
     };
 
     /**
-     *  Anything that constructs a ReadableReference - for example - Synchronized<T, TRAITS>::cget () - is suitable for multiple readers at the same time,
-     *  so long as using Synchronized<> of a type that supports shared locks (@see RWSynchronized<>)
+     *  \brief A read lock on a Synchronized - what cget () returns - holding the lock as long as it exists, and giving read access
+     *         to the value
+     *
+     *      \code
+     *          Synchronized<Config>::ReadLock lockedConfig{fConfig_};      // the same as: auto lockedConfig = fConfig_.cget ();
+     *          use (lockedConfig->fName, lockedConfig->fSize);             // both read under the one lock
+     *      \endcode
+     *
+     *  Several threads can each hold a ReadLock at the same time, if the Synchronized's mutex supports shared locks (@see
+     *  RWSynchronized<>).
+     *
+     *  \note Before Stroika v3.0d26 it was named ReadableReference (still a deprecated alias).
      */
     template <typename T, typename TRAITS>
-    class Synchronized<T, TRAITS>::ReadableReference
-        : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
+    class Synchronized<T, TRAITS>::ReadLock : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
     protected:
         /**
          *  If specified, either subclass, or external lock used for lifetime of this object. So this class
@@ -656,25 +716,31 @@ namespace Stroika::Foundation::Execution {
 
     protected:
         /**
-         *  Can construct ReadableReference with nullptr_t mutex, in which case its the subclasses responsibility to manage locking
+         *  Can construct ReadLock with nullptr_t mutex, in which case its the subclasses responsibility to manage locking
          *
          *  \pre t != nullptr, and this class holds onto that pointer.
          */
-        ReadableReference (const Synchronized* s);
-        ReadableReference (const Synchronized* s, _ExternallyLocked);
-        ReadableReference (const Synchronized* s, ReadLockType_&& readLock);
+        ReadLock (const Synchronized* s);
+        ReadLock (const Synchronized* s, _ExternallyLocked);
+        ReadLock (const Synchronized* s, ReadLockType_&& readLock);
 
     public:
-        ReadableReference (const ReadableReference& src) = delete; // must move because both src and dest cannot have the unique lock
+        /**
+         *  \brief Lock s for reading - the same as s.cget (), but with the lock's type written out: Synchronized<T>::ReadLock lk{s};
+         */
+        explicit ReadLock (const Synchronized& s);
 
     public:
-        ReadableReference (ReadableReference&& src);
+        ReadLock (const ReadLock& src) = delete; // must move because both src and dest cannot have the unique lock
 
     public:
-        nonvirtual const ReadableReference& operator= (const ReadableReference& rhs) = delete;
+        ReadLock (ReadLock&& src);
 
     public:
-        ~ReadableReference ();
+        nonvirtual const ReadLock& operator= (const ReadLock& rhs) = delete;
+
+    public:
+        ~ReadLock ();
 
     public:
         /**
@@ -717,24 +783,103 @@ namespace Stroika::Foundation::Execution {
     };
 
     /**
+     *  \brief A write lock on a Synchronized - what rwget () returns - holding the lock as long as it exists, and giving read and
+     *         write access to the value
+     *
+     *      \code
+     *          Synchronized<Config>::WriteLock lockedConfig{fConfig_};     // the same as: auto lockedConfig = fConfig_.rwget ();
+     *          if (lockedConfig->fSize == 0) {
+     *              lockedConfig->fSize = kDefaultSize;
+     *          }
+     *      \endcode
+     *
+     *  With waiting traits (@see WaitableSynchronized), a WriteLock can also wait - releasing the lock - till the value is ready
+     *  (Wait).
+     *
+     *  \note Before Stroika v3.0d26 it was named WritableReference (still a deprecated alias).
      */
     template <typename T, typename TRAITS>
-    class Synchronized<T, TRAITS>::WritableReference : public Synchronized<T, TRAITS>::ReadableReference {
+    class Synchronized<T, TRAITS>::WriteLock : public Synchronized<T, TRAITS>::ReadLock {
     private:
-        using inherited = typename Synchronized<T, TRAITS>::ReadableReference;
+        using inherited = typename Synchronized<T, TRAITS>::ReadLock;
 
     protected:
         /**
          */
-        WritableReference (Synchronized* s);
-        WritableReference (Synchronized* s, WriteLockType_&& writeLock);
-        WritableReference (Synchronized* s, Time::DurationSeconds timeout);
-        WritableReference (const WritableReference& src) = delete; // must move because both src and dest cannot have the unique lock
+        WriteLock (Synchronized* s);
+        WriteLock (Synchronized* s, WriteLockType_&& writeLock);
+        WriteLock (Synchronized* s, Time::DurationSeconds timeout);
+        WriteLock (const WriteLock& src) = delete; // must move because both src and dest cannot have the unique lock
 
     public:
-        WritableReference (WritableReference&& src);
-        nonvirtual WritableReference&       operator= (const WritableReference& rhs) = delete;
-        nonvirtual const WritableReference& operator= (T rhs);
+        /**
+         *  \brief Lock s for writing - the same as s.rwget (), but with the lock's type written out: Synchronized<T>::WriteLock lk{s};
+         */
+        explicit WriteLock (Synchronized& s);
+
+    public:
+        WriteLock (WriteLock&& src);
+        nonvirtual WriteLock&       operator= (const WriteLock& rhs) = delete;
+        nonvirtual const WriteLock& operator= (T rhs);
+
+    public:
+        /**
+         *  Ends the lock - and, as the end of every write lock does, wakes any WriteLock waiting (Wait) for the value to change, to
+         *  check its condition again. So no change can be made without waking the waiters. (Only a Synchronized with waiting
+         *  traits can have waiters: @see WaitableSynchronized.)
+         */
+        ~WriteLock ();
+
+    public:
+        /**
+         *  \brief Wait till readyToWake (the value) is true - releasing this lock while waiting - and return holding it again
+         *
+         *  Only with waiting traits (@see WaitableSynchronized). The lock is released while waiting, and held again each time
+         *  readyToWake is checked - so it reads the value under the lock - and when this returns: the value is then as readyToWake
+         *  last saw it, till this lock ends. Another thread's WriteLock wakes this, as that lock ends, to check again.
+         *
+         *  The overload taking a timeout throws a timeout exception if readyToWake is still false once the timeout has passed.
+         *
+         *  \note ***Cancelation Point***: a thread abort ends the wait, throwing Thread::AbortException. For code that must not throw
+         *        - a destructor, a noexcept function - use WaitUninterruptibly.
+         *
+         *  \par Example Usage
+         *      \code
+         *          WaitableSynchronized<State_>::WriteLock lk{fState_};
+         *          lk.Wait ([] (const State_& s) { return s.fStopping or not s.fJobs.empty (); });
+         *          // here, still holding the lock: s.fStopping or not s.fJobs.empty ()
+         *      \endcode
+         */
+        template <predicate<const T&> PREDICATE>
+        nonvirtual void Wait (PREDICATE&& readyToWake)
+            requires (Private_::IWaitableTraits_<TRAITS>);
+        template <predicate<const T&> PREDICATE>
+        nonvirtual void Wait (PREDICATE&& readyToWake, Time::DurationSeconds timeout) ///< \brief Wait, throwing a timeout if readyToWake is still false after timeout
+            requires (Private_::IWaitableTraits_<TRAITS>);
+
+    public:
+        /**
+         *  \brief Wait (readyToWake, timeout), but returns false if readyToWake is still false once the timeout has passed, rather
+         *         than throw
+         *
+         *  \note ***Cancelation Point***
+         */
+        template <predicate<const T&> PREDICATE>
+        nonvirtual bool WaitQuietly (PREDICATE&& readyToWake, Time::DurationSeconds timeout)
+            requires (Private_::IWaitableTraits_<TRAITS>);
+
+    public:
+        /**
+         *  \brief Wait (readyToWake) - but NOT a cancelation point: a thread abort does not end this wait
+         *
+         *  For code that must not throw - a destructor, a noexcept function - waiting for something sure to come soon (another
+         *  thread finishing a callback, say). It waits however long readyToWake takes to come true, and readyToWake must not throw.
+         *
+         *  \note ***Not Cancelation Point***
+         */
+        template <predicate<const T&> PREDICATE>
+        nonvirtual void WaitUninterruptibly (PREDICATE&& readyToWake) noexcept
+            requires (Private_::IWaitableTraits_<TRAITS>);
 
     public:
         /**
@@ -765,6 +910,8 @@ namespace Stroika::Foundation::Execution {
 
     private:
         WriteLockType_ fWriteLock_; // can be empty if actual lock held elsewhere (like in caller/subclass)
+        // with waiting traits, the Synchronized locked - whose condition variable a Wait waits on, and this lock's end wakes
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<Private_::IWaitableTraits_<TRAITS>, Synchronized*, Common::Empty> fSynchronized_{};
 
     private:
         friend class Synchronized;
@@ -840,6 +987,73 @@ namespace Stroika::Foundation::Execution {
      */
     template <typename T>
     using RWSynchronized = Synchronized<T, Synchronized_Traits<shared_timed_mutex>>;
+
+    /**
+     *  \brief A Synchronized whose WriteLock can wait - releasing the lock - till its value is ready (WriteLock::Wait)
+     *
+     *  Use it when threads share some data, and a thread must WAIT till a condition on that data is true - one only other
+     *  threads' changes can make true. Waiting for something about the shared state, not for time, nor for I/O:
+     *      o   a worker waits till there is a job (or it is told to stop); other threads add the jobs;
+     *      o   IntervalTimer's Remove waits till the callback it removes is no longer running;
+     *      o   a shutdown waits till no requests are outstanding.
+     *
+     *  The choreography:
+     *      o   Changers change the data under a WriteLock, as with any Synchronized. They need not know who waits, or for what:
+     *          each WriteLock's end wakes every waiter.
+     *      o   Waiters lock, and Wait (condition). If the condition holds, it returns at once; else it sleeps, without the lock,
+     *          till a change wakes it, and checks again. Every waiter wakes for every change, but each goes on only once its own
+     *          condition holds.
+     *      o   Wait returns holding the lock, so the waiter acts on the condition while it still holds - takes the job, removes
+     *          the timer. Waiters go on one at a time: if the first takes the only job, the next finds its condition false
+     *          again, and waits again.
+     *
+     *  What it guarantees: a waiter never misses the change that makes its condition true (@see the note on the condition
+     *  variable discipline, below). What it does not: noticing every change. A waiter sees states, not changes - if the value
+     *  goes 1, 2, 3 quickly, a waiter for 2 may wake only at 3. So wait for a condition that stays true till someone acts on it
+     *  ('a job is present'), not for an event ('a job was added').
+     *
+     *  It is one lock for the data and the waiting, where otherwise a Synchronized would sit beside a mutex and condition
+     *  variable of their own, with an order between the two locks to keep.
+     *
+     *  Not for: data no thread waits on (Synchronized); a wait for time alone (Sleep); many interchangeable workers, where each
+     *  change should wake just one of them (ConditionVariable's notify_one, or BlockingQueue).
+     *
+     *  \par Example Usage
+     *      \code
+     *          struct State_ {
+     *              Collection<Job> fJobs;
+     *              bool            fStopping{false};
+     *          };
+     *          WaitableSynchronized<State_> fState_;
+     *
+     *          // a worker thread: waits - without holding the lock - till there is a job, or it is told to stop
+     *          {
+     *              WaitableSynchronized<State_>::WriteLock lk{fState_};
+     *              lk.Wait ([] (const State_& s) { return s.fStopping or not s.fJobs.empty (); });
+     *              ...  // still holding the lock: take a job
+     *          }
+     *
+     *          // another thread: this lock's end wakes the worker
+     *          fState_.rwget ()->fJobs.Add (job);
+     *      \endcode
+     *
+     *  \note Why a wait starts holding the lock, and lets it go while waiting - the condition variable discipline:
+     *        o   The condition reads the value, so it is checked under the lock.
+     *        o   While it is false, the thread must sleep till another thread changes the value - which that thread can do only
+     *            holding the lock. So the wait releases the lock, and takes it back before checking again. That period, without
+     *            the lock, is the wait.
+     *        o   Releasing the lock and going to sleep are one step, that nothing can come between. As two steps, another
+     *            thread's change - and the wake-up its lock's end sends - could come between them: the wake-up would find no one
+     *            asleep, and the waiter would then sleep on, its condition true (a 'lost wake-up').
+     *        o   A wake-up says only: look again. Another thread may have changed the value back first. So Wait checks the
+     *            condition each time it wakes, and returns only once it is true - still holding the lock, so the code after it
+     *            acts on the condition while it still holds.
+     *
+     *  \note Its mutex is not recursive, so load (), store (), operator T and the comparisons - for a recursive mutex only - are
+     *        not available. Read and write through a ReadLock or WriteLock (cget (), rwget ()).
+     */
+    template <typename T>
+    using WaitableSynchronized = Synchronized<T, Waitable_Synchronized_Traits<>>;
 
 }
 

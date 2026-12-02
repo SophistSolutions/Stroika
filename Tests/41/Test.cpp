@@ -31,6 +31,7 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/NullLock.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
@@ -401,6 +402,64 @@ namespace {
             Private_::TestBasics_ ();
             Private_::DoThreadTest_ ();
             Private_::TestSynchronizedNotCopyable_ ();
+        }
+    }
+}
+
+namespace {
+    /*
+     *  A WaitableSynchronized's WriteLock waits - without holding the lock - till another thread's change makes its condition
+     *  true; WaitQuietly gives up at its timeout, and Wait throws then; a thread abort ends Wait, but not WaitUninterruptibly
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, WaitableSynchronized_)
+    {
+        Debug::TraceContextBumper traceCtx{"WaitableSynchronized_"};
+        // waiting adds the condition variable, and nothing more - no second mutex
+        static_assert (sizeof (WaitableSynchronized<int>) <= sizeof (Synchronized<int, Synchronized_Traits<mutex>>) + sizeof (condition_variable_any));
+        using Lock_ = WaitableSynchronized<int>::WriteLock;
+        WaitableSynchronized<int> s{0};
+        {
+            // another thread's change - which it can make only because the waiter does not hold the lock - wakes the waiter
+            Thread::CleanupPtr setter{Thread::CleanupPtr::eDirectlyWait, Thread::New (
+                                                                             [&] () {
+                                                                                 Execution::Sleep (100ms);
+                                                                                 Lock_{s}.store (1);
+                                                                             },
+                                                                             Thread::eAutoStart)};
+            Lock_              lk{s};
+            lk.Wait ([] (const int& v) { return v == 1; });
+            EXPECT_EQ (lk.cref (), 1);
+        }
+        {
+            Lock_ lk{s};
+            EXPECT_FALSE (lk.WaitQuietly ([] (const int& v) { return v == 99; }, 50ms));
+            EXPECT_THROW (lk.Wait ([] (const int& v) { return v == 99; }, 50ms), system_error);
+        }
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                Lock_ lk{s};
+                lk.Wait ([] (const int& v) { return v == 2; }); // blocks: nothing sets 2
+            },
+            [&] () {
+                // called only if the abort did not end the wait: setting 2 lets it return
+                Lock_{s}.store (2);
+            });
+        {
+            atomic<bool> waitEnded{false};
+            Thread::Ptr  t = Thread::New (
+                [&] () {
+                    Lock_ lk{s};
+                    lk.WaitUninterruptibly ([] (const int& v) { return v == 3; });
+                    waitEnded = true;
+                },
+                Thread::eAutoStart);
+            Execution::Sleep (250ms); // time to start waiting
+            t.Abort ();
+            Execution::Sleep (250ms);
+            EXPECT_FALSE (waitEnded); // the abort did not end the wait
+            Lock_{s}.store (3);
+            t.WaitForDone ();
+            EXPECT_TRUE (waitEnded);
         }
     }
 }
