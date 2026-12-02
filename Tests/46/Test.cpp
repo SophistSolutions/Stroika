@@ -225,7 +225,8 @@ namespace {
             },
             [&] () {
                 // called only if the abort did not end the read: a byte to read lets it return
-                (void)::write (fds[1], "x", 1);
+                // not (void)::write: g++ ignores that cast for warn_unused_result, which glibc puts on write () with _FORTIFY_SOURCE
+                [[maybe_unused]] auto n = ::write (fds[1], "x", 1);
             });
     }
     GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamWriteToAFullPipeSeesAnAbort_)
