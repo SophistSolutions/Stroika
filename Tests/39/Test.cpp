@@ -220,6 +220,40 @@ namespace {
         EXPECT_EQ (sCalls[other], 0);
         EXPECT_EQ (sCalls[first], 1);
     }
+
+    void Test9_SafeHandlerRemovesItself_ ()
+    {
+        // A safe handler may remove itself: RemoveSignalHandler, from it, does not wait - the handler running is its caller's -
+        // and the handler is not called again
+        SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
+        Set<SignalHandler>                        saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
+        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
+        static atomic<int>      sCalls;
+        static atomic<bool>     sMarkerCalled;
+        static optional<SignalHandler> sSelf;
+        sCalls        = 0;
+        sMarkerCalled = false;
+        sSelf         = SignalHandler{function<void (SignalID)>{[] (SignalID) {
+            ++sCalls;
+            SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, *sSelf);
+        }}};
+        SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, *sSelf);
+        ::raise (SIGINT);
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; sCalls == 0 and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (10ms);
+        }
+        ASSERT_EQ (sCalls, 1);
+        // a marker, so the next SIGINT is handled - and when the marker is called, the self-removed handler has returned
+        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}};
+        SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, marker);
+        ::raise (SIGINT);
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not sMarkerCalled and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (10ms);
+        }
+        ASSERT_TRUE (sMarkerCalled) << "the safe handler removing itself never returned";
+        EXPECT_EQ (sCalls, 1);
+        EXPECT_FALSE (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).Contains (*sSelf));
+    }
 }
 
 #if qStroika_Platform_POSIX
@@ -304,6 +338,7 @@ namespace {
         Test5_HandlerStaysInstalled_ ();
         Test6_ConcurrentAddsAllKept_ ();
         Test7_RemovedSafeHandlerNotRunningNorCalled_ ();
+        Test9_SafeHandlerRemovesItself_ ();
 #if qStroika_Platform_POSIX
         Test8_CrashHandlerRunsAfterStackOverflow_ ();
 #endif

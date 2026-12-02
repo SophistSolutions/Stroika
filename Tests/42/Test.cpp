@@ -1187,6 +1187,27 @@ namespace {
         }
         EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "kept"sv);
     }
+
+    /*
+     *  ProgressMonitor: its callbacks run holding no lock of the monitor's - so one may add another, called from the next change on
+     */
+    GTEST_TEST (Foundation_Execution, ProgressMonitor_CallbackAddsCallback_)
+    {
+        Debug::TraceContextBumper ctx{"ProgressMonitor_CallbackAddsCallback_"};
+        atomic<unsigned int>      firstCalls{0};
+        atomic<unsigned int>      addedCalls{0};
+        ProgressMonitor           monitor;
+        monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm) {
+            if (firstCalls++ == 0) {
+                monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm2) { ++addedCalls; });
+            }
+        });
+        ProgressMonitor::Updater updater = monitor;
+        updater.SetProgress (0.5f);
+        updater.SetProgress (0.75f);
+        EXPECT_EQ (firstCalls.load (), 2u);
+        EXPECT_EQ (addedCalls.load (), 1u);
+    }
 }
 
 namespace {
@@ -1250,6 +1271,50 @@ namespace {
         }
         EXPECT_EQ (counter->fCount, 3u);
         Logger::sThe.SetBufferingEnabled (false);
+    }
+    /*
+     *  Logger: SetAppenders does not wait for a Log () under way - the appender it drops may still get the message being logged -
+     *  nor deadlock when an appender drops itself, from inside its Log ()
+     */
+    GTEST_TEST (Foundation_Execution, Logger_AppenderDroppedWhileLogging_)
+    {
+        Logger::Activator logMgrActivator;
+        struct BlockingAppender_ : Logger::IAppenderRep {
+            atomic<unsigned int> fCount{0};
+            WaitableEvent        fRunning;
+            WaitableEvent        fLetGo;
+            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+            {
+                ++fCount;
+                fRunning.Set ();
+                (void)fLetGo.WaitQuietly (30s);
+            }
+        };
+        auto blocking = make_shared<BlockingAppender_> ();
+        Logger::sThe.SetAppenders (blocking);
+        Thread::Ptr logging = Thread::New ([] () { Logger::sThe.Log (Logger::eError, "while it is dropped"_f); }, Thread::eAutoStart);
+        blocking->fRunning.Wait (30s);
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
+        EXPECT_LT (Time::GetTickCount () - start, 15s) << "SetAppenders waited for the Log () under way";
+        blocking->fLetGo.Set ();
+        logging.WaitForDone (30s);
+        Logger::sThe.Log (Logger::eError, "after it went"_f);
+        EXPECT_EQ (blocking->fCount, 1u);
+
+        struct SelfDroppingAppender_ : Logger::IAppenderRep {
+            atomic<unsigned int> fCount{0};
+            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+            {
+                ++fCount;
+                Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
+            }
+        };
+        auto selfDropping = make_shared<SelfDroppingAppender_> ();
+        Logger::sThe.SetAppenders (selfDropping);
+        Logger::sThe.Log (Logger::eError, "drops itself"_f);
+        Logger::sThe.Log (Logger::eError, "after it went"_f);
+        EXPECT_EQ (selfDropping->fCount, 1u);
     }
 
     /*

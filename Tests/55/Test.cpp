@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
 #include "Stroika/Frameworks/SystemPerformance/Capturer.h"
@@ -88,6 +89,50 @@ namespace {
         Execution::Sleep (500ms); // five more captures
         EXPECT_EQ (calls.load (), callsThen) << "called after RemoveMeasurementsCallback returned";
         EXPECT_GT (othersCalls.load (), othersCallsThen) << "no capture since - so the test shows nothing";
+    }
+
+    /*
+     *  RemoveMeasurementsCallback waits for a call of that callback under way, on the capturing thread - but, called from within
+     *  the callback, not for itself; either way, the callback is not called again
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_RemoveCallbackWhileItRuns_)
+    {
+        Debug::TraceContextBumper ctx{"Capturer_RemoveCallbackWhileItRuns_"};
+        // these before the capturer, so they outlive the capturing thread's calls
+        atomic<unsigned int>                       blockerCalls{0};
+        atomic<unsigned int>                       selfRemoverCalls{0};
+        Execution::WaitableEvent                   blocking;
+        Execution::WaitableEvent                   letGo;
+        optional<Capturer::MeasurementsCallbackID> selfRemover;
+        Capturer                                   capturer;
+        Capturer::MeasurementsCallbackID blocker = capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) {
+            if (++blockerCalls == 2) { // the first is AddCaptureSet's, on this thread: the second, the capturing thread's
+                blocking.Set ();
+                (void)letGo.WaitQuietly (30s);
+            }
+        });
+        selfRemover                              = capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) {
+            ++selfRemoverCalls;
+            capturer.RemoveMeasurementsCallback (*selfRemover); // from within itself: does not wait for itself
+        });
+        capturer.AddCaptureSet (CaptureSet{100ms}); // its first capture is made on this thread, before this returns
+        blocking.Wait (30s);
+        atomic<bool>           removed{false};
+        Execution::Thread::Ptr remover = Execution::Thread::New (
+            [&] () {
+                capturer.RemoveMeasurementsCallback (blocker);
+                removed = true;
+            },
+            Execution::Thread::eAutoStart);
+        Execution::Sleep (300ms);
+        EXPECT_FALSE (removed) << "RemoveMeasurementsCallback returned while that callback ran";
+        letGo.Set ();
+        remover.WaitForDone (30s);
+        EXPECT_TRUE (removed);
+        unsigned int blockerCallsThen = blockerCalls;
+        Execution::Sleep (500ms); // five more captures
+        EXPECT_EQ (blockerCalls.load (), blockerCallsThen);
+        EXPECT_EQ (selfRemoverCalls.load (), 1u);
     }
 }
 

@@ -159,6 +159,10 @@ namespace Stroika::Foundation::Execution {
          * 
          *  Also note, these callbacks may be mutable, and the same instance will be re-used on each progress callback
          *  (but it maybe a copy of what is originally passed in ).
+         *
+         *  \note   A callback cannot be removed: it is called for as long as the ProgressMonitor lives - on the thread of the
+         *          Updater reporting the change, holding no lock of the monitor's, so it may add another (called from the next
+         *          change on).
          */
         nonvirtual void AddOnProgressCallback (const ChangedCallbackType& progressChangedCallback);
 

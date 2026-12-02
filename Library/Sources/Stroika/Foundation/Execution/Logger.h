@@ -150,6 +150,10 @@ namespace Stroika::Foundation::Execution {
          *  However, user-defined appenders are assumed internally synchronized (threadsafe).
          * 
          *  \note require all appenders != nullptr, but if a single rep given, that can be nullptr (and interpreted as removing all).
+         *
+         *  \note   Not waited for: a Log () under way keeps the appenders it took, so one dropped here may still get the message
+         *          being logged. An appender's Log () may itself call SetAppenders or AddAppender - the appenders run holding no
+         *          lock of the Logger's.
          */
         nonvirtual void SetAppenders (const shared_ptr<IAppenderRep>& rep);
         nonvirtual void SetAppenders (const Traversal::Iterable<shared_ptr<IAppenderRep>>& appenders);

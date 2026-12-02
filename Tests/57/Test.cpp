@@ -981,6 +981,60 @@ namespace {
     }
 
     /*
+     *  RemoveInterceptor does not wait for a call of the interceptor under way - the connection making it goes on - and a
+     *  connection accepted after it returns does not call it.
+     */
+    GTEST_TEST (Frameworks_WebServer, RemoveInterceptorWhileItRuns_)
+    {
+        TraceContextBumper   ctx{"RemoveInterceptorWhileItRuns_"};
+        atomic<unsigned int> calls{0}; // these before the server, so they outlive its threads' calls
+        WaitableEvent        running;
+        WaitableEvent        letGo;
+        ConnectionManager    server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        Interceptor          blocker{[&] (Message&) {
+            ++calls;
+            running.Set ();
+            (void)letGo.WaitQuietly (30s);
+        }};
+        server.AddInterceptor (blocker, ConnectionManager::eAppend);
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        running.Wait (30s);
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        server.RemoveInterceptor (blocker);
+        EXPECT_LT (Time::GetTickCount () - start, 15s) << "RemoveInterceptor waited for the call under way";
+        letGo.Set ();
+        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        IO::Network::ConnectionOrientedStreamSocket::Ptr later = ConnectToTestServer_ ();
+        later.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadUntilEndsWith_ (later, "FRED"sv).has_value ());
+        EXPECT_EQ (calls.load (), 1u);
+    }
+
+    /*
+     *  An interceptor may remove itself, from inside its own call - without deadlock - and a connection accepted after does not
+     *  call it.
+     */
+    GTEST_TEST (Frameworks_WebServer, InterceptorRemovesItself_)
+    {
+        TraceContextBumper    ctx{"InterceptorRemovesItself_"};
+        atomic<unsigned int>  calls{0}; // these before the server, so they outlive its threads' calls
+        optional<Interceptor> self;
+        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        self = Interceptor{[&] (Message&) {
+            ++calls;
+            server.RemoveInterceptor (*self);
+        }};
+        server.AddInterceptor (*self, ConnectionManager::eAppend);
+        for (int i = 0; i < 2; ++i) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+            EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        }
+        EXPECT_EQ (calls.load (), 1u);
+    }
+
+    /*
      *  At Options::fMaxConnections, a new connection makes room by closing the one idle longest. Before Stroika v3.0d26 the
      *  limit was not enforced.
      */
