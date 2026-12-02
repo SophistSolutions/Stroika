@@ -130,6 +130,20 @@ namespace {
         }
     }
 
+    /*
+     *  Has ssl read and write the socket sd. Its writes to a connection the peer has closed then fail, raising no SIGPIPE - as the
+     *  socket's own do (@see ConnectionOrientedStreamSocket::Ptr::Write): its socket BIO sends with MSG_NOSIGNAL. Before OpenSSL
+     *  4.0 (only with --OpenSSL use-system) the BIO writes with write (), which no flag reaches: there, a program must ignore
+     *  SIGPIPE.
+     */
+    void SetSocket_ (::SSL* ssl, const ConnectionOrientedStreamSocket::Ptr& sd)
+    {
+        OpenSSL::Exception::ThrowLastErrorIfFailed (::SSL_set_fd (ssl, static_cast<int> (sd.GetNativeSocket ())));
+#if qStroika_Platform_POSIX and OPENSSL_VERSION_MAJOR >= 4
+        OpenSSL::Exception::ThrowLastErrorIfFailed (static_cast<int> (::BIO_set_send_flags (::SSL_get_wbio (ssl), MSG_NOSIGNAL)));
+#endif
+    }
+
     class Rep_ final : public OpenSSL::SocketStream::IRep {
     public:
         bool           fOpenForRead_{true};
@@ -146,7 +160,7 @@ namespace {
             : fContext_{OpenSSL::ClientContext::New (o)}
             , fSSLConnection_{::SSL_new (get<OpenSSL::ClientContext::Ptr> (fContext_)->Get_SSL_CTX ())}
         {
-            OpenSSL::Exception::ThrowLastErrorIfFailed (::SSL_set_fd (fSSLConnection_.get (), static_cast<int> (sd.GetNativeSocket ())));
+            SetSocket_ (fSSLConnection_.get (), sd);
             switch (int ar =
                         SSLInterruptibly_ (fSSLConnection_.get (), SO_RCVTIMEO, [this] () { return ::SSL_connect (fSSLConnection_.get ()); })) {
                 case 1:
@@ -166,7 +180,7 @@ namespace {
             : fContext_{OpenSSL::ServerContext::New (o)}
             , fSSLConnection_{::SSL_new (get<OpenSSL::ServerContext::Ptr> (fContext_)->Get_SSL_CTX ())}
         {
-            OpenSSL::Exception::ThrowLastErrorIfFailed (::SSL_set_fd (fSSLConnection_.get (), static_cast<int> (sd.GetNativeSocket ())));
+            SetSocket_ (fSSLConnection_.get (), sd);
             switch (int ar =
                         SSLInterruptibly_ (fSSLConnection_.get (), SO_RCVTIMEO, [this] () { return ::SSL_accept (fSSLConnection_.get ()); })) {
                 case 1:

@@ -1721,6 +1721,28 @@ namespace {
             });
     }
 #endif
+    // A write to a connection the peer has closed throws - and raises no SIGPIPE, whose default action would end this program
+    // (which leaves SIGPIPE's action as it is). The first writes can succeed, till the peer's reset arrives.
+    GTEST_TEST (Foundation_IO_Network, SocketWriteToAPeerThatClosedThrows_)
+    {
+        Debug::TraceContextBumper           ctx{"SocketWriteToAPeerThatClosedThrows_"};
+        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
+        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        client.Connect (*listener.GetLocalAddress ());
+        listener.Accept ().Close ();
+        const std::byte kData_[1024]{};
+        unsigned int    failures = 0;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; failures < 3 and Time::GetTickCount () < giveUpAt;) {
+            try {
+                client.Write (span{kData_});
+            }
+            catch (const system_error&) {
+                ++failures;
+            }
+            Execution::Sleep (1ms);
+        }
+        EXPECT_EQ (failures, 3u);
+    }
     GTEST_TEST (Foundation_IO_Network, SocketReceiveFromSeesAnAbortBeforeIt_)
     {
         Debug::TraceContextBumper ctx{"SocketReceiveFromSeesAnAbortBeforeIt_"};

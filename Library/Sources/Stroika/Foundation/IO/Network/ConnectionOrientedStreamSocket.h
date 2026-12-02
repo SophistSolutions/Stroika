@@ -154,6 +154,9 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  Waits for room as long as it takes, or as SetSendTimeout () allows.
              *
+             *  A write to a connection the peer has closed throws (EPIPE, or ECONNRESET) - it raises no SIGPIPE, so a program need
+             *  not ignore SIGPIPE for its sockets.
+             *
              *  \note ***Cancellation Point***
              *        But on Windows, a Write bigger than the room left in the socket's send buffer can block part way through,
              *        in a send that an abort does not end: it waits for the room it needs first, then sends.

@@ -39,6 +39,7 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/ProcessRunner.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
@@ -1182,6 +1183,41 @@ namespace {
                 testOver.Set ();
             });
         testOver.Set ();
+    }
+    // A TLS stream's write to a connection the peer has closed throws - and raises no SIGPIPE, whose default action would end
+    // this program (which leaves SIGPIPE's action as it is). Its writes reach the socket through OpenSSL, not the socket's own
+    // Write. The first writes can succeed, till the peer's reset arrives.
+    GTEST_TEST (Foundation_Cryptography, SSLStreamWriteToAPeerThatClosedThrows_)
+    {
+        Debug::TraceContextBumper                        ctx{"SSLStreamWriteToAPeerThatClosedThrows_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it closes its end once connected
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           (void)Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           server.Close ();
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        serverThread.Join ();
+        const byte   kData_[1024]{};
+        unsigned int failures = 0;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; failures < 3 and Time::GetTickCount () < giveUpAt;) {
+            try {
+                stream.Write (span{kData_});
+            }
+            catch (const exception&) {
+                ++failures;
+            }
+            Execution::Sleep (1ms);
+        }
+        EXPECT_EQ (failures, 3u);
     }
 }
 #endif

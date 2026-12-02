@@ -273,9 +273,11 @@ namespace {
 #endif
             BreakWriteIntoParts_<byte> (data, numeric_limits<int>::max (), [this] (span<const byte> data) -> size_t {
                 Assert (data.size () < numeric_limits<int>::max ());
+                // MSG_NOSIGNAL: a send to a connection the peer closed fails (EPIPE), and raises no SIGPIPE - whose default
+                // action ends the process
                 size_t n = IOInterruptibly_ (
                     fSD_, Execution::WaitForIOReady<>::TypeOfMonitor::eWrite, [this] () { return IOTimeoutAt_ (SO_SNDTIMEO); },
-                    [&] () { return ::send (fSD_, data.data (), data.size (), MSG_DONTWAIT); });
+                    [&] () { return ::send (fSD_, data.data (), data.size (), MSG_DONTWAIT | MSG_NOSIGNAL); });
                 Assert (n <= data.size ());
                 return n;
             });
