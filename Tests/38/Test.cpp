@@ -15,8 +15,10 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/ProcessRunner.h"
 #if qStroika_Platform_POSIX
+#include "Stroika/Foundation/Execution/Platform/POSIX/SignalBlock.h"
 #include "Stroika/Foundation/Execution/SignalHandlers.h"
 #endif
 #include "Stroika/Foundation/Execution/Module.h"
@@ -541,6 +543,37 @@ namespace {
         }
     }
 }
+
+#if qStroika_Platform_POSIX
+namespace {
+    // A program starts with SIGPIPE's default action and no signal blocked, however this process treats them - an ignored
+    // signal, and the forking thread's blocked ones, would otherwise carry over across exec. Each shell here signals itself: at
+    // the signal's default action that ends it; ignored or blocked, it would go on to echo.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildStartsWithDefaultSignalState_)
+    {
+        Debug::TraceContextBumper ctx{"ChildStartsWithDefaultSignalState_"};
+        auto                      expectKilledBy = [] (const String& script, SignalID signal) {
+            try {
+                auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, script}}.Run (""sv);
+                ADD_FAILURE () << "the shell survived its own signal " << signal << ", and printed: " << out.AsNarrowSDKString ();
+            }
+            catch (const ProcessRunner::Exception& e) {
+                EXPECT_EQ (e.fTermSignal, optional<SignalID>{signal});
+            }
+        };
+        {
+            Containers::Set<SignalHandler> saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGPIPE);
+            SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
+            [[maybe_unused]] auto&& restore = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, saved); });
+            expectKilledBy ("kill -PIPE $$; echo survived"sv, SIGPIPE);
+        }
+        {
+            Platform::POSIX::ScopedBlockCurrentThreadSignal blockTERM{SIGTERM};
+            expectKilledBy ("kill -TERM $$; echo survived"sv, SIGTERM);
+        }
+    }
+}
+#endif
 #endif
 
 int main (int argc, const char* argv[])

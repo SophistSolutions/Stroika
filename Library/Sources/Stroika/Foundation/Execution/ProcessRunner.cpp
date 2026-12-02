@@ -809,6 +809,20 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                     ::closefrom (3);
 #endif
                 }
+                {
+                    /*
+                     *  The program starts with the signal state a shell would give it, not this process's: SIGPIPE's default action
+                     *  - this process may ignore it, for its own writes, and an ignored signal stays ignored across exec - and no
+                     *  signal blocked, as the forking thread's mask would carry over too. Not every ignored signal: an ignored
+                     *  SIGHUP is how nohup has its program survive a hangup.
+                     */
+                    struct sigaction defaultAction{};
+                    defaultAction.sa_handler = SIG_DFL;
+                    (void)::sigaction (SIGPIPE, &defaultAction, nullptr);
+                    sigset_t noSignals;
+                    (void)::sigemptyset (&noSignals);
+                    (void)::sigprocmask (SIG_SETMASK, &noSignals, nullptr);
+                }
                 [[maybe_unused]] int r = ::execvp (thisEXEPath_cstr, thisEXECArgv);
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
                 {
