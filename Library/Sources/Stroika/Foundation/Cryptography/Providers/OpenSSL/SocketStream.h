@@ -63,7 +63,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
      *  The stream takes over sd while it lives: read and write sd only through it - TLS data sent or read around it
      *  corrupts the connection. sd is in blocking mode, as Stroika's sockets always are.
      *
-     *  \note ***Cancelation Point*** - the handshake (in New) and each Read and Write: a thread abort ends one waiting for
+     *  \note ***Cancellation Point*** - the handshake (in New) and each Read and Write: a thread abort ends one waiting for
      *        the peer. So each call makes sd non-blocking while it runs, and blocking again after.
      */
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ClientContext::Options& o);

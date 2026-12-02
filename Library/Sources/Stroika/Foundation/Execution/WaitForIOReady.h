@@ -300,7 +300,7 @@ namespace Stroika::Foundation::Execution {
          *  An optional extra descriptor, and the events to watch it for (normally just eRead), whose becoming ready
          *  makes a pending Wait* return early. That is how another thread gets a wait to return WITHOUT ending it -
          *  to pick up a changed descriptor set, say. Aborting the waiting thread needs no such help: every Wait* is
-         *  a cancelation point, and Thread::Ptr::Abort () ends it by itself.
+         *  a cancellation point, and Thread::Ptr::Abort () ends it by itself.
          *
          *  It is a raw SDKPollableType, not a T, so TRAITS does not map it and it never appears in a result: a wait
          *  it ends returns just the fds that happened to be ready too - often none. So:
@@ -360,7 +360,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   Throws a timeout on timeout - @see Execution::ThrowError (errc::timed_out).
          *  
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see WaitQuietly
          *  @see WaitUntil
@@ -374,7 +374,7 @@ namespace Stroika::Foundation::Execution {
          *
          *   Returns set of file descriptors which are ready, or empty set if timeout, or if signaled by pollable2Wakeup.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitUntil
@@ -388,7 +388,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   Throws a timeout on timeout - @see Execution::ThrowError (errc::timed_out).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitQuietly
@@ -404,7 +404,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  if timeout is <= 0, this will not wait (but may still find some file descriptors ready).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitQuietly

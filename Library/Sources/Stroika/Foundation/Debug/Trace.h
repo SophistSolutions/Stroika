@@ -158,7 +158,7 @@ namespace Stroika::Foundation::Debug {
      *          };
      *      \endcode
      *
-     *  \note ***Not Cancelation Point*** - and uses  noexcept
+     *  \note ***Not Cancellation Point*** - and uses  noexcept
      *  \note safe to call and does nothing if !qStroika_Foundation_Debug_DefaultTracingOn
      */
     class TraceContextBumper final {
@@ -176,7 +176,7 @@ namespace Stroika::Foundation::Debug {
          *  For TraceContextBumper (const wchar_t* contextName, const wchar_t* extraFmt, ...) usage, @see Stroika_Foundation_Debug_OptionalizeTraceArgs
          *  to optionally suppress side-effects.
          *
-         *  \note ***Not Cancelation Point*** - and uses noexcept
+         *  \note ***Not Cancellation Point*** - and uses noexcept
          */
         TraceContextBumper () noexcept;
         template <typename CHAR_T>
@@ -296,9 +296,9 @@ namespace Stroika::Foundation::Debug {
      *   or does a printf style PRINT function by delegating to @'EmitTraceMessage'. Which of
      *   these two behaviors you see is conditioned on @'qStroika_Foundation_Debug_DefaultTracingOn'</p>
      *
-     *   \note ***Not Cancelation Point*** - and uses  noexcept
+     *   \note ***Not Cancellation Point*** - and uses  noexcept
      *         So you can call this freely without worrying about Throw (ThreadAbortException) etc
-     *         (though beware of passing arguments to DbgTrace() which may be cancelation points)
+     *         (though beware of passing arguments to DbgTrace() which may be cancellation points)
      * 
      *  \note - DbgTrace can take either printf style format strings, or _f format strings.
      * 

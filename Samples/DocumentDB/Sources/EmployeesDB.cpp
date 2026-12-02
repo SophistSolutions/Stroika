@@ -161,11 +161,11 @@ namespace {
                 }
             }
             catch (...) {
-                // no need to check for ThreadAbort exception, since Sleep is a cancelation point
+                // no need to check for ThreadAbort exception, since Sleep is a cancellation point
                 cerr << "\tException updating database: this should generally not happen: {}"_f(current_exception ()) << endl;
             }
 
-            Sleep (1s); // **cancelation point**
+            Sleep (1s); // **cancellation point**
         }
     }
 
@@ -187,10 +187,10 @@ namespace {
                 }
             }
             catch (...) {
-                // no need to check for ThreadAbort exception, since Sleep is a cancelation point
+                // no need to check for ThreadAbort exception, since Sleep is a cancellation point
                 cout << "\tException processing paychecks - this should generally not happen: {}"_f(current_exception ()) << endl;
             }
-            Sleep (2s); // **cancelation point**
+            Sleep (2s); // **cancellation point**
         }
     }
 }

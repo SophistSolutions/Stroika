@@ -115,7 +115,7 @@ namespace Stroika::Foundation::IO::Network {
              *  what is left of a deadline, even once it has passed.
              *  If no explicit timeout is given, the OS default setting for timeouts will be used.
              * 
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              */
             nonvirtual void Connect (const SocketAddress& sockAddr) const;
             nonvirtual void Connect (const SocketAddress& sockAddr, const Time::Duration& timeout) const;
@@ -128,7 +128,7 @@ namespace Stroika::Foundation::IO::Network {
              *        It is illegal (because useless and confusing) to do two reads (or ReadNonBlocking) at the same time. Read and Write maybe
              *        done simultaneously, from different threads.
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              */
             nonvirtual span<byte> Read (span<byte> into) const;
 
@@ -154,7 +154,7 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  Waits for room as long as it takes, or as SetSendTimeout () allows.
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *        But on Windows, a Write bigger than the room left in the socket's send buffer can block part way through,
              *        in a send that an abort does not end: it waits for the room it needs first, then sends.
              */

@@ -835,7 +835,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"Handle_ErrNoResultInterruption_AbortDuringCall_"};
         // an abort that comes while call runs, and does not interrupt it, leaves call's result to its caller - who sees the abort
-        // at its next cancelation point: thrown on the way out, it would lose what call did (data read, a descriptor made)
+        // at its next cancellation point: thrown on the way out, it would lose what call did (data read, a descriptor made)
         atomic<bool> inCall{false};
         atomic<bool> aborted{false};
         atomic<int>  result{0};

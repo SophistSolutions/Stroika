@@ -87,10 +87,10 @@ namespace Stroika::Foundation::Memory {
      *       to have different type T objects share the same BlockAllocationPool_ is to reduce fragmentation.
      *
      *  \note
-     *      To make BlockAllocator more of a plug-replacement for the std-c++ free-pool allocator, neither Allocate nor Deallocate () are cancelation
+     *      To make BlockAllocator more of a plug-replacement for the std-c++ free-pool allocator, neither Allocate nor Deallocate () are cancellation
      *      points.
      *
-     *      Making them cancelation points led to too many subtle bugs were very rarely we would have 'terminate' called due to a memory allocation
+     *      Making them cancellation points led to too many subtle bugs were very rarely we would have 'terminate' called due to a memory allocation
      *      from a no-except method.
      * 
      *  \note
@@ -120,7 +120,7 @@ namespace Stroika::Foundation::Memory {
         /**
          *  \pre (n == 1)
          *
-         *  \note - though this can throw due to memory exhaustion, it will not throw Thread::InterruptionException - it is not a cancelation point.
+         *  \note - though this can throw due to memory exhaustion, it will not throw Thread::InterruptionException - it is not a cancellation point.
          */
         nonvirtual [[nodiscard]] T* allocate (std::size_t n);
 

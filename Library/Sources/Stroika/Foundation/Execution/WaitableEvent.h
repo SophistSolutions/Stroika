@@ -115,7 +115,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   This COULD have been called 'UnSet'.
          *
-         *  \note   ***Not Cancelation Point***
+         *  \note   ***Not Cancellation Point***
          */
         nonvirtual void Reset ();
 
@@ -124,7 +124,7 @@ namespace Stroika::Foundation::Execution {
          *  This checks if the event is currently in a triggered state. Regardless of the type of event
          *  (auto-reset or not) - this does not change the trigger state.
          *
-         *  \note   ***Not Cancelation Point***
+         *  \note   ***Not Cancellation Point***
          */
         nonvirtual bool GetIsSet () const noexcept;
 
@@ -134,7 +134,7 @@ namespace Stroika::Foundation::Execution {
          *  lock - so it never waits for a thread holding it (handy in a ToString or a trace message). Its answer is as current
          *  as GetIsSet's: the event may be Set or Reset as either returns.
          *
-         *  \note   ***Not Cancelation Point***
+         *  \note   ***Not Cancellation Point***
          */
         nonvirtual bool PeekIsSet () const noexcept;
 
@@ -144,7 +144,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   This COULD have been called 'Signal', or 'SetSignaled'.
          *
-         *  \note   ***Not Cancelation Point***, but can throw (cuz uses mutex lock which can throw)
+         *  \note   ***Not Cancellation Point***, but can throw (cuz uses mutex lock which can throw)
          */
         nonvirtual void Set ();
 
@@ -160,7 +160,7 @@ namespace Stroika::Foundation::Execution {
          *  @see WaitQuietly ()
          *  @see PeekIsSet ()
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual void Wait (Time::DurationSeconds timeout = Time::kInfinity);
 
@@ -195,7 +195,7 @@ namespace Stroika::Foundation::Execution {
          *  @see WaitQuietlyAndReset ()
          *  @see PeekIsSet ()
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual WaitStatus WaitQuietly (Time::DurationSeconds timeout = Time::kInfinity);
 
@@ -209,7 +209,7 @@ namespace Stroika::Foundation::Execution {
          *  @see WaitUntilQuietly ()
          *  @see WaitUntilAndReset ()
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual void WaitUntil (Time::TimePointSeconds timeoutAt);
 
@@ -228,7 +228,7 @@ namespace Stroika::Foundation::Execution {
          *  @see WaitUntil ()
          *  @see WaitUntilQuietlyAndReset ()
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual WaitStatus WaitUntilQuietly (Time::TimePointSeconds timeoutAt);
 
@@ -240,7 +240,7 @@ namespace Stroika::Foundation::Execution {
          *  @see WaitUntilQuietly ()
          *  @see Reset ()
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          * 
          *  Unclear if this is a good idea. Its a preplacement for 'auto-reset' events in Stroika v2.1.
          */
@@ -257,7 +257,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   WaitForAny IS EXPERIMENTAL
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         template <typename CONTAINER_OF_WAITABLE_EVENTS, typename SET_OF_WAITABLE_EVENTS_RESULT = set<WaitableEvent*>>
         static SET_OF_WAITABLE_EVENTS_RESULT WaitForAny (CONTAINER_OF_WAITABLE_EVENTS waitableEvents, Time::DurationSeconds timeout = Time::kInfinity);
@@ -271,7 +271,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   WaitForAny IS EXPERIMENTAL
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         template <typename CONTAINER_OF_WAITABLE_EVENTS, typename SET_OF_WAITABLE_EVENTS_RESULT = set<WaitableEvent*>>
         static SET_OF_WAITABLE_EVENTS_RESULT WaitForAnyUntil (CONTAINER_OF_WAITABLE_EVENTS waitableEvents, Time::TimePointSeconds timeoutAt);
@@ -285,7 +285,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   WaitForAll IS EXPERIMENTAL
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         template <typename CONTAINER_OF_WAITABLE_EVENTS>
         static void WaitForAll (CONTAINER_OF_WAITABLE_EVENTS waitableEvents, Time::DurationSeconds timeout = Time::kInfinity);
@@ -299,7 +299,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   WaitForAllUntil IS EXPERIMENTAL
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         template <typename CONTAINER_OF_WAITABLE_EVENTS>
         static void WaitForAllUntil (CONTAINER_OF_WAITABLE_EVENTS waitableEvents, Time::TimePointSeconds timeoutAt);

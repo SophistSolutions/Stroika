@@ -36,7 +36,7 @@ namespace Stroika::Foundation::Execution {
     {
         // Acquire lock. If / when fails, yield processor to avoid too much busy waiting.
         while (not try_lock ()) {
-            this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancelation point. That is principally bad because it makes SpinLock not interchangeable with mutex
+            this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancellation point. That is principally bad because it makes SpinLock not interchangeable with mutex
         }
     }
     inline void SpinLock::unlock ()

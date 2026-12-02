@@ -369,7 +369,7 @@ namespace {
      *
      *  ***This must not throw, and that is not automatic.*** It runs on whichever thread called Abort () -
      *  or, when stop was already requested, on the WAITING thread from inside the stop_callback constructor.
-     *  Either of those can itself be mid-abort, and EventFD::Set () may be a cancelation point - the socket pair
+     *  Either of those can itself be mid-abort, and EventFD::Set () may be a cancellation point - the socket pair
      *  fallback writes through a Stroika socket - so without suppressing interruption it can throw
      *  Thread::AbortException here, and a throw out of a stop_callback is std::terminate, both by this
      *  function's noexcept and by the standard's own rules for stop_callback. That is not theoretical: it
@@ -518,7 +518,7 @@ auto WaitForIOReady_Base::_WaitQuietlyUntil (const pair<SDKPollableType, TypeOfM
         DurationSeconds timeLeft2Wait        = Math::AtLeast<DurationSeconds> (timeoutAt - Time::GetTickCount (), 0s);
         DurationSeconds time2WaitThisLoop    = clamp<DurationSeconds> (timeLeft2Wait, 0s, sPollWaitChunkTime);
         int             thisLoopMilliseconds = static_cast<int> (time2WaitThisLoop.count () * 1000);
-        // NB: Handle_ErrNoResultInterruption () both retries on EINTR and is itself a cancelation point
+        // NB: Handle_ErrNoResultInterruption () both retries on EINTR and is itself a cancellation point
         pollResult = Handle_ErrNoResultInterruption ([&] () { return ::poll (pollData.begin (), pollData.GetSize (), thisLoopMilliseconds); });
         if (pollResult != 0 or Time::GetTickCount () >= timeoutAt) {
             break;

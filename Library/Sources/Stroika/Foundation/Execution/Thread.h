@@ -43,8 +43,8 @@ namespace Stroika::Foundation::Execution {
      *
      *      Stroika Threads are built on std::jthread, so can be used mostly interoperably. However,
      *  Stroika threads add a number of very useful features to std::threads:
-     *          o   Simpler Cancelation/Interruption/Aborting
-     *              (c++ 20 introduces thread cancelation via explicitly managed stop_tokens, but Stroika's thread cancelation
+     *          o   Simpler Cancellation/Interruption/Aborting
+     *              (c++ 20 introduces thread cancellation via explicitly managed stop_tokens, but Stroika's thread cancellation
      *              uses this, but hides it - mostly).
      *          o   EINTR handling (POSIX only)
      *
@@ -78,7 +78,7 @@ namespace Stroika::Foundation::Execution {
      *              up autoamtically.
      *          o   And several minor features like (mostly) portably setting thread priorities, names, etc and more
      *
-     *  Note - the cancelation feature is very handy for building large scale applications which use
+     *  Note - the cancellation feature is very handy for building large scale applications which use
      *  worker tasks and things like thread pools, to be able to reclaim resources, cancel ongoing operations
      *  as useless, and maintain overall running system integrity.
      *
@@ -87,7 +87,7 @@ namespace Stroika::Foundation::Execution {
      *  is still running will keep the reference count non-zero.
      *
      *  Thread Aborting:
-     *      The Stroika Thread class supports the idea of 'aborting' a thread (cooperatitve cancelation)
+     *      The Stroika Thread class supports the idea of 'aborting' a thread (cooperatitve cancellation)
      *
      *  Thread Interruoption:
      *      Stroika v2.1 and earlier supported a feature like Thread-Abort, called 'Interrupt' - that acted like
@@ -105,10 +105,10 @@ namespace Stroika::Foundation::Execution {
      *      So - abandoned Thread::Interrupt(...) in Stroika v3.
      *
      *  \em Nomenclature Note:
-     *       In some libraries, the term interruption, cancelation is used for thread aborting.
+     *       In some libraries, the term interruption, cancellation is used for thread aborting.
      *              >   java uses interruption
-     *              >   boost uses cancelation,
-     *              >   POSIX uses cancelation (pthread_canel)
+     *              >   boost uses cancellation,
+     *              >   POSIX uses cancellation (pthread_canel)
      *              >   and .net uses Interrupt and Abort
      *
      *  The basic idea is that a thread goes off on its own, doing stuff, and an external force
@@ -126,18 +126,18 @@ namespace Stroika::Foundation::Execution {
      *  When a thread is aborted, it (in that thread) throws
      *      class   AbortException;
      *
-     *  Thread 'interruption' happens via 'cancelation points'. Cancelation points are points in the code
+     *  Thread 'interruption' happens via 'cancellation points'. Cancellation points are points in the code
      *  where we check to see if the current running thread has been aborted, and throw AbortException if so.
      *
-     *  This mechanism is co-operative: an abort takes effect only at a cancelation point. Stroika makes its own blocking calls
-     *  cancelation points (Sleep, WaitableEvent, BlockingQueue, socket and stream reads and writes, ...), so code built on them
+     *  This mechanism is co-operative: an abort takes effect only at a cancellation point. Stroika makes its own blocking calls
+     *  cancellation points (Sleep, WaitableEvent, BlockingQueue, socket and stream reads and writes, ...), so code built on them
      *  can be aborted without doing anything more. Code with a long-running loop of its own calls CheckForInterruption () in it.
      *
      *  \note - its important that this 'interruption' can only happen at well defined times, because that allows
      *        for safe and reliable cleanup of whatever activitites were being done (e.g. cannot interupt in a destructor)
      *
      *  Thread::Ptr::Abort () reaches the aborted thread in three ways:
-     *      (1) A flag in the thread's rep, which CheckForInterruption () reads. Every cancelation point checks it before it blocks.
+     *      (1) A flag in the thread's rep, which CheckForInterruption () reads. Every cancellation point checks it before it blocks.
      *
      *      (2) The thread's std::stop_token, where the standard library has std::jthread: Abort () requests stop. A wait on the
      *          stop_token ends at once, whenever the abort comes - before the wait starts, or during it. WaitForIOReady and
@@ -153,7 +153,7 @@ namespace Stroika::Foundation::Execution {
      *              WaitForIOReady (2) before each call, rather than block in Winsock.
      *
      *  \note Many common C++ blocking operations - locking a std::mutex, waiting on a std::condition_variable (not
-     *        condition_variable_any with a stop_token) - are not cancelation points: a thread blocked in one does not end
+     *        condition_variable_any with a stop_token) - are not cancellation points: a thread blocked in one does not end
      *        when it is aborted. That includes locking a Synchronized (@see Synchronized). So never wait for a thread to
      *        finish while holding a lock that thread may need.
      *
@@ -173,21 +173,21 @@ namespace Stroika::Foundation::Execution {
      *          o close (although, on Linux, EINTR won't happen here)
      *          o any sleep functions (careful, you need to handle this are restart with
      *              different arguments)
-     *      This is integrated with Stroika's thread cancelation mechanism.
+     *      This is integrated with Stroika's thread cancellation mechanism.
      *
      *  @see Handle_ErrNoResultInterruption
      *
-     *  ***Thread Cancelation Points***
-     *      A cancelation point is any (typically but not always blocking) function which throws AbortException, and stops
+     *  ***Thread Cancellation Points***
+     *      A cancellation point is any (typically but not always blocking) function which throws AbortException, and stops
      *      blocking, when its thread is aborted (Thread::Ptr::Abort ()).
      *
-     *      As its crucial to understand this in the API, we document each such function with ***Cancelation Point*** in its doc header.
-     *      For example, the Sleep() overloads are cancelation points.
+     *      As its crucial to understand this in the API, we document each such function with ***Cancellation Point*** in its doc header.
+     *      For example, the Sleep() overloads are cancellation points.
      *
-     *      Equally important to understand, is when a function guarantees its NOT a cancelation point - which we will document
-     *      with ***Not Cancelation Point***, and typically also noexcept. The DbgTrace () calls fall into this category.
+     *      Equally important to understand, is when a function guarantees its NOT a cancellation point - which we will document
+     *      with ***Not Cancellation Point***, and typically also noexcept. The DbgTrace () calls fall into this category.
      *
-     *      \note An API marked *** Cancelation Point *** will always CheckForInterruption () at least once (or equivalent check),
+     *      \note An API marked *** Cancellation Point *** will always CheckForInterruption () at least once (or equivalent check),
      *            and a wait in it ends when its thread is aborted, however the abort is timed. Without std::jthread (so no
      *            stop_token) some waits instead see an abort by the signal (3), or by checking for one every fraction of a second.
      *
@@ -324,7 +324,7 @@ namespace Stroika::Foundation::Execution {
         };
 
         /**
-         *  \brief  Thread::Ptr is a (unsynchronized) smart pointer referencing an internally synchronized std::thread object (rep), with special feautres, including cancelation
+         *  \brief  Thread::Ptr is a (unsynchronized) smart pointer referencing an internally synchronized std::thread object (rep), with special feautres, including cancellation
          *
          *  \note Since this is a smart pointer, the constness of the methods depends on whether they modify the smart pointer itself, not
          *        the underlying thread object.
@@ -445,11 +445,11 @@ namespace Stroika::Foundation::Execution {
              *
              *  \note Since Stroika v3.0 (and C++20), this is accompished internally via std::stop_token. 
              *
-             *  Cancelation works by setting a flag in that thread, which is checked at each 'cancelation point' (plus a little
+             *  Cancellation works by setting a flag in that thread, which is checked at each 'cancellation point' (plus a little
              *  extra magic).
              *
-             *  This causes the given thread to throw an AbortException whenever it reaches one of these cancelation points
-             *  (or if already at one such waitable cancelation point).
+             *  This causes the given thread to throw an AbortException whenever it reaches one of these cancellation points
+             *  (or if already at one such waitable cancellation point).
              *
              *  This call is (generally) non-blocking (may block briefly for critical section to update status,
              *  but does NOT block until Stop successful). See AbortAndWaitUntilDone() to abort and wait for completion.
@@ -482,7 +482,7 @@ namespace Stroika::Foundation::Execution {
              *  @see WaitForDone ()
              *  @see ThrowIfDoneWithException ()
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              */
@@ -519,7 +519,7 @@ namespace Stroika::Foundation::Execution {
              *  @see WaitForDoneUntil ()
              *  @see ThrowIfDoneWithException ()
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              */
@@ -533,7 +533,7 @@ namespace Stroika::Foundation::Execution {
              *
              *  @see WaitForDoneUntil (), @see Join
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              *  \pre not called on this thread itself - which cannot finish while it waits, so it would only wait out the timeout
@@ -552,7 +552,7 @@ namespace Stroika::Foundation::Execution {
              *          'joins' (frees memory for) underlying thread if still allocated. This should not be visible/noticed
              *          except for in a debugger or #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              *  \pre not called on this thread itself - which cannot finish while it waits, so it would only wait out the timeout
@@ -572,7 +572,7 @@ namespace Stroika::Foundation::Execution {
              *          'joins' (frees memory for) underlying thread if still allocated. This should not be visible/noticed
              *          except for in a debugger or #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              *  \pre not called on this thread itself - which cannot finish while it waits, so it would only wait out the timeout
@@ -590,7 +590,7 @@ namespace Stroika::Foundation::Execution {
              *
              *  @see AbortAndWaitForDoneUntil ()
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              *
              *  \pre *this != nullptr
              *  \pre not called on this thread itself with interruption suppressed - which cannot finish while it waits, so it would only
@@ -627,7 +627,7 @@ namespace Stroika::Foundation::Execution {
              *            Execution::Thread::SuppressInterruptionInContext  suppressInterruption;  // critical to prohibit this thread from interruption until its killed owned threads
              *      \endcode
              *
-             *   \note ***Cancelation Point***
+             *   \note ***Cancellation Point***
              *
              *  @see Abort ()
              *  @see WaitForDoneUntil ()
@@ -664,7 +664,7 @@ namespace Stroika::Foundation::Execution {
              *
              *  @see WaitForDoneUntil ()
              *
-             *  \note   ***Cancelation Point***
+             *  \note   ***Cancellation Point***
              *
              *  \pre *this != nullptr
              */
@@ -905,10 +905,10 @@ namespace Stroika::Foundation::Execution {
          *  Note - this does NOT prevent the delivery of Windows APC messages, nor POSIX interrupt signals. It just prevents that
          *  from doing anything (other than maybe an EINTR return).
          *
-         *  It might be NICE to have the DTOR be a cancelation point, but that would violate the rule that you cannot throw
+         *  It might be NICE to have the DTOR be a cancellation point, but that would violate the rule that you cannot throw
          *  from a destructor.
          *
-         *  Any blocked Interrupt Exceptions will wait til the next cancelation point to be invoked (so call
+         *  Any blocked Interrupt Exceptions will wait til the next cancellation point to be invoked (so call
          *  CheckForInterruption to force that). The destructor of this suppress (even when count hits zero)
          *  will not throw.
          * 
@@ -995,14 +995,14 @@ namespace Stroika::Foundation::Execution {
         void Abort (const Traversal::Iterable<Ptr>& threads);
 
         /**
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          *
          * \pre    foreach Thread t: t != nullptr
          */
         void WaitForDone (const Traversal::Iterable<Ptr>& threads, Time::DurationSeconds timeout = Time::kInfinity);
 
         /**
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          *
          * \pre    foreach Thread t: t != nullptr
          */
@@ -1011,7 +1011,7 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief - shorthand for AbortAndWaitForDoneUntil (Time::GetTickCount () + timeout)
          *
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          *
          *  @see Thread::Ptr::AbortAndWaitForDone
          *
@@ -1027,7 +1027,7 @@ namespace Stroika::Foundation::Execution {
         void AbortAndWaitForDone (const Traversal::Iterable<Ptr>& threads, Time::DurationSeconds timeout = Time::kInfinity);
 
         /**
-         *   \note ***Cancelation Point***
+         *   \note ***Cancellation Point***
          *
          *  @see Thread::Ptr::AbortAndWaitForDoneUntil
          *
@@ -1082,9 +1082,9 @@ namespace Stroika::Foundation::Execution {
         /**
          *  Represent the thread ID for display - typically as an integer.
          *
-         *  \note this function is NOT a cancelation point
+         *  \note this function is NOT a cancellation point
          *
-         *  \note   this returns an ASCII string (not using String class library) so easier to use from code expecting no cancelation
+         *  \note   this returns an ASCII string (not using String class library) so easier to use from code expecting no cancellation
          *
          *  @see Characters::ToString (Thread::IDType threadID)
          */
@@ -1117,9 +1117,9 @@ namespace Stroika::Foundation::Execution {
          *  spots in the code - like sleeps, most reads, etc.
          *  This function will also trigger a throw if called inside a thread which is being aborted.
          *
-         *  Any call to this routine is a 'cancelation point'.
+         *  Any call to this routine is a 'cancellation point'.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          * 
          *  \note   This name is somewhat historical, but still reasonable. But now might be better called CheckForThreadAbort, since thats all it does now.
          */
@@ -1135,8 +1135,8 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief calls CheckForInterruption, and std::this_thread::yield ()
          *
-         *  \note   ***Cancelation Point***
-         *          To avoid cancelation point, directly call std::this_thread::yield ()
+         *  \note   ***Cancellation Point***
+         *          To avoid cancellation point, directly call std::this_thread::yield ()
          */
         dont_inline void Yield ();
 

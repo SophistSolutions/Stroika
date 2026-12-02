@@ -20,9 +20,9 @@
  * TODO:
  *  \note Code-Status:  <a href="Code-Status.md#Alpha">Alpha</a>
  *
- *      @todo   BETTER INTEGRATE STROIKA THREAD/CANCELATION WITH THIS FORM OF CANCELATION (OK now - but could be better
+ *      @todo   BETTER INTEGRATE STROIKA THREAD/CANCELLATION WITH THIS FORM OF CANCELLATION (OK now - but could be better
  *              especially if we could Abort on the main thread / any thread; then could lose the cancel flag in our
- *              rep and just use the thread local rep for cancelation - same notaiton as thread cancel) ; and always have
+ *              rep and just use the thread local rep for cancellation - same notaiton as thread cancel) ; and always have
  *              a worker thread object.
  *                  --LGP 2023-12-06
  * 
@@ -64,7 +64,7 @@ namespace Stroika::Foundation::Execution {
      *  not necessarily smoothly). In order to avoid common floating point bugs with rounding errors, ProgressMonitor
      *  employs Math::PinToSpecialPoint ().
      *
-     *  Users of ProgressMonitor can call "Cancel" on the ProgressMonitor at any point. This records a cancelation
+     *  Users of ProgressMonitor can call "Cancel" on the ProgressMonitor at any point. This records a cancellation
      *  in the Updater object, so that when it calls Updater::SetProgress () - and
      *  perhaps in other situations (see thread support below) - the progress will terminate immediately.
      *
@@ -132,7 +132,7 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  If work thread is specified (optional) - then thread cancelation will work more efficiently.
+         *  If work thread is specified (optional) - then thread cancellation will work more efficiently.
          *  But this is not required.
          * 
          *  \todo Consider if we should take ChangedCallbackType CTOR arg; not sure of the workerThread usecase. CONSIDER!
@@ -306,7 +306,7 @@ namespace Stroika::Foundation::Execution {
          *  However, we do 'weak assert' that its close to that range, since being more than a float-point round-off away, probably
          *  indicates a bug.
          * 
-         *  \note   ***Cancelation Point*** (and checks internal canceled flag and maps that to a cancelation point)
+         *  \note   ***Cancellation Point*** (and checks internal canceled flag and maps that to a cancellation point)
          */
         nonvirtual void SetProgress (ProgressRangeType p);
 
@@ -318,7 +318,7 @@ namespace Stroika::Foundation::Execution {
          *  Note - this function does NOT check if the itself thread has been aborted (as that is usually
          *  taken care of automatically or via CheckForInterruption)
          * 
-         *  \note   ***Cancelation Point*** (and checks internal canceled flag and maps that to a cancelation point)
+         *  \note   ***Cancellation Point*** (and checks internal canceled flag and maps that to a cancellation point)
          */
         nonvirtual void ThrowIfCanceled ();
 
@@ -331,7 +331,7 @@ namespace Stroika::Foundation::Execution {
         friend class ProgressMonitor;
 
     private:
-        // SetCurrentTaskInfo, but not a cancelation point
+        // SetCurrentTaskInfo, but not a cancellation point
         nonvirtual void SetCurrentTaskInfo_ (const CurrentTaskInfo& taskInfo);
 
     private:
@@ -345,7 +345,7 @@ namespace Stroika::Foundation::Execution {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d5 - SetProgress is cancelation point")]] void SetCurrentProgressAndThrowIfCanceled (ProgressRangeType currentProgress);
+        [[deprecated ("Since Stroika v3.0d5 - SetProgress is cancellation point")]] void SetCurrentProgressAndThrowIfCanceled (ProgressRangeType currentProgress);
     };
 
     /**

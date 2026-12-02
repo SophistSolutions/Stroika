@@ -61,7 +61,7 @@ namespace Stroika::Foundation::Execution {
     class AbortableMutex {
     public:
         /**
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual void lock ();
 

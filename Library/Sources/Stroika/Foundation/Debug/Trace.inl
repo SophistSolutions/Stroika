@@ -31,7 +31,7 @@ namespace Stroika::Foundation::Debug {
 
     public:
         /**
-         *   \note DbgTrace() is NOT a cancelation point, so you can call this freely without worrying about Throw (ThreadAbortException) etc
+         *   \note DbgTrace() is NOT a cancellation point, so you can call this freely without worrying about Throw (ThreadAbortException) etc
          */
         [[deprecated ("Since Stroika v3.0d6 - use _f format strings")]] void EmitTraceMessage (const char* format, ...) noexcept;
         [[deprecated ("Since Stroika v3.0d6 - use _f format strings")]] void EmitTraceMessage (const wchar_t* format, ...) noexcept;

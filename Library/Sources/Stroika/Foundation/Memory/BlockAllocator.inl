@@ -210,7 +210,7 @@ namespace Stroika::Foundation::Memory {
             p = sHeadLink_.exchange (Private_::kLockedSentinel_, memory_order_acq_rel);
             if (p == Private_::kLockedSentinel_) [[unlikely]] {
                 // we stored and retrieved a sentinel. So no lock. Try again!
-                this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancelation point.
+                this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancellation point.
                 goto again;
             }
         }
@@ -276,7 +276,7 @@ namespace Stroika::Foundation::Memory {
             prevHead = sHeadLink_.exchange (Private_::kLockedSentinel_, memory_order_acq_rel);
             if (prevHead == Private_::kLockedSentinel_) [[unlikely]] {
                 // we stored and retrieved a sentinel. So no lock. Try again!
-                this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancelation point.
+                this_thread::yield (); // nb: until Stroika v2.0a209, this called Execution::Yield (), making this a cancellation point.
                 goto again;
             }
         }

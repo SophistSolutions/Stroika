@@ -144,8 +144,8 @@ namespace Stroika::Foundation::Streams::InputStream {
      *
      *  \note   For better performance, but some slight usage restrictions, consider using @see StreamReader
      * 
-     *  \note ***Cancelation Point***
-     *        Every InputStream implementation must make its Read (and Peek, and the other reads) a cancelation point: a read that
+     *  \note ***Cancellation Point***
+     *        Every InputStream implementation must make its Read (and Peek, and the other reads) a cancellation point: a read that
      *        blocks - waiting for data from a socket, pipe or tty - ends when its thread is aborted.
      */
 

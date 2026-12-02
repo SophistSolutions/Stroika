@@ -222,10 +222,10 @@ namespace {
                 Stroika::Frameworks::Test::WarnTestIssue ("TEST_TIMEOUT_EXECPETIONS_ took too long");
             }
         }
-        void TEST_ThreadCancelationOnAThreadWhichIsWaitingOnAnEvent_ ()
+        void TEST_ThreadCancellationOnAThreadWhichIsWaitingOnAnEvent_ ()
         {
-            Debug::TraceContextBumper traceCtx{"Deadlock block on waitable event and abort thread (thread cancelation)- "
-                                               "WAITABLE_EVENTS_::TEST_ThreadCancelationOnAThreadWhichIsWaitingOnAnEvent_"};
+            Debug::TraceContextBumper traceCtx{"Deadlock block on waitable event and abort thread (thread cancellation)- "
+                                               "WAITABLE_EVENTS_::TEST_ThreadCancellationOnAThreadWhichIsWaitingOnAnEvent_"};
             // Make a thread to wait a 'LONG TIME' on a single event, and verify it gets cancelled reasonably
             static constexpr Time::DurationSeconds kLONGTimeForThread2Wait_{60.0s}; // just has to be much more than the waits below
             static WaitableEvent                   s_autoResetEvent_{};
@@ -427,7 +427,7 @@ namespace {
         WAITABLE_EVENTS_::NOTIMEOUTS_ ();
         WAITABLE_EVENTS_::PingBackAndForthWithSimpleTimeouts_ ();
         WAITABLE_EVENTS_::TEST_TIMEOUT_EXECPETIONS_ ();
-        WAITABLE_EVENTS_::TEST_ThreadCancelationOnAThreadWhichIsWaitingOnAnEvent_ ();
+        WAITABLE_EVENTS_::TEST_ThreadCancellationOnAThreadWhichIsWaitingOnAnEvent_ ();
     }
 }
 
@@ -2036,7 +2036,7 @@ namespace {
 
     /*
      *  ThreadPool::AddTaskWithResult: GetResult () gives the task's value or exception - operation_canceled for a task aborted
-     *  while it ran, or removed before it ran - and waiting in it is a cancelation point, with a timeout
+     *  while it ran, or removed before it ran - and waiting in it is a cancellation point, with a timeout
      */
     GTEST_TEST (Foundation_Execution_Threads, ThreadPool_AddTaskWithResult_)
     {

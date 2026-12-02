@@ -38,7 +38,7 @@ namespace Stroika::Foundation::Execution {
     }
 
     /**
-     *  ConditionVariable is a thin abstraction/wrapper on a std::condition_variable, with support for Stroika thread Cancelation, and
+     *  ConditionVariable is a thin abstraction/wrapper on a std::condition_variable, with support for Stroika thread Cancellation, and
      *  other shortcuts to simplify use. (combines related mutex with condition variable). Since you always use a
      *  condition variable with a mutex, its helpful to also include the associated mutex in the condition variable (type can be
      *  changed with template parameters).
@@ -79,9 +79,9 @@ namespace Stroika::Foundation::Execution {
      *          }
      *      \endcode
      *
-     *  \note   Design Note on implementing thread cancelation
+     *  \note   Design Note on implementing thread cancellation
      * (@todo UPDATE DOCS IN LIGHT OF C++20)
-     *          >   There are three obvious ways to implement cancelation
+     *          >   There are three obvious ways to implement cancellation
      *
      *              >   Using EINTR (POSIX) and alertable states on windows - this is what we do most other places
      *                  in Stroika for thread cancelability.
@@ -94,7 +94,7 @@ namespace Stroika::Foundation::Execution {
      *                  This significantly adds to the cost of waiting (add/remove safely from linked list with thread safety) - but
      *                  that's probably still the best approach.
      *
-     *                  Also have to code this very carefully to avoid deadlocks, since the cancelation code needs to lock something to
+     *                  Also have to code this very carefully to avoid deadlocks, since the cancellation code needs to lock something to
      *                  allow it to safely signal the condition variable.
      *
      *                  ***Probably best approach but trickier todo***
@@ -176,7 +176,7 @@ namespace Stroika::Foundation::Execution {
          *  sConditionVariableWaitChunkTime is used iff kSupportsStopToken is false.
          * 
          *  When waiting, with kSupportsStopToken false, this max timeout is used chunk the waits into smaller chunks so
-         *  we can check for thread cancelation.
+         *  we can check for thread cancellation.
          * 
          *      This time value is generally NOT used in condition variable operation, except in a few disparate situations:
          * 
@@ -213,7 +213,7 @@ namespace Stroika::Foundation::Execution {
          *          the notified thread would immediately block again, waiting for the notifying
          *          thread to release the lock.
          *
-         *  \note   ***NOT a Cancelation Point***
+         *  \note   ***NOT a Cancellation Point***
          */
         nonvirtual void release_and_notify_one (LockType& lock) noexcept;
 
@@ -225,21 +225,21 @@ namespace Stroika::Foundation::Execution {
          *          one held by the waiting thread(s); in fact doing so is a pessimization, since
          *          the notified thread would immediately block again, waiting for the notifying
          *
-         *  \note   ***NOT a Cancelation Point***
+         *  \note   ***NOT a Cancellation Point***
          */
         nonvirtual void release_and_notify_all (LockType& lock) noexcept;
 
         /**
          *  \brief forward notify_one () call to underlying std::condition_variable'
          *
-         *  \note   ***NOT a Cancelation Point***
+         *  \note   ***NOT a Cancellation Point***
          */
         nonvirtual void notify_one () noexcept;
 
         /**
          *  \brief forward notify_all () call to underlying std::condition_variable'
          *
-         *  \note   ***NOT a Cancelation Point***
+         *  \note   ***NOT a Cancellation Point***
          */
         nonvirtual void notify_all () noexcept;
 
@@ -252,7 +252,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  Returns true if readyToWake () is why it woke, false on timeout - never a spurious wake.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  \note   The intention here is to be semantically IDENTICAL to condition_variable::wait_until () - except
          *          for adding support for thread interruption (and a minor point - Time::TimePointSeconds)
@@ -276,7 +276,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  Returns true if readyToWake () is why it woke, false on timeout - never a spurious wake.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  \note   The intention here is to be semantically IDENTICAL to condition_variable::wait_for () - except
          *          for adding support for thread interruption (and a minor point - Time::TimePointSeconds)
@@ -296,7 +296,7 @@ namespace Stroika::Foundation::Execution {
          *          fConditionVariable_.MutateDataNotifyAll ([=]() { fEndOfInput_ = true; });
          *      \endcode
          *
-         *  \note   ***Not Cancelation Point***     -- but perhaps should be???
+         *  \note   ***Not Cancellation Point***     -- but perhaps should be???
          */
         template <invocable FUNCTION>
         nonvirtual void MutateDataNotifyAll (FUNCTION&& mutatorFunction)
@@ -311,7 +311,7 @@ namespace Stroika::Foundation::Execution {
          *          fConditionVariable_.MutateDataNotifyOne ([=]() { fEndOfInput_ = true; });
          *      \endcode
          *
-         *  \note   ***Not Cancelation Point***     -- but perhaps should be???
+         *  \note   ***Not Cancellation Point***     -- but perhaps should be???
          */
         template <invocable FUNCTION>
         nonvirtual void MutateDataNotifyOne (FUNCTION&& mutatorFunction)

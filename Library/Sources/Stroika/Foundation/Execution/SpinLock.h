@@ -99,8 +99,8 @@ namespace Stroika::Foundation::Execution {
      *      o   Common::StdCompat::Lockable<SpinLock>
      *      o   not movable<SpinLock>, not copyable<SpinLock>  (as std::mutex)
      *
-     * \note   ***Not Cancelation Point***
-     *         SpinLock contains no cancelation points, and so can be used interchangeably with mutex - just for the performance differences
+     * \note   ***Not Cancellation Point***
+     *         SpinLock contains no cancellation points, and so can be used interchangeably with mutex - just for the performance differences
      *
      * \note   ***Memory ordering***
      *         You use a mutex to protect some data structure. A thread that acquires the lock needs to see the writes

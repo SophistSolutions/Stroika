@@ -139,7 +139,7 @@ namespace Stroika::Foundation::IO::Network {
              *
              *  @todo   Need timeout on this API? Or global (for instance) timeout?
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              */
             nonvirtual ConnectionOrientedStreamSocket::Ptr Accept () const;
 

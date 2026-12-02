@@ -98,7 +98,7 @@ namespace Stroika::Foundation::Streams {
         eDontBlock,
 
         /**
-         *  Note - even when blocking, Stroika APIs respect thread cancelation
+         *  Note - even when blocking, Stroika APIs respect thread cancellation
          */
         eBlockIfNoDataAvailable,
 

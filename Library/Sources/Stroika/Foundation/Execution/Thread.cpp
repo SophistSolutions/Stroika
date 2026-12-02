@@ -110,7 +110,7 @@ Thread::SuppressInterruptionInContext::~SuppressInterruptionInContext ()
      *  Would LIKE to do:
      *
      *  if (t_InterruptionSuppressDepth_ == 0 and t_Interrupting_ != InterruptFlagState_::eNone) {
-     *      DbgTrace ("~SuppressInterruptionInContext () completing with interruption pending, so this thread will interupt at the next cancelation point"_f);
+     *      DbgTrace ("~SuppressInterruptionInContext () completing with interruption pending, so this thread will interupt at the next cancellation point"_f);
      *  }
      *  But cannot safely/easily, because DbgTrace internally uses SuppressInterruptionInContext!
      */
@@ -814,7 +814,7 @@ bool Thread::Ptr::WaitForDoneUntilQuietly (Time::TimePointSeconds timeoutAt) con
 #endif
     Require (*this != nullptr);
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    CheckForInterruption (); // always a cancelation point
+    CheckForInterruption (); // always a cancellation point
     // a thread waiting for itself (an object destroyed from its own thread's callback, say) can never see itself finish: it
     // would just wait out the timeout (forever, by default)
     Require (GetID () != GetCurrentThreadID ());
@@ -956,7 +956,7 @@ void Thread::WaitForDoneUntil (const Traversal::Iterable<Ptr>& threads, Time::Ti
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     Debug::TraceContextBumper ctx{"Thread::WaitForDoneUntil", "threads={}, timeoutAt={}"_f, threads, timeoutAt};
 #endif
-    CheckForInterruption (); // always a cancelation point (even if empty list)
+    CheckForInterruption (); // always a cancellation point (even if empty list)
     // consider rewriting so we don't do this sequentially, but 'harvest' the ones completed (much as we did in Stroika v2.1), but perhaps no point.
     // This is probably fine.
     threads.Apply ([timeoutAt] (const Ptr& t) { t.WaitForDoneUntil (timeoutAt); });

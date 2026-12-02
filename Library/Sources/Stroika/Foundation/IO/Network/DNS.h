@@ -82,7 +82,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
 
     public:
         /**
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         virtual Expected<HostEntry> GetHostEntry (const String& hostNameOrAddress) const = 0;
 
@@ -90,7 +90,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
         /**
          *  The address's name; an address with none fails with errc::no_such_device.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         virtual Expected<String> ReverseLookup (const InternetAddress& address) const = 0;
     };
@@ -126,7 +126,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *  Or an IP address (e.g. 192.168.2.2, or fe80::3d83:d6d5:3823:33ea). Note - IP addresses (numeric) maybe wrapped in [] (required by SMTP)
          *  and if so, those names are automatically interpretted correctly (as numeric IP addresses).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual HostEntry GetHostEntry (const String& hostNameOrAddress) const;
         nonvirtual Expected<HostEntry> GetHostEntryQuietly (const String& hostNameOrAddress) const; ///< \brief the entry, or why not
@@ -136,7 +136,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *  Lookup the dns name associated with the given ip address (DNS PTR records, and whatever else the implementation
          *  consults). nullopt if it has none; throws if the lookup fails.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual optional<String> ReverseLookup (const InternetAddress& address) const;
 
@@ -151,7 +151,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *          }
          *      \endcode
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual Expected<String> ReverseLookupQuietly (const InternetAddress& address) const;
 
@@ -159,7 +159,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
         /**
          *  \brief simple wrapper on GetHostEntry - looking up the hostname/ip address and returning the list of associated ip addresses (or the argument ip address).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress) const;
         nonvirtual Sequence<InternetAddress> GetHostAddresses (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief only the addresses of that family
@@ -175,7 +175,7 @@ namespace Stroika::Foundation::IO::Network::DNS {
          *  it somehow cannot (e.g. if there are zero addresses associated with the given argument - errc::no_such_device - or a
          *  network error retrieving the information).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          */
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress) const;
         nonvirtual InternetAddress GetHostAddress (const String& hostNameOrAddress, InternetAddress::AddressFamily family) const; ///< \brief the first address of that family

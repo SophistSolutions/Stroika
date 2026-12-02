@@ -560,9 +560,9 @@ namespace Stroika::Foundation::Execution {
      *              write lock, so another writer can get in between - hence 'NonAtomically' - and the caller checks again, or
      *              starts over.
      *
-     *  \note ***Not Cancelation Point***: taking a Synchronized's lock (cget, rwget, load, store, lock, ...) is not a cancelation
+     *  \note ***Not Cancellation Point***: taking a Synchronized's lock (cget, rwget, load, store, lock, ...) is not a cancellation
      *        point. A thread waiting for the lock does not end when it is aborted: it waits till the lock is free - as with the
-     *        std::mutex it wraps. Making each lock a cancelation point would cost something on every lock, and would make it throw
+     *        std::mutex it wraps. Making each lock a cancellation point would cost something on every lock, and would make it throw
      *        where code cannot take a throw (a destructor, a noexcept function). So hold the lock only briefly, and never wait
      *        for another thread while holding a lock that thread may need.
      */
@@ -1107,7 +1107,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  The overload taking a timeout throws a timeout exception if readyToWake is still false once the timeout has passed.
          *
-         *  \note ***Cancelation Point***: a thread abort ends the wait, throwing Thread::AbortException. For code that must not throw
+         *  \note ***Cancellation Point***: a thread abort ends the wait, throwing Thread::AbortException. For code that must not throw
          *        - a destructor, a noexcept function - use WaitUninterruptibly.
          *
          *  \par Example Usage
@@ -1145,7 +1145,7 @@ namespace Stroika::Foundation::Execution {
          *  \brief Wait (readyToWake, timeout), but returns false if readyToWake is still false once the timeout has passed, rather
          *         than throw
          *
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          */
         template <predicate<const T&> PREDICATE>
         nonvirtual bool WaitQuietly (PREDICATE&& readyToWake, Time::DurationSeconds timeout)
@@ -1164,12 +1164,12 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \brief Wait (readyToWake) - but NOT a cancelation point: a thread abort does not end this wait
+         *  \brief Wait (readyToWake) - but NOT a cancellation point: a thread abort does not end this wait
          *
          *  For code that must not throw - a destructor, a noexcept function - waiting for something sure to come soon (another
          *  thread finishing a callback, say). It waits however long readyToWake takes to come true, and readyToWake must not throw.
          *
-         *  \note ***Not Cancelation Point***
+         *  \note ***Not Cancellation Point***
          */
         template <predicate<const T&> PREDICATE>
         nonvirtual void WaitUninterruptibly (PREDICATE&& readyToWake) noexcept
@@ -1290,7 +1290,7 @@ namespace Stroika::Foundation::Execution {
     auto operator+= (Synchronized<T, TRAITS>& lhs, RHSTYPE rhs) -> decltype (lhs.rwget ()->operator+= (rhs));
 
     /**
-     * QuickSynchronized will always use a mutex which is quick, and not a cancelation point. It will typically be
+     * QuickSynchronized will always use a mutex which is quick, and not a cancellation point. It will typically be
      * implemented using a std::mutex, or a SpinLock, whichever is faster. So - don't use this where you hold
      * onto the lock for extended periods ;-).
      */

@@ -127,7 +127,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   Throws a timeout on timeout - @see Execution::ThrowError (errc::timed_out).
          *  
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see WaitQuietly
          *  @see WaitUntil
@@ -142,7 +142,7 @@ namespace Stroika::Foundation::Execution {
          *
          *   Returns set of file descriptors which are ready, or empty set if timeout.
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitUntil
@@ -157,7 +157,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note   Throws a timeout on timeout - @see Execution::ThrowError (errc::timed_out).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitQuietly
@@ -173,7 +173,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  if timeout is <= 0, this will not wait (but may still find some file descriptors ready).
          *
-         *  \note   ***Cancelation Point***
+         *  \note   ***Cancellation Point***
          *
          *  @see Wait
          *  @see WaitQuietly

@@ -133,7 +133,7 @@ namespace Stroika::Foundation::Execution {
          *  \note   It is important (required) that all tasks added to a ThreadPool respond in a timely manner to Thread Abort.
          *          ThreadPool counts on that for clean shutdown.
          * 
-         *          This means periodically calling CheckForInterruption () and that any waits respect thread cancelation (stop_token).
+         *          This means periodically calling CheckForInterruption () and that any waits respect thread cancellation (stop_token).
          * 
          *          Tasks may exit via exception, but nothing will be done with that exception (beyond DbgTrace logging). So generally
          *          not a good idea, except for ThreadAbort handling.
@@ -170,7 +170,7 @@ namespace Stroika::Foundation::Execution {
          *  ends - SetPoolSize waits for that, so it can wait as long as that task runs. GetPoolSize () reports the new size at
          *  once.
          *
-         *  \note   ***Cancelation Point*** - aborted while it waits, the threads chosen still go, at the next SetPoolSize ().
+         *  \note   ***Cancellation Point*** - aborted while it waits, the threads chosen still go, at the next SetPoolSize ().
          */
         nonvirtual void SetPoolSize (unsigned int poolSize);
 
@@ -202,7 +202,7 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief What AddTaskWithResult returns: the task's ID, and - once the task is done - its result. Copies share the result.
          *
-         *  Like a std::shared_future, except that waiting for the result is a cancelation point.
+         *  Like a std::shared_future, except that waiting for the result is a cancellation point.
          */
         template <typename R>
         class TaskWithResult {
@@ -234,7 +234,7 @@ namespace Stroika::Foundation::Execution {
              *
              *  Throws errc::timed_out (@see ThrowError) if the task is not done in time.
              *
-             *  \note   ***Cancelation Point*** - unlike std::future's get ()
+             *  \note   ***Cancellation Point*** - unlike std::future's get ()
              */
             nonvirtual ResultType GetResult (Time::DurationSeconds timeout = Time::kInfinity) const;
 
@@ -242,7 +242,7 @@ namespace Stroika::Foundation::Execution {
             /**
              *  \brief GetResult (), waiting until timeoutAt
              *
-             *  \note   ***Cancelation Point***
+             *  \note   ***Cancellation Point***
              */
             nonvirtual ResultType GetResultUntil (Time::TimePointSeconds timeoutAt) const;
 
@@ -387,7 +387,7 @@ namespace Stroika::Foundation::Execution {
          *         But - its perfectly legal to add new tasks after this returns, so the task count could increase (if tasks were added) after
          *         this returns without exception (obviously there are likely more tasks if it returns with a timeout exception).
          *
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          */
         nonvirtual void WaitForTasksDone (const Traversal::Iterable<TaskID>& tasks, Time::DurationSeconds timeout = Time::kInfinity) const;
         nonvirtual void WaitForTasksDone (Time::DurationSeconds timeout = Time::kInfinity) const;
@@ -403,7 +403,7 @@ namespace Stroika::Foundation::Execution {
          *         But - its perfectly legal to add new tasks after this returns, so the task count could increase (if tasks were added) after
          *         this returns without exception (obviously there are likely more tasks if it returns with a timeout exception).
          *
-         *  \note ***Cancelation Point***
+         *  \note ***Cancellation Point***
          */
         nonvirtual void WaitForTasksDoneUntil (const Traversal::Iterable<TaskID>& tasks, Time::TimePointSeconds timeoutAt) const;
         nonvirtual void WaitForTasksDoneUntil (Time::TimePointSeconds timeoutAt) const;

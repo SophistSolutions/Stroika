@@ -215,7 +215,7 @@ namespace Stroika::Foundation::IO::Network {
              *
              *  @see https://linux.die.net/man/2/sendto
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              */
             nonvirtual void SendTo (span<const byte> data, const SocketAddress& sockAddr) const;
 
@@ -250,7 +250,7 @@ namespace Stroika::Foundation::IO::Network {
              *  @todo Let SendTo pick the interface (and source address) a datagram goes out of -
              *        https://github.com/SophistSolutions/Stroika/issues/1202
              *
-             *  \note ***Cancelation Point***
+             *  \note ***Cancellation Point***
              */
             nonvirtual span<byte> ReceiveFrom (span<byte> into, int flag, SocketAddress* fromAddress, Time::DurationSeconds timeout = Time::kInfinity) const;
             nonvirtual span<byte> ReceiveFrom (span<byte> into, int flag, SocketAddress* fromAddress, optional<PacketInfo>* packetInfo,

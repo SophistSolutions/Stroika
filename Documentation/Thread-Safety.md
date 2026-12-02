@@ -181,21 +181,21 @@ Synchronized.h has tables for choosing among its kinds, and for reading then wri
 - **Re-check after re-locking**: never write back a copy taken before the lock was released - look it up again. A timer
   removed while its callback ran came back that way.
 
-### Threads and cancelation
+### Threads and cancellation
 
 A Stroika thread can be canceled - aborted, by `Thread::Ptr::Abort ()` - which standard C++ offers only as a
 `std::stop_token` that the thread's own code must check. An abort is cooperative: the aborted thread throws
-`Thread::AbortException` at its next cancelation point - a function, usually one that blocks, that checks for an abort:
-`Sleep`, a `WaitableEvent` or `BlockingQueue` wait, socket and stream reads and writes (each documented ***Cancelation
+`Thread::AbortException` at its next cancellation point - a function, usually one that blocks, that checks for an abort:
+`Sleep`, a `WaitableEvent` or `BlockingQueue` wait, socket and stream reads and writes (each documented ***Cancellation
 Point***). Code with a long loop of its own calls `Thread::CheckForInterruption ()` in it. Thread.h has the details.
 
-- **Code a thread runs expects an `AbortException` at each cancelation point**, and unwinds cleanly from it: its locks
+- **Code a thread runs expects an `AbortException` at each cancellation point**, and unwinds cleanly from it: its locks
   held as lock objects, which release as they unwind, and no shared state left half changed.
-- **Locking a mutex is not a cancelation point** - nor is a `std::condition_variable` wait - so a thread blocked on a
+- **Locking a mutex is not a cancellation point** - nor is a `std::condition_variable` wait - so a thread blocked on a
   lock cannot be aborted out of it. That is why waiting for a thread that may need a lock you hold deadlocks, even if
   you abort the thread first.
 - **A wait that must not throw** - in a destructor, or a `noexcept` `Remove` - uses `std::condition_variable`:
-  `Execution::ConditionVariable`'s waits are cancelation points.
+  `Execution::ConditionVariable`'s waits are cancellation points.
 - **A thread cannot wait for itself**: a stop-and-wait path its own callbacks can reach checks whether it is that
   thread, and then only aborts. `Thread::Ptr`'s waits require that they are not called on the thread they wait for.
 - **Declare a thread member last**, so it is destroyed first - before what its thread uses. It is constructed last too,

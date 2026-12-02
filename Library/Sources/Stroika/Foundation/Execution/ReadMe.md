@@ -40,7 +40,7 @@ Execution pattern classes (external process runner, exception handling support, 
 - [Sleep.h](Sleep.h)
 - [SpinLock.h](SpinLock.h)
 - [Synchronized.h](Synchronized.h) - very useful pattern - like java/c# synchronized/lock - wrap object with its lock
-- [Thread.h](Thread.h) - very helpful wrapper on std::thread supporting cancelation
+- [Thread.h](Thread.h) - very helpful wrapper on std::thread supporting cancellation
 - [ThreadPool.h](ThreadPool.h) - queue tasks and run them on a fixed size set of threads as the threads become ready
 - [TimedLock.h](TimedLock.h) - acquire a lock with a deadline, throwing on timeout
 - [Timeout.h](Timeout.h) - how Stroika reports a timeout, and the helpers that raise one

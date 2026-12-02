@@ -44,7 +44,7 @@ namespace Stroika::Foundation::Execution {
      *      do_someting_dont_know_how_long_it_will_take();
      *      Execution::ThrowTimeoutExceptionAfter (timeoutAfter);
      *
-     *  \note   ***Cancelation Point***
+     *  \note   ***Cancellation Point***
      */
     template <typename EXCEPTION>
     void ThrowTimeoutExceptionAfter (Time::TimePointSeconds afterTickCount, EXCEPTION&& exception2Throw);
