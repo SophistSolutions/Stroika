@@ -256,7 +256,7 @@ namespace Stroika::Frameworks::WebServer {
             static constexpr bool          kDefault_AutoComputeETagResponse{true};
             static constexpr Duration      kDefault_AutomaticTCPDisconnectOnClose{2.0s};
             static constexpr optional<int> kDefault_Linger{nullopt}; // intentionally optional-valued
-            static constexpr bool kDefault_TCPNoDelay{true}; // https://brooker.co.za/blog/2024/05/09/nagle.html (defaults to NO DELAY - disable Nagle - because we are carefully to only write once when the response is fully read)
+            static constexpr bool kDefault_TCPNoDelay{true}; // https://brooker.co.za/blog/2024/05/09/nagle.html (defaults to NO DELAY - disable Nagle - because we are careful to only write once when the response is fully read)
         };
         static const Options kDefaultOptions;
 
