@@ -27,6 +27,8 @@
  *          a restriction on callers: it is why the wakeup channel EventFD hands out has to be a (loopback
  *          UDP) socket there, where an event HANDLE would be cheaper. @see mkEventFD () and
  *          https://github.com/SophistSolutions/Stroika/issues/843
+ *
+ *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
  */
 
 namespace Stroika::Foundation::Execution {
