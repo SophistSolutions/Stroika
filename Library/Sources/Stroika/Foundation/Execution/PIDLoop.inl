@@ -70,7 +70,7 @@ namespace Stroika::Foundation::Execution {
     template <typename CONTROL_VAR_TYPE>
     inline auto PIDLoop<CONTROL_VAR_TYPE>::GetSetPoint () const -> ValueType
     {
-        return fUpdatableParams_->fSetPoint_;
+        return fUpdatableParams_.cget ()->fSetPoint_;
     }
     template <typename CONTROL_VAR_TYPE>
     inline void PIDLoop<CONTROL_VAR_TYPE>::SetSetPoint (ValueType sp)

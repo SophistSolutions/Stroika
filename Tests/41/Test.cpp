@@ -260,6 +260,10 @@ namespace {
     }
 }
 
+// Synchronized's operator^ is deprecated - tested until it is removed
+DISABLE_COMPILER_MSC_WARNING_START (4996);
+DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 namespace {
     GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SetSpecificSyncMethods)
     {
@@ -272,22 +276,9 @@ namespace {
         EXPECT_EQ (acufpgaSensors2, (Set<int>{2}));
     }
 }
-
-namespace {
-    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, OverloadsWithSyncMethods_)
-    {
-        Debug::TraceContextBumper traceCtx{"{}::OverloadsWithSyncMethods_"};
-        String                    xx;
-        Synchronized<String>      yy;
-        if (xx != yy) {
-        }
-        optional<String> xxo;
-        if (xxo != yy) {
-        }
-        if (xxo == yy) {
-        }
-    }
-}
+DISABLE_COMPILER_MSC_WARNING_END (4996);
+DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 
 namespace {
     namespace Test7_Synchronized_ {
@@ -298,17 +289,17 @@ namespace {
                 {
                     Synchronized<int> tmp;
                     tmp = 4;
-                    int a{tmp};
+                    int a{tmp.load ()};
                     EXPECT_EQ (a, 4);
                 }
                 {
                     Synchronized<int> tmp{4};
-                    int               a{tmp};
+                    int               a{tmp.load ()};
                     EXPECT_EQ (a, 4);
                 }
                 {
                     Synchronized<String> tmp{"x"};
-                    String               a{tmp};
+                    String               a{tmp.load ()};
                     EXPECT_EQ (a, "x");
                     EXPECT_EQ (tmp.cget ()->find ('z'), string::npos);
                     EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
@@ -317,7 +308,7 @@ namespace {
                     // make sure explicit locks work too - recursive, as reading tmp, holding that lock, locks it again
                     static RecursiveSynchronized<String> tmp{"x"};
                     [[maybe_unused]] auto&&              critSec = lock_guard{tmp};
-                    String                               a{tmp};
+                    String                               a{tmp.load ()};
                     EXPECT_EQ (a, "x");
                     EXPECT_EQ (tmp.cget ()->find ('z'), string::npos);
                     EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
@@ -343,7 +334,12 @@ namespace {
                 decrementer.Start ();
                 incrementer.WaitForDone ();
                 decrementer.WaitForDone ();
-                EXPECT_EQ (s, INTISH_TYPE (0));
+                if constexpr (requires { s.load (); }) {
+                    EXPECT_TRUE (s.load () == 0); // a Synchronized: its value
+                }
+                else {
+                    EXPECT_TRUE (s == 0);
+                }
             }
             void DoThreadTest_ ()
             {
@@ -469,8 +465,8 @@ namespace {
 
 namespace {
     /*
-     *  load (), store (), operator T and the comparisons work with every mutex - not only a recursive one - each taking (and
-     *  releasing) a lock of its own; and a WaitableSynchronized's store () wakes its waiters, as the end of its WriteLock does
+     *  load (), store () and copying work with every mutex - not only a recursive one - each taking (and releasing) a lock of
+     *  its own; and a WaitableSynchronized's store () wakes its waiters, as the end of its WriteLock does
      */
     GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedLoadStoreAnyMutex_)
     {
@@ -478,15 +474,8 @@ namespace {
         auto                      check = [] (auto& s) {
             s.store (1);
             EXPECT_EQ (s.load (), 1);
-            int i = s; // operator T
-            EXPECT_EQ (i, 1);
-            EXPECT_TRUE (s == 1);
-            EXPECT_TRUE (s < 2);
-            remove_cvref_t<decltype (s)> two{2};
-            EXPECT_TRUE (s != two);
-            EXPECT_TRUE (s < two);
-            const auto& sameObject = s;
-            EXPECT_TRUE (s == sameObject); // locks one side, then the other - never both at once
+            remove_cvref_t<decltype (s)> copy = s; // the copy constructor: a Synchronized alone is never made into a T
+            EXPECT_EQ (copy.load (), 1);
         };
         {
             Synchronized<int, SynchronizedSupport::DefaultTraits<mutex>> s{0};

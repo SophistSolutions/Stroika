@@ -162,7 +162,7 @@ namespace {
             sLastResult_ = ReadMountInfo_MTabLikeFile_ (FileInputStream::New (kUseFile2List_, IO::FileSystem::FileInputStream::eNotSeekable));
             sFirstTime_ = false;
         }
-        return sLastResult_;
+        return sLastResult_.load ();
     }
 }
 #endif

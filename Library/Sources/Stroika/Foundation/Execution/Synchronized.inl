@@ -329,7 +329,7 @@ namespace Stroika::Foundation::Execution {
     template <typename T, typename TRAITS>
     template <typename... ARGUMENT_TYPES>
     constexpr Synchronized<T, TRAITS>::Synchronized (ARGUMENT_TYPES&&... args)
-        requires (constructible_from<T, ARGUMENT_TYPES...>)
+        requires (constructible_from<T, ARGUMENT_TYPES...> and not Private_::ISoleArgumentIs_<Synchronized, ARGUMENT_TYPES...>)
         : fProtectedValue_ (forward<ARGUMENT_TYPES> (args)...) // use () not {} so works with T with explicit CTOR (empirically has trouble - not sure why)
     {
     }
@@ -373,11 +373,6 @@ namespace Stroika::Foundation::Execution {
         ++fWriteLockCount_;
         NotifyWaiters_ ();
         return *this;
-    }
-    template <typename T, typename TRAITS>
-    inline Synchronized<T, TRAITS>::operator T () const
-    {
-        return load ();
     }
     template <typename T, typename TRAITS>
     inline T Synchronized<T, TRAITS>::load () const
@@ -474,11 +469,6 @@ namespace Stroika::Foundation::Execution {
         return WriteLock{this, move (critSec)};
     }
     template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::operator->() const -> ReadLock
-    {
-        return ReadLock{this};
-    }
-    template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::lock_shared () const
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
@@ -547,30 +537,6 @@ namespace Stroika::Foundation::Execution {
         NoteLockStateChanged_ (L"Unlocked");
         NotifyWaiters_ ();
         fMutex_.unlock ();
-    }
-    template <typename T, typename TRAITS>
-    inline bool Synchronized<T, TRAITS>::operator== (const Synchronized& rhs) const
-        requires (equality_comparable<T>)
-    {
-        return load () == rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline bool Synchronized<T, TRAITS>::operator== (const T& rhs) const
-        requires (equality_comparable<T>)
-    {
-        return load () == rhs;
-    }
-    template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::operator<=> (const Synchronized& rhs) const
-        requires (three_way_comparable<T>)
-    {
-        return load () <=> rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline auto Synchronized<T, TRAITS>::operator<=> (const T& rhs) const
-        requires (three_way_comparable<T>)
-    {
-        return load () <=> rhs;
     }
     template <typename T, typename TRAITS>
     inline bool Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly ([[maybe_unused]] ReadLock* lockBeingUpgraded,
@@ -971,81 +937,6 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
-     ********************************** operator^ ***********************************
-     ********************************************************************************
-     */
-
-    template <typename T, typename TRAITS>
-    inline auto operator^ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} ^ T{})
-    {
-        return lhs.load () ^ rhs;
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator^ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{})
-    {
-        return lhs ^ rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator^ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{})
-    {
-        // preload to avoid possible deadlock
-        auto l = lhs.load ();
-        auto r = rhs.load ();
-        return l ^ r;
-    }
-
-    /*
-     ********************************************************************************
-     ********************************** operator* ***********************************
-     ********************************************************************************
-     */
-
-    template <typename T, typename TRAITS>
-    inline auto operator* (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} * T{})
-    {
-        return lhs.load () * rhs;
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator* (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{})
-    {
-        return lhs * rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator* (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{})
-    {
-        // preload to avoid possible deadlock
-        auto l = lhs.load ();
-        auto r = rhs.load ();
-        return l * r;
-    }
-
-    /*
-     ********************************************************************************
-     ********************************** operator+ ***********************************
-     ********************************************************************************
-     */
-
-    template <typename T, typename TRAITS>
-    inline auto operator+ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} + T{})
-    {
-        return lhs.load () + rhs;
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator+ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{})
-    {
-        return lhs + rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator+ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{})
-    {
-        // preload to avoid possible deadlock
-        auto l = lhs.load ();
-        auto r = rhs.load ();
-        return l + r;
-    }
-
-    /*
-     ********************************************************************************
      ********************************** operator-= **********************************
      ********************************************************************************
      */
@@ -1070,31 +961,6 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
-     ********************************** operator- ***********************************
-     ********************************************************************************
-     */
-
-    template <typename T, typename TRAITS>
-    inline auto operator- (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} - T{})
-    {
-        return lhs.load () + rhs;
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator- (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{})
-    {
-        return lhs - rhs.load ();
-    }
-    template <typename T, typename TRAITS>
-    inline auto operator- (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{})
-    {
-        // preload to avoid possible deadlock
-        auto l = lhs.load ();
-        auto r = rhs.load ();
-        return l - r;
-    }
-
-    /*
-     ********************************************************************************
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
@@ -1105,5 +971,119 @@ namespace Stroika::Foundation::Execution {
     template <typename MUTEX>
     using Tracing_Synchronized_Traits [[deprecated ("Since Stroika v3.0d26 - use SynchronizedSupport::TracingTraits")]] =
         SynchronizedSupport::TracingTraits<MUTEX>;
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::operator T () const
+    {
+        return load ();
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::operator->() const -> ReadLock
+    {
+        return ReadLock{this};
+    }
+    template <typename T, typename TRAITS>
+    inline bool Synchronized<T, TRAITS>::operator== (const Synchronized& rhs) const
+        requires (equality_comparable<T>)
+    {
+        return load () == rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    inline bool Synchronized<T, TRAITS>::operator== (const T& rhs) const
+        requires (equality_comparable<T>)
+    {
+        return load () == rhs;
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::operator<=> (const Synchronized& rhs) const
+        requires (three_way_comparable<T>)
+    {
+        return load () <=> rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::operator<=> (const T& rhs) const
+        requires (three_way_comparable<T>)
+    {
+        return load () <=> rhs;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator^ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} ^ T{})
+    {
+        return lhs.load () ^ rhs;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator^ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{})
+    {
+        return lhs ^ rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator^ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{})
+    {
+        auto l = lhs.load ();
+        auto r = rhs.load ();
+        return l ^ r;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator* (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} * T{})
+    {
+        return lhs.load () * rhs;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator* (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{})
+    {
+        return lhs * rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator* (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{})
+    {
+        auto l = lhs.load ();
+        auto r = rhs.load ();
+        return l * r;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator+ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} + T{})
+    {
+        return lhs.load () + rhs;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator+ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{})
+    {
+        return lhs + rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator+ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{})
+    {
+        auto l = lhs.load ();
+        auto r = rhs.load ();
+        return l + r;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator- (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} - T{})
+    {
+        return lhs.load () + rhs;
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator- (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{})
+    {
+        return lhs - rhs.load ();
+    }
+    template <typename T, typename TRAITS>
+    [[deprecated ("Since Stroika v3.0d26 use load () - the operator hid the lock it took")]] inline auto
+    operator- (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{})
+    {
+        auto l = lhs.load ();
+        auto r = rhs.load ();
+        return l - r;
+    }
 
 }

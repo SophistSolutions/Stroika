@@ -78,7 +78,7 @@ namespace {
                     SIGINT, SignalHandler ([&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }));
                 ::raise (SIGINT);
                 Execution::Sleep (0.5s); // delivery could be delayed because signal is pushed to another thread
-                EXPECT_TRUE (called);
+                EXPECT_TRUE (called.load ());
             }
         }
     }

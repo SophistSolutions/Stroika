@@ -235,7 +235,7 @@ void Logger::Shutdown_ ()
 auto Logger::GetAppenders () const -> Traversal::Iterable<shared_ptr<IAppenderRep>>
 {
     AssertNotNull (fRep_); // must be called while Logger::Activator exists (see Logger class description)
-    return fRep_->fAppenders_;
+    return fRep_->fAppenders_.load ();
 }
 
 void Logger::SetAppenders (const shared_ptr<IAppenderRep>& rep)
@@ -259,7 +259,7 @@ void Logger::AddAppender (const shared_ptr<IAppenderRep>& rep)
 void Logger::Log_ (Priority logLevel, const String& msg)
 {
     AssertNotNull (fRep_); // must be called while Logger::Activator exists
-    if (not fRep_->fAppenders_->empty ()) {
+    if (not fRep_->fAppenders_.cget ()->empty ()) {
         auto p = make_pair (logLevel, msg);
         if (fRep_->fSuppressDuplicatesThreshold_.cget ()->has_value ()) {
             auto lastMsgLocked = fRep_->fLastMessages_.rwget ();

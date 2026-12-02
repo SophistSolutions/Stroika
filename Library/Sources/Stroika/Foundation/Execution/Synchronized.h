@@ -28,19 +28,6 @@
  *  \file
  *
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
- *
- * TODO:
- *      @todo   Deadlock from two threads doing UpgradeLockNonAtomically(quietly) is ??? detectable, so in DEBUG builds translate that to an
- *              assert error?
- *
- *      @todo   https://github.com/SophistSolutions/Stroika/issues/749 (STK-613) - Synchronized<>::ReadLock and WriteLock could be more efficient if not subclassing each other
- *
- *      @todo   https://github.com/SophistSolutions/Stroika/issues/792 (STK-657) - experiment with some sort of shared_recursive_mutex - not sure good idea in general, but maybe a limited form can be used in synchronized
- *
- *      @todo   Tons of cleanups, orthogonality, docs, etc.
- *
- *      @todo   consider/doc choice on explicit operator T ()
- *
  */
 
 namespace Stroika::Foundation::Execution {
@@ -85,6 +72,13 @@ namespace Stroika::Foundation::Execution {
          */
         template <typename TRAITS>
         concept IWaitableTraits_ = requires { typename TRAITS::ConditionVariableType; };
+
+        /*
+         *  ARGS is a single argument of type SYNCHRONIZED (any const or reference): a copy - which Synchronized's forwarding
+         *  constructor leaves to its copy constructor, rather than make a T from it
+         */
+        template <typename SYNCHRONIZED, typename... ARGS>
+        concept ISoleArgumentIs_ = sizeof...(ARGS) == 1 and (same_as<remove_cvref_t<ARGS>, SYNCHRONIZED> and ...);
 
         /*
          *  The type of each member only waiting uses, where it is not used: empty, and so no space - but not Common::Empty. A
@@ -323,7 +317,7 @@ namespace Stroika::Foundation::Execution {
              *  usable, as reading the value then locks again. If you mean to use differently, specialize.
              *
              *  \note Unlike kIsRecursiveLockMutex, about locking again to read - which reading the value through the Synchronized
-             *        (load (), cget (), s->) does. The two differ only for a mutex that allows a second read lock, but not a
+             *        (load () or cget ()) does. The two differ only for a mutex that allows a second read lock, but not a
              *        second write lock (a custom traits' - none of Stroika's).
              *
              *  \note Before Stroika v3.0d26, it was true for shared_mutex and shared_timed_mutex too.
@@ -421,14 +415,13 @@ namespace Stroika::Foundation::Execution {
      *          but safely in a thread safe manner, from multiple threads. This is similar to std::atomic.
      *
      *  The idea behind any of these synchronized classes is that they can be used freely from
-     *  different threads without worry of data corruption. Each single operation - load (), store (), s->X, or one
-     *  cget () or rwget () used within one expression - takes the lock, does its work, and releases the lock: on its own it
-     *  is atomic.
+     *  different threads without worry of data corruption. Each single operation - load (), store (), or one cget () or
+     *  rwget () used within one expression - takes the lock, does its work, and releases the lock: on its own it is atomic.
      *
      *  But two such operations are two locks, and another thread can change the value between them. So two lines like
      *      \code
-     *          if (fCounts_->ContainsKey (k)) {        // lock, check, unlock
-     *              fCounts_.rwget ()->Add (k, n);      // lock, change, unlock - k may be gone by now
+     *          if (fCounts_.cget ()->ContainsKey (k)) {    // lock, check, unlock
+     *              fCounts_.rwget ()->Add (k, n);          // lock, change, unlock - k may be gone by now
      *          }
      *      \endcode
      *  read like one atomic check-then-act, but are not. Anything that must hold across several steps - a check and the
@@ -447,11 +440,22 @@ namespace Stroika::Foundation::Execution {
      *
      *  \par Locking
      *
-     *  Every Synchronized can be locked, by a lock object - cget () or rwget () (a ReadLock or WriteLock; an UpgradableLock for
-     *  an UpgradableSynchronized) - which holds the lock, and gives the value through it, so nothing locks again. Only a
-     *  RecursiveSynchronized can also be locked with no lock object - lock (), lock_guard{s} - as only there may a thread lock
-     *  it again, to reach the value, while it holds it. And no thread may lock a Synchronized it holds again, in any mode -
-     *  even a second ReadLock - but a RecursiveSynchronized: Debug builds assert it.
+     *  There are two ways to hold a Synchronized's lock across several steps:
+     *      \code
+     *          {
+     *              Synchronized<Stats>::WriteLock lk = fStats_.rwget ();   // a lock object - any Synchronized
+     *              lk->fCount++;                                           // the value through lk: no second lock
+     *          }
+     *          {
+     *              lock_guard critSec{fRecursiveStats_};                   // no lock object - a RecursiveSynchronized ONLY
+     *              fRecursiveStats_.rwget ()->fCount++;                    // the value through fRecursiveStats_: locks it again
+     *          }
+     *      \endcode
+     *  Use the first - for most code, and always the safer: rwget () gives a WriteLock, cget () a ReadLock (an
+     *  UpgradableSynchronized also has an UpgradableLock), which holds the lock and gives the value through it, so nothing
+     *  locks again. The second works only where a thread may lock the Synchronized again while it holds it - a recursive
+     *  mutex: on any other Synchronized, lock_guard{s} does not compile (it has no lock ()). No thread may lock a Synchronized
+     *  it holds again, in any mode - even a second ReadLock - but a RecursiveSynchronized: Debug builds assert it.
      *
      *  \par Which Synchronized
      *
@@ -544,13 +548,6 @@ namespace Stroika::Foundation::Execution {
      *          }
      *      \endcode
      *
-     *  \note   We consider supporting operator-> for Synchronized<> - and overloading on const to see if we use a Read Lock or a Write lock.
-     *          The problem is - that IF its called through a non-const object, it will select the non-const (write lock) even though all that
-     *          was needed was the read lock! So this paradigm - though more terse and clear - just encourages inefficient coding (so we
-     *          have no read locks - all locks write locks).
-     *
-     *          So ONLY support operator-> const overload (brevity and more common than for write). To write - use rwget().
-     * 
      *  \note Upgrading a read lock to a write lock
      *        Straight from a ReadLock, an upgrade can deadlock - two threads each holding one, each waiting for the other's to
      *        end - so there is no such upgrade. Instead:
@@ -565,11 +562,6 @@ namespace Stroika::Foundation::Execution {
      *        std::mutex it wraps. Making each lock a cancelation point would cost something on every lock, and would make it throw
      *        where code cannot take a throw (a destructor, a noexcept function). So hold the lock only briefly, and never wait
      *        for another thread while holding a lock that thread may need.
-     *
-     *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
-     *      o   static_assert (equality_comparable<T> ==> equality_comparable<Synchronized<T>>);
-     *      o   static_assert (totally_ordered<T> ==> totally_ordered<Synchronized<T>>);
-     * 
      */
     template <typename T, typename TRAITS = SynchronizedSupport::DefaultTraits<>>
     class Synchronized : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
@@ -605,10 +597,12 @@ namespace Stroika::Foundation::Execution {
          *  It is constexpr where T's constructor and the mutex's are (std::mutex's - the default - and SpinLock's are;
          *  recursive_mutex's is not), so such a Synchronized can be constinit - as the rep a singleton makes on first use is
          *  held (@see Design-Overview.md, "Final Singleton objects").
+         *
+         *  A Synchronized alone - const or not, an rvalue too - is copied, by the copy constructor: never made into a T.
          */
         template <typename... ARGUMENT_TYPES>
         constexpr Synchronized (ARGUMENT_TYPES&&... args)
-            requires (constructible_from<T, ARGUMENT_TYPES...>);
+            requires (constructible_from<T, ARGUMENT_TYPES...> and not Private_::ISoleArgumentIs_<Synchronized, ARGUMENT_TYPES...>);
         Synchronized (const Synchronized& src);
 
     public:
@@ -619,18 +613,7 @@ namespace Stroika::Foundation::Execution {
         nonvirtual Synchronized& operator= (const T& rhs);
 
     public:
-        /**
-         *  Synonym for load ()
-         *
-         *  \note   Do with non-explicit. This makes usage more terse
-         *          for cases like:
-         *              Synchronized<T> sX_;
-         *              T Accessor ()  { return sX_; }
-         *
-         *  \note   Like load (), it takes a lock of its own: so not while this thread holds a lock on this Synchronized, unless
-         *          the mutex is recursive (@see load ()).
-         */
-        nonvirtual operator T () const;
+        [[deprecated ("Since Stroika v3.0d26 use load () - an implicit read hid the lock it took")]] nonvirtual operator T () const;
 
     public:
         /**
@@ -643,14 +626,15 @@ namespace Stroika::Foundation::Execution {
          *  \par Example Usage
          *      \code
          *          Synchronized<Thread::Ptr> sharedData;
-         *          sharedData.load ().AbortAndWaitTilDone ();  // copies Thread::Ptr and doesn't maintain lock during wait
-         *          sharedData->AbortAndWaitTilDone ();         // works off internal copy of thread object, and maintains the lock while accessing
+         *          sharedData.load ().AbortAndWaitTilDone ();      // a copy of the Thread::Ptr: no lock held while it waits
+         *          sharedData.cget ()->AbortAndWaitTilDone ();     // the Thread::Ptr itself - its lock held all the while it waits: avoid
          *      \endcode
          *
-         *  \note   load () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
-         *          (a ReadLock or WriteLock) only with a recursive mutex (RecursiveSynchronized). With another, it would wait
-         *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
-         *          load () instead.
+         *  \pre    This thread holds no lock on this Synchronized - no ReadLock, WriteLock or UpgradableLock; Debug builds assert it.
+         *          load () takes a lock of its own, which would wait for the one this thread holds: a deadlock (for a shared mutex,
+         *          undefined behavior). A thread holding a lock reads through it instead - that lock's own load ().
+         *
+         *  \note   A RecursiveSynchronized is the exception: its mutex lets the thread holding it lock it again.
          */
         nonvirtual T load () const;
         nonvirtual T load (const chrono::duration<double>& tryFor) const ///< \brief load (), giving up (throwing a timeout) after tryFor
@@ -663,10 +647,11 @@ namespace Stroika::Foundation::Execution {
          *  Save the given value into this synchronized object, acquiring the needed write lock first - and wake the threads waiting
          *  on it, as the end of every WriteLock does (@see WaitableSynchronized).
          *
-         *  \note   store () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
-         *          (a ReadLock or WriteLock) only with a recursive mutex (RecursiveSynchronized). With another, it would wait
-         *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
-         *          store () instead.
+         *  \pre    This thread holds no lock on this Synchronized - no ReadLock, WriteLock or UpgradableLock; Debug builds assert it.
+         *          store () takes a lock of its own, which would wait for the one this thread holds: a deadlock (for a shared mutex,
+         *          undefined behavior). A thread holding a WriteLock writes through it instead - that lock's own store ().
+         *
+         *  \note   A RecursiveSynchronized is the exception: its mutex lets the thread holding it lock it again.
          */
         nonvirtual void store (const T& v);
         nonvirtual void store (T&& v);                                             ///< \brief store (), moving v in
@@ -705,7 +690,7 @@ namespace Stroika::Foundation::Execution {
          *  Except that this works whether using a shared_mutex or regular mutex. Also - this provides only read-only access
          *  (use rwget for read-write access).
          *
-         *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveReadMutex if using this in a place where the same thread may have a lock.
+         *  \pre    This thread holds no lock on this Synchronized - unless it is a RecursiveSynchronized (@see load ()).
          */
         nonvirtual ReadLock cget () const;
         nonvirtual ReadLock cget (const chrono::duration<double>& tryFor) const ///< \brief cget (), giving up (throwing a timeout) after tryFor
@@ -716,7 +701,7 @@ namespace Stroika::Foundation::Execution {
          *  \brief  get a read-write smart pointer to the underlying Synchronized<> object, holding the full lock the whole
          *          time the (often temporary) WriteLock exists.
          *
-         *  \note - this creates a lock, so be sure TRAITS::kIsRecursiveLockMutex if using this in a place where the same thread may have a lock.
+         *  \pre    This thread holds no lock on this Synchronized - unless it is a RecursiveSynchronized (@see load ()).
          *
          *  For several steps under one lock - a check and the change it decides - name the lock, in a block of its own (@see the
          *  class doc):
@@ -734,23 +719,7 @@ namespace Stroika::Foundation::Execution {
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
-        /**
-         *  \brief  alias for cget (): s->X reads X under the read lock
-         *
-         *  Each s->X is a lock of its own: two of them are two locks, and another thread can change the value between them
-         *  (@see the class doc - for several steps under one lock, name the lock: auto lk = s.cget ();).
-         *
-         *  \note   Considered deprecating, due to confusion between the const and non-const overload of operator->. That was confusing
-         *          because the overload was not based on need, but based on the constness of the underlying object.
-         *
-         *          But just having operator-> always return a const const ReadLock is just convenient. Don't use it if
-         *          you don't like it, but it adds to clarity.
-         *
-         *          And for the more rare 'write locks' - you are forced to use rwget ().
-         *
-         *  @see load ()
-         */
-        nonvirtual ReadLock operator->() const;
+        [[deprecated ("Since Stroika v3.0d26 use cget ()-> - the operator hid the lock it took")]] nonvirtual ReadLock operator->() const;
 
     public:
         /**
@@ -775,7 +744,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  Every Synchronized can be locked by a lock object - cget () or rwget () (a ReadLock or WriteLock; an UpgradableLock
          *  for an UpgradableSynchronized) - which holds the lock, and gives the value through it, so nothing locks again. With
-         *  no lock object, the value can be reached only through the Synchronized - load (), cget (), s-> - which locks again.
+         *  no lock object, the value can be reached only through the Synchronized - load () or cget () - which locks again.
          *  So this is only for a Synchronized whose mutex lets a thread lock it again while holding it: RecursiveSynchronized.
          */
         nonvirtual void lock () const
@@ -803,22 +772,17 @@ namespace Stroika::Foundation::Execution {
             requires (TRAITS::kIsRecursiveReadMutex);
 
     public:
-        /**
-         *  \brief Compares the values load () returns - for two Synchronized, taking one's lock and then the other's, never both
-         *         at once (so neither can deadlock with another thread's comparison the other way round)
-         */
-        nonvirtual bool operator== (const Synchronized& rhs) const
+        [[deprecated ("Since Stroika v3.0d26 compare what load () returns - the comparison hid the lock it took")]] nonvirtual bool
+        operator== (const Synchronized& rhs) const
             requires (equality_comparable<T>);
-        nonvirtual bool operator== (const T& rhs) const ///< \brief Compares the value load () returns with rhs
+        [[deprecated ("Since Stroika v3.0d26 compare what load () returns - the comparison hid the lock it took")]] nonvirtual bool
+        operator== (const T& rhs) const
             requires (equality_comparable<T>);
-
-    public:
-        /**
-         *  \brief Compares the values load () returns - as operator== does
-         */
-        nonvirtual auto operator<=> (const Synchronized& rhs) const
+        [[deprecated ("Since Stroika v3.0d26 compare what load () returns - the comparison hid the lock it took")]] nonvirtual auto
+        operator<=> (const Synchronized& rhs) const
             requires (three_way_comparable<T>);
-        nonvirtual auto operator<=> (const T& rhs) const ///< \brief Compares the value load () returns with rhs
+        [[deprecated ("Since Stroika v3.0d26 compare what load () returns - the comparison hid the lock it took")]] nonvirtual auto
+        operator<=> (const T& rhs) const
             requires (three_way_comparable<T>);
 
     public:
@@ -1277,33 +1241,6 @@ namespace Stroika::Foundation::Execution {
 
     /**
      */
-    template <typename T, typename TRAITS>
-    auto operator^ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} ^ T{});
-    template <typename T, typename TRAITS>
-    auto operator^ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{});
-    template <typename T, typename TRAITS>
-    auto operator^ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} ^ T{});
-
-    /**
-     */
-    template <typename T, typename TRAITS>
-    auto operator* (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} * T{});
-    template <typename T, typename TRAITS>
-    auto operator* (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{});
-    template <typename T, typename TRAITS>
-    auto operator* (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} * T{});
-
-    /**
-     */
-    template <typename T, typename TRAITS>
-    auto operator+ (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} + T{});
-    template <typename T, typename TRAITS>
-    auto operator+ (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{});
-    template <typename T, typename TRAITS>
-    auto operator+ (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} + T{});
-
-    /**
-     */
     template <typename T, typename TRAITS, typename RHSTYPE>
     auto operator-= (Synchronized<T, TRAITS>& lhs, RHSTYPE rhs) -> decltype (lhs.rwget ()->operator-= (rhs));
 
@@ -1311,15 +1248,6 @@ namespace Stroika::Foundation::Execution {
      */
     template <typename T, typename TRAITS, typename RHSTYPE>
     auto operator+= (Synchronized<T, TRAITS>& lhs, RHSTYPE rhs) -> decltype (lhs.rwget ()->operator+= (rhs));
-
-    /**
-     */
-    template <typename T, typename TRAITS>
-    auto operator- (const Synchronized<T, TRAITS>& lhs, T rhs) -> decltype (T{} - T{});
-    template <typename T, typename TRAITS>
-    auto operator- (T lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{});
-    template <typename T, typename TRAITS>
-    auto operator- (const Synchronized<T, TRAITS>& lhs, const Synchronized<T, TRAITS>& rhs) -> decltype (T{} - T{});
 
     /**
      * QuickSynchronized will always use a mutex which is quick, and not a cancelation point. It will typically be

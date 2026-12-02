@@ -53,7 +53,7 @@ struct LoggingInterceptor::Rep_ : Interceptor::_IRep {
     virtual void HandleMessage (Message& m) const override
     {
         shared_ptr<ILogHandler::MessageInstance> logID = fLogger_->Started (m);
-        Assert (not fOngoingMessages_->Lookup (&m).has_value ());
+        Assert (not fOngoingMessages_.cget ()->Lookup (&m).has_value ());
         fOngoingMessages_.rwget ().rwref ().Add (&m, logID);
     }
     virtual void CompleteNormally (Message& m) const override

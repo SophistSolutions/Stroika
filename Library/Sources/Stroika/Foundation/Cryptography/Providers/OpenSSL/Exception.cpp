@@ -31,7 +31,7 @@ namespace {
     struct ErrStringIniter_ {
         ~ErrStringIniter_ ()
         {
-            if (sNamesSupported_) {
+            if (sNamesSupported_.load ()) {
                 auto l = sNamesLoaded_.rwget ();
                 if (static_cast<bool> (l)) {
                     ERR_free_strings ();
@@ -42,7 +42,7 @@ namespace {
     } _InitOpenSSLErrStrings_;
     void LoadStringsIfNeeded_ ()
     {
-        if (not sNamesLoaded_ and sNamesSupported_) {
+        if (not sNamesLoaded_.load () and sNamesSupported_.load ()) {
             auto l = sNamesLoaded_.rwget ();
             if (not static_cast<bool> (l)) {
                 ERR_load_crypto_strings ();

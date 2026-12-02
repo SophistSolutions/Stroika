@@ -62,7 +62,7 @@ namespace Stroika::Foundation::Execution {
     inline ProgressMonitor::CurrentTaskInfo ProgressMonitor::GetCurrentTaskInfo () const
     {
         RequireNotNull (fRep_);
-        return fRep_->fCurrentTaskInfo_;
+        return fRep_->fCurrentTaskInfo_.load ();
     }
     inline ProgressMonitor::operator Updater ()
     {
@@ -153,8 +153,12 @@ namespace Stroika::Foundation::Execution {
     inline void ProgressMonitor::Updater::SetCurrentTaskInfo_ (const CurrentTaskInfo& taskInfo)
     {
         RequireNotNull (fRep_);
-        bool changed             = fRep_->fCurrentTaskInfo_ != taskInfo;
-        fRep_->fCurrentTaskInfo_ = taskInfo;
+        bool changed = false;
+        {
+            Synchronized<CurrentTaskInfo>::WriteLock lk = fRep_->fCurrentTaskInfo_.rwget (); // one lock: no change between check and store
+            changed                                     = lk.cref () != taskInfo;
+            lk.store (taskInfo);
+        }
         if (changed) {
             CallNotifyProgress_ ();
         }

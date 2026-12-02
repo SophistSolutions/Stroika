@@ -540,7 +540,7 @@ void Main::BasicUNIXServiceImpl::_Attach (const shared_ptr<IApplicationRep>& app
 
 shared_ptr<Main::IApplicationRep> Main::BasicUNIXServiceImpl::_GetAttachedAppRep () const
 {
-    return fAppRep_;
+    return fAppRep_.load ();
 }
 
 Set<Main::ServiceIntegrationFeatures> Main::BasicUNIXServiceImpl::_GetSupportedFeatures () const
@@ -587,7 +587,7 @@ void Main::BasicUNIXServiceImpl::_RunAsService ()
         Throw (Exception{"Service Already Running"sv});
     }
 
-    shared_ptr<IApplicationRep> appRep = fAppRep_;
+    shared_ptr<IApplicationRep> appRep = fAppRep_.load ();
     RequireNotNull (appRep); // must call Attach_ first
 
     // The run thread before the signal handlers: SIGINT's and SIGTERM's (SignalHandler_) aborts it
@@ -619,7 +619,7 @@ void Main::BasicUNIXServiceImpl::_RunAsService ()
 
 void Main::BasicUNIXServiceImpl::_RunDirectly (const optional<Time::Duration>& runFor)
 {
-    shared_ptr<IApplicationRep> appRep = fAppRep_;
+    shared_ptr<IApplicationRep> appRep = fAppRep_.load ();
     RequireNotNull (appRep); // must call Attach_ first
     // The run thread before the signal handlers, as for _RunAsService
     fStopRequested_ = false;

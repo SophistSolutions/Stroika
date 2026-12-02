@@ -390,7 +390,7 @@ namespace Stroika::Foundation::Cache {
          *          // returns the value from LRUCache, or automatically pages it in from file
          *          Details_    GetDetails (DetailsID id) {
          *              return
-         *                  fDetailsCache_->LookupValue (
+         *                  fDetailsCache_.rwget ()->LookupValue (
          *                      id,
          *                      [] (DetailsID id) -> Details_ { return ReadDetailsFromFile_ (id); }
          *                  );

@@ -473,7 +473,7 @@ namespace {
                     Thread::Start ({thread1, thread2});
                     thread1.WaitForDone ();
                     thread2.WaitForDone ();
-                    EXPECT_TRUE (updaterValue == 2 * 10);
+                    EXPECT_TRUE (updaterValue.load () == 2 * 10);
                 }
             }
             void Test2_LongWritesBlock_ ()
