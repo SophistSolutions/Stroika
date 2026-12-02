@@ -278,8 +278,8 @@ namespace {
                         *savedBaseline = *faultsSinceBoot;
                     }
                 };
-                auto ctxLock = scoped_lock{_fContext};
-                auto ctx     = _fContext.rwget ().rwref ();
+                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+                shared_ptr<_Context>                          ctx = contextLock.rwref ();
                 doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MinorPageFaultsSinceBoot,
                         updateResult->fPaging.fMinorPageFaultsSinceBoot, &updateResult->fPaging.fMinorPageFaultsPerSecond);
                 doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MajorPageFaultsSinceBoot,
@@ -354,8 +354,8 @@ namespace {
 #if qUseWMICollectionSupport_
         nonvirtual void Read_WMI_ (Instruments::Memory::Info* updateResult, uint64_t totalRAM)
         {
-            auto                 lock      = scoped_lock{_fContext};
-            shared_ptr<_Context> rwContext = _fContext.rwget ().rwref ();
+            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+            shared_ptr<_Context>                          rwContext = contextLock.rwref ();
             rwContext->fMemoryWMICollector_.Collect ();
             Memory::CopyToIf (&updateResult->fVirtualMemory.fCommittedBytes,
                               rwContext->fMemoryWMICollector_.PeekCurrentValue (kInstanceName_, kCommittedBytes_));

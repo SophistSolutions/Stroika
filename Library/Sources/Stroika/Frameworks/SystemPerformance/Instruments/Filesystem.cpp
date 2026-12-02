@@ -652,9 +652,9 @@ namespace {
             }
 
 #if qUseWMICollectionSupport_
-            auto                            contextLock = scoped_lock{_fContext};
-            auto                            contextPtr  = _fContext.rwget ().rwref ();
-            optional<Time::DurationSeconds> timeCollecting;
+            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+            shared_ptr<_Context>                          contextPtr = contextLock.rwref ();
+            optional<Time::DurationSeconds>               timeCollecting;
             {
                 optional<Time::TimePointSeconds> timeOfPrevCollection = contextPtr->fLogicalDiskWMICollector_.GetTimeOfLastCollection ();
                 if (_fOptions.fIOStatistics) {
@@ -801,7 +801,7 @@ namespace {
                 result.fMountedFilesystems.Add (mfinfo.fMountedOn, v);
             }
 #if qUseWMICollectionSupport_
-            _NoteCompletedCapture (contextPtr->fLogicalDiskWMICollector_.GetTimeOfLastCollection ().value_or (Time::GetTickCount ()));
+            _NoteCompletedCapture (*contextPtr, contextPtr->fLogicalDiskWMICollector_.GetTimeOfLastCollection ().value_or (Time::GetTickCount ()));
 #else
             _NoteCompletedCapture ();
 #endif

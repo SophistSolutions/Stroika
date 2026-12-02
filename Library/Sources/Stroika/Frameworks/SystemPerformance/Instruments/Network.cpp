@@ -188,9 +188,9 @@ namespace {
             IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_snmp_ (&accumSummary));
 #endif
 
-            TimePointSeconds     now         = Time::GetTickCount ();
-            auto                 contextLock = scoped_lock{_fContext};
-            shared_ptr<_Context> context     = _fContext.rwget ().rwref ();
+            TimePointSeconds                              now = Time::GetTickCount ();
+            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+            shared_ptr<_Context>                          context = contextLock.rwref ();
             if (context->fLastSum and accumSummary.fTotalTCPSegments) {
                 Time::DurationSeconds timespan{now - context->fLastSum->fAt};
                 if (timespan >= _fOptions.fMinimumAveragingInterval) {
@@ -209,7 +209,7 @@ namespace {
             if (accumSummary.fTotalTCPSegments and accumSummary.fTotalTCPRetransmittedSegments) {
                 context->fLastSum = LastSum{*accumSummary.fTotalTCPSegments, *accumSummary.fTotalTCPRetransmittedSegments, now};
             }
-            _NoteCompletedCapture ();
+            _NoteCompletedCapture (*context);
             return Info{interfaceResults, accumSummary};
         }
 #if qSupportProcNet_
@@ -467,16 +467,16 @@ namespace {
              *          --LGP 2015-04-16
              */
             if (_fContext.cget ().cref ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                auto lock    = scoped_lock{_fContext};
-                auto context = _fContext.cget ().cref ();
+                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+                shared_ptr<_Context>                          context = contextLock.rwref ();
                 context->fNetworkWMICollector_.AddInstancesIf (wmiInstanceName);
                 context->fTCPv4WMICollector_.AddInstancesIf (wmiInstanceName);
                 context->fTCPv6WMICollector_.AddInstancesIf (wmiInstanceName);
             }
 
             if (_fContext.cget ().cref ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                auto lock    = scoped_lock{_fContext};
-                auto context = _fContext.rwget ().rwref ();
+                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
+                shared_ptr<_Context>                          context = contextLock.rwref ();
                 /*
                  *  Note because WMI maintains these per/second numbers, its not clear there is a need for me to strip them out if
                  *  lastCapture time since now < = _fOptions.fMinimumAveragingInterval

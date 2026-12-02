@@ -26,8 +26,14 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     void InstrumentRep_COMMON<OPTIONS, CONTEXT>::_NoteCompletedCapture (Time::TimePointSeconds at)
     {
-        AssertNotNull (_fContext.cget ().cref ());
-        _fContext.rwget ().rwref ()->fCaptureContextAt = at;
+        typename Foundation::Execution::Synchronized<shared_ptr<CONTEXT>>::WriteLock contextLock{_fContext};
+        AssertNotNull (contextLock.cref ());
+        _NoteCompletedCapture (*contextLock.rwref (), at);
+    }
+    template <typename OPTIONS, derived_from<Context> CONTEXT>
+    void InstrumentRep_COMMON<OPTIONS, CONTEXT>::_NoteCompletedCapture (CONTEXT& lockedContext, Time::TimePointSeconds at)
+    {
+        lockedContext.fCaptureContextAt = at;
     }
 
 }

@@ -42,9 +42,9 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
         const OPTIONS _fOptions;
 
     protected:
-        // recursive: instruments hold its lock across a capture, and call _GetCaptureContextTime () and _NoteCompletedCapture () -
-        // which lock it again - while they do
-        Foundation::Execution::RecursiveSynchronized<shared_ptr<CONTEXT>> _fContext;
+        // its lock guards the pointer, and the context it points to while a capture changes that - which, holding the lock, passes
+        // the context to _NoteCompletedCapture (), not to the overload that locks it again
+        Foundation::Execution::Synchronized<shared_ptr<CONTEXT>> _fContext;
 
     private:
         // Before Stroika v3.0d5, tickcount startedat zero, so we could assume that when context fCaptureContextAt missing;
@@ -67,6 +67,7 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
         // and if not enuf time has elapsed, just returns false and doesnt update capture time (and caller should then
         // not update the _fContext data used for computing future references / averages)
         nonvirtual void _NoteCompletedCapture (Time::TimePointSeconds at = Time::GetTickCount ());
+        nonvirtual void _NoteCompletedCapture (CONTEXT& lockedContext, Time::TimePointSeconds at = Time::GetTickCount ()); ///< for a capture holding _fContext's lock: lockedContext is what it points to
 
     protected:
         template <typename INFO_TYPE>
