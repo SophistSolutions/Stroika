@@ -135,11 +135,64 @@ namespace Stroika::Foundation::Execution {
         struct ConditionVariableOf_<TRAITS> {
             using type = typename TRAITS::ConditionVariableType;
         };
+
+        /*
+         *  SHARED_MUTEX (shared_mutex, shared_timed_mutex), held a third way besides shared and exclusive: upgradable - the mutex
+         *  an UpgradableSynchronized holds (@see SynchronizedSupport::UpgradableTraits). Each exclusive lock, and each upgradable
+         *  one, also takes fUpgrade_, a plain mutex readers never take. So an upgradable lock - fUpgrade_, then a shared lock -
+         *  lets readers in, but no writer nor other upgrader; and it becomes exclusive (unlock_upgrade_and_lock) with only readers
+         *  able to come and go between its two steps.
+         */
+        template <typename SHARED_MUTEX>
+        class UpgradableSharedMutex_ {
+        public:
+            UpgradableSharedMutex_ ()                              = default;
+            UpgradableSharedMutex_ (const UpgradableSharedMutex_&) = delete;
+
+        public:
+            // exclusive - a writer's: fUpgrade_, then SHARED_MUTEX's exclusive lock
+            nonvirtual void lock ();
+            nonvirtual bool try_lock ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock ();
+
+        public:
+            // shared - a reader's: SHARED_MUTEX's shared lock alone
+            nonvirtual void lock_shared ();
+            nonvirtual bool try_lock_shared ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_shared_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_shared_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock_shared ();
+
+        public:
+            // upgradable: fUpgrade_, then SHARED_MUTEX's shared lock
+            nonvirtual void lock_upgrade ();
+            nonvirtual void unlock_upgrade ();
+            // upgradable to exclusive: still holding fUpgrade_, so only readers can come and go between the two
+            nonvirtual void unlock_upgrade_and_lock ();
+
+        private:
+            SHARED_MUTEX fShared_;
+            // a timed_mutex where SHARED_MUTEX has timed locks, so try_lock_for and try_lock_until can wait for it too
+            conditional_t<same_as<SHARED_MUTEX, shared_timed_mutex>, timed_mutex, mutex> fUpgrade_;
+        };
+
+        template <typename MUTEX>
+        concept IUpgradableMutex_ = requires (MUTEX& m) {
+            m.lock_upgrade ();
+            m.unlock_upgrade ();
+            m.unlock_upgrade_and_lock ();
+        };
     }
 
     /**
      *  \brief Support for Synchronized: its traits. Programs seldom name them - QuickSynchronized, TimedSynchronized,
-     *         RWSynchronized and WaitableSynchronized each name theirs.
+     *         RecursiveSynchronized, RWSynchronized, UpgradableSynchronized and WaitableSynchronized each name theirs.
      */
     namespace SynchronizedSupport {
 
@@ -254,6 +307,21 @@ namespace Stroika::Foundation::Execution {
                 ConditionVariable<typename DefaultTraits<MUTEX>::MutexType, condition_variable_any, ConditionVariableSupport::MutexOwnership::eExternal>;
         };
 
+        /**
+         *  \brief Traits for a Synchronized whose readers can upgrade (@see UpgradableSynchronized, UpgradableLock)
+         *
+         *  MUTEX is a shared mutex, as for RWSynchronized. MutexType adds to it the plain mutex each writer and upgrader takes
+         *  (a few bytes more, and one more lock and unlock per write), so an UpgradableLock becomes a WriteLock with no write
+         *  between.
+         */
+        template <typename MUTEX = shared_timed_mutex>
+        struct UpgradableTraits : DefaultTraits<MUTEX> {
+            static_assert (DefaultTraits<MUTEX>::kSupportSharedLocks, "an upgradable lock is a shared one that becomes exclusive");
+            using MutexType     = Private_::UpgradableSharedMutex_<MUTEX>;
+            using ReadLockType  = shared_lock<MutexType>;
+            using WriteLockType = unique_lock<MutexType>;
+        };
+
     }
 
     /**
@@ -284,6 +352,30 @@ namespace Stroika::Foundation::Execution {
      *      \endcode
      *  Never hold the lock across a call out - to a callback, or code that waits for another thread - which may need it too.
      *  Gather what the call needs under the lock, end the block, and make the call after.
+     *
+     *  \par Which Synchronized
+     *
+     *  | You need                                                                                         | Use                       |
+     *  | ------------------------------------------------------------------------------------------------ | ------------------------- |
+     *  | Most shared data - and for a read-decide-write, one WriteLock across it all                      | Synchronized<T>           |
+     *  | Locks held only very briefly, under heavy contention                                             | QuickSynchronized<T>      |
+     *  | A timeout on taking the lock                                                                     | TimedSynchronized<T>      |
+     *  | To wait till the value meets a condition other threads will bring about                          | WaitableSynchronized<T>   |
+     *  | Many readers at once, with long reads - writers store, or check again cheaply                    | RWSynchronized<T>         |
+     *  | That, and a slow or side-effecting decision that must not run twice, readers not waiting for it  | UpgradableSynchronized<T> |
+     *  | Code holding the lock calls code that may lock it again, by design (a last resort)               | RecursiveSynchronized<T>  |
+     *
+     *  \par Reading, then writing what that read decided
+     *
+     *  | How                                                                     | When                                                                    |
+     *  | ----------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+     *  | One WriteLock across it all (any Synchronized)                          | Reads few, or short: the simplest                                       |
+     *  | RWSynchronized: cget (), decide, then rwget () and check again          | Many readers; writers' decisions cheap to check again, run in parallel  |
+     *  | UpgradableSynchronized: an UpgradableLock, then its Upgrade ()          | The decision slow, or with side effects, and must not run twice; no     |
+     *  |                                                                         | reader waits for it - but upgraders run one at a time                   |
+     *  | RWSynchronized: UpgradeLockNonAtomically (not recommended otherwise)    | Upgrading from a ReadLock already held - perhaps a caller's - and       |
+     *  |                                                                         | reading on after; or many upgraders at once, rarely conflicting, whose  |
+     *  |                                                                         | decisions are costly to check again (@see UpgradeLockNonAtomically)    |
      *
      *  If one thread does a Read operation on Synchronized<T> while another does a write (modification)
      *  operation on Synchronized<T>, the Read will always return a consistent reasonable value, from
@@ -359,18 +451,14 @@ namespace Stroika::Foundation::Execution {
      *
      *          So ONLY support operator-> const overload (brevity and more common than for write). To write - use rwget().
      * 
-     *  \note Upgrading a shared_lock to a full lock
-     *        We experimented with using boost upgrade_lock code to allow for a full upgrade capability, but this intrinsically
-     *        can (easily) yield deadlocks (e.g. thread A holds read lock and tries to upgrade, while thread B holds shared_lock
-     *        and waits on something from thread A), and so I decided to abandon this approach.
-     * 
-     *        Instead, just have upgradeLock release the shared_lock, and re-acquire the mutex as a full lock. BUT - this has problems
-     *        too. Typically - you compute something with the shared_lock and notice you want to commit a change, and so upgrade to get
-     *        the full lock. But when you do the upgrade, someone else could sneak in and do the same thing invalidating your earlier
-     *        computation.
-     * 
-     *        So - the Upgrade lock APIS have the word "NON_ATOMICALLY" in the name to emphasize this issue, and either return a boolean
-     *        indicating failure, or take a callback that gets notified of the need to recompute the cached value/data.
+     *  \note Upgrading a read lock to a write lock
+     *        Straight from a ReadLock, an upgrade can deadlock - two threads each holding one, each waiting for the other's to
+     *        end - so there is no such upgrade. Instead:
+     *          o   UpgradableSynchronized's UpgradableLock: one thread holds one at a time (readers still alongside it), so its
+     *              Upgrade () cannot deadlock that way, and no write comes between it and the WriteLock it becomes;
+     *          o   UpgradeLockNonAtomically, from any ReadLock of an RWSynchronized: it lets the read lock go before taking the
+     *              write lock, so another writer can get in between - hence 'NonAtomically' - and the caller checks again, or
+     *              starts over.
      *
      *  \note ***Not Cancelation Point***: taking a Synchronized's lock (cget, rwget, load, store, lock, ...) is not a cancelation
      *        point. A thread waiting for the lock does not end when it is aborted: it waits till the lock is free - as with the
@@ -396,6 +484,9 @@ namespace Stroika::Foundation::Execution {
 
     public:
         class WriteLock;
+
+    public:
+        class UpgradableLock;
 
     public:
         using ReadableReference [[deprecated ("Since Stroika v3.0d26 - use ReadLock")]]  = ReadLock;
@@ -649,7 +740,21 @@ namespace Stroika::Foundation::Execution {
     public:
         /**
          *  \brief Upgrade a shared_lock (ReadLock) to a (WriteLock) full lock temporarily in the context of argument function; return true if succeeds, and false if fails (timeout trying to full-lock) or argument doWithWriteLock () returns false
-         * 
+         *
+         *  Another writer can get in between the read lock and the write lock. For an upgrade with no write between, @see
+         *  UpgradableSynchronized (its UpgradableLock).
+         *
+         *  \note Not recommended for most code - it is easy to misuse. UpgradableSynchronized's UpgradableLock (nothing to redo),
+         *        or plain code - cget (), decide, then rwget () and check again - is simpler to get right. Its pitfalls:
+         *          o   another writer can get in between, so doWithWriteLock must check interveningWriteLock and decide again -
+         *              and the overloads whose doWithWriteLock takes no interveningWriteLock report an intervening write as a
+         *              timeout (even with no timeout given);
+         *          o   on return, lockBeingUpgraded is read-locked again, but the value may have changed meanwhile (by
+         *              doWithWriteLock, or another writer): anything computed from it before - an iterator, a reference - is stale.
+         *        Where it fits better than either: upgrading from a ReadLock already held - perhaps a caller's - and reading on
+         *        after, with other readers let in again; or many threads upgrading at once, rarely conflicting, whose decision is
+         *        costly to check again - interveningWriteLock says cheaply when nothing changed, and no upgrader waits for another.
+         *
          *  @see UpgradeLockNonAtomically - to just calls UpgradeLockNonAtomicallyQuietly () and throws timeout on timeout intervening WriteLock or doWithWriteLock returns false
          *
          *  A DEFEFCT with (this) UpgradeLockNonAtomically API, is that you cannot count on values computed with the read lock to remain
@@ -1025,6 +1130,65 @@ namespace Stroika::Foundation::Execution {
 
     private:
         friend class Synchronized;
+        friend class UpgradableLock; // its Upgrade () makes one, from the lock it holds
+    };
+
+    /**
+     *  \brief A ReadLock on an UpgradableSynchronized that can become a WriteLock: other readers still lock alongside it, but no
+     *         writer, nor other UpgradableLock, can lock till it ends - so its Upgrade () gives a WriteLock with no write between
+     *
+     *      \code
+     *          UpgradableSynchronized<Cache>::UpgradableLock lk{fCache_};         // readers still get in; writers, other upgraders wait
+     *          if (not lk->Contains (key)) {
+     *              Value v = Compute (key);                                       // slow - and done once: another thread missing key waits
+     *              UpgradableSynchronized<Cache>::WriteLock w = lk.Upgrade ();   // the cache just as lk read it
+     *              w.rwref ().Add (key, v);
+     *          }
+     *      \endcode
+     *
+     *  Only one thread holds an UpgradableLock at a time, so two cannot deadlock upgrading at once, as two ReadLocks each waiting
+     *  to become exclusive would: the second waits before it reads anything.
+     *
+     *  While holding one, do not wait for a thread that may need a WriteLock or UpgradableLock on the same Synchronized - the
+     *  deadlock rule of any exclusive lock.
+     *
+     *  \note Only an UpgradableSynchronized - whose traits' MutexType can upgrade (@see SynchronizedSupport::UpgradableTraits) -
+     *        can be locked so: for any other Synchronized, UpgradableLock's constructor does not compile.
+     */
+    template <typename T, typename TRAITS>
+    class Synchronized<T, TRAITS>::UpgradableLock : public Synchronized<T, TRAITS>::ReadLock {
+    private:
+        using inherited = typename Synchronized<T, TRAITS>::ReadLock;
+
+    public:
+        /**
+         *  \brief Lock s for reading, with the right to upgrade - waiting for any WriteLock, or other UpgradableLock, to end
+         *
+         *  Only for an UpgradableSynchronized (its traits' MutexType can upgrade): the requires-clause keeps it from compiling
+         *  for any other - so to a concept, too (constructible_from), it is not constructible there.
+         */
+        explicit UpgradableLock (Synchronized& s)
+            requires (Private_::IUpgradableMutex_<typename TRAITS::MutexType>);
+        UpgradableLock (const UpgradableLock& src) = delete; // must move because both src and dest cannot hold the lock
+        UpgradableLock (UpgradableLock&& src);
+
+    public:
+        nonvirtual UpgradableLock& operator= (const UpgradableLock& rhs) = delete;
+
+    public:
+        ~UpgradableLock ();
+
+    public:
+        /**
+         *  \brief Make the lock exclusive - waiting for readers only, to end their locks - and hand it on as a WriteLock: the
+         *         value just as this lock read it, as no writer could get in between
+         *
+         *  This UpgradableLock then holds nothing: read and write through the WriteLock.
+         */
+        nonvirtual WriteLock Upgrade ();
+
+    private:
+        Synchronized* fSynchronized_; // nullptr once upgraded, or moved from
     };
 
     /**
@@ -1109,14 +1273,60 @@ namespace Stroika::Foundation::Execution {
     using RecursiveSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<recursive_mutex>>;
 
     /**
-     * RWSynchronized will always use some sort of mutex which supports multiple readers, and a single writer.
-     * Typically, using shared_mutex (or shared_timed_mutex).
+     *  \brief A Synchronized many threads can read at once - their ReadLocks shared - while a WriteLock keeps out all others
      *
-     *  \note Use of RWSynchronized has HIGH PERFORMANCE OVERHEAD, and only makes sense when you have
-     *        read locks held for a long time (and multiple threads doing so)
+     *  For read-mostly data, read by many threads at once, for long: a shared mutex costs more than a plain one on every lock,
+     *  so it pays only where readers would otherwise wait long for each other.
+     *
+     *  RWSynchronized or UpgradableSynchronized? Both let readers in together. They differ in what a writer gets that decides
+     *  from what it read:
+     *      o   RWSynchronized: it decides under a ReadLock, and writes under a WriteLock taken after - so another writer can get
+     *          in between, and it checks again under the WriteLock, deciding again if what it read changed. In return, any number
+     *          of such writers decide at once. Choose it where writers just store, or can check again cheaply. (Its
+     *          UpgradeLockNonAtomically suits two narrower cases - upgrading a ReadLock already held, and reading on after; or
+     *          many upgraders, rarely conflicting, with costly checks: @see it.)
+     *      o   UpgradableSynchronized: one decider at a time (its UpgradableLock), and nothing can change between its decision and
+     *          its write (Upgrade ()) - so it never decides twice. Choose it where the decision is slow, or has side effects (I/O,
+     *          a fetch, an allocation), and must not run twice - as filling a cache miss, where a second thread missing the same
+     *          key waits for the first's result rather than compute it again. It costs one more mutex per object, and one more
+     *          lock per write.
+     *  Where reads are few, or short, neither: a Synchronized, with one WriteLock across the read-decide-write, is simpler and
+     *  cheaper (@see Synchronized, "Which Synchronized").
      */
     template <typename T>
     using RWSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<shared_timed_mutex>>;
+
+    /**
+     *  \brief An RWSynchronized whose readers can also upgrade: an UpgradableLock is a ReadLock - other readers alongside it - that
+     *         becomes a WriteLock (Upgrade ()) with no write between
+     *
+     *      \code
+     *          UpgradableSynchronized<Cache> fCache_;
+     *          ...
+     *          UpgradableSynchronized<Cache>::UpgradableLock lk{fCache_};    // readers still get in; writers, other upgraders wait
+     *          if (not lk->Contains (key)) {
+     *              Value v = Compute (key);                                  // slow - and done once: another thread missing key waits
+     *              lk.Upgrade ().rwref ().Add (key, v);                      // the cache just as lk read it
+     *          }
+     *      \endcode
+     *
+     *  RWSynchronized or UpgradableSynchronized? Both let readers in together. They differ in what a writer gets that decides
+     *  from what it read:
+     *      o   RWSynchronized: it decides under a ReadLock, and writes under a WriteLock taken after - so another writer can get
+     *          in between, and it checks again under the WriteLock, deciding again if what it read changed. In return, any number
+     *          of such writers decide at once. Choose it where writers just store, or can check again cheaply. (Its
+     *          UpgradeLockNonAtomically suits two narrower cases - upgrading a ReadLock already held, and reading on after; or
+     *          many upgraders, rarely conflicting, with costly checks: @see it.)
+     *      o   UpgradableSynchronized: one decider at a time (its UpgradableLock), and nothing can change between its decision and
+     *          its write (Upgrade ()) - so it never decides twice. Choose it where the decision is slow, or has side effects (I/O,
+     *          a fetch, an allocation), and must not run twice - as filling a cache miss, where a second thread missing the same
+     *          key waits for the first's result rather than compute it again. It costs one more mutex per object, and one more
+     *          lock per write.
+     *  Where reads are few, or short, neither: a Synchronized, with one WriteLock across the read-decide-write, is simpler and
+     *  cheaper (@see Synchronized, "Which Synchronized").
+     */
+    template <typename T>
+    using UpgradableSynchronized = Synchronized<T, SynchronizedSupport::UpgradableTraits<>>;
 
     /**
      *  \brief A Synchronized whose WriteLock can wait - releasing the lock - till its value is ready (WriteLock::Wait)

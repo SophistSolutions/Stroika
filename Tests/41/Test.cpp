@@ -525,6 +525,79 @@ namespace {
             EXPECT_TRUE (Time::GetTickCount () - start < 15s);
         }
     }
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, UpgradableSynchronized_)
+    {
+        Debug::TraceContextBumper traceCtx{"UpgradableSynchronized_"};
+        using S_ = UpgradableSynchronized<int>;
+        // only an UpgradableSynchronized can take an UpgradableLock
+        static_assert (constructible_from<S_::UpgradableLock, S_&>);
+        static_assert (not constructible_from<RWSynchronized<int>::UpgradableLock, RWSynchronized<int>&>);
+        static_assert (not constructible_from<Synchronized<int>::UpgradableLock, Synchronized<int>&>);
+        {
+            // while one thread holds an UpgradableLock, others can read - but not write, nor take an UpgradableLock
+            S_           s{1};
+            atomic<bool> secondUpgraderIn{false};
+            Thread::Ptr  upgrader;
+            {
+                S_::UpgradableLock lk{s};
+                Thread::Ptr        reader = Thread::New ([&] () { EXPECT_EQ (s.cget ().load (), 1); }, Thread::eAutoStart);
+                reader.WaitForDone (30s); // a timeout, if reading waited for lk
+                Thread::Ptr writer = Thread::New ([&] () { EXPECT_ANY_THROW ((void)s.rwget (250ms)); }, Thread::eAutoStart);
+                writer.WaitForDone (30s);
+                upgrader = Thread::New (
+                    [&] () {
+                        S_::UpgradableLock lk2{s};
+                        secondUpgraderIn = true;
+                    },
+                    Thread::eAutoStart);
+                Execution::Sleep (250ms);
+                EXPECT_FALSE (secondUpgraderIn); // still waiting for lk
+            }
+            upgrader.WaitForDone (30s); // in, once lk ended
+            EXPECT_TRUE (secondUpgraderIn);
+        }
+        {
+            // a writer waiting meanwhile cannot get in between what an UpgradableLock read and its Upgrade ()
+            S_          s{1};
+            Thread::Ptr writer;
+            {
+                S_::UpgradableLock lk{s};
+                int                seen = lk.load ();
+                writer                  = Thread::New ([&] () { s.store (100); }, Thread::eAutoStart);
+                Execution::Sleep (250ms); // time for the writer to start waiting
+                S_::WriteLock w = lk.Upgrade ();
+                EXPECT_EQ (w.load (), seen);
+                w.store (seen + 1);
+            }
+            writer.WaitForDone (30s);
+            EXPECT_EQ (s.load (), 100); // the writer's store, after the upgrader's
+        }
+        {
+            // read, then write what it read plus one, under one UpgradableLock - from two threads, with a reader alongside: no
+            // increment is lost, as nothing comes between a thread's read and its write
+            S_            s{0};
+            constexpr int kN_       = 1000;
+            auto          increment = [&] () {
+                for (int i = 0; i < kN_; ++i) {
+                    S_::UpgradableLock lk{s};
+                    int                v = lk.load ();
+                    lk.Upgrade ().store (v + 1);
+                }
+            };
+            atomic<bool> stop{false};
+            Thread::Ptr  reader = Thread::New (
+                [&] () {
+                    while (not stop) {
+                        (void)s.load ();
+                    }
+                },
+                Thread::eAutoStart);
+            Thread::WaitForDone ({Thread::New (increment, Thread::eAutoStart), Thread::New (increment, Thread::eAutoStart)}, 5min);
+            stop = true;
+            reader.WaitForDone (30s);
+            EXPECT_EQ (s.load (), 2 * kN_);
+        }
+    }
 }
 
 #if qStroika_Foundation_Debug_AssertionsChecked

@@ -78,6 +78,101 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
+     **************** Private_::UpgradableSharedMutex_<SHARED_MUTEX> ****************
+     ********************************************************************************
+     */
+
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::lock ()
+    {
+        unique_lock upgradeLock{fUpgrade_}; // kept by the release below - or, if the exclusive lock throws, unlocked
+        fShared_.lock ();
+        upgradeLock.release ();
+    }
+    template <typename SHARED_MUTEX>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock ()
+    {
+        unique_lock upgradeLock{fUpgrade_, try_to_lock};
+        if (upgradeLock.owns_lock () and fShared_.try_lock ()) {
+            upgradeLock.release ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    template <typename DURATION>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_for (const DURATION& timeout)
+    {
+        return try_lock_until (chrono::steady_clock::now () + timeout); // one deadline for both mutexes
+    }
+    template <typename SHARED_MUTEX>
+    template <typename TIME_POINT>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_until (const TIME_POINT& timeoutAt)
+    {
+        unique_lock upgradeLock{fUpgrade_, defer_lock};
+        if (upgradeLock.try_lock_until (timeoutAt) and fShared_.try_lock_until (timeoutAt)) {
+            upgradeLock.release ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::unlock ()
+    {
+        fShared_.unlock ();
+        fUpgrade_.unlock ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::lock_shared ()
+    {
+        fShared_.lock_shared ();
+    }
+    template <typename SHARED_MUTEX>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_shared ()
+    {
+        return fShared_.try_lock_shared ();
+    }
+    template <typename SHARED_MUTEX>
+    template <typename DURATION>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_shared_for (const DURATION& timeout)
+    {
+        return fShared_.try_lock_shared_for (timeout);
+    }
+    template <typename SHARED_MUTEX>
+    template <typename TIME_POINT>
+    inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_shared_until (const TIME_POINT& timeoutAt)
+    {
+        return fShared_.try_lock_shared_until (timeoutAt);
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::unlock_shared ()
+    {
+        fShared_.unlock_shared ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::lock_upgrade ()
+    {
+        unique_lock upgradeLock{fUpgrade_}; // kept by the release below - or, if the shared lock throws, unlocked
+        fShared_.lock_shared ();
+        upgradeLock.release ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::unlock_upgrade ()
+    {
+        fShared_.unlock_shared ();
+        fUpgrade_.unlock ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::UpgradableSharedMutex_<SHARED_MUTEX>::unlock_upgrade_and_lock ()
+    {
+        unique_lock upgradeLock{fUpgrade_, adopt_lock}; // kept by the release below - or, if the exclusive lock throws, unlocked
+        fShared_.unlock_shared ();
+        fShared_.lock (); // waits for the readers to end: no writer can take it meanwhile, as none holds fUpgrade_
+        upgradeLock.release ();
+    }
+
+    /*
+     ********************************************************************************
      **************************** Synchronized<T, TRAITS> ***************************
      ********************************************************************************
      */
@@ -683,6 +778,46 @@ namespace Stroika::Foundation::Execution {
     inline void Synchronized<T, TRAITS>::WriteLock::store (T&& v)
     {
         rwref () = std::move (v);
+    }
+
+    /*
+     ********************************************************************************
+     ****************** Synchronized<T, TRAITS>::UpgradableLock *********************
+     ********************************************************************************
+     */
+
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::UpgradableLock::UpgradableLock (Synchronized& s)
+        requires (Private_::IUpgradableMutex_<typename TRAITS::MutexType>)
+        : ReadLock{&s, ReadLock::_ExternallyLocked::_eExternallyLocked}
+        , fSynchronized_{&s}
+    {
+        s.fMutex_.lock_upgrade ();
+        this->_NoteLockStateChanged (L"UpgradableLock Locked");
+    }
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::UpgradableLock::UpgradableLock (UpgradableLock&& src)
+        : ReadLock{std::move (src)}
+        , fSynchronized_{exchange (src.fSynchronized_, nullptr)}
+    {
+    }
+    template <typename T, typename TRAITS>
+    inline Synchronized<T, TRAITS>::UpgradableLock::~UpgradableLock ()
+    {
+        if (fSynchronized_ != nullptr) { // not upgraded, nor moved from
+            this->_NoteLockStateChanged (L"UpgradableLock Unlocked");
+            fSynchronized_->fMutex_.unlock_upgrade ();
+        }
+    }
+    template <typename T, typename TRAITS>
+    auto Synchronized<T, TRAITS>::UpgradableLock::Upgrade () -> WriteLock
+    {
+        RequireNotNull (fSynchronized_); // not upgraded already, nor moved from
+        Synchronized* s = exchange (fSynchronized_, nullptr);
+        this->fT        = nullptr; // read through the WriteLock now
+        s->fMutex_.unlock_upgrade_and_lock ();
+        this->_NoteLockStateChanged (L"UpgradableLock Upgraded");
+        return WriteLock{s, WriteLockType_{s->fMutex_, adopt_lock}};
     }
 
     /*
