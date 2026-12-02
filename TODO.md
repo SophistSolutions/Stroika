@@ -39,6 +39,13 @@ never appear in a list of what to do next.
   each with its run's GIT COMMIT (it may be fixed already). Where they are, the one-command scan, and the known-benign
   warnings: the shared notes' regression-results-share note.
 
+- **WATCH: does CI's Docker start retry ever fire? - the Windows jobs of each run, once or twice a week** (LGP
+  2026-12-02) The Windows jobs' "Setup Docker to use ... as data-root" step tries starting Docker up to 5 times
+  (77c8ffb0f9), for GitHub's runner bug https://github.com/actions/runner-images/issues/13729: about 1 Windows job in 4
+  died there from 2026-12-01 17:20 to 12-02 02:46 UTC, then none. A retry shows in that step's log as "Docker did not
+  start (try N)", with Docker's own reason. If none has by 2027-01-02, drop the retry (back to one Start-Service);
+  if one does, keep it and read the reason.
+
 - **WATCH: does Node 26 stop Windows CI's HTMLUI failures?** Every build image moved to Node 26 on 2026-10-20 for
   them: "Error 127" at Samples/HTMLUI/QuasarBasedHTMLApp/Makefile:60, its Build.txt ending in "Build succeeded" then
   libuv's "Assertion failed: !(handle->flags & UV_HANDLE_CLOSING)" - Node aborting on exit
