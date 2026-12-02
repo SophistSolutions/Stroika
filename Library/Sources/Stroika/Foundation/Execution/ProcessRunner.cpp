@@ -34,6 +34,9 @@
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Module.h"
+#if qStroika_Platform_POSIX
+#include "Stroika/Foundation/Execution/Platform/POSIX/SignalBlock.h"
+#endif
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitForIOReady.h"
@@ -95,6 +98,45 @@ namespace {
         //      https://www.ibm.com/support/knowledgecenter/ssw_aix_72/com.ibm.aix.basetrf1/fork.htm
         //  -- LGP 2016-03-31
         return ::fork ();
+    }
+
+    /*
+     *  ::write () - but a write to a pipe whose reader has closed it fails with EPIPE, and raises no SIGPIPE, whose default action
+     *  would end this process. No flag reaches a pipe's write, as MSG_NOSIGNAL does a socket's send. So:
+     *      1.  SIGPIPE is blocked in this thread - the SIGPIPE a write raises is sent to the thread that wrote, so it stays pending
+     *      2.  the write
+     *      3.  if it failed with EPIPE, its SIGPIPE is taken (sigwait) - once unblocked, it would be delivered after all
+     *  Step 3 has two guards. A SIGPIPE pending before the write is not the write's - one kind of signal does not queue, so the
+     *  write's merged into it - and is left for its owner. And with SIGPIPE ignored, the system may discard it at once, so none
+     *  is pending - where sigwait would wait forever (macOS has no sigtimedwait, which could time out).
+     *
+     *  sigemptyset and the like are macros on macOS: no ::
+     */
+    ssize_t WriteRaisingNoSIGPIPE_ (int fd, const void* data, size_t size)
+    {
+        auto sigpipePending = [] () {
+            sigset_t pending;
+            (void)::sigpending (&pending);
+            return sigismember (&pending, SIGPIPE) == 1;
+        };
+        ssize_t result;
+        int     writeErrno;
+        {
+            Execution::Platform::POSIX::ScopedBlockCurrentThreadSignal blockSIGPIPE{SIGPIPE}; // 1
+
+            bool pendingBefore = sigpipePending ();
+            result             = ::write (fd, data, size); // 2
+            writeErrno         = errno;
+            if (result < 0 and writeErrno == EPIPE and not pendingBefore and sigpipePending ()) { // 3, and its guards
+                sigset_t sigpipe;
+                (void)sigemptyset (&sigpipe);
+                (void)sigaddset (&sigpipe, SIGPIPE);
+                int taken;
+                (void)::sigwait (&sigpipe, &taken);
+            }
+        }
+        errno = writeErrno;
+        return result;
     }
 }
 #endif
@@ -967,7 +1009,11 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
             byte stdinBuf[kStackBufReadAtATimeSize_];
             // read to 'in' til it reaches EOF (returns 0). But don't fully block, cuz we want to at least trickle in the stdout/stderr data
             // even if no input is ready to send to child.
-            while (true) {
+            //
+            // The child may end its input before taking all of it - exiting early, as head can. That is its choice, so the rest is not
+            // sent, and the run goes on to the child's output and exit status - as Python's and Go's do.
+            bool childEndedItsInput = false;
+            while (not childEndedItsInput) {
                 if (optional<span<byte>> bytesReadFromStdIn = in.ReadNonBlocking (span{stdinBuf})) {
                     Assert (bytesReadFromStdIn->size () <= std::size (stdinBuf));
                     if (bytesReadFromStdIn->empty ()) {
@@ -979,14 +1025,21 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                             // read stuff from stdout, stderr while pushing to stdin, so that we don't get the PIPE buf too full
                             readSoNotBlocking (useSTDOUT, out, false);
                             readSoNotBlocking (useSTDERR, err, true);
-                            int bytesWritten = ThrowPOSIXErrNoIfNegative (Handle_ErrNoResultInterruption ([useSTDIN, i, e] () {
-                                int tmp = ::write (useSTDIN, i, e - i);
+                            int bytesWritten = ThrowPOSIXErrNoIfNegative (Handle_ErrNoResultInterruption ([useSTDIN, i, e, &childEndedItsInput] () {
+                                int tmp = static_cast<int> (WriteRaisingNoSIGPIPE_ (useSTDIN, i, e - i));
                                 // NOTE: https://linux.die.net/man/2/write appears to indicate on pipe full, write could return 0, or < 0 with errno = EAGAIN, or EWOULDBLOCK
                                 if (tmp < 0 and (errno == EAGAIN or errno == EWOULDBLOCK)) {
                                     tmp = 0;
                                 }
+                                else if (tmp < 0 and errno == EPIPE) {
+                                    childEndedItsInput = true; // the child closed its end of the pipe
+                                    tmp                = 0;
+                                }
                                 return tmp;
                             }));
+                            if (childEndedItsInput) {
+                                break;
+                            }
                             Assert (bytesWritten >= 0);
                             Assert (bytesWritten <= (e - i));
                             i += bytesWritten;
@@ -1340,7 +1393,15 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
                 if (in != nullptr) {
                     byte stdinBuf[kStackBufReadAtATimeSize_];
                     // blocking read to 'in' til it reaches EOF (returns 0)
-                    while (size_t nbytes = in.ReadBlocking (span{stdinBuf}).size ()) {
+                    //
+                    // The child may end its input before taking all of it - exiting early, as head can. That is its choice, so the
+                    // rest is not sent, and the run goes on to the child's output and exit status - as Python's and Go's do.
+                    bool childEndedItsInput = false;
+                    while (not childEndedItsInput) {
+                        size_t nbytes = in.ReadBlocking (span{stdinBuf}).size ();
+                        if (nbytes == 0) {
+                            break;
+                        }
                         Assert (nbytes <= std::size (stdinBuf));
                         const byte* p = begin (stdinBuf);
                         const byte* e = p + nbytes;
@@ -1348,12 +1409,16 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
                             DWORD written = 0;
                             if (::WriteFile (useSTDIN, p, Common::StdCompat::saturating_cast<DWORD> (e - p), &written, nullptr) == 0) {
                                 DWORD lastErr = ::GetLastError ();
+                                if (lastErr == ERROR_NO_DATA or lastErr == ERROR_BROKEN_PIPE) {
+                                    childEndedItsInput = true; // the child closed its end of the pipe ("The pipe is being closed")
+                                    break;
+                                }
                                 // sometimes we fail because the target process hasn't read enough and the pipe is full.
                                 // Unfortunately - MSFT doesn't seem to have a single clear error message nor any clear
                                 // documentation about what WriteFile () returns in this case... So there maybe other errors
                                 // that are innocuous that may cause is to prematurely terminate our 'RunExternalProcess'.
                                 //      -- LGP 2009-05-07
-                                if (lastErr != ERROR_SUCCESS and lastErr != ERROR_NO_MORE_FILES and lastErr != ERROR_PIPE_BUSY and lastErr != ERROR_NO_DATA) {
+                                if (lastErr != ERROR_SUCCESS and lastErr != ERROR_NO_MORE_FILES and lastErr != ERROR_PIPE_BUSY) {
                                     DbgTrace ("in RunExternalProcess_ - throwing {} while fill in stdin"_f, lastErr);
                                     ThrowSystemErrNo (lastErr);
                                 }

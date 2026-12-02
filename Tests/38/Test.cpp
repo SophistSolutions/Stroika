@@ -342,6 +342,19 @@ namespace {
 }
 
 namespace {
+    // A child that ends its input before taking all of it - exiting early, as head can: the rest is not sent, and the run ends
+    // with the child's own result, here success - as Python's and Go's do. The child's end is not met with SIGPIPE (this program
+    // leaves its default action, which would end it), nor with writing the rest forever (the timeout ends that, failing the test)
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEndsItsInputEarly_)
+    {
+        Debug::TraceContextBumper ctx{"ChildEndsItsInputEarly_"};
+        const Memory::BLOB k4MB_ = Memory::BLOB::FromRaw ("0123456789abcdef").Repeat (4 * 1024 * 1024 / 16); // more than a pipe holds
+        ProcessRunner      pr{CommandLine{CommandLine::WrapInShell::eBash, "exit 0"}};
+        pr.Run (Streams::MemoryStream::New<byte> (k4MB_), nullptr, nullptr, 60s);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Execution_ProcessRunner, TestFailureHandling)
     {
         Debug::TraceContextBumper ctx{"TestFailureHandling"};
@@ -579,13 +592,6 @@ namespace {
 int main (int argc, const char* argv[])
 {
     Test::Setup (argc, argv);
-
-#if qStroika_Platform_POSIX
-    // Many tests use pipes
-    // @todo - REVIEW IF REALLY NEEDED AND WHY? SO LONG AS NO FAIL SHOULDNT BE?
-    //  --LGP 2014-02-05
-    Execution::SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, Execution::SignalHandlerRegistry::kIGNORED);
-#endif
 
 #if qStroika_HasComponent_googletest
     return RUN_ALL_TESTS ();
