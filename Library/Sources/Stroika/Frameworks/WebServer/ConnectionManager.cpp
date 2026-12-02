@@ -262,20 +262,7 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
     }}
     , connections{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> ConnectionStatsCollection {
         const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::connections);
-        ActiveConnections_::ReadLock activeConnections{thisObj->fActiveConnections_}; // so no move between the two lists comes between reading them
-        Ensure (Set<shared_ptr<Connection>>{activeConnections.cref ()}.Intersection (thisObj->GetInactiveConnections_ ()).empty ());
-        ConnectionStatsCollection r;
-        for (auto i : activeConnections.cref ()) {
-            auto s    = i->stats ();
-            s.fActive = true;
-            r += s;
-        }
-        for (auto i : thisObj->GetInactiveConnections_ ()) {
-            auto s    = i->stats ();
-            s.fActive = false;
-            r += s;
-        }
-        return r;
+        return thisObj->ConnectionStats_ ();
     }}
     , defaultFaultInterceptor{
           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<Interceptor> {
@@ -407,22 +394,22 @@ void ConnectionManager::onConnect_ (const ConnectionOrientedStreamSocket::Ptr& s
     shared_ptr<Connection> longestIdle;
     bool                   atLimit = false;
     {
-        ActiveConnections_::WriteLock      activeConnections{fActiveConnections_}; // as every move between the active and inactive lists
-        Collection<shared_ptr<Connection>> inactive = GetInactiveConnections_ ();
-        if (activeConnections.cref ().size () + inactive.size () >= fEffectiveOptions_.fMaxConnections) {
+        Synchronized<State_>::WriteLock lock{fState_};
+        State_&                         state = lock.rwref ();
+        if (state.fActive.size () + state.fInactive.size () >= fEffectiveOptions_.fMaxConnections) {
             atLimit = true;
-            for (const shared_ptr<Connection>& c : inactive) {
+            for (const shared_ptr<Connection>& c : state.fInactive) {
                 // not one whose next request (or close) has come: the poller hands that to a handler
                 if (c->socket ().AvailableToRead () == nullopt and (longestIdle == nullptr or c->GetIdleSince () < longestIdle->GetIdleSince ())) {
                     longestIdle = c;
                 }
             }
             if (longestIdle != nullptr) {
-                // traced here: once in fToClose_, the wait thread may be closing it
+                // traced here: once in fToClose, the wait thread may be closing it
                 DbgTrace ("Closing {}, the one idle longest, to make room for a new connection (fMaxConnections={})"_f, longestIdle,
                           fEffectiveOptions_.fMaxConnections);
-                fToClose_.rwget ()->Add (longestIdle);
-                fInactiveSockSetPoller_.Remove (longestIdle); // waking the wait thread, which closes it
+                RemoveInactive_ (state, longestIdle); // waking the wait thread, which closes it
+                state.fToClose.Add (longestIdle);
             }
         }
     }
@@ -435,14 +422,13 @@ void ConnectionManager::onConnect_ (const ConnectionOrientedStreamSocket::Ptr& s
 
     shared_ptr<const Connection::Options> connectionOptions = fInterceptors_.cget ()->fConnectionOptions;
     shared_ptr<Connection>                conn              = MakeSharedPtr<Connection> (s, *connectionOptions);
-    fInactiveSockSetPoller_.Add (conn, kInactiveSocketMonitorEvents2Watch4_);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
     {
-        ActiveConnections_::ReadLock activeConnections{fActiveConnections_}; // so no move between the two lists comes between reading them
-        DbgTrace ("In onConnect_ (after adding connection {}): fActiveConnections_={}, inactiveOpenConnections_={}"_f, conn,
-                  activeConnections.cref (), GetInactiveConnections_ ());
-    }
+        Synchronized<State_>::WriteLock lock{fState_};
+        AddInactive_ (lock.rwref (), conn);
+#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
+        DbgTrace ("In onConnect_ (after adding connection {}): active={}, inactive={}"_f, conn, lock.cref ().fActive, lock.cref ().fInactive);
 #endif
+    }
 }
 
 /*
@@ -475,17 +461,21 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                 CloseIdleConnections_ ();
                 nextSweepAt = Time::GetTickCount () + sweepEvery;
             }
-            for (const shared_ptr<Connection>& c : exchange (fToClose_.rwget ().rwref (), Collection<shared_ptr<Connection>>{})) {
-                CloseIdleConnection_ (c); // here, on the thread that polls (@see fToClose_)
+            Collection<shared_ptr<Connection>> toClose;
+            {
+                Synchronized<State_>::WriteLock lock{fState_};
+                toClose = exchange (lock.rwref ().fToClose, Collection<shared_ptr<Connection>>{});
+            }
+            for (const shared_ptr<Connection>& c : toClose) {
+                CloseIdleConnection_ (c); // here, on the thread that polls (@see State_::fToClose)
             }
 
 #if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
             {
                 // DANGEROUS - OK to print out POINTERS, but Connection is NOT re-entrant and could be in use in threadpool or other thread.
                 // So CAREFUL not to call even CONST methods of those Connection objects here!!!
-                ActiveConnections_::ReadLock activeConnections{fActiveConnections_}; // so no move between the two lists comes between reading them
-                DbgTrace ("At top of WaitForReadyConnectionLoop_: fActiveConnections_={}, inactiveOpenConnections_={}"_f,
-                          activeConnections.cref (), GetInactiveConnections_ ());
+                Synchronized<State_>::ReadLock lock{fState_};
+                DbgTrace ("At top of WaitForReadyConnectionLoop_: active={}, inactive={}"_f, lock.cref ().fActive, lock.cref ().fInactive);
             }
 #endif
             for (shared_ptr<Connection> readyConnection : fInactiveSockSetPoller_.WaitQuietlyUntil (nextSweepAt)) {
@@ -509,39 +499,37 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                      * Handle the Connection object, moving it to the appropriate list etc...
                      */
                     try {
-                        ActiveConnections_::WriteLock activeConnections{fActiveConnections_}; // as every move between the active and inactive lists
-                        activeConnections.rwref ().Remove (readyConnection); // no matter what, remove from active connections
+                        Synchronized<State_>::WriteLock lock{fState_};
+                        State_&                         state = lock.rwref ();
+                        state.fActive.Remove (readyConnection); // no matter what, remove from active connections
                         if (keepAlive) {
-                            fInactiveSockSetPoller_.Add (readyConnection, kInactiveSocketMonitorEvents2Watch4_);
+                            AddInactive_ (state, readyConnection);
                         }
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
                         else {
                             DbgTrace ("Closing connection {}"_f, readyConnection); // cuz it goes out of scope, and is no longer referenced in either list
                         }
 #endif
+#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
+                        DbgTrace ("at end of read&process task (keepAlive={}) for connection {}: active={}, inactive={}"_f, keepAlive,
+                                  readyConnection, state.fActive, state.fInactive);
+#endif
                     }
                     catch (...) {
                         AssertNotReached (); // these two lists need to be kept in sync, so really assume updating them cannot fail/break
                         ReThrow ();
                     }
-
-#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
-                    {
-                        ActiveConnections_::ReadLock activeConnections{fActiveConnections_}; // so no move between the two lists comes between reading them
-                        DbgTrace ("at end of read&process task (keepAlive={}) for connection {}: fActiveConnections_={}, inactiveOpenConnections_={}"_f,
-                                  keepAlive, readyConnection, activeConnections.cref (), GetInactiveConnections_ ());
-                    }
-#endif
                 };
 
                 try {
-                    ActiveConnections_::WriteLock activeConnections{fActiveConnections_}; // as every move between the active and inactive lists
+                    Synchronized<State_>::WriteLock lock{fState_};
+                    State_&                         state = lock.rwref ();
                     // not one another thread took from the poller since the wait returned - onConnect_ closing it, to make room
-                    if (not fInactiveSockSetPoller_.GetDescriptors ().Any ([&] (const auto& d) { return d.first == readyConnection; })) {
+                    if (not state.fInactive.Contains (readyConnection)) {
                         continue;
                     }
-                    fInactiveSockSetPoller_.Remove (readyConnection);
-                    activeConnections.rwref ().Add (readyConnection);
+                    RemoveInactive_ (state, readyConnection);
+                    state.fActive.Add (readyConnection);
                 }
                 catch (...) {
                     AssertNotReached (); // these two lists need to be kept in sync, so really assume updating them cannot fail/break
@@ -563,8 +551,8 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                     DbgTrace ("Answering {} 503 (Service Unavailable): every handler thread busy, and the queue full ({})"_f,
                               readyConnection, current_exception ());
                     {
-                        ActiveConnections_::WriteLock activeConnections{fActiveConnections_};
-                        activeConnections.rwref ().Remove (readyConnection);
+                        Synchronized<State_>::WriteLock lock{fState_};
+                        lock.rwref ().fActive.Remove (readyConnection);
                     }
                     AnswerServiceUnavailableAndClose_ (readyConnection->socket ());
                 }
@@ -579,9 +567,47 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
     }
 }
 
-Collection<shared_ptr<Connection>> ConnectionManager::GetInactiveConnections_ () const
+void ConnectionManager::AddInactive_ (State_& state, const shared_ptr<Connection>& c)
 {
-    return fInactiveSockSetPoller_.GetDescriptors ().Map<Collection<shared_ptr<Connection>>> ([] (const auto& i) { return i.first; });
+    state.fInactive.Add (c);
+    fInactiveSockSetPoller_.Add (c, kInactiveSocketMonitorEvents2Watch4_);
+    AssertStateValid_ (state);
+}
+
+void ConnectionManager::RemoveInactive_ (State_& state, const shared_ptr<Connection>& c)
+{
+    state.fInactive.Remove (c);
+    fInactiveSockSetPoller_.Remove (c);
+    AssertStateValid_ (state);
+}
+
+void ConnectionManager::AssertStateValid_ ([[maybe_unused]] const State_& state) const
+{
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        Assert ((Set<shared_ptr<Connection>>{fInactiveSockSetPoller_.GetDescriptors ().Map<Collection<shared_ptr<Connection>>> (
+                     [] (const auto& i) { return i.first; })} == state.fInactive));
+        Assert (Set<shared_ptr<Connection>>{state.fActive}.Intersection (state.fInactive).empty ());
+        Assert (Set<shared_ptr<Connection>>{state.fToClose}.Intersection (state.fInactive).empty ());
+    }
+}
+
+auto ConnectionManager::ConnectionStats_ () const -> ConnectionStatsCollection
+{
+    Synchronized<State_>::ReadLock lock{fState_}; // so no move between the lists comes between reading them
+    const State_&                  state = lock.cref ();
+    AssertStateValid_ (state);
+    ConnectionStatsCollection result;
+    for (const shared_ptr<Connection>& c : state.fActive) {
+        Connection::Stats s = c->stats ();
+        s.fActive           = true;
+        result += s;
+    }
+    for (const shared_ptr<Connection>& c : state.fInactive) {
+        Connection::Stats s = c->stats ();
+        s.fActive           = false;
+        result += s;
+    }
+    return result;
 }
 
 void ConnectionManager::ReplaceInEarlyInterceptor_ (Interceptors_& interceptors, const optional<Interceptor>& oldValue,
@@ -615,32 +641,12 @@ void ConnectionManager::AbortConnection (const shared_ptr<Connection>& /*conn*/)
 
 auto ConnectionManager::ComputeStatistics_ () const -> Statistics
 {
+    ConnectionStatsCollection conns = ConnectionStats_ ();
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    constexpr bool kExtraDebugging_ = true;
-#else
-    constexpr bool kExtraDebugging_ = false;
-#endif
-    ConnectionStatsCollection conns;
-    {
-        ActiveConnections_::ReadLock activeConnections{fActiveConnections_}; // so no move between the two lists comes between reading them
-        Assert (Set<shared_ptr<Connection>>{activeConnections.cref ()}.Intersection (GetInactiveConnections_ ()).empty ());
-        for (auto i : activeConnections.cref ()) {
-            auto s    = i->stats ();
-            s.fActive = true;
-            conns += s;
-            if constexpr (kExtraDebugging_) {
-                DbgTrace ("Active Conn={}"_f, s);
-            }
-        }
-        for (auto i : GetInactiveConnections_ ()) {
-            auto s    = i->stats ();
-            s.fActive = false;
-            conns += s;
-            if constexpr (kExtraDebugging_) {
-                DbgTrace ("Inactive Conn={}"_f, s);
-            }
-        }
+    for (const Connection::Stats& s : conns) {
+        DbgTrace ("{} Conn={}"_f, s.fActive ? "Active"_k : "Inactive"_k, s);
     }
+#endif
     Statistics::ThreadPool threadPoolStats = [&] () {
         if (fEffectiveOptions_.fCollectStatistics) {
             return Statistics::ThreadPool{{fActiveConnectionThreads_.GetCurrentStatistics ()}, fActiveConnectionThreads_.GetPoolSize ()};
@@ -704,15 +710,17 @@ void ConnectionManager::CloseIdleConnections_ ()
     Collection<shared_ptr<Connection>> idle;
     Collection<shared_ptr<Connection>> headerLate;
     {
-        ActiveConnections_::WriteLock activeConnections{fActiveConnections_}; // as every move between the active and inactive lists, so both stay consistent
-        for (const shared_ptr<Connection>& c : GetInactiveConnections_ ()) {
+        Synchronized<State_>::WriteLock   lock{fState_};
+        State_&                           state    = lock.rwref ();
+        const Set<shared_ptr<Connection>> inactive = state.fInactive; // a copy: the loop removes from state.fInactive
+        for (const shared_ptr<Connection>& c : inactive) {
             if (optional<TimePointSeconds> headerSince = c->GetIncompleteHeaderSince (); headerSince and *headerSince < headerSinceBefore) {
-                fInactiveSockSetPoller_.Remove (c);
+                RemoveInactive_ (state, c);
                 headerLate += c;
             }
             // not one whose next request (or close) has come: the poller hands that to a handler
             else if (c->GetIdleSince () + idleLimit (c) < now and c->socket ().AvailableToRead () == nullopt) {
-                fInactiveSockSetPoller_.Remove (c);
+                RemoveInactive_ (state, c);
                 idle += c;
             }
         }

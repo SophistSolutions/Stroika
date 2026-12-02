@@ -525,6 +525,22 @@ namespace Stroika::Frameworks::WebServer {
         };
 
     private:
+        /*
+         *  Each open connection is in one place at a time, and moves from one to another only under fState_'s WriteLock:
+         *      o   fActive: a handler (fActiveConnectionThreads_) is reading its request, or answering it;
+         *      o   fInactive: waiting for its next request (or its close) - and so also in fInactiveSockSetPoller_, which
+         *          fWaitForReadyConnectionThread_ waits on, holding no lock of ours: each change to fInactive changes the poller
+         *          to match, under the lock (AddInactive_, RemoveInactive_);
+         *      o   fToClose: taken from the poller by onConnect_, to make room - closed by fWaitForReadyConnectionThread_, the
+         *          thread that polls, so no wait is left with a closed (or reused) descriptor.
+         */
+        struct State_ {
+            Collection<shared_ptr<Connection>> fActive;
+            Set<shared_ptr<Connection>>        fInactive;
+            Collection<shared_ptr<Connection>> fToClose;
+        };
+
+    private:
         // sets interceptors.fConnectionOptions, from its lists, fRouter_ and fEffectiveOptions_
         nonvirtual void DeriveConnectionOptions_ (Interceptors_& interceptors) const;
 
@@ -538,24 +554,29 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual void CloseIdleConnections_ ();
 
     private:
-        // Inactive connections are those we are waiting (select/epoll) for incoming data; these are stored in fInactiveSockSetPoller_
-        nonvirtual Collection<shared_ptr<Connection>> GetInactiveConnections_ () const;
+        // c into state.fInactive, or out of it - and into or out of the poller with it; state is fState_'s, under its WriteLock
+        nonvirtual void AddInactive_ (State_& state, const shared_ptr<Connection>& c);
+        nonvirtual void RemoveInactive_ (State_& state, const shared_ptr<Connection>& c);
+
+    private:
+        // Debug builds: assert State_'s invariants - its fInactive is just what the poller holds, and no connection is in two places
+        nonvirtual void AssertStateValid_ (const State_& state) const;
+
+    private:
+        // each open connection's stats - the active ones, and the inactive
+        nonvirtual ConnectionStatsCollection ConnectionStats_ () const;
 
     private:
         nonvirtual void ReplaceInEarlyInterceptor_ (Interceptors_& interceptors, const optional<Interceptor>& oldValue,
                                                     const optional<Interceptor>& newValue) const;
 
     private:
-        Options                                     fEffectiveOptions_;
-        Traversal::Iterable<SocketAddress>          fBindings_; // just to return bindings API
-        Router                                      fRouter_;   // before fInterceptors_, whose connection options are derived from it
-        Execution::Synchronized<Interceptors_>      fInterceptors_;
-        Execution::Synchronized<optional<Duration>> fAutomaticTCPDisconnectOnClose_;
+        const Options                            fEffectiveOptions_;
+        const Traversal::Iterable<SocketAddress> fBindings_; // just to return bindings API
+        const Router                             fRouter_;   // before fInterceptors_, whose connection options are derived from it
+        Execution::Synchronized<Interceptors_>   fInterceptors_;
 
-        // Active connections are those actively in the readheaders/readbody, dispatch/handle code. Its lock also guards each move
-        // between it and the inactive connections (fInactiveSockSetPoller_), so the two lists stay consistent.
-        using ActiveConnections_ = Execution::Synchronized<Collection<shared_ptr<Connection>>>;
-        ActiveConnections_ fActiveConnections_;
+        Execution::Synchronized<State_> fState_;
 
         struct MyWaitForIOReady_Traits_ {
             using HighLevelType = shared_ptr<Connection>;
@@ -564,12 +585,9 @@ namespace Stroika::Frameworks::WebServer {
                 return t->socket ().GetNativeSocket ();
             }
         };
-        // No need to lock fInactiveSockSetPoller_ since its internally synchronized;
+        // fState_'s inactive connections, which fWaitForReadyConnectionThread_ waits on: internally synchronized, so waited on
+        // holding no lock of ours (@see State_)
         Execution::UpdatableWaitForIOReady<shared_ptr<Connection>, MyWaitForIOReady_Traits_> fInactiveSockSetPoller_{};
-
-        // taken from the poller by onConnect_, to make room: closed by fWaitForReadyConnectionThread_ - the thread that polls,
-        // so no wait is left with a closed (or reused) descriptor
-        Execution::Synchronized<Collection<shared_ptr<Connection>>> fToClose_;
 
         atomic<size_t> fRequestsRejected_{0}; // see Statistics::ConnectionStatistics::fRequestsRejected
 
@@ -596,7 +614,7 @@ namespace Stroika::Frameworks::WebServer {
         // new tasks into an already destroyed threadpool.
         // And last: it accepts - its thread calling onConnect_ - from the moment it is constructed, so everything onConnect_ reads is
         // set up by the initializers of the members before it, never in the constructor body.
-        IO::Network::Listener fListener_;
+        const IO::Network::Listener fListener_;
     };
 
     inline const ConnectionManager::Options ConnectionManager::kDefaultOptions;
