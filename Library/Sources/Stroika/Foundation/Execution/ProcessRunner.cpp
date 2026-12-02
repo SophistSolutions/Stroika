@@ -820,7 +820,7 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                     defaultAction.sa_handler = SIG_DFL;
                     (void)::sigaction (SIGPIPE, &defaultAction, nullptr);
                     sigset_t noSignals;
-                    (void)::sigemptyset (&noSignals);
+                    (void)sigemptyset (&noSignals); // not ::sigemptyset - a macro on macOS
                     (void)::sigprocmask (SIG_SETMASK, &noSignals, nullptr);
                 }
                 [[maybe_unused]] int r = ::execvp (thisEXEPath_cstr, thisEXECArgv);
