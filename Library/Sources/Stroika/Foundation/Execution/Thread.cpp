@@ -533,10 +533,10 @@ void Thread::Ptr::Rep_::NotifyOfInterruptionFromAnyThread_ ()
          */
 #if qStroika_Platform_POSIX
         {
-            [[maybe_unused]] lock_guard critSec{sHandlerInstalled_};
-            if (not sHandlerInstalled_) {
+            Synchronized<bool>::WriteLock handlerInstalled{sHandlerInstalled_};
+            if (not handlerInstalled.load ()) {
                 SignalHandlerRegistry::sThe.AddSignalHandler (SignalUsedForThreadInterrupt (), kCallInRepThreadAbortProcSignalHandler_);
-                sHandlerInstalled_ = true;
+                handlerInstalled.store (true);
             }
         }
         (void)SendSignal (GetNativeHandle (), SignalUsedForThreadInterrupt ()); // ESRCH if the thread has exited - fine
@@ -974,16 +974,16 @@ SignalID Thread::SignalUsedForThreadInterrupt (optional<SignalID> signalNumber)
 {
     SignalID result = sSignalUsedForThreadInterrupt_;
     if (signalNumber) {
-        [[maybe_unused]] lock_guard critSec{sHandlerInstalled_};
-        if (sHandlerInstalled_) {
+        Synchronized<bool>::WriteLock handlerInstalled{sHandlerInstalled_};
+        if (handlerInstalled.load ()) {
             SignalHandlerRegistry::sThe.RemoveSignalHandler (SignalUsedForThreadInterrupt (), kCallInRepThreadAbortProcSignalHandler_);
-            sHandlerInstalled_ = false;
+            handlerInstalled.store (false);
         }
         sSignalUsedForThreadInterrupt_ = signalNumber.value ();
         // install new handler
-        if (not sHandlerInstalled_) {
+        if (not handlerInstalled.load ()) {
             SignalHandlerRegistry::sThe.AddSignalHandler (SignalUsedForThreadInterrupt (), kCallInRepThreadAbortProcSignalHandler_);
-            sHandlerInstalled_ = true;
+            handlerInstalled.store (true);
         }
     }
     return result;

@@ -314,9 +314,10 @@ namespace {
                     EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
                 }
                 {
-                    static Synchronized<String> tmp{"x"};
-                    [[maybe_unused]] auto&&     critSec = lock_guard{tmp}; // make sure explicit locks work too
-                    String                      a{tmp};
+                    // make sure explicit locks work too - recursive, as reading tmp, holding that lock, locks it again
+                    static RecursiveSynchronized<String> tmp{"x"};
+                    [[maybe_unused]] auto&&              critSec = lock_guard{tmp};
+                    String                               a{tmp};
                     EXPECT_EQ (a, "x");
                     EXPECT_EQ (tmp.cget ()->find ('z'), string::npos);
                     EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
@@ -415,10 +416,9 @@ namespace {
     {
         Debug::TraceContextBumper traceCtx{"WaitableSynchronized_"};
         // waiting adds the condition variable, and nothing more - no second mutex
-        static_assert (sizeof (WaitableSynchronized<int>) <=
-                       sizeof (Synchronized<int, SynchronizedSupport::DefaultTraits<mutex>>) + sizeof (condition_variable_any));
+        static_assert (sizeof (WaitableSynchronized<int>) <= sizeof (Synchronized<int>) + sizeof (condition_variable_any));
         // and costs a Synchronized without it nothing: its WriteLock is its ReadLock and the write lock it holds
-        static_assert (sizeof (Synchronized<int>::WriteLock) <= sizeof (Synchronized<int>::ReadLock) + sizeof (unique_lock<recursive_mutex>));
+        static_assert (sizeof (Synchronized<int>::WriteLock) <= sizeof (Synchronized<int>::ReadLock) + sizeof (unique_lock<mutex>));
         using Lock_ = WaitableSynchronized<int>::WriteLock;
         WaitableSynchronized<int> s{0};
         {
@@ -688,9 +688,9 @@ namespace {
                             /**
                              *  Note that this code is something of an ANTI-PATTERN (even once we fix https://github.com/SophistSolutions/Stroika/issues/129 (STK-700)).
                              *  Because the syncObj.load () upps the reference count to 2 during the iteration, the other threads will then be forced
-                             *  (as part of their updates) to do a storm of Clones. It would be better performance wise - typically - do do 
-                             *  a scoped_lock on syncObj before the load, since that way UPDATES will BLOCK (instead of going ahead and cloning). You might
-                             *  want this behavior in some cases, but mostly probably not.
+                             *  (as part of their updates) to do a storm of Clones. It would be better performance wise - typically - to
+                             *  iterate under a ReadLock (syncObj.cget ()), since that way UPDATES will BLOCK (instead of going ahead and cloning).
+                             *  You might want this behavior in some cases, but mostly probably not.
                              */
                             for (auto j : syncObj.load ()) {
                                 iterF (j);

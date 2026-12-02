@@ -552,8 +552,10 @@ namespace Stroika::Frameworks::WebServer {
         Execution::Synchronized<Interceptors_>      fInterceptors_;
         Execution::Synchronized<optional<Duration>> fAutomaticTCPDisconnectOnClose_;
 
-        // Active connections are those actively in the readheaders/readbody, dispatch/handle code
-        Execution::Synchronized<Collection<shared_ptr<Connection>>> fActiveConnections_;
+        // Active connections are those actively in the readheaders/readbody, dispatch/handle code. Its lock also guards each move
+        // between it and the inactive connections (fInactiveSockSetPoller_), so the two lists stay consistent.
+        using ActiveConnections_ = Execution::Synchronized<Collection<shared_ptr<Connection>>>;
+        ActiveConnections_ fActiveConnections_;
 
         struct MyWaitForIOReady_Traits_ {
             using HighLevelType = shared_ptr<Connection>;

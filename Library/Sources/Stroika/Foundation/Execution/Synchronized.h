@@ -147,18 +147,20 @@ namespace Stroika::Foundation::Execution {
          *  \brief The traits a Synchronized uses unless given others - and the base of the others here (TracingTraits, WaitableTraits)
          *
          *  MUTEX:
-         *      We chose to make the default MUTEX recursive_mutex - since most patterns of use will be supported
-         *      by this safely.
+         *      std::mutex by default - not recursive, so a thread that locks a Synchronized it already holds is stopped at once
+         *      (Debug builds assert; Release deadlocks), rather than let into a value its own outer code may be partway through
+         *      changing. Where re-entry is intended, use recursive_mutex (@see RecursiveSynchronized - which says why it is not
+         *      the default).
          *
-         *      To use timed-locks, use timed_recursive_mutex.
+         *      To use timed-locks, use timed_mutex (@see TimedSynchronized).
          *
-         *      If recursion is not necessary, and for highest performance, SpinLock will often work best.
+         *      For a lock held only very briefly, SpinLock will often work best (@see QuickSynchronized).
          *
          *  \par Example Usage
          *      \code
-         *          Synchronized<String> n;                                                         // SAME
-         *          Synchronized<String, SynchronizedSupport::DefaultTraits<>> n;                   // SAME
-         *          Synchronized<String, SynchronizedSupport::DefaultTraits<recursive_mutex>> n;    // SAME
+         *          Synchronized<String> n;                                                 // SAME
+         *          Synchronized<String, SynchronizedSupport::DefaultTraits<>> n;           // SAME
+         *          Synchronized<String, SynchronizedSupport::DefaultTraits<mutex>> n;      // SAME
          *      \endcode
          *
          *  or slightly faster, but possibly slower or less safe (depending on usage)
@@ -173,8 +175,10 @@ namespace Stroika::Foundation::Execution {
          *        specialization (or pass a completely different traits object to Synchronized<>).
          *
          *  \note Before Stroika v3.0d26 it was named Synchronized_Traits (still a deprecated alias).
+         *
+         *  \note Before Stroika v3.0d26, the default MUTEX was recursive_mutex - RecursiveSynchronized's now.
          */
-        template <typename MUTEX = recursive_mutex>
+        template <typename MUTEX = mutex>
         struct DefaultTraits {
             /**
              *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock twice (std::mutex,
@@ -299,15 +303,15 @@ namespace Stroika::Foundation::Execution {
      *          you need it.
      *
      *  \note   Synchronized<> is similar to std::atomic, except that
-     *          *   You can use it as a mutex with lock_guard and lock for an extended period of time.
+     *          *   You can hold its lock for an extended period of time (a ReadLock or WriteLock).
      *          *   This supports read/write locks.
      *          *   This supports locking objects and updated bits of them - not just replacing all at one go
      *
      *  \par Example Usage
      *      \code
      *          Synchronized<String> n;                                                 // SAME
-     *          Synchronized<String,SynchronizedSupport::DefaultTraits<>> n;                           // SAME
-     *          Synchronized<String,SynchronizedSupport::DefaultTraits<recursive_mutex>>       n;      // SAME
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<>> n;            // SAME
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<mutex>> n;       // SAME
      *      \endcode
      *
      *  or slightly faster, but possibly slower or less safe (depending on usage)
@@ -317,7 +321,7 @@ namespace Stroika::Foundation::Execution {
      *
      *  or to allow timed locks
      *      \code
-     *          Synchronized<String,SynchronizedSupport::DefaultTraits<timed_recursive_mutex>> n;
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<timed_mutex>>   n;   // or TimedSynchronized<String> n;
      *      \endcode
      *
      *  or to read-modify-update in place (the named lock lasts till the end of its enclosing block)
@@ -338,14 +342,13 @@ namespace Stroika::Foundation::Execution {
      *          }
      *      \endcode
      *
-     *  or, because Synchronized<> has lock/unlock methods, it can be used with a lock_guard (if associated mutex recursive), as in:
+     *  or to check and change under one lock - reading and writing through the lock, not through n (which would take its lock
+     *  again: @see load ()):
      *      \code
-     *          auto&& critSec = lock_guard{n};
-     *          // lock to make sure someone else doesn't change n after we made sure it looked good
-     *          if (looks_good (n)) {
-     *              String a = n;
-     *              a = a + a;
-     *              n.store (a);
+     *          Synchronized<String>::WriteLock lockedN{n};
+     *          // locked, so no one else changes n after we made sure it looked good
+     *          if (looks_good (lockedN.load ())) {
+     *              lockedN.store (lockedN.load () + lockedN.load ());
      *          }
      *      \endcode
      *
@@ -408,9 +411,9 @@ namespace Stroika::Foundation::Execution {
          *  FOR NOW, avoid MOVE constructor (cuz synchronized is a combination of original data with lock, and not sure what moving
          *  the lock means).
          *
-         *  It is constexpr where T's constructor and the mutex's are (SpinLock's is; recursive_mutex's, the default, is not), so
-         *  such a Synchronized can be constinit - as the rep a singleton makes on first use is held (@see Design-Overview.md,
-         *  "Final Singleton objects").
+         *  It is constexpr where T's constructor and the mutex's are (std::mutex's - the default - and SpinLock's are;
+         *  recursive_mutex's is not), so such a Synchronized can be constinit - as the rep a singleton makes on first use is
+         *  held (@see Design-Overview.md, "Final Singleton objects").
          */
         template <typename... ARGUMENT_TYPES>
         constexpr Synchronized (ARGUMENT_TYPES&&... args)
@@ -454,7 +457,7 @@ namespace Stroika::Foundation::Execution {
          *      \endcode
          *
          *  \note   load () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
-         *          (a ReadLock or WriteLock) only with a recursive mutex (recursive_mutex, the default). With another, it would wait
+         *          (a ReadLock or WriteLock) only with a recursive mutex (RecursiveSynchronized). With another, it would wait
          *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
          *          load () instead.
          */
@@ -470,7 +473,7 @@ namespace Stroika::Foundation::Execution {
          *  on it, as the end of every WriteLock does (@see WaitableSynchronized).
          *
          *  \note   store () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
-         *          (a ReadLock or WriteLock) only with a recursive mutex (recursive_mutex, the default). With another, it would wait
+         *          (a ReadLock or WriteLock) only with a recursive mutex (RecursiveSynchronized). With another, it would wait
          *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
          *          store () instead.
          */
@@ -582,8 +585,8 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (e.g. with RWSynchronized<T>) - use cget (), or rwget ().
+         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
+         *          rwget ().
          *
          *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
          *          otherwise.
@@ -593,8 +596,8 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (e.g. with RWSynchronized<T>) - use cget (), or rwget ().
+         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
+         *          rwget ().
          *
          *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
          *          otherwise.
@@ -604,8 +607,8 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (e.g. with RWSynchronized<T>) - use cget (), or rwget ().
+         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
+         *          rwget ().
          *
          *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
          *          otherwise.
@@ -615,8 +618,8 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (e.g. with RWSynchronized<T>) - use cget (), or rwget ().
+         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
+         *          rwget ().
          *
          *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
          *          otherwise.
@@ -918,7 +921,7 @@ namespace Stroika::Foundation::Execution {
          *      \code
          *          WaitableSynchronized<State_>::WriteLock lk{fState_};
          *          lk.Wait ([] (const State_& s) { return s.fStopping or not s.fJobs.empty (); });
-         *          // here, still holding the lock: s.fStopping or not s.fJobs.empty ()
+         *          Assert (lk->fStopping or not lk->fJobs.empty ());    // Wait returns holding the lock, its condition true
          *      \endcode
          */
         template <predicate<const T&> PREDICATE>
@@ -1080,10 +1083,30 @@ namespace Stroika::Foundation::Execution {
         conditional_t<kSpinLock_IsFasterThan_mutex, Synchronized<T, SynchronizedSupport::DefaultTraits<SpinLock>>, Synchronized<T, SynchronizedSupport::DefaultTraits<mutex>>>;
 
     /**
-     *  \note - TimedSynchronized doesn't do shared_locks - just a single mutex lock (that is recursive, and allows timeouts)
+     *  \note - TimedSynchronized doesn't do shared_locks - just a single mutex lock (not recursive; it allows timeouts)
+     *
+     *  \note Before Stroika v3.0d26 its mutex was recursive (recursive_timed_mutex).
      */
     template <typename T>
-    using TimedSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<recursive_timed_mutex>>;
+    using TimedSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<timed_mutex>>;
+
+    /**
+     *  \brief A Synchronized whose lock a thread may take again while it holds it - for an object that, holding its lock,
+     *         calls code that may call back into it (where Synchronized<T> deadlocks - Debug builds assert)
+     *
+     *  Use it only where re-entry is intended and safe: the value consistent at every point where the lock's holder calls out.
+     *  Otherwise prefer Synchronized<T>, whose mutex is not recursive, because a recursive mutex hides mistakes:
+     *      o   A re-entering call runs while the outer lock's holder may be partway through a change - the value inconsistent -
+     *          and nothing stops it. With Synchronized<T>, re-entry fails at once (Debug builds assert; Release deadlocks).
+     *      o   A condition variable's wait releases only one level of the lock: a waiter that had re-entered sleeps still
+     *          holding it, so no other thread can change the value - a hang (why WaitableSynchronized's mutex is not recursive).
+     *      o   It hides lock-order mistakes - two objects locked in opposite orders - till another thread takes the other order.
+     *      o   It costs a little more than a std::mutex.
+     *
+     *  \note Before Stroika v3.0d26, Synchronized<T>'s default mutex was recursive: what RecursiveSynchronized<T> is now.
+     */
+    template <typename T>
+    using RecursiveSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<recursive_mutex>>;
 
     /**
      * RWSynchronized will always use some sort of mutex which supports multiple readers, and a single writer.
@@ -1137,6 +1160,7 @@ namespace Stroika::Foundation::Execution {
      *          {
      *              WaitableSynchronized<State_>::WriteLock lk{fState_};
      *              lk.Wait ([] (const State_& s) { return s.fStopping or not s.fJobs.empty (); });
+     *              Assert (lk->fStopping or not lk->fJobs.empty ());    // Wait returns holding the lock, its condition true
      *              ...  // still holding the lock: take a job
      *          }
      *

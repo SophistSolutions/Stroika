@@ -42,7 +42,9 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
         const OPTIONS _fOptions;
 
     protected:
-        Foundation::Execution::Synchronized<shared_ptr<CONTEXT>> _fContext;
+        // recursive: instruments hold its lock across a capture, and call _GetCaptureContextTime () and _NoteCompletedCapture () -
+        // which lock it again - while they do
+        Foundation::Execution::RecursiveSynchronized<shared_ptr<CONTEXT>> _fContext;
 
     private:
         // Before Stroika v3.0d5, tickcount startedat zero, so we could assume that when context fCaptureContextAt missing;

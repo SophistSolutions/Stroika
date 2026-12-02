@@ -90,19 +90,19 @@ bool Exception::GetNamesSupported ()
 
 void Exception::SetNamesSupported (bool openSSLStringsSupported)
 {
-    auto l = sNamesSupported_.rwget ();
+    Synchronized<bool>::WriteLock l = sNamesSupported_.rwget ();
     if (static_cast<bool> (l) != openSSLStringsSupported) {
         if (openSSLStringsSupported) {
             // nothing todo - just
         }
         else {
-            auto lNamesLoaded = sNamesLoaded_.rwget ();
+            Synchronized<bool>::WriteLock lNamesLoaded = sNamesLoaded_.rwget ();
             if (static_cast<bool> (l)) {
                 ERR_free_strings ();
                 lNamesLoaded = false;
             }
         }
-        sNamesSupported_ = openSSLStringsSupported;
+        l = openSSLStringsSupported;
     }
 }
 #endif
