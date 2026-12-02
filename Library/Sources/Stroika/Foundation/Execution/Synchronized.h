@@ -457,6 +457,9 @@ namespace Stroika::Foundation::Execution {
      *  mutex: on any other Synchronized, lock_guard{s} does not compile (it has no lock ()). No thread may lock a Synchronized
      *  it holds again, in any mode - even a second ReadLock - but a RecursiveSynchronized: Debug builds assert it.
      *
+     *  cgetQuietly () and rwgetQuietly () give the lock object only if the lock is free (or comes free within a time given),
+     *  else nullopt - what try_lock () is to lock ().
+     *
      *  \par Which Synchronized
      *
      *  | You need                                                                                         | Use                       |
@@ -719,6 +722,43 @@ namespace Stroika::Foundation::Execution {
             requires (TRAITS::kSupportsTimedLocks);
 
     public:
+        /**
+         *  \brief cget (), but where that would wait - another thread holding the lock (to write, where reads share it) - nullopt, at once
+         *
+         *  For work that can skip a busy lock - statistics, an opportunistic cleanup - or a thread that must not wait, or taking a
+         *  second lock out of the usual order (try it, and on nullopt back off). The lock, when got, is a ReadLock like any other.
+         *
+         *  Like a mutex's try_lock (), it may now and then give nullopt though no other thread held the lock (the standard allows
+         *  that): so never count on getting it.
+         *
+         *  \par Example Usage
+         *      \code
+         *          if (optional<Synchronized<Stats>::ReadLock> lk = fStats_.cgetQuietly ()) {
+         *              Report (lk->cref ());       // the lock was free
+         *          }                               // else busy: report next time
+         *      \endcode
+         *
+         *  \pre    This thread holds no lock on this Synchronized (unless it is a RecursiveSynchronized). cgetQuietly () asks whether
+         *          OTHER threads hold the lock; asking while this thread holds it is illegal, as with a mutex's try_lock ()
+         *          (undefined behavior for a std::mutex). Debug builds assert it.
+         */
+        nonvirtual optional<ReadLock> cgetQuietly () const;
+        nonvirtual optional<ReadLock> cgetQuietly (const chrono::duration<double>& tryFor) const ///< \brief cget (tryFor), but nullopt where that throws - tryFor passed with no lock
+            requires (TRAITS::kSupportsTimedLocks);
+
+    public:
+        /**
+         *  \brief rwget (), but where that would wait - another thread holding the lock, in any mode - nullopt, at once
+         *
+         *  The WriteLock, when got, is like any other (@see cgetQuietly ()).
+         *
+         *  \pre    This thread holds no lock on this Synchronized - unless it is a RecursiveSynchronized (@see cgetQuietly ()).
+         */
+        nonvirtual optional<WriteLock> rwgetQuietly ();
+        nonvirtual optional<WriteLock> rwgetQuietly (const chrono::duration<double>& tryFor) ///< \brief rwget (tryFor), but nullopt where that throws - tryFor passed with no lock
+            requires (TRAITS::kSupportsTimedLocks);
+
+    public:
         [[deprecated ("Since Stroika v3.0d26 use cget ()-> - the operator hid the lock it took")]] nonvirtual ReadLock operator->() const;
 
     public:
@@ -752,7 +792,7 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \brief lock (), unless another thread holds the lock - false then (@see lock ())
+         *  \brief lock (), unless another thread holds the lock - false then (@see lock (); and rwgetQuietly (), on any Synchronized)
          */
         nonvirtual bool try_lock () const
             requires (TRAITS::kIsRecursiveReadMutex);

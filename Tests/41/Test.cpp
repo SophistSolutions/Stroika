@@ -595,6 +595,120 @@ namespace {
             EXPECT_EQ (s.load (), 2 * kN_);
         }
     }
+
+    // Runs f while another thread holds s's lock - a ReadLock if toRead, else a WriteLock
+    template <typename SYNCHRONIZED, typename F>
+    void WhileAnotherThreadHolds_ (SYNCHRONIZED& s, bool toRead, F&& f)
+    {
+        atomic<bool>       held{false};
+        Thread::CleanupPtr holder{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                               [&] () {
+                                                                                   if (toRead) {
+                                                                                       auto lk = s.cget ();
+                                                                                       held    = true;
+                                                                                       Execution::Sleep (24h); // till aborted
+                                                                                   }
+                                                                                   else {
+                                                                                       auto lk = s.rwget ();
+                                                                                       held    = true;
+                                                                                       Execution::Sleep (24h); // till aborted
+                                                                                   }
+                                                                               },
+                                                                               Thread::eAutoStart)};
+        while (not held) {
+            Execution::Sleep (1ms);
+        }
+        f ();
+    }
+    // the tryFor overloads only where the mutex can time a wait
+    template <typename SYNCHRONIZED>
+    concept IGetsQuietlyWithin_ = requires (SYNCHRONIZED& s) {
+        s.cgetQuietly (1s);
+        s.rwgetQuietly (1s);
+    };
+    static_assert (IGetsQuietlyWithin_<TimedSynchronized<int>> and IGetsQuietlyWithin_<RWSynchronized<int>>);
+    static_assert (not IGetsQuietlyWithin_<Synchronized<int>>);
+
+    // cgetQuietly () and rwgetQuietly () on s: with the lock free, held by another thread, and given a tryFor
+    template <typename SYNCHRONIZED>
+    void CheckGetQuietly_ (SYNCHRONIZED& s, bool readsShare)
+    {
+        // the lock free: each gets it - a lock like any other
+        {
+            optional<typename SYNCHRONIZED::WriteLock> w = s.rwgetQuietly ();
+            ASSERT_TRUE (w.has_value ());
+            w->store (1);
+        }
+        {
+            optional<typename SYNCHRONIZED::ReadLock> r = s.cgetQuietly ();
+            ASSERT_TRUE (r.has_value ());
+            EXPECT_EQ (r->load (), 1);
+        }
+        // another thread writing: neither gets one
+        WhileAnotherThreadHolds_ (s, false, [&] () {
+            EXPECT_FALSE (s.cgetQuietly ().has_value ());
+            EXPECT_FALSE (s.rwgetQuietly ().has_value ());
+        });
+        // another thread reading: a writer gets none; a reader gets one where reads share the lock
+        WhileAnotherThreadHolds_ (s, true, [&] () {
+            EXPECT_EQ (s.cgetQuietly ().has_value (), readsShare);
+            EXPECT_FALSE (s.rwgetQuietly ().has_value ());
+        });
+        if constexpr (IGetsQuietlyWithin_<SYNCHRONIZED>) {
+            // given a tryFor: nullopt once it passes with the lock still held...
+            WhileAnotherThreadHolds_ (s, false, [&] () {
+                EXPECT_FALSE (s.cgetQuietly (100ms).has_value ());
+                EXPECT_FALSE (s.rwgetQuietly (100ms).has_value ());
+            });
+            // ...but the lock, if let go meanwhile
+            atomic<bool> got{false};
+            Thread::Ptr  waiter;
+            {
+                auto lk = s.rwget ();
+                waiter  = Thread::New ([&] () { got = s.rwgetQuietly (30s).has_value (); }, Thread::eAutoStart);
+                Execution::Sleep (100ms); // the waiter waiting, meanwhile
+            }
+            waiter.WaitForDone (30s);
+            EXPECT_TRUE (got);
+        }
+    }
+
+    /*
+     *  cgetQuietly () and rwgetQuietly () give the lock object where cget () and rwget () would get it at once (or within
+     *  tryFor), and nullopt where they would wait - for every kind of Synchronized
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedGetQuietly_)
+    {
+        Debug::TraceContextBumper traceCtx{"SynchronizedGetQuietly_"};
+        {
+            Synchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            QuickSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            TimedSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            WaitableSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            RecursiveSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            RWSynchronized<int> s{0};
+            CheckGetQuietly_ (s, true);
+        }
+        {
+            UpgradableSynchronized<int> s{0};
+            CheckGetQuietly_ (s, true);
+        }
+    }
 }
 
 #if qStroika_Foundation_Debug_AssertionsChecked

@@ -469,6 +469,44 @@ namespace Stroika::Foundation::Execution {
         return WriteLock{this, move (critSec)};
     }
     template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::cgetQuietly () const -> optional<ReadLock>
+    {
+        ReadLockType_ critSec{fMutex_, try_to_lock};
+        if (not critSec.owns_lock ()) {
+            return nullopt;
+        }
+        return ReadLock{this, move (critSec)};
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::cgetQuietly (const chrono::duration<double>& tryFor) const -> optional<ReadLock>
+        requires (TRAITS::kSupportsTimedLocks)
+    {
+        ReadLockType_ critSec{fMutex_, tryFor};
+        if (not critSec.owns_lock ()) {
+            return nullopt;
+        }
+        return ReadLock{this, move (critSec)};
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::rwgetQuietly () -> optional<WriteLock>
+    {
+        WriteLockType_ critSec{fMutex_, try_to_lock};
+        if (not critSec.owns_lock ()) {
+            return nullopt;
+        }
+        return WriteLock{this, move (critSec)};
+    }
+    template <typename T, typename TRAITS>
+    inline auto Synchronized<T, TRAITS>::rwgetQuietly (const chrono::duration<double>& tryFor) -> optional<WriteLock>
+        requires (TRAITS::kSupportsTimedLocks)
+    {
+        WriteLockType_ critSec{fMutex_, tryFor};
+        if (not critSec.owns_lock ()) {
+            return nullopt;
+        }
+        return WriteLock{this, move (critSec)};
+    }
+    template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::lock_shared () const
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
