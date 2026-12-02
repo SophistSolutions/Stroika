@@ -138,20 +138,18 @@ namespace Stroika::Foundation::Execution {
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::operator T () const
-        requires (TRAITS::kIsRecursiveReadMutex)
     {
         return load ();
     }
     template <typename T, typename TRAITS>
     inline T Synchronized<T, TRAITS>::load () const
-        requires (TRAITS::kIsRecursiveReadMutex)
     {
         ReadLockType_ fromCritSec{fMutex_};
         return fProtectedValue_;
     }
     template <typename T, typename TRAITS>
     inline T Synchronized<T, TRAITS>::load (const chrono::duration<double>& tryFor) const
-        requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportsTimedLocks)
+        requires (TRAITS::kSupportsTimedLocks)
     {
         ReadLockType_ critSec{fMutex_, tryFor};
         if (not critSec) [[unlikely]] {
@@ -161,27 +159,27 @@ namespace Stroika::Foundation::Execution {
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::store (const T& v)
-        requires (TRAITS::kIsRecursiveLockMutex)
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
         [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
         NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = v;
+        NotifyWaiters_ ();
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::store (T&& v)
-        requires (TRAITS::kIsRecursiveLockMutex)
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
         [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
         NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = std::move (v);
+        NotifyWaiters_ ();
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::store (const T& v, const chrono::duration<double>& tryFor)
-        requires (TRAITS::kIsRecursiveLockMutex and TRAITS::kSupportsTimedLocks)
+        requires (TRAITS::kSupportsTimedLocks)
     {
         [[maybe_unused]] unique_lock critSec{fMutex_, tryFor};
         if (not critSec) [[unlikely]] {
@@ -191,10 +189,11 @@ namespace Stroika::Foundation::Execution {
         NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = v;
+        NotifyWaiters_ ();
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::store (T&& v, const chrono::duration<double>& tryFor)
-        requires (TRAITS::kIsRecursiveLockMutex and TRAITS::kSupportsTimedLocks)
+        requires (TRAITS::kSupportsTimedLocks)
     {
         [[maybe_unused]] unique_lock critSec{fMutex_, tryFor};
         if (not critSec) [[unlikely]] {
@@ -204,6 +203,7 @@ namespace Stroika::Foundation::Execution {
         NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = std::move (v);
+        NotifyWaiters_ ();
     }
     template <typename T, typename TRAITS>
     inline auto Synchronized<T, TRAITS>::cget () const -> ReadLock
@@ -312,25 +312,25 @@ namespace Stroika::Foundation::Execution {
     }
     template <typename T, typename TRAITS>
     inline bool Synchronized<T, TRAITS>::operator== (const Synchronized& rhs) const
-        requires (TRAITS::kIsRecursiveReadMutex and equality_comparable<T>)
+        requires (equality_comparable<T>)
     {
         return load () == rhs.load ();
     }
     template <typename T, typename TRAITS>
     inline bool Synchronized<T, TRAITS>::operator== (const T& rhs) const
-        requires (TRAITS::kIsRecursiveReadMutex and equality_comparable<T>)
+        requires (equality_comparable<T>)
     {
         return load () == rhs;
     }
     template <typename T, typename TRAITS>
     inline auto Synchronized<T, TRAITS>::operator<=> (const Synchronized& rhs) const
-        requires (TRAITS::kIsRecursiveReadMutex and three_way_comparable<T>)
+        requires (three_way_comparable<T>)
     {
         return load () <=> rhs.load ();
     }
     template <typename T, typename TRAITS>
     inline auto Synchronized<T, TRAITS>::operator<=> (const T& rhs) const
-        requires (TRAITS::kIsRecursiveReadMutex and three_way_comparable<T>)
+        requires (three_way_comparable<T>)
     {
         return load () <=> rhs;
     }

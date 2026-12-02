@@ -226,8 +226,8 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief Traits for a Synchronized whose WriteLock can wait till its value is ready (@see WaitableSynchronized)
          *
-         *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, and its unlock () - so no change can be
-         *  made without waking them.
+         *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, its store (), and its unlock () - so no change
+         *  can be made without waking them.
          *
          *  MUTEX must not be recursive: a wait releases the mutex once, so a recursive one held twice would stay locked, and the
          *  wait never end.
@@ -369,8 +369,8 @@ namespace Stroika::Foundation::Execution {
      *        for another thread while holding a lock that thread may need.
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
-     *      o   static_assert (equality_comparable<T> and TRAITS::kIsRecursiveReadMutex ==> equality_comparable<Synchronized<T>>);
-     *      o   static_assert (totally_ordered<T> and TRAITS::kIsRecursiveReadMutex ==> totally_ordered<Synchronized<T>>);
+     *      o   static_assert (equality_comparable<T> ==> equality_comparable<Synchronized<T>>);
+     *      o   static_assert (totally_ordered<T> ==> totally_ordered<Synchronized<T>>);
      * 
      */
     template <typename T, typename TRAITS = SynchronizedSupport::DefaultTraits<>>
@@ -426,13 +426,10 @@ namespace Stroika::Foundation::Execution {
          *              Synchronized<T> sX_;
          *              T Accessor ()  { return sX_; }
          *
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (say with RWSynchronized) - use cget ().load ();
-         *          The reason this is only defined for recursive mutexes is so that it can be used in a context where this thread
-         *          already has a lock (e.g. called rwget ()).
+         *  \note   Like load (), it takes a lock of its own: so not while this thread holds a lock on this Synchronized, unless
+         *          the mutex is recursive (@see load ()).
          */
-        nonvirtual operator T () const
-            requires (TRAITS::kIsRecursiveReadMutex);
+        nonvirtual operator T () const;
 
     public:
         /**
@@ -449,35 +446,33 @@ namespace Stroika::Foundation::Execution {
          *          sharedData->AbortAndWaitTilDone ();         // works off internal copy of thread object, and maintains the lock while accessing
          *      \endcode
          *
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (e.g. with RWSynchronized<T>) - use cget ().load (), or existingLock.load ();
-         *          The reason this is only defined for recursive mutexes is so that it can be used in a context where this thread
-         *          already has a lock (e.g. called rwget ()).
+         *  \note   load () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
+         *          (a ReadLock or WriteLock) only with a recursive mutex (recursive_mutex, the default). With another, it would wait
+         *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
+         *          load () instead.
          */
-        nonvirtual T load () const
-            requires (TRAITS::kIsRecursiveReadMutex);
-        nonvirtual T load (const chrono::duration<double>& tryFor) const
-            requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportsTimedLocks);
+        nonvirtual T load () const;
+        nonvirtual T load (const chrono::duration<double>& tryFor) const ///< \brief load (), giving up (throwing a timeout) after tryFor
+            requires (TRAITS::kSupportsTimedLocks);
 
     public:
         /**
          * @see load ()
          *
-         *  Save the given value into this synchronized object, acquiring the needed write lock first.
+         *  Save the given value into this synchronized object, acquiring the needed write lock first - and wake the threads waiting
+         *  on it, as the end of every WriteLock does (@see WaitableSynchronized).
          *
-         *  \note   This works only for 'recursive' mutexes (the default, except for RWSynchronized). To avoid the absence of this
-         *          feature (say with RWSynchronized) - use rwget ().store ();
-         *          The reason this is only defined for recursive mutexes is so that it can be used in a context where this thread
-         *          already has a lock (e.g. called rwget ()).
+         *  \note   store () takes a lock of its own, for the one call: so call it while this thread holds a lock on this Synchronized
+         *          (a ReadLock or WriteLock) only with a recursive mutex (recursive_mutex, the default). With another, it would wait
+         *          for itself - a deadlock, which Debug builds assert for std::mutex, timed_mutex and SpinLock. Use that lock's own
+         *          store () instead.
          */
-        nonvirtual void store (const T& v)
-            requires (TRAITS::kIsRecursiveLockMutex);
-        nonvirtual void store (T&& v)
-            requires (TRAITS::kIsRecursiveLockMutex);
-        nonvirtual void store (const T& v, const chrono::duration<double>& tryFor)
-            requires (TRAITS::kIsRecursiveLockMutex and TRAITS::kSupportsTimedLocks);
-        nonvirtual void store (T&& v, const chrono::duration<double>& tryFor)
-            requires (TRAITS::kIsRecursiveLockMutex and TRAITS::kSupportsTimedLocks);
+        nonvirtual void store (const T& v);
+        nonvirtual void store (T&& v);                                             ///< \brief store (), moving v in
+        nonvirtual void store (const T& v, const chrono::duration<double>& tryFor) ///< \brief store (), giving up (throwing a timeout) after tryFor
+            requires (TRAITS::kSupportsTimedLocks);
+        nonvirtual void store (T&& v, const chrono::duration<double>& tryFor) ///< \brief store (), moving v in, giving up (throwing a timeout) after tryFor
+            requires (TRAITS::kSupportsTimedLocks);
 
     public:
         /**
@@ -624,19 +619,22 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
+         *  \brief Compares the values load () returns - for two Synchronized, taking one's lock and then the other's, never both
+         *         at once (so neither can deadlock with another thread's comparison the other way round)
          */
         nonvirtual bool operator== (const Synchronized& rhs) const
-            requires (TRAITS::kIsRecursiveReadMutex and equality_comparable<T>);
-        nonvirtual bool operator== (const T& rhs) const
-            requires (TRAITS::kIsRecursiveReadMutex and equality_comparable<T>);
+            requires (equality_comparable<T>);
+        nonvirtual bool operator== (const T& rhs) const ///< \brief Compares the value load () returns with rhs
+            requires (equality_comparable<T>);
 
     public:
         /**
+         *  \brief Compares the values load () returns - as operator== does
          */
         nonvirtual auto operator<=> (const Synchronized& rhs) const
-            requires (TRAITS::kIsRecursiveReadMutex and three_way_comparable<T>);
-        nonvirtual auto operator<=> (const T& rhs) const
-            requires (TRAITS::kIsRecursiveReadMutex and three_way_comparable<T>);
+            requires (three_way_comparable<T>);
+        nonvirtual auto operator<=> (const T& rhs) const ///< \brief Compares the value load () returns with rhs
+            requires (three_way_comparable<T>);
 
     public:
         /**
@@ -1115,8 +1113,9 @@ namespace Stroika::Foundation::Execution {
      *            condition each time it wakes, and returns only once it is true - still holding the lock, so the code after it
      *            acts on the condition while it still holds.
      *
-     *  \note Its mutex is not recursive, so load (), store (), operator T and the comparisons - for a recursive mutex only - are
-     *        not available. Read and write through a ReadLock or WriteLock (cget (), rwget ()).
+     *  \note Its mutex is not recursive. So while a thread holds a ReadLock or WriteLock on it, it reads and writes through that
+     *        lock - the lock's own load () and store (): the Synchronized's take a lock of their own, which would wait for the one
+     *        the thread holds (a deadlock, which Debug builds assert).
      */
     template <typename T>
     using WaitableSynchronized = Synchronized<T, SynchronizedSupport::WaitableTraits<>>;

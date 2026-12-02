@@ -467,6 +467,66 @@ namespace {
     }
 }
 
+namespace {
+    /*
+     *  load (), store (), operator T and the comparisons work with every mutex - not only a recursive one - each taking (and
+     *  releasing) a lock of its own; and a WaitableSynchronized's store () wakes its waiters, as the end of its WriteLock does
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedLoadStoreAnyMutex_)
+    {
+        Debug::TraceContextBumper traceCtx{"SynchronizedLoadStoreAnyMutex_"};
+        auto                      check = [] (auto& s) {
+            s.store (1);
+            EXPECT_EQ (s.load (), 1);
+            int i = s; // operator T
+            EXPECT_EQ (i, 1);
+            EXPECT_TRUE (s == 1);
+            EXPECT_TRUE (s < 2);
+            remove_cvref_t<decltype (s)> two{2};
+            EXPECT_TRUE (s != two);
+            EXPECT_TRUE (s < two);
+            const auto& sameObject = s;
+            EXPECT_TRUE (s == sameObject); // locks one side, then the other - never both at once
+        };
+        {
+            Synchronized<int, SynchronizedSupport::DefaultTraits<mutex>> s{0};
+            check (s);
+        }
+        {
+            QuickSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            RWSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            WaitableSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            Synchronized<int, SynchronizedSupport::DefaultTraits<timed_mutex>> s{0};
+            check (s);
+            s.store (3, 1s);
+            EXPECT_EQ (s.load (1s), 3);
+        }
+        {
+            // a WaitableSynchronized's store () wakes a waiter: long before the timeout it would otherwise wait out
+            WaitableSynchronized<int>            s{0};
+            Thread::CleanupPtr                   setter{Thread::CleanupPtr::eDirectlyWait, Thread::New (
+                                                                                               [&] () {
+                                                                                 Execution::Sleep (100ms);
+                                                                                 s.store (1);
+                                                                                               },
+                                                                                               Thread::eAutoStart)};
+            WaitableSynchronized<int>::WriteLock lk{s};
+            Time::TimePointSeconds               start = Time::GetTickCount ();
+            EXPECT_TRUE (lk.WaitQuietly ([] (const int& v) { return v == 1; }, 30s));
+            EXPECT_TRUE (Time::GetTickCount () - start < 15s);
+        }
+    }
+}
+
 #if qStroika_Foundation_Debug_AssertionsChecked
 namespace {
     /*
