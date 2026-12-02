@@ -322,7 +322,7 @@ namespace {
                 for (Iterator<KeyValuePair<MountedFilesystemNameType, MountedFilesystemInfoType>> i = volumes->begin (); i != volumes->end (); ++i) {
                     MountedFilesystemInfoType vi = i->fValue;
                     if (vi.fDeviceOrVolumeName.has_value ()) {
-                        if (_fContext.load ()->fDiskPerfStats_) {
+                        if (_fContext->cget ()->fDiskPerfStats_) {
                             String devNameLessSlashes = *vi.fDeviceOrVolumeName;
                             size_t i                  = devNameLessSlashes.rfind ('/');
                             if (i != string::npos) {
@@ -338,7 +338,7 @@ namespace {
                                     continue;
                                 }
                             }
-                            optional<PerfStats_> oOld = _fContext.load ()->fDiskPerfStats_->Lookup (useDevT);
+                            optional<PerfStats_> oOld = _fContext->cget ()->fDiskPerfStats_->Lookup (useDevT);
                             optional<PerfStats_> oNew = diskStats.Lookup (useDevT);
                             if (oOld.has_value () and oNew.has_value ()) {
                                 unsigned int sectorSizeTmpHack = GetSectorSize_ (devNameLessSlashes);
@@ -374,7 +374,7 @@ namespace {
                     }
                     volumes->Update (i, vi, &i);
                 }
-                _fContext.rwget ().rwref ()->fDiskPerfStats_ = diskStats;
+                _fContext->rwget ()->fDiskPerfStats_ = diskStats;
             }
             catch (...) {
                 DbgTrace ("Exception gathering procfs disk io stats: {}"_f, current_exception ());
@@ -407,7 +407,7 @@ namespace {
     private:
         nonvirtual uint32_t GetSectorSize_ (const String& deviceName)
         {
-            auto o = _fContext.load ()->fDeviceName2SectorSizeMap_.Lookup (deviceName);
+            auto o = _fContext->cget ()->fDeviceName2SectorSizeMap_.Lookup (deviceName);
             if (not o.has_value ()) {
                 if (optional<filesystem::path> blockDeviceInfoPath = GetSysBlockDirPathForDevice_ (deviceName)) {
                     filesystem::path fn = *blockDeviceInfoPath / "queue/hw_sector_size";
@@ -417,7 +417,7 @@ namespace {
                                     .ReadAll ()
                                     .Trim ())
                                 .value_or (0);
-                        _fContext.rwget ().rwref ()->fDeviceName2SectorSizeMap_.Add (deviceName, *o);
+                        _fContext->rwget ()->fDeviceName2SectorSizeMap_.Add (deviceName, *o);
                     }
                     catch (...) {
                         DbgTrace ("Unknown error reading {}"_f, fn);
@@ -652,9 +652,9 @@ namespace {
             }
 
 #if qUseWMICollectionSupport_
-            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-            shared_ptr<_Context>                          contextPtr = contextLock.rwref ();
-            optional<Time::DurationSeconds>               timeCollecting;
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+            _Context*                         contextPtr  = &contextLock.rwref ();
+            optional<Time::DurationSeconds>   timeCollecting;
             {
                 optional<Time::TimePointSeconds> timeOfPrevCollection = contextPtr->fLogicalDiskWMICollector_.GetTimeOfLastCollection ();
                 if (_fOptions.fIOStatistics) {
@@ -866,7 +866,8 @@ namespace {
 #else
         using inherited = InstrumentRepBase_<SystemPerformance::Support::Context>;
 #endif
-        FilesystemInstrumentRep_ (const Options& options, const shared_ptr<_Context>& context = Memory::MakeSharedPtr<_Context> ())
+        FilesystemInstrumentRep_ (const Options&                          options,
+                                  const shared_ptr<_SynchronizedContext>& context = Memory::MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
         {
             Require (_fOptions.fMinimumAveragingInterval > 0s);
@@ -885,7 +886,7 @@ namespace {
         }
         virtual unique_ptr<IRep> Clone () const override
         {
-            return make_unique<FilesystemInstrumentRep_> (_fOptions, _fContext.load ());
+            return make_unique<FilesystemInstrumentRep_> (_fOptions, _fContext);
         }
         nonvirtual Info _InternalCapture ()
         {

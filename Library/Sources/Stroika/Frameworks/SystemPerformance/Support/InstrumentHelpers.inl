@@ -11,24 +11,24 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
      */
 
     template <typename OPTIONS, derived_from<Context> CONTEXT>
-    inline InstrumentRep_COMMON<OPTIONS, CONTEXT>::InstrumentRep_COMMON (const OPTIONS& options, const shared_ptr<CONTEXT>& context)
+    inline InstrumentRep_COMMON<OPTIONS, CONTEXT>::InstrumentRep_COMMON (const OPTIONS& options, const shared_ptr<SynchronizedContext<CONTEXT>>& context)
         : _fOptions{options}
         , _fContext{context}
     {
-        RequireNotNull (_fContext.cget ().cref ());
+        RequireNotNull (_fContext);
     }
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     inline Time::TimePointSeconds InstrumentRep_COMMON<OPTIONS, CONTEXT>::_GetCaptureContextTime () const
     {
-        AssertNotNull (_fContext.cget ().cref ());
-        return _fContext.cget ().cref ()->fCaptureContextAt.value_or (fInstrumentCreatedAt_);
+        AssertNotNull (_fContext);
+        return _fContext->cget ()->fCaptureContextAt.value_or (fInstrumentCreatedAt_);
     }
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     void InstrumentRep_COMMON<OPTIONS, CONTEXT>::_NoteCompletedCapture (Time::TimePointSeconds at)
     {
-        typename Foundation::Execution::Synchronized<shared_ptr<CONTEXT>>::WriteLock contextLock{_fContext};
-        AssertNotNull (contextLock.cref ());
-        _NoteCompletedCapture (*contextLock.rwref (), at);
+        AssertNotNull (_fContext);
+        typename Foundation::Execution::Synchronized<CONTEXT>::WriteLock contextLock = _fContext->rwget ();
+        _NoteCompletedCapture (contextLock.rwref (), at);
     }
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     void InstrumentRep_COMMON<OPTIONS, CONTEXT>::_NoteCompletedCapture (CONTEXT& lockedContext, Time::TimePointSeconds at)

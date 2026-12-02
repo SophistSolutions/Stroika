@@ -188,9 +188,9 @@ namespace {
             IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_snmp_ (&accumSummary));
 #endif
 
-            TimePointSeconds                              now = Time::GetTickCount ();
-            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-            shared_ptr<_Context>                          context = contextLock.rwref ();
+            TimePointSeconds                  now         = Time::GetTickCount ();
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+            _Context*                         context     = &contextLock.rwref ();
             if (context->fLastSum and accumSummary.fTotalTCPSegments) {
                 Time::DurationSeconds timespan{now - context->fLastSum->fAt};
                 if (timespan >= _fOptions.fMinimumAveragingInterval) {
@@ -259,7 +259,7 @@ namespace {
                                                             Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 4]).value_or (0);
 
                     TimePointSeconds now = Time::GetTickCount ();
-                    if (auto o = _fContext.cget ().cref ()->fLast.Lookup (ii.fInterface.fInterfaceID)) {
+                    if (auto o = _fContext->cget ()->fLast.Lookup (ii.fInterface.fInterfaceID)) {
                         DurationSeconds scanTime = now - o->fAt;
                         if (scanTime > _fOptions.fMinimumAveragingInterval) {
                             ii.fIOStatistics.fBytesPerSecondReceived =
@@ -273,8 +273,8 @@ namespace {
                     }
                     (*accumSummary) += ii.fIOStatistics;
                     interfaceResults->Add (ii);
-                    _fContext.rwget ().rwref ()->fLast.Add (
-                        ii.fInterface.fInterfaceID, Last{*ii.fIOStatistics.fTotalBytesReceived, *ii.fIOStatistics.fTotalBytesSent,
+                    _fContext->rwget ()->fLast.Add (ii.fInterface.fInterfaceID,
+                                                    Last{*ii.fIOStatistics.fTotalBytesReceived, *ii.fIOStatistics.fTotalBytesSent,
                                                          *ii.fIOStatistics.fTotalPacketsReceived, *ii.fIOStatistics.fTotalPacketsSent, now});
                 }
                 else {
@@ -382,7 +382,7 @@ namespace {
 
     struct InstrumentRep_Windows_ : InstrumentRepBase_<_Context> {
 
-        InstrumentRep_Windows_ (const Options& options, const shared_ptr<_Context>& context)
+        InstrumentRep_Windows_ (const Options& options, const shared_ptr<_SynchronizedContext>& context)
             : InstrumentRepBase_<_Context>{options, context}
         {
 #if qUseWMICollectionSupport_
@@ -409,9 +409,9 @@ namespace {
             SystemInterfacesMgr       systemInterfacesMgr;
             Iterable<Interface>       networkInterfacs{systemInterfacesMgr.GetAll ()};
 #if qUseWMICollectionSupport_
-            _fContext.rwget ().rwref ()->fNetworkWMICollector_.Collect ();
-            _fContext.rwget ().rwref ()->fTCPv4WMICollector_.Collect ();
-            _fContext.rwget ().rwref ()->fTCPv6WMICollector_.Collect ();
+            _fContext->rwget ()->fNetworkWMICollector_.Collect ();
+            _fContext->rwget ()->fTCPv4WMICollector_.Collect ();
+            _fContext->rwget ()->fTCPv6WMICollector_.Collect ();
 #endif
             {
                 for (const IO::Network::Interface& networkInterface : networkInterfacs) {
@@ -466,17 +466,17 @@ namespace {
              *          And it might miss if new interfaces are added dynamically.
              *          --LGP 2015-04-16
              */
-            if (_fContext.cget ().cref ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-                shared_ptr<_Context>                          context = contextLock.rwref ();
+            if (_fContext->cget ()->fAvailableInstances_.Contains (wmiInstanceName)) {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+                _Context*                         context     = &contextLock.rwref ();
                 context->fNetworkWMICollector_.AddInstancesIf (wmiInstanceName);
                 context->fTCPv4WMICollector_.AddInstancesIf (wmiInstanceName);
                 context->fTCPv6WMICollector_.AddInstancesIf (wmiInstanceName);
             }
 
-            if (_fContext.cget ().cref ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-                shared_ptr<_Context>                          context = contextLock.rwref ();
+            if (_fContext->cget ()->fAvailableInstances_.Contains (wmiInstanceName)) {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+                _Context*                         context     = &contextLock.rwref ();
                 /*
                  *  Note because WMI maintains these per/second numbers, its not clear there is a need for me to strip them out if
                  *  lastCapture time since now < = _fOptions.fMinimumAveragingInterval
@@ -527,7 +527,7 @@ namespace {
 #else
         using inherited = InstrumentRepBase_<SystemPerformance::Support::Context>;
 #endif
-        NetworkInstrumentRep_ (const Options& options, const shared_ptr<_Context>& context = MakeSharedPtr<_Context> ())
+        NetworkInstrumentRep_ (const Options& options, const shared_ptr<_SynchronizedContext>& context = MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
         {
             Require (_fOptions.fMinimumAveragingInterval > 0s);
@@ -553,7 +553,7 @@ namespace {
         }
         virtual unique_ptr<IRep> Clone () const override
         {
-            return make_unique<NetworkInstrumentRep_> (_fOptions, _fContext.load ());
+            return make_unique<NetworkInstrumentRep_> (_fOptions, _fContext);
         }
         Instruments::Network::Info _InternalCapture ()
         {

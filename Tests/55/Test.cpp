@@ -12,9 +12,11 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
 #include "Stroika/Frameworks/SystemPerformance/Capturer.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/CPU.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
 using namespace Stroika::Foundation;
@@ -40,6 +42,30 @@ namespace {
             Execution::Sleep (50ms);
         }
         EXPECT_GE (calls.load (), 3u) << "the capturing stopped after a callback threw";
+    }
+
+    /*
+     *  Copies of an Instrument share its capture context - what its averages are measured from - and may capture at once, on
+     *  two threads: that context is internally synchronized (@see Instrument::ICaptureContext). Before Stroika v3.0d26 each
+     *  copy locked only its own pointer to it, so two captures at once raced on it (as ThreadSanitizer reports).
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, InstrumentCopiesCaptureAtOnce_)
+    {
+        Debug::TraceContextBumper    ctx{"InstrumentCopiesCaptureAtOnce_"};
+        Instruments::CPU::Instrument cpu;
+        Instrument                   copy       = cpu; // shares cpu's capture context
+        constexpr unsigned int       kCaptures_ = 200;
+        Execution::Thread::Ptr       other      = Execution::Thread::New (
+            [&] () {
+                for (unsigned int i = 0; i < kCaptures_; ++i) {
+                    (void)copy.Capture ();
+                }
+            },
+            Execution::Thread::eAutoStart);
+        for (unsigned int i = 0; i < kCaptures_; ++i) {
+            (void)cpu.Capture ();
+        }
+        other.Join ();
     }
 
     /*

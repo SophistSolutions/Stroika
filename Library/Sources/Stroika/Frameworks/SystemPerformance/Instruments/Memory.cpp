@@ -278,8 +278,8 @@ namespace {
                         *savedBaseline = *faultsSinceBoot;
                     }
                 };
-                Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-                shared_ptr<_Context>                          ctx = contextLock.rwref ();
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+                _Context*                         ctx         = &contextLock.rwref ();
                 doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MinorPageFaultsSinceBoot,
                         updateResult->fPaging.fMinorPageFaultsSinceBoot, &updateResult->fPaging.fMinorPageFaultsPerSecond);
                 doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MajorPageFaultsSinceBoot,
@@ -305,11 +305,11 @@ namespace {
     };
     struct InstrumentRep_Windows_ : InstrumentRepBase_<_Context> {
 
-        InstrumentRep_Windows_ (const Options& options, const shared_ptr<_Context>& context)
+        InstrumentRep_Windows_ (const Options& options, const shared_ptr<_SynchronizedContext>& context)
             : InstrumentRepBase_<_Context>{options, context}
         {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            for (const String& i : _fContext.cget ().cref ()->fMemoryWMICollector_.GetAvailableCounters ()) {
+            for (const String& i : _fContext->cget ()->fMemoryWMICollector_.GetAvailableCounters ()) {
                 DbgTrace (L"Memory:Countername: %s", i.c_str ());
             }
 #endif
@@ -354,8 +354,8 @@ namespace {
 #if qUseWMICollectionSupport_
         nonvirtual void Read_WMI_ (Instruments::Memory::Info* updateResult, uint64_t totalRAM)
         {
-            Synchronized<shared_ptr<_Context>>::WriteLock contextLock{_fContext};
-            shared_ptr<_Context>                          rwContext = contextLock.rwref ();
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+            _Context*                         rwContext   = &contextLock.rwref ();
             rwContext->fMemoryWMICollector_.Collect ();
             Memory::CopyToIf (&updateResult->fVirtualMemory.fCommittedBytes,
                               rwContext->fMemoryWMICollector_.PeekCurrentValue (kInstanceName_, kCommittedBytes_));
@@ -406,7 +406,7 @@ namespace {
 #else
         using inherited = InstrumentRepBase_<SystemPerformance::Support::Context>;
 #endif
-        MemoryInstrumentRep_ (const Options& options, const shared_ptr<_Context>& context = Memory::MakeSharedPtr<_Context> ())
+        MemoryInstrumentRep_ (const Options& options, const shared_ptr<_SynchronizedContext>& context = Memory::MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
         {
             Require (_fOptions.fMinimumAveragingInterval > 0s);
@@ -425,7 +425,7 @@ namespace {
         }
         virtual unique_ptr<IRep> Clone () const override
         {
-            return make_unique<MemoryInstrumentRep_> (_fOptions, _fContext.load ());
+            return make_unique<MemoryInstrumentRep_> (_fOptions, _fContext);
         }
         nonvirtual Info _InternalCapture ()
         {

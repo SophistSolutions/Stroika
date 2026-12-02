@@ -244,7 +244,7 @@ namespace {
             auto getCPUTime = [&] (POSIXSysTimeCaptureContext_* referenceValue) -> optional<CPUUsageTimes_> {
                 POSIXSysTimeCaptureContext_ newVal = GetSysTimes_ ();
                 *referenceValue                    = newVal;
-                if (auto baseline = _fContext.load ()->fLastSysTimeCapture) {
+                if (auto baseline = _fContext->cget ()->fLastSysTimeCapture) {
                     // from http://stackoverflow.com/questions/23367857/accurate-calculation-of-cpu-usage-given-in-percentage-in-linux
                     //      Idle=idle+iowait
                     //      NonIdle=user+nice+system+irq+softirq+steal
@@ -282,8 +282,11 @@ namespace {
                 result.fTotalCPUUsage        = tmp->fTotalCPUUsage * nLogicalCores;
                 result.fTotalLogicalCores    = nLogicalCores;
             }
-            _NoteCompletedCapture ();
-            _fContext.rwget ().rwref ()->fLastSysTimeCapture = referenceValue;
+            {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+                _NoteCompletedCapture (contextLock.rwref ());
+                contextLock->fLastSysTimeCapture = referenceValue;
+            }
             return result;
         }
     };
@@ -328,8 +331,8 @@ namespace {
 
                 WinSysTimeCaptureContext_ newVal  = getSysTimes ();
                 *newRawValueToStoreAsNextbaseline = newVal;
-                if (_fContext.load ()->fLastSysTimeCapture) {
-                    WinSysTimeCaptureContext_ baseline               = *_fContext.load ()->fLastSysTimeCapture;
+                if (_fContext->cget ()->fLastSysTimeCapture) {
+                    WinSysTimeCaptureContext_ baseline               = *_fContext->cget ()->fLastSysTimeCapture;
                     double                    idleTimeOverInterval   = newVal.IdleTime - baseline.IdleTime;
                     double                    kernelTimeOverInterval = newVal.KernelTime - baseline.KernelTime;
                     double                    userTimeOverInterval   = newVal.UserTime - baseline.UserTime;
@@ -354,14 +357,16 @@ namespace {
             result.fTotalProcessCPUUsage = result.fTotalCPUUsage; // @todo fix - WMI - remove irq time etc from above? Or add into above if missing (See counter PRocessor/% Interrupt time) - not from System - but Processor - so new collector object
             result.fTotalLogicalCores = Common::GetNumberOfLogicalCPUCores ();
 #if qUseWMICollectionSupport_
-            _fContext.rwget ().rwref ()->fSystemWMICollector_.Collect ();
-            Memory::CopyToIf (&result.fRunQLength,
-                              _fContext.rwget ().rwref ()->fSystemWMICollector_.PeekCurrentValue (kInstanceName_, kProcessorQueueLength_));
+            _fContext->rwget ()->fSystemWMICollector_.Collect ();
+            Memory::CopyToIf (&result.fRunQLength, _fContext->rwget ()->fSystemWMICollector_.PeekCurrentValue (kInstanceName_, kProcessorQueueLength_));
             // "if a computer has multiple processors, you need to divide this value by the number of processors servicing the workload"
             Memory::AccumulateIf<double> (&result.fRunQLength, Common::GetNumberOfLogicalCPUCores (), std::divides{}); // both normalized so '1' means all logical cores
 #endif
-            _NoteCompletedCapture ();
-            _fContext.rwget ().rwref ()->fLastSysTimeCapture = newRawValueToStoreAsNextbaseline;
+            {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+                _NoteCompletedCapture (contextLock.rwref ());
+                contextLock->fLastSysTimeCapture = newRawValueToStoreAsNextbaseline;
+            }
             return result;
         }
     };
@@ -389,7 +394,7 @@ namespace {
 #else
         using inherited = InstrumentRepBase_<SystemPerformance::Support::Context>;
 #endif
-        CPUInstrumentRep_ (const Options& options, const shared_ptr<_Context>& context = Memory::MakeSharedPtr<_Context> ())
+        CPUInstrumentRep_ (const Options& options, const shared_ptr<_SynchronizedContext>& context = Memory::MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
         {
             Require (_fOptions.fMinimumAveragingInterval > 0s);
@@ -408,7 +413,7 @@ namespace {
         }
         virtual unique_ptr<IRep> Clone () const override
         {
-            return make_unique<CPUInstrumentRep_> (_fOptions, _fContext.load ());
+            return make_unique<CPUInstrumentRep_> (_fOptions, _fContext);
         }
         nonvirtual Info _InternalCapture ()
         {

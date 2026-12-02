@@ -31,20 +31,29 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
     };
 
     /**
+     *  The capture context an InstrumentRep_COMMON keeps - shared by the copies of its Instrument, so internally synchronized,
+     *  as Instrument::ICaptureContext requires: it is its own lock, so the copies sharing it share that lock too.
+     */
+    template <derived_from<Context> CONTEXT>
+    struct SynchronizedContext : Instrument::ICaptureContext, Foundation::Execution::Synchronized<CONTEXT> {};
+
+    /**
      *  Optional utility used internally in building Instruments - no need to use it.
      */
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     struct InstrumentRep_COMMON : Instrument::IRep, Foundation::Debug::AssertExternallySynchronizedChecker {
     protected:
-        using _Context = CONTEXT;
+        using _Context             = CONTEXT;
+        using _SynchronizedContext = SynchronizedContext<CONTEXT>;
 
     protected:
         const OPTIONS _fOptions;
 
     protected:
-        // its lock guards the pointer, and the context it points to while a capture changes that - which, holding the lock, passes
-        // the context to _NoteCompletedCapture (), not to the overload that locks it again
-        Foundation::Execution::Synchronized<shared_ptr<CONTEXT>> _fContext;
+        // Shared by the copies of this instrument, so read and changed under its own lock - _fContext->cget (), _fContext->rwget ():
+        // a capture holding it passes the context to _NoteCompletedCapture (), not to the overload that locks it again. The pointer
+        // itself needs no lock: a rep, as an Instrument, is externally synchronized.
+        shared_ptr<SynchronizedContext<CONTEXT>> _fContext;
 
     private:
         // Before Stroika v3.0d5, tickcount startedat zero, so we could assume that when context fCaptureContextAt missing;
@@ -52,7 +61,8 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
         const Time::TimePointSeconds fInstrumentCreatedAt_{Time::GetTickCount ()};
 
     protected:
-        InstrumentRep_COMMON (const OPTIONS& options, const shared_ptr<CONTEXT>& context = Memory::MakeSharedPtr<CONTEXT> ());
+        InstrumentRep_COMMON (const OPTIONS& options,
+                              const shared_ptr<SynchronizedContext<CONTEXT>>& context = Memory::MakeSharedPtr<SynchronizedContext<CONTEXT>> ());
 
     protected:
         /**
@@ -67,7 +77,7 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
         // and if not enuf time has elapsed, just returns false and doesnt update capture time (and caller should then
         // not update the _fContext data used for computing future references / averages)
         nonvirtual void _NoteCompletedCapture (Time::TimePointSeconds at = Time::GetTickCount ());
-        nonvirtual void _NoteCompletedCapture (CONTEXT& lockedContext, Time::TimePointSeconds at = Time::GetTickCount ()); ///< for a capture holding _fContext's lock: lockedContext is what it points to
+        nonvirtual void _NoteCompletedCapture (CONTEXT& lockedContext, Time::TimePointSeconds at = Time::GetTickCount ()); ///< for a capture holding _fContext's lock: lockedContext is the context, through that lock
 
     protected:
         template <typename INFO_TYPE>
@@ -86,12 +96,14 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
     public:
         virtual shared_ptr<Instrument::ICaptureContext> GetContext () const override
         {
-            EnsureNotNull (_fContext.load ());
-            return _fContext.load ();
+            EnsureNotNull (_fContext);
+            return _fContext;
         }
         virtual void SetContext (const shared_ptr<Instrument::ICaptureContext>& context) override
         {
-            _fContext.store ((context == nullptr) ? Memory::MakeSharedPtr<CONTEXT> () : dynamic_pointer_cast<CONTEXT> (context));
+            Require (context == nullptr or dynamic_pointer_cast<SynchronizedContext<CONTEXT>> (context) != nullptr); // this kind of instrument's
+            _fContext = (context == nullptr) ? Memory::MakeSharedPtr<SynchronizedContext<CONTEXT>> ()
+                                             : dynamic_pointer_cast<SynchronizedContext<CONTEXT>> (context);
         }
     };
 

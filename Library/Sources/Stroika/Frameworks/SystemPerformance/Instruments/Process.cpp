@@ -424,7 +424,7 @@ namespace {
                     }
 
                     bool grabStaticData = _fOptions.fCachePolicy == CachePolicy::eIncludeAllRequestedValues or
-                                          not _fContext.cget ().cref ()->fStaticSuppressedAgain.Contains (pid);
+                                          not _fContext->cget ()->fStaticSuppressedAgain.Contains (pid);
 
                     ProcessType processDetails;
 
@@ -493,7 +493,7 @@ namespace {
                         }
 
                         processDetails.fTotalCPUTimeEverUsed = DurationSeconds{(double (stats.utime) + double (stats.stime)) / kClockTick_};
-                        if (optional<PerfStats_> p = _fContext.load ()->fMap.Lookup (pid)) {
+                        if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
                             auto diffTime = now - p->fCapturedAt;
                             if (p->fTotalCPUTimeEverUsed and (diffTime >= _fOptions.fMinimumAveragingInterval)) {
                                 processDetails.fAverageCPUTimeUsed =
@@ -559,7 +559,7 @@ namespace {
                         if (stats.has_value ()) {
                             processDetails.fCombinedIOReadBytes  = (*stats).read_bytes;
                             processDetails.fCombinedIOWriteBytes = (*stats).write_bytes;
-                            if (optional<PerfStats_> p = _fContext.load ()->fMap.Lookup (pid)) {
+                            if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
                                 DurationSeconds diffTime = now - p->fCapturedAt;
                                 if (diffTime >= _fOptions.fMinimumAveragingInterval) {
                                     if (p->fCombinedIOReadBytes) {
@@ -585,10 +585,13 @@ namespace {
                     results.Add (pid, processDetails);
                 }
             }
-            _NoteCompletedCapture ();
-            _fContext.rwget ().rwref ()->fMap = newContextStats;
-            if (_fOptions.fCachePolicy == CachePolicy::eOmitUnchangedValues) {
-                _fContext.rwget ().rwref ()->fStaticSuppressedAgain = Set<pid_t>{results.Keys ()};
+            {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+                _NoteCompletedCapture (contextLock.rwref ());
+                contextLock->fMap = newContextStats;
+                if (_fOptions.fCachePolicy == CachePolicy::eOmitUnchangedValues) {
+                    contextLock->fStaticSuppressedAgain = Set<pid_t>{results.Keys ()};
+                }
             }
             return results;
         }
@@ -1392,7 +1395,7 @@ namespace {
                 }
                 ProcessType processInfo;
                 bool        grabStaticData = _fOptions.fCachePolicy == CachePolicy::eIncludeAllRequestedValues or
-                                             not _fContext.cget ().cref ()->fStaticSuppressedAgain.Contains (pid);
+                                             not _fContext->cget ()->fStaticSuppressedAgain.Contains (pid);
                 {
                     HANDLE hProcess = ::OpenProcess (PROCESS_QUERY_INFORMATION | PROCESS_VM_READ, FALSE, pid);
                     if (hProcess != nullptr) {
@@ -1500,7 +1503,7 @@ namespace {
 #endif
                 if (not processInfo.fCombinedIOReadRate.has_value () or not processInfo.fCombinedIOWriteRate.has_value () or
                     not processInfo.fAverageCPUTimeUsed.has_value ()) {
-                    if (optional<PerfStats_> p = _fContext.load ()->fMap.Lookup (pid)) {
+                    if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
                         auto diffTime = now - p->fCapturedAt;
                         if (diffTime >= _fOptions.fMinimumAveragingInterval) {
                             if (p->fCombinedIOReadBytes and processInfo.fCombinedIOReadBytes) {
@@ -1537,10 +1540,13 @@ namespace {
 
                 results.Add (pid, processInfo);
             }
-            _NoteCompletedCapture (now);
-            _fContext.rwget ().rwref ()->fMap = newContextStats;
-            if (_fOptions.fCachePolicy == CachePolicy::eOmitUnchangedValues) {
-                _fContext.rwget ().rwref ()->fStaticSuppressedAgain = Set<pid_t>{results.Keys ()};
+            {
+                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+                _NoteCompletedCapture (contextLock.rwref (), now);
+                contextLock->fMap = newContextStats;
+                if (_fOptions.fCachePolicy == CachePolicy::eOmitUnchangedValues) {
+                    contextLock->fStaticSuppressedAgain = Set<pid_t>{results.Keys ()};
+                }
             }
             return results;
         }
@@ -1690,7 +1696,7 @@ namespace {
 #else
         using inherited = InstrumentRepBase_<ModuleCommonContext_>;
 #endif
-        ProcessInstrumentRep_ (const Options& options, const shared_ptr<_Context>& context = Memory::MakeSharedPtr<_Context> ())
+        ProcessInstrumentRep_ (const Options& options, const shared_ptr<_SynchronizedContext>& context = Memory::MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
         {
             Require (_fOptions.fMinimumAveragingInterval > 0s);
@@ -1716,7 +1722,7 @@ namespace {
         }
         virtual unique_ptr<IRep> Clone () const override
         {
-            return make_unique<ProcessInstrumentRep_> (_fOptions, _fContext.load ());
+            return make_unique<ProcessInstrumentRep_> (_fOptions, _fContext);
         }
         ProcessMapType _InternalCapture ()
         {
