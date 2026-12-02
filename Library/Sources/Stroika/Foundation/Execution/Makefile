@@ -16,7 +16,6 @@ SubDirs	:=	\
 vpath %cpp $(SrcDir)
 
 Objs	:=	\
-	$(ObjDir)AbortableMutex${OBJ_SUFFIX}\
 	$(ObjDir)Activity${OBJ_SUFFIX}\
 	$(ObjDir)CommandLine${OBJ_SUFFIX}\
 	$(ObjDir)CPUAffinity${OBJ_SUFFIX}\

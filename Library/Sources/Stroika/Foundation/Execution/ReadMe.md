@@ -8,7 +8,6 @@ Execution pattern classes (external process runner, exception handling support, 
 
 ## Modules
 
-- [AbortableMutex.h](AbortableMutex.h)
 - [Activity.h](Activity.h)
 - [BlockingQueue.h](BlockingQueue.h)
 - [CallbackRegistry.h](CallbackRegistry.h) - the callbacks an object calls from its own thread: added, removed by ID (not running once removed), called holding no lock

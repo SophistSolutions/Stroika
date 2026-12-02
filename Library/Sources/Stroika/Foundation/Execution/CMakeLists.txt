@@ -1,5 +1,4 @@
 target_sources (stroika-foundation PRIVATE
-    AbortableMutex.cpp
     Activity.cpp
     CommandLine.cpp
     CPUAffinity.cpp
