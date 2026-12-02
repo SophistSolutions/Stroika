@@ -20,11 +20,11 @@ namespace Stroika::Frameworks::WebServer {
     }
     inline void InterceptorChain::HandleMessage (Message& m) const
     {
-        fRep_.cget ().load ()->HandleMessage (m);
+        fRep_.load ()->HandleMessage (m); // the interceptors run holding no lock (@see fRep_)
     }
     inline bool InterceptorChain::operator== (const InterceptorChain& rhs) const
     {
-        return fRep_.cget ().load ()->GetInterceptors () == rhs.fRep_.cget ().load ()->GetInterceptors ();
+        return fRep_.load ()->GetInterceptors () == rhs.fRep_.load ()->GetInterceptors (); // one lock at a time - never both
     }
 
 }

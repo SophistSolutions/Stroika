@@ -64,10 +64,10 @@ InterceptorChain::InterceptorChain (const Sequence<Interceptor>& interceptors)
 {
 }
 
-InterceptorChain::InterceptorChain (const shared_ptr<_IRep>& rep)
+InterceptorChain::InterceptorChain (const shared_ptr<const _IRep>& rep)
     : interceptors{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
                        const InterceptorChain* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &InterceptorChain::interceptors);
-                       return thisObj->fRep_.cget ().load ()->GetInterceptors ();
+                       return thisObj->fRep_.load ()->GetInterceptors ();
                    },
                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Sequence<Interceptor>& interceptors) {
                        InterceptorChain* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &InterceptorChain::interceptors);

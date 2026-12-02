@@ -85,7 +85,7 @@ namespace Stroika::Frameworks::WebServer {
         InterceptorChain (InterceptorChain&& src);
 
     protected:
-        InterceptorChain (const shared_ptr<_IRep>& rep);
+        InterceptorChain (const shared_ptr<const _IRep>& rep);
 
     public:
         nonvirtual InterceptorChain& operator= (const InterceptorChain&) = default;
@@ -121,6 +121,9 @@ namespace Stroika::Frameworks::WebServer {
          *
          *  Interceptors must not throw during the HandleFault. InterceptorChain::HandleMessage() simply rethrows the original
          *  fault (exception) that triggered the unwind of the message.
+         *
+         *  \note   The interceptors run holding no lock on this chain: one may read or change it, and a change applies from the
+         *          next message.
          */
         nonvirtual void HandleMessage (Message& m) const;
 
@@ -134,7 +137,9 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual Characters::String ToString () const;
 
     private:
-        Execution::RWSynchronized<shared_ptr<_IRep>> fRep_;
+        // A rep is never changed in place - a change makes a new one (SetInterceptors) and swaps it in - so a ReadLock's
+        // const reaches it too. Read it with load (): the lock only while copying the pointer, never around a call into it.
+        Execution::RWSynchronized<shared_ptr<const _IRep>> fRep_;
 
     private:
         struct Rep_;

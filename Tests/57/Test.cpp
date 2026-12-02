@@ -33,6 +33,7 @@
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
 #include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/MemoryStream.h"
 
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -939,6 +940,27 @@ namespace {
         client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
         EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
         EXPECT_EQ (called.load (), 2 * kPerThread_) << "interceptors added at once were lost from the chain";
+    }
+
+    /*
+     *  An InterceptorChain holds no lock while its interceptors run, nor across a comparison: so an interceptor can read
+     *  and change the chain running it, and a chain equals itself. Before Stroika v3.0d26 each locked the chain a second
+     *  time (in Debug builds, an assertion; with a writer waiting between, on Windows, a deadlock).
+     */
+    GTEST_TEST (Frameworks_WebServer, InterceptorChain_UsedFromItsOwnInterceptor_)
+    {
+        TraceContextBumper ctx{"InterceptorChain_UsedFromItsOwnInterceptor_"};
+        InterceptorChain   chain;
+        size_t             seen = 0;
+        chain.interceptors      = Sequence<Interceptor>{Interceptor{[&] (Message&) {
+            seen               = chain.interceptors ().size (); // reads the chain running it
+            chain.interceptors = Sequence<Interceptor>{};       // and changes it, for the next message
+        }}};
+        EXPECT_TRUE (chain == chain);
+        Message m{Request{Streams::MemoryStream::New<byte> ()}, Response{nullptr, Streams::MemoryStream::New<byte> ()}};
+        chain.HandleMessage (m);
+        EXPECT_EQ (seen, 1u);
+        EXPECT_EQ (chain.interceptors ().size (), 0u);
     }
 
     /*
