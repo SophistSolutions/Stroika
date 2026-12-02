@@ -29,6 +29,9 @@ namespace Stroika::Foundation::DataExchange::XML {
      *  @see ObjectReaderRegistry for examples of one way to use this
      * 
      *  \note though we support using incompatible schema/saxProvider pairs, doing so incurs a significant performance penalty.
+     *
+     *  \note   \em Thread-Safety   Each call parses with a parser of its own: calls on several threads at once are safe, each with
+     *          its own stream and consumer - which is called on the calling thread. A schema may be shared (@see Schema::Ptr).
      */
     void SAXParse (const Providers::ISAXProvider& saxProvider, const Streams::InputStream::Ptr<byte>& in,
                    StructuredStreamEvents::IConsumer* callback = nullptr, const Schema::Ptr& schema = nullptr,

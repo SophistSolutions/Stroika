@@ -236,6 +236,10 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
          *  a node being usable after its document only by outliving it, but says so late: a use in between reads freed memory first,
          *  as before Stroika v3.0d25, just no longer silently (and a node leaked, never destroyed, is never checked at all).
          *
+         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
+         *          A node is part of its document, so follows the document's rule (@see Document::Ptr): a document used from several
+         *          threads at once needs external synchronization - for every call on it or its nodes, const ones too.
+         *
          *  \note Older XMLDB InsertNode/AppendNode APIs - we had some APIs which more generally operated on Nodes adding them and probably allowed moving them.
          *        I couldn't think of any cases where I needed that, and it made it harder to port to other libraries, so I removed those APIs (til I see there utility again).
          *        And then - need to better document just what they do/are for (so can do portable).
@@ -715,7 +719,13 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
          * 
          *        These matters could have been resolved, but in the end it seems maximally flexible, and super clear, to just not associate the schema
          *       with the document, and just specify in as an argument to read (New) or Write (serialize) etc.
-         * 
+         *
+         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
+         *          A document - shared by the copies of its Ptr, and by every Node::Ptr into it - needs external synchronization when
+         *          used from several threads at once: for every call, const ones too. A provider may change the document while
+         *          reading it - Xerces allocates from the document's own heap for an element's text (GetValue) and for an XPath
+         *          lookup - so even two readers at once can race.
+         *
          * 
          * todo add better nullptr_t interop - static bool convert etc...
          */

@@ -65,6 +65,10 @@ namespace Stroika::Foundation::DataExchange::XML::Resource {
      *      o   NONE (very often you have all the data you need right in the initial parse call
      *      o   in-memory (preloaded)
      *      o   from external URLs (filesystem, or network).
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-But-Ambiguous-Thread-Safety-For-Letter">C++-Standard-Thread-Safety-For-Envelope-But-Ambiguous-Thread-Safety-For-Letter</a>
+     *          MemoryResolver::New's resolver never changes once made, so lookups on several threads at once are safe. A resolver
+     *          of your own must allow that too, wherever it is shared - as by schemas compiled on several threads at once.
      */
     class ResolverPtr {
     public:

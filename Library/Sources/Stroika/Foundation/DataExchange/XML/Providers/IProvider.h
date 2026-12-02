@@ -26,6 +26,10 @@ namespace Stroika::Foundation::DataExchange::XML::Providers {
 
     /**
      *  Abstract interface generally unused EXCEPT to compare that the ISchemaProvider POINTER EQUALS the IDOMProvider pointer.
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *          A provider's methods are const, and safe to call from several threads at once: each parses with a parser of its
+     *          own, and returns a new document or schema - which follows its own rule (@see DOM::Document::Ptr, Schema::Ptr).
      */
     struct IProvider {
         virtual ~IProvider () = default;
