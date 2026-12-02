@@ -514,13 +514,22 @@ jobs:
           $config | ConvertTo-Json -Depth 4 | Set-Content $configFile
           # Print to verify updated properly
           Get-Content -Path $configFile
-          # Restart Docker to apply changes
+          # Restart Docker to apply changes. On GitHub's Windows runners Docker sometimes fails to start, and starting it again
+          # works (https://github.com/actions/runner-images/issues/13729): so try a few times, printing Docker's own reason
+          # (from the event log) each time it fails
           echo "Restarting Docker Service..."
           Stop-Service Docker
-          Start-Service Docker
+          $try = 0
+          while ($true) {
+            ++$try
+            Start-Service Docker -ErrorAction SilentlyContinue
+            if ((Get-Service Docker).Status -eq 'Running') { break }
+            Get-EventLog -LogName Application -Source docker -Newest 3 -ErrorAction SilentlyContinue | Format-List TimeGenerated, EntryType, Message
+            if ($try -ge 5) { throw "Docker did not start, in $try tries" }
+            echo "Docker did not start (try $try) - trying again"
+            Start-Sleep -Seconds 5
+          }
           # Verify the new Docker Root Dir
-          echo "docker info:"
-          # docker info | Select-String "Docker Root Dir"
           echo "docker info:"
           docker info
           
