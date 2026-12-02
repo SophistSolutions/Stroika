@@ -971,4 +971,17 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
         DISABLE_COMPILER_MSC_WARNING_END (6011)
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <typename T>
+    using OptionalTypesReader_DefaultTraits [[deprecated ("Since Stroika v3.0d26 - use OptionalTypesReaderSupport::DefaultTraits")]] =
+        OptionalTypesReaderSupport::DefaultTraits<T>;
+    template <typename CONTAINER_OF_T, typename CONTAINER_ADAPTER_ADDER = Containers::Adapters::Adder<CONTAINER_OF_T>>
+    using RepeatedElementReader_DefaultTraits [[deprecated ("Since Stroika v3.0d26 - use RepeatedElementReaderSupport::DefaultTraits")]] =
+        RepeatedElementReaderSupport::DefaultTraits<CONTAINER_OF_T, CONTAINER_ADAPTER_ADDER>;
+
 }

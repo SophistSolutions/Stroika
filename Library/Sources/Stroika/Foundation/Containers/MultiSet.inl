@@ -423,4 +423,15 @@ namespace Stroika::Foundation::Containers {
         return _SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().Equals (_SafeReadRepAccessor<_IRep>{&rhs}._ConstGetRep ());
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    namespace DefaultTraits {
+        template <typename T>
+        using MultiSet [[deprecated ("Since Stroika v3.0d26 - use MultiSetSupport::DefaultTraits")]] = MultiSetSupport::DefaultTraits<T>;
+    }
+
 }

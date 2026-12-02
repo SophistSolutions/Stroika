@@ -82,7 +82,7 @@ String Linguistics::UnCapitalizeFirstWord (const String& s)
 {
     // WAY too kludgy - but hopefully adequate for primitive message cleanups...
     //      -- LGP 2008-09-20
-    StringBuilder<StringBuilder_Options<char32_t>> r = s; // char32_t for performant indexing
+    StringBuilder<StringBuilderSupport::Options<char32_t>> r = s; // char32_t for performant indexing
     if (r.length () > 2) {
         if (r[0].ToUpperCase () == r[0] and r[1].ToUpperCase () != r[1]) {
             r.SetAt (r[0].ToLowerCase (), 0);

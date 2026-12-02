@@ -175,7 +175,7 @@ namespace Stroika::Foundation::Time {
     }
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
-    inline constexpr Time::DateTime Default<Time::DateTime>::kLowerBound{Time::DateTime::kMin};
-    inline constexpr Time::DateTime Default<Time::DateTime>::kUpperBound{Time::DateTime::kMax};
+namespace Stroika::Foundation::Traversal::RangeSupport {
+    inline constexpr Time::DateTime DefaultTraits<Time::DateTime>::kLowerBound{Time::DateTime::kMin};
+    inline constexpr Time::DateTime DefaultTraits<Time::DateTime>::kUpperBound{Time::DateTime::kMax};
 }

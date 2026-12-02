@@ -53,7 +53,7 @@ namespace Stroika::Foundation::DataExchange {
      */
     class InternetMediaType {
     public:
-        using AtomType = DataExchange::Atom<DataExchange::AtomManager_CaseInsensitive>;
+        using AtomType = DataExchange::Atom<DataExchange::AtomSupport::CaseInsensitiveManager>;
 
     public:
         /**

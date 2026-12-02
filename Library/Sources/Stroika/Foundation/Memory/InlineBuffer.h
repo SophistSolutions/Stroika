@@ -21,7 +21,7 @@
 
 namespace Stroika::Foundation::Memory {
 
-    namespace Support::InlineBuffer {
+    namespace InlineBufferSupport {
 
         /**
          */
@@ -93,7 +93,7 @@ namespace Stroika::Foundation::Memory {
      *  \note   Implementation Note - we store the 'capacity' in a union (fCapacityOfFreeStoreAllocation_) overlapping with fInlinePreallocatedBuffer_ if its > BUF_SIZE, and pin it at the minimum
      *          to BUF_SIZE
      */
-    template <typename T = byte, size_t BUF_SIZE = Support::InlineBuffer::DefaultInlineSize<T> ()>
+    template <typename T = byte, size_t BUF_SIZE = InlineBufferSupport::DefaultInlineSize<T> ()>
     class InlineBuffer final {
     public:
         /**

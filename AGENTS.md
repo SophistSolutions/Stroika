@@ -486,6 +486,11 @@ still compile". Say which one you did.
   the T or why not - `expected<T, E>`, E what `Parse` throws - so `Parse (s)` is `ThrowIfFailed (ParseQuietly (s))`, and a
   caller expecting bad text falls back with `ParseQuietly (s).value_or (...)` (Design-Overview.md, "static T::Parse ()").
   Generally a `Quietly` suffix variant does what the plain one does, but returns its failure instead of throwing.
+- **Support namespaces** (LGP, 2026-12-01): a class `X`'s public names that applications seldom write - its traits, the
+  option and policy types and concepts of its template parameters - go in a namespace `XSupport` beside `X`
+  (`SynchronizedSupport::DefaultTraits`); a namespace `N`'s own in `N::Support`; implementation details in `Private_`, one per
+  namespace. Inside `XSupport`: `DefaultTraits`, `ExplicitTraits`, `ITraits`, `<What>Traits` (Design-Overview.md, "Support and
+  Private_ namespaces", has the why).
 - `F()/N` in a comment names F's N-argument overload - Prolog's name/arity (`Run()/0`, `ToString()/1`) - not a call with N.
 - **`Memory::MakeSharedPtr`, not `make_shared`**: the same, except that it block-allocates a type annotated for it (a
   `Memory::UseBlockAllocationIfAppropriate<T>` base) - so use it even where the type is not annotated. The annotation suits

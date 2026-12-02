@@ -111,7 +111,7 @@ namespace Stroika::Foundation::Time {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
     /*
      *  Cannot #include Traversal/Range (easily) due to mutual include nightmare. So just forward declare template, and still
@@ -120,10 +120,10 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      *  Then we can easily construct Ranges of DurationSeconds, and TimePointSeconds (time ranges).
      */
     template <typename T>
-    struct Default;
+    struct DefaultTraits;
 
     template <>
-    struct Default<Time::DurationSeconds> {
+    struct DefaultTraits<Time::DurationSeconds> {
         using value_type             = Time::DurationSeconds;
         using SignedDifferenceType   = Time::DurationSeconds;
         using UnsignedDifferenceType = Time::DurationSeconds;
@@ -141,7 +141,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
     };
 
     template <>
-    struct Default<Time::TimePointSeconds> {
+    struct DefaultTraits<Time::TimePointSeconds> {
         using value_type             = Time::TimePointSeconds;
         using SignedDifferenceType   = Time::DurationSeconds;
         using UnsignedDifferenceType = Time::DurationSeconds;
@@ -159,7 +159,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
     };
 
     template <>
-    struct Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> {
+    struct DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> {
         using value_type             = chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>;
         using SignedDifferenceType   = Time::DurationSeconds;
         using UnsignedDifferenceType = Time::DurationSeconds;

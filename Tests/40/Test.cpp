@@ -438,8 +438,8 @@ namespace {
             void Test1_ ()
             {
                 using namespace Execution;
-                using syncofdata = Synchronized<data_, Synchronized_Traits<recursive_mutex>>;
-                using syncofint  = Synchronized<int, Synchronized_Traits<recursive_mutex>>;
+                using syncofdata = Synchronized<data_, SynchronizedSupport::DefaultTraits<recursive_mutex>>;
+                using syncofint  = Synchronized<int, SynchronizedSupport::DefaultTraits<recursive_mutex>>;
 
                 Debug::TraceContextBumper traceCtx{"Test1_"};
                 {
@@ -1545,7 +1545,7 @@ namespace {
          *  \note   The sweep below still varies when the abort lands, which costs almost nothing and can only
          *          help; just do not mistake it for a reliable detector.
          */
-        using namespace Stroika::Foundation::Execution::WaitForIOReady_Support;
+        using namespace Stroika::Foundation::Execution::WaitForIOReadySupport;
 
         // The victim asks to wait far longer than this test would tolerate, so that a lost wakeup shows up as
         // a failure instead of as a slow pass.
@@ -1612,7 +1612,7 @@ namespace {
          *  exactly while Set (), with Set () and Clear () each idempotent. mkEventFD () picks a different backend per
          *  platform, so each platform's regression run checks its own.
          */
-        using namespace Stroika::Foundation::Execution::WaitForIOReady_Support;
+        using namespace Stroika::Foundation::Execution::WaitForIOReadySupport;
 
         bool IsReadable_ (EventFD& e, Time::DurationSeconds waitUpTo)
         {
@@ -1675,7 +1675,7 @@ namespace {
          *
          *  Probabilistic, like RegressionTest26: passing cannot prove the race gone, but failing proves it present.
          */
-        using namespace Stroika::Foundation::Execution::WaitForIOReady_Support;
+        using namespace Stroika::Foundation::Execution::WaitForIOReadySupport;
         using RegressionTest27_EventFD_::IsReadable_;
 
         void Test ()

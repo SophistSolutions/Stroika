@@ -29,7 +29,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *      o   Sometimes want HashTable<T> and sometimes HashTable<KEY,MAPPED_VALUE> - later appears more natural due to
      *          ability to conditionally create overloads of things like Add (KEY) (when mapped_value=void).
      */
-    namespace HashTable_Support {
+    namespace HashTableSupport {
 
         /**
          *  \brief used internally to select HashTable implementation strategies. Callers dont use directly, but use SeparateChainingOptions<>
@@ -105,22 +105,22 @@ namespace Stroika::Foundation::Containers::DataStructures {
          *  \brief validated the HashTable provided TRAITS object looks healthy (for better compiler diagnostics and usage docs)
          */
         template <typename TRAITS, typename KEY_TYPE, typename MAPPED_TYPE>
-        concept IValidTraits = requires (TRAITS traits) {
+        concept ITraits = requires (TRAITS traits) {
             { declval<typename TRAITS::KeyHasherType> () } -> Cryptography::Digest::IHashFunction<KEY_TYPE>;
             { declval<typename TRAITS::KeyEqualsComparerType> () } -> Common::IEqualsComparer<KEY_TYPE>;
             { declval<typename TRAITS::LayoutType> () };
             { TRAITS::kAddOrExtendOrReplace } -> convertible_to<AddOrExtendOrReplaceMode>;
             { TRAITS::kAutoShrinkBucketCount } -> convertible_to<bool>;
         } and (same_as<typename TRAITS::AlternateFindType, void> or requires (TRAITS traits) {
-                                   { declval<typename TRAITS::AlternateFindType> () };
-                                   {
-                                       declval<typename TRAITS::KeyHasherType> ()
-                                   } -> Cryptography::Digest::IHashFunction<typename TRAITS::AlternateFindType>;
+                              { declval<typename TRAITS::AlternateFindType> () };
+                              {
+                                  declval<typename TRAITS::KeyHasherType> ()
+                              } -> Cryptography::Digest::IHashFunction<typename TRAITS::AlternateFindType>;
 #if 0
                     // @todo get this working!
                     { declval<typename TRAITS::KeyEqualsComparerType>() } -> Common::IEqualsComparer<typename TRAITS::AlternateFindType>;
 #endif
-                               });
+                          });
 
     }
 
@@ -128,7 +128,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *  \brief implement hash table support in a lightweight standard template library style. Use
      *         traits to describe various choices about hashtable layout (separate chaining vs linear probing) etc
      */
-    template <typename KEY_TYPE, typename MAPPED_TYPE = void, HashTable_Support::IValidTraits<KEY_TYPE, MAPPED_TYPE> TRAITS = HashTable_Support::DefaultTraits<KEY_TYPE, MAPPED_TYPE>>
+    template <typename KEY_TYPE, typename MAPPED_TYPE = void, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS = HashTableSupport::DefaultTraits<KEY_TYPE, MAPPED_TYPE>>
     class HashTable : public Debug::AssertExternallySynchronizedChecker {
     public:
         /**
@@ -477,7 +477,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *      ForwardIterator allows you to iterate over a HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>. It is not safe to use a ForwardIterator after any
      *      update to the HashTable.
      */
-    template <typename KEY_TYPE, typename MAPPED_TYPE, HashTable_Support::IValidTraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     class HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator {
     public:
         // stuff STL requires you to set to look like an iterator

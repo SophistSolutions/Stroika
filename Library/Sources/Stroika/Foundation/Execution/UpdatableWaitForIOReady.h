@@ -66,8 +66,8 @@ namespace Stroika::Foundation::Execution {
      *        (NOTE - NYI but easy). Then Remove functions need overloads letting you specify the POLL params too.
      *
      */
-    template <typename T = WaitForIOReady_Support::SDKPollableType, typename TRAITS = WaitForIOReady_Support::WaitForIOReady_Traits<T>>
-    class UpdatableWaitForIOReady : public WaitForIOReady_Support::WaitForIOReady_Base {
+    template <typename T = WaitForIOReadySupport::SDKPollableType, typename TRAITS = WaitForIOReadySupport::DefaultTraits<T>>
+    class UpdatableWaitForIOReady : public WaitForIOReadySupport::WaitForIOReady_Base {
     public:
         /**
          */
@@ -191,7 +191,7 @@ namespace Stroika::Foundation::Execution {
         nonvirtual WaitForIOReady<T, TRAITS> mkWaiter_ ();
 
     private:
-        unique_ptr<WaitForIOReady_Support::EventFD>                     fEventFD_;
+        unique_ptr<WaitForIOReadySupport::EventFD>                      fEventFD_;
         pair<SDKPollableType, TypeOfMonitorSet>                         fPollable2Wakeup_;
         Synchronized<Containers::Collection<pair<T, TypeOfMonitorSet>>> fData_;
     };

@@ -49,7 +49,7 @@ using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Containers;
 using namespace Stroika::Foundation::Execution;
-using namespace Stroika::Foundation::Execution::WaitForIOReady_Support;
+using namespace Stroika::Foundation::Execution::WaitForIOReadySupport;
 using namespace Stroika::Foundation::IO::Network;
 
 using std::byte;
@@ -332,13 +332,13 @@ namespace {
 
 /*
  ********************************************************************************
- *********** Execution::WaitForIOReady::WaitForIOReady_Support::mkEventFD *******
+ *********** Execution::WaitForIOReady::WaitForIOReadySupport::mkEventFD ********
  ********************************************************************************
  */
 
-unique_ptr<EventFD> WaitForIOReady_Support::mkEventFD ()
+unique_ptr<EventFD> WaitForIOReadySupport::mkEventFD ()
 {
-    Debug::TraceContextBumper ctx{"WaitForIOReady_Support::mkEventFD"};
+    Debug::TraceContextBumper ctx{"WaitForIOReadySupport::mkEventFD"};
     // the cheapest pollable channel each platform offers - https://github.com/SophistSolutions/Stroika/issues/843
 #if qStroika_Platform_Linux
     return make_unique<EventFD_Based_eventfd_> ();
@@ -360,7 +360,7 @@ namespace {
      */
     EventFD& GetThreadAbortWakeupEventFD_ ()
     {
-        static thread_local std::unique_ptr<EventFD> tWakeup_{WaitForIOReady_Support::mkEventFD ()};
+        static thread_local std::unique_ptr<EventFD> tWakeup_{WaitForIOReadySupport::mkEventFD ()};
         return *tWakeup_;
     }
     /*

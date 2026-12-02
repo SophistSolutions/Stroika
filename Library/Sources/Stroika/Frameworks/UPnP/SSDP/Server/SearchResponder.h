@@ -103,7 +103,7 @@ namespace Stroika::Frameworks::UPnP::SSDP::Server {
 
     private:
         Execution::Synchronized<IO::Network::InterfacesByID> fListeningOn_; // set by the listening thread (so declared before it, outliving it)
-        unique_ptr<Execution::WaitForIOReady_Support::EventFD> fJoinAgain_{Execution::WaitForIOReady_Support::mkEventFD ()}; // set when a network appears, waking the listening thread to join it there too (so declared before it)
+        unique_ptr<Execution::WaitForIOReadySupport::EventFD> fJoinAgain_{Execution::WaitForIOReadySupport::mkEventFD ()}; // set when a network appears, waking the listening thread to join it there too (so declared before it)
         Execution::Thread::CleanupPtr                   fListenThread_{Execution::Thread::CleanupPtr::eAbortBeforeWaiting};
         optional<SSDP::Private_::NetworkChangeFollower> fNetworkChanges_; // last, so destroyed first: none follows while the rest goes away
     };

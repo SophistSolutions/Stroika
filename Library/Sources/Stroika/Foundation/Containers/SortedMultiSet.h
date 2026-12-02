@@ -6,7 +6,6 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Common/Concepts.h"
-#include "Stroika/Foundation/Containers/DefaultTraits/MultiSet.h"
 #include "Stroika/Foundation/Containers/MultiSet.h"
 
 #ifndef _Stroika_Foundation_Containers_SortedMultiSet_h_
@@ -58,7 +57,7 @@ namespace Stroika::Foundation::Containers {
      *        o Since this was never supported before (not a regression) - and close to end of C++17 specific development,
      *          only implementing three way compare for C++20 or later.
      */
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class SortedMultiSet : public MultiSet<T, TRAITS> {
     private:
         using inherited = MultiSet<T, TRAITS>;

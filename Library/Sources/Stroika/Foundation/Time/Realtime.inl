@@ -46,69 +46,71 @@ namespace Stroika::Foundation::Time {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
     /*
      ********************************************************************************
-     *********** Traversal::RangeTraits::Default<Time::DurationSeconds> *************
+     *********** Traversal::RangeSupport::DefaultTraits<Time::DurationSeconds> ******
      ********************************************************************************
      */
 
-    inline auto Default<Time::DurationSeconds>::GetNext (value_type i) -> value_type
+    inline auto DefaultTraits<Time::DurationSeconds>::GetNext (value_type i) -> value_type
     {
         using namespace Time;
         return DurationSeconds{nextafter (i.count (), numeric_limits<DurationSeconds::rep>::max ())};
     }
-    inline auto Default<Time::DurationSeconds>::GetPrevious (value_type i) -> value_type
+    inline auto DefaultTraits<Time::DurationSeconds>::GetPrevious (value_type i) -> value_type
     {
         using namespace Time;
         return DurationSeconds{nextafter (i.count (), numeric_limits<DurationSeconds::rep>::min ())};
     }
-    constexpr auto Default<Time::DurationSeconds>::Difference (Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
+    constexpr auto DefaultTraits<Time::DurationSeconds>::Difference (Common::ArgByValueType<value_type> lhs,
+                                                                     Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
     {
         return rhs - lhs;
     }
 
     /*
      ********************************************************************************
-     *********** Traversal::RangeTraits::Default<Time::TimePointSeconds> ************
+     *********** Traversal::RangeSupport::DefaultTraits<Time::TimePointSeconds> *****
      ********************************************************************************
      */
 
-    inline auto Default<Time::TimePointSeconds>::GetNext (value_type i) -> value_type
+    inline auto DefaultTraits<Time::TimePointSeconds>::GetNext (value_type i) -> value_type
     {
         using namespace Time;
         return TimePointSeconds{
             TimePointSeconds::duration{nextafter (i.time_since_epoch ().count (), numeric_limits<TimePointSeconds::duration::rep>::max ())}};
     }
-    inline auto Default<Time::TimePointSeconds>::GetPrevious (value_type i) -> value_type
+    inline auto DefaultTraits<Time::TimePointSeconds>::GetPrevious (value_type i) -> value_type
     {
         using namespace Time;
         return TimePointSeconds{
             TimePointSeconds::duration{nextafter (i.time_since_epoch ().count (), numeric_limits<TimePointSeconds::duration::rep>::min ())}};
     }
-    constexpr auto Default<Time::TimePointSeconds>::Difference (Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
+    constexpr auto DefaultTraits<Time::TimePointSeconds>::Difference (Common::ArgByValueType<value_type> lhs,
+                                                                      Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
     {
         return rhs - lhs;
     }
 
     /*
      ********************************************************************************
-     ** RangeTraits::Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> **
+     * RangeSupport::DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> *
      ********************************************************************************
      */
 
-    inline auto Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::GetNext (value_type i) -> value_type
+    inline auto DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::GetNext (value_type i) -> value_type
     {
         using namespace Time;
         return value_type{value_type::duration{nextafter (i.time_since_epoch ().count (), numeric_limits<value_type::duration::rep>::max ())}};
     }
-    inline auto Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::GetPrevious (value_type i) -> value_type
+    inline auto DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::GetPrevious (value_type i) -> value_type
     {
         using namespace Time;
         return value_type{value_type::duration{nextafter (i.time_since_epoch ().count (), numeric_limits<value_type::duration::rep>::min ())}};
     }
-    constexpr auto Default<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::Difference (
+    constexpr auto DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>>::Difference (
         Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
     {
         return rhs - lhs;

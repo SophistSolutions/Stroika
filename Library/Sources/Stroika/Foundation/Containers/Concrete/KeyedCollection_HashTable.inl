@@ -16,7 +16,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      */
 
     template <typename T, typename KEY_TYPE, typename TRAITS>
-    template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
+    template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
     class KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_
         : public Private::HashTableBasedContainerRepImpl<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_<HASH_TABLE_TRAITS>, IImplRepBase_>,
           public Memory::UseBlockAllocationIfAppropriate<Rep_<HASH_TABLE_TRAITS>> {
@@ -187,22 +187,22 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     template <typename T, typename KEY_TYPE, typename TRAITS>
     KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::KeyedCollection_HashTable ()
-        requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
+        requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
                   Cryptography::Digest::IHashFunction<hash<KEY_TYPE>, KEY_TYPE> and IEqualsComparer<std::equal_to<KEY_TYPE>, KEY_TYPE>)
         : KeyedCollection_HashTable{DEFAULT_HASHTABLE<>{}}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS>
-    template <KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
+    template <KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
     KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::KeyedCollection_HashTable (const KeyExtractorType& keyExtractor, HASHTABLE<HASH_TABLE_TRAITS>&& src)
         : inherited{Memory::MakeSharedPtr<Rep_<HASH_TABLE_TRAITS>> (keyExtractor, move (src))}
     {
     }
     template <typename T, typename KEY_TYPE, typename TRAITS>
-    template <KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
+    template <KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
     KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::KeyedCollection_HashTable (HASHTABLE<HASH_TABLE_TRAITS>&& src)
 #if !qCompilerAndStdLib_template_ConstraintDiffersInTemplateRedeclaration_Buggy
-        requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>)
+        requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>)
 #endif
         : KeyedCollection_HashTable{KeyExtractorType{}, move (src)}
     {
@@ -222,6 +222,18 @@ namespace Stroika::Foundation::Containers::Concrete {
         if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
             typename inherited::template _SafeReadRepAccessor<IImplRepBase_> tmp{this}; // for side-effect of AssertMember
         }
+    }
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    namespace KeyedCollection_HashTable_Support {
+        // DEPRECATED since Stroika v3.0d26 - use KeyedCollection_HashTableSupport::ITraits (a concept cannot be marked [[deprecated]], so this one does not warn)
+        template <typename TRAITS, typename T, typename KEY_TYPE>
+        concept IValidHashTableTraits = KeyedCollection_HashTableSupport::ITraits<TRAITS, T, KEY_TYPE>;
     }
 
 }

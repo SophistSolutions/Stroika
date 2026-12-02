@@ -23,7 +23,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class MultiSet_LinkedList : public MultiSet<T, TRAITS> {
     private:
         using inherited = MultiSet<T, TRAITS>;

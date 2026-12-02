@@ -73,7 +73,7 @@ namespace {
 }
 
 namespace {
-    using TypeOfMonitor = WaitForIOReady_Support::WaitForIOReady_Base::TypeOfMonitor;
+    using TypeOfMonitor = WaitForIOReadySupport::WaitForIOReady_Base::TypeOfMonitor;
     const Set<TypeOfMonitor> kInactiveSocketMonitorEvents2Watch4_{TypeOfMonitor::eRead};
 
     /*

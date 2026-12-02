@@ -245,7 +245,7 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized_Traits<MUTEX>::lock_shared", L"&m=%p", &m};
+        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::lock_shared", L"&m=%p", &m};
 #endif
         fMutex_.lock_shared ();
         NoteLockStateChanged_ (L"Locked Shared");
@@ -255,7 +255,7 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized_Traits<MUTEX>::unlock_shared", L"&m=%p", &m};
+        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::unlock_shared", L"&m=%p", &m};
 #endif
         fMutex_.unlock_shared ();
         NoteLockStateChanged_ (L"Unlocked Shared");
@@ -812,5 +812,18 @@ namespace Stroika::Foundation::Execution {
         auto r = rhs.load ();
         return l - r;
     }
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <typename MUTEX = recursive_mutex>
+    using Synchronized_Traits [[deprecated ("Since Stroika v3.0d26 - use SynchronizedSupport::DefaultTraits")]] =
+        SynchronizedSupport::DefaultTraits<MUTEX>;
+    template <typename MUTEX>
+    using Tracing_Synchronized_Traits [[deprecated ("Since Stroika v3.0d26 - use SynchronizedSupport::TracingTraits")]] =
+        SynchronizedSupport::TracingTraits<MUTEX>;
 
 }

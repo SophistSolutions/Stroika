@@ -50,11 +50,18 @@ namespace Stroika::Foundation::Traversal {
     concept IDiscreteRangeable = IRangeable<T>;
 
     /**
-     *  Same as Range traits requirements, but MUST support GetNext/GetPrevious, and must be CLOSED.
+     *  \brief Support for DiscreteRange: the concept its traits meet (the traits themselves are Range's - @see RangeSupport)
      */
-    template <typename TRAITS, typename T>
-    concept IDiscreteRangeableTraits = IRangeableTraits<TRAITS, T> and IAdvanceAndRetreatable<TRAITS, T> and
-                                       TRAITS::kLowerBoundOpenness == Openness::eClosed and TRAITS::kUpperBoundOpenness == Openness::eClosed;
+    namespace DiscreteRangeSupport {
+
+        /**
+         *  Same as Range traits requirements, but MUST support GetNext/GetPrevious, and must be CLOSED.
+         */
+        template <typename TRAITS, typename T>
+        concept ITraits = RangeSupport::ITraits<TRAITS, T> and RangeSupport::IAdvanceAndRetreatable<TRAITS, T> and
+                          TRAITS::kLowerBoundOpenness == Openness::eClosed and TRAITS::kUpperBoundOpenness == Openness::eClosed;
+
+    }
 
     /**
      *  \brief A DiscreteRange is a Range where the underlying endpoints are integral (discrete, not continuous); 
@@ -88,7 +95,7 @@ namespace Stroika::Foundation::Traversal {
      *          provides  the start/end, DiscreteRange<SOME_ENUM>::FullRange ().Elements () returns an
      *          iterable with all possible legal values of the enum.
      */
-    template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS = RangeTraits::Default<T>>
+    template <IDiscreteRangeable T, DiscreteRangeSupport::ITraits<T> TRAITS = RangeSupport::DefaultTraits<T>>
     class DiscreteRange : public Range<T, TRAITS> {
     private:
         using inherited = Range<T, TRAITS>;
@@ -204,7 +211,7 @@ namespace Stroika::Foundation::Traversal {
     /**
      *  Intersection ()
      */
-    template <IDiscreteRangeable T, IDiscreteRangeableTraits<T> TRAITS>
+    template <IDiscreteRangeable T, DiscreteRangeSupport::ITraits<T> TRAITS>
     DiscreteRange<T, TRAITS> operator^ (const DiscreteRange<T, TRAITS>& lhs, const DiscreteRange<T, TRAITS>& rhs);
 
 }

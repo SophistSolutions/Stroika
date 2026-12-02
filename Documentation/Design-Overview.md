@@ -338,6 +338,34 @@ Note this slight variation of naming convention from the std c++ standard is hel
 functions will tend to have slightly different behavior and guarantees than std c++ (stl) counterparts, and the naming convention makes it a little easier to 
 read code with the two libraries intermingled, knowing which style is in use. (for example, stl iterators have different requirements than Stroika ones, Stroika functions tend to use assertions (pre/post condition assertions), that STL/stdc++ libraries dont, etc).
 
+### <a name="Support-namespaces"></a> Support and Private\_ namespaces
+
+A namespace lists what most programs use. Two kinds of names are kept out of that list, each in a namespace of its own:
+
+- **`Private_`** holds implementation details: hands off. There is one per namespace (not one per class); its contents change in
+  any release, with no deprecation and no upgrade note, and its names end with `_`.
+- **Support** holds names that are public, documented and deprecated before they are removed, but that an application seldom
+  writes: traits, the option enums, tags and policy types used as template arguments, the concepts a template argument must
+  meet, tuning constants, and helpers for those who implement or extend a class.
+  - A **class** `X`'s support is the namespace **`XSupport`**, declared just before `X`, beside it:
+    `Execution::SynchronizedSupport::WaitableTraits`, `Containers::KeyedCollectionSupport::DefaultTraits`.
+  - A **namespace** `N`'s own support - for `N` as a whole, not for one of its classes - is **`N::Support`**:
+    `Containers::Support::ReserveTweaks`.
+  - Both are spelled "X's support", the only two ways C++ allows: a class cannot hold a namespace.
+  - Inside `XSupport`, names do not repeat `X` - the namespace says whose they are. Traits and their concepts take the same
+    names everywhere: `DefaultTraits` (what `X`'s `TRAITS` parameter defaults to), `ExplicitTraits` (every option spelled
+    out), `ITraits` (the concept a `TRAITS` must meet), and `<What>Traits` for a named variant (`TracingTraits`).
+  - What most users of `X` write stays beside `X`: `QuickSynchronized` and `WaitableSynchronized` name their traits, so
+    their users need not.
+
+#### Rationale
+
+A class cannot hold a namespace, and its own members cannot be its template arguments (the traits `Synchronized<T>` uses by
+default cannot be members of `Synchronized<T>`), so a class's support goes beside it. Not under the namespace's `Support`, as
+`Support::X`: that namespace would have the class's own name, so inside `Support` the name `X` finds the namespace, not the
+class - with a `Support::ConditionVariable`, the code in `Support::Synchronized` could not name `ConditionVariable<...>`. And
+every namespace would have a `Support`, ambiguous wherever two are imported with `using namespace`.
+
 ### Begin/End versus start/length
 
 STL is reasonably consistent, with most APIs using T\* start, T\* end, but some APIs use length instead of end. The Stroika convention is to always use T\* start, T\* end.

@@ -43,7 +43,7 @@ namespace {
             int        otherData{}; //
         };
         using My_Extractor_ = decltype ([] (const Obj_& t) -> type_index { return t.fTypeIndex; });
-        using My_Traits_    = Containers::KeyedCollection_DefaultTraits<Obj_, type_index, My_Extractor_>;
+        using My_Traits_    = Containers::KeyedCollectionSupport::DefaultTraits<Obj_, type_index, My_Extractor_>;
     }
     GTEST_TEST (Foundation_Containers_KeyedCollection, Test_KeyedCollectionTypeIndexUsesStdSet_)
     {

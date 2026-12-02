@@ -41,7 +41,10 @@ namespace Stroika::Foundation::Containers {
     using Traversal::Iterable;
     using Traversal::Iterator;
 
-    namespace Support {
+    /**
+     *  \brief Support for Mapping: the concepts its template parameters meet
+     */
+    namespace MappingSupport {
 
         /**
          *  \brief document requirements for a Mapping key
@@ -49,7 +52,7 @@ namespace Stroika::Foundation::Containers {
          *  \note we do NOT require equality_comparable<KEY_TYPE>, but if its not, Mapping's must be created with a comparison function.
          */
         template <typename KEY_TYPE>
-        concept Mapping_IKey = copy_constructible<KEY_TYPE>;
+        concept IKey = copy_constructible<KEY_TYPE>;
 
         /**
          *  \brief document requirements for a Mapping value
@@ -60,7 +63,7 @@ namespace Stroika::Foundation::Containers {
          *      for little gain (allowing Mapping<A, const B>).
          */
         template <typename MAPPED_VALUE_TYPE>
-        concept Mapping_IMappedValue = copy_constructible<MAPPED_VALUE_TYPE> and assignable_from<MAPPED_VALUE_TYPE&, MAPPED_VALUE_TYPE>;
+        concept IMappedValue = copy_constructible<MAPPED_VALUE_TYPE> and assignable_from<MAPPED_VALUE_TYPE&, MAPPED_VALUE_TYPE>;
 
     }
 
@@ -120,8 +123,8 @@ namespace Stroika::Foundation::Containers {
          *  Note - use static_assert rather than typename constraints because sometimes (like VariantValue use of Mapping<String,VariantValue>)
          *  constraint evaluation is a problem with incomplete types.
          */
-        static_assert (Support::Mapping_IKey<KEY_TYPE>);
-        static_assert (Support::Mapping_IMappedValue<MAPPED_VALUE_TYPE>);
+        static_assert (MappingSupport::IKey<KEY_TYPE>);
+        static_assert (MappingSupport::IMappedValue<MAPPED_VALUE_TYPE>);
 
     private:
         using inherited = Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>;

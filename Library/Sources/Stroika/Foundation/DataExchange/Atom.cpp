@@ -24,9 +24,9 @@ namespace {
         /*
          * Use SpinLock since locks very short lived. COULD use shared_mutex because much more reads than writes. But since locks so short, little point.
          */
-        Execution::SpinLock                                    fCritSec; // lock needed here to keep map and sequence in sync
-        Mapping<String, AtomManager_Default::AtomInternalType> fMap;
-        Sequence<String>                                       fSeq;
+        Execution::SpinLock                                            fCritSec; // lock needed here to keep map and sequence in sync
+        Mapping<String, AtomSupport::DefaultManager::AtomInternalType> fMap;
+        Sequence<String>                                               fSeq;
     };
     inline AtomManager_Default_Rep_& GetAtomManager_Default_Rep_ ()
     {
@@ -40,9 +40,9 @@ namespace {
         /*
          * Use SpinLock since locks very short lived. COULD use shared_mutex because much more reads than writes. But since locks so short, little point.
          */
-        Execution::SpinLock                                    fCritSec; // lock needed here to keep map and sequence in sync
-        Mapping<String, AtomManager_Default::AtomInternalType> fMap{
-            Concrete::SortedMapping_stdmap<String, AtomManager_Default::AtomInternalType>{String::LessComparer{Characters::eCaseInsensitive}}};
+        Execution::SpinLock                                            fCritSec; // lock needed here to keep map and sequence in sync
+        Mapping<String, AtomSupport::DefaultManager::AtomInternalType> fMap{
+            Concrete::SortedMapping_stdmap<String, AtomSupport::DefaultManager::AtomInternalType>{String::LessComparer{Characters::eCaseInsensitive}}};
         Sequence<String> fSeq;
     };
     inline AtomManager_CaseInsensitive_Rep_& GetAtomManager_CaseInsensitive_Rep_ ()
@@ -54,11 +54,11 @@ namespace {
 
 /*
  ********************************************************************************
- ******************** DataExchange::AtomManager_Default *************************
+ ******************** DataExchange::AtomSupport::DefaultManager *****************
  ********************************************************************************
  */
 
-auto AtomManager_Default::Intern (const String& s) -> AtomInternalType
+auto AtomSupport::DefaultManager::Intern (const String& s) -> AtomInternalType
 {
     AtomInternalType v;
     if (s.empty ()) {
@@ -79,7 +79,7 @@ auto AtomManager_Default::Intern (const String& s) -> AtomInternalType
     return v;
 }
 
-String AtomManager_Default::Extract (AtomInternalType atomI)
+String AtomSupport::DefaultManager::Extract (AtomInternalType atomI)
 {
     if (atomI == kEmpty) {
         return String{};
@@ -91,11 +91,11 @@ String AtomManager_Default::Extract (AtomInternalType atomI)
 
 /*
  ********************************************************************************
- ****************** DataExchange::AtomManager_CaseInsensitive *******************
+ ****************** DataExchange::AtomSupport::CaseInsensitiveManager ***********
  ********************************************************************************
  */
 
-auto AtomManager_CaseInsensitive::Intern (const String& s) -> AtomInternalType
+auto AtomSupport::CaseInsensitiveManager::Intern (const String& s) -> AtomInternalType
 {
     AtomInternalType v;
     if (s.empty ()) {
@@ -116,7 +116,7 @@ auto AtomManager_CaseInsensitive::Intern (const String& s) -> AtomInternalType
     return v;
 }
 
-String AtomManager_CaseInsensitive::Extract (AtomInternalType atomI)
+String AtomSupport::CaseInsensitiveManager::Extract (AtomInternalType atomI)
 {
     if (atomI == kEmpty) {
         return String{};

@@ -16,7 +16,7 @@
 
 namespace Stroika::Foundation::Memory {
 
-    namespace Support::StackBuffer {
+    namespace StackBufferSupport {
 
         /**
          *  On Windows, there is _chkstk which shows up in alot of profiles. Perhaps something similar for UNIX? Or just kernel does this automatically?
@@ -64,7 +64,7 @@ namespace Stroika::Foundation::Memory {
      *              not intended for.
      *
      *          The default sizes follow from that intent, and are the one concrete difference:
-     *          StackBuffer's default inline element count targets Support::StackBuffer::kTargetInlineByteBufferSize
+     *          StackBuffer's default inline element count targets StackBufferSupport::kTargetInlineByteBufferSize
      *          (deliberately only 2K on Windows, see the note there) to keep the frame below the size
      *          where _chkstk gets called - those calls litter profiles of every function along the path,
      *          including ones that never touch the buffer. InlineBuffer defaults to a flat 4K, which is
@@ -76,7 +76,7 @@ namespace Stroika::Foundation::Memory {
      *        the IDEA that StackBuffer might someday be re-implemented using alloca. I dont think thats plausible any longer, but something akin
      *        to it might be possible, so maintain the API difference for now.
      */
-    template <typename T = byte, size_t BUF_SIZE = Support::StackBuffer::DefaultInlineSize<T> ()>
+    template <typename T = byte, size_t BUF_SIZE = StackBufferSupport::DefaultInlineSize<T> ()>
     using StackBuffer = InlineBuffer<T, BUF_SIZE>;
 
 }
@@ -86,5 +86,25 @@ namespace Stroika::Foundation::Memory {
  ***************************** Implementation Details ***************************
  ********************************************************************************
  */
+
+namespace Stroika::Foundation::Memory::Support::StackBuffer {
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    [[deprecated ("Since Stroika v3.0d26 - use StackBufferSupport::kSizeIfLargerStackGuardCalled")]] inline constexpr size_t kSizeIfLargerStackGuardCalled =
+        StackBufferSupport::kSizeIfLargerStackGuardCalled;
+    [[deprecated ("Since Stroika v3.0d26 - use StackBufferSupport::kTargetInlineByteBufferSize")]] inline constexpr size_t kTargetInlineByteBufferSize =
+        StackBufferSupport::kTargetInlineByteBufferSize;
+    template <typename T = byte>
+    [[deprecated ("Since Stroika v3.0d26 - use StackBufferSupport::DefaultInlineSize")]] constexpr size_t DefaultInlineSize ()
+    {
+        return StackBufferSupport::DefaultInlineSize<T> ();
+    }
+
+}
 
 #endif /*_Stroika_Foundation_Memory_StackBuffer_h_*/

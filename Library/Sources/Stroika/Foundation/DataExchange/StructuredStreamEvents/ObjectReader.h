@@ -762,11 +762,18 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     };
 
     /**
+     *  \brief Support for OptionalTypesReader: its traits
      */
-    template <typename T>
-    struct OptionalTypesReader_DefaultTraits {
-        static inline const T kDefaultValue = T{};
-    };
+    namespace OptionalTypesReaderSupport {
+
+        /**
+         */
+        template <typename T>
+        struct DefaultTraits {
+            static inline const T kDefaultValue = T{};
+        };
+
+    }
 
     /**
      *  \brief Reader for optional<X> types - typically just use AddCommonType<optional<T>> () - but use this if you need to parameterize
@@ -778,7 +785,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      *  already occurred. The reason for Optional<> part is because the caller had an optional
      *  element which might never have triggered the invocation of this class.
      */
-    template <typename T, typename TRAITS = OptionalTypesReader_DefaultTraits<T>>
+    template <typename T, typename TRAITS = OptionalTypesReaderSupport::DefaultTraits<T>>
     class OptionalTypesReader : public IElementConsumer {
     public:
         OptionalTypesReader (optional<T>* intoVal);
@@ -889,6 +896,22 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     };
 
     /**
+     *  \brief Support for RepeatedElementReader: its traits
+     */
+    namespace RepeatedElementReaderSupport {
+
+        /**
+         */
+        template <typename CONTAINER_OF_T, typename CONTAINER_ADAPTER_ADDER = Containers::Adapters::Adder<CONTAINER_OF_T>>
+        struct DefaultTraits {
+            using ContainerAdapterAdder                  = CONTAINER_ADAPTER_ADDER;
+            using TValueType                             = typename CONTAINER_OF_T::value_type;
+            static inline const TValueType kDefaultValue = TValueType{};
+        };
+
+    }
+
+    /**
      *  This is kind of like optional, but its for sequence elements - elements that are repeated inline.
      *
      *  To use RepeatedElementReader, just add the type to the type registry, and use it as normal for a regular field.
@@ -959,13 +982,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      *  \note   This is like @see ListOfElementsReader, except that it starts on the elements of the array itself, as opposed
      *          to just above.
      */
-    template <typename CONTAINER_OF_T, typename CONTAINER_ADAPTER_ADDER = Containers::Adapters::Adder<CONTAINER_OF_T>>
-    struct RepeatedElementReader_DefaultTraits {
-        using ContainerAdapterAdder                  = CONTAINER_ADAPTER_ADDER;
-        using TValueType                             = typename CONTAINER_OF_T::value_type;
-        static inline const TValueType kDefaultValue = TValueType{};
-    };
-    template <typename T, typename TRAITS = RepeatedElementReader_DefaultTraits<T>>
+    template <typename T, typename TRAITS = RepeatedElementReaderSupport::DefaultTraits<T>>
     class RepeatedElementReader : public IElementConsumer {
     public:
         using ContainerType = T;

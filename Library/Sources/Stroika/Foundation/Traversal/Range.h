@@ -45,13 +45,15 @@ namespace Stroika::Foundation::Traversal {
     concept IRangeable = copyable<T> and totally_ordered<T>;
 
     /**
-     *  \note - ALL these RangeTraits helper classes use template <> struct instead of template<> using because
+     *  \brief Support for Range (and DiscreteRange): its traits, and the concepts traits meet
+     *
+     *  \note - ALL these traits helper classes use template <> struct instead of template<> using because
      *          as of C++17, you cannot do template specialization of using templates (otherwise using would be better)
      */
-    namespace RangeTraits {
+    namespace RangeSupport {
 
         /**
-         *  \note really just used to construct Explicit<> or ExplicitOpennessAndDifferenceType<>
+         *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
         template <typename DIFFERENCE_TYPE, typename UNSIGNED_DIFFERENCE_TYPE = Common::UnsignedOfIf<DIFFERENCE_TYPE>>
         struct ExplicitDifferenceTypes {
@@ -60,13 +62,13 @@ namespace Stroika::Foundation::Traversal {
         };
 
         /**
-         *  \note really just used to construct Explicit<> or ExplicitOpennessAndDifferenceType<>
+         *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
         template <typename T>
         struct DefaultDifferenceTypes : ExplicitDifferenceTypes<Common::DifferenceType<T>> {};
 
         /**
-         *  \note really just used to construct Explicit<> or ExplicitOpennessAndDifferenceType<>
+         *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
         template <Openness LOWER_BOUND, Openness UPPER_BOUND>
         struct ExplicitOpenness {
@@ -81,7 +83,7 @@ namespace Stroika::Foundation::Traversal {
          *         The reason for this exception on floating point, is that its often helpful to have a series of
          *         ranges that form a partition, and that works out more easily with half-open intervals.
          *
-         *  \note really just used to construct Explicit<> or ExplicitOpennessAndDifferenceType<>
+         *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
         template <typename T>
         struct DefaultOpenness
@@ -89,7 +91,7 @@ namespace Stroika::Foundation::Traversal {
         };
 
         /**
-         *  \note really just used to construct Explicit<>
+         *  \note really just used to construct ExplicitTraits<>
          *
          * Sadly this doesn't work for floating point types, so you must declare your own class with kLowerBounds and kUpperBounds, and pass its
          * type.
@@ -106,7 +108,7 @@ namespace Stroika::Foundation::Traversal {
         };
 
         /**
-         *  \note really just used to construct Explicit<>
+         *  \note really just used to construct ExplicitTraits<>
          *
          * \note implementation of DefaultBounds<> cannot use ExplicitBounds<> because that wont work with floating point types
          */
@@ -117,7 +119,7 @@ namespace Stroika::Foundation::Traversal {
         };
 
         /**
-         *  The ONLY reason this exists (as opposed to just Explicit<> is because we cannot create templates taking arguments
+         *  The ONLY reason this exists (as opposed to just ExplicitTraits<> is because we cannot create templates taking arguments
          *  of BOUNDS sometimes (because the VALUES MIN/MAX cannot be used as template parameters).
          */
         template <typename T, typename OPENNESS = DefaultOpenness<T>, typename DIFF_TYPE = DefaultDifferenceTypes<T>>
@@ -149,11 +151,11 @@ namespace Stroika::Foundation::Traversal {
         /**
          *  \note Only used to construct/define a specific Range<> type
          *
-         *  Explicit<> can be used to specify inline (type) all the details for the range functionality
+         *  ExplicitTraits<> can be used to specify inline (type) all the details for the range functionality
          *  for a given type T. Also, it provides often usable default implementations of things like GetNext, GetPrevious ().
          */
         template <typename T, typename OPENNESS = DefaultOpenness<T>, typename BOUNDS = DefaultBounds<T>, typename DIFF_TYPE = DefaultDifferenceTypes<T>>
-        struct Explicit : ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE> {
+        struct ExplicitTraits : ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE> {
             using inherited  = ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE>;
             using value_type = T;
             //using value_type           = typename inherited::value_type;  // @todo debug why this doesn't work!
@@ -192,7 +194,7 @@ namespace Stroika::Foundation::Traversal {
          *  \note Only used to construct/define a specific Range<> type
          */
         template <typename T>
-        struct Default_Integral : Explicit<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>> {};
+        struct Default_Integral : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>> {};
 
         /**
          *  \note Only used to construct/define a specific Range<> type
@@ -201,8 +203,9 @@ namespace Stroika::Foundation::Traversal {
          *  (Common::kEnumBounds - see Common::EnumBounds).
          */
         template <typename T>
-        struct Default_Enum : Explicit<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>,
-                                       ExplicitBounds<T, Foundation::Common::kEnumBounds<T>.fFirst, Foundation::Common::kEnumBounds<T>.fLast>> {};
+        struct Default_Enum
+            : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>,
+                             ExplicitBounds<T, Foundation::Common::kEnumBounds<T>.fFirst, Foundation::Common::kEnumBounds<T>.fLast>> {};
 
         /**
          *  \note Only used to construct/define a specific Range<> type
@@ -211,10 +214,10 @@ namespace Stroika::Foundation::Traversal {
          *  (where you can subtract elements, etc)
          */
         template <typename T>
-        struct Default_Arithmetic : Explicit<T, ExplicitOpenness<Openness::eClosed, Openness::eOpen>> {};
+        struct Default_Arithmetic : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eOpen>> {};
 
         /**
-         *  Default<> contains the default traits used by a Range<> class. For most builtin types, this will
+         *  DefaultTraits<> contains the default traits used by a Range<> class. For most builtin types, this will
          *  be fine. For many Stroika types, specializations exist, so that you can just use Range<T> directly.
          * 
          *  But you may find it handy to define your own Range 'traits' object.
@@ -226,37 +229,37 @@ namespace Stroika::Foundation::Traversal {
          *       using declarations cannot be specialized in C++17 (@todo add reference)
          */
         template <typename T>
-        struct Default
+        struct DefaultTraits
             : conditional_t<is_enum_v<T>, Common::LazyType_t<Default_Enum, T>,
                             conditional_t<is_integral_v<T>, Common::LazyType_t<Default_Integral, T>,
                                           conditional_t<is_arithmetic_v<T> or true, Common::LazyType_t<Default_Arithmetic, T>, void>>> {};
 
+        /**
+         *  Legal TRAITS object for Range template.
+         */
+        template <typename TRAITS, typename T>
+        concept ITraits = requires (T, TRAITS) {
+            typename TRAITS::SignedDifferenceType;
+            typename TRAITS::UnsignedDifferenceType;
+            { TRAITS::kLowerBound } -> convertible_to<T>;
+            { TRAITS::kUpperBound } -> convertible_to<T>;
+            { TRAITS::kLowerBoundOpenness } -> convertible_to<Openness>;
+            { TRAITS::kUpperBoundOpenness } -> convertible_to<Openness>;
+        };
+
+        /**
+         * \brief requirements for 'T' to use Range<T>.
+         *
+         *      \todo - should Range<T> require GetNext/GetPrevious? - API CURRENTLY DOES --LGP 2026-02-23, which doesnt always make sense. COULD move that to
+         *                                      DISCRETE TRAITS/DISCRETE Range???
+         */
+        template <typename TRAITS, typename T>
+        concept IAdvanceAndRetreatable = requires (T t, TRAITS) {
+            { TRAITS::GetNext (t) } -> convertible_to<T>;
+            { TRAITS::GetPrevious (t) } -> convertible_to<T>;
+        };
+
     }
-
-    /**
-     *  Legal TRAITS object for Range template.
-     */
-    template <typename TRAITS, typename T>
-    concept IRangeableTraits = requires (T, TRAITS) {
-        typename TRAITS::SignedDifferenceType;
-        typename TRAITS::UnsignedDifferenceType;
-        { TRAITS::kLowerBound } -> convertible_to<T>;
-        { TRAITS::kUpperBound } -> convertible_to<T>;
-        { TRAITS::kLowerBoundOpenness } -> convertible_to<Openness>;
-        { TRAITS::kUpperBoundOpenness } -> convertible_to<Openness>;
-    };
-
-    /**
-     * \brief requirements for 'T' to use Range<T>.
-     * 
-     *      \todo - should Range<T> require GetNext/GetPrevious? - API CURRENTLY DOES --LGP 2026-02-23, which doesnt always make sense. COULD move that to
-     *                                      DISCRETE TRAITS/DISCRETE Range???
-     */
-    template <typename TRAITS, typename T>
-    concept IAdvanceAndRetreatable = requires (T t, TRAITS) {
-        { TRAITS::GetNext (t) } -> convertible_to<T>;
-        { TRAITS::GetPrevious (t) } -> convertible_to<T>;
-    };
 
     /**
      *  A Range<> is analogous to a mathematical range. It's left and and its right sides can
@@ -301,7 +304,7 @@ namespace Stroika::Foundation::Traversal {
      *  @see DisjointRange
      *  @see DisjointDiscreteRange
      */
-    template <IRangeable T, IRangeableTraits<T> TRAITS = RangeTraits::Default<T>>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS = RangeSupport::DefaultTraits<T>>
     class Range {
     public:
         /**
@@ -444,11 +447,11 @@ namespace Stroika::Foundation::Traversal {
          *      \endcode
          */
         constexpr T Clamp (T v) const
-            requires IAdvanceAndRetreatable<TRAITS, T>;
+            requires RangeSupport::IAdvanceAndRetreatable<TRAITS, T>;
 
     public:
         [[deprecated ("Since Stroika v3.0d26 use Clamp")]] constexpr T Pin (T v) const
-            requires IAdvanceAndRetreatable<TRAITS, T>;
+            requires RangeSupport::IAdvanceAndRetreatable<TRAITS, T>;
 
     public:
         /**
@@ -611,13 +614,13 @@ namespace Stroika::Foundation::Traversal {
         }
     };
     template <IRangeable T>
-    Range (T, T) -> Range<T, RangeTraits::Default<T>>;
+    Range (T, T) -> Range<T, RangeSupport::DefaultTraits<T>>;
     template <IRangeable T>
-    Range (T, T, Openness, Openness) -> Range<T, RangeTraits::Default<T>>;
+    Range (T, T, Openness, Openness) -> Range<T, RangeSupport::DefaultTraits<T>>;
     template <IRangeable T>
-    Range (optional<T>, optional<T>) -> Range<T, RangeTraits::Default<T>>;
+    Range (optional<T>, optional<T>) -> Range<T, RangeSupport::DefaultTraits<T>>;
     template <IRangeable T>
-    Range (optional<T>, optional<T>, Openness, Openness) -> Range<T, RangeTraits::Default<T>>;
+    Range (optional<T>, optional<T>, Openness, Openness) -> Range<T, RangeSupport::DefaultTraits<T>>;
 
     /**
      */
@@ -628,20 +631,20 @@ namespace Stroika::Foundation::Traversal {
      *  Alias: T + RANGE => RANGE.Offset(T)
      *  Alias: RANGE + RANGE => RANGE.Union (RANGE)
      */
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator+ (const T& lhs, const Range<T, TRAITS>& rhs);
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator+ (const Range<T, TRAITS>& lhs, const T& rhs);
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     auto operator+ (const Range<T, TRAITS>& lhs, const Range<T, TRAITS>& rhs);
 
     /**
      *  Alias: T * RANGE => RANGE.Times(T)
      *  \pre T has operator* (T,T) -> T defined
      */
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator* (const T& lhs, const Range<T, TRAITS>& rhs);
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator* (const Range<T, TRAITS>& lhs, const T& rhs);
 
     /**
@@ -656,7 +659,7 @@ namespace Stroika::Foundation::Traversal {
      *          Assert (((RT{1, 2, eOpen, eClosed} ^ RT{2, 3, eClosed, eOpen}) == RT{2,2,eClosed,eClosed}));
      *      \endcode
      */
-    template <IRangeable T, IRangeableTraits<T> TRAITS>
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> operator^ (const Range<T, TRAITS>& lhs, const Range<T, TRAITS>& rhs);
 
 }

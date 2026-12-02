@@ -680,4 +680,18 @@ namespace Stroika::Foundation::Memory {
         return fLiveData_ == BufferAsT_ ();
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    namespace Support::InlineBuffer {
+        template <typename T = byte>
+        [[deprecated ("Since Stroika v3.0d26 - use InlineBufferSupport::DefaultInlineSize")]] constexpr size_t DefaultInlineSize ()
+        {
+            return InlineBufferSupport::DefaultInlineSize<T> ();
+        }
+    }
+
 }

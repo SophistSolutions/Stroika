@@ -25,7 +25,7 @@ namespace Stroika::Foundation::Traversal {
      *      o   constructible_from<Iterator<T>, RandomAccessIterator<T>>);
      *      o   constructible_from<BidirectionalIterator<T>, RandomAccessIterator<T>>);
      */
-    template <typename T, typename ITERATOR_TRAITS = Support::DefaultIteratorTraits<T>>
+    template <typename T, typename ITERATOR_TRAITS = IteratorSupport::DefaultTraits<T>>
     class RandomAccessIterator : public BidirectionalIterator<T, ITERATOR_TRAITS> {
     private:
         using inherited = BidirectionalIterator<T, ITERATOR_TRAITS>;

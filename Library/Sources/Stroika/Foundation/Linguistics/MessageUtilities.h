@@ -142,7 +142,7 @@ namespace Stroika::Foundation::Linguistics::MessageUtilities {
         nonvirtual shared_ptr<const Rep_> GetRep_ () const;
 
     private:
-        mutable Execution::Synchronized<shared_ptr<const Rep_>, Execution::Synchronized_Traits<Execution::SpinLock>> fRep_;
+        mutable Execution::Synchronized<shared_ptr<const Rep_>, Execution::SynchronizedSupport::DefaultTraits<Execution::SpinLock>> fRep_;
     };
     inline constinit Manager Manager::sThe;
 

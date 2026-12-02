@@ -92,4 +92,13 @@ namespace Stroika::Foundation::DataExchange {
         return fValue_ == rhs.fValue_;
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    using AtomManager_Default [[deprecated ("Since Stroika v3.0d26 - use AtomSupport::DefaultManager")]] = AtomSupport::DefaultManager;
+    using AtomManager_CaseInsensitive [[deprecated ("Since Stroika v3.0d26 - use AtomSupport::CaseInsensitiveManager")]] = AtomSupport::CaseInsensitiveManager;
+
 }

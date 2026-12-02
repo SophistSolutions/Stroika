@@ -36,25 +36,32 @@ namespace Stroika::Foundation::Characters {
     }
 
     /**
-     *  \brief rarely used  directly - defaults generally fine
-     * 
-     *  BUF_CHAR_T of char32_t probably does better if definitely using a lot of wide unicode characters.
-     *  BUF_CHAR_T of char8_t probably best for mostly ASCII text. Note - GetAt/SetAt very slow
-     *  unless using char32_t.
-     * 
-     *  Maybe easy to support all at once.
+     *  \brief Support for StringBuilder: the options of its OPTIONS template parameter
      */
-    template <IUNICODECanAlwaysConvertTo BUF_CHAR_T = char8_t, size_t INLINE_BUF_SIZE = 128>
-    struct StringBuilder_Options {
-        /**
-         *  Note that kInlineBufferSize is measured in 'buffer elements' - not (necessarily the same as) bytes or Characters.
-         */
-        static constexpr size_t kInlineBufferSize = INLINE_BUF_SIZE;
+    namespace StringBuilderSupport {
 
         /**
+         *  \brief rarely used  directly - defaults generally fine
+         *
+         *  BUF_CHAR_T of char32_t probably does better if definitely using a lot of wide unicode characters.
+         *  BUF_CHAR_T of char8_t probably best for mostly ASCII text. Note - GetAt/SetAt very slow
+         *  unless using char32_t.
+         *
+         *  Maybe easy to support all at once.
          */
-        using BufferElementType = BUF_CHAR_T;
-    };
+        template <IUNICODECanAlwaysConvertTo BUF_CHAR_T = char8_t, size_t INLINE_BUF_SIZE = 128>
+        struct Options {
+            /**
+             *  Note that kInlineBufferSize is measured in 'buffer elements' - not (necessarily the same as) bytes or Characters.
+             */
+            static constexpr size_t kInlineBufferSize = INLINE_BUF_SIZE;
+
+            /**
+             */
+            using BufferElementType = BUF_CHAR_T;
+        };
+
+    }
 
     /**
      *  \brief Similar to String, but intended to more efficiently construct a String. Mutable type (String is largely immutable).
@@ -69,7 +76,7 @@ namespace Stroika::Foundation::Characters {
      * 
      *  \note pointless to ever create StringBuilder and not use, so [[nodiscard]] appropriate
      */
-    template <typename OPTIONS = StringBuilder_Options<>>
+    template <typename OPTIONS = StringBuilderSupport::Options<>>
     class [[nodiscard]] StringBuilder {
     public:
         /**
@@ -210,13 +217,13 @@ namespace Stroika::Foundation::Characters {
 
     public:
         /**
-         *  \note - this can be very slow if OPTIONS::BufferElementType != char32_t (but if StringBuilder_Options<char32_t> its fast)
+         *  \note - this can be very slow if OPTIONS::BufferElementType != char32_t (but if StringBuilderSupport::Options<char32_t> its fast)
          */
         nonvirtual Character GetAt (size_t index) const noexcept;
 
     public:
         /**
-         *  \note - this can be very slow if OPTIONS::BufferElementType != char32_t (but if StringBuilder_Options<char32_t> its fast)
+         *  \note - this can be very slow if OPTIONS::BufferElementType != char32_t (but if StringBuilderSupport::Options<char32_t> its fast)
          */
         nonvirtual void SetAt (Character item, size_t index) noexcept;
 
@@ -226,7 +233,7 @@ namespace Stroika::Foundation::Characters {
          *
          *  @aliases GetAt (size_t i) const;
          * 
-         *  \note this is very inefficient, unless using StringBuilder_Options<char32_t> - in which case its quite fast
+         *  \note this is very inefficient, unless using StringBuilderSupport::Options<char32_t> - in which case its quite fast
          */
         nonvirtual const Character operator[] (size_t i) const noexcept;
 

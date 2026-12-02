@@ -81,7 +81,7 @@ namespace Stroika::Foundation::Execution {
 #endif
 #endif
 
-    namespace WaitForIOReady_Support {
+    namespace WaitForIOReadySupport {
 
 #if !qStroika_Foundation_Execution_WaitForIOReady_UseStopTokenAbortWakeup && !qStroika_Foundation_Execution_WaitForIOReady_UsePPoll
         /**
@@ -134,7 +134,7 @@ namespace Stroika::Foundation::Execution {
             /**
              *  This is the underlying native type 'T' objects must be converted to in order to be used with the OLD poll/select feature.
              */
-            using SDKPollableType = WaitForIOReady_Support::SDKPollableType;
+            using SDKPollableType = WaitForIOReadySupport::SDKPollableType;
 
         public:
             /**
@@ -220,7 +220,7 @@ namespace Stroika::Foundation::Execution {
         unique_ptr<EventFD> mkEventFD ();
 
         template <typename T>
-        struct WaitForIOReady_Traits {
+        struct DefaultTraits {
             /**
              *  This is the type of object which is being wrapped (around a SDKPollableType object) and used with WaitForIOReady
              */
@@ -230,7 +230,7 @@ namespace Stroika::Foundation::Execution {
              *  To use WaitForIOReady, the high level 'descriptor' objects used must be convertible to associated low level
              *  file descriptor objects to use with select/poll/etc...
              */
-            static inline WaitForIOReady_Support::SDKPollableType GetSDKPollable (const HighLevelType& t)
+            static inline WaitForIOReadySupport::SDKPollableType GetSDKPollable (const HighLevelType& t)
             {
                 return t;
             }
@@ -282,8 +282,8 @@ namespace Stroika::Foundation::Execution {
      *
      *  \note pointless to ever create a WaitForIOReady and not use it, so [[nodiscard]] appropriate
      */
-    template <typename T = WaitForIOReady_Support::SDKPollableType, typename TRAITS = WaitForIOReady_Support::WaitForIOReady_Traits<T>>
-    class [[nodiscard]] WaitForIOReady : public WaitForIOReady_Support::WaitForIOReady_Base {
+    template <typename T = WaitForIOReadySupport::SDKPollableType, typename TRAITS = WaitForIOReadySupport::DefaultTraits<T>>
+    class [[nodiscard]] WaitForIOReady : public WaitForIOReadySupport::WaitForIOReady_Base {
     public:
         using TraitsType = TRAITS;
 
@@ -313,12 +313,12 @@ namespace Stroika::Foundation::Execution {
          *      -   Keep it open for as long as any Wait* on this object can run - including on copies, which share
          *          it rather than duplicate it.
          *
-         *  The usual choice is an EventFD, from WaitForIOReady_Support::mkEventFD (): pass its GetWaitInfo (),
+         *  The usual choice is an EventFD, from WaitForIOReadySupport::mkEventFD (): pass its GetWaitInfo (),
          *  Set () it to wake the wait, and Clear () it to reset. That is what UpdatableWaitForIOReady does.
          *
          *  \par Example Usage
          *      \code
-         *          auto wakeup = WaitForIOReady_Support::mkEventFD (); // other threads call wakeup->Set () to end the wait early
+         *          auto wakeup = WaitForIOReadySupport::mkEventFD (); // other threads call wakeup->Set () to end the wait early
          *          while (...) {
          *              wakeup->Clear (); // before the wait, not after - @see above
          *              WaitForIOReady waiter{fds, WaitForIOReady_Base::kDefaultTypeOfMonitor, wakeup->GetWaitInfo ()};

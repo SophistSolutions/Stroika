@@ -281,22 +281,22 @@ namespace Stroika::Foundation::IO::Network {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
-    inline IO::Network::InternetAddress Default<IO::Network::InternetAddress>::GetNext (IO::Network::InternetAddress n)
+    inline IO::Network::InternetAddress DefaultTraits<IO::Network::InternetAddress>::GetNext (IO::Network::InternetAddress n)
     {
         Require (n != kUpperBound);
         return n.Offset (1);
     }
-    inline IO::Network::InternetAddress Default<IO::Network::InternetAddress>::GetPrevious (IO::Network::InternetAddress n [[maybe_unused]])
+    inline IO::Network::InternetAddress DefaultTraits<IO::Network::InternetAddress>::GetPrevious (IO::Network::InternetAddress n [[maybe_unused]])
     {
         Require (n != kLowerBound);
         AssertNotImplemented ();
         return kLowerBound;
         //return n.Offset (-1); // must fix InternetAddress::Offset to support signed offsets
     }
-    constexpr auto Default<IO::Network::InternetAddress>::Difference (Common::ArgByValueType<value_type> lhs,
-                                                                      Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
+    constexpr auto DefaultTraits<IO::Network::InternetAddress>::Difference (Common::ArgByValueType<value_type> lhs,
+                                                                            Common::ArgByValueType<value_type> rhs) -> SignedDifferenceType
     {
         using IO::Network::InternetAddress;
         Require (lhs.GetAddressFamily () == InternetAddress::AddressFamily::V4);
@@ -308,7 +308,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
                (SignedDifferenceType (r[2]) - SignedDifferenceType (l[2])) * (1 << 8) +
                (SignedDifferenceType (r[3]) - SignedDifferenceType (l[3])) * (1 << 0);
     }
-    inline constexpr IO::Network::InternetAddress Default<IO::Network::InternetAddress>::kLowerBound = IO::Network::InternetAddress::min ();
-    inline constexpr IO::Network::InternetAddress Default<IO::Network::InternetAddress>::kUpperBound = IO::Network::InternetAddress::max ();
+    inline constexpr IO::Network::InternetAddress DefaultTraits<IO::Network::InternetAddress>::kLowerBound = IO::Network::InternetAddress::min ();
+    inline constexpr IO::Network::InternetAddress DefaultTraits<IO::Network::InternetAddress>::kUpperBound = IO::Network::InternetAddress::max ();
 
 }

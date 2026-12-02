@@ -444,22 +444,22 @@ namespace Stroika::Foundation::Time {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
     /*
      ********************************************************************************
-     ****************************** RangeTraits::Default ****************************
+     ****************************** RangeSupport::DefaultTraits *********************
      ********************************************************************************
      */
 
-    inline constexpr Time::Duration Default<Time::Duration>::kLowerBound = Time::Duration::min ();
-    inline constexpr Time::Duration Default<Time::Duration>::kUpperBound = Time::Duration::max ();
-    inline Time::Duration           Default<Time::Duration>::GetNext (Time::Duration i)
+    inline constexpr Time::Duration DefaultTraits<Time::Duration>::kLowerBound = Time::Duration::min ();
+    inline constexpr Time::Duration DefaultTraits<Time::Duration>::kUpperBound = Time::Duration::max ();
+    inline Time::Duration           DefaultTraits<Time::Duration>::GetNext (Time::Duration i)
     {
         using Time::Duration;
         return Duration{::nextafter (i.As<Duration::rep> (), numeric_limits<Duration::rep>::max ())};
     }
-    inline Time::Duration Default<Time::Duration>::GetPrevious (Time::Duration i)
+    inline Time::Duration DefaultTraits<Time::Duration>::GetPrevious (Time::Duration i)
     {
         using Time::Duration;
         return Duration{::nextafter (i.As<Duration::rep> (), numeric_limits<Duration::rep>::min ())};

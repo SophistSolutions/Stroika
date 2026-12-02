@@ -31,7 +31,7 @@ namespace CommonTests {
                     return t.key;
                 };
             };
-            using T1_Traits = KeyedCollection_DefaultTraits<T1, int, T1_Key_Extractor>;
+            using T1_Traits = KeyedCollectionSupport::DefaultTraits<T1, int, T1_Key_Extractor>;
 #if qStroika_HasComponent_googletest
             template <typename CONTAINER, typename TEST_FUNCTION>
             void RunTest (CONTAINER coll, TEST_FUNCTION testFunction)

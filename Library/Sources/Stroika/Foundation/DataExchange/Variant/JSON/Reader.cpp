@@ -159,7 +159,7 @@ namespace {
         /*
          * accumulate chars, and check for close-quote
          */
-        StringBuilder<StringBuilder_Options<char8_t, 64>> result; // StringBuilder_Options: text often ascii, empirically a bit faster with on windows on jsonparser regtest
+        StringBuilder<StringBuilderSupport::Options<char8_t, 64>> result; // StringBuilderSupport::Options: text often ascii, empirically a bit faster with on windows on jsonparser regtest
         while (true) {
             if (in.IsAtEOF ()) [[unlikely]] {
                 static const auto kException_{BadFormatException{"JSON: Unexpected EOF reading string (looking for close quote)"sv}};

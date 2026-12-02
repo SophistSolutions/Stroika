@@ -24,7 +24,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class MultiSet_Array : public Private::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true> {
     private:
         using inherited = Private::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true>;

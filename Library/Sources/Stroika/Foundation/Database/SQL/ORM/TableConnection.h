@@ -27,28 +27,35 @@ namespace Stroika::Foundation::Database::SQL::ORM {
     using namespace DataExchange;
 
     /**
+     *  \brief Support for TableConnection: its traits
      */
-    template <typename T, typename ID_TYPE = Common::GUID>
-    struct TableConnectionTraits {
-        using IDType = ID_TYPE;
-        static VariantValue ID2VariantValue (const IDType& id)
-        {
-            if constexpr (is_convertible_v<IDType, Memory::BLOB> or same_as<IDType, Common::GUID>) {
-                return VariantValue{static_cast<Memory::BLOB> (id)};
+    namespace TableConnectionSupport {
+
+        /**
+         */
+        template <typename T, typename ID_TYPE = Common::GUID>
+        struct DefaultTraits {
+            using IDType = ID_TYPE;
+            static VariantValue ID2VariantValue (const IDType& id)
+            {
+                if constexpr (is_convertible_v<IDType, Memory::BLOB> or same_as<IDType, Common::GUID>) {
+                    return VariantValue{static_cast<Memory::BLOB> (id)};
+                }
+                else if constexpr (same_as<IDType, IO::Network::URI>) {
+                    return VariantValue{id.template As<Characters::String> ()};
+                }
+                else if constexpr (is_convertible_v<IDType, Characters::String>) {
+                    return VariantValue{static_cast<Characters::String> (id)};
+                }
+                else {
+                    //static_assert (false, "specify your own ID2VariantValue function for this type");
+                    AssertNotReached ();
+                    return VariantValue{};
+                }
             }
-            else if constexpr (same_as<IDType, IO::Network::URI>) {
-                return VariantValue{id.template As<Characters::String> ()};
-            }
-            else if constexpr (is_convertible_v<IDType, Characters::String>) {
-                return VariantValue{static_cast<Characters::String> (id)};
-            }
-            else {
-                //static_assert (false, "specify your own ID2VariantValue function for this type");
-                AssertNotReached ();
-                return VariantValue{};
-            }
-        }
-    };
+        };
+
+    }
 
     /**
      *  \brief TableConnection<T> wraps a database Connection::Ptr with information to map c++ objects to/from SQL database objects, and provides a series of common, building block queries (CRUD)
@@ -69,7 +76,7 @@ namespace Stroika::Foundation::Database::SQL::ORM {
      *          But though each connection can only be accessed from a single thread at a time, the underlying database may be
      *          threadsafe (even if accessed across processes).
      */
-    template <typename T, typename TRAITS = TableConnectionTraits<T>>
+    template <typename T, typename TRAITS = TableConnectionSupport::DefaultTraits<T>>
     class TableConnection {
     public:
         /**

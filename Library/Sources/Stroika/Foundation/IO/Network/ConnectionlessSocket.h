@@ -338,13 +338,13 @@ namespace Stroika::Foundation::IO::Network {
 
 }
 
-namespace Stroika::Foundation::Execution::WaitForIOReady_Support {
+namespace Stroika::Foundation::Execution::WaitForIOReadySupport {
 
     // Specialize to override GetSDKPollable
     template <typename T>
-    struct WaitForIOReady_Traits;
+    struct DefaultTraits;
     template <>
-    struct WaitForIOReady_Traits<IO::Network::ConnectionlessSocket::Ptr> {
+    struct DefaultTraits<IO::Network::ConnectionlessSocket::Ptr> {
         using HighLevelType = IO::Network::ConnectionlessSocket::Ptr;
         static inline auto GetSDKPollable (const HighLevelType& t)
         {

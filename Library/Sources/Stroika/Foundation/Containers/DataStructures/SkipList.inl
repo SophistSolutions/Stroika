@@ -44,21 +44,21 @@ namespace Stroika::Foundation::Containers::DataStructures {
      */
 
 #if !qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <typename MAPPED_TYPE2>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Link_::Link_ (ArgByValueType<key_type> key, ArgByValueType<MAPPED_TYPE2> val)
         requires (not same_as<MAPPED_TYPE2, void>)
         : fEntry{key, val}
     {
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Link_::Link_ (ArgByValueType<key_type> key)
         requires (same_as<MAPPED_TYPE, void>)
         : fEntry{key}
     {
     }
 #endif
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Link_::Link_ (ArgByValueType<value_type> v)
         : fEntry{v}
     {
@@ -70,13 +70,13 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ********************************************************************************
      */
 
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::SkipList (const KeyComparerType& keyComparer)
         : fKeyThreeWayComparer_{keyComparer}
     {
         GrowHeadLinksIfNeeded_ (1, nullptr);
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::SkipList (const SkipList& src)
         : fKeyThreeWayComparer_{src.fKeyThreeWayComparer_}
     {
@@ -104,7 +104,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         fLength_ = src.fLength_;
         ReBalance (); // this will give us a proper link structure
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::SkipList (SkipList&& src) noexcept
         : fKeyThreeWayComparer_{src.fKeyThreeWayComparer_}
         , fHead_{move (src.fHead_)}
@@ -114,7 +114,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         src.fHead_[0] = 0;
         src.fLength_  = 0;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>& SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::operator= (const SkipList& t)
     {
         clear ();
@@ -142,50 +142,50 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return *this;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::~SkipList ()
     {
         clear ();
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::key_comp () const -> KeyComparerType
     {
         return fKeyThreeWayComparer_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline size_t SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::GetLinkHeightProbability ()
     {
         return 25;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::GetStats () const -> StatsType
     {
         return fStats_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline size_t SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::size () const
     {
         AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         return fLength_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::empty () const
     {
         AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         return fLength_ == 0;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::begin () const -> ForwardIterator
     {
         AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         return ForwardIterator{this};
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::end () const noexcept -> ForwardIterator
     {
         return ForwardIterator{};
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::MoveIteratorHereAfterClone (ForwardIterator* pi, const SkipList* movedFrom) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
@@ -217,7 +217,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         pi->fData_ = this;
 #endif
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <Common::IAnyOf<KEY_TYPE, typename TRAITS::AlternateFindType> KEYISH_T>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::FindLink_ (const KEYISH_T& key) const -> Link_*
     {
@@ -232,7 +232,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             // test if they are the same. In practice, seems to avoid 3-10% of all compares
             Link_* overShotLink = (startV->size () <= linkHeight) ? nullptr : (*startV)[linkHeight];
             while (n != overShotLink) {
-                if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                     ++fStats_.fCompares;
                 }
                 switch (ToInt (fKeyThreeWayComparer_ (n->fEntry.fKey, key))) {
@@ -250,7 +250,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return nullptr;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <Common::IAnyOf<KEY_TYPE, typename TRAITS::AlternateFindType> KEYISH_T>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::FindFirstLink_ (const KEYISH_T& key) const -> Link_*
     {
@@ -266,7 +266,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             // guarantees we land on the leftmost (first, in sorted/iteration order) link with an equal key,
             // instead of potentially shortcutting via a higher-level link into the middle of a run of equal keys.
             while (n != overShotLink) {
-                if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                     ++fStats_.fCompares;
                 }
                 if (fKeyThreeWayComparer_ (n->fEntry.fKey, key) != strong_ordering::less) {
@@ -279,17 +279,17 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return (candidate != nullptr and fKeyThreeWayComparer_ (candidate->fEntry.fKey, key) == strong_ordering::equal) ? candidate : nullptr;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Find (ArgByValueType<key_type> key) const -> ForwardIterator
     {
         return ForwardIterator{this, FindLink_ (key)};
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::FindFirst (ArgByValueType<key_type> key) const -> ForwardIterator
     {
         return ForwardIterator{this, FindFirstLink_ (key)};
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <typename ARG_T>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Find (ARG_T key) const -> ForwardIterator
         requires (not same_as<typename TRAITS::AlternateFindType, void> and same_as<remove_cvref_t<ARG_T>, typename TRAITS::AlternateFindType>)
@@ -297,7 +297,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         return ForwardIterator{this, FindLink_ (key)};
     }
 #if !qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <predicate<typename SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::value_type> FUNCTION>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Find (FUNCTION&& firstThat) const -> ForwardIterator
     {
@@ -309,7 +309,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         return end ();
     }
 #endif
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::First (ArgByValueType<key_type> key) const -> optional<mapped_type>
     {
         if (auto o = FindLink_ (key)) {
@@ -317,7 +317,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return nullopt;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (predicate<typename SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::value_type>) FUNCTION>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::First (FUNCTION&& firstThat) const -> optional<mapped_type>
     {
@@ -328,13 +328,13 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return nullopt;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::contains (ArgByValueType<key_type> key) const
     {
         AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         return FindLink_ (key) != nullptr;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Add1_ (ArgByValueType<key_type> key, ForwardIterator* oAddedI)
 #else
@@ -391,7 +391,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             return false;
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     template <typename CHECK_T>
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Add2_ (ArgByValueType<key_type> key, ArgByValueType<CHECK_T> val, ForwardIterator* oAddedI)
@@ -452,12 +452,12 @@ namespace Stroika::Foundation::Containers::DataStructures {
             return false;
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Add (const value_type& v, ForwardIterator* oAddedI)
     {
         return Add (v.fKey, v.fValue, oAddedI);
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::AddLink_ (Link_* link, const LinkVector_& links)
     {
         AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
@@ -472,7 +472,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
                 fHead_[i] = link;
             }
             else {
-                if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                     ++fStats_.fRotations;
                 }
                 Link_* oldLink = links[i];
@@ -485,12 +485,12 @@ namespace Stroika::Foundation::Containers::DataStructures {
         GrowHeadLinksIfNeeded_ (newLinkHeight, link);
         ++fLength_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Remove (ArgByValueType<key_type> key)
     {
         Verify (RemoveIf (key));
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Remove (const ForwardIterator& it)
     {
         // we need the links to reset, so have to re-find (cannot Link_* n = const_cast<Link_*> (it.fCurrent_))
@@ -501,7 +501,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             Invariant ();
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::erase (const ForwardIterator& i) -> ForwardIterator
     {
         // we need the links to reset, so have to re-find
@@ -515,7 +515,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return after == nullptr ? end () : ForwardIterator{this, after};
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::RemoveIf (ArgByValueType<key_type> key)
     {
         AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
@@ -534,7 +534,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             return false;
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::RemoveLink_ (Link_* n, const LinkVector_& links)
     {
         AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
@@ -542,7 +542,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             size_t  index     = it - links.begin ();
             Link_** patchLink = (*it == nullptr) ? &fHead_[index] : &(*it)->fNext[index];
             if (*patchLink == n) {
-                if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                     ++fStats_.fRotations;
                 }
                 *patchLink = n->fNext[index];
@@ -557,7 +557,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         delete n;
         --fLength_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     size_t SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::DetermineLinkHeight_ () const
     {
         constexpr size_t kMaxNewGrowth = 1;
@@ -568,7 +568,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return linkHeight;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::GrowHeadLinksIfNeeded_ (size_t newSize, Link_* linkToPointTo)
     {
         if (newSize > fHead_.size ()) {
@@ -576,7 +576,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             Assert (fHead_[newSize - 1] == linkToPointTo);
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ShrinkHeadLinksIfNeeded_ ()
     {
         Require (fHead_.size () >= 1);
@@ -587,7 +587,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         Ensure (fHead_.size () >= 1);
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::clear ()
     {
         AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
@@ -602,7 +602,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         fLength_  = 0;
         Ensure (size () == 0);
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::FindNearest_ (const variant<key_type, ForwardIterator>& keyOrI) const -> LinkAndInfoAboutBackPointers_
     {
         LinkVector_ linksPointingToReturnedLink;
@@ -625,7 +625,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
             linksPointingToReturnedLink[linkIndex] = nullptr;
             while (n != overShotLink) {
-                if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                     ++fStats_.fCompares;
                 }
                 switch (ToInt (fKeyThreeWayComparer_ (n->fEntry.fKey, key))) {
@@ -670,13 +670,13 @@ namespace Stroika::Foundation::Containers::DataStructures {
         return LinkAndInfoAboutBackPointers_{foundLink, move (linksPointingToReturnedLink)};
     }
 
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::GetFirst_ () const -> Link_*
     {
         Require (fHead_.size () >= 1);
         return fHead_[0];
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::GetLast_ () const -> Link_*
     {
         Require (fHead_.size () >= 1);
@@ -698,14 +698,14 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return n;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<typename SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::value_type>) FUNCTION>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Apply (FUNCTION&& doToElement) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         std::for_each (begin (), end (), forward<FUNCTION> (doToElement));
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Prioritize (ArgByValueType<key_type> key)
     {
         LinkAndInfoAboutBackPointers_ keyLinkInfo = FindNearest_ (key);
@@ -726,7 +726,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
                     break;
                 }
                 else {
-                    if constexpr (same_as<Support::SkipList::Stats_Basic, StatsType>) {
+                    if constexpr (same_as<SkipListSupport::Stats_Basic, StatsType>) {
                         ++fStats_.fRotations;
                     }
                     Link_* oldLink = keyLinkInfo.fLinksPointingToReturnedLink[i];
@@ -739,14 +739,14 @@ namespace Stroika::Foundation::Containers::DataStructures {
             }
         }
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <typename CHECKED_T>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Update (const ForwardIterator& it, ArgByValueType<CHECKED_T> newValue)
         requires (not same_as<MAPPED_TYPE, void>)
     {
         const_cast<ForwardIterator&> (it).UpdateValue (newValue);
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ReBalance ()
     {
         if (empty ()) [[unlikely]] {
@@ -806,7 +806,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         Assert (index == size () + 1);
         ShrinkHeadLinksIfNeeded_ ();
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     size_t SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::CalcHeight (size_t* totalHeight) const
     {
         if (totalHeight != nullptr) {
@@ -822,7 +822,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
         return fHead_.size ();
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Invariant () const noexcept
     {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -830,7 +830,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 #endif
     }
 #if qStroika_Foundation_Debug_AssertionsChecked
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Invariant_ () const noexcept
     {
         size_t       sz{0};
@@ -862,7 +862,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      ********************************************************************************
      */
 
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::ForwardIterator (const SkipList* data, UnderlyingIteratorRep startAt) noexcept
         : fCurrent_{startAt}
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -872,41 +872,41 @@ namespace Stroika::Foundation::Containers::DataStructures {
         RequireNotNull (data);
         // startAt may be nullptr (end)
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::ForwardIterator (const SkipList* data) noexcept
         : ForwardIterator{data, (RequireExpression (data != nullptr), data->fHead_[0])}
     {
     }
 #if qStroika_Foundation_Debug_AssertionsChecked
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::~ForwardIterator ()
     {
         Invariant ();
     }
 #endif
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator bool () const
     {
         return not AtEnd ();
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::AtEnd () const noexcept -> bool
     {
         return fCurrent_ == nullptr;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator* () const -> const value_type&
     {
         RequireNotNull (fCurrent_);
         return fCurrent_->fEntry;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator->() const -> const value_type*
     {
         RequireNotNull (fCurrent_);
         return &fCurrent_->fEntry;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::CurrentIndex (const SkipList* data) const -> size_t
     {
         Require (not AtEnd ());
@@ -925,7 +925,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         AssertNotReached ();
         return i;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline constexpr bool SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator== (const ForwardIterator& rhs) const
     {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -933,37 +933,37 @@ namespace Stroika::Foundation::Containers::DataStructures {
 #endif
         return fCurrent_ == rhs.fCurrent_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::GetUnderlyingIteratorRep () const -> UnderlyingIteratorRep
     {
         return fCurrent_;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     inline void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::SetUnderlyingIteratorRep (const UnderlyingIteratorRep l)
     {
         fCurrent_ = l;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::AssertDataMatches ([[maybe_unused]] const SkipList* data) const
     {
 #if qStroika_Foundation_Debug_AssertionsChecked
         Require (data == fData_);
 #endif
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator++ () -> ForwardIterator&
     {
         fCurrent_ = fCurrent_->fNext[0];
         return *this;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::operator++ (int) -> ForwardIterator
     {
         ForwardIterator result = *this;
         this->operator++ ();
         return result;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     template <typename CHECKED_T>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::UpdateValue (ArgByValueType<CHECKED_T> newValue)
         requires (not same_as<MAPPED_TYPE, void>)
@@ -971,7 +971,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         Link_* link2Update = const_cast<Link_*> (fCurrent_); // logically we could walk from the head of the list without a const_cast, but this is obviously safe and more efficient
         link2Update->fEntry.fValue = newValue;
     }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     constexpr void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::Invariant () const noexcept
     {
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -979,7 +979,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 #endif
     }
 #if qStroika_Foundation_Debug_AssertionsChecked
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     void SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::Invariant_ () const noexcept
     {
         // fData_ not always present - for end () iterators
@@ -989,5 +989,24 @@ namespace Stroika::Foundation::Containers::DataStructures {
         }
     }
 #endif
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    namespace Support::SkipList {
+        template <typename KEY_TYPE, Common::IThreeWayComparer<KEY_TYPE> KEY_COMPARER = compare_three_way,
+                  AddOrExtendOrReplaceMode addOrExtendOrReplace = AddOrExtendOrReplaceMode::eAddExtras, typename ALTERNATE_FIND_TYPE = void>
+        using DefaultTraits [[deprecated ("Since Stroika v3.0d26 - use SkipListSupport::DefaultTraits")]] =
+            SkipListSupport::DefaultTraits<KEY_TYPE, KEY_COMPARER, addOrExtendOrReplace, ALTERNATE_FIND_TYPE>;
+        // DEPRECATED since Stroika v3.0d26 - use SkipListSupport::ITraits (a concept cannot be marked [[deprecated]], so this one does not warn)
+        template <typename TRAITS, typename KEY_TYPE>
+        concept IValidTraits = SkipListSupport::ITraits<TRAITS, KEY_TYPE>;
+        using Stats_Basic [[deprecated ("Since Stroika v3.0d26 - use SkipListSupport::Stats_Basic")]] = SkipListSupport::Stats_Basic;
+        template <typename KEY_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
+        using StatsType [[deprecated ("Since Stroika v3.0d26 - use SkipListSupport::StatsType")]] = SkipListSupport::StatsType<KEY_TYPE, TRAITS>;
+    }
 
 }

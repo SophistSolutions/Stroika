@@ -16,7 +16,6 @@
 #include "Stroika/Foundation/Traversal/Iterable.h"
 
 #include "Stroika/Foundation/Containers/Common.h"
-#include "Stroika/Foundation/Containers/DefaultTraits/MultiSet.h"
 
 /**
  *  \file
@@ -55,6 +54,27 @@ namespace Stroika::Foundation::Containers {
     using Traversal::IIterableOfTo;
     using Traversal::Iterable;
     using Traversal::Iterator;
+
+    /**
+     *  \brief Support for MultiSet: its traits
+     */
+    namespace MultiSetSupport {
+
+        /**
+         *  \brief The traits a MultiSet uses unless given others
+         */
+        template <typename T>
+        struct DefaultTraits {
+            /**
+             */
+            using CountedValueType = Common::CountedValue<T>;
+
+            /**
+             */
+            using CounterType = typename CountedValueType::CounterType;
+        };
+
+    }
 
     /**
      *  A MultiSet<T, TRAITS> A collection of elements where each time you add something, the MultiSet tallies
@@ -109,7 +129,7 @@ namespace Stroika::Foundation::Containers {
      *          of the multiset (keys) - even if there was some way to compare the T elements.
      *
      */
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class MultiSet : public Iterable<typename TRAITS::CountedValueType> {
     private:
         using inherited = Iterable<typename TRAITS::CountedValueType>;

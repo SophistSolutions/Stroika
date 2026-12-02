@@ -1157,7 +1157,8 @@ namespace Stroika::Foundation::DataExchange {
                     return t.GetForType ();
                 };
             };
-            using TypeMappingDetails_Traits_ = Containers::KeyedCollection_DefaultTraits<TypeMappingDetails, type_index, TypeMappingDetails_Extractor_>;
+            using TypeMappingDetails_Traits_ =
+                Containers::KeyedCollectionSupport::DefaultTraits<TypeMappingDetails, type_index, TypeMappingDetails_Extractor_>;
             KeyedCollection<TypeMappingDetails, type_index, TypeMappingDetails_Traits_> fSerializers_;
         };
 

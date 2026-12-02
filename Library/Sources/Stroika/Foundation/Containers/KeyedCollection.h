@@ -28,63 +28,72 @@ namespace Stroika::Foundation::Containers {
     using Traversal::Iterator;
 
     /**
+     *  \brief Support for KeyedCollection: its traits, and the concepts its template parameters meet
      */
-    template <typename POTENTIAL_KEY_EXTRACTOR, typename T, typename KEY_TYPE>
-    concept IKeyedCollection_KeyExctractor =
-        is_invocable_v<POTENTIAL_KEY_EXTRACTOR, T> and is_convertible_v<std::invoke_result_t<POTENTIAL_KEY_EXTRACTOR, T>, KEY_TYPE>;
+    namespace KeyedCollectionSupport {
 
-    /**
-     *  \note KEY_EXTRACTOR_TYPE defaults in such a way that you can specify a function (std::function or lambda) in the constructor.
-     *        Specify a specific function object to allow for slightly more efficient, but less flexible use.
-     * 
-     *  \par Example Usage
-     *      \code
-     *          namespace Private_ {
-     *              struct Obj_ {
-     *                  type_index fTypeIndex;  // KEY
-     *                  int otherData{};        // 
-     *              };
-     *              using My_Extractor_ = decltype ([] (const Obj_& t) -> type_index { return t.fTypeIndex; });
-     *              using My_Traits_ = Containers::KeyedCollection_DefaultTraits<Obj_, type_index, My_Extractor_>;
-     *          }
-     *          void RunAll ()
-     *          {
-     *              using namespace Private_;
-     *              {
-     *                  KeyedCollection<Obj_, type_index, My_Traits_>                  s2;
-     *                  s2.Add (Obj_{typeid (int)});
-     *                  s2.Add (Obj_{typeid (long int)});
-     *              }
-     *              {
-     *                  // Or slightly more flexibly, but less efficiently
-     *                  KeyedCollection<Obj_, type_index>                  s2{My_Extractor_{}};
-     *                  s2.Add (Obj_{typeid (int)});
-     *                  s2.Add (Obj_{typeid (long int)});
-     *              }
-     *          }
-     *      \endcode
-     */
-    template <typename T, typename KEY_TYPE, typename KEY_EXTRACTOR_TYPE = function<KEY_TYPE (ArgByValueType<T>)>>
-    struct KeyedCollection_DefaultTraits {
         /**
-         *  Default extractor if not specified in constructor (e.g. default-constructor KeyedCollection())
          */
-        using KeyExtractorType = KEY_EXTRACTOR_TYPE;
-    };
+        template <typename POTENTIAL_KEY_EXTRACTOR, typename T, typename KEY_TYPE>
+        concept IKeyExtractor =
+            is_invocable_v<POTENTIAL_KEY_EXTRACTOR, T> and is_convertible_v<std::invoke_result_t<POTENTIAL_KEY_EXTRACTOR, T>, KEY_TYPE>;
 
-    /**
-     *  KeyedCollection can be templated with a KeyExtractorType that allows it to be used with default construction
-     *  and no key extractor specfied.
-     * 
-     *  But the default definition - using std::function - requires the constructor to provide an extractor function
-     *  since the default for this std::function is not callable.
-     */
-    template <typename T, typename KEY_TYPE, typename TRAITS>
-    concept IKeyedCollection_ExtractorCanBeDefaulted =
-        is_invocable_v<typename TRAITS::KeyExtractorType, T> and
-        std::is_convertible_v<std::invoke_result_t<typename TRAITS::KeyExtractorType, T>, KEY_TYPE> and
-        default_initializable<typename TRAITS::KeyExtractorType> and not same_as<typename TRAITS::KeyExtractorType, function<KEY_TYPE (T)>> and
-        not same_as<typename TRAITS::KeyExtractorType, function<KEY_TYPE (const T&)>>;
+        /**
+         *  \note KEY_EXTRACTOR_TYPE defaults in such a way that you can specify a function (std::function or lambda) in the constructor.
+         *        Specify a specific function object to allow for slightly more efficient, but less flexible use.
+         *
+         *  \par Example Usage
+         *      \code
+         *          namespace Private_ {
+         *              struct Obj_ {
+         *                  type_index fTypeIndex;  // KEY
+         *                  int otherData{};        //
+         *              };
+         *              using My_Extractor_ = decltype ([] (const Obj_& t) -> type_index { return t.fTypeIndex; });
+         *              using My_Traits_ = Containers::KeyedCollectionSupport::DefaultTraits<Obj_, type_index, My_Extractor_>;
+         *          }
+         *          void RunAll ()
+         *          {
+         *              using namespace Private_;
+         *              {
+         *                  KeyedCollection<Obj_, type_index, My_Traits_>                  s2;
+         *                  s2.Add (Obj_{typeid (int)});
+         *                  s2.Add (Obj_{typeid (long int)});
+         *              }
+         *              {
+         *                  // Or slightly more flexibly, but less efficiently
+         *                  KeyedCollection<Obj_, type_index>                  s2{My_Extractor_{}};
+         *                  s2.Add (Obj_{typeid (int)});
+         *                  s2.Add (Obj_{typeid (long int)});
+         *              }
+         *          }
+         *      \endcode
+         *
+         *  \note Before Stroika v3.0d26 it was named KeyedCollection_DefaultTraits (still a deprecated alias).
+         */
+        template <typename T, typename KEY_TYPE, typename KEY_EXTRACTOR_TYPE = function<KEY_TYPE (ArgByValueType<T>)>>
+        struct DefaultTraits {
+            /**
+             *  Default extractor if not specified in constructor (e.g. default-constructor KeyedCollection())
+             */
+            using KeyExtractorType = KEY_EXTRACTOR_TYPE;
+        };
+
+        /**
+         *  KeyedCollection can be templated with a KeyExtractorType that allows it to be used with default construction
+         *  and no key extractor specfied.
+         *
+         *  But the default definition - using std::function - requires the constructor to provide an extractor function
+         *  since the default for this std::function is not callable.
+         */
+        template <typename T, typename KEY_TYPE, typename TRAITS>
+        concept IExtractorCanBeDefaulted = is_invocable_v<typename TRAITS::KeyExtractorType, T> and
+                                           std::is_convertible_v<std::invoke_result_t<typename TRAITS::KeyExtractorType, T>, KEY_TYPE> and
+                                           default_initializable<typename TRAITS::KeyExtractorType> and
+                                           not same_as<typename TRAITS::KeyExtractorType, function<KEY_TYPE (T)>> and
+                                           not same_as<typename TRAITS::KeyExtractorType, function<KEY_TYPE (const T&)>>;
+
+    }
 
     /**
      *  \brief a cross between Mapping<KEY, T> and Collection<T> and Set<T>
@@ -142,7 +151,7 @@ namespace Stroika::Foundation::Containers {
      *      @todo   Consider adding methods from Set<T>, like Union, Intersection, Difference etc. Or way to create
      *              Set easily (maybe more logical).
      */
-    template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollection_DefaultTraits<T, KEY_TYPE>>
+    template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
     class KeyedCollection : public Iterable<T> {
 
     private:
@@ -186,7 +195,7 @@ namespace Stroika::Foundation::Containers {
          *  function<KEY_TYPE (ArgByValueType<T>)>> - specified in the TRAITS argument to KeyedCollection<>
          */
         using KeyExtractorType = typename TRAITS::KeyExtractorType;
-        static_assert (IKeyedCollection_KeyExctractor<KeyExtractorType, T, KEY_TYPE>);
+        static_assert (KeyedCollectionSupport::IKeyExtractor<KeyExtractorType, T, KEY_TYPE>);
 
     public:
         /**
@@ -220,7 +229,7 @@ namespace Stroika::Foundation::Containers {
          *          struct T1_Key_Extractor {
          *              int operator() (const T1& t) const { return t.key; };
          *          };
-         *          using T1_Traits = KeyedCollection_DefaultTraits<T1, int, T1_Key_Extractor>;
+         *          using T1_Traits = KeyedCollectionSupport::DefaultTraits<T1, int, T1_Key_Extractor>;
          *
          *          KeyedCollection<T1, int> kc1 {[] (T1 e) { return e.key; }};     // specify extractor explicitly
          *          KeyedCollection<T1, int, T1_Traits> kc2 {[] (T1 e) { return e.key; }};
@@ -239,7 +248,7 @@ namespace Stroika::Foundation::Containers {
          */
         template <IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         KeyedCollection (KEY_EQUALS_COMPARER&& keyComparer = KEY_EQUALS_COMPARER{})
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
         KeyedCollection (KeyedCollection&&) noexcept      = default;
         KeyedCollection (const KeyedCollection&) noexcept = default;
         template <IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
@@ -247,7 +256,7 @@ namespace Stroika::Foundation::Containers {
         KeyedCollection (const initializer_list<value_type>& src);
         template <IIterableOfTo<T> ITERABLE_OF_ADDABLE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         KeyedCollection (ITERABLE_OF_ADDABLE&& src)
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
                       not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, KeyedCollection<T, KEY_TYPE, TRAITS>>)
 #if qCompilerAndStdLib_template_Requires_templateDeclarationMatchesOutOfLine2_Buggy
             : KeyedCollection{}
@@ -259,7 +268,7 @@ namespace Stroika::Foundation::Containers {
         ;
         template <IIterableOfTo<T> ITERABLE_OF_ADDABLE, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         KeyedCollection (KEY_EQUALS_COMPARER&& keyComparer, ITERABLE_OF_ADDABLE&& src)
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
                       not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, KeyedCollection<T, KEY_TYPE, TRAITS>>)
 #if qCompilerAndStdLib_template_Requires_templateDeclarationMatchesOutOfLine2_Buggy
             : KeyedCollection{KeyExtractorType{}, forward<KEY_EQUALS_COMPARER> (keyComparer)}
@@ -277,11 +286,11 @@ namespace Stroika::Foundation::Containers {
         template <IInputIterator<T> ITERATOR_OF_ADDABLE, sentinel_for<remove_cvref_t<ITERATOR_OF_ADDABLE>> ITERATOR_OF_ADDABLE2,
                   IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         KeyedCollection (ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE2&& end)
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
         template <IInputIterator<T> ITERATOR_OF_ADDABLE, sentinel_for<remove_cvref_t<ITERATOR_OF_ADDABLE>> ITERATOR_OF_ADDABLE2,
                   IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         KeyedCollection (KEY_EQUALS_COMPARER&& keyComparer, ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE2&& end)
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>);
         template <IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER, IInputIterator<T> ITERATOR_OF_ADDABLE, sentinel_for<remove_cvref_t<ITERATOR_OF_ADDABLE>> ITERATOR_OF_ADDABLE2>
         KeyedCollection (const KeyExtractorType& keyExtractor, KEY_EQUALS_COMPARER&& keyComparer, ITERATOR_OF_ADDABLE&& start,
                          ITERATOR_OF_ADDABLE2&& end);

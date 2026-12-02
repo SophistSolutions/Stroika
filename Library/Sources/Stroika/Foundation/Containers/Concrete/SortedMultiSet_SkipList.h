@@ -36,7 +36,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      *
      */
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class SortedMultiSet_SkipList : public Private::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true> {
     private:
         using inherited = Private::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true>;
@@ -53,7 +53,7 @@ namespace Stroika::Foundation::Containers::Concrete {
          *  AddOrExtendOrReplaceMode::eAddReplaces because.....
          */
         template <IThreeWayComparer<T> COMPARER = compare_three_way>
-        using SKIPLISTTRAITS = DataStructures::Support::SkipList::DefaultTraits<T, COMPARER, AddOrExtendOrReplaceMode::eAddReplaces>;
+        using SKIPLISTTRAITS = DataStructures::SkipListSupport::DefaultTraits<T, COMPARER, AddOrExtendOrReplaceMode::eAddReplaces>;
 
         /**
          *  \brief SKIPLIST is SkipList that can be used inside SortedMapping_SkipList

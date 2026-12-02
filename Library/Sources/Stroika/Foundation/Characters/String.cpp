@@ -1751,8 +1751,8 @@ String String::StripAll (bool (*removeCharIf) (Character)) const
     // NB: optimize special case where removeCharIf is always false
     //
     // Walk string and find first character we need to remove
-    StringBuilder<StringBuilder_Options<char32_t>> result{*this}; // StringBuilder_Options<char32_t> so operator[] is fast
-    size_t                                         n = result.size ();
+    StringBuilder<StringBuilderSupport::Options<char32_t>> result{*this}; // StringBuilderSupport::Options<char32_t> so operator[] is fast
+    size_t                                                 n = result.size ();
     for (size_t i = 0; i < n; ++i) {
         Character c = result[i];
         if (removeCharIf (c)) {

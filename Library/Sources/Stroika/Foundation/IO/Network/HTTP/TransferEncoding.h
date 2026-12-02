@@ -30,7 +30,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     public:
         /**
          */
-        using AtomType = DataExchange::Atom<DataExchange::AtomManager_CaseInsensitive>;
+        using AtomType = DataExchange::Atom<DataExchange::AtomSupport::CaseInsensitiveManager>;
 
     public:
         /**

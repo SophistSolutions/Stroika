@@ -25,7 +25,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
     using Common::ArgByValueType;
 
-    namespace Support::SkipList {
+    namespace SkipListSupport {
 
         /**
          *  KEY_TYPE the type of the key element stored in the SkipList.
@@ -64,7 +64,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
         /**
          */
         template <typename TRAITS, typename KEY_TYPE>
-        concept IValidTraits = Common::IThreeWayComparer<typename TRAITS::KeyComparerType, KEY_TYPE> and requires (TRAITS) {
+        concept ITraits = Common::IThreeWayComparer<typename TRAITS::KeyComparerType, KEY_TYPE> and requires (TRAITS) {
             { TRAITS::kKeepStatistics } -> std::convertible_to<bool>;
             { TRAITS::kAddOrExtendOrReplaceMode } -> std::convertible_to<AddOrExtendOrReplaceMode>;
         };
@@ -83,7 +83,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
         /**
          */
-        template <typename KEY_TYPE, IValidTraits<KEY_TYPE> TRAITS>
+        template <typename KEY_TYPE, ITraits<KEY_TYPE> TRAITS>
         using StatsType = conditional_t<TRAITS::kKeepStatistics, Stats_Basic, Common::Empty>;
     }
 
@@ -145,7 +145,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
      *  \original Author: Sterling Wight
      */
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS = Support::SkipList::DefaultTraits<KEY_TYPE>>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS = SkipListSupport::DefaultTraits<KEY_TYPE>>
     class SkipList : public Debug::AssertExternallySynchronizedChecker {
     private:
         struct Link_;
@@ -173,7 +173,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
          *  This is typically Common::Empty, but can contain real stats used to debug/tune parameters,
          *  if you construct the SkipList with TRAITS having kKeepStatistics true.
          */
-        using StatsType = Support::SkipList::StatsType<KEY_TYPE, TRAITS>;
+        using StatsType = SkipListSupport::StatsType<KEY_TYPE, TRAITS>;
 
     public:
         /**
@@ -606,7 +606,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
      *      ForwardIterator allows you to iterate over a SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>. It is not safe to use a ForwardIterator after any
      *      update to the SkipList.
      */
-    template <typename KEY_TYPE, typename MAPPED_TYPE, Support::SkipList::IValidTraits<KEY_TYPE> TRAITS>
+    template <typename KEY_TYPE, typename MAPPED_TYPE, SkipListSupport::ITraits<KEY_TYPE> TRAITS>
     class SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator {
     public:
         // stuff STL requires you to set to look like an iterator

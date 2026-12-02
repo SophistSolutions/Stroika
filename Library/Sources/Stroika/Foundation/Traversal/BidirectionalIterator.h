@@ -30,7 +30,7 @@ namespace Stroika::Foundation::Traversal {
      *      o   sentinel_for<default_sentinel_t, BidirectionalIterator<T>>
      *      o   constructible_from<Iterator<T>, BidirectionalIterator<T>>
      */
-    template <typename T, typename ITERATOR_TRAITS = Support::DefaultIteratorTraits<T>>
+    template <typename T, typename ITERATOR_TRAITS = IteratorSupport::DefaultTraits<T>>
     class BidirectionalIterator : public Iterator<T, ITERATOR_TRAITS> {
     private:
         using inherited = Iterator<T, ITERATOR_TRAITS>;

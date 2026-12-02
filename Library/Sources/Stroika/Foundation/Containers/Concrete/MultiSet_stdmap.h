@@ -15,10 +15,10 @@
 
 namespace Stroika::Foundation::Containers::Concrete {
 
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     class SortedMultiSet_stdmap; // avoid issue with #include deadly embrace
 
-    template <typename T, typename TRAITS = DefaultTraits::MultiSet<T>>
+    template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
     using MultiSet_stdmap [[deprecated ("Since Stroika v3.0d10 - use SortedMultiSet_stdmap")]] = SortedMultiSet_stdmap<T>;
 
 }

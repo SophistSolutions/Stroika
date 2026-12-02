@@ -227,4 +227,14 @@ namespace Stroika::Foundation::Database::SQL::ORM {
             }
         };
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <typename T, typename ID_TYPE = Common::GUID>
+    using TableConnectionTraits [[deprecated ("Since Stroika v3.0d26 - use TableConnectionSupport::DefaultTraits")]] =
+        TableConnectionSupport::DefaultTraits<T, ID_TYPE>;
+
 }

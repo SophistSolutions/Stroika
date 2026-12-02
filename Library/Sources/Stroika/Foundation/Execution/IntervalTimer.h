@@ -93,7 +93,7 @@ namespace Stroika::Foundation::Execution {
 
     public:
         using RegisteredTaskCollection =
-            Containers::KeyedCollection<RegisteredTask, TimerID, Containers::KeyedCollection_DefaultTraits<RegisteredTask, TimerID, Key_Extractor_>>;
+            Containers::KeyedCollection<RegisteredTask, TimerID, Containers::KeyedCollectionSupport::DefaultTraits<RegisteredTask, TimerID, Key_Extractor_>>;
     };
 
     /**

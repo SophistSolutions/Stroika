@@ -223,7 +223,7 @@ private:
     Containers::Sequence<pair<ConnectionlessSocket::Ptr, InternetAddress>> fSocketsAndGroups_; // each socket, and the SSDP group it joins - all set as constructed
     Collection<ConnectionlessSocket::Ptr> fSockets_;                                           // the same sockets
     Synchronized<InterfacesByID>          fListeningOn_;                                       // what fSockets_ are joined on
-    unique_ptr<WaitForIOReady_Support::EventFD> fJoinAgain_{WaitForIOReady_Support::mkEventFD ()}; // set by Rejoin_, waking the listening thread (so declared before it)
+    unique_ptr<WaitForIOReadySupport::EventFD> fJoinAgain_{WaitForIOReadySupport::mkEventFD ()}; // set by Rejoin_, waking the listening thread (so declared before it)
     Thread::CleanupPtr                              fThread_{Thread::CleanupPtr::eAbortBeforeWaiting};
     optional<SSDP::Private_::NetworkChangeFollower> fNetworkChanges_; // last, so destroyed first: no Rejoin_ while the rest goes away
 };

@@ -91,7 +91,7 @@ namespace Stroika::Foundation::Execution {
             exception_ptr      fSavedException;  // what the thread's function threw - but not an AbortException
             optional<Priority> fInitialPriority; // set before the thread starts, applied as it does
         };
-        Synchronized<Bookkeeping_, Synchronized_Traits<SpinLock>> fBookkeeping_;
+        Synchronized<Bookkeeping_, SynchronizedSupport::DefaultTraits<SpinLock>> fBookkeeping_;
 #if qStroika_Platform_Windows
         bool fThrowInterruptExceptionInsideUserAPC_{false};
 #endif

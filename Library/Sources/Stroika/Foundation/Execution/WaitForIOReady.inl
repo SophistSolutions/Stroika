@@ -100,6 +100,28 @@ namespace Stroika::Foundation::Execution {
 
 }
 
-namespace Stroika::Foundation::Execution::WaitForIOReady_Support {
+namespace Stroika::Foundation::Execution::WaitForIOReadySupport {
     Common::StroikaNaming EnumNamingRule (WaitForIOReady_Base::TypeOfMonitor);
+}
+
+namespace Stroika::Foundation::Execution::WaitForIOReady_Support {
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    using SDKPollableType [[deprecated ("Since Stroika v3.0d26 - use WaitForIOReadySupport::SDKPollableType")]] = WaitForIOReadySupport::SDKPollableType;
+    using WaitForIOReady_Base [[deprecated ("Since Stroika v3.0d26 - use WaitForIOReadySupport::WaitForIOReady_Base")]] =
+        WaitForIOReadySupport::WaitForIOReady_Base;
+    using EventFD [[deprecated ("Since Stroika v3.0d26 - use WaitForIOReadySupport::EventFD")]] = WaitForIOReadySupport::EventFD;
+    template <typename T>
+    using WaitForIOReady_Traits [[deprecated ("Since Stroika v3.0d26 - use WaitForIOReadySupport::DefaultTraits")]] =
+        WaitForIOReadySupport::DefaultTraits<T>;
+    [[deprecated ("Since Stroika v3.0d26 - use WaitForIOReadySupport::mkEventFD")]] inline unique_ptr<WaitForIOReadySupport::EventFD> mkEventFD ()
+    {
+        return WaitForIOReadySupport::mkEventFD ();
+    }
+
 }

@@ -23,12 +23,19 @@
 namespace Stroika::Foundation::Execution {
 
     /**
-     *  \brief Whether a ConditionVariable holds the mutex its waits use (the usual), or the mutex is held elsewhere
+     *  \brief Support for ConditionVariable: the options of its template parameters
      */
-    enum class MutexOwnership {
-        eOwned,    ///< the ConditionVariable holds its mutex (fMutex): callers lock that, and pass the lock to its waits
-        eExternal, ///< the mutex is held elsewhere - a Synchronized's, say - and each wait is given a lock on it; fMutex is empty
-    };
+    namespace ConditionVariableSupport {
+
+        /**
+         *  \brief Whether a ConditionVariable holds the mutex its waits use (the usual), or the mutex is held elsewhere
+         */
+        enum class MutexOwnership {
+            eOwned,    ///< the ConditionVariable holds its mutex (fMutex): callers lock that, and pass the lock to its waits
+            eExternal, ///< the mutex is held elsewhere - a Synchronized's, say - and each wait is given a lock on it; fMutex is empty
+        };
+
+    }
 
     /**
      *  ConditionVariable is a thin abstraction/wrapper on a std::condition_variable, with support for Stroika thread Cancelation, and
@@ -124,7 +131,8 @@ namespace Stroika::Foundation::Execution {
      *              For better stop_token interop, we've changed the default to
      *                  typename CONDITION_VARIABLE = condition_variable_any
      */
-    template <typename MUTEX = mutex, typename CONDITION_VARIABLE = condition_variable_any, MutexOwnership MUTEX_OWNERSHIP = MutexOwnership::eOwned>
+    template <typename MUTEX = mutex, typename CONDITION_VARIABLE = condition_variable_any,
+              ConditionVariableSupport::MutexOwnership MUTEX_OWNERSHIP = ConditionVariableSupport::MutexOwnership::eOwned>
     struct ConditionVariable {
         /**
          *  This is the type of the mutex associated with the condition variable.
@@ -187,9 +195,9 @@ namespace Stroika::Foundation::Execution {
         /**
          *  ConditionVariable is a very THIN abstraction. Callers will often need to explicitly access/use the mutex
          *
-         *  Empty with MutexOwnership::eExternal: the mutex is then held elsewhere.
+         *  Empty with ConditionVariableSupport::MutexOwnership::eExternal: the mutex is then held elsewhere.
          */
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<MUTEX_OWNERSHIP == MutexOwnership::eOwned, MutexType, Common::Empty> fMutex;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<MUTEX_OWNERSHIP == ConditionVariableSupport::MutexOwnership::eOwned, MutexType, Common::Empty> fMutex;
 
         /**
          *  ConditionVariable is a very THIN abstraction. Callers will often need to explicitly access/use the condition_variable
@@ -292,7 +300,7 @@ namespace Stroika::Foundation::Execution {
          */
         template <invocable FUNCTION>
         nonvirtual void MutateDataNotifyAll (FUNCTION&& mutatorFunction)
-            requires (MUTEX_OWNERSHIP == MutexOwnership::eOwned);
+            requires (MUTEX_OWNERSHIP == ConditionVariableSupport::MutexOwnership::eOwned);
 
         /**
          *  Idea is you pass lambda to do actual data change, and this acquires lock first, and notifies one after.
@@ -307,7 +315,7 @@ namespace Stroika::Foundation::Execution {
          */
         template <invocable FUNCTION>
         nonvirtual void MutateDataNotifyOne (FUNCTION&& mutatorFunction)
-            requires (MUTEX_OWNERSHIP == MutexOwnership::eOwned);
+            requires (MUTEX_OWNERSHIP == ConditionVariableSupport::MutexOwnership::eOwned);
 
     private:
         // One wait, which can wake spuriously: the PREDICATE wait_until loops on it when this thread has no stop token

@@ -71,9 +71,9 @@ namespace Stroika::Foundation::Execution {
 
         /*
          *  MUTEX - one a thread cannot lock twice (std::mutex, timed_mutex, SpinLock) - which, in Debug builds, a Synchronized
-         *  holds wrapped in this (@see Synchronized_Traits::MutexType). It asserts that the thread holding the lock does not lock
-         *  it again: with MUTEX, that is undefined behavior - in practice a deadlock, the thread waiting for itself - so the
-         *  assertion makes the mistake plain, where it was made.
+         *  holds wrapped in this (@see SynchronizedSupport::DefaultTraits::MutexType). It asserts that the thread holding the
+         *  lock does not lock it again: with MUTEX, that is undefined behavior - in practice a deadlock, the thread waiting for
+         *  itself - so the assertion makes the mistake plain, where it was made.
          */
         template <typename MUTEX>
         class ReentryCheckedMutex_ {
@@ -99,82 +99,7 @@ namespace Stroika::Foundation::Execution {
             // its own address here only if it holds the lock
             atomic<const char*> fHolder_{nullptr};
         };
-    }
 
-    /**
-     *  MUTEX:
-     *      We chose to make the default MUTEX recursive_mutex - since most patterns of use will be supported
-     *      by this safely.
-     *
-     *      To use timed-locks, use timed_recursive_mutex.
-     *
-     *      If recursion is not necessary, and for highest performance, SpinLock will often work best.
-     *
-     *  \par Example Usage
-     *      \code
-     *          Synchronized<String> n;                                                 // SAME
-     *          Synchronized<String,Synchronized_Traits<>> n;                           // SAME
-     *          Synchronized<String,Synchronized_Traits<recursive_mutex>>   n;          // SAME
-     *      \endcode
-     *
-     *  or slightly faster, but possibly slower or less safe (depending on usage)
-     *      Synchronized<String,Synchronized_Traits<SpinLock>>   n;
-     *
-     *  \note Use of SUPPORTS_SHARED_LOCKS has HIGH PERFORMANCE OVERHEAD, and only makes sense when you have
-     *        read locks held for a long time (and multiple threads doing so).
-     *
-     *        @see http://joeduffyblog.com/2009/02/11/readerwriter-locks-and-their-lack-of-applicability-to-finegrained-synchronization/
-     *
-     *  \note To change the value of one of the constexpr or type members of Synchronized_Traits, use template
-     *        specialization (or pass a completely different traits object to Synchronized<>).
-     *
-     */
-    template <typename MUTEX = recursive_mutex>
-    struct Synchronized_Traits {
-        /**
-         *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock twice (std::mutex,
-         *  timed_mutex, SpinLock), MUTEX wrapped to assert that the thread holding it does not lock it again - which would
-         *  deadlock - so the mistake shows as an assertion, not a hang.
-         */
-        using MutexType =
-            conditional_t<qStroika_Foundation_Debug_AssertionsChecked and (same_as<MUTEX, mutex> or same_as<MUTEX, timed_mutex> or same_as<MUTEX, SpinLock>),
-                          Private_::ReentryCheckedMutex_<MUTEX>, MUTEX>;
-
-        /**
-         *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
-         */
-        static constexpr bool kIsRecursiveReadMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex> or
-                                                      same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, shared_mutex>;
-
-        /**
-         *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
-         */
-        static constexpr bool kIsRecursiveLockMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex>;
-
-        /**
-         *  If enabled, fTraceLocksName field available, and if its set, DbgTrace calls on lock/unlock.
-         */
-        static constexpr bool kDbgTraceLockUnlockIfNameSet = qStroika_Foundation_Debug_DefaultTracingOn;
-
-        /**
-         */
-        static constexpr bool kSupportsTimedLocks =
-            same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, recursive_timed_mutex> or same_as<MUTEX, timed_mutex>;
-
-        /**
-         */
-        static constexpr bool kSupportSharedLocks = same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, shared_mutex>;
-
-        /**
-         */
-        using ReadLockType = conditional_t<kSupportSharedLocks, shared_lock<MutexType>, unique_lock<MutexType>>;
-
-        /**
-         */
-        using WriteLockType = unique_lock<MutexType>;
-    };
-
-    namespace Private_ {
         struct DbgTraceNameObj_ {
             // avoid use of Stroika String, due to mutual dependencies - this is low level code
             optional<std::wstring> fDbgTraceLocksName;
@@ -182,8 +107,8 @@ namespace Stroika::Foundation::Execution {
 
         /*
          *  A Synchronized can wait (WriteLock::Wait) when its TRAITS name a ConditionVariableType (@see
-         *  Waitable_Synchronized_Traits). Detected, not required of every traits type, so traits written before waiting existed
-         *  still work.
+         *  SynchronizedSupport::WaitableTraits). Detected, not required of every traits type, so traits written before waiting
+         *  existed still work.
          */
         template <typename TRAITS>
         concept IWaitableTraits_ = requires { typename TRAITS::ConditionVariableType; };
@@ -206,31 +131,119 @@ namespace Stroika::Foundation::Execution {
     }
 
     /**
+     *  \brief Support for Synchronized: its traits. Programs seldom name them - QuickSynchronized, TimedSynchronized,
+     *         RWSynchronized and WaitableSynchronized each name theirs.
      */
-    template <typename MUTEX>
-    struct Tracing_Synchronized_Traits : Synchronized_Traits<MUTEX> {
-        static constexpr bool kDbgTraceLockUnlockIfNameSet = true;
-    };
+    namespace SynchronizedSupport {
 
-    /**
-     *  \brief Synchronized_Traits for a Synchronized whose WriteLock can wait till its value is ready (@see WaitableSynchronized)
-     *
-     *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, and its unlock () - so no change can be
-     *  made without waking them.
-     *
-     *  MUTEX must not be recursive: a wait releases the mutex once, so a recursive one held twice would stay locked, and the
-     *  wait never end.
-     *
-     *  ConditionVariableType is what the waits are built on - its wait ends on a thread abort, however it is timed. It holds no
-     *  mutex of its own (MutexOwnership::eExternal): the waits are on the Synchronized's.
-     */
-    template <typename MUTEX = mutex>
-    struct Waitable_Synchronized_Traits : Synchronized_Traits<MUTEX> {
-        static_assert (not Synchronized_Traits<MUTEX>::kIsRecursiveLockMutex,
-                       "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
-        using ConditionVariableType =
-            ConditionVariable<typename Synchronized_Traits<MUTEX>::MutexType, condition_variable_any, MutexOwnership::eExternal>;
-    };
+        /**
+         *  \brief The traits a Synchronized uses unless given others - and the base of the others here (TracingTraits, WaitableTraits)
+         *
+         *  MUTEX:
+         *      We chose to make the default MUTEX recursive_mutex - since most patterns of use will be supported
+         *      by this safely.
+         *
+         *      To use timed-locks, use timed_recursive_mutex.
+         *
+         *      If recursion is not necessary, and for highest performance, SpinLock will often work best.
+         *
+         *  \par Example Usage
+         *      \code
+         *          Synchronized<String> n;                                                         // SAME
+         *          Synchronized<String, SynchronizedSupport::DefaultTraits<>> n;                   // SAME
+         *          Synchronized<String, SynchronizedSupport::DefaultTraits<recursive_mutex>> n;    // SAME
+         *      \endcode
+         *
+         *  or slightly faster, but possibly slower or less safe (depending on usage)
+         *      Synchronized<String, SynchronizedSupport::DefaultTraits<SpinLock>> n;
+         *
+         *  \note Use of SUPPORTS_SHARED_LOCKS has HIGH PERFORMANCE OVERHEAD, and only makes sense when you have
+         *        read locks held for a long time (and multiple threads doing so).
+         *
+         *        @see http://joeduffyblog.com/2009/02/11/readerwriter-locks-and-their-lack-of-applicability-to-finegrained-synchronization/
+         *
+         *  \note To change the value of one of the constexpr or type members of DefaultTraits, use template
+         *        specialization (or pass a completely different traits object to Synchronized<>).
+         *
+         *  \note Before Stroika v3.0d26 it was named Synchronized_Traits (still a deprecated alias).
+         */
+        template <typename MUTEX = recursive_mutex>
+        struct DefaultTraits {
+            /**
+             *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock twice (std::mutex,
+             *  timed_mutex, SpinLock), MUTEX wrapped to assert that the thread holding it does not lock it again - which would
+             *  deadlock - so the mistake shows as an assertion, not a hang.
+             */
+            using MutexType =
+                conditional_t<qStroika_Foundation_Debug_AssertionsChecked and (same_as<MUTEX, mutex> or same_as<MUTEX, timed_mutex> or same_as<MUTEX, SpinLock>),
+                              Private_::ReentryCheckedMutex_<MUTEX>, MUTEX>;
+
+            /**
+             *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
+             */
+            static constexpr bool kIsRecursiveReadMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex> or
+                                                          same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, shared_mutex>;
+
+            /**
+             *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
+             */
+            static constexpr bool kIsRecursiveLockMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex>;
+
+            /**
+             *  If enabled, fTraceLocksName field available, and if its set, DbgTrace calls on lock/unlock.
+             */
+            static constexpr bool kDbgTraceLockUnlockIfNameSet = qStroika_Foundation_Debug_DefaultTracingOn;
+
+            /**
+             */
+            static constexpr bool kSupportsTimedLocks =
+                same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, recursive_timed_mutex> or same_as<MUTEX, timed_mutex>;
+
+            /**
+             */
+            static constexpr bool kSupportSharedLocks = same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, shared_mutex>;
+
+            /**
+             */
+            using ReadLockType = conditional_t<kSupportSharedLocks, shared_lock<MutexType>, unique_lock<MutexType>>;
+
+            /**
+             */
+            using WriteLockType = unique_lock<MutexType>;
+        };
+
+        /**
+         *  \brief DefaultTraits, with each lock and unlock traced (DbgTrace) in every build, once the Synchronized's
+         *         fDbgTraceLocksName is set
+         *
+         *  \note Before Stroika v3.0d26 it was named Tracing_Synchronized_Traits (still a deprecated alias).
+         */
+        template <typename MUTEX>
+        struct TracingTraits : DefaultTraits<MUTEX> {
+            static constexpr bool kDbgTraceLockUnlockIfNameSet = true;
+        };
+
+        /**
+         *  \brief Traits for a Synchronized whose WriteLock can wait till its value is ready (@see WaitableSynchronized)
+         *
+         *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, and its unlock () - so no change can be
+         *  made without waking them.
+         *
+         *  MUTEX must not be recursive: a wait releases the mutex once, so a recursive one held twice would stay locked, and the
+         *  wait never end.
+         *
+         *  ConditionVariableType is what the waits are built on - its wait ends on a thread abort, however it is timed. It holds no
+         *  mutex of its own (ConditionVariableSupport::MutexOwnership::eExternal): the waits are on the Synchronized's.
+         */
+        template <typename MUTEX = mutex>
+        struct WaitableTraits : DefaultTraits<MUTEX> {
+            static_assert (not DefaultTraits<MUTEX>::kIsRecursiveLockMutex,
+                           "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
+            using ConditionVariableType =
+                ConditionVariable<typename DefaultTraits<MUTEX>::MutexType, condition_variable_any, ConditionVariableSupport::MutexOwnership::eExternal>;
+        };
+
+    }
 
     /**
      *  \brief  Wrap any object with Synchronized<> and it can be used similarly to the base type,
@@ -286,18 +299,18 @@ namespace Stroika::Foundation::Execution {
      *  \par Example Usage
      *      \code
      *          Synchronized<String> n;                                                 // SAME
-     *          Synchronized<String,Synchronized_Traits<>> n;                           // SAME
-     *          Synchronized<String,Synchronized_Traits<recursive_mutex>>       n;      // SAME
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<>> n;                           // SAME
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<recursive_mutex>>       n;      // SAME
      *      \endcode
      *
      *  or slightly faster, but possibly slower or less safe (depending on usage)
      *      \code
-     *          Synchronized<String,Synchronized_Traits<SpinLock>>              n;
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<SpinLock>>              n;
      *      \endcode
      *
      *  or to allow timed locks
      *      \code
-     *          Synchronized<String,Synchronized_Traits<timed_recursive_mutex>> n;
+     *          Synchronized<String,SynchronizedSupport::DefaultTraits<timed_recursive_mutex>> n;
      *      \endcode
      *
      *  or to read-modify-update in place (the named lock lasts till the end of its enclosing block)
@@ -360,7 +373,7 @@ namespace Stroika::Foundation::Execution {
      *      o   static_assert (totally_ordered<T> and TRAITS::kIsRecursiveReadMutex ==> totally_ordered<Synchronized<T>>);
      * 
      */
-    template <typename T, typename TRAITS = Synchronized_Traits<>>
+    template <typename T, typename TRAITS = SynchronizedSupport::DefaultTraits<>>
     class Synchronized : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
     public:
         using element_type = T;
@@ -1023,13 +1036,13 @@ namespace Stroika::Foundation::Execution {
      */
     template <typename T>
     using QuickSynchronized =
-        conditional_t<kSpinLock_IsFasterThan_mutex, Synchronized<T, Synchronized_Traits<SpinLock>>, Synchronized<T, Synchronized_Traits<mutex>>>;
+        conditional_t<kSpinLock_IsFasterThan_mutex, Synchronized<T, SynchronizedSupport::DefaultTraits<SpinLock>>, Synchronized<T, SynchronizedSupport::DefaultTraits<mutex>>>;
 
     /**
      *  \note - TimedSynchronized doesn't do shared_locks - just a single mutex lock (that is recursive, and allows timeouts)
      */
     template <typename T>
-    using TimedSynchronized = Synchronized<T, Synchronized_Traits<recursive_timed_mutex>>;
+    using TimedSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<recursive_timed_mutex>>;
 
     /**
      * RWSynchronized will always use some sort of mutex which supports multiple readers, and a single writer.
@@ -1039,7 +1052,7 @@ namespace Stroika::Foundation::Execution {
      *        read locks held for a long time (and multiple threads doing so)
      */
     template <typename T>
-    using RWSynchronized = Synchronized<T, Synchronized_Traits<shared_timed_mutex>>;
+    using RWSynchronized = Synchronized<T, SynchronizedSupport::DefaultTraits<shared_timed_mutex>>;
 
     /**
      *  \brief A Synchronized whose WriteLock can wait - releasing the lock - till its value is ready (WriteLock::Wait)
@@ -1106,7 +1119,7 @@ namespace Stroika::Foundation::Execution {
      *        not available. Read and write through a ReadLock or WriteLock (cget (), rwget ()).
      */
     template <typename T>
-    using WaitableSynchronized = Synchronized<T, Waitable_Synchronized_Traits<>>;
+    using WaitableSynchronized = Synchronized<T, SynchronizedSupport::WaitableTraits<>>;
 
 }
 

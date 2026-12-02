@@ -289,10 +289,11 @@ namespace Stroika::Frameworks::WebServer {
                 return t.fSocketID;
             }
         };
-        using My_Traits_ = Containers::KeyedCollection_DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle, StatsSocketID_>;
+        using My_Traits_ = Containers::KeyedCollectionSupport::DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle, StatsSocketID_>;
 #else
-        using My_Traits_ = Containers::KeyedCollection_DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle,
-                                                                     decltype ([] (const Connection::Stats& t) { return t.fSocketID; })>;
+        using My_Traits_ =
+            Containers::KeyedCollectionSupport::DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle,
+                                                              decltype ([] (const Connection::Stats& t) { return t.fSocketID; })>;
 #endif
 
     public:

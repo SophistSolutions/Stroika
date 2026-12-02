@@ -16,7 +16,7 @@
  *  \file
  *
  * TODO:
- *      @todo   Very weak (performance), first draft implementation of AtomManager_Default.
+ *      @todo   Very weak (performance), first draft implementation of AtomSupport::DefaultManager.
  *
  *              Instead, store a linked list of BLOBs - and for each BLOB keep
  *              a map<> of strings in each BLOB.
@@ -32,35 +32,42 @@ namespace Stroika::Foundation::DataExchange {
     using Characters::String;
 
     /**
-     * Default is single global registry. Implement using compact storage - with strings allocated
-     *  in memory blocks next to one another (not full string objects)
-     *  and then return String_Constant objects that point into it.
-     *
-     * like block allocation - gains in performance due to not ever having to free anything
-     *
-     *  @todo - CLEANUP DOCS
-     *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
+     *  \brief Support for Atom: the managers (its ATOM_MANAGER) that keep each Atom's String
      */
-    struct AtomManager_Default {
-        using AtomInternalType                   = ptrdiff_t;
-        static constexpr AtomInternalType kEmpty = -1;
-        // This API must accept an empty string as argument and return kEmpty
-        static AtomInternalType Intern (const String& s);
-        // if given kEmpty, Extract will return an empty String{} object
-        static String Extract (AtomInternalType atomI);
-    };
+    namespace AtomSupport {
 
-    /*
-     *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
-     */
-    struct AtomManager_CaseInsensitive {
-        using AtomInternalType                   = ptrdiff_t;
-        static constexpr AtomInternalType kEmpty = -1;
-        static AtomInternalType           Intern (const String& s);
-        static String                     Extract (AtomInternalType atomI);
-    };
+        /**
+         * Default is single global registry. Implement using compact storage - with strings allocated
+         *  in memory blocks next to one another (not full string objects)
+         *  and then return String_Constant objects that point into it.
+         *
+         * like block allocation - gains in performance due to not ever having to free anything
+         *
+         *  @todo - CLEANUP DOCS
+         *
+         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
+         */
+        struct DefaultManager {
+            using AtomInternalType                   = ptrdiff_t;
+            static constexpr AtomInternalType kEmpty = -1;
+            // This API must accept an empty string as argument and return kEmpty
+            static AtomInternalType Intern (const String& s);
+            // if given kEmpty, Extract will return an empty String{} object
+            static String Extract (AtomInternalType atomI);
+        };
+
+        /*
+         *
+         *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
+         */
+        struct CaseInsensitiveManager {
+            using AtomInternalType                   = ptrdiff_t;
+            static constexpr AtomInternalType kEmpty = -1;
+            static AtomInternalType           Intern (const String& s);
+            static String                     Extract (AtomInternalType atomI);
+        };
+
+    }
 
     /**
      *  \brief An Atom is like a String, except that its much cheaper to copy/store/compare, and the semantics of compare are queer
@@ -117,9 +124,9 @@ namespace Stroika::Foundation::DataExchange {
      *              inline ConceptKey GetConceptKey () const { return _GetInternalRep (); }
      *          };
      *
-     *      AtomManager_Concepts::Intern () just indirects to AtomManager_Default::Intern () and
+     *      AtomManager_Concepts::Intern () just indirects to AtomSupport::DefaultManager::Intern () and
      *      then differently, and Extract() can look at the fields of the concept key and either
-     *      algorithmically generate a name or indirect to AtomManager_Default::Extract ();
+     *      algorithmically generate a name or indirect to AtomSupport::DefaultManager::Extract ();
      *
      *  @see Microsoft.net String::Intern () - http://msdn.microsoft.com/en-us/library/system.string.intern(v=vs.110).aspx
      *
@@ -129,7 +136,7 @@ namespace Stroika::Foundation::DataExchange {
      *          Atom's are compared in a way that will NOT in general be the same as print name compare. 
      *          In general, their comparison will persist  for app lifetime.
      */
-    template <typename ATOM_MANAGER = AtomManager_Default>
+    template <typename ATOM_MANAGER = AtomSupport::DefaultManager>
     class Atom {
     public:
         using AtomInternalType = typename ATOM_MANAGER::AtomInternalType;

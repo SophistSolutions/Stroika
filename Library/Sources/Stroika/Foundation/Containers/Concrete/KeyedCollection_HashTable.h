@@ -22,10 +22,10 @@ namespace Stroika::Foundation::Containers::Concrete {
     /**
      *  \brief mostly internal concept validator for hash-table that resides inside KeyedCollection_HashTable
      */
-    namespace KeyedCollection_HashTable_Support {
+    namespace KeyedCollection_HashTableSupport {
         template <typename TRAITS, typename T, typename KEY_TYPE>
-        concept IValidHashTableTraits = DataStructures::HashTable_Support::IValidTraits<TRAITS, T, void> and
-                                        TRAITS::kAddOrExtendOrReplace == AddOrExtendOrReplaceMode::eAddReplaces;
+        concept ITraits =
+            DataStructures::HashTableSupport::ITraits<TRAITS, T, void> and TRAITS::kAddOrExtendOrReplace == AddOrExtendOrReplaceMode::eAddReplaces;
     }
 
     /**
@@ -39,7 +39,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
-    template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollection_DefaultTraits<T, KEY_TYPE>>
+    template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
     class KeyedCollection_HashTable
         : public Private::HashTableBasedContainer<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>> {
     private:
@@ -128,16 +128,16 @@ namespace Stroika::Foundation::Containers::Concrete {
          *  the HashTable (which is 'T' aka value_type from the KeyedCollection_HashTable); which is why we use the HashTable TRAITS AlternateFindType to be KEY_TYPE
          */
         template <Cryptography::Digest::IHashFunction<KEY_TYPE> HASHER = hash<KEY_TYPE>, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>,
-                  typename LAYOUT_OPTIONS = DataStructures::HashTable_Support::SeparateChainingOptions<T, void>>
+                  typename LAYOUT_OPTIONS = DataStructures::HashTableSupport::SeparateChainingOptions<T, void>>
         using DefaultTraits =
-            DataStructures::HashTable_Support::DefaultTraits<T, void, ElementHash<HASHER>, ElementEqualsComparer<KEY_EQUALS_COMPARER>,
-                                                             LAYOUT_OPTIONS, AddOrExtendOrReplaceMode::eAddReplaces, KEY_TYPE>;
+            DataStructures::HashTableSupport::DefaultTraits<T, void, ElementHash<HASHER>, ElementEqualsComparer<KEY_EQUALS_COMPARER>,
+                                                            LAYOUT_OPTIONS, AddOrExtendOrReplaceMode::eAddReplaces, KEY_TYPE>;
 
     public:
         /**
          *  \brief HashTable is DataStructures::HashTable<...> that can be used inside KeyedCollection_HashTable
          */
-        template <KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE> HASH_TABLE_TRAITS = DefaultTraits<>>
+        template <KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE> HASH_TABLE_TRAITS = DefaultTraits<>>
         using HASHTABLE = DataStructures::HashTable<T, void, HASH_TABLE_TRAITS>;
 
     public:
@@ -153,14 +153,14 @@ namespace Stroika::Foundation::Containers::Concrete {
          *  @todo consider adding more CTOR overloads... Like with base class KeyedCollection
          */
         KeyedCollection_HashTable ()
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS> and
                       Cryptography::Digest::IHashFunction<hash<KEY_TYPE>, KEY_TYPE> and IEqualsComparer<std::equal_to<KEY_TYPE>, KEY_TYPE>);
-        template <KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
+        template <KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
         KeyedCollection_HashTable (const KeyExtractorType& keyExtractor, HASHTABLE<HASH_TABLE_TRAITS>&& src);
-        template <KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
+        template <KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE> HASH_TABLE_TRAITS>
         KeyedCollection_HashTable (HASHTABLE<HASH_TABLE_TRAITS>&& src)
 #if !qCompilerAndStdLib_template_ConstraintDiffersInTemplateRedeclaration_Buggy
-            requires (IKeyedCollection_ExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>)
+            requires (KeyedCollectionSupport::IExtractorCanBeDefaulted<T, KEY_TYPE, TRAITS>)
 #endif
         ;
         template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASH = hash<KEY_TYPE>, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
@@ -177,7 +177,7 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     private:
         using IImplRepBase_ = Containers::Private::HashTableBasedContainerIRep<typename KeyedCollection<T, KEY_TYPE, TRAITS>::_IRep>;
-        template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTable_Support::IValidHashTableTraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
+        template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
         class Rep_;
 
     private:

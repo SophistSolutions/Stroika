@@ -93,7 +93,7 @@ namespace {
 
         using MyKeyedCollection_ = KeyedCollection<
             ObjMapperableObj_, GUID,
-            KeyedCollection_DefaultTraits<ObjMapperableObj_, GUID, decltype ([] (const ObjMapperableObj_& t) -> GUID { return t.id; })>>;
+            KeyedCollectionSupport::DefaultTraits<ObjMapperableObj_, GUID, decltype ([] (const ObjMapperableObj_& t) -> GUID { return t.id; })>>;
 
         static const inline ObjectVariantMapper kMapper = [] () {
             ObjectVariantMapper mapper;

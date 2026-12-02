@@ -665,7 +665,7 @@ namespace Stroika::Foundation::Time {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
     template <>
     struct DefaultOpenness<Time::Duration> : ExplicitOpenness<Openness::eClosed, Openness::eClosed> {};
@@ -676,7 +676,7 @@ namespace Stroika::Foundation::Traversal::RangeTraits {
      *          static de-initialization.
      */
     template <>
-    struct Default<Time::Duration> : ExplicitOpennessAndDifferenceType<Time::Duration> {
+    struct DefaultTraits<Time::Duration> : ExplicitOpennessAndDifferenceType<Time::Duration> {
         static const Time::Duration kLowerBound;
         static const Time::Duration kUpperBound;
 

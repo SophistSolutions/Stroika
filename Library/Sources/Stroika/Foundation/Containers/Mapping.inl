@@ -596,4 +596,19 @@ namespace Stroika::Foundation::Containers {
         return true;
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    namespace Support {
+        // DEPRECATED since Stroika v3.0d26 - use MappingSupport::IKey (a concept cannot be marked [[deprecated]], so this one does not warn)
+        template <typename KEY_TYPE>
+        concept Mapping_IKey = MappingSupport::IKey<KEY_TYPE>;
+        // DEPRECATED since Stroika v3.0d26 - use MappingSupport::IMappedValue (a concept cannot be marked [[deprecated]], so this one does not warn)
+        template <typename MAPPED_VALUE_TYPE>
+        concept Mapping_IMappedValue = MappingSupport::IMappedValue<MAPPED_VALUE_TYPE>;
+    }
+
 }

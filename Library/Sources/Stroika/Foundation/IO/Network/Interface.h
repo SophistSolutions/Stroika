@@ -446,7 +446,7 @@ namespace Stroika::Foundation::IO::Network {
      *        interfaces kept across time (a history of the networks seen, say) do not belong in one of these.
      */
     using InterfacesByID =
-        Containers::KeyedCollection<Interface, Interface::SystemIDType, Containers::KeyedCollection_DefaultTraits<Interface, Interface::SystemIDType, Interface::IDExtractor>>;
+        Containers::KeyedCollection<Interface, Interface::SystemIDType, Containers::KeyedCollectionSupport::DefaultTraits<Interface, Interface::SystemIDType, Interface::IDExtractor>>;
 
     /**
      *  \todo   @todo https://github.com/SophistSolutions/Stroika/issues/844 (STK-710)

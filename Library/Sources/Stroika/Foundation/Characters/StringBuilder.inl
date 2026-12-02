@@ -402,4 +402,14 @@ namespace Stroika::Foundation::Characters {
         *this    = a.RemoveAt (from, from + count);
     }
 
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <IUNICODECanAlwaysConvertTo BUF_CHAR_T = char8_t, size_t INLINE_BUF_SIZE = 128>
+    using StringBuilder_Options [[deprecated ("Since Stroika v3.0d26 - use StringBuilderSupport::Options")]] =
+        StringBuilderSupport::Options<BUF_CHAR_T, INLINE_BUF_SIZE>;
+
 }

@@ -74,8 +74,8 @@ namespace {
             EXPECT_TRUE (rc.Contains (e)); // any set contains the empty set
         }
         {
-            using namespace RangeTraits;
-            using RT         = Explicit<int, DefaultOpenness<int>, ExplicitBounds<int, -3, 100>>;
+            using namespace RangeSupport;
+            using RT         = ExplicitTraits<int, DefaultOpenness<int>, ExplicitBounds<int, -3, 100>>;
             Range<int, RT> x = Range<int, RT>::FullRange ();
             EXPECT_TRUE (x.GetLowerBound () == -3);
             EXPECT_TRUE (x.GetUpperBound () == 100);
@@ -99,23 +99,23 @@ namespace {
             EXPECT_TRUE ((r2r == Range<int>{5, 8}));
         }
         {
-            using namespace RangeTraits;
-            auto r1 = Range<int, Explicit<int, ExplicitOpenness<Openness::eOpen, Openness::eOpen>>>{3, 6};
+            using namespace RangeSupport;
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eOpen, Openness::eOpen>>>{3, 6};
             EXPECT_TRUE (r1.Clamp (3) == 4);
             EXPECT_TRUE (r1.Clamp (2) == 4);
             EXPECT_TRUE (r1.Clamp (8) == 5);
         }
         {
-            using namespace RangeTraits;
-            auto r1 = Range<int, Explicit<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 6};
+            using namespace RangeSupport;
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 6};
             EXPECT_TRUE (r1.Clamp (3) == 3);
             EXPECT_TRUE (r1.Clamp (2) == 3);
             EXPECT_TRUE (r1.Clamp (4) == 4);
             EXPECT_TRUE (r1.Clamp (8) == 6);
         }
         {
-            using namespace RangeTraits;
-            auto r1 = Range<int, Explicit<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 3};
+            using namespace RangeSupport;
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 3};
             EXPECT_TRUE (r1.Clamp (3) == 3);
             EXPECT_TRUE (r1.Clamp (2) == 3);
             EXPECT_TRUE (r1.Clamp (8) == 3);
@@ -202,15 +202,15 @@ namespace {
         using Color = Test3_::Color;
 
         {
-            using namespace RangeTraits;
-            Color min1 = Default<Color>::kLowerBound;
-            Color max1 = Default<Color>::kUpperBound;
+            using namespace RangeSupport;
+            Color min1 = DefaultTraits<Color>::kLowerBound;
+            Color max1 = DefaultTraits<Color>::kUpperBound;
             Color min2 = Default_Enum<Color>::kLowerBound;
             Color max2 = Default_Enum<Color>::kUpperBound;
-            Color min3 =
-                Explicit<Color, DefaultOpenness<Color>, ExplicitBounds<Color, Common::kEnumBounds<Color>.fFirst, Common::kEnumBounds<Color>.fLast>>::kLowerBound;
-            Color max3 =
-                Explicit<Color, DefaultOpenness<Color>, ExplicitBounds<Color, Common::kEnumBounds<Color>.fFirst, Common::kEnumBounds<Color>.fLast>>::kUpperBound;
+            Color min3 = ExplicitTraits<Color, DefaultOpenness<Color>,
+                                        ExplicitBounds<Color, Common::kEnumBounds<Color>.fFirst, Common::kEnumBounds<Color>.fLast>>::kLowerBound;
+            Color max3 = ExplicitTraits<Color, DefaultOpenness<Color>,
+                                        ExplicitBounds<Color, Common::kEnumBounds<Color>.fFirst, Common::kEnumBounds<Color>.fLast>>::kUpperBound;
             constexpr Common::EnumBounds<Color> kBounds = Common::kEnumBounds<Color>;
             EXPECT_TRUE (Color::red == kBounds.fFirst and Color::green == kBounds.fLast);
             EXPECT_TRUE (min1 == kBounds.fFirst and max1 == kBounds.fLast);
@@ -218,7 +218,7 @@ namespace {
             EXPECT_TRUE (min3 == kBounds.fFirst and max3 == kBounds.fLast);
         }
         {
-            using namespace RangeTraits;
+            using namespace RangeSupport;
             EXPECT_TRUE (Default_Enum<Color>::GetNext (Common::kEnumBounds<Color>.fFirst) == Color::blue);
             EXPECT_TRUE (Default_Enum<Color>::GetPrevious (Color::blue) == Color::red);
         }
@@ -234,10 +234,10 @@ namespace {
             EXPECT_TRUE (lastItemHit == Color::green);
         }
         {
-            using namespace RangeTraits;
+            using namespace RangeSupport;
             int             nItemsHit = 0;
             optional<Color> lastItemHit;
-            for (auto i : DiscreteRange<Color, Default<Color>>::FullRange ().Elements ()) {
+            for (auto i : DiscreteRange<Color, DefaultTraits<Color>>::FullRange ().Elements ()) {
                 nItemsHit++;
                 EXPECT_TRUE (not lastItemHit.has_value () or *lastItemHit < i);
                 lastItemHit = i;
@@ -612,8 +612,8 @@ namespace {
             EXPECT_TRUE (dr.Contains (3));
         }
         {
-            using namespace RangeTraits;
-            using RT  = Range<float, Explicit<float, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>;
+            using namespace RangeSupport;
+            using RT  = Range<float, ExplicitTraits<float, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>;
             using DRT = DisjointRange<RT::value_type, RT>;
             DRT dr{RT{1, 5}, RT{2, 2}};
             EXPECT_TRUE (not dr.empty ());
@@ -796,17 +796,17 @@ namespace {
         Debug::TraceContextBumper ctx{"{}::Test15_Partition_"};
         {
             using Containers::Sequence;
-            using RangeTraits::Explicit;
-            using RangeTraits::ExplicitOpenness;
+            using RangeSupport::ExplicitOpenness;
+            using RangeSupport::ExplicitTraits;
             using RT = Range<double>;
             EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2}, RT{3, 4}}));
             EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2}, RT{2, 4}}));
         }
         {
             using Containers::Sequence;
-            using RangeTraits::Explicit;
-            using RangeTraits::ExplicitOpenness;
-            using RT = Range<int, Explicit<int, ExplicitOpenness<Openness::eClosed, Openness::eOpen>>>; // half open intervals best for partitions
+            using RangeSupport::ExplicitOpenness;
+            using RangeSupport::ExplicitTraits;
+            using RT = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eOpen>>>; // half open intervals best for partitions
             EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2}, RT{3, 4}}));
             EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2}, RT{2, 4}}));
         }

@@ -770,14 +770,14 @@ namespace Stroika::Foundation::Time {
 
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
     template <>
     struct DefaultOpenness<Time::Date> : ExplicitOpenness<Openness::eClosed, Openness::eClosed> {};
     template <>
     struct DefaultDifferenceTypes<Time::Date> : ExplicitDifferenceTypes<chrono::days> {};
     template <>
-    struct Default<Time::Date> : ExplicitOpennessAndDifferenceType<Time::Date> {
+    struct DefaultTraits<Time::Date> : ExplicitOpennessAndDifferenceType<Time::Date> {
         static const Time::Date kLowerBound;
         static const Time::Date kUpperBound;
 

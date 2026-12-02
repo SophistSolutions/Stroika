@@ -478,17 +478,17 @@ namespace Stroika::Foundation::Time {
     }
 }
 
-namespace Stroika::Foundation::Traversal::RangeTraits {
+namespace Stroika::Foundation::Traversal::RangeSupport {
 
-    inline constexpr Time::Date Default<Time::Date>::kLowerBound{Time::Date::kMin};
-    inline constexpr Time::Date Default<Time::Date>::kUpperBound{Time::Date::kMax};
+    inline constexpr Time::Date DefaultTraits<Time::Date>::kLowerBound{Time::Date::kMin};
+    inline constexpr Time::Date DefaultTraits<Time::Date>::kUpperBound{Time::Date::kMax};
 
     /// need getNext/GetPrev here excelt if causes constexpr issues
-    inline Time::Date Default<Time::Date>::GetNext (Time::Date n)
+    inline Time::Date DefaultTraits<Time::Date>::GetNext (Time::Date n)
     {
         return n + 1;
     }
-    inline Time::Date Default<Time::Date>::GetPrevious (Time::Date n)
+    inline Time::Date DefaultTraits<Time::Date>::GetPrevious (Time::Date n)
     {
         return n - 1;
     }

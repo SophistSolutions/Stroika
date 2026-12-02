@@ -70,7 +70,10 @@
 
 namespace Stroika::Foundation::Traversal {
 
-    namespace Support {
+    /**
+     *  \brief Support for Iterator (and BidirectionalIterator, RandomAccessIterator): their traits
+     */
+    namespace IteratorSupport {
 
         /**
          *  Identical type to std::iterator<> - but duplicated here because std::iterator<> was deprecated in C++17.
@@ -78,7 +81,7 @@ namespace Stroika::Foundation::Traversal {
          *  EXCEPT no iterator_category - because we want to be able to change that in subclasses (eg. Iterator<T> is a forward_iterator, but BidirectionalIterator<T> is a bidirectional_iterator, and RandomAccessIterator<T> is a random_access_iterator).
          */
         template <typename T, typename DIFF = ptrdiff_t, typename POINTER = const T*, typename REFERENCE = const T&>
-        struct DefaultIteratorTraits {
+        struct DefaultTraits {
             using value_type      = T;
             using difference_type = DIFF;
             using pointer         = POINTER;
@@ -93,7 +96,7 @@ namespace Stroika::Foundation::Traversal {
          *  category they provide - not a supplied trait).
          */
         template <typename TRAITS>
-        concept IIteratorTraits = requires (TRAITS) {
+        concept ITraits = requires (TRAITS) {
             typename TRAITS::value_type;
             typename TRAITS::difference_type;
             typename TRAITS::pointer;
@@ -249,7 +252,7 @@ namespace Stroika::Foundation::Traversal {
      *
      *          <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
-    template <typename T, Support::IIteratorTraits ITERATOR_TRAITS = Support::DefaultIteratorTraits<T>>
+    template <typename T, IteratorSupport::ITraits ITERATOR_TRAITS = IteratorSupport::DefaultTraits<T>>
     class Iterator {
     public:
         static_assert (constructible_from<optional<T>, T>,
@@ -609,7 +612,7 @@ namespace Stroika::Foundation::Traversal {
      *      take an 'advance' parameter, but always assume its true, and then just return optional<T> instead
      *      of taking it as a pointer parameter.
      */
-    template <typename T, Support::IIteratorTraits ITERATOR_TRAITS>
+    template <typename T, IteratorSupport::ITraits ITERATOR_TRAITS>
     class Iterator<T, ITERATOR_TRAITS>::IRep {
     protected:
         IRep () = default;
