@@ -12,7 +12,6 @@
 #include "Stroika/Foundation/Execution/Process.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #if qStroika_Platform_POSIX
-#include "Stroika/Foundation/Execution/SignalHandlers.h"
 #endif
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
@@ -208,9 +207,6 @@ int main (int argc, const char* argv[])
 {
     CommandLine               cmdLine{argc, argv};
     Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
-#if qStroika_Platform_POSIX
-    SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
-#endif
     using namespace StandardCommandLineOptions;
     const CommandLine::Option kPrintNamesO_{.fSingleCharName = 'l', .fHelpOptionText = "prints only the instrument names"sv};
     const CommandLine::Option kMostRecentO_{.fSingleCharName = 'm', .fHelpOptionText = "runs in most-recent-capture-mode"sv};

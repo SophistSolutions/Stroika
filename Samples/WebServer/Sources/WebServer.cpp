@@ -42,7 +42,7 @@ using Time::Duration;
 
 namespace {
 
-    /**
+    /*
      *  You don't need to specify any of this, but it maybe helpful to specify caching control policies to
      *  get the best web-server performance.
      */
@@ -63,7 +63,7 @@ namespace {
         return h;
     }()};
 
-    /*
+    /**
      *  It's often helpful to structure together, routes, special interceptors, with your connection manager, to package up
      *  all the logic /options for HTTP interface.
      *
@@ -85,23 +85,22 @@ namespace {
 
         MyWebServer_ (uint16_t portNumber)
             : kRoutes_{/*
-                 *  Define the 'routes' for your webserver - the dispatch of URLs to callbacks (usually lambdas).
-                 *  But - sometimes the callbacks are complex objects, like the filesystem handler.
-                 * 
-                 *  \see the ../../../WebService, or ../../../HTMLUI samples for more complex examples of routers.
-                 */
-
+                        *  Define the 'routes' for your webserver - the dispatch of URLs to callbacks (usually lambdas).
+                        *  But - sometimes the callbacks are complex objects, like the filesystem handler.
+                        *
+                        *  \see the ../../../WebService, or ../../../HTMLUI samples for more complex examples of routers.
+                        */
                        Route{""_RegEx, DefaultPage_}
 
                        /*
-                 *  You can put the code for a route into a separate procedure
-                 */
+                        *  You can put the code for a route into a separate procedure
+                        */
                        ,
                        Route{HTTP::MethodsRegEx::kPost, "SetAppState"_RegEx, SetAppState_}
 
                        /*
-                 *  Or you can put the code for a route into a lambda directly - whichever you find easier/more maintainable.
-                 */
+                        *  Or you can put the code for a route into a lambda directly - whichever you find easier/more maintainable.
+                        */
                        ,
                        Route{"FRED/?"_RegEx,
                              [] (Request&, Response& response) {
@@ -110,14 +109,14 @@ namespace {
                              }}
 
                        /*
-                 *  Or use complex, pre-built handlers that do something complicated (like feed content from filesystem).
-                 */
+                        *  Or use complex, pre-built handlers that do something complicated (like feed content from filesystem).
+                        */
                        ,
                        Route{"Files/.*"_RegEx, FileSystemRequestHandler{GetEXEDir () / "html", kFileSystemRouterOptions_}}
 
                        /*
-                 * Access webserver (connection manager) statistics, and print them (health check?)
-                 */
+                        * Access webserver (connection manager) statistics, and print them (health check?)
+                        */
                        ,
                        Route{"stats"_RegEx, [this] (Message& m) { PrintServerStats_ (m); }}
 
@@ -193,9 +192,6 @@ int main (int argc, const char* argv[])
     CommandLine                               cmdLine{argc, argv};
     Debug::TraceContextBumper                 ctx{"main", "argv={}"_f, cmdLine};
     SignalHandlerRegistry::SafeSignalsManager safeSignals;
-#if qStroika_Platform_POSIX
-    SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
-#endif
 
     uint16_t              portNumber{}; // from --port
     Time::DurationSeconds quitAfter = Time::kInfinity;

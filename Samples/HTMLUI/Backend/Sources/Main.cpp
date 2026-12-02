@@ -81,9 +81,6 @@ namespace {
 #endif
             Debug::RegisterDefaultFatalErrorHandlers (DefaultLoggingFatalErrorHandler);
             SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::Type::eDirect});
-#if qStroika_Platform_POSIX
-            SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
-#endif
         }
 
         int Run (const CommandLine& cmdLine)

@@ -88,13 +88,6 @@ int main (int argc, const char* argv[])
     SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::Type::eDirect});
 
     /*
-     *  Ignore SIGPIPE is common practice/helpful in POSIX, but not required by the service manager.
-     */
-#if qStroika_Platform_POSIX
-    SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
-#endif
-
-    /*
      *  Setup Logging to the OS logging facility.
      */
 #if qUseLogger
