@@ -9,6 +9,7 @@
 #if qStroika_Platform_POSIX
 #include <fcntl.h>
 #include <signal.h>
+#include <spawn.h>
 #include <sys/resource.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -104,6 +105,7 @@ namespace {
      *  ::write () - but a write to a pipe whose reader has closed it fails with EPIPE, and raises no SIGPIPE, whose default action
      *  would end this process. No flag reaches a pipe's write, as MSG_NOSIGNAL does a socket's send. So:
      *      1.  SIGPIPE is blocked in this thread - the SIGPIPE a write raises is sent to the thread that wrote, so it stays pending
+     *          (as POSIX requires; macOS sends it to the process, so there the pipe raises none - @see where it is made)
      *      2.  the write
      *      3.  if it failed with EPIPE, its SIGPIPE is taken (sigwait) - once unblocked, it would be delivered after all
      *  Step 3 has two guards. A SIGPIPE pending before the write is not the write's - one kind of signal does not queue, so the
@@ -142,7 +144,6 @@ namespace {
 #endif
 
 #if qStroika_Platform_POSIX
-#include <spawn.h>
 extern char** environ;
 
 /*
@@ -498,6 +499,7 @@ void ProcessRunner::BackgroundProcess::Terminate ()
 #endif
     }
 }
+
 String ProcessRunner::BackgroundProcess::ToString () const
 {
     StringBuilder sb;
@@ -787,6 +789,14 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     });
     if (in) {
         Handle_ErrNoResultInterruption ([&jStdin] () -> int { return ::pipe (jStdin); });
+#if qStroika_Platform_MacOS
+        /*
+         *  POSIX has the SIGPIPE a write raises sent to the thread that wrote, which WriteRaisingNoSIGPIPE_ relies on - but macOS
+         *  (seen through 26.5) sends it to the process, where any thread not blocking SIGPIPE may take it, and end the process.
+         *  So there, the pipe this process writes the child's input to raises none.
+         */
+        ThrowPOSIXErrNoIfNegative (::fcntl (jStdin[1], F_SETNOSIGPIPE, 1));
+#endif
     }
     else {
         jStdin[0] = ::open ("/dev/null", O_RDONLY);
