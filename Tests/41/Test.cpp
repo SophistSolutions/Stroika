@@ -416,6 +416,8 @@ namespace {
         Debug::TraceContextBumper traceCtx{"WaitableSynchronized_"};
         // waiting adds the condition variable, and nothing more - no second mutex
         static_assert (sizeof (WaitableSynchronized<int>) <= sizeof (Synchronized<int, Synchronized_Traits<mutex>>) + sizeof (condition_variable_any));
+        // and costs a Synchronized without it nothing: its WriteLock is its ReadLock and the write lock it holds
+        static_assert (sizeof (Synchronized<int>::WriteLock) <= sizeof (Synchronized<int>::ReadLock) + sizeof (unique_lock<recursive_mutex>));
         using Lock_ = WaitableSynchronized<int>::WriteLock;
         WaitableSynchronized<int> s{0};
         {

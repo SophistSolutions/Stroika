@@ -143,9 +143,17 @@ namespace Stroika::Foundation::Execution {
          */
         template <typename TRAITS>
         concept IWaitableTraits_ = requires { typename TRAITS::ConditionVariableType; };
+
+        /*
+         *  The type of each member only waiting uses, where it is not used: empty, and so no space - but not Common::Empty. A
+         *  Synchronized and its locks may have Common::Empty as a base (@see DbgTraceNameObj_), and two empty objects of one
+         *  type cannot share an address: a Common::Empty member would take space after all (8 bytes in a WriteLock, g++ 16).
+         */
+        struct NotWaitable_ {};
+
         template <typename TRAITS>
         struct ConditionVariableOf_ {
-            using type = Common::Empty;
+            using type = NotWaitable_;
         };
         template <IWaitableTraits_ TRAITS>
         struct ConditionVariableOf_<TRAITS> {
@@ -911,7 +919,7 @@ namespace Stroika::Foundation::Execution {
     private:
         WriteLockType_ fWriteLock_; // can be empty if actual lock held elsewhere (like in caller/subclass)
         // with waiting traits, the Synchronized locked - whose condition variable a Wait waits on, and this lock's end wakes
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<Private_::IWaitableTraits_<TRAITS>, Synchronized*, Common::Empty> fSynchronized_{};
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<Private_::IWaitableTraits_<TRAITS>, Synchronized*, Private_::NotWaitable_> fSynchronized_{};
 
     private:
         friend class Synchronized;
