@@ -18,6 +18,7 @@ namespace Stroika::Foundation::Execution {
 
 namespace Stroika::Foundation::Execution {
 
+#if qStroika_Foundation_Debug_AssertionsChecked
     /*
      ********************************************************************************
      ********************* Private_::ReentryCheckedMutex_<MUTEX> ********************
@@ -75,6 +76,7 @@ namespace Stroika::Foundation::Execution {
         // relaxed is enough: only this thread ever stores its own address here, and it sees its own stores in order
         return fHolder_.load (memory_order_relaxed) == &tThisThread_;
     }
+#endif
 
     /*
      ********************************************************************************
@@ -170,6 +172,153 @@ namespace Stroika::Foundation::Execution {
         fShared_.lock (); // waits for the readers to end: no writer can take it meanwhile, as none holds fUpgrade_
         upgradeLock.release ();
     }
+
+#if qStroika_Foundation_Debug_AssertionsChecked
+    /*
+     ********************************************************************************
+     ************* Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX> ***************
+     ********************************************************************************
+     */
+
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::lock ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode: locking it again is undefined behavior
+        fMutex_.lock ();
+        NoteLocked_ ();
+    }
+    template <typename SHARED_MUTEX>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock ()) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    template <typename DURATION>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock_for (const DURATION& timeout)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock_for (timeout)) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    template <typename TIME_POINT>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock_until (const TIME_POINT& timeoutAt)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock_until (timeoutAt)) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::unlock ()
+    {
+        NoteUnlocked_ ();
+        fMutex_.unlock ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::lock_shared ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode: even a second read lock is undefined behavior
+        fMutex_.lock_shared ();
+        NoteLocked_ ();
+    }
+    template <typename SHARED_MUTEX>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock_shared ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock_shared ()) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    template <typename DURATION>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock_shared_for (const DURATION& timeout)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock_shared_for (timeout)) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    template <typename TIME_POINT>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::try_lock_shared_until (const TIME_POINT& timeoutAt)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        if (fMutex_.try_lock_shared_until (timeoutAt)) {
+            NoteLocked_ ();
+            return true;
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::unlock_shared ()
+    {
+        NoteUnlocked_ ();
+        fMutex_.unlock_shared ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::lock_upgrade ()
+        requires (IUpgradableMutex_<SHARED_MUTEX>)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already, in some mode
+        fMutex_.lock_upgrade ();
+        NoteLocked_ ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::unlock_upgrade ()
+        requires (IUpgradableMutex_<SHARED_MUTEX>)
+    {
+        NoteUnlocked_ ();
+        fMutex_.unlock_upgrade ();
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::unlock_upgrade_and_lock ()
+        requires (IUpgradableMutex_<SHARED_MUTEX>)
+    {
+        fMutex_.unlock_upgrade_and_lock (); // still held by this thread - now exclusively
+    }
+    template <typename SHARED_MUTEX>
+    inline bool Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::HeldByThisThread_ () const noexcept
+    {
+        for (unsigned i = 0; i < tNSharedMutexesHeld_; ++i) {
+            if (tSharedMutexesHeld_[i] == this) {
+                return true;
+            }
+        }
+        return false;
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::NoteLocked_ () noexcept
+    {
+        if (tNSharedMutexesHeld_ < kSharedMutexesHeldMax_) {
+            tSharedMutexesHeld_[tNSharedMutexesHeld_++] = this;
+        }
+    }
+    template <typename SHARED_MUTEX>
+    inline void Private_::ReentryCheckedSharedMutex_<SHARED_MUTEX>::NoteUnlocked_ () noexcept
+    {
+        for (unsigned i = 0; i < tNSharedMutexesHeld_; ++i) {
+            if (tSharedMutexesHeld_[i] == this) {
+                tSharedMutexesHeld_[i] = tSharedMutexesHeld_[--tNSharedMutexesHeld_]; // the last in its place: order does not matter
+                return;
+            }
+        }
+    }
+#endif
 
     /*
      ********************************************************************************

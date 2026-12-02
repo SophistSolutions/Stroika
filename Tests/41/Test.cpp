@@ -525,6 +525,14 @@ namespace {
             EXPECT_TRUE (Time::GetTickCount () - start < 15s);
         }
     }
+    // lock () and the like only where a thread may lock the Synchronized again while holding it (@see kIsRecursiveReadMutex)
+    template <typename SYNCHRONIZED>
+    concept ILockableByHand_ = requires (SYNCHRONIZED& s) { s.lock (); };
+    static_assert (ILockableByHand_<RecursiveSynchronized<int>>);
+    static_assert (not ILockableByHand_<Synchronized<int>>);
+    static_assert (not ILockableByHand_<RWSynchronized<int>>);
+    static_assert (not ILockableByHand_<UpgradableSynchronized<int>>);
+
     GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, UpgradableSynchronized_)
     {
         Debug::TraceContextBumper traceCtx{"UpgradableSynchronized_"};
@@ -623,6 +631,37 @@ namespace {
         }
         WaitableSynchronized<int>::ReadLock again{s};
         EXPECT_EQ (again.cref (), 0);
+
+        // so too a shared mutex's, in any mode - a second read lock as well: undefined behavior, which on Windows deadlocks when
+        // a writer started waiting between the two
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                RWSynchronized<int>           rw{0};
+                RWSynchronized<int>::ReadLock lk{rw};
+                RWSynchronized<int>::ReadLock againRead{rw}; // this thread holds the lock already
+            },
+            "");
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                UpgradableSynchronized<int>                 u{0};
+                UpgradableSynchronized<int>::UpgradableLock lk{u};
+                UpgradableSynchronized<int>::ReadLock       againRead{u}; // this thread holds the lock already
+            },
+            "");
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                RWSynchronized<int>            rw{0};
+                RWSynchronized<int>::WriteLock lk{rw};
+                RWSynchronized<int>::ReadLock  againRead{rw}; // this thread holds the lock already
+            },
+            "");
+        // and taking it again once released is fine
+        RWSynchronized<int> rw{0};
+        {
+            RWSynchronized<int>::ReadLock lk{rw};
+        }
+        RWSynchronized<int>::WriteLock againWrite{rw};
+        EXPECT_EQ (againWrite.cref (), 0);
     }
 }
 #endif

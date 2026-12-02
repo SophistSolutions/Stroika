@@ -73,40 +73,6 @@ namespace Stroika::Foundation::Execution {
          */
         [[noreturn]] void ThrowTimeout_ ();
 
-        // at a different address in each thread: what ReentryCheckedMutex_ records as the thread holding its lock
-        inline thread_local char tThisThread_;
-
-        /*
-         *  MUTEX - one a thread cannot lock twice (std::mutex, timed_mutex, SpinLock) - which, in Debug builds, a Synchronized
-         *  holds wrapped in this (@see SynchronizedSupport::DefaultTraits::MutexType). It asserts that the thread holding the
-         *  lock does not lock it again: with MUTEX, that is undefined behavior - in practice a deadlock, the thread waiting for
-         *  itself - so the assertion makes the mistake plain, where it was made.
-         */
-        template <typename MUTEX>
-        class ReentryCheckedMutex_ {
-        public:
-            constexpr ReentryCheckedMutex_ ()                  = default;
-            ReentryCheckedMutex_ (const ReentryCheckedMutex_&) = delete;
-
-        public:
-            nonvirtual void lock ();
-            nonvirtual bool try_lock ();
-            template <typename DURATION>
-            nonvirtual bool try_lock_for (const DURATION& timeout);
-            template <typename TIME_POINT>
-            nonvirtual bool try_lock_until (const TIME_POINT& timeoutAt);
-            nonvirtual void unlock ();
-
-        private:
-            nonvirtual bool HeldByThisThread_ () const noexcept;
-
-        private:
-            MUTEX fMutex_;
-            // the thread holding fMutex_, if any (its tThisThread_): only that thread sets it to itself, so a thread finds
-            // its own address here only if it holds the lock
-            atomic<const char*> fHolder_{nullptr};
-        };
-
         struct DbgTraceNameObj_ {
             // avoid use of Stroika String, due to mutual dependencies - this is low level code
             optional<std::wstring> fDbgTraceLocksName;
@@ -188,11 +154,114 @@ namespace Stroika::Foundation::Execution {
             m.unlock_upgrade ();
             m.unlock_upgrade_and_lock ();
         };
+
+#if qStroika_Foundation_Debug_AssertionsChecked
+        /*
+         *  Debug builds only: the wrappers that assert a thread does not lock a mutex it holds again (@see
+         *  SynchronizedSupport::DefaultTraits::MutexType).
+         */
+
+        // at a different address in each thread: what ReentryCheckedMutex_ records as the thread holding its lock
+        inline thread_local char tThisThread_;
+
+        /*
+         *  MUTEX - one a thread cannot lock twice (std::mutex, timed_mutex, SpinLock) - which, in Debug builds, a Synchronized
+         *  holds wrapped in this (@see SynchronizedSupport::DefaultTraits::MutexType). It asserts that the thread holding the
+         *  lock does not lock it again: with MUTEX, that is undefined behavior - in practice a deadlock, the thread waiting for
+         *  itself - so the assertion makes the mistake plain, where it was made.
+         */
+        template <typename MUTEX>
+        class ReentryCheckedMutex_ {
+        public:
+            constexpr ReentryCheckedMutex_ ()                  = default;
+            ReentryCheckedMutex_ (const ReentryCheckedMutex_&) = delete;
+
+        public:
+            nonvirtual void lock ();
+            nonvirtual bool try_lock ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock ();
+
+        private:
+            nonvirtual bool HeldByThisThread_ () const noexcept;
+
+        private:
+            MUTEX fMutex_;
+            // the thread holding fMutex_, if any (its tThisThread_): only that thread sets it to itself, so a thread finds
+            // its own address here only if it holds the lock
+            atomic<const char*> fHolder_{nullptr};
+        };
+
+        /*
+         *  The shared mutexes this thread holds, in any mode - so ReentryCheckedSharedMutex_ can check it does not lock one again.
+         *  A fixed size, so no lock allocates. A thread may hold more than kSharedMutexesHeldMax_ at once - that is no error -
+         *  but those past it are not recorded, so not checked: locking one of them again does not assert.
+         */
+        inline constexpr unsigned       kSharedMutexesHeldMax_{16};
+        inline thread_local const void* tSharedMutexesHeld_[kSharedMutexesHeldMax_]{};
+        inline thread_local unsigned    tNSharedMutexesHeld_{0};
+
+        /*
+         *  SHARED_MUTEX - shared_mutex, shared_timed_mutex, or UpgradableSharedMutex_ - which, in Debug builds, an RWSynchronized or
+         *  UpgradableSynchronized holds wrapped in this. It asserts that a thread holding the lock, in any mode, does not lock it
+         *  again, in any mode: with SHARED_MUTEX that is undefined behavior - a deadlock, or, for a second shared lock, one only
+         *  when a writer started waiting between the two (Windows' SRWLOCK) - so the assertion makes the mistake plain, where it
+         *  was made. Many threads can hold it at once, so each thread lists those it holds (tSharedMutexesHeld_).
+         */
+        template <typename SHARED_MUTEX>
+        class ReentryCheckedSharedMutex_ {
+        public:
+            ReentryCheckedSharedMutex_ ()                                  = default;
+            ReentryCheckedSharedMutex_ (const ReentryCheckedSharedMutex_&) = delete;
+
+        public:
+            nonvirtual void lock ();
+            nonvirtual bool try_lock ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock ();
+
+        public:
+            nonvirtual void lock_shared ();
+            nonvirtual bool try_lock_shared ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_shared_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_shared_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock_shared ();
+
+        public:
+            nonvirtual void lock_upgrade ()
+                requires (IUpgradableMutex_<SHARED_MUTEX>);
+            nonvirtual void unlock_upgrade ()
+                requires (IUpgradableMutex_<SHARED_MUTEX>);
+            nonvirtual void unlock_upgrade_and_lock ()
+                requires (IUpgradableMutex_<SHARED_MUTEX>);
+
+        private:
+            nonvirtual bool HeldByThisThread_ () const noexcept;
+            nonvirtual void NoteLocked_ () noexcept;
+            nonvirtual void NoteUnlocked_ () noexcept;
+
+        private:
+            SHARED_MUTEX fMutex_;
+        };
+#endif
     }
 
     /**
-     *  \brief Support for Synchronized: its traits. Programs seldom name them - QuickSynchronized, TimedSynchronized,
-     *         RecursiveSynchronized, RWSynchronized, UpgradableSynchronized and WaitableSynchronized each name theirs.
+     *  \brief Support for Synchronized: its traits - which mutex it holds, and what that allows (shared locks, timeouts,
+     *         locking again, waiting)
+     *
+     *  Programs seldom write a traits type: each alias of Synchronized chooses one for them. QuickSynchronized<T>,
+     *  TimedSynchronized<T>, RecursiveSynchronized<T>, RWSynchronized<T>, UpgradableSynchronized<T> and WaitableSynchronized<T>
+     *  are each Synchronized<T, its traits> - RWSynchronized<T> is Synchronized<T, DefaultTraits<shared_timed_mutex>>, say. Write
+     *  one only for what no alias offers - TracingTraits, to trace each lock and unlock, say.
      */
     namespace SynchronizedSupport {
 
@@ -234,22 +303,40 @@ namespace Stroika::Foundation::Execution {
         template <typename MUTEX = mutex>
         struct DefaultTraits {
             /**
-             *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock twice (std::mutex,
-             *  timed_mutex, SpinLock), MUTEX wrapped to assert that the thread holding it does not lock it again - which would
-             *  deadlock - so the mistake shows as an assertion, not a hang.
+             *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock again while it holds it
+             *  - std::mutex, timed_mutex, SpinLock, and the shared ones, shared_mutex and shared_timed_mutex, in any mode - MUTEX
+             *  wrapped to assert that the thread holding it does not lock it again (a deadlock, or undefined behavior) - so the
+             *  mistake shows as an assertion, not a hang.
              */
+#if qStroika_Foundation_Debug_AssertionsChecked
             using MutexType =
-                conditional_t<qStroika_Foundation_Debug_AssertionsChecked and (same_as<MUTEX, mutex> or same_as<MUTEX, timed_mutex> or same_as<MUTEX, SpinLock>),
-                              Private_::ReentryCheckedMutex_<MUTEX>, MUTEX>;
+                conditional_t<same_as<MUTEX, mutex> or same_as<MUTEX, timed_mutex> or same_as<MUTEX, SpinLock>, Private_::ReentryCheckedMutex_<MUTEX>,
+                              conditional_t<same_as<MUTEX, shared_mutex> or same_as<MUTEX, shared_timed_mutex>, Private_::ReentryCheckedSharedMutex_<MUTEX>, MUTEX>>;
+#else
+            using MutexType = MUTEX;
+#endif
 
             /**
-             *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
+             *  True where a thread can lock MUTEX again while it holds it, to read: recursive_mutex and recursive_timed_mutex - not
+             *  a shared mutex: a thread holding a shared_mutex, even to read, and locking it again, even to read, is undefined
+             *  behavior (on Windows, a deadlock when a writer started waiting between the two). Only so are lock () and the like
+             *  usable, as reading the value then locks again. If you mean to use differently, specialize.
+             *
+             *  \note Unlike kIsRecursiveLockMutex, about locking again to read - which reading the value through the Synchronized
+             *        (load (), cget (), s->) does. The two differ only for a mutex that allows a second read lock, but not a
+             *        second write lock (a custom traits' - none of Stroika's).
+             *
+             *  \note Before Stroika v3.0d26, it was true for shared_mutex and shared_timed_mutex too.
              */
-            static constexpr bool kIsRecursiveReadMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex> or
-                                                          same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, shared_mutex>;
+            static constexpr bool kIsRecursiveReadMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex>;
 
             /**
-             *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
+             *  True where a thread can lock MUTEX again exclusively while it holds it: recursive_mutex and recursive_timed_mutex.
+             *  Waiting needs it false (@see WaitableTraits): a wait releases the mutex once, so a thread that held it twice would
+             *  still hold it while it waited - and no other thread could make the change it waits for. If you mean to use
+             *  differently, specialize.
+             *
+             *  \note Unlike kIsRecursiveReadMutex, about locking again exclusively - to write (rwget (), store ()), or to wait.
              */
             static constexpr bool kIsRecursiveLockMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex>;
 
@@ -317,7 +404,12 @@ namespace Stroika::Foundation::Execution {
         template <typename MUTEX = shared_timed_mutex>
         struct UpgradableTraits : DefaultTraits<MUTEX> {
             static_assert (DefaultTraits<MUTEX>::kSupportSharedLocks, "an upgradable lock is a shared one that becomes exclusive");
-            using MutexType     = Private_::UpgradableSharedMutex_<MUTEX>;
+            // in Debug builds, wrapped to assert a thread holding it, in any mode, does not lock it again (@see DefaultTraits::MutexType)
+#if qStroika_Foundation_Debug_AssertionsChecked
+            using MutexType = Private_::ReentryCheckedSharedMutex_<Private_::UpgradableSharedMutex_<MUTEX>>;
+#else
+            using MutexType = Private_::UpgradableSharedMutex_<MUTEX>;
+#endif
             using ReadLockType  = shared_lock<MutexType>;
             using WriteLockType = unique_lock<MutexType>;
         };
@@ -352,6 +444,14 @@ namespace Stroika::Foundation::Execution {
      *      \endcode
      *  Never hold the lock across a call out - to a callback, or code that waits for another thread - which may need it too.
      *  Gather what the call needs under the lock, end the block, and make the call after.
+     *
+     *  \par Locking
+     *
+     *  Every Synchronized can be locked, by a lock object - cget () or rwget () (a ReadLock or WriteLock; an UpgradableLock for
+     *  an UpgradableSynchronized) - which holds the lock, and gives the value through it, so nothing locks again. Only a
+     *  RecursiveSynchronized can also be locked with no lock object - lock (), lock_guard{s} - as only there may a thread lock
+     *  it again, to reach the value, while it holds it. And no thread may lock a Synchronized it holds again, in any mode -
+     *  even a second ReadLock - but a RecursiveSynchronized: Debug builds assert it.
      *
      *  \par Which Synchronized
      *
@@ -654,66 +754,50 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \note   lock_shared () only works for 'recursive' mutexes which supported 'shared lock'. To avoid the absence of this
-         *          feature (say with RWSynchronized) - use rwget () or cget ();
+         *  \brief Lock this Synchronized as a shared mutex - to read - with no lock object (@see lock (), for when that can be)
          *
-         *  \note - This is only usable with TRAITS::kIsRecursiveReadMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  Only with traits whose mutex both shares, and lets a thread lock it again while holding it: none of Stroika's - a
+         *  std::shared_mutex does not, even for a second read lock. Use cget () - a ReadLock - instead.
          */
         nonvirtual void lock_shared () const
             requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks);
 
     public:
         /**
-         *  \note   unlock_shared () only works for 'recursive' mutexes which supported 'shared lock'. To avoid the absence of this
-         *          feature (say with RWSynchronized) - use rwget () or cget ();
-         *
-         *  \note - This is only usable with TRAITS::kIsRecursiveReadMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  \brief End a lock_shared () (@see lock_shared ())
          */
         nonvirtual void unlock_shared () const
             requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks);
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
-         *          rwget ().
+         *  \brief Lock this Synchronized as a mutex - exclusively - with no lock object: as lock_guard{s} does
          *
-         *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  Every Synchronized can be locked by a lock object - cget () or rwget () (a ReadLock or WriteLock; an UpgradableLock
+         *  for an UpgradableSynchronized) - which holds the lock, and gives the value through it, so nothing locks again. With
+         *  no lock object, the value can be reached only through the Synchronized - load (), cget (), s-> - which locks again.
+         *  So this is only for a Synchronized whose mutex lets a thread lock it again while holding it: RecursiveSynchronized.
          */
         nonvirtual void lock () const
             requires (TRAITS::kIsRecursiveReadMutex);
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
-         *          rwget ().
-         *
-         *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  \brief lock (), unless another thread holds the lock - false then (@see lock ())
          */
         nonvirtual bool try_lock () const
             requires (TRAITS::kIsRecursiveReadMutex);
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
-         *          rwget ().
-         *
-         *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  \brief lock (), waiting no longer than tryFor - false if that was not long enough (@see lock ())
          */
         nonvirtual bool try_lock_for (const chrono::duration<double>& tryFor) const
             requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportsTimedLocks);
 
     public:
         /**
-         *  \note   This works only for 'recursive' mutexes (RecursiveSynchronized - not the default). Otherwise use cget () or
-         *          rwget ().
-         *
-         *  \note - This is only usable with TRAITS::kIsRecursiveLockMutex, because there would be no way to access the underlying value
-         *          otherwise.
+         *  \brief End a lock () (@see lock ())
          */
         nonvirtual void unlock () const
             requires (TRAITS::kIsRecursiveReadMutex);
