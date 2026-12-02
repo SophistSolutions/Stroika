@@ -565,13 +565,18 @@ namespace {
     GTEST_TEST (Foundation_Execution_ProcessRunner, ChildStartsWithDefaultSignalState_)
     {
         Debug::TraceContextBumper ctx{"ChildStartsWithDefaultSignalState_"};
-        auto                      expectKilledBy = [] (const String& script, SignalID signal) {
-            try {
-                auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, script}}.Run (""sv);
-                ADD_FAILURE () << "the shell survived its own signal " << signal << ", and printed: " << out.AsNarrowSDKString ();
-            }
-            catch (const ProcessRunner::Exception& e) {
-                EXPECT_EQ (e.fTermSignal, optional<SignalID>{signal});
+        // each shell started both ways: by posix_spawn where it can, and - given a umask - by fork and exec
+        auto expectKilledBy = [] (const String& script, SignalID signal) {
+            for (optional<mode_t> umask : {optional<mode_t>{}, optional<mode_t>{022}}) {
+                try {
+                    auto [out, err] =
+                        ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, script}, ProcessRunner::Options{.fChildUMask = umask}}.Run (""sv);
+                    ADD_FAILURE () << "the shell (umask set: " << umask.has_value () << ") survived its own signal " << signal
+                                   << ", and printed: " << out.AsNarrowSDKString ();
+                }
+                catch (const ProcessRunner::Exception& e) {
+                    EXPECT_EQ (e.fTermSignal, optional<SignalID>{signal});
+                }
             }
         };
         {
@@ -584,6 +589,13 @@ namespace {
             Platform::POSIX::ScopedBlockCurrentThreadSignal blockTERM{SIGTERM};
             expectKilledBy ("kill -TERM $$; echo survived"sv, SIGTERM);
         }
+    }
+    // A child given a umask starts with it
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildUMask_)
+    {
+        Debug::TraceContextBumper ctx{"ChildUMask_"};
+        auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, "umask"}, ProcessRunner::Options{.fChildUMask = 077}}.Run (""sv);
+        EXPECT_EQ (out.Trim (), "0077");
     }
 }
 #endif

@@ -179,11 +179,14 @@ namespace Stroika::Foundation::Execution {
 
 #if qStroika_Platform_POSIX
             /**
-             *  \brief set umask of child process
-             * 
-             *  mostly harmless, not clearly needed, but suggested in http://codingfreak.blogspot.com/2012/03/daemon-izing-process-in-linux.html
+             *  \brief the umask the child starts with - unset, this process's (as a shell's child gets its shell's)
+             *
+             *  \note Setting one has the child started by fork and exec: posix_spawn, which otherwise starts it (where it can),
+             *        cannot set a child's umask - and fork copies this process, which a big process makes slower.
+             *
+             *  \note Before Stroika v3.0d26 it was 027 unless set.
              */
-            optional<mode_t> fChildUMask{027};
+            optional<mode_t> fChildUMask;
 #endif
 
 #if qStroika_Platform_Windows

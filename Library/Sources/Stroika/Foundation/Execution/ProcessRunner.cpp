@@ -143,13 +143,85 @@ namespace {
 
 #if qStroika_Platform_POSIX
 #include <spawn.h>
-namespace {
-    //  https://www.ibm.com/support/knowledgecenter/ssw_aix_53/com.ibm.aix.basetechref/doc/basetrf1/posix_spawn.htm%23posix_spawn
-    //  http://www.systutorials.com/37124/a-posix_spawn-example-in-c-to-create-child-process-on-linux/
-
-    constexpr bool kUseSpawn_ = false; // 1/2 implemented
-}
 extern char** environ;
+
+/*
+ *  posix_spawn starts a program without fork's copy of this process: quicker from a big process, with none of our code run in a
+ *  forked copy of a multithreaded process (where only async-signal-safe calls are safe), and a program that cannot be started is
+ *  posix_spawn's own error, not a child's failing exit. It is used where it can do all of the child's setup - changing its
+ *  directory, and closing this process's other descriptors, take glibc 2.34's or macOS's extensions - for a child given no umask,
+ *  which nothing sets in a spawn. Otherwise (AIX, say), fork and exec do it.
+ */
+#if qStroika_Platform_MacOS
+#define qPosixSpawnCanSetUpChild_ 1
+#elif defined(__GLIBC__)
+#define qPosixSpawnCanSetUpChild_ __GLIBC_PREREQ (2, 34)
+#else
+#define qPosixSpawnCanSetUpChild_ 0
+#endif
+
+#if qPosixSpawnCanSetUpChild_
+namespace {
+    /*
+     *  Starts the program as the fork path does: its stdin, stdout and stderr the descriptors given, and none other of this
+     *  process's; in directory cwd; in a session of its own if detached; with SIGPIPE at its default action, and no signal
+     *  blocked (@see the fork path, for why). A program that cannot be started is posix_spawnp's error, thrown.
+     */
+    pid_t SpawnChild_ (const char* exe, char* const argv[], const char* cwd, const int (&childStdIO)[3], bool detached)
+    {
+        auto check = [] (int r) {
+            if (r != 0) [[unlikely]] {
+                ThrowPOSIXErrNo (r);
+            }
+        };
+        posix_spawn_file_actions_t actions;
+        check (::posix_spawn_file_actions_init (&actions));
+        [[maybe_unused]] auto&& destroyActions = Finally ([&] () noexcept { (void)::posix_spawn_file_actions_destroy (&actions); });
+        for (int fd = 0; fd < 3; ++fd) {
+            check (::posix_spawn_file_actions_adddup2 (&actions, childStdIO[fd], fd));
+        }
+        for (int fd : childStdIO) {
+            if (fd > 2) {
+                check (::posix_spawn_file_actions_addclose (&actions, fd)); // it is the child's 0, 1 or 2 now
+            }
+        }
+#if qStroika_Platform_MacOS
+        // and POSIX_SPAWN_CLOEXEC_DEFAULT, below, closes every other descriptor
+#if __MAC_OS_X_VERSION_MIN_REQUIRED >= 260000
+        check (::posix_spawn_file_actions_addchdir (&actions, cwd));
+#else
+        check (::posix_spawn_file_actions_addchdir_np (&actions, cwd));
+#endif
+#else
+        check (::posix_spawn_file_actions_addclosefrom_np (&actions, 3));
+        check (::posix_spawn_file_actions_addchdir_np (&actions, cwd));
+#endif
+
+        posix_spawnattr_t attributes;
+        check (::posix_spawnattr_init (&attributes));
+        [[maybe_unused]] auto&& destroyAttributes = Finally ([&] () noexcept { (void)::posix_spawnattr_destroy (&attributes); });
+        sigset_t                sigpipe;
+        (void)sigemptyset (&sigpipe); // not ::sigemptyset - a macro on macOS, as sigaddset is
+        (void)sigaddset (&sigpipe, SIGPIPE);
+        check (::posix_spawnattr_setsigdefault (&attributes, &sigpipe));
+        sigset_t noSignals;
+        (void)sigemptyset (&noSignals);
+        check (::posix_spawnattr_setsigmask (&attributes, &noSignals));
+        short flags = POSIX_SPAWN_SETSIGDEF | POSIX_SPAWN_SETSIGMASK;
+#if qStroika_Platform_MacOS
+        flags |= POSIX_SPAWN_CLOEXEC_DEFAULT;
+#endif
+        if (detached) {
+            flags |= POSIX_SPAWN_SETSID;
+        }
+        check (::posix_spawnattr_setflags (&attributes, flags));
+
+        pid_t pid{};
+        check (::posix_spawnp (&pid, exe, &actions, &attributes, argv, environ));
+        return pid;
+    }
+}
+#endif
 #endif
 
 #if qStroika_Platform_Windows
@@ -750,6 +822,8 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     thisEXEPath_cstr = execDataArgs.fBytesBuffer.data ();
     thisEXECArgv     = execDataArgs.fPtrsBuffer.data ();
 
+    const bool spawn = qPosixSpawnCanSetUpChild_ and not umask; // @see qPosixSpawnCanSetUpChild_
+
     /*
      *  If the file is not accessible, and using fork/exec, we wont find that out til the execvp,
      *  and then there wont be a good way to propagate the error back to the caller.
@@ -757,7 +831,7 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
      *  @todo for now - this code only checks access for absolute/full path, and we should also check using
      *        PATH and https://linux.die.net/man/3/execvp confstr(_CS_PATH)
      */
-    if (not kUseSpawn_ and thisEXEPath_cstr[0] == '/' and ::access (thisEXEPath_cstr, R_OK | X_OK) < 0) {
+    if (not spawn and thisEXEPath_cstr[0] == '/' and ::access (thisEXEPath_cstr, R_OK | X_OK) < 0) {
         errno_t e = errno; // save in case overwritten
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         DbgTrace ("failed to access exe path so throwing: exe path='{}'"_f, String::FromNarrowSDKString (thisEXEPath_cstr));
@@ -766,29 +840,13 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     }
 
     pid_t childPID{};
-    if (kUseSpawn_) {
-        posix_spawn_file_actions_t file_actions{};
-        /// @see http://stackoverflow.com/questions/13893085/posix-spawnp-and-piping-child-output-to-a-string
-        // not quite right - maybe not that close
-        /*
-         *  move arg stdin/out/err to 0/1/2 file-descriptors. Don't bother with variants that can handle errors/exceptions cuz we cannot really here...
-         */
-        {
-            posix_spawn_file_actions_init (&file_actions);
-            posix_spawn_file_actions_addclose (&file_actions, jStdin[0]);
-            posix_spawn_file_actions_addclose (&file_actions, jStdin[0]);
-            posix_spawn_file_actions_adddup2 (&file_actions, jStdout[1], 1);
-            posix_spawn_file_actions_addclose (&file_actions, jStdout[0]);
-            posix_spawn_file_actions_adddup2 (&file_actions, jStderr[1], 2);
-            posix_spawn_file_actions_addclose (&file_actions, jStderr[1]);
-        }
-        posix_spawnattr_t* attr   = nullptr;
-        int                status = ::posix_spawnp (&childPID, thisEXEPath_cstr, &file_actions, attr, thisEXECArgv, environ);
-        if (status != 0) {
-            ThrowPOSIXErrNo (status);
-        }
+#if qPosixSpawnCanSetUpChild_
+    if (spawn) {
+        childPID = SpawnChild_ (thisEXEPath_cstr, thisEXECArgv, useCWD.c_str (), {jStdin[0], jStdout[1], jStderr[1]}, options.fDetached);
     }
-    else {
+    else
+#endif
+    {
         childPID = DoFork_ ();
         ThrowPOSIXErrNoIfNegative (childPID);
         if (childPID == 0) {
