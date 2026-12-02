@@ -444,6 +444,12 @@ make[4]: *** [/Sandbox/Stroika-Dev//ScriptsLib/SharedBuildRules-Default.mk:30: /
     auto SkipList<KEY_TYPE, MAPPED_TYPE, TRAITS>::Find (FUNCTION&& firstThat) const -> ForwardIterator
                                                   ^~~~
 1
+
+clang++-17 only (15, 16 and 18 accept it): a member template of a nested class defined outside its class, its type-constraint
+naming the enclosing class template's parameter:
+.../Execution/Synchronized.inl:620:53: error: out-of-line definition of 'Wait' does not match any declaration in 'Stroika::Foundation::Execution::Synchronized::WriteLock'
+  620 |     inline void Synchronized<T, TRAITS>::WriteLock::Wait (PREDICATE&& readyToWake)
+      |                                                     ^~~~
 */
 
 #ifndef qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy

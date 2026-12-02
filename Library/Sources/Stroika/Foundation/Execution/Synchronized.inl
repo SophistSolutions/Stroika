@@ -13,12 +13,6 @@ namespace Stroika::Foundation::Execution {
 #if qStroika_Foundation_Debug_DefaultTracingOn
         void DbgTraceHelper_ (const wchar_t* w1, const optional<std::wstring>& w2);
 #endif
-        /**
-         *  Equivalent to Execution::ThrowError (errc::timed_out), but declarable HERE - Synchronized.h cannot
-         *  include Exceptions.h (deadly embrace), and ThrowError () is inline, so forward-declaring it would
-         *  compile and then fail to link. Defined out-of-line in Synchronized.cpp, like DbgTraceHelper_ above.
-         */
-        [[noreturn]] void ThrowTimeout_ ();
     }
 }
 
@@ -615,6 +609,7 @@ namespace Stroika::Foundation::Execution {
             }
         }
     }
+#if not qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     template <typename T, typename TRAITS>
     template <predicate<const T&> PREDICATE>
     inline void Synchronized<T, TRAITS>::WriteLock::Wait (PREDICATE&& readyToWake)
@@ -651,6 +646,7 @@ namespace Stroika::Foundation::Execution {
         // the plain condition_variable_any wait, with no stop_token: neither a thread abort nor its signal ends it
         fSynchronized_->fChanged_.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
     }
+#endif
     template <typename T, typename TRAITS>
     inline auto Synchronized<T, TRAITS>::WriteLock::operator= (T rhs) -> const WriteLock&
     {

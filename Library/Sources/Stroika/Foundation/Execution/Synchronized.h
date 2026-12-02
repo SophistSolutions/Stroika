@@ -66,6 +66,13 @@ namespace Stroika::Foundation::Execution {
     constexpr InternallySynchronized eNotKnownInternallySynchronized = InternallySynchronized::eNotKnownInternallySynchronized;
 
     namespace Private_ {
+        /*
+         *  Equivalent to Execution::ThrowError (errc::timed_out), but declarable HERE - Synchronized.h cannot include
+         *  Exceptions.h (deadly embrace), and ThrowError () is inline, so forward-declaring it would compile and then fail
+         *  to link. Defined out-of-line in Synchronized.cpp.
+         */
+        [[noreturn]] void ThrowTimeout_ ();
+
         // at a different address in each thread: what ReentryCheckedMutex_ records as the thread holding its lock
         inline thread_local char tThisThread_;
 
@@ -916,10 +923,26 @@ namespace Stroika::Foundation::Execution {
          */
         template <predicate<const T&> PREDICATE>
         nonvirtual void Wait (PREDICATE&& readyToWake)
-            requires (Private_::IWaitableTraits_<TRAITS>);
+            requires (Private_::IWaitableTraits_<TRAITS>)
+#if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
+        {
+            (void)WaitQuietly (forward<PREDICATE> (readyToWake), Time::kInfinity);
+        }
+#else
+        ;
+#endif
         template <predicate<const T&> PREDICATE>
         nonvirtual void Wait (PREDICATE&& readyToWake, Time::DurationSeconds timeout) ///< \brief Wait, throwing a timeout if readyToWake is still false after timeout
-            requires (Private_::IWaitableTraits_<TRAITS>);
+            requires (Private_::IWaitableTraits_<TRAITS>)
+#if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
+        {
+            if (not WaitQuietly (forward<PREDICATE> (readyToWake), timeout)) [[unlikely]] {
+                Execution::Private_::ThrowTimeout_ ();
+            }
+        }
+#else
+        ;
+#endif
 
     public:
         /**
@@ -930,7 +953,18 @@ namespace Stroika::Foundation::Execution {
          */
         template <predicate<const T&> PREDICATE>
         nonvirtual bool WaitQuietly (PREDICATE&& readyToWake, Time::DurationSeconds timeout)
-            requires (Private_::IWaitableTraits_<TRAITS>);
+            requires (Private_::IWaitableTraits_<TRAITS>)
+#if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
+        {
+            Require (fWriteLock_.owns_lock ());
+            // ConditionVariable's wait: ends on a thread abort however it is timed (the thread's stop_token), and honors
+            // Thread::SuppressInterruptionInContext
+            return fSynchronized_->fChanged_.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
+                                                         [&] () { return readyToWake (this->cref ()); });
+        }
+#else
+        ;
+#endif
 
     public:
         /**
@@ -943,7 +977,16 @@ namespace Stroika::Foundation::Execution {
          */
         template <predicate<const T&> PREDICATE>
         nonvirtual void WaitUninterruptibly (PREDICATE&& readyToWake) noexcept
-            requires (Private_::IWaitableTraits_<TRAITS>);
+            requires (Private_::IWaitableTraits_<TRAITS>)
+#if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
+        {
+            Require (fWriteLock_.owns_lock ());
+            // the plain condition_variable_any wait, with no stop_token: neither a thread abort nor its signal ends it
+            fSynchronized_->fChanged_.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
+        }
+#else
+        ;
+#endif
 
     public:
         /**
