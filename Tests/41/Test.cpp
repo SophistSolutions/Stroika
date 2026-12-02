@@ -466,6 +466,33 @@ namespace {
     }
 }
 
+#if qStroika_Foundation_Debug_AssertionsChecked
+namespace {
+    /*
+     *  A thread locking a Synchronized whose mutex it cannot lock twice (std::mutex here), while it holds that lock already,
+     *  asserts in Debug builds - where it would otherwise deadlock, waiting for itself
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedReentryAsserts_)
+    {
+        Debug::TraceContextBumper traceCtx{"SynchronizedReentryAsserts_"};
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                WaitableSynchronized<int>            s{0};
+                WaitableSynchronized<int>::WriteLock lk{s};
+                WaitableSynchronized<int>::ReadLock  again{s}; // this thread holds the lock already
+            },
+            "");
+        // and taking it again once released is fine
+        WaitableSynchronized<int> s{0};
+        {
+            WaitableSynchronized<int>::WriteLock lk{s};
+        }
+        WaitableSynchronized<int>::ReadLock again{s};
+        EXPECT_EQ (again.cref (), 0);
+    }
+}
+#endif
+
 namespace {
     namespace Test8_AssertExternallySynchronized_ {
         namespace Private_ {

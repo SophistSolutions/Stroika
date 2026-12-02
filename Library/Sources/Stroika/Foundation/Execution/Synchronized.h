@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <compare>
 #include <concepts>
 #include <condition_variable>
@@ -64,6 +65,42 @@ namespace Stroika::Foundation::Execution {
     constexpr InternallySynchronized eInternallySynchronized         = InternallySynchronized::eInternallySynchronized;
     constexpr InternallySynchronized eNotKnownInternallySynchronized = InternallySynchronized::eNotKnownInternallySynchronized;
 
+    namespace Private_ {
+        // at a different address in each thread: what ReentryCheckedMutex_ records as the thread holding its lock
+        inline thread_local char tThisThread_;
+
+        /*
+         *  MUTEX - one a thread cannot lock twice (std::mutex, timed_mutex, SpinLock) - which, in Debug builds, a Synchronized
+         *  holds wrapped in this (@see Synchronized_Traits::MutexType). It asserts that the thread holding the lock does not lock
+         *  it again: with MUTEX, that is undefined behavior - in practice a deadlock, the thread waiting for itself - so the
+         *  assertion makes the mistake plain, where it was made.
+         */
+        template <typename MUTEX>
+        class ReentryCheckedMutex_ {
+        public:
+            constexpr ReentryCheckedMutex_ ()                  = default;
+            ReentryCheckedMutex_ (const ReentryCheckedMutex_&) = delete;
+
+        public:
+            nonvirtual void lock ();
+            nonvirtual bool try_lock ();
+            template <typename DURATION>
+            nonvirtual bool try_lock_for (const DURATION& timeout);
+            template <typename TIME_POINT>
+            nonvirtual bool try_lock_until (const TIME_POINT& timeoutAt);
+            nonvirtual void unlock ();
+
+        private:
+            nonvirtual bool HeldByThisThread_ () const noexcept;
+
+        private:
+            MUTEX fMutex_;
+            // the thread holding fMutex_, if any (its tThisThread_): only that thread sets it to itself, so a thread finds
+            // its own address here only if it holds the lock
+            atomic<const char*> fHolder_{nullptr};
+        };
+    }
+
     /**
      *  MUTEX:
      *      We chose to make the default MUTEX recursive_mutex - since most patterns of use will be supported
@@ -94,7 +131,14 @@ namespace Stroika::Foundation::Execution {
      */
     template <typename MUTEX = recursive_mutex>
     struct Synchronized_Traits {
-        using MutexType = MUTEX;
+        /**
+         *  The mutex a Synchronized holds: MUTEX. But in Debug builds, for a MUTEX a thread cannot lock twice (std::mutex,
+         *  timed_mutex, SpinLock), MUTEX wrapped to assert that the thread holding it does not lock it again - which would
+         *  deadlock - so the mistake shows as an assertion, not a hang.
+         */
+        using MutexType =
+            conditional_t<qStroika_Foundation_Debug_AssertionsChecked and (same_as<MUTEX, mutex> or same_as<MUTEX, timed_mutex> or same_as<MUTEX, SpinLock>),
+                          Private_::ReentryCheckedMutex_<MUTEX>, MUTEX>;
 
         /**
          *  Used internally for assertions that the synchronized object is used safely. If you mean to use differently, specialize
@@ -123,11 +167,11 @@ namespace Stroika::Foundation::Execution {
 
         /**
          */
-        using ReadLockType = conditional_t<kSupportSharedLocks, shared_lock<MUTEX>, unique_lock<MUTEX>>;
+        using ReadLockType = conditional_t<kSupportSharedLocks, shared_lock<MutexType>, unique_lock<MutexType>>;
 
         /**
          */
-        using WriteLockType = unique_lock<MUTEX>;
+        using WriteLockType = unique_lock<MutexType>;
     };
 
     namespace Private_ {
@@ -184,7 +228,8 @@ namespace Stroika::Foundation::Execution {
     struct Waitable_Synchronized_Traits : Synchronized_Traits<MUTEX> {
         static_assert (not Synchronized_Traits<MUTEX>::kIsRecursiveLockMutex,
                        "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
-        using ConditionVariableType = ConditionVariable<MUTEX, condition_variable_any, MutexOwnership::eExternal>;
+        using ConditionVariableType =
+            ConditionVariable<typename Synchronized_Traits<MUTEX>::MutexType, condition_variable_any, MutexOwnership::eExternal>;
     };
 
     /**

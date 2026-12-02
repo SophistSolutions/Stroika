@@ -26,6 +26,64 @@ namespace Stroika::Foundation::Execution {
 
     /*
      ********************************************************************************
+     ********************* Private_::ReentryCheckedMutex_<MUTEX> ********************
+     ********************************************************************************
+     */
+
+    template <typename MUTEX>
+    inline void Private_::ReentryCheckedMutex_<MUTEX>::lock ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already: locking it again would deadlock
+        fMutex_.lock ();
+        fHolder_.store (&tThisThread_, memory_order_relaxed);
+    }
+    template <typename MUTEX>
+    inline bool Private_::ReentryCheckedMutex_<MUTEX>::try_lock ()
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already
+        if (fMutex_.try_lock ()) {
+            fHolder_.store (&tThisThread_, memory_order_relaxed);
+            return true;
+        }
+        return false;
+    }
+    template <typename MUTEX>
+    template <typename DURATION>
+    inline bool Private_::ReentryCheckedMutex_<MUTEX>::try_lock_for (const DURATION& timeout)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already: waiting for it would time out, always
+        if (fMutex_.try_lock_for (timeout)) {
+            fHolder_.store (&tThisThread_, memory_order_relaxed);
+            return true;
+        }
+        return false;
+    }
+    template <typename MUTEX>
+    template <typename TIME_POINT>
+    inline bool Private_::ReentryCheckedMutex_<MUTEX>::try_lock_until (const TIME_POINT& timeoutAt)
+    {
+        Require (not HeldByThisThread_ ()); // this thread holds the lock already: waiting for it would time out, always
+        if (fMutex_.try_lock_until (timeoutAt)) {
+            fHolder_.store (&tThisThread_, memory_order_relaxed);
+            return true;
+        }
+        return false;
+    }
+    template <typename MUTEX>
+    inline void Private_::ReentryCheckedMutex_<MUTEX>::unlock ()
+    {
+        fHolder_.store (nullptr, memory_order_relaxed);
+        fMutex_.unlock ();
+    }
+    template <typename MUTEX>
+    inline bool Private_::ReentryCheckedMutex_<MUTEX>::HeldByThisThread_ () const noexcept
+    {
+        // relaxed is enough: only this thread ever stores its own address here, and it sees its own stores in order
+        return fHolder_.load (memory_order_relaxed) == &tThisThread_;
+    }
+
+    /*
+     ********************************************************************************
      **************************** Synchronized<T, TRAITS> ***************************
      ********************************************************************************
      */
