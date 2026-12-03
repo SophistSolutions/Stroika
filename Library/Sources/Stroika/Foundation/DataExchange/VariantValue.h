@@ -58,8 +58,8 @@ namespace Stroika::Foundation::DataExchange {
      *  from it once (ObjectVariantMapper) - N formats and M types take N + M pieces of code, not N x M. Why this design, which
      *  types and why, and its limits: DataExchange/ReadMe.md, "Why VariantValue".
      *
-     *  These objects are internally efficiently copied (shared_ptr), but have copy
-     *  by value semantics (since they are never modifiable).
+     *  These objects have copy by value semantics (since they are never modifiable), and copy cheaply: a scalar (bool,
+     *  number, Date) is held inline; a String, BLOB, DateTime, array or map is shared.
      *
      *  Design Notes:
      *      o   This is similar to std::variant, but generally simpler to use because of brevity,
@@ -259,9 +259,9 @@ namespace Stroika::Foundation::DataExchange {
          * 
          *  \todo Can shorten this a bit using templates and concepts (integral, floating_point etc - like I did for "StringIsh").
          */
-        VariantValue () = default;
+        VariantValue () noexcept;
         VariantValue (nullopt_t);
-        VariantValue (nullptr_t);
+        VariantValue (nullptr_t) noexcept;
         template <same_as<bool> BOOL_T>
         VariantValue (BOOL_T val); ///< exactly bool: a pointer converts to bool, but is not a VariantValue
         VariantValue (const BLOB& val);
@@ -291,8 +291,8 @@ namespace Stroika::Foundation::DataExchange {
         explicit VariantValue (Sequence<VariantValue>&& val);
         explicit VariantValue (const Sequence<VariantValue>& val);
         explicit VariantValue (const Traversal::Iterable<VariantValue>& val);
-        VariantValue (const VariantValue& src)     = default;
-        VariantValue (VariantValue&& src) noexcept = default;
+        VariantValue (const VariantValue& src);
+        VariantValue (VariantValue&& src) noexcept; ///< leaves src null
         template <typename T>
         VariantValue (const optional<T>& val)
             requires (is_convertible_v<T, VariantValue>); // @todo redo with constraint/typename syntax (I think converitble_to<VariantValue>)
@@ -301,11 +301,14 @@ namespace Stroika::Foundation::DataExchange {
 #endif
 
     public:
+        ~VariantValue ();
+
+    public:
         /**
          *  Assign anything to a VariantValue you can construct a VariantValue with.
          */
-        nonvirtual VariantValue& operator= (VariantValue&& rhs) noexcept = default;
-        nonvirtual VariantValue& operator= (const VariantValue& rhs)     = default;
+        nonvirtual VariantValue& operator= (VariantValue&& rhs) noexcept; ///< leaves rhs null
+        nonvirtual VariantValue& operator= (const VariantValue& rhs);
         template <typename T>
         nonvirtual VariantValue& operator= (T&& val)
             requires (requires (T x) { VariantValue{x}; }); // @todo redo with constraint/typename syntax (I think converitble_to<VariantValue>)
@@ -471,17 +474,46 @@ namespace Stroika::Foundation::DataExchange {
 
     private:
         struct IRep_;
-
-    private:
-        shared_ptr<IRep_> fVal_;
-
-    private:
         template <typename T>
         struct TIRep_;
 
     private:
-        static const shared_ptr<IRep_> kFalseRep_; // avoid even cheap needless allocations
-        static const shared_ptr<IRep_> kTrueRep_;
+        // The value: fType_ says where it is (nowhere, for eNull). A bool, number or Date is held inline, in the union - no
+        // allocation of its own - and is trivially copyable, so copied as its bytes (fInlineBytes_): copying, moving or
+        // destroying a VariantValue asks only IsShared_, not which type it holds. Anything else is behind fRep_: an array or
+        // map, as its type cannot be a member while VariantValue is still incomplete; a String, DateTime or BLOB, as one held here
+        // would make every VariantValue bigger, or its copy dearer.
+        Type                    fType_{Type::eNull};
+        static constexpr size_t kInlineSize_ = max (sizeof (FloatType_), sizeof (IntegerType_)); // a bool or Date fits too
+        union {
+            bool                 fBoolean_;
+            IntegerType_         fInteger_;
+            UnsignedIntegerType_ fUnsignedInteger_;
+            Date                 fDate_;
+            Stroika_ATTRIBUTE_INDETERMINATE_MEMBER byte fInlineBytes_[kInlineSize_]; // an inline value, as bytes - eFloat's only so (Float_)
+            shared_ptr<IRep_> fRep_;                                                 // eBLOB, eString, eDateTime, eArray, eMap
+        };
+
+    private:
+        // eFloat's value, held only as fInlineBytes_ - unaligned: a FloatType_ member would align the union to it, and long
+        // double's alignment (16, with g++ on x86_64) would make every VariantValue 8 bytes bigger
+        nonvirtual FloatType_ Float_ () const;
+
+    private:
+        // whether a value of type t is behind fRep_ - else held inline
+        static constexpr bool IsShared_ (Type t) noexcept;
+
+    private:
+        // the BLOB, String, DateTime, Sequence<VariantValue> or Mapping<String, VariantValue> fRep_ holds - \pre fType_ is its Type
+        template <typename T>
+        nonvirtual const T& Shared_ () const;
+
+    private:
+        // CopyFrom_ and MoveFrom_ give this - holding no value: null, or just Destroy_ed - src's value (MoveFrom_ leaves src
+        // null); Destroy_ ends the life of the union member holding this's value, leaving this null
+        nonvirtual void CopyFrom_ (const VariantValue& src);
+        nonvirtual void MoveFrom_ (VariantValue&& src) noexcept;
+        nonvirtual void Destroy_ () noexcept;
     };
     static_assert (totally_ordered<VariantValue>);
 

@@ -1,15 +1,18 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
+#include <cstring>
+#include <memory>
+
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 
 namespace Stroika::Foundation::DataExchange {
 
     /**
+     *  What fRep_ points to: a TIRep_<T> (VariantValue.cpp) - T a BLOB, String, DateTime, Sequence<VariantValue> or Mapping<String, VariantValue>
      */
     struct VariantValue::IRep_ {
-        virtual ~IRep_ ()             = default;
-        virtual Type GetType () const = 0;
+        virtual ~IRep_ () = default;
     };
 
     /*
@@ -18,7 +21,10 @@ namespace Stroika::Foundation::DataExchange {
      ********************************************************************************
      */
 
-    inline VariantValue::VariantValue (nullptr_t)
+    inline VariantValue::VariantValue () noexcept
+    {
+    }
+    inline VariantValue::VariantValue (nullptr_t) noexcept
         : VariantValue{}
     {
     }
@@ -28,8 +34,88 @@ namespace Stroika::Foundation::DataExchange {
     }
     template <same_as<bool> BOOL_T>
     inline VariantValue::VariantValue (BOOL_T val)
-        : fVal_{val ? kTrueRep_ : kFalseRep_}
+        : fType_{Type::eBoolean}
+        , fBoolean_{val}
     {
+    }
+    inline VariantValue::VariantValue (const VariantValue& src)
+    {
+        CopyFrom_ (src);
+    }
+    inline VariantValue::VariantValue (VariantValue&& src) noexcept
+    {
+        MoveFrom_ (move (src));
+    }
+    inline VariantValue::~VariantValue ()
+    {
+        Destroy_ ();
+    }
+    inline VariantValue& VariantValue::operator= (VariantValue&& rhs) noexcept
+    {
+        if (this != &rhs) [[likely]] {
+            Destroy_ ();
+            MoveFrom_ (move (rhs));
+        }
+        return *this;
+    }
+    inline VariantValue& VariantValue::operator= (const VariantValue& rhs)
+    {
+        if (this != &rhs) [[likely]] {
+            // rhs's value taken before Destroy_, which may let go of what holds rhs (an element of this's array or map)
+            const Type t = rhs.fType_;
+            if (IsShared_ (t)) {
+                shared_ptr<IRep_> rep = rhs.fRep_;
+                Destroy_ ();
+                construct_at (&fRep_, move (rep));
+            }
+            else {
+                byte value[kInlineSize_];
+                memcpy (value, rhs.fInlineBytes_, kInlineSize_);
+                Destroy_ ();
+                memcpy (fInlineBytes_, value, kInlineSize_);
+            }
+            fType_ = t;
+        }
+        return *this;
+    }
+    constexpr bool VariantValue::IsShared_ (Type t) noexcept
+    {
+        constexpr auto bit     = [] (Type t) { return 1u << static_cast<unsigned int> (t); };
+        constexpr auto kShared = bit (Type::eBLOB) | bit (Type::eString) | bit (Type::eDateTime) | bit (Type::eArray) | bit (Type::eMap);
+        static_assert (sizeof (bool) <= kInlineSize_ and sizeof (UnsignedIntegerType_) <= kInlineSize_ and sizeof (Date) <= kInlineSize_);
+        static_assert (is_trivially_copyable_v<Date> and is_trivially_destructible_v<Date>); // so copied as bytes, and never destroyed
+        return (kShared & bit (t)) != 0;
+    }
+    inline void VariantValue::CopyFrom_ (const VariantValue& src)
+    {
+        Require (fType_ == Type::eNull);
+        if (IsShared_ (src.fType_)) {
+            construct_at (&fRep_, src.fRep_);
+        }
+        else {
+            memcpy (fInlineBytes_, src.fInlineBytes_, kInlineSize_); // null too: its bytes are never read
+        }
+        fType_ = src.fType_;
+    }
+    inline void VariantValue::MoveFrom_ (VariantValue&& src) noexcept
+    {
+        Require (fType_ == Type::eNull);
+        if (IsShared_ (src.fType_)) {
+            construct_at (&fRep_, move (src.fRep_));
+            destroy_at (&src.fRep_);
+        }
+        else {
+            memcpy (fInlineBytes_, src.fInlineBytes_, kInlineSize_);
+        }
+        fType_     = src.fType_;
+        src.fType_ = Type::eNull;
+    }
+    inline void VariantValue::Destroy_ () noexcept
+    {
+        if (IsShared_ (fType_)) {
+            destroy_at (&fRep_);
+        }
+        fType_ = Type::eNull;
     }
     inline VariantValue::VariantValue (const vector<VariantValue>& val)
         : VariantValue{Sequence<VariantValue> (val)}
@@ -56,14 +142,11 @@ namespace Stroika::Foundation::DataExchange {
     }
     inline VariantValue::Type VariantValue::GetType () const
     {
-        if (fVal_ == nullptr) {
-            return Type::eNull;
-        }
-        return fVal_->GetType ();
+        return fType_;
     }
     inline VariantValue::operator bool () const
     {
-        return fVal_ != nullptr;
+        return fType_ != Type::eNull;
     }
     template <typename RETURNTYPE>
     inline RETURNTYPE VariantValue::As () const

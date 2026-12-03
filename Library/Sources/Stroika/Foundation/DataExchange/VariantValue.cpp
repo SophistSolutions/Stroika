@@ -32,50 +32,6 @@ namespace {
     using IntegerType_         = long long int;
     using UnsignedIntegerType_ = unsigned long long int;
     using FloatType_           = long double;
-
-    // simple mappings to make use of TIRep_<> private template
-    template <typename T>
-    struct TN_ {};
-    template <>
-    struct TN_<bool> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eBoolean};
-    };
-    template <>
-    struct TN_<Memory::BLOB> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eBLOB};
-    };
-    template <>
-    struct TN_<IntegerType_> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eInteger};
-    };
-    template <>
-    struct TN_<UnsignedIntegerType_> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eUnsignedInteger};
-    };
-    template <>
-    struct TN_<FloatType_> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eFloat};
-    };
-    template <>
-    struct TN_<Date> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eDate};
-    };
-    template <>
-    struct TN_<DateTime> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eDateTime};
-    };
-    template <>
-    struct TN_<String> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eString};
-    };
-    template <>
-    struct TN_<Sequence<VariantValue>> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eArray};
-    };
-    template <>
-    struct TN_<Mapping<String, VariantValue>> {
-        static constexpr VariantValue::Type kTYPEENUM{VariantValue::eMap};
-    };
 }
 
 template <typename T>
@@ -84,10 +40,6 @@ struct VariantValue::TIRep_ final : VariantValue::IRep_, public Memory::UseBlock
     inline TIRep_ (FWD&& v)
         : fVal{forward<FWD> (v)}
     {
-    }
-    virtual Type GetType () const override
-    {
-        return TN_<T>::kTYPEENUM;
     }
     T fVal;
 };
@@ -98,119 +50,172 @@ struct VariantValue::TIRep_ final : VariantValue::IRep_, public Memory::UseBlock
  ********************************************************************************
  */
 
-const shared_ptr<VariantValue::IRep_> VariantValue::kFalseRep_ = MakeSharedPtr<TIRep_<bool>> (false);
-const shared_ptr<VariantValue::IRep_> VariantValue::kTrueRep_  = MakeSharedPtr<TIRep_<bool>> (true);
+template <typename T>
+inline const T& VariantValue::Shared_ () const
+{
+    if constexpr (same_as<T, Memory::BLOB>) {
+        Require (fType_ == Type::eBLOB);
+    }
+    else if constexpr (same_as<T, String>) {
+        Require (fType_ == Type::eString);
+    }
+    else if constexpr (same_as<T, DateTime>) {
+        Require (fType_ == Type::eDateTime);
+    }
+    else if constexpr (same_as<T, Sequence<VariantValue>>) {
+        Require (fType_ == Type::eArray);
+    }
+    else {
+        static_assert (same_as<T, Mapping<String, VariantValue>>);
+        Require (fType_ == Type::eMap);
+    }
+    auto v = Debug::UncheckedDynamicCast<const TIRep_<T>*> (fRep_.get ());
+    AssertNotNull (v);
+    return v->fVal;
+}
 
 VariantValue::VariantValue (const Memory::BLOB& val)
-    : fVal_{MakeSharedPtr<TIRep_<Memory::BLOB>> (val)}
+    : fType_{Type::eBLOB}
+    , fRep_{MakeSharedPtr<TIRep_<Memory::BLOB>> (val)}
 {
 }
 
 VariantValue::VariantValue (signed char val)
-    : fVal_{MakeSharedPtr<TIRep_<IntegerType_>> (val)}
+    : fType_{Type::eInteger}
+    , fInteger_{val}
 {
 }
 
 VariantValue::VariantValue (short int val)
-    : fVal_{MakeSharedPtr<TIRep_<IntegerType_>> (val)}
+    : fType_{Type::eInteger}
+    , fInteger_{val}
 {
 }
 
 VariantValue::VariantValue (int val)
-    : fVal_{MakeSharedPtr<TIRep_<IntegerType_>> (val)}
+    : fType_{Type::eInteger}
+    , fInteger_{val}
 {
 }
 
 VariantValue::VariantValue (long int val)
-    : fVal_{MakeSharedPtr<TIRep_<IntegerType_>> (val)}
+    : fType_{Type::eInteger}
+    , fInteger_{val}
 {
 }
 
 VariantValue::VariantValue (long long int val)
-    : fVal_{MakeSharedPtr<TIRep_<IntegerType_>> (val)}
+    : fType_{Type::eInteger}
+    , fInteger_{val}
 {
 }
 
 VariantValue::VariantValue (unsigned char val)
-    : fVal_{MakeSharedPtr<TIRep_<UnsignedIntegerType_>> (val)}
+    : fType_{Type::eUnsignedInteger}
+    , fUnsignedInteger_{val}
 {
 }
 
 VariantValue::VariantValue (unsigned short int val)
-    : fVal_{MakeSharedPtr<TIRep_<UnsignedIntegerType_>> (val)}
+    : fType_{Type::eUnsignedInteger}
+    , fUnsignedInteger_{val}
 {
 }
 
 VariantValue::VariantValue (unsigned int val)
-    : fVal_{MakeSharedPtr<TIRep_<UnsignedIntegerType_>> (val)}
+    : fType_{Type::eUnsignedInteger}
+    , fUnsignedInteger_{val}
 {
 }
 
 VariantValue::VariantValue (unsigned long int val)
-    : fVal_{MakeSharedPtr<TIRep_<UnsignedIntegerType_>> (val)}
+    : fType_{Type::eUnsignedInteger}
+    , fUnsignedInteger_{val}
 {
 }
 
 VariantValue::VariantValue (unsigned long long int val)
-    : fVal_{MakeSharedPtr<TIRep_<UnsignedIntegerType_>> (val)}
+    : fType_{Type::eUnsignedInteger}
+    , fUnsignedInteger_{val}
 {
 }
 
 VariantValue::VariantValue (float val)
-    : fVal_{MakeSharedPtr<TIRep_<FloatType_>> (val)}
+    : VariantValue{static_cast<FloatType_> (val)}
 {
 }
 
 VariantValue::VariantValue (double val)
-    : fVal_{MakeSharedPtr<TIRep_<FloatType_>> (val)}
+    : VariantValue{static_cast<FloatType_> (val)}
 {
 }
 
 VariantValue::VariantValue (long double val)
-    : fVal_{MakeSharedPtr<TIRep_<FloatType_>> (val)}
+    : fType_{Type::eFloat}
 {
+    const FloatType_ f = val;
+    memcpy (fInlineBytes_, &f, sizeof (f));
+}
+
+VariantValue::FloatType_ VariantValue::Float_ () const
+{
+    Require (fType_ == Type::eFloat);
+    FloatType_ f;
+    memcpy (&f, fInlineBytes_, sizeof (f));
+    return f;
 }
 
 VariantValue::VariantValue (const Date& val)
-    : fVal_{MakeSharedPtr<TIRep_<Date>> (val)}
+    : fType_{Type::eDate}
+    , fDate_{val}
 {
 }
 
 VariantValue::VariantValue (const DateTime& val)
-    : fVal_{MakeSharedPtr<TIRep_<DateTime>> (val)}
+    : fType_{Type::eDateTime}
+    , fRep_{MakeSharedPtr<TIRep_<DateTime>> (val)}
 {
 }
+
 VariantValue::VariantValue (const String& val)
-    : fVal_{MakeSharedPtr<TIRep_<String>> (val)}
+    : fType_{Type::eString}
+    , fRep_{MakeSharedPtr<TIRep_<String>> (val)}
 {
 }
+
 VariantValue::VariantValue (const map<wstring, VariantValue>& val)
-    : fVal_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (Mapping<String, VariantValue>{val})}
+    : fType_{Type::eMap}
+    , fRep_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (Mapping<String, VariantValue>{val})}
 {
 }
 
 VariantValue::VariantValue (const Mapping<String, VariantValue>& val)
-    : fVal_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (val)}
+    : fType_{Type::eMap}
+    , fRep_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (val)}
 {
 }
 
 VariantValue::VariantValue (Mapping<String, VariantValue>&& val)
-    : fVal_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (move (val))}
+    : fType_{Type::eMap}
+    , fRep_{MakeSharedPtr<TIRep_<Mapping<String, VariantValue>>> (move (val))}
 {
 }
 
 VariantValue::VariantValue (Sequence<VariantValue>&& val)
-    : fVal_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (move (val))}
+    : fType_{Type::eArray}
+    , fRep_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (move (val))}
 {
 }
 
 VariantValue::VariantValue (const Sequence<VariantValue>& val)
-    : fVal_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (val)}
+    : fType_{Type::eArray}
+    , fRep_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (val)}
 {
 }
 
 VariantValue::VariantValue (const Traversal::Iterable<VariantValue>& val)
-    : fVal_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (Sequence<VariantValue> (val))}
+    : fType_{Type::eArray}
+    , fRep_{MakeSharedPtr<TIRep_<Sequence<VariantValue>>> (Sequence<VariantValue> (val))}
 {
 }
 
@@ -270,23 +275,20 @@ VariantValue::VariantValue (const boost::json::value& val)
 
 bool VariantValue::empty () const
 {
-    if (fVal_ == nullptr) {
-        return true;
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return true;
+        }
         case Type::eBoolean:
         case Type::eInteger:
         case Type::eUnsignedInteger: {
             return false; // cannot be empty
         }
         case Type::eBLOB: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Memory::BLOB>*> (fVal_.get ());
-            return v->fVal.empty ();
+            return Shared_<Memory::BLOB> ().empty ();
         }
         case Type::eFloat: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<FloatType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return isnan (v->fVal);
+            return isnan (Float_ ());
         }
         case Type::eDate: {
             return false; // cannot be empty (a change since Stroika v2.1d11 - used to be v->fVal.empty ())
@@ -295,19 +297,13 @@ bool VariantValue::empty () const
             return false; // cannot be empty (a change since Stroika v2.1d11 - used to be v->fVal.empty ())
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.empty ();
+            return Shared_<String> ().empty ();
         }
         case Type::eMap: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Mapping<String, VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.empty ();
+            return Shared_<Mapping<String, VariantValue>> ().empty ();
         }
         case Type::eArray: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Sequence<VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.empty ();
+            return Shared_<Sequence<VariantValue>> ().empty ();
         }
         default: {
             return As<String> ().empty ();
@@ -322,28 +318,25 @@ String VariantValue::ToString () const
 
 bool VariantValue::AsBool_ () const
 {
-    if (fVal_ == nullptr) {
-        return false;
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return false;
+        }
         case Type::eBoolean: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<bool>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fBoolean_;
         }
         case Type::eString: {
-            //return tmp != "false";          // no need to worry about case etc - cuz XML-Schema  xs:boolean is case-sensitive
-            return As<String> () == "true"sv; // no need to worry about case etc - cuz XML-Schema  xs:boolean is case-sensitive
+            return Shared_<String> () == "true"sv; // no need to worry about case etc - cuz XML-Schema  xs:boolean is case-sensitive
         }
         case Type::eInteger: {
-            return As<IntegerType_> () != 0;
+            return fInteger_ != 0;
         }
         case Type::eUnsignedInteger: {
-            return As<UnsignedIntegerType_> () != 0;
+            return fUnsignedInteger_ != 0;
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-bool: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-bool: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to bool"sv});
         }
@@ -445,14 +438,12 @@ VariantValue VariantValue::Normalize () const
 
 Memory::BLOB VariantValue::AsBLOB_ () const
 {
-    if (fVal_ == nullptr) {
-        return Memory::BLOB{};
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return Memory::BLOB{};
+        }
         case Type::eBLOB: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Memory::BLOB>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Shared_<Memory::BLOB> ();
         }
         default: {
             return Cryptography::Encoding::Algorithm::Base64::Decode (As<String> ());
@@ -462,38 +453,28 @@ Memory::BLOB VariantValue::AsBLOB_ () const
 
 VariantValue::IntegerType_ VariantValue::AsInteger_ () const
 {
-    if (fVal_ == nullptr) {
-        return 0;
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return 0;
+        }
         case Type::eBoolean: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<bool>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fBoolean_;
         }
         case Type::eFloat: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<FloatType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return Math::Round<VariantValue::IntegerType_> (v->fVal);
+            return Math::Round<VariantValue::IntegerType_> (Float_ ());
         }
         case Type::eInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<IntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fInteger_;
         }
         case Type::eUnsignedInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<UnsignedIntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fUnsignedInteger_;
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
-            return Characters::Number::ParseQuietly<IntegerType_> (v->fVal).value_or (0);
+            return Characters::Number::ParseQuietly<IntegerType_> (Shared_<String> ()).value_or (0);
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-int: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-int: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to integer"sv});
         }
@@ -502,35 +483,27 @@ VariantValue::IntegerType_ VariantValue::AsInteger_ () const
 
 VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
 {
-    if (fVal_ == nullptr) {
-        return 0;
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return 0;
+        }
         case Type::eFloat: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<FloatType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return Math::Round<VariantValue::UnsignedIntegerType_> (v->fVal);
+            return Math::Round<VariantValue::UnsignedIntegerType_> (Float_ ());
         }
         case Type::eInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<IntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fInteger_;
         }
         case Type::eUnsignedInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<UnsignedIntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fUnsignedInteger_;
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
             // not sure this is right for high order bit set for unsigned long long?
             // --LGP 2013-08-25
-            return Characters::Number::ParseQuietly<UnsignedIntegerType_> (v->fVal).value_or (0);
+            return Characters::Number::ParseQuietly<UnsignedIntegerType_> (Shared_<String> ()).value_or (0);
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-uint: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-uint: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to unsigned integer"sv});
         }
@@ -539,34 +512,26 @@ VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
 
 VariantValue::FloatType_ VariantValue::AsFloatType_ () const
 {
-    if (fVal_ == nullptr) {
-        return Math::nan<FloatType_> ();
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return Math::nan<FloatType_> ();
+        }
         case Type::eInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<IntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return static_cast<FloatType_> (v->fVal);
+            return static_cast<FloatType_> (fInteger_);
         }
         case Type::eUnsignedInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<UnsignedIntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return static_cast<FloatType_> (v->fVal);
+            return static_cast<FloatType_> (fUnsignedInteger_);
         }
         case Type::eFloat: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<FloatType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Float_ ();
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
             // NB. this may return NAN if string not a well-formed number (including empty string case)
-            return Characters::Number::ParseQuietly<FloatType_> (v->fVal).value_or (NAN);
+            return Characters::Number::ParseQuietly<FloatType_> (Shared_<String> ()).value_or (NAN);
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-float: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-float: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to float"sv});
         }
@@ -575,28 +540,22 @@ VariantValue::FloatType_ VariantValue::AsFloatType_ () const
 
 Date VariantValue::AsDate_ () const
 {
-    if (fVal_ == nullptr) {
-        Execution::Throw (Date::FormatException::kThe); // until Stroika v2.1d11 this returned Date{}, but no nonger support empty Date objects
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            Execution::Throw (Date::FormatException::kThe); // until Stroika v2.1d11 this returned Date{}, but no nonger support empty Date objects
+        }
         case Type::eDate: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Date>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return fDate_;
         }
         case Type::eDateTime: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<DateTime>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.GetDate ();
+            return Shared_<DateTime> ().GetDate ();
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
-            return Date::Parse (v->fVal, Date::kISO8601Format);
+            return Date::Parse (Shared_<String> (), Date::kISO8601Format);
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-date: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-date: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to date"sv});
         }
@@ -605,28 +564,22 @@ Date VariantValue::AsDate_ () const
 
 DateTime VariantValue::AsDateTime_ () const
 {
-    if (fVal_ == nullptr) {
-        Execution::Throw (DateTime::FormatException::kThe); // until Stroika v2.1d11 this returned DateTime{}, but no longer support empty DateTime objects
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            Execution::Throw (DateTime::FormatException::kThe); // until Stroika v2.1d11 this returned DateTime{}, but no longer support empty DateTime objects
+        }
         case Type::eDate: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Date>*> (fVal_.get ());
-            AssertNotNull (v);
-            return DateTime{v->fVal};
+            return DateTime{fDate_};
         }
         case Type::eDateTime: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<DateTime>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Shared_<DateTime> ();
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
-            return DateTime::Parse (v->fVal, DateTime::kISO8601Format);
+            return DateTime::Parse (Shared_<String> (), DateTime::kISO8601Format);
         }
         default: {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-datetime: type={}, value={}"_f, fVal_->GetType (), *this);
+            DbgTrace ("failed coerce-to-datetime: type={}, value={}"_f, fType_, *this);
 #endif
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to date-time"sv});
         }
@@ -637,28 +590,25 @@ DateTime VariantValue::AsDateTime_ () const
 boost::json::value VariantValue::AsBoostJSONValue_ () const
 {
     using namespace boost;
-    if (fVal_ == nullptr) {
-        return json::value{nullptr};
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
         case Type::eNull: {
             return json::value{nullptr};
         }
         case Type::eBoolean: {
-            return As<bool> ();
+            return fBoolean_;
         }
         case Type::eString: {
             // I think boost uses / expects UTF8?
-            return As<String> ().AsUTF8<string> ().c_str ();
+            return Shared_<String> ().AsUTF8<string> ().c_str ();
         }
         case Type::eInteger: {
-            return As<IntegerType_> ();
+            return fInteger_;
         }
         case Type::eUnsignedInteger: {
-            return As<UnsignedIntegerType_> ();
+            return fUnsignedInteger_;
         }
         case Type::eFloat: {
-            return static_cast<double> (As<FloatType_> ());
+            return static_cast<double> (Float_ ());
         }
         case Type::eBLOB:
         case Type::eDate:
@@ -667,9 +617,8 @@ boost::json::value VariantValue::AsBoostJSONValue_ () const
             return As<String> ().AsASCII ().c_str ();
         }
         case Type::eArray: {
-            using Containers::Sequence;
-            Sequence<VariantValue> srcArray = As<Sequence<VariantValue>> ();
-            json::array            result;
+            const Sequence<VariantValue>& srcArray = Shared_<Sequence<VariantValue>> ();
+            json::array                   result;
             result.reserve (srcArray.size ());
             for (const auto& i : srcArray) {
                 result.push_back (i.As<json::value> ());
@@ -677,10 +626,8 @@ boost::json::value VariantValue::AsBoostJSONValue_ () const
             return result;
         }
         case Type::eMap: {
-            using Containers::Mapping;
-            Mapping<String, VariantValue> srcMap = As<Mapping<String, VariantValue>> ();
-            json::object                  result;
-            for (const auto& i : srcMap) {
+            json::object result;
+            for (const auto& i : Shared_<Mapping<String, VariantValue>> ()) {
                 result.insert (json::key_value_pair{i.fKey.As<String> ().AsUTF8<string> ().c_str (), i.fValue.As<json::value> ()});
             }
             return result;
@@ -694,65 +641,44 @@ boost::json::value VariantValue::AsBoostJSONValue_ () const
 
 String VariantValue::AsString_ () const
 {
-    if (fVal_ == nullptr) [[unlikely]] {
-        return String{};
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
         case Type::eNull: {
-            AssertNotReached ();
             return String{};
         }
         case Type::eBoolean: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<bool>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal ? "true"sv : "false"sv;
+            return fBoolean_ ? "true"sv : "false"sv;
         }
         case Type::eBLOB: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Memory::BLOB>*> (fVal_.get ());
-            AssertNotNull (v);
             // base64 on one line, as RFC 4648 (section 3.1) has it unless a format says otherwise - JSON, for one, does not
             using namespace Cryptography::Encoding::Algorithm;
-            return String{Base64::Encode (v->fVal, Base64::Options{.fLineBreak = Base64::LineBreak::eNone_LB})};
+            return String{Base64::Encode (Shared_<Memory::BLOB> (), Base64::Options{.fLineBreak = Base64::LineBreak::eNone_LB})};
         }
         case Type::eInteger: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<IntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return "{}"_f(v->fVal);
+            return "{}"_f(fInteger_);
         }
         case Type::eUnsignedInteger: {
             // Note - unsigned numbers converted to DECIMAL still as text representation
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<UnsignedIntegerType_>*> (fVal_.get ());
-            AssertNotNull (v);
-            return "{}"_f(v->fVal);
+            return "{}"_f(fUnsignedInteger_);
         }
         case Type::eFloat: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<FloatType_>*> (fVal_.get ());
-            AssertNotNull (v);
             using namespace Characters;
-            return Characters::ToString (v->fVal, Number::FloatToStringOptions::kRoundTrip);
+            return Characters::ToString (Float_ (), Number::FloatToStringOptions::kRoundTrip);
         }
         case Type::eDate: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Date>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.Format (Date::kISO8601Format);
+            return fDate_.Format (Date::kISO8601Format);
         }
         case Type::eDateTime: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<DateTime>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal.Format (DateTime::kISO8601Format);
+            return Shared_<DateTime> ().Format (DateTime::kISO8601Format);
         }
         case Type::eString: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<String>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Shared_<String> ();
         }
         case Type::eArray: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Sequence<VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            Characters::StringBuilder tmp;
+            const Sequence<VariantValue>& a = Shared_<Sequence<VariantValue>> ();
+            Characters::StringBuilder     tmp;
             tmp << "["sv;
-            for (auto i = v->fVal.begin (); i != v->fVal.end (); ++i) {
-                if (i != v->fVal.begin ()) {
+            for (auto i = a.begin (); i != a.end (); ++i) {
+                if (i != a.begin ()) {
                     tmp << ", "sv;
                 }
                 tmp << i->As<String> ();
@@ -761,12 +687,11 @@ String VariantValue::AsString_ () const
             return tmp;
         }
         case Type::eMap: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Mapping<String, VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            Characters::StringBuilder tmp;
+            const Mapping<String, VariantValue>& m = Shared_<Mapping<String, VariantValue>> ();
+            Characters::StringBuilder            tmp;
             tmp << "{"sv;
-            for (auto i = v->fVal.begin (); i != v->fVal.end (); ++i) {
-                if (i != v->fVal.begin ()) {
+            for (auto i = m.begin (); i != m.end (); ++i) {
+                if (i != m.begin ()) {
                     tmp << ", ";
                 }
                 tmp << i->fKey << " -> "sv << i->fValue.As<String> ();
@@ -783,34 +708,30 @@ String VariantValue::AsString_ () const
 
 Mapping<String, VariantValue> VariantValue::AsMapping_ () const
 {
-    if (fVal_ == nullptr) [[unlikely]] {
-        return Mapping<String, VariantValue>{};
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return Mapping<String, VariantValue>{};
+        }
         case Type::eMap: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Mapping<String, VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Shared_<Mapping<String, VariantValue>> ();
         }
         default: {
-            Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue of type {} to map"_f(fVal_->GetType ())});
+            Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue of type {} to map"_f(fType_)});
         }
     }
 }
 
 Sequence<VariantValue> VariantValue::AsSequence_ () const
 {
-    if (fVal_ == nullptr) [[unlikely]] {
-        return Sequence<VariantValue>{};
-    }
-    switch (fVal_->GetType ()) {
+    switch (fType_) {
+        case Type::eNull: {
+            return Sequence<VariantValue>{};
+        }
         case Type::eArray: {
-            auto v = Debug::UncheckedDynamicCast<const TIRep_<Sequence<VariantValue>>*> (fVal_.get ());
-            AssertNotNull (v);
-            return v->fVal;
+            return Shared_<Sequence<VariantValue>> ();
         }
         default: {
-            Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue of type {} to array"_f(fVal_->GetType ())});
+            Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue of type {} to array"_f(fType_)});
         }
     }
 }
