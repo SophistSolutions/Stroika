@@ -53,7 +53,7 @@ namespace Stroika::Foundation::Common {
     constexpr bool CountedValue<VALUE_TYPE, COUNTER_TYPE>::operator== (const CountedValue& rhs) const
         requires (equality_comparable<VALUE_TYPE>)
     {
-        return fValue == rhs.fValue and fValue == rhs.fValue;
+        return fValue == rhs.fValue and fCount == rhs.fCount;
     }
 
 }

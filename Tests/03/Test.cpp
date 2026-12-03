@@ -12,6 +12,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/Compare.h"
 #include "Stroika/Foundation/Common/Concepts.h"
+#include "Stroika/Foundation/Common/CountedValue.h"
 #include "Stroika/Foundation/Common/Endian.h"
 #include "Stroika/Foundation/Common/Enumeration.h"
 #include "Stroika/Foundation/Common/GUID.h"
@@ -985,6 +986,16 @@ namespace {
         static_assert (not IConstexprable<NonConstexprConstructor>);
         static_assert (not IConstexprable<NonConstexprDestructor>);
         [[maybe_unused]] constexpr OnlyIntConstructor kOne{1}; // what IConstexprable allows
+    }
+    GTEST_TEST (Foundation_Common, CountedValue_)
+    {
+        Debug::TraceContextBumper ctx{"CountedValue_"};
+        // equal just where both the value and the count are - as <=> has it
+        static_assert (CountedValue<int>{1, 2} == CountedValue<int>{1, 2});
+        static_assert (CountedValue<int>{1, 2} != CountedValue<int>{1, 3});
+        static_assert (CountedValue<int>{1, 2} != CountedValue<int>{2, 2});
+        static_assert ((CountedValue<int>{1, 2} <=> CountedValue<int>{1, 3}) != 0);
+        EXPECT_NE ((CountedValue<int>{1, 2}), (CountedValue<int>{1, 3}));
     }
 }
 #endif
