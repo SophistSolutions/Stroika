@@ -804,8 +804,13 @@ namespace Stroika::Foundation::Execution {
                 eAbortBeforeWaiting,
                 eDirectlyWait
             };
+#if qCompilerAndStdLib_InternalCompilerErrorTSubCopy_Buggy
+            static constexpr AbortFlag eAbortBeforeWaiting = AbortFlag::eAbortBeforeWaiting;
+            static constexpr AbortFlag eDirectlyWait       = AbortFlag::eDirectlyWait;
+#else
             using AbortFlag::eAbortBeforeWaiting;
             using AbortFlag::eDirectlyWait;
+#endif
 
         public:
             /**
