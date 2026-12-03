@@ -69,13 +69,11 @@ Characters::String SignalHandler::ToString () const
     Characters::StringBuilder sb;
     sb << "{"sv;
     sb << "type: "sv << GetType ();
-    // rough guess what to print...
-    if (fCall_.target_type () == typeid (void (*) (SignalID))) {
-        sb << ", target: "sv << "{}"_f(reinterpret_cast<const void*> (fCall_.target<void (*) (SignalID)> ()));
+    if (const auto* f = get_if<void (*) (SignalID)> (&fCall_)) {
+        sb << ", target: "sv << "{}"_f(reinterpret_cast<const void*> (*f));
     }
     else {
-        // type only/mainly interesting if not one of the above so we're printing nullptr
-        sb << ", targetType: "sv << fCall_.target_type ();
+        sb << ", targetType: "sv << get<function<void (SignalID)>> (fCall_).target_type ();
     }
     sb << "}"sv;
     return sb;
@@ -89,7 +87,7 @@ Characters::String SignalHandler::ToString () const
 
 /*
  *  Design note:
- *      Though it would be logical to use a BlockQueue<> here to implement the signal forwarding,
+ *      Though it would be logical to use a BlockingQueue<> here to implement the signal forwarding,
  *      we cannot since that code allocates memory, and could deadlock.
  */
 class SignalHandlerRegistry::SafeSignalsManager::Rep_ final {
@@ -97,9 +95,9 @@ private:
     void WaitForNextSig_ ()
     {
 #if qStroika_Platform_POSIX
-        fRecievedSig_.Wait ();
+        fReceivedSig_.Wait ();
 #elif qStroika_Platform_Windows
-        Verify (::WaitForSingleObject (fRecievedSig_, INFINITE) == WAIT_OBJECT_0);
+        Verify (::WaitForSingleObject (fReceivedSig_, INFINITE) == WAIT_OBJECT_0);
 #endif
     }
     // Called by the signal handler (NotifyOfArrivalOfPossiblySafeSignal), so it takes no lock (see SignalHandler::Type): sem_post,
@@ -108,9 +106,9 @@ private:
     {
         fWorkMaybeAvailable_ = true;
 #if qStroika_Platform_POSIX
-        fRecievedSig_.Set ();
+        fReceivedSig_.Set ();
 #elif qStroika_Platform_Windows
-        (void)::SetEvent (fRecievedSig_);
+        (void)::SetEvent (fReceivedSig_);
 #endif
     }
 
@@ -118,8 +116,8 @@ public:
     Rep_ ()
     {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper trcCtx{L"Stroika::Foundation::Execution::SignalHandlerRegistry::SafeSignalsManager::Rep_::CTOR",
-                                         Stroika_Foundation_Debug_OptionalizeTraceArgs (L"this=%p", this)};
+        Debug::TraceContextBumper trcCtx{Stroika_Foundation_Debug_OptionalizeTraceArgs (
+            "Stroika::Foundation::Execution::SignalHandlerRegistry::SafeSignalsManager::Rep_::CTOR", "this={}"_f, static_cast<const void*> (this))};
 #endif
         fBlockingQueuePusherThread_ = Thread::New (
             [this] () {
@@ -130,9 +128,9 @@ public:
                     Thread::CheckForInterruption ();
                     WaitForNextSig_ ();
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("fRecievedSig_ wait complete (either arrival or timeout): fLastSignalRecieved_ = {}"_f, fLastSignalRecieved_.load ());
+                    DbgTrace ("fReceivedSig_ wait complete (either arrival or timeout): fLastSignalReceived_ = {}"_f, fLastSignalReceived_.load ());
 #endif
-                    if (fLastSignalRecieved_ < NSIG) {
+                    if (fLastSignalReceived_ < NSIG) {
                     Again:
                         for (int i = 0; i < NSIG; ++i) {
                             while (fIncomingSignalCounts_[i] > 0) {
@@ -143,7 +141,7 @@ public:
                                 // temporary in a range-for's initializer - as a lock - lives until the loop ends)
                                 Set<SignalHandler> handlers = fState_.cget ()->fHandlers.LookupValue (i);
                                 for (const SignalHandler& sh : handlers) {
-                                    Assert (sh.GetType () == SignalHandler::Type::eSafe);
+                                    Assert (sh.GetType () == SignalHandler::eOnSafeThread);
                                     {
                                         // one removed since the copy is not called (see SetSignalHandlers); checked, and marked
                                         // running, under the lock the removal is made with
@@ -160,19 +158,19 @@ public:
                             }
                         }
 
-                        // reset fLastSignalRecieved_ as a shortcut
-                        fLastSignalRecieved_ = NSIG;
+                        // reset fLastSignalReceived_ as a shortcut
+                        fLastSignalReceived_ = NSIG;
                         // but check for races, and reset
                         for (int i = 0; i < NSIG; ++i) {
                             while (fIncomingSignalCounts_[i] > 0) {
-                                fLastSignalRecieved_ = i;
+                                fLastSignalReceived_ = i;
                                 DbgTrace ("Rare, but possible race avoidance"_f);
                                 goto Again;
                             }
                         }
                     }
                     // When we set fWorkMaybeAvailable_ false, do one more time around loop so no race - if we set from true to false
-                    // we always recehck protected data (and mutex not signal safe)
+                    // we always recheck protected data (and mutex not signal safe)
                     if (fWorkMaybeAvailable_.exchange (false)) {
                         goto Again;
                     }
@@ -188,7 +186,7 @@ public:
                                          Stroika_Foundation_Debug_OptionalizeTraceArgs ("this={}"_f, static_cast<const void*> (this))};
         Assert (fBlockingQueuePusherThread_.IsDone ()); // ~SafeSignalsManager stops it (Stop)
 #if qStroika_Platform_Windows
-        Verify (::CloseHandle (fRecievedSig_));
+        Verify (::CloseHandle (fReceivedSig_));
 #endif
     }
 
@@ -227,11 +225,11 @@ public:
     void NotifyOfArrivalOfPossiblySafeSignal (SignalID signal) noexcept
     {
         Require (0 <= signal and signal < static_cast<SignalID> (std::size (fIncomingSignalCounts_)));
-        // Check fHanlderAvailable_ [] as a performance optimizaiton. This gets called by direct-sginals, even when there are no safe signals to
+        // Check fHandlerAvailable_ [] as a performance optimization. This gets called by direct signals, even when there are no safe signals to
         // be delegated to
-        if (fHanlderAvailable_[signal]) {
+        if (fHandlerAvailable_[signal]) {
             fIncomingSignalCounts_[signal]++;
-            fLastSignalRecieved_ = signal; // used as a quick check
+            fLastSignalReceived_ = signal; // used as a quick check
             Tell2WakeAfterDataUpdate_ ();
         }
     }
@@ -265,8 +263,8 @@ public:
 private:
     void PopulateSafeSignalHandlersCache_ (SignalID signal)
     {
-        Require (0 <= signal and signal < static_cast<SignalID> (std::size (fHanlderAvailable_)));
-        fHanlderAvailable_[signal] = fState_.rwget ()->fHandlers.Lookup (signal).has_value ();
+        Require (0 <= signal and signal < static_cast<SignalID> (std::size (fHandlerAvailable_)));
+        fHandlerAvailable_[signal] = fState_.rwget ()->fHandlers.Lookup (signal).has_value ();
     }
 
 private:
@@ -278,24 +276,24 @@ private:
     };
     using StateLock_ = WaitableSynchronized<State_>::WriteLock;
     WaitableSynchronized<State_> fState_;
-    atomic<bool>                 fHanlderAvailable_[NSIG]{}; // if true post to blocking q; the signal handler reads it
+    atomic<bool>                 fHandlerAvailable_[NSIG]{}; // if true post to blocking q; the signal handler reads it
 
 private:
     /*
-     *  Instead of maintaining an acutal Q, just maintain a count of number of signals recieved for each signal number.
-     *  This means signals not necessarily delivered in order, but this appraoch has the advantage of using a small amount of memory to
+     *  Instead of maintaining an actual Q, just maintain a count of number of signals received for each signal number.
+     *  This means signals not necessarily delivered in order, but this approach has the advantage of using a small amount of memory to
      *  essentially guarantee no overflow
      */
     atomic<unsigned int> fIncomingSignalCounts_[NSIG]{};
-    atomic<SignalID>     fLastSignalRecieved_{NSIG};
-    Thread::Ptr fBlockingQueuePusherThread_; // no need to synchonize cuz only called from thread which constructs/destroys safetymfg
+    atomic<SignalID>     fLastSignalReceived_{NSIG};
+    Thread::Ptr fBlockingQueuePusherThread_; // no need to synchronize: used only by the thread that constructs and destroys the SafeSignalsManager
 
 private:
     atomic<bool> fWorkMaybeAvailable_{false};
 #if qStroika_Platform_POSIX
-    Execution::Platform::POSIX::SemWaitableEvent fRecievedSig_;
+    Execution::Platform::POSIX::SemWaitableEvent fReceivedSig_;
 #elif qStroika_Platform_Windows
-    HANDLE fRecievedSig_{::CreateEvent (nullptr, FALSE, FALSE, nullptr)}; // auto-reset
+    HANDLE fReceivedSig_{::CreateEvent (nullptr, FALSE, FALSE, nullptr)}; // auto-reset
 #endif
 };
 
@@ -363,7 +361,7 @@ SignalHandlerRegistry::SafeSignalsManager::~SafeSignalsManager ()
  ********************************************************************************
  */
 
-const SignalHandler SignalHandlerRegistry::kIGNORED = SignalHandler{SIG_IGN, SignalHandler::Type::eDirect};
+constinit const SignalHandler SignalHandlerRegistry::kIGNORED{SignalHandler::IgnoredTag_{}};
 
 SignalHandlerRegistry::~SignalHandlerRegistry ()
 {
@@ -433,7 +431,7 @@ void SignalHandlerRegistry::Update_ (SignalID signal, const function<Set<SignalH
         Set<SignalHandler> handlers = change (was);
         SetSignalHandlers_ (signal, handlers);
         removedSafe = Set<SignalHandler>{
-            was.Where ([&] (const SignalHandler& h) { return h.GetType () == SignalHandler::eSafe and not handlers.Contains (h); })};
+            was.Where ([&] (const SignalHandler& h) { return h.GetType () == SignalHandler::eOnSafeThread and not handlers.Contains (h); })};
 #if defined(__cpp_lib_atomic_shared_ptr)
         rep = SafeSignalsManager::sTheRep_.load ();
 #else
@@ -454,10 +452,10 @@ void SignalHandlerRegistry::SetSignalHandlers_ (SignalID signal, const Set<Signa
     Set<SignalHandler> safeHandlers;
     handlers.Apply ([&directHandlers, &safeHandlers] (SignalHandler si) {
         switch (si.GetType ()) {
-            case SignalHandler::Type::eDirect: {
+            case SignalHandler::Type::eInSignalHandler: {
                 directHandlers.Add (si);
             } break;
-            case SignalHandler::Type::eSafe: {
+            case SignalHandler::Type::eOnSafeThread: {
                 safeHandlers.Add (si);
             } break;
         }
@@ -502,14 +500,16 @@ void SignalHandlerRegistry::SetSignalHandlers_ (SignalID signal, const Set<Signa
     /*
      *  Update the signal handler's table (fDirectSignalHandlersCache_) - under fDirectHandlers_'s lock, so one update at a time:
      *  empty the slots of handlers no longer wanted, then put new ones in empty slots - each slot stored on its own, and no
-     *  handler moved, so a signal arriving meanwhile sees each handler at most once. kIGNORED (SIG_IGN) is no function to call.
+     *  handler moved, so a signal arriving meanwhile sees each handler at most once. kIGNORED (no function), or a SIG_IGN
+     *  handler, is nothing to call.
      */
     Require (0 <= signal and signal < static_cast<SignalID> (std::size (fDirectSignalHandlersCache_)));
     vector<void (*) (SignalID)> wanted;
     for (const SignalHandler& sh : l->LookupValue (signal)) {
-        Assert (sh.fDirectCall_ != nullptr); // a direct handler is a function pointer - see SignalHandler's constructors
-        if (sh.fDirectCall_ != SIG_IGN) {
-            wanted.push_back (sh.fDirectCall_);
+        const auto* f = get_if<void (*) (SignalID)> (&sh.fCall_);
+        Assert (f != nullptr); // one run in the signal handler is a function pointer - see SignalHandler's constructors
+        if (*f != nullptr and *f != SIG_IGN) {
+            wanted.push_back (*f);
         }
     }
     auto& slots = fDirectSignalHandlersCache_[signal];
@@ -749,8 +749,8 @@ void SignalHandlerRegistry::FirstPassSignalHandler_ (SignalID signal)
      *      >   Be CAREFUL to do as little as possible here.
      */
 #if qDoDbgTraceOnSignalHandlers_
-    Debug::TraceContextBumper trcCtx{L"Stroika::Foundation::Execution::SignalHandlerRegistry::FirstPassSignalHandler_", L"signal = %s",
-                                     SignalToName (signal).c_str ()};
+    Debug::TraceContextBumper trcCtx{Stroika_Foundation_Debug_OptionalizeTraceArgs (
+        "Stroika::Foundation::Execution::SignalHandlerRegistry::FirstPassSignalHandler_", "signal = {}"_f, SignalToName (signal))};
 #endif
 #if qDoBacktraceOnFirstPassSignalHandler_ and qStroika_Foundation_Debug_DefaultTracingOn
     {

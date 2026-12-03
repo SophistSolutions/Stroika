@@ -88,7 +88,7 @@ namespace {
             Execution::Platform::Windows::RegisterDefaultHandler_StructuredException ();
 #endif
             Debug::RegisterDefaultFatalErrorHandlers (DefaultLoggingFatalErrorHandler);
-            SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::Type::eDirect});
+            SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::eInSignalHandler});
         }
 
         int Run (const CommandLine& cmdLine)

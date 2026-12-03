@@ -508,7 +508,7 @@ pid_t Main::LoggerServiceWrapper::_GetServicePID () const
  */
 
 Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl ()
-    : fOurSignalHandler_{[this] (SignalID signum) { SignalHandler_ (signum); }}
+    : fOurSignalHandler_{[this] (SignalID signum) { SafeThreadSignalHandler_ (signum); }, SignalHandler::eOnSafeThread}
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     DbgTrace ("Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl: this={}"_f, static_cast<const void*> (this));
@@ -590,14 +590,14 @@ void Main::BasicUNIXServiceImpl::_RunAsService ()
     shared_ptr<IApplicationRep> appRep = fAppRep_.load ();
     RequireNotNull (appRep); // must call Attach_ first
 
-    // The run thread before the signal handlers: SIGINT's and SIGTERM's (SignalHandler_) aborts it
+    // The run thread before the signal handlers: SIGINT's and SIGTERM's (SafeThreadSignalHandler_) aborts it
     fStopRequested_ = false;
     fRunThread_.store (Thread::New ([appRep] () { appRep->MainLoop ([] () {}); }, Thread::eAutoStart, kServiceRunThreadName_));
     [[maybe_unused]] auto&& cleanupSigHanders = Execution::Finally ([this] () noexcept {
         Thread::SuppressInterruptionInContext suppressThreadInterupts;
-        SetupSignalHanlders_ (false);
+        SetupSignalHandlers_ (false);
     });
-    SetupSignalHanlders_ (true);
+    SetupSignalHandlers_ (true);
 
     [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept {
         Thread::SuppressInterruptionInContext suppressThreadInterupts;
@@ -626,9 +626,9 @@ void Main::BasicUNIXServiceImpl::_RunDirectly (const optional<Time::Duration>& r
     fRunThread_.store (Thread::New ([appRep] () { appRep->MainLoop ([] () {}); }, Thread::eAutoStart, kServiceRunThreadName_));
     [[maybe_unused]] auto&& cleanupSigHanders = Execution::Finally ([this] () noexcept {
         Thread::SuppressInterruptionInContext suppressThreadInterupts;
-        SetupSignalHanlders_ (false);
+        SetupSignalHandlers_ (false);
     });
-    SetupSignalHanlders_ (true);
+    SetupSignalHandlers_ (true);
     Thread::Ptr        t = fRunThread_.load ();
     Thread::CleanupPtr stopper{Thread::CleanupPtr::eAbortBeforeWaiting}; // another thread to stop the mainloop after runFor
     if (runFor) {
@@ -728,7 +728,7 @@ pid_t Main::BasicUNIXServiceImpl::_GetServicePID () const
     return 0;
 }
 
-void Main::BasicUNIXServiceImpl::SetupSignalHanlders_ (bool install)
+void Main::BasicUNIXServiceImpl::SetupSignalHandlers_ (bool install)
 {
     if (install) {
         SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, fOurSignalHandler_);
@@ -755,11 +755,11 @@ void Main::BasicUNIXServiceImpl::_CleanupDeadService ()
     (void)::unlink (_GetPIDFileName ().c_str ());
 }
 
-void Main::BasicUNIXServiceImpl::SignalHandler_ (SignalID signum)
+void Main::BasicUNIXServiceImpl::SafeThreadSignalHandler_ (SignalID signum)
 {
     // NOTE - this is only safe due to the use of SignalHandlerRegistry::SafeSignalsManager
     Debug::TraceContextBumper traceCtx{Stroika_Foundation_Debug_OptionalizeTraceArgs (
-        "Stroika::Frameworks::Service::Main::BasicUNIXServiceImpl::SignalHandler_", "signal = {}"_f, SignalToName (signum))};
+        "Stroika::Frameworks::Service::Main::BasicUNIXServiceImpl::SafeThreadSignalHandler_", "signal = {}"_f, SignalToName (signum))};
     // VERY PRIMITIVE IMPL FOR NOW -- LGP 2011-09-24
     switch (signum) {
         case SIGINT:
@@ -784,7 +784,7 @@ void Main::BasicUNIXServiceImpl::SignalHandler_ (SignalID signum)
 Main::WindowsService* Main::WindowsService::s_SvcRunningTHIS_ = nullptr;
 
 Main::WindowsService::WindowsService ()
-    : fOurSignalHandler_{[this] (SignalID signum) { SignalHandler_ (signum); }}
+    : fOurSignalHandler_{[this] (SignalID signum) { SafeThreadSignalHandler_ (signum); }, SignalHandler::eOnSafeThread}
     , fServiceStatus_{}
 {
     fServiceStatus_.dwServiceType      = SERVICE_WIN32_OWN_PROCESS;
@@ -929,7 +929,7 @@ void Main::WindowsService::_RunAsService ()
 void Main::WindowsService::_RunDirectly (const optional<Time::Duration>& runFor)
 {
     shared_ptr<IApplicationRep> appRep = fAppRep_;
-    // The run thread before the signal handlers: Ctrl+C's and Ctrl+Break's (SignalHandler_) aborts it. No SIGTERM or SIGHUP:
+    // The run thread before the signal handlers: Ctrl+C's and Ctrl+Break's (SafeThreadSignalHandler_) aborts it. No SIGTERM or SIGHUP:
     // Windows sends a program neither (@see Main, "Stopping and reloading")
     fStopRequested_ = false;
     fRunThread_ = Execution::Thread::New ([appRep] () { appRep->MainLoop ([] () {}); }, Execution::Thread::eAutoStart, kServiceRunThreadName_);
@@ -1123,7 +1123,7 @@ void Main::WindowsService::OnStopRequest_ () noexcept
     }
 }
 
-void Main::WindowsService::SignalHandler_ (SignalID signum)
+void Main::WindowsService::SafeThreadSignalHandler_ (SignalID signum)
 {
     OnStopSignal_ (signum, &fStopRequested_, fRunThread_);
 }

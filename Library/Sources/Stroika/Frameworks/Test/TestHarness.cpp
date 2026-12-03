@@ -122,7 +122,7 @@ vector<string> Test::Setup ([[maybe_unused]] int argc, [[maybe_unused]] const ch
 #endif
     Debug::RegisterDefaultFatalErrorHandlers (FatalErrorHandler_);
     using namespace Execution;
-    SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{FatalSignalHandler_, SignalHandler::Type::eDirect});
+    SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{FatalSignalHandler_, SignalHandler::eInSignalHandler});
 #if qStroika_Platform_POSIX
     SignalHandlerRegistry::InstallAlternateSignalStack (); // so a stack overflow in a test (on its main thread) still reports
 #endif

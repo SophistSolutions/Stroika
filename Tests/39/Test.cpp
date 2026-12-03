@@ -44,7 +44,7 @@ namespace {
             static atomic<bool> sCalled;
             sCalled = false;
             SignalHandlerRegistry::sThe.SetSignalHandlers (
-                SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { sCalled = true; }, SignalHandler::eDirect});
+                SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { sCalled = true; }, SignalHandler::eInSignalHandler});
             [[maybe_unused]] auto&& cleanup2 = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
             ::raise (SIGINT);
             EXPECT_TRUE (sCalled);
@@ -63,7 +63,7 @@ namespace {
             {
                 atomic<bool> called{false};
                 SignalHandlerRegistry::sThe.SetSignalHandlers (
-                    SIGINT, SignalHandler{[&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }});
+                    SIGINT, SignalHandler{[&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }, SignalHandler::eOnSafeThread});
                 ::raise (SIGINT);
                 Execution::Sleep (0.5s); // delivery could be delayed because signal is pushed to another thread
                 EXPECT_TRUE (called);
@@ -75,7 +75,7 @@ namespace {
             {
                 Synchronized<bool> called = false;
                 SignalHandlerRegistry::sThe.SetSignalHandlers (
-                    SIGINT, SignalHandler ([&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }));
+                    SIGINT, SignalHandler ([&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }, SignalHandler::eOnSafeThread));
                 ::raise (SIGINT);
                 Execution::Sleep (0.5s); // delivery could be delayed because signal is pushed to another thread
                 EXPECT_TRUE (called.load ());
@@ -103,7 +103,7 @@ namespace {
         for (SignalID s : crashSignals) {
             Set<SignalHandler> handlers = SignalHandlerRegistry::sThe.GetSignalHandlers (s);
             EXPECT_EQ (handlers.size (), 1u);
-            EXPECT_TRUE (handlers.All ([] (const SignalHandler& h) { return h.GetType () == SignalHandler::Type::eDirect; }));
+            EXPECT_TRUE (handlers.All ([] (const SignalHandler& h) { return h.GetType () == SignalHandler::eInSignalHandler; }));
         }
     }
 }
@@ -118,7 +118,7 @@ namespace {
         SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT);
         {
             SignalHandlerRegistry::SafeSignalsManager safeSignals;
-            SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}});
+            SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}, SignalHandler::eOnSafeThread});
             EXPECT_EQ (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).size (), 1u);
         }
         EXPECT_TRUE (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).empty ());
@@ -137,7 +137,7 @@ namespace {
         static atomic<int>      sCalls;
         sCalls = 0;
         SignalHandlerRegistry::sThe.SetSignalHandlers (
-            SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ++sCalls; }, SignalHandler::eDirect});
+            SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ++sCalls; }, SignalHandler::eInSignalHandler});
         ::raise (SIGINT);
         ::raise (SIGINT);
         EXPECT_EQ (sCalls, 2);
@@ -159,7 +159,8 @@ namespace {
             t = Thread::New (
                 [] () {
                     for (unsigned int i = 0; i < kAddsPerThread_; ++i) {
-                        SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}});
+                        SignalHandlerRegistry::sThe.AddSignalHandler (
+                            SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}, SignalHandler::eOnSafeThread});
                     }
                 },
                 Thread::eAutoStart);
@@ -189,13 +190,14 @@ namespace {
         sFirstRunning = sMarkerCalled = false;
         auto handler                  = [] (int me) {
             return SignalHandler{function<void (SignalID)>{[me] (SignalID) {
-                ++sCalls[me];
-                if (int none = -1; sFirst.compare_exchange_strong (none, me)) {
-                    sFirstRunning = true;
-                    Execution::Sleep (1s);
-                    sFirstRunning = false;
-                }
-            }}};
+                                     ++sCalls[me];
+                                     if (int none = -1; sFirst.compare_exchange_strong (none, me)) {
+                                         sFirstRunning = true;
+                                         Execution::Sleep (1s);
+                                         sFirstRunning = false;
+                                     }
+                                 }},
+                                 SignalHandler::eOnSafeThread};
         };
         SignalHandler handlers[2] = {handler (0), handler (1)};
         SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, Set<SignalHandler>{handlers[0], handlers[1]});
@@ -208,7 +210,7 @@ namespace {
         int other = 1 - first;
         SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, handlers[other]); // its call is still to come, for that SIGINT
         // a marker, so the next SIGINT is handled, and when it is called that first SIGINT is done with
-        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}};
+        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}, SignalHandler::eOnSafeThread};
         SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, marker);
         SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, handlers[first]); // it is running now
         EXPECT_FALSE (sFirstRunning);
@@ -234,9 +236,10 @@ namespace {
         sCalls        = 0;
         sMarkerCalled = false;
         sSelf         = SignalHandler{function<void (SignalID)>{[] (SignalID) {
-            ++sCalls;
-            SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, *sSelf);
-        }}};
+                                  ++sCalls;
+                                  SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, *sSelf);
+                                      }},
+                                      SignalHandler::eOnSafeThread};
         SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, *sSelf);
         ::raise (SIGINT);
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; sCalls == 0 and Time::GetTickCount () < giveUpAt;) {
@@ -244,7 +247,7 @@ namespace {
         }
         ASSERT_EQ (sCalls, 1);
         // a marker, so the next SIGINT is handled - and when the marker is called, the self-removed handler has returned
-        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}};
+        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}, SignalHandler::eOnSafeThread};
         SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, marker);
         ::raise (SIGINT);
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not sMarkerCalled and Time::GetTickCount () < giveUpAt;) {
@@ -304,7 +307,7 @@ namespace {
                 SignalHandlerRegistry::sThe.SetSignalHandlers (s, handlers);
             }
         });
-        SignalHandler           exit42{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ::_exit (42); }, SignalHandler::eDirect};
+        SignalHandler exit42{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ::_exit (42); }, SignalHandler::eInSignalHandler};
         SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (exit42, overflowSignals);
         // A stack overflow ends the process it happens in, so it happens in a forked copy of this one: fork copies only the calling
         // thread - this, the main thread - with its alternate signal stack, so that is the thread that opts in

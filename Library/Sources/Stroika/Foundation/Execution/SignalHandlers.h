@@ -10,6 +10,7 @@
 #include <csignal>
 #include <functional>
 #include <mutex>
+#include <variant>
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/UniqueID.h"
@@ -31,7 +32,7 @@
  */
 
 /**
- *  \brief qStroika_Foundation_Execution_SignalHandlers_MaxDirectPerSignal - how many direct (eDirect) handlers one signal may have
+ *  \brief qStroika_Foundation_Execution_SignalHandlers_MaxDirectPerSignal - how many direct (eInSignalHandler) handlers one signal may have
  *         at once; Stroika adds at most one to any signal
  *
  *  The signal handler reads them from a fixed table - it may not use a container (see SignalHandlerRegistry) - so this sizes it.
@@ -48,7 +49,7 @@
 namespace Stroika::Foundation::Execution {
 
     /**
-     *  \brief A function to call on a signal, with its Type - direct or safe, which decides what it may do (see Type)
+     *  \brief A function to call on a signal, with its Type - where it runs, which decides what it may do (see Type)
      *
      *  Only its copies compare equal to it (see operator<=>) - so to remove one from SignalHandlerRegistry, keep the one added.
      */
@@ -57,9 +58,9 @@ namespace Stroika::Foundation::Execution {
         /**
          *  \brief Where a handler runs - and so what it may do
          *
-         *  eDirect: in the signal's own context - called from the signal handler Stroika installs, on whichever thread the
-         *  signal interrupted, at whatever point it interrupted it. So it is a signal handler as C++ means it, and may do only
-         *  what the C++ standard calls signal-safe ([support.signal]: https://eel.is/c++draft/support.signal):
+         *  eInSignalHandler (a 'direct' handler): in the signal's own context - called from the signal handler Stroika installs,
+         *  on whichever thread the signal interrupted, at whatever point it interrupted it. So it is a signal handler as C++ means
+         *  it, and may do only what the C++ standard calls signal-safe ([support.signal]: https://eel.is/c++draft/support.signal):
          *      o   plain lock-free atomic operations (atomic<T> where is_always_lock_free), and the few standard library
          *          functions the standard names signal-safe (abort, _Exit, quick_exit, memcpy, memmove, ...);
          *      o   on POSIX also its async-signal-safe functions (write, sem_post, ... - the list:
@@ -69,48 +70,47 @@ namespace Stroika::Foundation::Execution {
          *  signal interrupted held the same lock (#128). So a direct handler is a noexcept function pointer that does next to
          *  nothing - sets a lock-free flag - or ends the process (a crash handler: abort ()).
          *
-         *  eSafe: on SafeSignalsManager's thread, soon after: the signal handler only counts the signal's arrival (lock-free),
-         *  and that thread then calls the handler as ordinary code - once per arrival counted - so it may do anything. An
-         *  exception it throws is ignored (but a thread abort). The price: it runs later, and not on the thread the signal
-         *  interrupted. Needs a SafeSignalsManager (see it).
+         *  eOnSafeThread (a 'safe' handler): on SafeSignalsManager's thread, soon after: the signal handler only counts the
+         *  signal's arrival (lock-free), and that thread then calls the handler as ordinary code - once per arrival counted - so
+         *  it may do anything. An exception it throws is ignored (but a thread abort). The price: it runs later, and not on the
+         *  thread the signal interrupted. Needs a SafeSignalsManager (see it).
          *
          *  \note POSIX itself may merge arrivals of one signal that come while it is pending, before any handler sees them.
          */
         enum class Type {
-            eDirect,
-            eSafe,
+            eInSignalHandler,
+            eOnSafeThread,
 
-            eDEFAULT = eSafe,
+            eDirect [[deprecated ("Since Stroika v3.0d26 use eInSignalHandler")]]                             = eInSignalHandler,
+            eSafe [[deprecated ("Since Stroika v3.0d26 use eOnSafeThread")]]                                  = eOnSafeThread,
+            eDEFAULT [[deprecated ("Since Stroika v3.0d26 - name the Type: eOnSafeThread is what this was")]] = eOnSafeThread,
         };
         friend constexpr Common::EnumBounds<Type> EnumBoundsOf (Type)
         {
-            return {Type::eDirect, Type::eSafe};
+            return {Type::eInSignalHandler, Type::eOnSafeThread};
         }
 
     public:
         /**
          */
-        static constexpr Type eDirect = Type::eDirect;
+        static constexpr Type eInSignalHandler = Type::eInSignalHandler;
 
     public:
         /**
          */
-        static constexpr Type eSafe = Type::eSafe;
+        static constexpr Type eOnSafeThread = Type::eOnSafeThread;
 
     public:
         /**
-         *  A direct (eDirect) handler must be a noexcept function pointer - calling a std::function is not signal-safe (see
-         *  Type). A safe (eSafe) handler may be any of these.
-         *
-         *  \note   The function overload makes a safe handler; before Stroika v3.0d26 it took a Type too (now deprecated).
+         *  The Type is always given, so code that makes a handler says where it runs (see Type). One run in the signal handler
+         *  (eInSignalHandler) must be a noexcept function pointer - calling a std::function is not signal-safe. One run on the
+         *  safe thread (eOnSafeThread) may be any of these.
          */
         SignalHandler ()                     = delete;
         SignalHandler (const SignalHandler&) = default;
-        SignalHandler (void (*signalHandler) (SignalID) noexcept, Type type = Type::eDEFAULT); ///< \brief A direct or a safe handler
-        SignalHandler (void (*signalHandler) (SignalID), Type type = Type::eDEFAULT); ///< \pre type == eSafe, or signalHandler is SIG_IGN
-        SignalHandler (const function<void (SignalID)>& signalHandler);               ///< \brief A safe (eSafe) handler
-        [[deprecated ("Since Stroika v3.0d26 - a function makes only a safe handler: drop the Type; a direct one is a noexcept "
-                      "function pointer")]] SignalHandler (const function<void (SignalID)>& signalHandler, Type type);
+        SignalHandler (void (*signalHandler) (SignalID) noexcept, Type type); ///< \brief A handler of either Type
+        SignalHandler (void (*signalHandler) (SignalID), Type type);          ///< \pre type == eOnSafeThread, or signalHandler is SIG_IGN
+        SignalHandler (const function<void (SignalID)>& signalHandler, Type type); ///< \pre type == eOnSafeThread
 
     public:
         nonvirtual Type GetType () const;
@@ -140,13 +140,31 @@ namespace Stroika::Foundation::Execution {
         nonvirtual bool operator== (const SignalHandler& rhs) const;
 
     private:
-        Type                      fType_;
-        function<void (SignalID)> fCall_;
-        void (*fDirectCall_) (SignalID){nullptr}; // the same function, as the signal handler can call it - set if made from one
-        Common::UniqueID<SignalHandler> fIdentity_{Common::UniqueID<SignalHandler>::New ()}; // a copy keeps it
+        struct IgnoredTag_ {};
+        // kIGNORED's: no function to call, and for identity UniqueID's none, which no other SignalHandler has - all known at
+        // compile time, so kIGNORED is constinit: usable before main ()
+        constexpr SignalHandler (IgnoredTag_) noexcept;
+
+    private:
+        Type fType_;
+        // a function pointer - which the signal handler (FirstPassSignalHandler_) can call - or, run on the safe thread only,
+        // any function
+        variant<void (*) (SignalID), function<void (SignalID)>> fCall_;
+        Common::UniqueID<SignalHandler>                         fIdentity_{Common::UniqueID<SignalHandler>::New ()}; // a copy keeps it
 
     private:
         friend class SignalHandlerRegistry;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use eInSignalHandler")]] static constexpr Type eDirect = Type::eInSignalHandler;
+        [[deprecated ("Since Stroika v3.0d26 use eOnSafeThread")]] static constexpr Type    eSafe   = Type::eOnSafeThread;
+        [[deprecated ("Since Stroika v3.0d26 - name the Type: SignalHandler{f, SignalHandler::eOnSafeThread} is what this "
+                      "made")]] SignalHandler (void (*signalHandler) (SignalID) noexcept);
+        [[deprecated ("Since Stroika v3.0d26 - name the Type: SignalHandler{f, SignalHandler::eOnSafeThread} is what this "
+                      "made")]] SignalHandler (void (*signalHandler) (SignalID));
+        [[deprecated ("Since Stroika v3.0d26 - name the Type: SignalHandler{f, SignalHandler::eOnSafeThread} is what this "
+                      "made")]] SignalHandler (const function<void (SignalID)>& signalHandler);
     };
 
     /**
@@ -176,10 +194,12 @@ namespace Stroika::Foundation::Execution {
     class SignalHandlerRegistry {
     public:
         /**
-         *  If this handler is set to the the ONLY handler for a given signal, then that signal handler is
+         *  If this handler is set to the ONLY handler for a given signal, then that signal handler is
          *  effectively ignored.
          *
          *  To get the signal to be handled the DEFAULT way - remove all signal handlers.
+         *
+         *  It is constinit, so usable before main () - in another static object's initializer, say.
          */
         static const SignalHandler kIGNORED;
 
@@ -225,7 +245,7 @@ namespace Stroika::Foundation::Execution {
          * @see GetSignalHandlers().
          *
          * SetSignalHandlers () with NO arguments uninstalls all Stroika signal handlers for this signal.
-         * SetSignalHandlers () with ONE argument makes Stroika take-over the signal handling - and sets the set of hanlders to be
+         * SetSignalHandlers () with ONE argument makes Stroika take-over the signal handling - and sets the set of handlers to be
          * exactly the one given (effectively removing any others previously added).
          * SetSignalHandlers () with ONE a set of handlers registers all the given handlers.
          *
@@ -295,7 +315,7 @@ namespace Stroika::Foundation::Execution {
          *  from functioning properly. We COULD disable SIGABRT upon receipt of that signal (SIG_DFL) but that
          *  would be different than other signals handled, raise re-entrancy issues etc. Didn't seem worth while.
          *
-         *  \note   By default these are created as 'unsafe' signal handlers, meaning that they are run
+         *  \note   By default these are created as eInSignalHandler handlers, meaning that they are run
          *          on the thread that triggered the error. This is mostly because we (currently) have no other
          *          way to capture what thread we were running on at that point.
          *
@@ -307,7 +327,7 @@ namespace Stroika::Foundation::Execution {
          *  After a stack overflow the handler cannot run - unless the thread has an alternate signal stack: @see
          *  InstallAlternateSignalStack (POSIX).
          */
-        nonvirtual void SetStandardCrashHandlerSignals (SignalHandler handler = SignalHandler{DefaultCrashSignalHandler, SignalHandler::Type::eDirect},
+        nonvirtual void SetStandardCrashHandlerSignals (SignalHandler handler = SignalHandler{DefaultCrashSignalHandler, SignalHandler::eInSignalHandler},
                                                         const Containers::Set<SignalID>& forSignals = GetStandardCrashSignals ());
 
 #if qStroika_Platform_POSIX
@@ -376,7 +396,7 @@ namespace Stroika::Foundation::Execution {
     inline constinit SignalHandlerRegistry SignalHandlerRegistry::sThe;
 
     /**
-     *  \brief The thread safe (eSafe) signal handlers run on - see SignalHandler::Type for what that means
+     *  \brief The thread safe (eOnSafeThread) signal handlers run on - see SignalHandler::Type for what that means
      *
      *  To use safe handlers, you must construct a SignalHandlerRegistry::SafeSignalsManager. A program adding none needs none -
      *  but Frameworks::Service adds some of its own (Service::Main's "Stopping and reloading"), so a program using it needs one.
@@ -397,7 +417,7 @@ namespace Stroika::Foundation::Execution {
      *          {
      *              WaitableEvent                             quit;        // before safeSignals, so it outlives the handler that sets it
      *              SignalHandlerRegistry::SafeSignalsManager safeSignals; // destroying it removes the safe handlers
-     *              SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{[&quit] (SignalID) { quit.Set (); }}); // safe
+     *              SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{[&quit] (SignalID) { quit.Set (); }, SignalHandler::eOnSafeThread});
      *              ...
      *              quit.Wait (); // till Ctrl-C
      *          }

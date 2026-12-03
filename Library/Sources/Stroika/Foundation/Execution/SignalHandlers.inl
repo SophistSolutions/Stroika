@@ -11,29 +11,28 @@ namespace Stroika::Foundation::Execution {
      ********************************************************************************
      */
 
-    inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID), Type type)
-        : fType_{type}
-        , fCall_{signalHandler}
-        , fDirectCall_{signalHandler}
-    {
-        Require (signalHandler == SIG_IGN or type == Type::eSafe); // otherwise use the overload taking a noexcept function
-    }
     inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID) noexcept, Type type)
         : fType_{type}
-        , fCall_{signalHandler}
-        , fDirectCall_{signalHandler}
+        , fCall_{in_place_type<void (*) (SignalID)>, signalHandler}
     {
     }
-    inline SignalHandler::SignalHandler (const function<void (SignalID)>& signalHandler)
-        : fType_{Type::eSafe}
-        , fCall_{signalHandler}
+    inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID), Type type)
+        : fType_{type}
+        , fCall_{in_place_type<void (*) (SignalID)>, signalHandler}
     {
+        Require (signalHandler == SIG_IGN or type == Type::eOnSafeThread); // otherwise use the overload taking a noexcept function
     }
     inline SignalHandler::SignalHandler (const function<void (SignalID)>& signalHandler, Type type)
         : fType_{type}
-        , fCall_{signalHandler}
+        , fCall_{in_place_type<function<void (SignalID)>>, signalHandler}
     {
-        Require (type == Type::eSafe); // a direct handler is a noexcept function pointer - see the constructors' docs
+        Require (type == Type::eOnSafeThread); // one run in the signal handler is a noexcept function pointer - see the constructors' docs
+    }
+    constexpr SignalHandler::SignalHandler (IgnoredTag_) noexcept
+        : fType_{Type::eInSignalHandler}
+        , fCall_{in_place_type<void (*) (SignalID)>, nullptr}
+        , fIdentity_{}
+    {
     }
     inline SignalHandler::Type SignalHandler::GetType () const
     {
@@ -41,7 +40,7 @@ namespace Stroika::Foundation::Execution {
     }
     inline void SignalHandler::operator() (SignalID i) const
     {
-        fCall_ (i);
+        visit ([i] (const auto& f) { f (i); }, fCall_);
     }
     inline strong_ordering SignalHandler::operator<=> (const SignalHandler& rhs) const
     {
@@ -53,6 +52,23 @@ namespace Stroika::Foundation::Execution {
     inline bool SignalHandler::operator== (const SignalHandler& rhs) const
     {
         return fType_ == rhs.fType_ and fIdentity_ == rhs.fIdentity_;
+    }
+
+    /// <summary>
+    //////////////////////////// DEPRECATED BELOW.../////////////////////////////
+    /// </summary>
+
+    inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID) noexcept)
+        : SignalHandler{signalHandler, Type::eOnSafeThread}
+    {
+    }
+    inline SignalHandler::SignalHandler (void (*signalHandler) (SignalID))
+        : SignalHandler{signalHandler, Type::eOnSafeThread}
+    {
+    }
+    inline SignalHandler::SignalHandler (const function<void (SignalID)>& signalHandler)
+        : SignalHandler{signalHandler, Type::eOnSafeThread}
+    {
     }
 
 }

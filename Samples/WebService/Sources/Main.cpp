@@ -70,10 +70,11 @@ int main (int argc, const char* argv[])
     WaitableEvent                             quit;        // before safeSignals, so it outlives the handler that sets it
     SignalHandlerRegistry::SafeSignalsManager safeSignals; // destroying it removes the safe handlers
     SignalHandler                             quitOnSignal{[&quit] (SignalID signal) {
-        cerr << "{} - exiting..."_f(SignalToName (signal)) << endl;
-        quit.Set ();
-        SignalHandlerRegistry::sThe.SetSignalHandlers (signal); // none: a second one gets the default action
-    }};
+                                   cerr << "{} - exiting..."_f(SignalToName (signal)) << endl;
+                                   quit.Set ();
+                                   SignalHandlerRegistry::sThe.SetSignalHandlers (signal); // none: a second one gets the default action
+                                                           },
+                                                           SignalHandler::eOnSafeThread};
     SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, quitOnSignal);
     SignalHandlerRegistry::sThe.AddSignalHandler (SIGTERM, quitOnSignal);
 

@@ -803,29 +803,20 @@ namespace Stroika::Frameworks::Service {
         virtual void _CleanupDeadService ();
 
     private:
-        nonvirtual void SetupSignalHanlders_ (bool install);
+        nonvirtual void SetupSignalHandlers_ (bool install);
 
         /*
-         * By default, ServiceMain sets up its own signal handlers for
-         *
-         *      SIGTERM
-         *      SIGHUP
-         *      ....
-         *<<should  add more - like TSTP and CONT - but not high priorities since the default UNIX behavior of these is pretty reasonable
-         *>>>--LGP 2011-09-24
-         *
-         *  If the user of this class needs there own signal handlers, but still wnats to leverage the default handling in this
-         *  class, there are two easy ways:
-         *      (1)     overide the 'rep' method Signalhandler and delegate t your own handlers.
-         *      (2)     or, replace the signal hanlder yourself (with the signal system call), and call
-         *              SignalHandler () directly on this class.
+         *  Main handles SIGINT and SIGTERM (stop) and kSIG_ReReadConfiguration (SIGHUP: re-read the configuration) itself - @see
+         *  Main, "Stopping and reloading" - but not TSTP or CONT, whose default UNIX behavior is reasonable. An application wanting
+         *  its own handling of these as well adds its handlers beside Main's (SignalHandlerRegistry::AddSignalHandler): each of a
+         *  signal's handlers is called.
          */
     public:
         static constexpr SignalID kSIG_ReReadConfiguration = SIGHUP;
 
     private:
-        Execution::SignalHandler fOurSignalHandler_; // only initialized and then read as consant, so no need to synchronize
-        nonvirtual void          SignalHandler_ (SignalID signum);
+        Execution::SignalHandler fOurSignalHandler_; // only initialized and then read as constant, so no need to synchronize
+        nonvirtual void          SafeThreadSignalHandler_ (SignalID signum);
         atomic<bool>             fStopRequested_{false}; // a stop signal came, in this run (@see Main, "Stopping and reloading")
 
         // MUST REDO THIS STUFF WITH EVENTS - when we have POSIX complaint event support in Stroika Foundation
@@ -876,7 +867,7 @@ namespace Stroika::Frameworks::Service {
         nonvirtual void                  Handler_ (DWORD dwOpcode) noexcept;
         static void WINAPI               StaticHandler_ (DWORD dwOpcode) noexcept;
         nonvirtual void                  OnStopRequest_ () noexcept;
-        nonvirtual void                  SignalHandler_ (SignalID signum);
+        nonvirtual void                  SafeThreadSignalHandler_ (SignalID signum);
 
     private:
         static WindowsService*      s_SvcRunningTHIS_;

@@ -88,7 +88,7 @@ namespace {
 #if qStroika_Platform_POSIX
 // Important to use direct signal handler because we send the signal to a specific thread, and must set a thread local
 // variable
-SignalHandler kCallInRepThreadAbortProcSignalHandler_ = SIG_IGN;
+SignalHandler kCallInRepThreadAbortProcSignalHandler_ = SignalHandlerRegistry::kIGNORED;
 #endif
 
 /*
@@ -179,7 +179,7 @@ Thread::Ptr::Rep_::Rep_ (const function<void ()>& runnable, [[maybe_unused]] con
     static bool sDidInit_{false}; // initialize after main() started, but before any threads
     if (not sDidInit_) {
         sDidInit_                               = true;
-        kCallInRepThreadAbortProcSignalHandler_ = SignalHandler{Rep_::InterruptionSignalHandler_, SignalHandler::Type::eDirect};
+        kCallInRepThreadAbortProcSignalHandler_ = SignalHandler{Rep_::InterruptionSignalHandler_, SignalHandler::eInSignalHandler};
     }
 #elif qStroika_Platform_Windows
     if (configuration.has_value () and configuration->fThrowInterruptExceptionInsideUserAPC.has_value ()) {
@@ -554,7 +554,7 @@ void Thread::Ptr::Rep_::InterruptionSignalHandler_ (SignalID signal) noexcept
 {
     //
     //#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    // unsafe to call trace code - because called as unsafe (SignalHandler::Type::eDirect) handler
+    // unsafe to call trace code - because called in the signal handler (SignalHandler::eInSignalHandler)
     //TraceContextBumper ctx{"Thread::Ptr::Rep_::InterruptionSignalHandler_"};
     //#endif
     // This doesn't REALLY need to get called. Its enough to have the side-effect of the EINTR from system calls.

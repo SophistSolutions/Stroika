@@ -42,14 +42,15 @@ namespace Stroika::Foundation::Execution {
     /**
      * Send the given signal to a specific thread (within this process)
      *
-     *  @todo EXPLAIN HOW THIS INTERACTS WITH SignalHandledr::Tyep::eSafe!!!! - use thius with eDIRECT!
+     *  Only the signal's eInSignalHandler handlers run on that thread: its eOnSafeThread ones run later, on SafeSignalsManager's
+     *  thread (see SignalHandler::Type).
      *
      *  This function returns an errno error number.
-     *      o   if the error number is ESRCH, this just menans the target thread doesn't
-     *          exist anymore, whcih can easily happen (race) - like if you are sending an abort
+     *      o   if the error number is ESRCH, this just means the target thread doesn't
+     *          exist anymore, which can easily happen (race) - like if you are sending an abort
      *          to a thread but it exits first.
      *
-     *      o   other error numbres - for now - generate an assertion error. The function returns
+     *      o   other error numbers - for now - generate an assertion error. The function returns
      *          zero if no error
      */
     errno_t SendSignal (thread::native_handle_type target, SignalID signal);
