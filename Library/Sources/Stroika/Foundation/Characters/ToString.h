@@ -44,6 +44,12 @@
 
 namespace Stroika::Foundation::Characters {
 
+    namespace Private_ {
+        // whether a ToStringDefaults::ToString overload takes these arguments - defined in ToString.inl, after the last of them
+        template <typename T, typename... ARGS>
+        struct HasToStringDefault_;
+    }
+
     /**
      *  \brief  Return a debug-friendly, display version of the argument: not guaranteed parsable or usable except for debugging
      *
@@ -105,24 +111,21 @@ namespace Stroika::Foundation::Characters {
      *  \note *Implementation Note*
      *      This implementation defaults to calling T{}.ToString ().
      * 
-     *  \note @see IToString to check if Characters::ToString () well defined.
+     *  \note @see IToString to check if Characters::ToString () well defined - as requires { Characters::ToString (t) } does too:
+     *        a call is allowed just where a ToStringDefaults overload takes its arguments.
      */
     template <typename T, typename... ARGS>
-    String ToString (T&& t, ARGS... args);
-
-    namespace Private_ {
-        template <typename T>
-        struct HasToStringDefault_; // defined in ToString.inl, after every ToStringDefaults overload
-    }
+    String ToString (T&& t, ARGS... args)
+        requires (Private_::HasToStringDefault_<T, ARGS...>::value);
 
     /**
      *  \brief Check if legal to call Characters::ToString(T)...
      *
-     *  True just where a ToStringDefaults overload takes a T. Not requires { ToString (t) }: the dispatcher above takes any type
-     *  (it is its body that fails), so that was true of everything. And not tested here, where none of the overloads is declared yet.
+     *  True just where a ToStringDefaults overload takes a T - an lvalue, as ToString (t) passes it. Tested by
+     *  Private_::HasToStringDefault_, defined after the last of those overloads: not here, where none of them is declared yet.
      */
     template <typename T>
-    concept IToString = Private_::HasToStringDefault_<T>::value;
+    concept IToString = Private_::HasToStringDefault_<T&>::value;
 
     /**
      *  \brief same as ToString()/1 - but without the potentially confusing multi-arg overloads (confused some template expansions).

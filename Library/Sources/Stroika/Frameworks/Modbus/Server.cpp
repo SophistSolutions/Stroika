@@ -80,6 +80,8 @@ namespace {
             Require (fLength >= kExtraLengthFromThisHeaderAccountedInPayloadLength);
             return fLength - kExtraLengthFromThisHeaderAccountedInPayloadLength;
         }
+
+        String ToString () const; // for internal debugging - defined below, with FunctionCodeName_
     };
 
     static_assert (sizeof (MBAPHeaderIsh_) == 8, "");
@@ -113,9 +115,9 @@ namespace {
 }
 
 // For internal debugging
-namespace Stroika::Foundation::Characters {
-    template <>
-    String ToString (const FunctionCodeType_& f)
+namespace {
+    // a function code's name - or, for one this server does not know, its number
+    String FunctionCodeName_ (FunctionCodeType_ f)
     {
         switch (f) {
             case FunctionCodeType_::kReadCoils_:
@@ -129,18 +131,17 @@ namespace Stroika::Foundation::Characters {
             case FunctionCodeType_::kWriteSingleCoil_:
                 return "WriteSingleCoil"_k;
         }
-        return Format ("{}"_f, static_cast<unsigned int> (f)); // its number: formatting f itself calls this again
+        return "{}"_f(static_cast<unsigned int> (f));
     }
-    template <>
-    String ToString (const MBAPHeaderIsh_& mh)
+    String MBAPHeaderIsh_::ToString () const
     {
         StringBuilder sb;
         sb << "{"sv;
-        sb << "TransactionID: "sv << mh.fTransactionID;
-        sb << ", ProtocolID: "sv << mh.fProtocolID;
-        sb << ", Length: "sv << mh.fLength;
-        sb << ", UnitID: "sv << mh.fUnitID;
-        sb << ", FunctionCode: "sv << mh.fFunctionCode;
+        sb << "TransactionID: "sv << fTransactionID;
+        sb << ", ProtocolID: "sv << fProtocolID;
+        sb << ", Length: "sv << fLength;
+        sb << ", UnitID: "sv << fUnitID;
+        sb << ", FunctionCode: "sv << FunctionCodeName_ (fFunctionCode);
         sb << "}"sv;
         return sb;
     }

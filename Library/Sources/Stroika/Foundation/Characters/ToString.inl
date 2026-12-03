@@ -106,8 +106,9 @@ namespace Stroika::Foundation::Characters {
     /**
      *  Collect all the default ToString() implementations, templates, overloads etc, all in one namespace.
      * 
-     *  Users of the Stroika library may specialize Characters::ToString(), but (???) probably should not add overloads ot the
-     *  ToStringDefaults namespace --LGP 2023-11-21.
+     *  To print a type of its own, a program gives it a ToString () const method - not an explicit specialization of
+     *  Characters::ToString, which compiles only for a type it prints already (its constraint), nor an overload added to
+     *  ToStringDefaults.
      */
     /*
      *  Writing a floating point number - ToString (f, Number::FloatToStringOptions) - as Number::Precision says: the digits come from
@@ -584,9 +585,15 @@ namespace Stroika::Foundation::Characters {
             sb << "]"_k;
             return sb;
         }
+        // Each overload below for a compound type - a range, tuple, variant, pair, optional... - requires that its elements print, so
+        // asking about a call (IToString, requires { Characters::ToString (x) }) answers truly, not yes with only the body failing.
+        // Not where an element is the range itself (a filesystem::path is a range of paths): that would ask this same question. So
+        // chosen by conditional_t, which names that test without asking it - not by an 'and', as clang 15 asks an 'and's right
+        // side even when its left is false.
         template <ranges::range T>
         String ToString (const T& t)
-            requires (not Private_::has_ToStringMethod_v<T> and not is_convertible_v<T, String>)
+            requires (not Private_::has_ToStringMethod_v<T> and not is_convertible_v<T, String> and
+                      conditional_t<same_as<ranges::range_value_t<T>, T>, false_type, Private_::HasToStringDefault_<ranges::range_value_t<T>&>>::value)
         {
             return RangeToString_ (t, [] (const auto& i) { return Characters::ToString (i); });
         }
@@ -607,21 +614,21 @@ namespace Stroika::Foundation::Characters {
         {
             return Characters::ToString (t.load ());
         }
-        template <typename T1>
+        template <IToString T1>
         String ToString (const tuple<T1>& t)
         {
             StringBuilder sb;
             sb << "{"sv << Characters::ToString (get<0> (t)) << "}"sv;
             return sb;
         }
-        template <typename T1, typename T2>
+        template <IToString T1, IToString T2>
         String ToString (const tuple<T1, T2>& t)
         {
             StringBuilder sb;
             sb << "{"sv << Characters::ToString (get<0> (t)) << ", "sv << Characters::ToString (get<1> (t)) << "}"sv;
             return sb;
         }
-        template <typename T1, typename T2, typename T3>
+        template <IToString T1, IToString T2, IToString T3>
         String ToString (const tuple<T1, T2, T3>& t)
         {
             StringBuilder sb;
@@ -630,7 +637,7 @@ namespace Stroika::Foundation::Characters {
             sb << "}"sv;
             return sb;
         }
-        template <typename T1, typename T2, typename T3, typename T4>
+        template <IToString T1, IToString T2, IToString T3, IToString T4>
         String ToString (const tuple<T1, T2, T3, T4>& t)
         {
             StringBuilder sb;
@@ -640,7 +647,7 @@ namespace Stroika::Foundation::Characters {
             sb << "}"sv;
             return sb;
         }
-        template <typename... TYPES>
+        template <IToString... TYPES>
         String ToString (const variant<TYPES...>& v)
         {
             // Characters::ToString, qualified: an unqualified ToString here would see only the overloads declared above this
@@ -649,7 +656,7 @@ namespace Stroika::Foundation::Characters {
         }
         template <typename T>
         String ToString (const T& t)
-            requires (Private_::has_pair_v<T>)
+            requires (Private_::has_pair_v<T> and IToString<decltype (T::first)> and IToString<decltype (T::second)>)
         {
             StringBuilder sb;
             sb << "{"sv;
@@ -659,6 +666,7 @@ namespace Stroika::Foundation::Characters {
         }
         template <Private_::has_KeyValuePair_v T>
         String ToString (const T& t)
+            requires (IToString<decltype (T::fKey)> and IToString<decltype (T::fValue)>)
         {
             StringBuilder sb;
             sb << "{"sv;
@@ -668,6 +676,7 @@ namespace Stroika::Foundation::Characters {
         }
         template <Private_::has_CountedValue_v T>
         String ToString (const T& t)
+            requires (IToString<decltype (T::fValue)>)
         {
             StringBuilder sb;
             sb << "{"sv;
@@ -718,7 +727,7 @@ namespace Stroika::Foundation::Characters {
         {
             return Private_::FloatToString_ (t, Number::FloatToStringOptions{}.With (n));
         }
-        template <typename T>
+        template <IToString T>
         inline String ToString (const Math::CommonStatistics<T>& t)
         {
             Characters::StringBuilder sb;
@@ -773,7 +782,7 @@ namespace Stroika::Foundation::Characters {
         {
             return String{Common::StdCompat::format (L"{}", static_cast<const void*> (t))};
         }
-        template <typename T>
+        template <IToString T>
         inline String ToString (const optional<T>& o)
         {
             return o.has_value () ? Characters::ToString (*o) : "[missing]"sv;
@@ -783,9 +792,11 @@ namespace Stroika::Foundation::Characters {
         {
             return Common::StdCompat::format (L"{}", static_cast<const void*> (f.template target<remove_cvref_t<FUNCTION_SIGNATURE>> ()));
         }
+        // Not Characters::ToString, in a function that is no template: its requires clause would be checked here, where the test
+        // it asks (Private_::HasToStringDefault_) is not yet defined
         inline String ToString (const chrono::duration<double>& t)
         {
-            return Characters::ToString (t.count ()) + " seconds"sv;
+            return ToStringDefaults::ToString (t.count ()) + " seconds"sv;
         }
         String ToString (const Time::Duration& t, const Number::Precision& secondsPrecision);
         template <typename CLOCK_T>
@@ -860,7 +871,7 @@ namespace Stroika::Foundation::Characters {
         }
         inline String ToString (byte t)
         {
-            return Characters::ToString (static_cast<unsigned char> (t), ios_base::hex);
+            return ToStringDefaults::ToString (static_cast<unsigned char> (t), ios_base::hex); // not Characters::ToString - as for duration, above
         }
         inline String ToString (const filesystem::path& t)
         {
@@ -870,6 +881,7 @@ namespace Stroika::Foundation::Characters {
         // passes sensitiveData on to whatever in t takes it (@see SensitiveData)
         template <typename T>
         String ToString (const T& t, SensitiveData sensitiveData)
+            requires (Private_::has_ToStringSensitiveDataMethod_v<T> or IToString<T>)
         {
             if constexpr (Private_::has_ToStringSensitiveDataMethod_v<T>) {
                 return t.ToString (sensitiveData);
@@ -898,11 +910,13 @@ namespace Stroika::Foundation::Characters {
         }
         template <typename T>
         inline String ToString (const optional<T>& o, SensitiveData sensitiveData)
+            requires (Private_::HasToStringDefault_<const T&, SensitiveData>::value)
         {
             return o.has_value () ? Characters::ToString (*o, sensitiveData) : "[missing]"sv;
         }
         template <typename... TYPES>
         String ToString (const variant<TYPES...>& v, SensitiveData sensitiveData)
+            requires ((Private_::HasToStringDefault_<const TYPES&, SensitiveData>::value) and ...)
         {
             return visit ([=] (const auto& a) { return Characters::ToString (a, sensitiveData); }, v);
         }
@@ -910,11 +924,13 @@ namespace Stroika::Foundation::Characters {
     }
 
     namespace Private_ {
-        // IToString's test - here, after the last ToStringDefaults overload: a qualified name in a template is looked up where
-        // the template is defined, so any earlier would miss the overloads declared after it
-        template <typename T>
+        // The test for IToString and for Characters::ToString's requires clause - here, after the last ToStringDefaults overload:
+        // a qualified name in a template is looked up where the template is defined, so any earlier would miss the overloads
+        // declared after it
+        template <typename T, typename... ARGS>
         struct HasToStringDefault_ {
-            static constexpr bool value = requires (T t) { ToStringDefaults::ToString (t); };
+            static constexpr bool value =
+                requires (T&& t, ARGS&&... args) { ToStringDefaults::ToString (forward<T> (t), forward<ARGS> (args)...); };
         };
     }
 
@@ -926,6 +942,7 @@ namespace Stroika::Foundation::Characters {
 
     template <typename T, typename... ARGS>
     inline String ToString (T&& t, ARGS... args)
+        requires (Private_::HasToStringDefault_<T, ARGS...>::value)
     {
         return ToStringDefaults::ToString (forward<T> (t), forward<ARGS> (args)...);
     }

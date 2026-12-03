@@ -2013,6 +2013,13 @@ namespace {
 
 namespace {
     struct NotPrintable_ {};
+    // whether each call compiles - asked in a template, where an invalid call makes a requires-expression false, not ill-formed
+    template <typename T>
+    concept ICharactersToString_ = requires (const T& t) { Characters::ToString (t); };
+    template <typename T>
+    concept ICharactersToStringSensitive_ = requires (const T& t) { Characters::ToString (t, eShowSensitiveData); };
+    template <typename T>
+    concept IStringBuilderAppends_ = requires (StringBuilder<>& sb, const T& t) { sb << t; };
     struct ConvertsToBool_ {
         operator bool () const
         {
@@ -2089,6 +2096,21 @@ namespace {
                            Characters::IToString<const int*>);
             static_assert (not Characters::IToString<NotPrintable_>);
             static_assert (not Common::StdCompat::formattable<NotPrintable_, wchar_t>);
+            // ... and Characters::ToString, and a StringBuilder's <<, take just that (or, <<, what Append takes) - so asking about a
+            // call answers truly, not yes for every type with only the body failing: a container, optional, pair or the like too
+            static_assert (ICharactersToString_<int> and ICharactersToStringSensitive_<int> and IStringBuilderAppends_<int> and
+                           IStringBuilderAppends_<string_view>);
+            static_assert (ICharactersToString_<optional<int>> and ICharactersToString_<vector<int>> and
+                           ICharactersToString_<pair<int, String>> and ICharactersToString_<tuple<int, String>> and
+                           ICharactersToString_<variant<int, String>> and ICharactersToString_<Common::KeyValuePair<int, String>> and
+                           ICharactersToStringSensitive_<optional<int>> and ICharactersToStringSensitive_<vector<int>>);
+            static_assert (not ICharactersToString_<NotPrintable_> and not ICharactersToStringSensitive_<NotPrintable_> and
+                           not IStringBuilderAppends_<NotPrintable_>);
+            static_assert (not ICharactersToString_<optional<NotPrintable_>> and not ICharactersToString_<vector<NotPrintable_>> and
+                           not ICharactersToString_<pair<int, NotPrintable_>> and not ICharactersToString_<tuple<int, NotPrintable_>> and
+                           not ICharactersToString_<variant<int, NotPrintable_>> and not ICharactersToString_<Common::KeyValuePair<int, NotPrintable_>> and
+                           not ICharactersToStringSensitive_<optional<NotPrintable_>> and
+                           not ICharactersToStringSensitive_<vector<NotPrintable_>> and not IStringBuilderAppends_<optional<NotPrintable_>>);
             EXPECT_TRUE (Characters::ToString (make_shared<NotPrintable_> ()).StartsWith ("0x"));
         }
         {

@@ -24,16 +24,14 @@
 namespace Stroika::Foundation::Characters {
     template <typename T>
     String UnoverloadedToString (const T& t);
+    namespace Private_ {
+        // whether Characters::ToString takes these arguments (ToString.h) - defined in ToString.inl
+        template <typename T, typename... ARGS>
+        struct HasToStringDefault_;
+    }
 }
 
 namespace Stroika::Foundation::Characters {
-
-    namespace Private_ {
-        template <typename T>
-        concept IUnoverloadedToString_ = requires (T t) {
-            { UnoverloadedToString (t) } -> convertible_to<Characters::String>;
-        };
-    }
 
     /**
      *  \brief Support for StringBuilder: the options of its OPTIONS template parameter
@@ -178,24 +176,26 @@ namespace Stroika::Foundation::Characters {
          *          StringBuilder sb;
          *          sb << "found "sv << 3 << " in "sv << Sequence<int>{1, 2, 3}; // sb.str () == "found 3 in [ 1, 2, 3 ]"
          *      \endcode
+         *
+         *  \note Allowed just for what Append or Characters::ToString takes. Two overloads, not one with an 'or': the second's test,
+         *        Private_::HasToStringDefault_, is defined only in ToString.inl - and clang 15 asks an 'or's right side even when
+         *        its left is satisfied, so appending text where that test is not yet defined (in ToString.inl, say) would fail there.
+         *        So a translation unit appending only text need not include ToString.h.
          */
         template <typename APPEND_ARG_T>
-        nonvirtual auto
-        operator<< (APPEND_ARG_T&& a)
-            -> StringBuilder& requires (Characters::Private_::IUnoverloadedToString_<APPEND_ARG_T> or requires (StringBuilder& s, APPEND_ARG_T&& a) { s.Append (forward<APPEND_ARG_T> (a)); })
-#if qCompilerAndStdLib_template_Requires_templateDeclarationMatchesOutOfLine_Buggy
+        nonvirtual auto operator<< (APPEND_ARG_T&& a)
+            -> StringBuilder& requires (requires (StringBuilder& s, APPEND_ARG_T&& a) { s.Append (forward<APPEND_ARG_T> (a)); })
         {
-            if constexpr (requires (StringBuilder& s, APPEND_ARG_T&& a) { s.Append (forward<APPEND_ARG_T> (a)); }) {
-                Append (forward<APPEND_ARG_T> (a));
-            }
-            else {
-                Append (Characters::UnoverloadedToString (forward<APPEND_ARG_T> (a)));
-            }
+            Append (forward<APPEND_ARG_T> (a));
             return *this;
         }
-#else
-        ;
-#endif
+        template <typename APPEND_ARG_T>
+        nonvirtual auto operator<< (APPEND_ARG_T&& a)
+            -> StringBuilder& requires (not requires (StringBuilder& s, APPEND_ARG_T&& a) { s.Append (forward<APPEND_ARG_T> (a)); } and Characters::Private_::HasToStringDefault_<const remove_cvref_t<APPEND_ARG_T>&>::value) ///< \brief a as Characters::ToString writes it
+        {
+            Append (Characters::UnoverloadedToString (forward<APPEND_ARG_T> (a)));
+            return *this;
+        }
         // clang-format on
 
     public:
