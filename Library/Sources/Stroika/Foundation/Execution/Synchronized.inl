@@ -663,11 +663,14 @@ namespace Stroika::Foundation::Execution {
     inline void Synchronized<T, TRAITS>::NotifyWaiters_ () const noexcept
     {
         if constexpr (Private_::IWaitableTraits_<TRAITS>) {
-            if constexpr (Private_::kWakesOneWaiter_<TRAITS>) {
-                fChanged_.notify_one ();
-            }
-            else {
-                fChanged_.notify_all ();
+            // always called holding fMutex_, as fWaiters changes (@see Private_::Waiting_): with none waiting, no one to wake
+            if (fWaiting_.fWaiters != 0) {
+                if constexpr (Private_::kWakesOneWaiter_<TRAITS>) {
+                    fWaiting_.fChanged.notify_one ();
+                }
+                else {
+                    fWaiting_.fChanged.notify_all ();
+                }
             }
         }
     }
@@ -885,10 +888,11 @@ namespace Stroika::Foundation::Execution {
         requires (Private_::IWaitableTraits_<TRAITS>)
     {
         Require (fWriteLock_.owns_lock ());
+        Private_::CountWaiter_ countedWhileWaiting{fSynchronized_->fWaiting_.fWaiters};
         // ConditionVariable's wait: ends on a thread abort however it is timed (the thread's stop_token), and honors
         // Thread::SuppressInterruptionInContext
-        return fSynchronized_->fChanged_.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
-                                                     [&] () { return readyToWake (this->cref ()); });
+        return fSynchronized_->fWaiting_.fChanged.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
+                                                              [&] () { return readyToWake (this->cref ()); });
     }
     template <typename T, typename TRAITS>
     template <predicate<const T&> PREDICATE>
@@ -896,8 +900,9 @@ namespace Stroika::Foundation::Execution {
         requires (Private_::IWaitableTraits_<TRAITS>)
     {
         Require (fWriteLock_.owns_lock ());
+        Private_::CountWaiter_ countedWhileWaiting{fSynchronized_->fWaiting_.fWaiters};
         // the plain condition_variable_any wait, with no stop_token: neither a thread abort nor its signal ends it
-        fSynchronized_->fChanged_.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
+        fSynchronized_->fWaiting_.fChanged.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
     }
 #endif
     template <typename T, typename TRAITS>

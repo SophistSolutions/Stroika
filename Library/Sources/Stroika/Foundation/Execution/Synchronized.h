@@ -94,13 +94,38 @@ namespace Stroika::Foundation::Execution {
          */
         struct NotWaitable_ {};
 
+        /*
+         *  What waiting uses: the condition variable the waits are on, and how many threads wait on it - so a change with none
+         *  waiting wakes no one, and costs nothing. fWaiters changes, and is read, only with the Synchronized's mutex held: a wait
+         *  counts itself holding it, and the condition variable takes it back before the wait returns, or throws.
+         */
+        template <typename CONDITION_VARIABLE>
+        struct Waiting_ {
+            CONDITION_VARIABLE fChanged;
+            unsigned int       fWaiters{0};
+        };
+
+        // counts a waiter in Waiting_::fWaiters as long as it exists
+        struct CountWaiter_ {
+            unsigned int& fWaiters;
+            CountWaiter_ (unsigned int& waiters)
+                : fWaiters{waiters}
+            {
+                ++fWaiters;
+            }
+            ~CountWaiter_ ()
+            {
+                --fWaiters;
+            }
+        };
+
         template <typename TRAITS>
-        struct ConditionVariableOf_ {
+        struct WaitingOf_ {
             using type = NotWaitable_;
         };
         template <IWaitableTraits_ TRAITS>
-        struct ConditionVariableOf_<TRAITS> {
-            using type = typename TRAITS::ConditionVariableType;
+        struct WaitingOf_<TRAITS> {
+            using type = Waiting_<typename TRAITS::ConditionVariableType>;
         };
 
         /*
@@ -379,7 +404,7 @@ namespace Stroika::Foundation::Execution {
          *  \brief Traits for a Synchronized whose WriteLock can wait till its value is ready (@see WaitableSynchronized)
          *
          *  Each WriteLock wakes the waiters as it ends - as do assigning the Synchronized, its store (), and its unlock () - so no change
-         *  can be made without waking them.
+         *  can be made without waking them. With no thread waiting, that costs nothing: no one is woken.
          *
          *  MUTEX must not be recursive: a wait releases the mutex once, so a recursive one held twice would stay locked, and the
          *  wait never end.
@@ -982,8 +1007,9 @@ namespace Stroika::Foundation::Execution {
          *  its ONLY INCREMENETED and EXAMINED when fMutex_ is owned.
          */
         mutable unsigned int fWriteLockCount_{0};
-        // with waiting traits, what a WriteLock waits on, with a lock on fMutex_ (it holds no mutex of its own) - else empty
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable typename Private_::ConditionVariableOf_<TRAITS>::type fChanged_;
+        // with waiting traits, what a WriteLock waits on, with a lock on fMutex_ (it holds no mutex of its own), and how many
+        // threads wait - else empty
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable typename Private_::WaitingOf_<TRAITS>::type fWaiting_;
     };
 
     /**
@@ -1183,10 +1209,11 @@ namespace Stroika::Foundation::Execution {
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
         {
             Require (fWriteLock_.owns_lock ());
+            Private_::CountWaiter_ countedWhileWaiting{fSynchronized_->fWaiting_.fWaiters};
             // ConditionVariable's wait: ends on a thread abort however it is timed (the thread's stop_token), and honors
             // Thread::SuppressInterruptionInContext
-            return fSynchronized_->fChanged_.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
-                                                         [&] () { return readyToWake (this->cref ()); });
+            return fSynchronized_->fWaiting_.fChanged.wait_until (fWriteLock_, Time::GetTickCount () + timeout,
+                                                                  [&] () { return readyToWake (this->cref ()); });
         }
 #else
         ;
@@ -1207,8 +1234,9 @@ namespace Stroika::Foundation::Execution {
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
         {
             Require (fWriteLock_.owns_lock ());
+            Private_::CountWaiter_ countedWhileWaiting{fSynchronized_->fWaiting_.fWaiters};
             // the plain condition_variable_any wait, with no stop_token: neither a thread abort nor its signal ends it
-            fSynchronized_->fChanged_.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
+            fSynchronized_->fWaiting_.fChanged.fConditionVariable.wait (fWriteLock_, [&] () { return readyToWake (this->cref ()); });
         }
 #else
         ;
