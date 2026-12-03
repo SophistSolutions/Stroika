@@ -158,9 +158,8 @@ namespace {
         static atomic<uint32_t> sConnectionNumber_;
         uint32_t                thisModbusConnectionNumber = ++sConnectionNumber_;
         DbgTrace ("Starting Modbus connection {}"_f, thisModbusConnectionNumber);
-        [[maybe_unused]] auto&& cleanup = Finally ([thisModbusConnectionNumber] () noexcept {
-            IgnoreExceptionsForCall (DbgTrace ("Finishing Modbus connection {}"_f, thisModbusConnectionNumber));
-        });
+        [[maybe_unused]] auto&& cleanup =
+            Finally ([thisModbusConnectionNumber] () noexcept { DbgTrace ("Finishing Modbus connection {}"_f, thisModbusConnectionNumber); });
 #endif
         if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
             if (auto p = connectionSocket.GetPeerAddress ()) {

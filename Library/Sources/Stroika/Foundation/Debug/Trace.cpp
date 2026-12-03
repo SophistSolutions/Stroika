@@ -146,6 +146,23 @@ Debug::Private_::ModuleInit_::~ModuleInit_ ()
 
 /*
  ********************************************************************************
+ *********************** Debug::Private_::TraceFailed_ **************************
+ ********************************************************************************
+ */
+
+void Debug::Private_::TraceFailed_ (const wchar_t* fileName, int lineNum) noexcept
+{
+    try {
+        Emitter::Get ().EmitTraceMessage ("DbgTrace at {}:{} - building its message threw {}: message dropped"_f, fileName, lineNum,
+                                          current_exception ());
+    }
+    catch (...) {
+        // not even that could be traced
+    }
+}
+
+/*
+ ********************************************************************************
  ************************** Private_::Emitter ***********************************
  ********************************************************************************
  */

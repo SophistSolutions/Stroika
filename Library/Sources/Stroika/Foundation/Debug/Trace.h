@@ -94,6 +94,9 @@ namespace Stroika::Foundation::Debug {
         using TraceLastBufferedWriteTokenType = int;
         class Emitter;
 
+        // DbgTrace's, where building its message threw: traces that instead - where, and what was thrown - and throws nothing
+        void TraceFailed_ (const wchar_t* fileName, int lineNum) noexcept;
+
         // Characters::IFormatLiteral ("..."_f), which this header cannot include
         template <typename T>
         concept IFormatLiteral_ = requires { typename remove_cvref_t<T>::FormatLiteralTag_; };
@@ -296,34 +299,31 @@ namespace Stroika::Foundation::Debug {
      *   or does a printf style PRINT function by delegating to @'EmitTraceMessage'. Which of
      *   these two behaviors you see is conditioned on @'qStroika_Foundation_Debug_DefaultTracingOn'</p>
      *
-     *   \note ***Not Cancellation Point*** - and uses  noexcept
-     *         So you can call this freely without worrying about Throw (ThreadAbortException) etc
-     *         (though beware of passing arguments to DbgTrace() which may be cancellation points)
-     * 
+     *   \note A trace never throws, nor changes what the program does - so it may be used anywhere, a noexcept function or
+     *         a destructor too. An exception building its message - evaluating its arguments, or formatting them - is caught,
+     *         and a line saying so traced instead, naming the DbgTrace's file and line. A thread abort caught so is raised again
+     *         at the next cancellation point (Thread::CheckForInterruption), as an abort stays requested.
+     *
+     *   \note A statement, not an expression: a macro, so that what its arguments throw is caught too.
+     *
      *  \note - DbgTrace can take either printf style format strings, or _f format strings.
-     * 
+     *
      *  \par Example Usage
      *      \code
      *          auto url = IO::Network::URI{"http://www.sophists.com"};
      *          DbgTrace ("u = {}"_f, url);     // output "u = 'http://www.sophists.com'"
      *      \endcode
-     * 
-     *  @todo - redo NOT as MACRO but as FUNCTION call (to emittracemessage)
-     * 
-     *   template <typename CHAR_T, typename... Args>
-        nonvirtual void DbgTrace (Characters::FormatString<CHAR_T> fmt, Args&&... args) noexcept
-        {
-        or some such
-            try {
-                Stroika::Foundation::Debug::Private_::Emitter::Get ().EmitTraceMessage (fmt.get (), Common::StdCompat::make_wformat_args (args...));
-            }
-            catch (...) {
-            }
-        }
-        but only after 'd' stage development so I can lose C-style FMT string overloads...
      */
 #if qStroika_Foundation_Debug_DefaultTracingOn
-#define DbgTrace Stroika::Foundation::Debug::Private_::Emitter::Get ().EmitTraceMessage
+#define DbgTrace(...)                                                                                                                      \
+    do {                                                                                                                                   \
+        try {                                                                                                                              \
+            Stroika::Foundation::Debug::Private_::Emitter::Get ().EmitTraceMessage (__VA_ARGS__);                                          \
+        }                                                                                                                                  \
+        catch (...) {                                                                                                                      \
+            Stroika::Foundation::Debug::Private_::TraceFailed_ (L"" __FILE__, __LINE__);                                                   \
+        }                                                                                                                                  \
+    } while (false)
 #else
 #define DbgTrace _NoOp_
 #endif
