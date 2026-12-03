@@ -1,13 +1,11 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-#include <mutex>
-
-#include "Stroika/Foundation/Common/Empty.h"
 #include "Stroika/Foundation/Containers/Support/ReserveTweaks.h"
 #include "Stroika/Foundation/Debug/Cast.h"
 #include "Stroika/Foundation/Execution/NullLock.h"
-#include "Stroika/Foundation/Execution/WaitableEvent.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 
 namespace Stroika::Foundation::Streams::SharedMemoryStream {
@@ -20,23 +18,52 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual vector<ELEMENT_TYPE> AsVector () const   = 0;
             virtual string               AsString () const   = 0;
         };
-        template <typename ELEMENT_TYPE, typename LOCK_IMPL>
+
+        /*
+         *  What holds a rep's STATE: internally synchronized, a Synchronized whose WriteLock a Read waits on - without the lock -
+         *  till a Write or CloseWrite (whose lock's end wakes it) makes data available; else one that locks nothing.
+         */
+        template <typename STATE, bool INTERNALLY_SYNCHRONIZED>
+        using SynchronizedOf_ = conditional_t<INTERNALLY_SYNCHRONIZED, Execution::WaitableSynchronized<STATE>,
+                                              Execution::Synchronized<STATE, Execution::SynchronizedSupport::DefaultTraits<Execution::NullLock>>>;
+
+        // what a Read waits for: data to read, or the end of the input
+        template <typename STATE>
+        inline bool DataOrEnd_ (const STATE& s)
+        {
+            return s.fReadCursor != s.fData.cend () or s.fClosedForWrites;
+        }
+
+        /*
+         *  Holding a Read's lock: true once there is data to read, or the end of the input - waiting for that, if blockFlag says
+         *  to; false if neither, and not to wait. Only an internally synchronized stream can wait: no other thread writes one
+         *  that is not.
+         */
+        template <bool INTERNALLY_SYNCHRONIZED, typename WRITE_LOCK>
+        bool ReadyToRead_ (WRITE_LOCK& state, NoDataAvailableHandling blockFlag)
+        {
+            if (DataOrEnd_ (state.cref ())) {
+                return true;
+            }
+            if (blockFlag == eDontBlock) {
+                return false;
+            }
+            if constexpr (INTERNALLY_SYNCHRONIZED) {
+                state.Wait ([] (const auto& s) { return DataOrEnd_ (s); });
+            }
+            else {
+                RequireNotReached (); // would wait forever: nothing else writes this stream
+            }
+            return true;
+        }
+
+        template <typename ELEMENT_TYPE, bool INTERNALLY_SYNCHRONIZED>
         class SeekableRep_ : public IRep_<ELEMENT_TYPE> {
         public:
             using ElementType = ELEMENT_TYPE;
 
-        private:
-            bool fIsOpenForRead_{true};
-
-        private:
-            static constexpr bool kLocking_ = same_as<LOCK_IMPL, recursive_mutex>;
-
         public:
-            SeekableRep_ ()
-                : fReadCursor_{fData_.begin ()}
-                , fWriteCursor_{fData_.begin ()}
-            {
-            }
+            SeekableRep_ ()                                          = default;
             SeekableRep_ (const SeekableRep_&)                       = delete;
             ~SeekableRep_ ()                                         = default;
             nonvirtual SeekableRep_& operator= (const SeekableRep_&) = delete;
@@ -48,18 +75,12 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             }
             virtual void CloseWrite () override
             {
-                {
-                    [[maybe_unused]] lock_guard critSec{fMutex_};
-                    fClosedForWrites_ = true;
-                }
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set ();
-                }
+                fState_.rwget ()->fClosedForWrites = true; // the lock's end wakes a waiting Read, to see the end
                 Ensure (not IsOpenWrite ());
             }
             virtual bool IsOpenWrite () const override
             {
-                return not fClosedForWrites_;
+                return not fState_.cget ()->fClosedForWrites;
             }
             virtual void CloseRead () override
             {
@@ -73,12 +94,13 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual optional<size_t> AvailableToRead () override
             {
                 Require (IsOpenRead ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                size_t                      nDefinitelyAvail = distance (fReadCursor_, fData_.cend ());
+                typename SynchronizedState_::ReadLock state{fState_};
+                const State_&                         s                = state.cref ();
+                size_t                                nDefinitelyAvail = distance (s.fReadCursor, s.fData.cend ());
                 if (nDefinitelyAvail > 0) {
                     return nDefinitelyAvail;
                 }
-                else if (fClosedForWrites_) {
+                else if (s.fClosedForWrites) {
                     return 0;
                 }
                 else {
@@ -90,72 +112,44 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 Require (IsOpenRead ());
                 return nullopt; // pretty easy but @todo
             }
-            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wunused-label\"");
-            DISABLE_COMPILER_MSC_WARNING_START (4102)
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Require (IsOpenRead ());
-                size_t nRequested = intoBuffer.size ();
-            tryAgain:
-                switch (blockFlag) {
-                    case eDontBlock: {
-                        if (this->AvailableToRead () == nullopt) {
-                            return nullopt;
-                        }
-                    } break;
-                    [[likely]] case eBlockIfNoDataAvailable: {
-                        if constexpr (kLocking_) {
-                            fMoreDataWaiter_.Wait ();
-                        }
-                    } break;
+                Execution::Thread::CheckForInterruption (); // a cancellation point (@see InputStream::Ptr::Read) - even with data ready
+                typename SynchronizedState_::WriteLock state{fState_};
+                if (not ReadyToRead_<INTERNALLY_SYNCHRONIZED> (state, blockFlag)) {
+                    return nullopt;
                 }
-                // at this point, data is available
-                [[maybe_unused]] lock_guard critSec{fMutex_}; // hold lock for everything EXCEPT wait
-                Assert ((fData_.begin () <= fReadCursor_) and (fReadCursor_ <= fData_.end ()));
-                size_t nAvail = distance (fReadCursor_, fData_.cend ());
-                if (nAvail == 0 and not fClosedForWrites_) {
-                    if constexpr (kLocking_) {
-                        fMoreDataWaiter_.Reset (); // ?? @todo consider - is this a race? If we reset at same time(apx) as someone else sets
-                        goto tryAgain;             // cannot wait while we hold lock
-                    }
-                    else {
-                        Require (blockFlag == eDontBlock); // else would be a deadlock.
-                    }
-                }
-                size_t nCopied = min (nAvail, nRequested);
-                {
-                    copy (fReadCursor_, fReadCursor_ + nCopied, intoBuffer.data ());
-                    fReadCursor_ = fReadCursor_ + nCopied;
-                }
+                State_& s = state.rwref ();
+                Assert ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));
+                size_t nCopied = min<size_t> (distance (s.fReadCursor, s.fData.cend ()), intoBuffer.size ());
+                copy (s.fReadCursor, s.fReadCursor + nCopied, intoBuffer.data ());
+                s.fReadCursor += nCopied;
                 return intoBuffer.subspan (0, nCopied); // this can be empty on EOF
             }
-            DISABLE_COMPILER_MSC_WARNING_END (4102)
-            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wunused-label\"");
             virtual void Write (span<const ELEMENT_TYPE> elts) override
             {
                 Require (not elts.empty ());
                 Require (IsOpenWrite ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                size_t                      roomLeft     = distance (fWriteCursor_, fData_.end ());
-                size_t                      roomRequired = elts.size ();
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set (); // just means MAY be more data - readers check
-                }
+                typename SynchronizedState_::WriteLock state{fState_}; // the lock's end wakes a waiting Read
+                State_&                                s            = state.rwref ();
+                size_t                                 roomLeft     = distance (s.fWriteCursor, s.fData.end ());
+                size_t                                 roomRequired = elts.size ();
                 if (roomLeft < roomRequired) {
-                    size_t       curReadOffset  = distance (fData_.cbegin (), fReadCursor_);
-                    size_t       curWriteOffset = distance (fData_.begin (), fWriteCursor_);
+                    size_t       curReadOffset  = distance (s.fData.cbegin (), s.fReadCursor);
+                    size_t       curWriteOffset = distance (s.fData.begin (), s.fWriteCursor);
                     const size_t kChunkSize_    = 128; // WAG: @todo tune number...
-                    Containers::Support::ReserveTweaks::Reserve4AddN (fData_, roomRequired - roomLeft, kChunkSize_);
-                    fData_.resize (curWriteOffset + roomRequired);
-                    fReadCursor_  = fData_.begin () + curReadOffset;
-                    fWriteCursor_ = fData_.begin () + curWriteOffset;
-                    Assert (fWriteCursor_ < fData_.end ());
+                    Containers::Support::ReserveTweaks::Reserve4AddN (s.fData, roomRequired - roomLeft, kChunkSize_);
+                    s.fData.resize (curWriteOffset + roomRequired);
+                    s.fReadCursor  = s.fData.begin () + curReadOffset;
+                    s.fWriteCursor = s.fData.begin () + curWriteOffset;
+                    Assert (s.fWriteCursor < s.fData.end ());
                 }
-                copy (elts.data (), elts.data () + roomRequired, fWriteCursor_);
-                fWriteCursor_ += roomRequired;
-                Assert (fReadCursor_ < fData_.end ()); // < because we wrote at least one byte and that didn't move read cursor
-                Assert (fWriteCursor_ <= fData_.end ());
+                copy (elts.data (), elts.data () + roomRequired, s.fWriteCursor);
+                s.fWriteCursor += roomRequired;
+                Assert (s.fReadCursor < s.fData.end ()); // < because we wrote at least one byte and that didn't move read cursor
+                Assert (s.fWriteCursor <= s.fData.end ());
             }
             virtual void Flush () override
             {
@@ -164,148 +158,142 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual SeekOffsetType GetReadOffset () const override
             {
                 Require (IsOpenRead ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return distance (fData_.begin (), fReadCursor_);
+                typename SynchronizedState_::ReadLock state{fState_};
+                return distance (state->fData.begin (), state->fReadCursor);
             }
             virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
             {
                 Require (IsOpenRead ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set (); // just means MAY be more data - readers check
-                }
+                typename SynchronizedState_::WriteLock state{fState_}; // the lock's end wakes a waiting Read: data may be there now
+                State_&                                s = state.rwref ();
                 switch (whence) {
                     case eFromStart: {
                         if (offset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
                         SeekOffsetType uOffset = static_cast<SeekOffsetType> (offset);
-                        if (uOffset > fData_.size ()) [[unlikely]] {
+                        if (uOffset > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fReadCursor_ = fData_.begin () + static_cast<size_t> (uOffset);
+                        s.fReadCursor = s.fData.begin () + static_cast<size_t> (uOffset);
                     } break;
                     case eFromCurrent: {
-                        Streams::SeekOffsetType       curOffset = distance (fData_.cbegin (), fReadCursor_);
+                        Streams::SeekOffsetType       curOffset = distance (s.fData.cbegin (), s.fReadCursor);
                         Streams::SignedSeekOffsetType newOffset = curOffset + offset;
                         if (newOffset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
                         SeekOffsetType uNewOffset = static_cast<SeekOffsetType> (newOffset);
-                        if (uNewOffset > fData_.size ()) [[unlikely]] {
+                        if (uNewOffset > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fReadCursor_ = fData_.begin () + static_cast<size_t> (uNewOffset);
+                        s.fReadCursor = s.fData.begin () + static_cast<size_t> (uNewOffset);
                     } break;
                     case eFromEnd: {
-                        Streams::SignedSeekOffsetType newOffset = fData_.size () + offset;
+                        Streams::SignedSeekOffsetType newOffset = s.fData.size () + offset;
                         if (newOffset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
                         SeekOffsetType uNewOffset = static_cast<SeekOffsetType> (newOffset);
-                        if (uNewOffset > fData_.size ()) [[unlikely]] {
+                        if (uNewOffset > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fReadCursor_ = fData_.begin () + static_cast<size_t> (uNewOffset);
+                        s.fReadCursor = s.fData.begin () + static_cast<size_t> (uNewOffset);
                     } break;
                 }
-                Ensure ((fData_.begin () <= fReadCursor_) and (fReadCursor_ <= fData_.end ()));
-                return distance (fData_.cbegin (), fReadCursor_);
+                Ensure ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));
+                return distance (s.fData.cbegin (), s.fReadCursor);
             }
             virtual SeekOffsetType GetWriteOffset () const override
             {
                 Require (IsOpenWrite ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return distance (fData_.begin (), static_cast<typename vector<ElementType>::const_iterator> (fWriteCursor_));
+                typename SynchronizedState_::ReadLock state{fState_};
+                return distance (state->fData.begin (), static_cast<typename vector<ElementType>::const_iterator> (state->fWriteCursor));
             }
             virtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) override
             {
                 Require (IsOpenWrite ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set (); // just means MAY be more data - readers check
-                }
+                typename SynchronizedState_::WriteLock state{fState_}; // the lock's end wakes a waiting Read: data may be there now
+                State_&                                s = state.rwref ();
                 switch (whence) {
                     case eFromStart: {
                         if (offset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        if (static_cast<SeekOffsetType> (offset) > fData_.size ()) [[unlikely]] {
+                        if (static_cast<SeekOffsetType> (offset) > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fWriteCursor_ = fData_.begin () + static_cast<size_t> (offset);
+                        s.fWriteCursor = s.fData.begin () + static_cast<size_t> (offset);
                     } break;
                     case eFromCurrent: {
-                        Streams::SeekOffsetType       curOffset = distance (fData_.begin (), fWriteCursor_);
+                        Streams::SeekOffsetType       curOffset = distance (s.fData.begin (), s.fWriteCursor);
                         Streams::SignedSeekOffsetType newOffset = curOffset + offset;
                         if (newOffset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        if (static_cast<size_t> (newOffset) > fData_.size ()) [[unlikely]] {
+                        if (static_cast<size_t> (newOffset) > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fWriteCursor_ = fData_.begin () + static_cast<size_t> (newOffset);
+                        s.fWriteCursor = s.fData.begin () + static_cast<size_t> (newOffset);
                     } break;
                     case eFromEnd: {
-                        Streams::SignedSeekOffsetType newOffset = fData_.size () + offset;
+                        Streams::SignedSeekOffsetType newOffset = s.fData.size () + offset;
                         if (newOffset < 0) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        if (static_cast<size_t> (newOffset) > fData_.size ()) [[unlikely]] {
+                        if (static_cast<size_t> (newOffset) > s.fData.size ()) [[unlikely]] {
                             Execution::Throw (kSeekException_);
                         }
-                        fWriteCursor_ = fData_.begin () + static_cast<size_t> (newOffset);
+                        s.fWriteCursor = s.fData.begin () + static_cast<size_t> (newOffset);
                     } break;
                 }
-                Ensure ((fData_.begin () <= fWriteCursor_) and (fWriteCursor_ <= fData_.end ()));
-                return distance (fData_.begin (), fWriteCursor_);
+                Ensure ((s.fData.begin () <= s.fWriteCursor) and (s.fWriteCursor <= s.fData.end ()));
+                return distance (s.fData.begin (), s.fWriteCursor);
             }
             // Private_::IRep_ overrides
             virtual Options GetOptions () const override
             {
-                return Options{.fInternallySynchronized = same_as<LOCK_IMPL, recursive_mutex>
-                                                              ? Execution::InternallySynchronized::eInternallySynchronized
-                                                              : Execution::InternallySynchronized::eNotKnownInternallySynchronized,
-                               .fSeekable               = true};
+                return Options{.fInternallySynchronized = INTERNALLY_SYNCHRONIZED ? Execution::InternallySynchronized::eInternallySynchronized
+                                                                                  : Execution::InternallySynchronized::eNotKnownInternallySynchronized,
+                               .fSeekable = true};
             }
             virtual vector<ElementType> AsVector () const override
             {
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return fData_;
+                return fState_.cget ()->fData;
             }
             virtual string AsString () const override
             {
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return string{reinterpret_cast<const char*> (Containers::Start (fData_)), reinterpret_cast<const char*> (Containers::End (fData_))};
+                typename SynchronizedState_::ReadLock state{fState_};
+                return string{reinterpret_cast<const char*> (Containers::Start (state->fData)),
+                              reinterpret_cast<const char*> (Containers::End (state->fData))};
             }
 
         private:
+            struct State_ {
+                vector<ElementType>                          fData; // before the cursors, which point into it
+                typename vector<ElementType>::const_iterator fReadCursor{fData.begin ()};
+                typename vector<ElementType>::iterator       fWriteCursor{fData.begin ()};
+                bool                                         fClosedForWrites{false};
+
+                State_ ()              = default;
+                State_ (const State_&) = delete; // a copy's cursors would point into this one's fData
+            };
+            using SynchronizedState_ = SynchronizedOf_<State_, INTERNALLY_SYNCHRONIZED>;
+
+        private:
             static inline const auto kSeekException_ = range_error{"seek"};
-            mutable LOCK_IMPL        fMutex_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<kLocking_, Execution::WaitableEvent, Common::Empty> fMoreDataWaiter_{}; // not a race cuz always set/reset when holding fMutex; no need to pre-set cuz auto set when someone adds data (Write)
-            vector<ElementType>                          fData_; // Important data comes before cursors cuz of use in CTOR
-            typename vector<ElementType>::const_iterator fReadCursor_;
-            typename vector<ElementType>::iterator       fWriteCursor_;
-            bool                                         fClosedForWrites_{false};
+            bool                     fIsOpenForRead_{true};
+            SynchronizedState_       fState_;
         };
+
         // @todo re-implement for  saving memory - since not seekable
-        template <typename ELEMENT_TYPE, typename LOCK_IMPL>
+        template <typename ELEMENT_TYPE, bool INTERNALLY_SYNCHRONIZED>
         class UnseekableRep_ : public IRep_<ELEMENT_TYPE> {
         public:
             using ElementType = ELEMENT_TYPE;
 
-        private:
-            bool fIsOpenForRead_{true};
-
-        private:
-            static constexpr bool kLocking_ = same_as<LOCK_IMPL, recursive_mutex>;
-
         public:
-            UnseekableRep_ ()
-                : fReadCursor_{fData_.begin ()}
-                , fWriteCursor_{fData_.begin ()}
-            {
-            }
+            UnseekableRep_ ()                                            = default;
             UnseekableRep_ (const UnseekableRep_&)                       = delete;
             ~UnseekableRep_ ()                                           = default;
             nonvirtual UnseekableRep_& operator= (const UnseekableRep_&) = delete;
@@ -317,18 +305,12 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             }
             virtual void CloseWrite () override
             {
-                {
-                    [[maybe_unused]] lock_guard critSec{fMutex_};
-                    fClosedForWrites_ = true;
-                }
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set ();
-                }
+                fState_.rwget ()->fClosedForWrites = true; // the lock's end wakes a waiting Read, to see the end
                 Ensure (not IsOpenWrite ());
             }
             virtual bool IsOpenWrite () const override
             {
-                return not fClosedForWrites_;
+                return not fState_.cget ()->fClosedForWrites;
             }
             virtual void CloseRead () override
             {
@@ -342,12 +324,13 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual optional<size_t> AvailableToRead () override
             {
                 Require (IsOpenRead ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                size_t                      nDefinitelyAvail = distance (fReadCursor_, fData_.cend ());
+                typename SynchronizedState_::ReadLock state{fState_};
+                const State_&                         s                = state.cref ();
+                size_t                                nDefinitelyAvail = distance (s.fReadCursor, s.fData.cend ());
                 if (nDefinitelyAvail > 0) {
                     return nDefinitelyAvail;
                 }
-                else if (fClosedForWrites_) {
+                else if (s.fClosedForWrites) {
                     return 0;
                 }
                 else {
@@ -359,73 +342,45 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 Require (IsOpenRead ());
                 return nullopt; // pretty easy but @todo
             }
-            DISABLE_COMPILER_MSC_WARNING_START (4102)
-            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wunused-label\"");
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Require (IsOpenRead ());
-                size_t nRequested = intoBuffer.size ();
-            tryAgain:
-                switch (blockFlag) {
-                    case eDontBlock: {
-                        if (this->AvailableToRead () == nullopt) {
-                            return nullopt;
-                        }
-                    } break;
-                    [[likely]] case eBlockIfNoDataAvailable: {
-                        if constexpr (kLocking_) {
-                            fMoreDataWaiter_.Wait ();
-                        }
-                    } break;
+                Execution::Thread::CheckForInterruption (); // a cancellation point (@see InputStream::Ptr::Read) - even with data ready
+                typename SynchronizedState_::WriteLock state{fState_};
+                if (not ReadyToRead_<INTERNALLY_SYNCHRONIZED> (state, blockFlag)) {
+                    return nullopt;
                 }
-                // at this point, data is available
-                [[maybe_unused]] lock_guard critSec{fMutex_}; // hold lock for everything EXCEPT wait
-                Assert ((fData_.begin () <= fReadCursor_) and (fReadCursor_ <= fData_.end ()));
-                size_t nAvail = distance (fReadCursor_, fData_.cend ());
-                if (nAvail == 0 and not fClosedForWrites_) {
-                    if constexpr (kLocking_) {
-                        fMoreDataWaiter_.Reset (); // ?? @todo consider - is this a race? If we reset at same time(apx) as someone else sets
-                        goto tryAgain;             // cannot wait while we hold lock
-                    }
-                    else {
-                        Require (blockFlag == eDontBlock); // else would be a deadlock.
-                    }
-                }
-                size_t nCopied = min (nAvail, nRequested);
-                {
-                    copy (fReadCursor_, fReadCursor_ + nCopied, intoBuffer.data ());
-                    fReadCursor_ = fReadCursor_ + nCopied;
-                }
-                FreeUpSpaceIfNeeded_ ();
+                State_& s = state.rwref ();
+                Assert ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));
+                size_t nCopied = min<size_t> (distance (s.fReadCursor, s.fData.cend ()), intoBuffer.size ());
+                copy (s.fReadCursor, s.fReadCursor + nCopied, intoBuffer.data ());
+                s.fReadCursor += nCopied;
+                FreeUpSpaceIfNeeded_ (s);
                 return intoBuffer.subspan (0, nCopied); // this can be empty on EOF
             }
-            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wunused-label\"");
-            DISABLE_COMPILER_MSC_WARNING_END (4102)
             virtual void Write (span<const ELEMENT_TYPE> elts) override
             {
                 Require (not elts.empty ());
                 Require (IsOpenWrite ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                size_t                      roomLeft     = distance (fWriteCursor_, fData_.end ());
-                size_t                      roomRequired = elts.size ();
-                if constexpr (kLocking_) {
-                    fMoreDataWaiter_.Set (); // just means MAY be more data - readers check
-                }
+                typename SynchronizedState_::WriteLock state{fState_}; // the lock's end wakes a waiting Read
+                State_&                                s            = state.rwref ();
+                size_t                                 roomLeft     = distance (s.fWriteCursor, s.fData.end ());
+                size_t                                 roomRequired = elts.size ();
                 if (roomLeft < roomRequired) {
-                    size_t       curReadOffset  = distance (fData_.cbegin (), fReadCursor_);
-                    size_t       curWriteOffset = distance (fData_.begin (), fWriteCursor_);
+                    size_t       curReadOffset  = distance (s.fData.cbegin (), s.fReadCursor);
+                    size_t       curWriteOffset = distance (s.fData.begin (), s.fWriteCursor);
                     const size_t kChunkSize_    = 128; // WAG: @todo tune number...
-                    Containers::Support::ReserveTweaks::Reserve4AddN (fData_, roomRequired - roomLeft, kChunkSize_);
-                    fData_.resize (curWriteOffset + roomRequired);
-                    fReadCursor_  = fData_.begin () + curReadOffset;
-                    fWriteCursor_ = fData_.begin () + curWriteOffset;
-                    Assert (fWriteCursor_ < fData_.end ());
+                    Containers::Support::ReserveTweaks::Reserve4AddN (s.fData, roomRequired - roomLeft, kChunkSize_);
+                    s.fData.resize (curWriteOffset + roomRequired);
+                    s.fReadCursor  = s.fData.begin () + curReadOffset;
+                    s.fWriteCursor = s.fData.begin () + curWriteOffset;
+                    Assert (s.fWriteCursor < s.fData.end ());
                 }
-                copy (elts.data (), elts.data () + roomRequired, fWriteCursor_);
-                fWriteCursor_ += roomRequired;
-                Assert (fReadCursor_ < fData_.end ()); // < because we wrote at least one byte and that didnt move read cursor
-                Assert (fWriteCursor_ <= fData_.end ());
+                copy (elts.data (), elts.data () + roomRequired, s.fWriteCursor);
+                s.fWriteCursor += roomRequired;
+                Assert (s.fReadCursor < s.fData.end ()); // < because we wrote at least one byte and that didnt move read cursor
+                Assert (s.fWriteCursor <= s.fData.end ());
             }
             virtual void Flush () override
             {
@@ -434,8 +389,7 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual SeekOffsetType GetReadOffset () const override
             {
                 Require (IsOpenRead ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return fSpaceClearedFromStreamHead_ + distance (fData_.begin (), fReadCursor_);
+                return ReadOffset_ (fState_.cget ().cref ());
             }
             virtual SeekOffsetType SeekRead ([[maybe_unused]] Whence whence, [[maybe_unused]] SignedSeekOffsetType offset) override
             {
@@ -445,9 +399,7 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             virtual SeekOffsetType GetWriteOffset () const override
             {
                 Require (IsOpenWrite ());
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                return fSpaceClearedFromStreamHead_ +
-                       std::distance (fData_.begin (), static_cast<typename vector<ElementType>::const_iterator> (fWriteCursor_));
+                return WriteOffset_ (fState_.cget ().cref ());
             }
             virtual SeekOffsetType SeekWrite ([[maybe_unused]] Whence whence, [[maybe_unused]] SignedSeekOffsetType offset) override
             {
@@ -457,10 +409,9 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             // Private_::IRep_ overrides
             virtual Options GetOptions () const override
             {
-                return Options{.fInternallySynchronized = same_as<LOCK_IMPL, recursive_mutex>
-                                                              ? Execution::InternallySynchronized::eInternallySynchronized
-                                                              : Execution::InternallySynchronized::eNotKnownInternallySynchronized,
-                               .fSeekable               = false};
+                return Options{.fInternallySynchronized = INTERNALLY_SYNCHRONIZED ? Execution::InternallySynchronized::eInternallySynchronized
+                                                                                  : Execution::InternallySynchronized::eNotKnownInternallySynchronized,
+                               .fSeekable = false};
             }
             virtual vector<ElementType> AsVector () const override
             {
@@ -474,41 +425,59 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
             }
 
         private:
+            struct State_ {
+                size_t                                       fSpaceClearedFromStreamHead{0};
+                vector<ElementType>                          fData; // before the cursors, which point into it
+                typename vector<ElementType>::const_iterator fReadCursor{fData.begin ()};
+                typename vector<ElementType>::iterator       fWriteCursor{fData.begin ()};
+                bool                                         fClosedForWrites{false};
+
+                State_ ()              = default;
+                State_ (const State_&) = delete; // a copy's cursors would point into this one's fData
+            };
+            using SynchronizedState_ = SynchronizedOf_<State_, INTERNALLY_SYNCHRONIZED>;
+
+            static SeekOffsetType ReadOffset_ (const State_& s)
+            {
+                return s.fSpaceClearedFromStreamHead + distance (s.fData.begin (), s.fReadCursor);
+            }
+            static SeekOffsetType WriteOffset_ (const State_& s)
+            {
+                return s.fSpaceClearedFromStreamHead +
+                       distance (s.fData.begin (), static_cast<typename vector<ElementType>::const_iterator> (s.fWriteCursor));
+            }
+
             /*
              * Since the read stream is not seekable, anything before its read offset can be thrown away. Just adjust the reported 'seek offsets' so its not
              * clear to anyone this has happened.
              *
              * Also - given current data structures (could replace with ChunkedArray - maybe better) - costly to throw stuff away. So for now
              * only do if would save significant space.
+             *
+             * Called holding the lock on s.
              */
-            nonvirtual void FreeUpSpaceIfNeeded_ ()
+            nonvirtual void FreeUpSpaceIfNeeded_ (State_& s)
             {
-                [[maybe_unused]] lock_guard critSec{fMutex_};
-                Assert ((fData_.begin () <= fReadCursor_) and (fReadCursor_ <= fData_.end ()));
-                Assert (fReadCursor_ <= fWriteCursor_); // cuz cannot seek, and cannot read past where we've written so far
+                Assert ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));
+                Assert (s.fReadCursor <= s.fWriteCursor); // cuz cannot seek, and cannot read past where we've written so far
                 constexpr size_t kMinData2Reclaim_ = 16 * 1024;
-                size_t           elts2Reclaim      = distance (fData_.cbegin (), fReadCursor_);
-                if (elts2Reclaim * sizeof (ELEMENT_TYPE) >= kMinData2Reclaim_ and IsOpenRead () and IsOpenWrite ()) [[unlikely]] {
-                    SeekOffsetType readOffset  = GetReadOffset ();
-                    SeekOffsetType writeOffset = GetWriteOffset ();
-                    fData_.erase (fData_.begin (), fData_.begin () + elts2Reclaim);
-                    fSpaceClearedFromStreamHead_ += elts2Reclaim;
-                    Assert (readOffset == fSpaceClearedFromStreamHead_); // cuz always wrote more than read, and clear all that read
-                    fReadCursor_  = fData_.begin () + static_cast<size_t> (readOffset - fSpaceClearedFromStreamHead_);
-                    fWriteCursor_ = fData_.begin () + static_cast<size_t> (writeOffset - fSpaceClearedFromStreamHead_);
-                    Assert (readOffset == GetReadOffset ());
-                    Assert (writeOffset == GetWriteOffset ());
+                size_t           elts2Reclaim      = distance (s.fData.cbegin (), s.fReadCursor);
+                if (elts2Reclaim * sizeof (ELEMENT_TYPE) >= kMinData2Reclaim_ and IsOpenRead () and not s.fClosedForWrites) [[unlikely]] {
+                    SeekOffsetType readOffset  = ReadOffset_ (s);
+                    SeekOffsetType writeOffset = WriteOffset_ (s);
+                    s.fData.erase (s.fData.begin (), s.fData.begin () + elts2Reclaim);
+                    s.fSpaceClearedFromStreamHead += elts2Reclaim;
+                    Assert (readOffset == s.fSpaceClearedFromStreamHead); // cuz always wrote more than read, and clear all that read
+                    s.fReadCursor  = s.fData.begin () + static_cast<size_t> (readOffset - s.fSpaceClearedFromStreamHead);
+                    s.fWriteCursor = s.fData.begin () + static_cast<size_t> (writeOffset - s.fSpaceClearedFromStreamHead);
+                    Assert (readOffset == ReadOffset_ (s));
+                    Assert (writeOffset == WriteOffset_ (s));
                 }
             }
 
         private:
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable LOCK_IMPL fMutex_;
-            size_t                                                        fSpaceClearedFromStreamHead_{0};
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<kLocking_, Execution::WaitableEvent, Common::Empty> fMoreDataWaiter_{}; // not a race cuz always set/reset when holding fMutex; no need to pre-set cuz auto set when someone adds data (Write)
-            vector<ElementType>                          fData_; // Important data comes before cursors cuz of use in CTOR
-            typename vector<ElementType>::const_iterator fReadCursor_;
-            typename vector<ElementType>::iterator       fWriteCursor_;
-            bool                                         fClosedForWrites_{false};
+            bool               fIsOpenForRead_{true};
+            SynchronizedState_ fState_;
         };
     }
 
@@ -524,13 +493,13 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
         // @todo - could do better on NullLock stuff \see https://github.com/SophistSolutions/Stroika/issues/720 (STK-584)
         if (options.fSeekable) {
             return options.fInternallySynchronized == Execution::InternallySynchronized::eInternallySynchronized
-                       ? Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::SeekableRep_<ELEMENT_TYPE, recursive_mutex>> ()}
-                       : Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::SeekableRep_<ELEMENT_TYPE, Execution::NullLock>> ()};
+                       ? Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::SeekableRep_<ELEMENT_TYPE, true>> ()}
+                       : Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::SeekableRep_<ELEMENT_TYPE, false>> ()};
         }
         else {
             return options.fInternallySynchronized == Execution::InternallySynchronized::eInternallySynchronized
-                       ? Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::UnseekableRep_<ELEMENT_TYPE, recursive_mutex>> ()}
-                       : Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::UnseekableRep_<ELEMENT_TYPE, Execution::NullLock>> ()};
+                       ? Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::UnseekableRep_<ELEMENT_TYPE, true>> ()}
+                       : Ptr<ELEMENT_TYPE>{Memory::MakeSharedPtr<Private_::UnseekableRep_<ELEMENT_TYPE, false>> ()};
         }
     }
     template <typename ELEMENT_TYPE, typename COPY_FROM>
