@@ -554,7 +554,6 @@ namespace Stroika::Foundation::Traversal {
 }
 
 namespace Stroika::Foundation::Traversal {
-    Common::StroikaNaming EnumNamingRule (Openness);
 
     /*
      ********************************************************************************

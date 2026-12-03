@@ -133,7 +133,7 @@ namespace Stroika::Foundation::Common {
         };
         template <typename ARG_T>
         struct ExtractComparisonTraits_<ARG_T, greater<ARG_T>> {
-            static constexpr ARG_T kComparisonRelationKind = ComparisonRelationType::eStrictInOrder;
+            static constexpr ComparisonRelationType kComparisonRelationKind = ComparisonRelationType::eStrictInOrder;
         };
         template <typename ARG_T>
         struct ExtractComparisonTraits_<ARG_T, less_equal<ARG_T>> {
@@ -226,6 +226,7 @@ namespace Stroika::Foundation::Common {
     template <typename COMPARER, typename ARG_T>
     concept IInOrderComparer = IPotentiallyComparer<COMPARER, ARG_T> and IComparer<COMPARER, ARG_T> and
                                ExtractComparisonTraits_v<ARG_T, remove_cvref_t<COMPARER>> == ComparisonRelationType::eStrictInOrder;
+    static_assert (IInOrderComparer<less<int>, int> and IInOrderComparer<greater<int>, int> and not IInOrderComparer<equal_to<int>, int>);
 
     /**
      *  Checks that the argument comparer compares values of type ARG_T, and returns a three-way-compare comparison result.

@@ -109,15 +109,20 @@ namespace Stroika::Foundation::Memory {
      *        a feature if you are using types for which that is not true, so fail here. And force a more careful exam with explicit
      *        reinterpret_casts...
      * 
-     *  \note This doesn't allow casting away constness of the underlying value_type (though it ignores the
-     *        constness of the span itself).
+     *  \note This doesn't allow casting away constness of the elements (its element_type - a span's value_type is never const),
+     *        though it ignores the constness of the span itself.
+     *
+     *  \note The source comes first, so in a template head ISpanBytesCastable<TO_SPAN> FROM_SPAN says FROM_SPAN casts to TO_SPAN.
      */
-    template <typename TO_SPAN, typename FROM_SPAN>
-    concept ISpanBytesCastable = (ISpan<TO_SPAN> and Common::trivially_copyable<typename TO_SPAN::value_type>) and
-                                 (ISpan<FROM_SPAN> and Common::trivially_copyable<typename FROM_SPAN::value_type>) and
-                                 (is_const_v<typename TO_SPAN::value_type> or not is_const_v<typename FROM_SPAN::value_type>) and
+    template <typename FROM_SPAN, typename TO_SPAN>
+    concept ISpanBytesCastable = (ISpan<FROM_SPAN> and Common::trivially_copyable<typename FROM_SPAN::value_type>) and
+                                 (ISpan<TO_SPAN> and Common::trivially_copyable<typename TO_SPAN::value_type>) and
+                                 (is_const_v<typename TO_SPAN::element_type> or not is_const_v<typename FROM_SPAN::element_type>) and
                                  (sizeof (typename FROM_SPAN::value_type) % sizeof (typename TO_SPAN::value_type) == 0 or
                                   sizeof (typename TO_SPAN::value_type) % sizeof (typename FROM_SPAN::value_type) == 0);
+    static_assert (ISpanBytesCastable<span<uint32_t>, span<byte>> and ISpanBytesCastable<span<uint32_t>, span<const byte>> and
+                   ISpanBytesCastable<span<const byte>, span<const uint32_t>>);
+    static_assert (not ISpanBytesCastable<span<const uint32_t>, span<byte>>); // never casting away const
 
     /**
      *  \brief convert a (possibly already const) span to the same span, but with const on the 'T' argument

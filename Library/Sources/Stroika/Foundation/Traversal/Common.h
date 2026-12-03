@@ -30,6 +30,7 @@ namespace Stroika::Foundation::Traversal {
     {
         return {Openness::eOpen, Openness::eClosed};
     }
+    Common::StroikaNaming EnumNamingRule (Openness); // beside the enum, so its names are the same in every translation unit
     using Openness::eClosed;
     using Openness::eOpen;
 

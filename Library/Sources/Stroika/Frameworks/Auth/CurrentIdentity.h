@@ -32,11 +32,13 @@ namespace Stroika::Frameworks::Auth {
      *      optional<MoreInfo> PeekAtDerivedInfo () const;
      * };
      * then use optional<AuthenticatedIdentity> as arg to IIdentityManagerCompatibleID/CurrentIdentityManager
+     *
+     *  T{} must test false: no identity. Not asked here - that needs a constant expression, which optional<T>'s destructor
+     *  allows only on newer standard libraries, for a T with a destructor of its own - but by Establish's destructor (Ensure).
      */
     template <typename T>
     concept IIdentityManagerCompatibleID = default_initializable<T> and requires (T t) {
         { static_cast<bool> (t) } -> Common::Boolean_testable;
-        static_cast<bool> (T{}) == false;
     };
     static_assert (IIdentityManagerCompatibleID<optional<std::string>>);
 

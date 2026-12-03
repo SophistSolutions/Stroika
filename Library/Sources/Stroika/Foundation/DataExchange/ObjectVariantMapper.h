@@ -147,7 +147,11 @@ namespace Stroika::Foundation::DataExchange {
     struct DefaultConstructForRead<IO::Network::CIDR>;
 
     /**
-     *  \brief IDefaultConstructForRead checks if argument T is either default_initializable, or has been specialized to allow working with ObjectVariantMapper::ToObject
+     *  \brief whether DefaultConstructForRead<T> can be called - so true of every type that is not abstract
+     *
+     *  Whether T is default_initializable, or DefaultConstructForRead is specialized for it, is not asked here (that check could
+     *  be made while T is still incomplete, and its "no" kept): the primary DefaultConstructForRead's body static_asserts it,
+     *  where ToObject uses it.
      */
     template <typename T>
     concept IDefaultConstructForRead = invocable<DefaultConstructForRead<T>>;
