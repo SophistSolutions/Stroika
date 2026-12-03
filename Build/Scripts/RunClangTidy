@@ -1,0 +1,131 @@
+#!/usr/bin/env python3
+#
+#   RunClangTidy --configuration NAME [--clang-tidy PROGRAM] [--jobs N] [FILE-REGEX]
+#
+#   Runs clang-tidy, with the checks the source tree's .clang-tidy names, over Stroika's own sources - Library/, Tests/,
+#   Samples/ and Tools/ - as configuration NAME compiles them: its compile_commands.json, which its build writes. So build
+#   the configuration first - all of it (make CONFIGURATION=NAME all): some sources include files the build generates.
+#   FILE-REGEX (searched in each source's path, relative to the source tree) checks only the sources it matches.
+#
+#   Prints each finding once, sorted - and under GitHub Actions also as an annotation, shown on the run's page. Exits 1 if
+#   there is any, 2 if clang-tidy could not check a source (its errors are printed), else 0.
+#
+import argparse
+import concurrent.futures
+import json
+import os
+import re
+import shutil
+import subprocess
+import sys
+import time
+
+sys.dont_write_bytecode = True  # no __pycache__ in the source tree, from the import below
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Lib", "Python"))
+import DirectoryLayout  # noqa: E402
+
+OWN_SOURCE_DIRS = ("Library/", "Tests/", "Samples/", "Tools/")
+
+# path:line:col: warning: message [check] - and an error clang-tidy could not get past (a check's or the compiler's)
+DIAGNOSTIC = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): (?P<kind>warning|error): (?P<message>.*?)(?: \[(?P<check>[^\]]+)\])?$")
+
+
+def Die(msg):
+    sys.stderr.write(msg + "\n")
+    sys.exit(2)
+
+
+def FindClangTidy(given):
+    if given is not None:
+        found = shutil.which(given)
+        if found is None:
+            Die("No clang-tidy program " + given)
+        return found
+    found = shutil.which("clang-tidy")
+    if found is None:  # a versioned one, as Ubuntu installs - the newest
+        candidates = sorted({name for d in os.environ.get("PATH", "").split(os.pathsep) if os.path.isdir(d)
+                             for name in os.listdir(d) if re.fullmatch(r"clang-tidy-\d+", name)}, key=lambda n: int(n.split("-")[-1]))
+        found = shutil.which(candidates[-1]) if candidates else None
+    if found is None:
+        Die("No clang-tidy on PATH (clang-tidy, or clang-tidy-NN): name one with --clang-tidy")
+    return found
+
+
+def OwnSource(path):
+    """path, relative to the source tree, if it is one of Stroika's own sources (not generated, nor a third-party one)"""
+    relative = os.path.relpath(os.path.normpath(path), os.path.normpath(DirectoryLayout.STROIKA_SOURCE_ROOT)).replace(os.sep, "/")
+    return relative if relative.startswith(OWN_SOURCE_DIRS) else None
+
+
+def Annotate(finding):
+    """A GitHub Actions workflow command, so the run's page shows the finding at its line"""
+    (path, line, col, check, message) = finding
+    def esc(s): return s.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A")
+    return "::warning file=" + path + ",line=" + line + ",col=" + col + ",title=" + esc(check).replace(":", "%3A").replace(",", "%2C") + "::" + esc(message)
+
+
+def Main():
+    parser = argparse.ArgumentParser(description="clang-tidy, with the checks .clang-tidy names, over Stroika's own sources")
+    parser.add_argument("--configuration", required=True, help="a built configuration: its compile_commands.json says how to compile each source")
+    parser.add_argument("--clang-tidy", dest="clangTidy", help="the clang-tidy program (default: clang-tidy, or the newest clang-tidy-NN, on PATH)")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many clang-tidy to run at once (default: one per CPU)")
+    parser.add_argument("fileRegex", nargs="?", help="check only the sources whose path (relative to the source tree) this matches")
+    args = parser.parse_args()
+
+    compileCommandsDir = DirectoryLayout.INTERMEDIATE_FILES_ROOT + args.configuration + "/CMake/"
+    try:
+        with open(compileCommandsDir + "compile_commands.json") as f:
+            compileCommands = json.load(f)
+    except FileNotFoundError:
+        Die("No " + compileCommandsDir + "compile_commands.json - build configuration " + args.configuration + " first: make CONFIGURATION=" +
+            args.configuration + " all")
+    sources = sorted({os.path.normpath(os.path.join(e["directory"], e["file"])) for e in compileCommands
+                      if OwnSource(os.path.join(e["directory"], e["file"])) is not None})
+    if args.fileRegex is not None:
+        sources = [s for s in sources if re.search(args.fileRegex, OwnSource(s))]
+    clangTidy = FindClangTidy(args.clangTidy)
+    version = subprocess.run([clangTidy, "--version"], capture_output=True, text=True).stdout.strip().splitlines()
+    print("clang-tidy " + " ".join(l.strip() for l in version[:1]) + ", " + str(len(sources)) + " sources of configuration " + args.configuration +
+          ", " + str(args.jobs) + " at once", flush=True)
+
+    def Check(source):
+        # -Wno-unknown-warning-option: a configuration made with g++ names warnings clang does not know
+        r = subprocess.run([clangTidy, "-p", compileCommandsDir, "--quiet", "--extra-arg=-Wno-unknown-warning-option", source],
+                           capture_output=True, text=True)
+        return (source, r.returncode, r.stdout + r.stderr)
+
+    findings = {}  # (path, line, col, check) -> message: one finding per place, as a template's is reported for each instance
+    failed = {}
+    start = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for n, (source, returnCode, output) in enumerate(pool.map(Check, sources), 1):
+            errors = []
+            for l in output.splitlines():
+                m = DIAGNOSTIC.match(l)
+                if m is None:
+                    continue
+                if m["kind"] == "error":
+                    errors.append(l)
+                elif m["check"] is not None and (own := OwnSource(m["path"])) is not None:
+                    findings.setdefault((own, m["line"], m["col"], m["check"]), m["message"])
+            if returnCode != 0 and errors:
+                failed[OwnSource(source)] = errors
+            if n % 50 == 0 or n == len(sources):
+                print("  " + str(n) + " of " + str(len(sources)) + " checked, " + str(len(findings)) + " findings so far (" +
+                      str(int(time.time() - start)) + "s)", flush=True)
+
+    for (source, errors) in sorted(failed.items()):
+        print("COULD NOT CHECK " + source + ":")
+        for e in errors[:5]:
+            print("    " + e)
+    print(str(len(findings)) + " findings" + (":" if findings else ""))
+    ordered = sorted(findings.items(), key=lambda kv: (kv[0][0], int(kv[0][1]), int(kv[0][2]), kv[0][3]))
+    for ((path, line, col, check), message) in ordered:
+        print("  " + path + ":" + line + ":" + col + ": " + message + " [" + check + "]")
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for (key, message) in ordered:
+            print(Annotate(key + (message,)))
+    sys.exit(2 if failed else 1 if findings else 0)
+
+
+Main()

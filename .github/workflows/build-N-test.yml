@@ -788,6 +788,70 @@ jobs:
             sys.exit(1)
         EOF
 
+  # clang-tidy, with the checks .clang-tidy names, over Stroika's own sources (Build/Scripts/RunClangTidy) - in a release's run
+  # (v3-Release) and a run by hand with run_all, not on each push: it builds everything, then reads it all again. A finding fails
+  # the job, and the run's page shows each at its line.
+  clang-tidy:
+    if: github.ref == 'refs/heads/v3-Release' || github.event.inputs.run_all == 'true'
+    runs-on: ubuntu-latest
+    timeout-minutes: 240
+    env:
+      # QUICK_BUILD avoids some internal testing
+      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+    container:
+      image: sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests:${{github.event.inputs.container_version || 'v3'}}
+    steps:
+      - uses: actions/checkout@v7
+      # as in the Linux jobs: nothing here uses the runner's tool cache, on the same (at times small) disk
+      - name: Save space (the runner's tool cache)
+        run: |
+          rm -rf /__t/* || true
+          df -h
+      - name: Install clang-tidy
+        env:
+          DEBIAN_FRONTEND: noninteractive
+        run: |
+          apt-get update -qq
+          apt-get install -qq -y clang-tidy-22
+      # the ubuntu-26.04-clang++-22-debug matrix entry's configuration - so its Conan cache, restored here (that job runs on
+      # each push), holds the third-party components this build needs
+      - name: Restore Conan's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .conan-home
+          key: conan-ubuntu-26.04-clang++-22-debug-${{ github.sha }}
+          restore-keys: conan-ubuntu-26.04-clang++-22-debug-
+      - name: Conan's cache, in the checkout
+        run: |
+          echo "CONAN_HOME=$GITHUB_WORKSPACE/.conan-home" >> "$GITHUB_ENV"
+      - name: Configure Debug
+        run: |
+          Build/Scripts/MakeBuildRoot
+          ./configure Debug --compiler-driver clang++-22 --apply-default-debug-flags --debug-symbols false --cppstd-version c++20 --third-party-sources false
+      - name: Make third-party-components
+        run: |
+          make third-party-components
+      - name: Save space
+        run: |
+          make clean
+      # all of it: some sources include files the build generates
+      - name: Make all
+        run: |
+          make all
+      - name: clang-tidy
+        shell: bash
+        run: |
+          set -o pipefail
+          Build/Scripts/RunClangTidy --configuration Debug --clang-tidy clang-tidy-22 --jobs 4 | tee "${RUNNER_TEMP}/clang-tidy.txt"
+      - name: Archive Log Data
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Log Data (clang-tidy)
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/clang-tidy.txt
+
   doxygen:
     runs-on: ubuntu-latest
     container: sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests

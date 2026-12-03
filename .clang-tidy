@@ -1,0 +1,5 @@
+# The checks Build/Scripts/RunClangTidy runs (CI's clang-tidy job: at release, and on a manual full run) - and clang-tidy run any
+# other way here, as by an editor. Checks that find bugs, not style. Only Stroika's own files are reported: not a third-party
+# component's headers, installed under Builds/ (RunClangTidy also drops findings in files the build generates).
+Checks: '-*,bugprone-exception-escape'
+HeaderFilterRegex: '.*/(Library|Samples|Tests|Tools)/.*'
