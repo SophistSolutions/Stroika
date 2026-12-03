@@ -29,6 +29,12 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
+   - **Signal handlers: a design review** (LGP 2026-12-02) - SignalHandler, SignalHandlerRegistry, SafeSignalsManager. The
+     names "safe" and "direct" do not say which is which, and whoever provides or adds a handler must know which it has: a
+     direct one runs in the signal itself (signal-safe calls only), a safe one later, on SafeSignalsManager's thread (anything,
+     but only with a manager). Consider names that say where it runs, and no default Type - always explicit (today eSafe is
+     the default, even for a noexcept function pointer, and a std::function makes a safe one). Also: could Service::Main make
+     the SafeSignalsManager its handlers need, so a Service app need not (managers that nest, sharing one thread)?
 
 ## Watching
 
