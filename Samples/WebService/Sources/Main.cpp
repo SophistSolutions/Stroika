@@ -33,9 +33,8 @@ using namespace StroikaSample::WebServices;
 
 int main (int argc, const char* argv[])
 {
-    CommandLine                               cmdLine{argc, argv};
-    Debug::TraceContextBumper                 ctx{"main", "argv={}"_f, cmdLine};
-    SignalHandlerRegistry::SafeSignalsManager safeSignals;
+    CommandLine               cmdLine{argc, argv};
+    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
 
     uint16_t              portNumber{}; // from --port
     Time::DurationSeconds quitAfter = Time::kInfinity;
@@ -63,9 +62,24 @@ int main (int argc, const char* argv[])
         return EXIT_FAILURE;
     }
 
+    /*
+     *  Ctrl-C (SIGINT), or SIGTERM (as docker stop and systemd send), sets quit - so main returns, and the web service shuts
+     *  down cleanly; a second one, if that takes too long, ends it on the spot. Samples/WebServer says why the handler is a
+     *  safe one.
+     */
+    WaitableEvent                             quit;        // before safeSignals, so it outlives the handler that sets it
+    SignalHandlerRegistry::SafeSignalsManager safeSignals; // destroying it removes the safe handlers
+    SignalHandler                             quitOnSignal{[&quit] (SignalID signal) {
+        cerr << "{} - exiting..."_f(SignalToName (signal)) << endl;
+        quit.Set ();
+        SignalHandlerRegistry::sThe.SetSignalHandlers (signal); // none: a second one gets the default action
+    }};
+    SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, quitOnSignal);
+    SignalHandlerRegistry::sThe.AddSignalHandler (SIGTERM, quitOnSignal);
+
     try {
         WebServer myWebServer{portNumber, MakeSharedPtr<WSImpl> ()}; // listen and dispatch while this object exists
-        WaitableEvent{}.Wait (quitAfter);                            // wait quitAfter seconds, or til user hits ctrl-c
+        quit.Wait (quitAfter);                                       // wait quitAfter seconds, or till Ctrl-C or SIGTERM
     }
     catch (const system_error& e) {
         if (Execution::IsA (e, errc::timed_out)) {

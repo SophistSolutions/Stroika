@@ -379,24 +379,28 @@ namespace Stroika::Foundation::Execution {
     /**
      *  \brief The thread safe (eSafe) signal handlers run on - see SignalHandler::Type for what that means
      *
-     *  To use safe handlers, you must construct a SignalHandlerRegistry::SafeSignalsManager.
+     *  To use safe handlers, you must construct a SignalHandlerRegistry::SafeSignalsManager. A program adding none needs none -
+     *  but Frameworks::Service adds some of its own (Service::Main's "Stopping and reloading"), so a program using it needs one.
+     *  Samples/WebServer uses one so that Ctrl-C, or SIGTERM, shuts it down cleanly.
      *
      *  \note   This must be constructed BEFORE adding any safe signal handler, and
      *          must be destroyed before exiting main (so it can shutdown its own threads).
      *
      *          And only one SafeSignalsManager instance can exist at a time.
      *
-     *  Destroying it removes the safe handlers it runs: each signal keeps its direct handlers, or with none reverts to its
-     *  default.
+     *  Destroying it removes the safe handlers it runs, and waits for one running to end: each signal keeps its direct
+     *  handlers, or with none reverts to its default. So what a safe handler uses may be declared before the
+     *  SafeSignalsManager, to outlive the handler - as in the example.
      *
      *  \par Example Usage
      *      \code
      *          int main (int argc, const char* argv[])
      *          {
-     *              SignalHandlerRegistry::SafeSignalsManager safeSignals; // first in main, so it outlives the handlers
-     *              atomic<bool>                              quit{false};
-     *              SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{[&quit] (SignalID) { quit = true; }}); // safe
+     *              WaitableEvent                             quit;        // before safeSignals, so it outlives the handler that sets it
+     *              SignalHandlerRegistry::SafeSignalsManager safeSignals; // destroying it removes the safe handlers
+     *              SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{[&quit] (SignalID) { quit.Set (); }}); // safe
      *              ...
+     *              quit.Wait (); // till Ctrl-C
      *          }
      *      \endcode
      */

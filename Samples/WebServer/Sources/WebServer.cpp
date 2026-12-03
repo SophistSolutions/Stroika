@@ -189,9 +189,8 @@ namespace {
 
 int main (int argc, const char* argv[])
 {
-    CommandLine                               cmdLine{argc, argv};
-    Debug::TraceContextBumper                 ctx{"main", "argv={}"_f, cmdLine};
-    SignalHandlerRegistry::SafeSignalsManager safeSignals;
+    CommandLine               cmdLine{argc, argv};
+    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
 
     uint16_t              portNumber{}; // from --port
     Time::DurationSeconds quitAfter = Time::kInfinity;
@@ -219,9 +218,25 @@ int main (int argc, const char* argv[])
         return EXIT_FAILURE;
     }
 
+    /*
+     *  Ctrl-C (SIGINT), or SIGTERM (as docker stop and systemd send), sets quit - so main returns, and the web server shuts
+     *  down cleanly. By default either signal ends the program on the spot; here a second one does, if shutting down takes
+     *  too long. The handler is a safe one, run on safeSignals' thread just after the signal: a signal handler itself may not
+     *  write to cerr, nor set a WaitableEvent, which takes a lock (@see SignalHandler::Type).
+     */
+    WaitableEvent                             quit;        // before safeSignals, so it outlives the handler that sets it
+    SignalHandlerRegistry::SafeSignalsManager safeSignals; // destroying it removes the safe handlers
+    SignalHandler                             quitOnSignal{[&quit] (SignalID signal) {
+        cerr << "{} - exiting..."_f(SignalToName (signal)) << endl;
+        quit.Set ();
+        SignalHandlerRegistry::sThe.SetSignalHandlers (signal); // none: a second one gets the default action
+    }};
+    SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, quitOnSignal);
+    SignalHandlerRegistry::sThe.AddSignalHandler (SIGTERM, quitOnSignal);
+
     try {
         MyWebServer_ myWebServer{portNumber}; // listen and dispatch while this object exists
-        WaitableEvent{}.Wait (quitAfter);     // wait quitAfter seconds, or til user hits ctrl-c
+        quit.Wait (quitAfter);                // wait quitAfter seconds, or till Ctrl-C or SIGTERM
     }
     catch (const system_error& e) {
         if (Execution::IsA (e, errc::timed_out)) {
