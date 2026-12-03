@@ -7,6 +7,9 @@
 
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
+#include "Stroika/Foundation/Characters/Format.h"
+#endif
 
 namespace Stroika::Foundation::Execution {
     namespace Private_ {
@@ -511,7 +514,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::lock_shared", L"&m=%p", &m};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::lock_shared", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.lock_shared ();
         NoteLockStateChanged_ (L"Locked Shared");
@@ -521,7 +525,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportSharedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::unlock_shared", L"&m=%p", &m};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::unlock_shared", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.unlock_shared ();
         NoteLockStateChanged_ (L"Unlocked Shared");
@@ -531,7 +536,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::lock", L"&fMutex_=%p", &fMutex_};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::lock", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.lock ();
         NoteLockStateChanged_ (L"Locked");
@@ -542,7 +548,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::try_lock", L"&fMutex_=%p", &fMutex_};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::try_lock", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         bool result = fMutex_.try_lock ();
         if (result) [[likely]] {
@@ -556,7 +563,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex and TRAITS::kSupportsTimedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::try_lock_for", L"&fMutex_=%p", &fMutex_};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::try_lock_for", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         bool result = fMutex_.try_lock_for (tryFor);
         if (result) [[likely]] {
@@ -570,7 +578,8 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kIsRecursiveReadMutex)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::unlock", L"&fMutex_=%p", &fMutex_};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::unlock", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         NoteLockStateChanged_ (L"Unlocked");
         NotifyWaiters_ ();
@@ -586,7 +595,8 @@ namespace Stroika::Foundation::Execution {
             [&] (WriteLock&& wRef, [[maybe_unused]] bool interveningWriteLock) {
                 if (interveningWriteLock) [[unlikely]] {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("in UpgradeLockNonAtomicallyQuietly - turning interveningWriteLock into fake timeout");
+                    using namespace Characters::Literals;
+                    DbgTrace ("in UpgradeLockNonAtomicallyQuietly - turning interveningWriteLock into fake timeout"_f);
 #endif
                     return false;
                 }
@@ -605,8 +615,9 @@ namespace Stroika::Foundation::Execution {
     {
         using Time::DurationSeconds;
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", L"&fMutex_=%p, timeout=%s", &fMutex_,
-                                      Characters::ToString (timeout).c_str ()};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", "&fMutex_={}, timeout={}"_f,
+                                      static_cast<const void*> (&fMutex_), timeout};
 #endif
         RequireNotNull (lockBeingUpgraded);
         Require (lockBeingUpgraded->fSharedLock_.mutex () == &fMutex_);
@@ -638,8 +649,9 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", L"&fMutex_=%p, timeout=%s", &fMutex_,
-                                      Characters::ToString (timeout).c_str ()};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", "&fMutex_={}, timeout={}"_f,
+                                      static_cast<const void*> (&fMutex_), timeout};
 #endif
         if (not UpgradeLockNonAtomicallyQuietly (lockBeingUpgraded, doWithWriteLock, timeout)) [[unlikely]] {
             Execution::Private_::ThrowTimeout_ (); // @todo a bit of a defect, could be returned false not due to timeout, but do to doWithWriteLock returning false...
@@ -652,8 +664,9 @@ namespace Stroika::Foundation::Execution {
         requires (TRAITS::kSupportSharedLocks and TRAITS::kSupportsTimedLocks)
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        Debug::TraceContextBumper ctx{L"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", L"&fMutex_=%p, timeout=%s", &fMutex_,
-                                      Characters::ToString (timeout).c_str ()};
+        using namespace Characters::Literals;
+        Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::UpgradeLockNonAtomically", "&fMutex_={}, timeout={}"_f,
+                                      static_cast<const void*> (&fMutex_), timeout};
 #endif
         if (not UpgradeLockNonAtomicallyQuietly (lockBeingUpgraded, doWithWriteLock, timeout)) [[unlikely]] {
             Execution::Private_::ThrowTimeout_ (); // @todo a bit of a defect, could be returned false not due to timeout, but do to doWithWriteLock returning false...

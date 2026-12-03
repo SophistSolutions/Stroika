@@ -602,7 +602,12 @@ void Main::BasicUNIXServiceImpl::_RunAsService ()
 
     [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept {
         Thread::SuppressInterruptionInContext suppressThreadInterupts;
-        (void)::unlink (_GetPIDFileName ().c_str ());
+        try {
+            (void)::unlink (_GetPIDFileName ().c_str ());
+        }
+        catch (...) {
+            DbgTrace ("Service::Main: removing the PID file failed: {}"_f, current_exception ());
+        }
     });
     {
         ofstream out;

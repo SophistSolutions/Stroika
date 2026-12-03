@@ -156,44 +156,44 @@ namespace {
 
 int main (int argc, const char* argv[])
 {
-    CommandLine               cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
-
-    Time::DurationSeconds quitAfter = Time::kInfinity;
-    uint16_t              portForOurWS{}; // from --port
-
-    const CommandLine::Option kPortO_{.fLongName         = "port"sv,
-                                      .fSupportsArgument = true,
-                                      .fDefaultArgument  = "8080"sv,
-                                      .fHelpArgName      = "PORT"sv,
-                                      .fHelpOptionText   = "The port its web server - its description, control and page - listens on"sv};
-    const CommandLine::Option kQuitAfterO_{.fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpArgName = "NSECONDS"sv};
-    const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_};
-
     try {
-        CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
-        if (args.Has (StandardCommandLineOptions::kHelp)) {
+        CommandLine               cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+
+        Time::DurationSeconds quitAfter = Time::kInfinity;
+        uint16_t              portForOurWS{}; // from --port
+
+        const CommandLine::Option kPortO_{.fLongName         = "port"sv,
+                                          .fSupportsArgument = true,
+                                          .fDefaultArgument  = "8080"sv,
+                                          .fHelpArgName      = "PORT"sv,
+                                          .fHelpOptionText = "The port its web server - its description, control and page - listens on"sv};
+        const CommandLine::Option kQuitAfterO_{.fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpArgName = "NSECONDS"sv};
+        const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_};
+
+        try {
+            CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
+            if (args.Has (StandardCommandLineOptions::kHelp)) {
+                cerr << cmdLine.GenerateUsage (kAllOptions_);
+                return EXIT_SUCCESS;
+            }
+            portForOurWS = args.GetArgumentValue<uint16_t> (kPortO_);
+            if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
+                quitAfter = Time::DurationSeconds{*o};
+            }
+        }
+        catch (const InvalidCommandLineArgument& e) {
+            cerr << Characters::ToString (e) << endl;
             cerr << cmdLine.GenerateUsage (kAllOptions_);
-            return EXIT_SUCCESS;
+            return EXIT_FAILURE;
         }
-        portForOurWS = args.GetArgumentValue<uint16_t> (kPortO_);
-        if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
-            quitAfter = Time::DurationSeconds{*o};
+        if (portForOurWS == 0) {
+            cerr << "--port takes a port number, 1 to 65535" << endl;
+            return EXIT_FAILURE;
         }
-    }
-    catch (const InvalidCommandLineArgument& e) {
-        cerr << Characters::ToString (e) << endl;
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-        return EXIT_FAILURE;
-    }
-    if (portForOurWS == 0) {
-        cerr << "--port takes a port number, 1 to 65535" << endl;
-        return EXIT_FAILURE;
-    }
 
-    IntervalTimer::Manager::Activator intervalTimerMgrActivator; // required by UPnP::BasicServer
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator; // required by UPnP::BasicServer
 
-    try {
         Device d;
         d.fServer = UPnP::SSDP::MakeServerHeaderValue ("MyStroikaBasedSampleProduct/1.0"sv);
         // the device's ID: the same each time it runs here, and different on another machine (as UPnP requires) - this machine's
@@ -228,19 +228,13 @@ int main (int argc, const char* argv[])
         BasicServer      b{d, deviceInfo, Server::LocationFromBindings (deviceWS.bindings ())}; // on each network, where deviceWS listens
         cout << "A UPnP light, off - to switch on, e.g.: SSDPClient -s " << kSwitchPowerServiceType_.AsUTF8<string> () << " --switch on" << endl;
         cout << "or with its page: http://localhost:" << portForOurWS << "/light" << endl;
-        WaitableEvent{}.Wait (quitAfter); // wait quitAfter seconds, or til user hits ctrl-c
-    }
-    catch (const system_error& e) {
-        if (Execution::IsA (e, errc::timed_out)) {
+        if (WaitableEvent{}.WaitQuietly (quitAfter) == WaitableEvent::WaitStatus::eTimeout) { // wait quitAfter seconds, or til user hits ctrl-c
             cerr << "Timed out - so - exiting..." << endl;
-            return EXIT_SUCCESS;
         }
-        cerr << "Exception - " << Characters::ToString (e) << " - terminating..." << endl;
-        return EXIT_FAILURE;
+        return EXIT_SUCCESS;
     }
     catch (...) {
-        cerr << "Exception - " << Characters::ToString (current_exception ()) << " - terminating..." << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
 }

@@ -173,67 +173,68 @@ namespace {
 
 int main (int argc, const char* argv[])
 {
-    CommandLine               cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
-
-    bool                  listen = false;
-    optional<String>      searchFor;
-    optional<bool>        switchLightsTo;
-    bool                  watch     = false;
-    Time::DurationSeconds quitAfter = Time::kInfinity;
-
-    const CommandLine::Option kListenO_{.fSingleCharName = 'l', .fHelpOptionText = "Listen: find devices as they announce themselves"sv};
-    const CommandLine::Option kSearchO_{.fSingleCharName   = 's',
-                                        .fSupportsArgument = true,
-                                        .fHelpArgName      = "SEARCHFOR"sv,
-                                        .fHelpOptionText   = "Search for it (a UPnP type, or ssdp:all) - and listen"sv};
-    const CommandLine::Option kSwitchO_{.fLongName         = "switch"sv,
-                                        .fSupportsArgument = true,
-                                        .fAllowedValues    = CommandLine::Option::AllowedValues<Switch_> (), // on, off
-                                        .fHelpOptionText   = "Switch each UPnP light found (each SwitchPower service) on or off"sv};
-    const CommandLine::Option kWatchO_{.fLongName = "watch"sv, .fHelpOptionText = "Watch each service found: subscribe to its events, and print each"sv};
-    const CommandLine::Option kQuitAfterO_{.fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpArgName = "NSECONDS"sv};
-    const initializer_list<CommandLine::Option> kAllOptions_{
-        StandardCommandLineOptions::kHelp, kListenO_, kSearchO_, kSwitchO_, kWatchO_, kQuitAfterO_};
-
-    auto usage = [] () {
-        cerr << "Usage: SSDPClient [-l] [-s SEARCHFOR] [--switch on|off] [--watch] [--quit-after N]" << endl;
-        cerr << "   e.g. SSDPClient -l" << endl;
-        cerr << "   e.g. SSDPClient -s \"upnp:rootdevice\"" << endl;
-        cerr << "   e.g. SSDPClient -s " << kSwitchPowerServiceType_.AsUTF8<string> ()
-             << " --switch on      (switches on each UPnP light found)" << endl;
-        cerr << "   e.g. SSDPClient -s " << kSwitchPowerServiceType_.AsUTF8<string> () << " --watch      (prints each UPnP light's each change)" << endl;
-    };
     try {
-        CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
-        if (args.Has (StandardCommandLineOptions::kHelp)) {
+        CommandLine               cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+
+        bool                  listen = false;
+        optional<String>      searchFor;
+        optional<bool>        switchLightsTo;
+        bool                  watch     = false;
+        Time::DurationSeconds quitAfter = Time::kInfinity;
+
+        const CommandLine::Option kListenO_{.fSingleCharName = 'l', .fHelpOptionText = "Listen: find devices as they announce themselves"sv};
+        const CommandLine::Option kSearchO_{.fSingleCharName   = 's',
+                                            .fSupportsArgument = true,
+                                            .fHelpArgName      = "SEARCHFOR"sv,
+                                            .fHelpOptionText   = "Search for it (a UPnP type, or ssdp:all) - and listen"sv};
+        const CommandLine::Option kSwitchO_{.fLongName         = "switch"sv,
+                                            .fSupportsArgument = true,
+                                            .fAllowedValues    = CommandLine::Option::AllowedValues<Switch_> (), // on, off
+                                            .fHelpOptionText   = "Switch each UPnP light found (each SwitchPower service) on or off"sv};
+        const CommandLine::Option kWatchO_{.fLongName = "watch"sv, .fHelpOptionText = "Watch each service found: subscribe to its events, and print each"sv};
+        const CommandLine::Option kQuitAfterO_{.fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpArgName = "NSECONDS"sv};
+        const initializer_list<CommandLine::Option> kAllOptions_{
+            StandardCommandLineOptions::kHelp, kListenO_, kSearchO_, kSwitchO_, kWatchO_, kQuitAfterO_};
+
+        auto usage = [] () {
+            cerr << "Usage: SSDPClient [-l] [-s SEARCHFOR] [--switch on|off] [--watch] [--quit-after N]" << endl;
+            cerr << "   e.g. SSDPClient -l" << endl;
+            cerr << "   e.g. SSDPClient -s \"upnp:rootdevice\"" << endl;
+            cerr << "   e.g. SSDPClient -s " << kSwitchPowerServiceType_.AsUTF8<string> ()
+                 << " --switch on      (switches on each UPnP light found)" << endl;
+            cerr << "   e.g. SSDPClient -s " << kSwitchPowerServiceType_.AsUTF8<string> ()
+                 << " --watch      (prints each UPnP light's each change)" << endl;
+        };
+        try {
+            CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
+            if (args.Has (StandardCommandLineOptions::kHelp)) {
+                usage ();
+                return EXIT_SUCCESS;
+            }
+            listen    = args.Has (kListenO_);
+            searchFor = args.GetArgument (kSearchO_);
+            watch     = args.Has (kWatchO_);
+            if (optional<Switch_> o = args.GetArgument<Switch_> (kSwitchO_)) {
+                switchLightsTo = *o == Switch_::eOn; // ApplyOptions allowed only on or off, whatever case was typed
+            }
+            if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
+                quitAfter = Time::DurationSeconds{*o};
+            }
+        }
+        catch (const InvalidCommandLineArgument& e) {
+            cerr << Characters::ToString (e) << endl;
             usage ();
-            return EXIT_SUCCESS;
+            return EXIT_FAILURE;
         }
-        listen    = args.Has (kListenO_);
-        searchFor = args.GetArgument (kSearchO_);
-        watch     = args.Has (kWatchO_);
-        if (optional<Switch_> o = args.GetArgument<Switch_> (kSwitchO_)) {
-            switchLightsTo = *o == Switch_::eOn; // ApplyOptions allowed only on or off, whatever case was typed
+
+        if (not listen and not searchFor.has_value ()) {
+            usage ();
+            return EXIT_FAILURE;
         }
-        if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
-            quitAfter = Time::DurationSeconds{*o};
-        }
-    }
-    catch (const InvalidCommandLineArgument& e) {
-        cerr << Characters::ToString (e) << endl;
-        usage ();
-        return EXIT_FAILURE;
-    }
 
-    if (not listen and not searchFor.has_value ()) {
-        usage ();
-        return EXIT_FAILURE;
-    }
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator; // required by CachingListener
 
-    IntervalTimer::Manager::Activator intervalTimerMgrActivator; // required by CachingListener
-
-    try {
         // what was found: only on the CachingListener's callbacks, which it calls one at a time
         Mapping<String, Set<String>> devices; // the USNs in force of each device found
         // what was described (or is being): each description once - a device on several networks has a LOCATION on each, and an
@@ -300,20 +301,14 @@ int main (int argc, const char* argv[])
         // last: so destroyed first, its callbacks done before what they use is
         CachingListener cache{onChange, CachingListener::Options{.fSearchFor = searchFor}, CachingListener::eAutoStart};
         Print_ (searchFor ? "Searching for {}, and listening..."_f(*searchFor) : String{"Listening..."sv});
-        WaitableEvent{}.Wait (quitAfter); // wait quitAfter seconds, or til user hits ctrl-c
-    }
-    catch (const system_error& e) {
-        if (Execution::IsA (e, errc::timed_out)) {
+        if (WaitableEvent{}.WaitQuietly (quitAfter) == WaitableEvent::WaitStatus::eTimeout) { // wait quitAfter seconds, or til user hits ctrl-c
             cerr << "Timed out - so - exiting..." << endl;
-            return EXIT_SUCCESS;
         }
-        cerr << "Exception - " << Characters::ToString (e) << " - terminating..." << endl;
-        return EXIT_FAILURE;
+
+        return EXIT_SUCCESS;
     }
     catch (...) {
-        cerr << "Exception - " << Characters::ToString (current_exception ()) << " - terminating..." << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-
-    return EXIT_SUCCESS;
 }

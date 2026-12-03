@@ -97,7 +97,7 @@ SignalHandler kCallInRepThreadAbortProcSignalHandler_ = SignalHandlerRegistry::k
  ********************************************************************************
  */
 
-Thread::SuppressInterruptionInContext::SuppressInterruptionInContext ()
+Thread::SuppressInterruptionInContext::SuppressInterruptionInContext () noexcept
 {
     ++t_InterruptionSuppressDepth_;
 }
@@ -286,8 +286,8 @@ void Thread::Ptr::Rep_::ApplyThreadName2OSThreadObject ()
 void Thread::Ptr::Rep_::ApplyPriority (Priority priority)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs (
-        "Thread::Ptr::Rep_::ApplyPriority", "threads={}, priority={}"_f, Characters::ToString (*this), Characters::ToString (priority))};
+    Debug::TraceContextBumper ctx{
+        Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::Ptr::Rep_::ApplyPriority", "threads={}, priority={}"_f, *this, priority)};
 #endif
     NativeHandleType nh = GetNativeHandle ();
     if (nh != NativeHandleType{}) {
@@ -653,7 +653,7 @@ Characters::String Thread::Ptr::ToString () const
 void Thread::Ptr::Start () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_}; // smart ptr - its the ptr thats const, not the rep
-    Debug::TraceContextBumper ctx{"Thread::Start", "*this={}"_f, ToString ()};
+    Debug::TraceContextBumper ctx{"Thread::Start", "*this={}"_f, *this};
     RequireNotNull (fRep_);
     Require (not fRep_->fStartEverInitiated_);
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -732,7 +732,7 @@ void Thread::Ptr::Start (WaitUntilStarted) const
 
 void Thread::Ptr::Abort () const
 {
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::Abort", "*this={}"_f, ToString ())};
+    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::Abort", "*this={}"_f, *this)};
     Require (*this != nullptr);
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_}; // smart ptr - its the ptr thats const, not the rep
 
@@ -771,8 +771,8 @@ void Thread::Ptr::Abort () const
 
 void Thread::Ptr::AbortAndWaitForDoneUntil (Time::TimePointSeconds timeoutAt) const
 {
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::AbortAndWaitForDoneUntil",
-                                                                                 "*this={}, timeoutAt={}"_f, ToString (), timeoutAt)};
+    Debug::TraceContextBumper ctx{
+        Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::AbortAndWaitForDoneUntil", "*this={}, timeoutAt={}"_f, *this, timeoutAt)};
     RequireNotNull (*this);
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
 
@@ -799,7 +799,7 @@ void Thread::Ptr::ThrowIfDoneWithException () const
 
 void Thread::Ptr::WaitForDoneUntil (Time::TimePointSeconds timeoutAt) const
 {
-    Debug::TraceContextBumper ctx{"Thread::WaitForDoneUntil", "*this={}, timeoutAt={}"_f, ToString (), timeoutAt};
+    Debug::TraceContextBumper ctx{"Thread::WaitForDoneUntil", "*this={}, timeoutAt={}"_f, *this, timeoutAt};
     if (not WaitForDoneUntilQuietly (timeoutAt)) {
         ThrowError (errc::timed_out);
     }
@@ -808,8 +808,8 @@ void Thread::Ptr::WaitForDoneUntil (Time::TimePointSeconds timeoutAt) const
 bool Thread::Ptr::WaitForDoneUntilQuietly (Time::TimePointSeconds timeoutAt) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::WaitForDoneUntilQuietly",
-                                                                                 "*this={}, timeoutAt={}"_f, ToString (), timeoutAt)};
+    Debug::TraceContextBumper ctx{
+        Stroika_Foundation_Debug_OptionalizeTraceArgs ("Thread::WaitForDoneUntilQuietly", "*this={}, timeoutAt={}"_f, *this, timeoutAt)};
 #endif
     Require (*this != nullptr);
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
@@ -867,6 +867,7 @@ void Thread::Ptr::WaitForDoneWhilePumpingMessages (Time::DurationSeconds timeout
  ********************************************************************************
  */
 
+// NOLINTNEXTLINE(bugprone-exception-escape): nothing here throws in a working program - the wait has no timeout, interruption is suppressed
 Thread::CleanupPtr::~CleanupPtr ()
 {
     /*

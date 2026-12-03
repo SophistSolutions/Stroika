@@ -107,17 +107,17 @@ namespace Stroika::Foundation::Time {
          *
          *  To change TO a target timezone, use AsUTC () or AsLocalTime ().
          *
-         *  explicit DateTime (time_t unixEpochTime) noexcept
+         *  explicit DateTime (time_t unixEpochTime)
          *      Creates a DateTime object in UTC, using UNIX Epoch time.
          *
-         *  explicit DateTime (const timespec& tmTime) noexcept, and on POSIX explicit DateTime (const timeval& tmTime) noexcept
+         *  explicit DateTime (const timespec& tmTime), and on POSIX explicit DateTime (const timeval& tmTime)
          *      The same: a moment since the UNIX Epoch, so in UTC (the fraction of a second dropped).
          *
-         *  explicit DateTime (const SYSTEMTIME& sysTime, const optional<Timezone>& tz) noexcept;
+         *  explicit DateTime (const SYSTEMTIME& sysTime, const optional<Timezone>& tz);
          *      A SYSTEMTIME carries no time zone, so say which: Timezone::kLocalTime for GetLocalTime's, Timezone::kUTC for
          *      GetSystemTime's.
          *
-         *  explicit DateTime (const FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC) noexcept;
+         *  explicit DateTime (const FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC);
          *      Most windows APIs return file-times in UTC (or so it appears). Because of this,
          *      our default interpretation of a FILETIME structure as as UTC.
          *      Call DateTime (ft).AsLocalTime () to get the value returned in local time.
@@ -125,7 +125,9 @@ namespace Stroika::Foundation::Time {
          *  \note DateTime (time_t unixEpochTime) creates a datetime in UTC
          *  \note DateTime (ITimePoint) creates a datetime in UTC
          *
-         *  \note All DateTime constructors REQUIRE valid (in range) arguments.
+         *  \note All DateTime constructors REQUIRE valid (in range) arguments, except those from a C or OS time (time_t, a
+         *        time_point, tm, timespec, timeval, SYSTEMTIME, FILETIME), whose values come from outside the program: they throw a
+         *        FormatException (Date's or TimeOfDay's) for one out of range.
          * 
          *  \note Since DateTime is only precise up to the nearest second, some constructions (like from time_point)
          *        will necessarily round/lose precision.
@@ -139,17 +141,17 @@ namespace Stroika::Foundation::Time {
         constexpr explicit DateTime (const DateTime& dt, const Date& updateDate) noexcept;
         constexpr explicit DateTime (const DateTime& dt, const TimeOfDay& updateTOD) noexcept;
         constexpr DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const optional<Timezone>& tz = Timezone::kUnknown) noexcept;
-        explicit DateTime (time_t unixEpochTime) noexcept;
-        explicit DateTime (const ::tm& tmTime, const optional<Timezone>& tz = Timezone::kUnknown) noexcept;
-        explicit DateTime (const ::timespec& tmTime) noexcept;
+        explicit DateTime (time_t unixEpochTime);
+        explicit DateTime (const ::tm& tmTime, const optional<Timezone>& tz = Timezone::kUnknown);
+        explicit DateTime (const ::timespec& tmTime);
 #if qStroika_Platform_POSIX
-        explicit DateTime (const ::timeval& tmTime) noexcept;
+        explicit DateTime (const ::timeval& tmTime);
 #elif qStroika_Platform_Windows
-        explicit DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz) noexcept;
-        explicit DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC) noexcept;
+        explicit DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz);
+        explicit DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC);
 #endif
         template <Common::ITimePoint T>
-        explicit DateTime (T timePoint) noexcept;
+        explicit DateTime (T timePoint);
 
     public:
         /**
@@ -619,19 +621,19 @@ namespace Stroika::Foundation::Time {
             return DateTime{tickCount};
         }
         [[deprecated ("Since Stroika v3.0d26 - a timespec is a moment, so the DateTime is in UTC: DateTime{ts}, then AsLocalTime () or "
-                      "AsTimezone () for another time zone")]] explicit DateTime (const ::timespec& tmTime, const optional<Timezone>&) noexcept
+                      "AsTimezone () for another time zone")]] explicit DateTime (const ::timespec& tmTime, const optional<Timezone>&)
             : DateTime{tmTime}
         {
         }
 #if qStroika_Platform_POSIX
         [[deprecated ("Since Stroika v3.0d26 - a timeval is a moment, so the DateTime is in UTC: DateTime{tv}, then AsLocalTime () or "
-                      "AsTimezone () for another time zone")]] explicit DateTime (const ::timeval& tmTime, const optional<Timezone>&) noexcept
+                      "AsTimezone () for another time zone")]] explicit DateTime (const ::timeval& tmTime, const optional<Timezone>&)
             : DateTime{tmTime}
         {
         }
 #elif qStroika_Platform_Windows
         [[deprecated ("Since Stroika v3.0d26 - a SYSTEMTIME carries no time zone, so say which: Timezone::kLocalTime (as this "
-                      "did) for GetLocalTime's, Timezone::kUTC for GetSystemTime's")]] explicit DateTime (const ::SYSTEMTIME& sysTime) noexcept
+                      "did) for GetLocalTime's, Timezone::kUTC for GetSystemTime's")]] explicit DateTime (const ::SYSTEMTIME& sysTime)
             : DateTime{sysTime, Timezone::kLocalTime}
         {
         }

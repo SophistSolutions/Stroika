@@ -60,7 +60,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
     bool                    successfullyStarted{false};
     [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
         if (not successfullyStarted) {
-            Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f);
+            IgnoreExceptionsForCall (Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f));
         }
     });
 
@@ -93,7 +93,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
      */
     [[maybe_unused]] auto&& cleanup2 = Execution::Finally ([&] () noexcept {
         Execution::Thread::SuppressInterruptionInContext suppressSoWeActuallyShutDownOtherTaskWhenWereBeingShutDown;
-        Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f);
+        IgnoreExceptionsForCall (Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f));
         oDeclareActivity.emplace (&kShuttingDownServices_);
     });
 

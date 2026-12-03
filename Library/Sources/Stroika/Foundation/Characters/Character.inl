@@ -255,12 +255,7 @@ namespace Stroika::Foundation::Characters {
     constexpr void Character::CheckASCII (span<const CHAR_T> s)
     {
         if (not IsASCII (s)) [[unlikely]] {
-            if (is_constant_evaluated ()) {
-                throw "Argument not valid ASCII";
-            }
-            else {
-                Private_::ThrowNotIsASCII_ (); // not constexpr so can go in CPP file
-            }
+            Private_::ThrowNotIsASCII_ (); // not constexpr: in a constant evaluation, this call is the compile error
         }
     }
     template <IPossibleCharacterRepresentation CHAR_T>

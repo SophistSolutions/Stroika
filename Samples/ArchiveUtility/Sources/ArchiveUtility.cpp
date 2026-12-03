@@ -180,21 +180,25 @@ namespace {
 
 int main (int argc, const char* argv[])
 {
-    CommandLine               cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+    try {
+        CommandLine               cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
 
-    CommandLine::ExpectedOptionValues args = cmdLine.ApplyOptionsQuietly (kAllOptions_);
-    if (not args) {
-        cerr << ToString (args.error ()) << endl;
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-        return EXIT_FAILURE;
-    }
-    if (args->Has (kHelp)) {
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-        return EXIT_SUCCESS;
-    }
+        CommandLine::ExpectedOptionValues args = cmdLine.ApplyOptionsQuietly (kAllOptions_);
+        if (not args) {
+            cerr << ToString (args.error ()) << endl;
+            cerr << cmdLine.GenerateUsage (kAllOptions_);
+            return EXIT_FAILURE;
+        }
+        if (args->Has (kHelp)) {
+            cerr << cmdLine.GenerateUsage (kAllOptions_);
+            return EXIT_SUCCESS;
+        }
 
-    if (optional<Options_> o = ParseOptions_ (cmdLine, *args)) {
+        optional<Options_> o = ParseOptions_ (cmdLine, *args);
+        if (not o) {
+            return EXIT_FAILURE;
+        }
         try {
             switch (o->fOperation) {
                 case Options_::Operation::eList:
@@ -211,25 +215,20 @@ int main (int argc, const char* argv[])
                     return EXIT_FAILURE;
             }
         }
-        catch (const InvalidCommandLineArgument&) {
-            cerr << "Exception: " << Characters::ToString (current_exception ()) << endl;
-            return EXIT_FAILURE;
-        }
         catch (...) {
-            String exceptMsg = Characters::ToString (current_exception ());
-            cerr << "Exception: " << exceptMsg << " - terminating..." << endl;
-            if (o->fNoFailOnMissingLibrary.value_or (false)) {
-#if !qStroika_HasComponent_LZMA || !qStroika_HasComponent_zlib
-                if (exceptMsg.Contains ("Unrecognized format"sv)) {
-                    return EXIT_SUCCESS;
-                }
-#endif
+#if not qStroika_HasComponent_LZMA or not qStroika_HasComponent_zlib
+            // this build cannot read every archive format: the regression tests pass --no-fail-on-missing-library for that
+            if (o->fNoFailOnMissingLibrary.value_or (false) and Characters::ToString (current_exception ()).Contains ("Unrecognized format"sv)) {
+                cerr << "{} - ignored (--no-fail-on-missing-library)"_f(current_exception ()) << endl;
+                return EXIT_SUCCESS;
             }
-            return EXIT_FAILURE;
+#endif
+            throw; // the outer catch reports it
         }
+        return EXIT_SUCCESS;
     }
-    else {
+    catch (...) {
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
 }

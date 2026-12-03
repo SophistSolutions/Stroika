@@ -151,7 +151,7 @@ unsigned int ThreadPool::GetPoolSize () const
 
 void ThreadPool::SetPoolSize (unsigned int poolSize)
 {
-    Debug::TraceContextBumper ctx{"ThreadPool::SetPoolSize", "newPoolSize={}, *this={}"_f, poolSize, ToString ()};
+    Debug::TraceContextBumper ctx{"ThreadPool::SetPoolSize", "newPoolSize={}, *this={}"_f, poolSize, *this};
     Require (not fAborted_);
     Collection<Thread::Ptr> removed; // aborted under the lock, but waited for after it, as AbortTasks does
     {
@@ -414,8 +414,8 @@ size_t ThreadPool::GetPendingTasksCount () const
 void ThreadPool::WaitForTasksDoneUntil (const Iterable<TaskID>& tasks, Time::TimePointSeconds timeoutAt) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs (
-        "ThreadPool::WaitForTasksDoneUntil", "*this={}, tasks={}, timeoutAt={}"_f, ToString (), ToString (tasks), timeoutAt)};
+    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::WaitForTasksDoneUntil",
+                                                                                 "*this={}, tasks={}, timeoutAt={}"_f, *this, tasks, timeoutAt)};
 #endif
     Thread::CheckForInterruption ();
     for (const auto& task : tasks) {
@@ -428,8 +428,8 @@ void ThreadPool::WaitForTasksDoneUntil (const Iterable<TaskID>& tasks, Time::Tim
 void ThreadPool::WaitForTasksDoneUntil (Time::TimePointSeconds timeoutAt) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::WaitForTasksDoneUntil",
-                                                                                 "*this={}, timeoutAt={}"_f, ToString (), timeoutAt)};
+    Debug::TraceContextBumper ctx{
+        Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::WaitForTasksDoneUntil", "*this={}, timeoutAt={}"_f, *this, timeoutAt)};
 #endif
     ConditionVariable<>::LockType lock{fCriticalSection_.fMutex};
     ++fProgressWaiters_;
@@ -474,8 +474,8 @@ void ThreadPool::AbortAndWaitForDone_ () noexcept
 {
     Thread::SuppressInterruptionInContext suppressCtx; // cuz we must shutdown owned threads
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::AbortAndWaitForDone_", "*this={}"_f, ToString ())};
-    Debug::TimingTrace tt{1.0s};
+    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::AbortAndWaitForDone_", "*this={}"_f, *this)};
+    Debug::TimingTrace        tt{1.0s};
 #endif
     try {
         Abort_ (); // to get the rest of the threadpool abort stuff triggered - flag saying aborting

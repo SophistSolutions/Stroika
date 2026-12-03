@@ -37,7 +37,7 @@ namespace Stroika::Foundation::Time {
     {
     }
     template <Common::ITimePoint T>
-    DateTime::DateTime (T timePoint) noexcept
+    DateTime::DateTime (T timePoint)
         : DateTime{chrono::system_clock::to_time_t (Time::clock_cast<chrono::system_clock> (timePoint))}
     {
     }

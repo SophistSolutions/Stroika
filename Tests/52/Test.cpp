@@ -3592,50 +3592,56 @@ namespace {
 
 int main ([[maybe_unused]] int argc, [[maybe_unused]] const char* argv[])
 {
-    const CommandLine::Option kShowO_{.fLongName = "show"sv, .fHelpOptionText = "Show output of performance tests (defaults to only summary is shown)"sv};
-    const CommandLine::Option kTimeMultiplierO_{
-        .fSingleCharName = 'x', .fLongName = "x"sv, .fSupportsArgument = true, .fHelpOptionText = "Factor applied to number of iterations of each test"sv};
-    const CommandLine::Option kOrderByProbeO_{
-        .fLongName       = "orderby-probe"sv,
-        .fHelpOptionText = "Also run the OrderBy () implementation-strategy probe (slow; a design aid, not a regression test)"sv};
-
-    const Sequence<CommandLine::Option> kAllOptions_{Execution::StandardCommandLineOptions::kHelp, kShowO_, kTimeMultiplierO_, kOrderByProbeO_};
-
-    // NOTE: run with --show or look for output in PERF-OUT.txt
-    Sequence<String> args; // main's, less googletest's own (which Setup takes out)
-    for (const string& a : Test::Setup (argc, argv)) {
-        args += String::FromNarrowSDKString (a);
-    }
-    CommandLine cmdLine{args};
     try {
-        CommandLine::OptionValues options = cmdLine.ApplyOptions (kAllOptions_);
-        sShowOutput_                      = options.Has (kShowO_);
-        sRunOrderByProbe_                 = options.Has (kOrderByProbeO_);
-        sTimeMultiplier_                  = options.GetArgument<double> (kTimeMultiplierO_).value_or (sTimeMultiplier_);
-    }
-    catch (const InvalidCommandLineArgument&) {
-        cerr << Characters::ToString (current_exception ()) << endl;
-        cerr << cmdLine.GenerateUsage (kAllOptions_) << endl;
-        return EXIT_FAILURE;
+        const CommandLine::Option kShowO_{.fLongName = "show"sv, .fHelpOptionText = "Show output of performance tests (defaults to only summary is shown)"sv};
+        const CommandLine::Option kTimeMultiplierO_{
+            .fSingleCharName = 'x', .fLongName = "x"sv, .fSupportsArgument = true, .fHelpOptionText = "Factor applied to number of iterations of each test"sv};
+        const CommandLine::Option kOrderByProbeO_{
+            .fLongName       = "orderby-probe"sv,
+            .fHelpOptionText = "Also run the OrderBy () implementation-strategy probe (slow; a design aid, not a regression test)"sv};
+
+        const Sequence<CommandLine::Option> kAllOptions_{Execution::StandardCommandLineOptions::kHelp, kShowO_, kTimeMultiplierO_, kOrderByProbeO_};
+
+        // NOTE: run with --show or look for output in PERF-OUT.txt
+        Sequence<String> args; // main's, less googletest's own (which Setup takes out)
+        for (const string& a : Test::Setup (argc, argv)) {
+            args += String::FromNarrowSDKString (a);
+        }
+        CommandLine cmdLine{args};
+        try {
+            CommandLine::OptionValues options = cmdLine.ApplyOptions (kAllOptions_);
+            sShowOutput_                      = options.Has (kShowO_);
+            sRunOrderByProbe_                 = options.Has (kOrderByProbeO_);
+            sTimeMultiplier_                  = options.GetArgument<double> (kTimeMultiplierO_).value_or (sTimeMultiplier_);
+        }
+        catch (const InvalidCommandLineArgument&) {
+            cerr << Characters::ToString (current_exception ()) << endl;
+            cerr << cmdLine.GenerateUsage (kAllOptions_) << endl;
+            return EXIT_FAILURE;
+        }
+        catch (...) {
+            auto exc = current_exception ();
+            cerr << "Usage: " << Characters::ToString (exc) << endl;
+            exit (EXIT_FAILURE);
+        }
+
+#if qStroika_HasComponent_googletest
+        TemporaryTest_::DoTest_ ();
+
+        if (sShowOutput_) {
+            RunPerformanceTests_ ();
+            return EXIT_SUCCESS;
+        }
+#endif
+
+#if qStroika_HasComponent_googletest
+        return RUN_ALL_TESTS ();
+#else
+        cerr << "[  SKIPPED ] every test - Stroika regression tests require building with google test feature" << endl;
+#endif
     }
     catch (...) {
-        auto exc = current_exception ();
-        cerr << "Usage: " << Characters::ToString (exc) << endl;
-        exit (EXIT_FAILURE);
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
+        return EXIT_FAILURE;
     }
-
-#if qStroika_HasComponent_googletest
-    TemporaryTest_::DoTest_ ();
-
-    if (sShowOutput_) {
-        RunPerformanceTests_ ();
-        return EXIT_SUCCESS;
-    }
-#endif
-
-#if qStroika_HasComponent_googletest
-    return RUN_ALL_TESTS ();
-#else
-    cerr << "[  SKIPPED ] every test - Stroika regression tests require building with google test feature" << endl;
-#endif
 }

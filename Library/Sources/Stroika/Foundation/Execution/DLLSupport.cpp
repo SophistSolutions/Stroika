@@ -113,7 +113,7 @@ DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& se
 DLLLoader::DLLLoader (const SDKChar* dllName, int flags)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL %s, flags=0x%x"), dllName, flags);
+    DbgTrace (SDKSTR ("DLLLoader - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
 #endif
     RequireNotNull (dllName);
     fModule_ = LoadDLL_ (dllName, RTLD_NOW);
@@ -125,7 +125,7 @@ DLLLoader::DLLLoader (const SDKChar* dllName, int flags)
 DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& searchPath, int flags)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader/3 - loading DLL %s, flags=0x%x"), dllName, flags);
+    DbgTrace (SDKSTR ("DLLLoader/3 - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
 #endif
 #if qStroika_Platform_POSIX
     fModule_ = LoadDLL_ (dllName, flags);
@@ -154,7 +154,7 @@ DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& se
 DLLLoader::~DLLLoader ()
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("DLLLoader - unloading dll 0x%p", fModule_);
+    DbgTrace ("DLLLoader - unloading dll {}"_f, static_cast<const void*> (fModule_));
 #endif
     AssertNotNull (fModule_);
 #if qStroika_Platform_Windows

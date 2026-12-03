@@ -205,55 +205,55 @@ namespace {
 
 int main (int argc, const char* argv[])
 {
-    CommandLine               cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
-    using namespace StandardCommandLineOptions;
-    const CommandLine::Option kPrintNamesO_{.fSingleCharName = 'l', .fHelpOptionText = "prints only the instrument names"sv};
-    const CommandLine::Option kMostRecentO_{.fSingleCharName = 'm', .fHelpOptionText = "runs in most-recent-capture-mode"sv};
-    const CommandLine::Option kOneLineModeO_{.fSingleCharName = 'o', .fHelpOptionText = "prints instrument results (with newlines stripped)"sv};
-    const CommandLine::Option kRunInstrumentArg_{.fSingleCharName   = 'r',
-                                                 .fSupportsArgument = true,
-                                                 .fRepeatable       = true,
-                                                 .fHelpArgName      = "RUN-INSTRUMENT"sv,
-                                                 .fHelpOptionText   = "runs the given instrument (it can be repeated)"sv};
-    const CommandLine::Option kRunForO_{
-        .fSingleCharName = 't', .fSupportsArgument = true, .fHelpOptionText = "time to run for (if zero run each matching instrument once)"sv};
-    const CommandLine::Option kTimeBetweenCapturesO_{
-        .fSingleCharName = 'c', .fSupportsArgument = true, .fHelpArgName = "NSEC"sv, .fHelpOptionText = "time interval between captures"sv};
-
-    const initializer_list<CommandLine::Option> kAllOptions_ = {
-        kHelp, kPrintNamesO_, kMostRecentO_, kOneLineModeO_, kRunInstrumentArg_, kRunForO_, kTimeBetweenCapturesO_};
-
-    bool                    mostRecentCaptureMode = false;
-    bool                    printNames            = false;
-    bool                    oneLineMode           = false;
-    Time::DurationSeconds   runFor                = 0s; // default to runfor 0, so we do each once.
-    Time::DurationSeconds   captureInterval       = 15s;
-    Set<InstrumentNameType> run;
     try {
-        CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
-        if (args.Has (kHelp)) {
+        CommandLine               cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+        using namespace StandardCommandLineOptions;
+        const CommandLine::Option kPrintNamesO_{.fSingleCharName = 'l', .fHelpOptionText = "prints only the instrument names"sv};
+        const CommandLine::Option kMostRecentO_{.fSingleCharName = 'm', .fHelpOptionText = "runs in most-recent-capture-mode"sv};
+        const CommandLine::Option kOneLineModeO_{.fSingleCharName = 'o', .fHelpOptionText = "prints instrument results (with newlines stripped)"sv};
+        const CommandLine::Option kRunInstrumentArg_{.fSingleCharName   = 'r',
+                                                     .fSupportsArgument = true,
+                                                     .fRepeatable       = true,
+                                                     .fHelpArgName      = "RUN-INSTRUMENT"sv,
+                                                     .fHelpOptionText   = "runs the given instrument (it can be repeated)"sv};
+        const CommandLine::Option kRunForO_{
+            .fSingleCharName = 't', .fSupportsArgument = true, .fHelpOptionText = "time to run for (if zero run each matching instrument once)"sv};
+        const CommandLine::Option kTimeBetweenCapturesO_{
+            .fSingleCharName = 'c', .fSupportsArgument = true, .fHelpArgName = "NSEC"sv, .fHelpOptionText = "time interval between captures"sv};
+
+        const initializer_list<CommandLine::Option> kAllOptions_ = {
+            kHelp, kPrintNamesO_, kMostRecentO_, kOneLineModeO_, kRunInstrumentArg_, kRunForO_, kTimeBetweenCapturesO_};
+
+        bool                    mostRecentCaptureMode = false;
+        bool                    printNames            = false;
+        bool                    oneLineMode           = false;
+        Time::DurationSeconds   runFor                = 0s; // default to runfor 0, so we do each once.
+        Time::DurationSeconds   captureInterval       = 15s;
+        Set<InstrumentNameType> run;
+        try {
+            CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
+            if (args.Has (kHelp)) {
+                cerr << cmdLine.GenerateUsage (kAllOptions_);
+                return EXIT_SUCCESS;
+            }
+            mostRecentCaptureMode = args.Has (kMostRecentO_);
+            printNames            = args.Has (kPrintNamesO_);
+            oneLineMode           = args.Has (kOneLineModeO_);
+            if (optional<double> o = args.GetArgument<double> (kRunForO_)) {
+                runFor = Duration{*o};
+            }
+            if (optional<double> o = args.GetArgument<double> (kTimeBetweenCapturesO_)) {
+                captureInterval = Duration{*o};
+            }
+            run = args.GetArguments (kRunInstrumentArg_).Map<Set<InstrumentNameType>> ([] (const String& s) { return InstrumentNameType{s}; });
+        }
+        catch (const InvalidCommandLineArgument& e) {
+            cerr << "Error encountered: " << Characters::ToString (e) << endl;
             cerr << cmdLine.GenerateUsage (kAllOptions_);
-            return EXIT_SUCCESS;
+            return EXIT_FAILURE;
         }
-        mostRecentCaptureMode = args.Has (kMostRecentO_);
-        printNames            = args.Has (kPrintNamesO_);
-        oneLineMode           = args.Has (kOneLineModeO_);
-        if (optional<double> o = args.GetArgument<double> (kRunForO_)) {
-            runFor = Duration{*o};
-        }
-        if (optional<double> o = args.GetArgument<double> (kTimeBetweenCapturesO_)) {
-            captureInterval = Duration{*o};
-        }
-        run = args.GetArguments (kRunInstrumentArg_).Map<Set<InstrumentNameType>> ([] (const String& s) { return InstrumentNameType{s}; });
-    }
-    catch (const InvalidCommandLineArgument& e) {
-        cerr << "Error encountered: " << Characters::ToString (e) << endl;
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-        return EXIT_FAILURE;
-    }
 
-    try {
         if (printNames) {
             Demo_PrintInstruments_ ();
         }
@@ -266,12 +266,11 @@ int main (int argc, const char* argv[])
         else {
             Demo_Using_Direct_Capture_On_Instrument_ (run, oneLineMode, Duration{captureInterval});
         }
+
+        return EXIT_SUCCESS;
     }
     catch (...) {
-        String exceptMsg = Characters::ToString (current_exception ());
-        cerr << "Exception - " << exceptMsg.AsNarrowSDKString () << " - terminating..." << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-
-    return EXIT_SUCCESS;
 }

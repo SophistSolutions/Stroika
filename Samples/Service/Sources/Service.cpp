@@ -71,7 +71,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
     bool                    successfullyStarted{false};
     [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
         if (not successfullyStarted) {
-            Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f);
+            IgnoreExceptionsForCall (Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f));
         }
     });
 #endif
@@ -94,7 +94,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
     // the final object delcared on the stack before we wait, so its the first run when we are handling the
     // thread aboort exception, and unwinding this call.
     [[maybe_unused]] auto&& cleanup2 =
-        Execution::Finally ([&] () noexcept { Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f); });
+        Execution::Finally ([&] () noexcept { IgnoreExceptionsForCall (Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f)); });
 #endif
 
     /*

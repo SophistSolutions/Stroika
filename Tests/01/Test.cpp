@@ -572,7 +572,7 @@ namespace {
             auto runTest = [] (CIDR cidr, double runToProbOfFalsePositive, double runToFractionFull, double bitSizeFactor = 1.0) {
                 Debug::TraceContextBumper        ctx{"runTest",
                                                      "cidr={}, runToProbOfFalsePositive={}, runToFractionFull={}, bitSizeFactor={}"_f,
-                                                     Characters::ToString (cidr),
+                                                     cidr,
                                                      runToProbOfFalsePositive,
                                                      runToFractionFull,
                                                      bitSizeFactor};

@@ -606,8 +606,7 @@ namespace {
             OpenSSL::LibraryContext::sDefault.SetProviderModuleDirectory (configurationModules);
         }
         for (String provider : providers2Try) {
-            Debug::TraceContextBumper ctxp{
-                Stroika_Foundation_Debug_OptionalizeTraceArgs ("trying provider", "provider={}"_f, Characters::ToString (provider))};
+            Debug::TraceContextBumper ctxp{Stroika_Foundation_Debug_OptionalizeTraceArgs ("trying provider", "provider={}"_f, provider)};
             shared_ptr<OpenSSL::LibraryContext::TemporarilyAddProvider> providerAdder;
             try {
 #if qCompilerAndStdLib_Sanitizer_ASAN_With_OpenSSL3_LoadLegacyProvider_Buggy

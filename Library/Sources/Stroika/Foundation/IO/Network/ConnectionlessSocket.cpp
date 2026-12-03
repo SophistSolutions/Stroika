@@ -339,9 +339,8 @@ namespace {
 #endif
         virtual void JoinMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface) override
         {
-            Debug::TraceContextBumper ctx{
-                "IO::Network::Socket::JoinMulticastGroup",
-                Stroika_Foundation_Debug_OptionalizeTraceArgs ("iaddr={} onInterface={}"_f, iaddr, Characters::ToString (onInterface))};
+            Debug::TraceContextBumper ctx{"IO::Network::Socket::JoinMulticastGroup",
+                                          Stroika_Foundation_Debug_OptionalizeTraceArgs ("iaddr={} onInterface={}"_f, iaddr, onInterface)};
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized};
             auto                                              activity = Execution::LazyEvalActivity{[&] () -> Characters::String {
                 return "joining multicast group "sv + Characters::ToString (iaddr) + " on interface "sv + Characters::ToString (onInterface);
@@ -351,8 +350,7 @@ namespace {
         }
         virtual void LeaveMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface) override
         {
-            Debug::TraceContextBumper ctx{"IO::Network::Socket::LeaveMulticastGroup", "iaddr={} onInterface={}"_f, iaddr,
-                                          Characters::ToString (onInterface)};
+            Debug::TraceContextBumper ctx{"IO::Network::Socket::LeaveMulticastGroup", "iaddr={} onInterface={}"_f, iaddr, onInterface};
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized};
             SetMembership_ (iaddr, onInterface, false);
         }

@@ -929,7 +929,7 @@ namespace Stroika::Foundation::Execution {
          */
         class SuppressInterruptionInContext {
         public:
-            SuppressInterruptionInContext ();
+            SuppressInterruptionInContext () noexcept;
             SuppressInterruptionInContext (const SuppressInterruptionInContext&)            = delete;
             SuppressInterruptionInContext& operator= (const SuppressInterruptionInContext&) = delete;
             ~SuppressInterruptionInContext ();
@@ -1114,6 +1114,9 @@ namespace Stroika::Foundation::Execution {
 
         /**
          *  Returns true iff it is potentially useful to call CheckForInterruption.
+         * 
+         *  \note Mostly this refers to being a Stroika thread - any but the main thread the app started with.
+         *        But also could be other threads from other libraries, or OS facilities which are not interruptible.
          */
         bool IsCurrentThreadInterruptible ();
 
@@ -1132,6 +1135,8 @@ namespace Stroika::Foundation::Execution {
 
         /*
          *  Avoid interference with Windows SDK headers. I hate needless C macros (with short, common names)
+         *      WinBase.h:
+         *          #define Yield()
          */
 #ifdef Yield
 #undef Yield

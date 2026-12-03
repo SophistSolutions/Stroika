@@ -29,74 +29,75 @@ using Containers::Sequence;
 
 int main (int argc, const char* argv[])
 {
-    Execution::CommandLine    cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
-    String                    targetAddress;
-    enum class MajorOp {
-        ePing,
-        eTraceroute,
-    };
-    MajorOp                              majorOp = MajorOp::eTraceroute;
-    unsigned int                         maxHops{};                   // from --maxHops
-    unsigned int                         sampleCount{};               // from --sampleCount
-    static const Duration                kInterSampleTime_{"PT0.1S"}; // aka 1.5s
-    size_t                               packetSize{};                // from --packetSize
-    const Execution::CommandLine::Option kPingO_{.fLongName = "ping"sv, .fHelpOptionText = "Ping the target address"sv};
-    const Execution::CommandLine::Option kTraceRtO_{.fLongName = "traceroute"sv, .fHelpOptionText = "Trace the route to the target address"sv};
-    const Execution::CommandLine::Option kPacketSizeO_{.fLongName         = "packetSize"sv,
-                                                       .fSupportsArgument = true,
-                                                       // historically, the app ping has measured this including ICMP packet header, but not ip packet header size
-                                                       .fDefaultArgument = "{}"_f(Ping::Options::kDefaultPayloadSize + sizeof (ICMP::V4::PacketHeader)),
-                                                       .fHelpArgName    = "N",
-                                                       .fHelpOptionText = "Number of bytes to send in each test packet"sv};
-    const Execution::CommandLine::Option kMaxHopsO_{.fLongName         = "maxHops"sv,
-                                                    .fSupportsArgument = true,
-                                                    .fDefaultArgument  = "{}"_f(Ping::Options::kDefaultMaxHops),
-                                                    .fHelpArgName      = "N",
-                                                    .fHelpOptionText   = "Max number of hops to get to the target address"sv};
-    const Execution::CommandLine::Option kSampleCntO_{
-        .fLongName         = "sampleCount"sv,
-        .fSupportsArgument = true,
-        .fDefaultArgument  = "3"sv,
-        .fHelpArgName      = "N"sv,
-        .fHelpOptionText   = "If sampleCount is 1, exception details shown, otherwise just summary of number of exceptions"sv};
-    const Execution::CommandLine::Option kTargetAddress_{.fSupportsArgument = true, .fRequired = true, .fHelpArgName = "target-address"sv};
-
-    using namespace Execution::StandardCommandLineOptions;
-
-    const initializer_list<Execution::CommandLine::Option> kAllOptions_{kHelp,      kPingO_,      kTraceRtO_,     kPacketSizeO_,
-                                                                        kMaxHopsO_, kSampleCntO_, kTargetAddress_};
-
-    auto usage = [&] (const optional<String>& extraArg = {}) {
-        if (extraArg) {
-            cerr << *extraArg << endl;
-        }
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-    };
-
     try {
-        Execution::CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
-        if (args.Has (kHelp)) {
-            usage ();
-            return EXIT_SUCCESS;
-        }
-        if (args.Has (kPingO_)) {
-            majorOp = MajorOp::ePing;
-        }
-        if (args.Has (kTraceRtO_)) {
-            majorOp = MajorOp::eTraceroute;
-        }
-        packetSize    = args.GetArgumentValue<size_t> (kPacketSizeO_);
-        maxHops       = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
-        sampleCount   = args.GetArgumentValue<unsigned int> (kSampleCntO_);
-        targetAddress = args.GetArgumentValue (kTargetAddress_); // fRequired, and no kHelp
-    }
-    catch (const Execution::InvalidCommandLineArgument& e) {
-        usage (Characters::ToString (e));
-        return EXIT_FAILURE;
-    }
+        Execution::CommandLine    cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+        String                    targetAddress;
+        enum class MajorOp {
+            ePing,
+            eTraceroute,
+        };
+        MajorOp                              majorOp = MajorOp::eTraceroute;
+        unsigned int                         maxHops{};                   // from --maxHops
+        unsigned int                         sampleCount{};               // from --sampleCount
+        static const Duration                kInterSampleTime_{"PT0.1S"}; // aka 1.5s
+        size_t                               packetSize{};                // from --packetSize
+        const Execution::CommandLine::Option kPingO_{.fLongName = "ping"sv, .fHelpOptionText = "Ping the target address"sv};
+        const Execution::CommandLine::Option kTraceRtO_{.fLongName = "traceroute"sv, .fHelpOptionText = "Trace the route to the target address"sv};
+        const Execution::CommandLine::Option kPacketSizeO_{
+            .fLongName         = "packetSize"sv,
+            .fSupportsArgument = true,
+            // historically, the app ping has measured this including ICMP packet header, but not ip packet header size
+            .fDefaultArgument = "{}"_f(Ping::Options::kDefaultPayloadSize + sizeof (ICMP::V4::PacketHeader)),
+            .fHelpArgName     = "N",
+            .fHelpOptionText  = "Number of bytes to send in each test packet"sv};
+        const Execution::CommandLine::Option kMaxHopsO_{.fLongName         = "maxHops"sv,
+                                                        .fSupportsArgument = true,
+                                                        .fDefaultArgument  = "{}"_f(Ping::Options::kDefaultMaxHops),
+                                                        .fHelpArgName      = "N",
+                                                        .fHelpOptionText   = "Max number of hops to get to the target address"sv};
+        const Execution::CommandLine::Option kSampleCntO_{
+            .fLongName         = "sampleCount"sv,
+            .fSupportsArgument = true,
+            .fDefaultArgument  = "3"sv,
+            .fHelpArgName      = "N"sv,
+            .fHelpOptionText   = "If sampleCount is 1, exception details shown, otherwise just summary of number of exceptions"sv};
+        const Execution::CommandLine::Option kTargetAddress_{.fSupportsArgument = true, .fRequired = true, .fHelpArgName = "target-address"sv};
 
-    try {
+        using namespace Execution::StandardCommandLineOptions;
+
+        const initializer_list<Execution::CommandLine::Option> kAllOptions_{kHelp,      kPingO_,      kTraceRtO_,     kPacketSizeO_,
+                                                                            kMaxHopsO_, kSampleCntO_, kTargetAddress_};
+
+        auto usage = [&] (const optional<String>& extraArg = {}) {
+            if (extraArg) {
+                cerr << *extraArg << endl;
+            }
+            cerr << cmdLine.GenerateUsage (kAllOptions_);
+        };
+
+        try {
+            Execution::CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
+            if (args.Has (kHelp)) {
+                usage ();
+                return EXIT_SUCCESS;
+            }
+            if (args.Has (kPingO_)) {
+                majorOp = MajorOp::ePing;
+            }
+            if (args.Has (kTraceRtO_)) {
+                majorOp = MajorOp::eTraceroute;
+            }
+            packetSize    = args.GetArgumentValue<size_t> (kPacketSizeO_);
+            maxHops       = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
+            sampleCount   = args.GetArgumentValue<unsigned int> (kSampleCntO_);
+            targetAddress = args.GetArgumentValue (kTargetAddress_); // fRequired, and no kHelp
+        }
+        catch (const Execution::InvalidCommandLineArgument& e) {
+            usage (Characters::ToString (e));
+            return EXIT_FAILURE;
+        }
+
         Collection<InternetAddress> addrList = IO::Network::DNS::sThe.GetHostAddresses (targetAddress);
         if (addrList.empty ()) {
             Execution::Throw (Execution::Exception{"whoops no addrs"sv});
@@ -146,10 +147,10 @@ int main (int argc, const char* argv[])
                 Traceroute::Run (addr, perHopCallback, options);
             } break;
         }
+        return EXIT_SUCCESS;
     }
     catch (...) {
-        cerr << "Exception - " << Characters::ToString (current_exception ()) << " - terminating..." << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
 }

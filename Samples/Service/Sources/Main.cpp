@@ -60,127 +60,132 @@ using Memory::MakeSharedPtr;
 
 int main (int argc, const char* argv[])
 {
-    CommandLine               cmdLine{argc, argv};
-    Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
+    try {
+        CommandLine               cmdLine{argc, argv};
+        Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
 
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-    [[maybe_unused]] auto&& cleanupReport =
-        Finally ([] () noexcept { DbgTrace ("Exiting main with thread {} running"_f, Thread::GetStatistics ().fRunningThreads); });
+        [[maybe_unused]] auto&& cleanupReport =
+            Finally ([] () noexcept { DbgTrace ("Exiting main with thread {} running"_f, Thread::GetStatistics ().fRunningThreads); });
 #endif
 
-    /*
-     *  Which signals this program handles, and how (@see SignalHandler::Type):
-     *      o   SIGINT and SIGTERM stop it, and SIGHUP calls OnReReadConfigurationRequest - on Windows, run directly, Ctrl+C and
-     *          Ctrl+Break stop it: safe handlers, which Service::Main adds while it runs (@see Main, "Stopping and reloading").
-     *          Safe handlers need this SafeSignalsManager - they run on its thread - so it is made before Main, and
-     *          destroyed after (Main's constructor checks it exists: SafeSignalsManager::AssertEstablished).
-     *      o   The crash signals (SignalHandlerRegistry::GetStandardCrashSignals - SIGSEGV and the like) log a backtrace and end
-     *          it: direct handlers, run in the signal itself, which the error handling setup below sets.
-     */
-    SignalHandlerRegistry::SafeSignalsManager safeSignals;
+        /*
+         *  Which signals this program handles, and how (@see SignalHandler::Type):
+         *      o   SIGINT and SIGTERM stop it, and SIGHUP calls OnReReadConfigurationRequest - on Windows, run directly, Ctrl+C and
+         *          Ctrl+Break stop it: safe handlers, which Service::Main adds while it runs (@see Main, "Stopping and reloading").
+         *          Safe handlers need this SafeSignalsManager - they run on its thread - so it is made before Main, and
+         *          destroyed after (Main's constructor checks it exists: SafeSignalsManager::AssertEstablished).
+         *      o   The crash signals (SignalHandlerRegistry::GetStandardCrashSignals - SIGSEGV and the like) log a backtrace and end
+         *          it: direct handlers, run in the signal itself, which the error handling setup below sets.
+         */
+        SignalHandlerRegistry::SafeSignalsManager safeSignals;
 
-    /*
-     *  Setup basic (optional) error handling.
-     */
+        /*
+         *  Setup basic (optional) error handling.
+         */
 #if qStroika_Platform_Windows
-    Execution::Platform::Windows::RegisterDefaultHandler_invalid_parameter ();
-    Execution::Platform::Windows::RegisterDefaultHandler_StructuredException ();
+        Execution::Platform::Windows::RegisterDefaultHandler_invalid_parameter ();
+        Execution::Platform::Windows::RegisterDefaultHandler_StructuredException ();
 #endif
-    Debug::RegisterDefaultFatalErrorHandlers (DefaultLoggingFatalErrorHandler);
+        Debug::RegisterDefaultFatalErrorHandlers (DefaultLoggingFatalErrorHandler);
 
-    /*
-     *  SetStandardCrashHandlerSignals not really needed, but helpful for many applications so you get a decent log message/debugging on crash.
-     */
-    SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::eInSignalHandler});
+        /*
+         *  SetStandardCrashHandlerSignals not really needed, but helpful for many applications so you get a decent log message/debugging on crash.
+         */
+        SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{DefaultLoggingCrashSignalHandler, SignalHandler::eInSignalHandler});
 
-    /*
-     *  Setup Logging to the OS logging facility.
-     */
+        /*
+         *  Setup Logging to the OS logging facility.
+         */
 #if qUseLogger
-    /*
-     *  Optional - use buffering feature
-     *  Optional - use suppress duplicates in a 15 second window
-     */
-    Logger::Activator loggerActivation{Logger::Options{
-        .fLogBufferingEnabled         = true,
-        .fSuppressDuplicatesThreshold = 15s,
-    }};
-    bool              dockerContainerFlag = false; // get from command-line???
-    if (dockerContainerFlag) {
-        using namespace IO::FileSystem;
-        Logger::sThe.AddAppender (
-            MakeSharedPtr<Logger::StreamAppender> (FileOutputStream::New (STDOUT_FILENO, FileStream::AdoptFDPolicy::eDisconnectOnDestruction)));
-    }
-    else {
+        /*
+         *  Optional - use buffering feature
+         *  Optional - use suppress duplicates in a 15 second window
+         */
+        Logger::Activator loggerActivation{Logger::Options{
+            .fLogBufferingEnabled         = true,
+            .fSuppressDuplicatesThreshold = 15s,
+        }};
+        bool              dockerContainerFlag = false; // get from command-line???
+        if (dockerContainerFlag) {
+            using namespace IO::FileSystem;
+            Logger::sThe.AddAppender (MakeSharedPtr<Logger::StreamAppender> (
+                FileOutputStream::New (STDOUT_FILENO, FileStream::AdoptFDPolicy::eDisconnectOnDestruction)));
+        }
+        else {
 #if qStroika_HasComponent_syslog
-        Logger::sThe.SetAppenders (MakeSharedPtr<Logger::SysLogAppender> ("Stroika-Sample-Service"sv));
+            Logger::sThe.SetAppenders (MakeSharedPtr<Logger::SysLogAppender> ("Stroika-Sample-Service"sv));
 #elif qStroika_Platform_Windows
-        Logger::sThe.SetAppenders (MakeSharedPtr<Logger::WindowsEventLogAppender> ("Stroika-Sample-Service"sv));
+            Logger::sThe.SetAppenders (MakeSharedPtr<Logger::WindowsEventLogAppender> ("Stroika-Sample-Service"sv));
 #endif
-    }
+        }
 #endif
 
 #if qStroika_Foundation_Debug_TraceToFile and qUseLogger
-    Logger::sThe.Log (Logger::eInfo, "Debugging Log2TraceFile: {}"_f, Debug::GetTraceFileName ());
+        Logger::sThe.Log (Logger::eInfo, "Debugging Log2TraceFile: {}"_f, Debug::GetTraceFileName ());
 #endif
 
-    /*
-     *  Parse command line arguments, and start looking at options.
-     */
-    shared_ptr<Main::IServiceIntegrationRep> serviceIntegrationRep = Main::mkDefaultServiceIntegrationRep ();
+        /*
+         *  Parse command line arguments, and start looking at options.
+         */
+        shared_ptr<Main::IServiceIntegrationRep> serviceIntegrationRep = Main::mkDefaultServiceIntegrationRep ();
 #if qUseLogger
-    serviceIntegrationRep = MakeSharedPtr<Main::LoggerServiceWrapper> (serviceIntegrationRep);
+        serviceIntegrationRep = MakeSharedPtr<Main::LoggerServiceWrapper> (serviceIntegrationRep);
 #endif
 
-    /*
-     *  Create service handler instance.
-     *
-     *  \note safeSignals (above) must exist all the while m does - m's signal handlers run on its thread - so it is declared
-     *        first, in the same scope: made before m, and destroyed after.
-     */
-    Main m{MakeSharedPtr<Samples::Service::SampleAppServiceRep> (), serviceIntegrationRep};
+        /*
+         *  Create service handler instance.
+         *
+         *  \note safeSignals (above) must exist all the while m does - m's signal handlers run on its thread - so it is declared
+         *        first, in the same scope: made before m, and destroyed after.
+         */
+        Main m{MakeSharedPtr<Samples::Service::SampleAppServiceRep> (), serviceIntegrationRep};
 
-    /*
-     *  Run request.
-     */
-    using StandardCommandLineOptions::kHelp;
-    using StandardCommandLineOptions::kVersion;
-    Sequence<CommandLine::Option> allMyOptions =
-        Sequence<CommandLine::Option>{Main::CommandOptions::kAll} + Sequence<CommandLine::Option>{kHelp, kVersion};
-    try {
-        CommandLine::OptionValues args = cmdLine.ApplyOptions (allMyOptions); // throws InvalidCommandLineArgument, as m.Run () can
+        /*
+         *  Run request.
+         */
+        using StandardCommandLineOptions::kHelp;
+        using StandardCommandLineOptions::kVersion;
+        Sequence<CommandLine::Option> allMyOptions =
+            Sequence<CommandLine::Option>{Main::CommandOptions::kAll} + Sequence<CommandLine::Option>{kHelp, kVersion};
+        try {
+            CommandLine::OptionValues args = cmdLine.ApplyOptions (allMyOptions); // throws InvalidCommandLineArgument, as m.Run () can
 
-        if (args.Has (Main::CommandOptions::kStatus)) {
-            cout << m.GetServiceStatusMessage ().AsUTF8<string> ();
-            return EXIT_SUCCESS;
+            if (args.Has (Main::CommandOptions::kStatus)) {
+                cout << m.GetServiceStatusMessage ().AsUTF8<string> ();
+                return EXIT_SUCCESS;
+            }
+            else if (args.Has (kHelp)) {
+                cerr << cmdLine.GenerateUsage (allMyOptions);
+                return EXIT_SUCCESS;
+            }
+            else if (args.Has (kVersion)) {
+                cout << m.GetServiceDescription ().fPrettyName << ": "sv << Characters::ToString (AppVersion::kVersion) << endl;
+                return EXIT_SUCCESS;
+            }
+            else {
+                /*
+                 *  Run the commands, and capture/display exceptions
+                 */
+                m.Run (args);
+            }
         }
-        else if (args.Has (kHelp)) {
+        catch (const InvalidCommandLineArgument& e) {
+            cerr << Characters::ToString (e) << endl;
             cerr << cmdLine.GenerateUsage (allMyOptions);
-            return EXIT_SUCCESS;
+            return EXIT_FAILURE;
         }
-        else if (args.Has (kVersion)) {
-            cout << m.GetServiceDescription ().fPrettyName << ": "sv << Characters::ToString (AppVersion::kVersion) << endl;
-            return EXIT_SUCCESS;
+#if qUseLogger
+        catch (...) {
+            // logged here, while loggerActivation still exists - main's outer catch is too late for that
+            Logger::sThe.Log (Logger::eError, "{}"_f, current_exception ());
+            throw; // main's outer catch reports it, and returns EXIT_FAILURE
         }
-        else {
-            /*
-             *  Run the commands, and capture/display exceptions
-             */
-            m.Run (args);
-        }
-    }
-    catch (const InvalidCommandLineArgument& e) {
-        cerr << Characters::ToString (e) << endl;
-        cerr << cmdLine.GenerateUsage (allMyOptions);
-        return EXIT_FAILURE;
+#endif
+        return EXIT_SUCCESS;
     }
     catch (...) {
-        String exceptMsg = Characters::ToString (current_exception ());
-#if qUseLogger
-        Logger::sThe.Log (Logger::eError, "{}"_f, exceptMsg);
-#endif
-        cerr << "FAILED: " << exceptMsg << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
 }

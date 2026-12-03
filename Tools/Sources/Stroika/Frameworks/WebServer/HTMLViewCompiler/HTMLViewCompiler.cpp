@@ -220,19 +220,25 @@ private:
 
 int main (int argc, const char* argv[])
 {
-    CommandLine                       cmdLine{argc, argv};
-    Debug::TraceContextBumper         ctx{"main", "argv={}"_f, cmdLine};
-    CommandLine::ExpectedOptionValues args = cmdLine.ApplyOptionsQuietly (kAllOptions_);
-    if (not args) {
-        cerr << Characters::ToString (args.error ()) << endl;
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
+    try {
+        CommandLine                       cmdLine{argc, argv};
+        Debug::TraceContextBumper         ctx{"main", "argv={}"_f, cmdLine};
+        CommandLine::ExpectedOptionValues args = cmdLine.ApplyOptionsQuietly (kAllOptions_);
+        if (not args) {
+            cerr << Characters::ToString (args.error ()) << endl;
+            cerr << cmdLine.GenerateUsage (kAllOptions_);
+            return EXIT_FAILURE;
+        }
+        if (args->Has (kHelp)) {
+            cerr << cmdLine.GenerateUsage (kAllOptions_);
+            return EXIT_SUCCESS;
+        }
+        CompilerApp app{args->GetArgumentValue<filesystem::path> (kInputFileO_), args->GetArgumentValue<filesystem::path> (kOutputFileO_),
+                        args->GetArgumentValue (kFormGeneratorNameO_)};
+        return app.Run () ? EXIT_SUCCESS : EXIT_FAILURE;
+    }
+    catch (...) {
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
         return EXIT_FAILURE;
     }
-    if (args->Has (kHelp)) {
-        cerr << cmdLine.GenerateUsage (kAllOptions_);
-        return EXIT_SUCCESS;
-    }
-    CompilerApp app{args->GetArgumentValue<filesystem::path> (kInputFileO_), args->GetArgumentValue<filesystem::path> (kOutputFileO_),
-                    args->GetArgumentValue (kFormGeneratorNameO_)};
-    return app.Run () ? EXIT_SUCCESS : EXIT_FAILURE;
 }

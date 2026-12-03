@@ -200,7 +200,7 @@ int main (int argc, const char* argv[])
         return myApp.Run (cmdLine);
     }
     catch (...) {
-        cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl;
+        IgnoreExceptionsForCall (cerr << endl << "EXCEPTION: {}"_f(current_exception ()) << endl);
+        return EXIT_FAILURE;
     }
-    return EXIT_SUCCESS;
 }

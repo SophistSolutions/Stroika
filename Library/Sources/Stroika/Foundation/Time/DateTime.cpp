@@ -169,40 +169,42 @@ DateTime::FormatException::FormatException ()
  ********************************************************************************
  */
 
-DateTime::DateTime (time_t unixEpochTime) noexcept
+DateTime::DateTime (time_t unixEpochTime)
     : DateTime{UTCFromUnixTime_ (unixEpochTime)}
 {
 }
 
-DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz) noexcept
+DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz)
     : fTimezone_{tz}
-    , fDate_{Year (tmTime.tm_year + kTM_Year_RelativeToYear_), MonthOfYear (tmTime.tm_mon + 1), DayOfMonth (tmTime.tm_mday)}
+    , fDate_{Year{tmTime.tm_year + kTM_Year_RelativeToYear_, DataExchange::ValidationStrategy::eThrow},
+             MonthOfYear{static_cast<unsigned> (tmTime.tm_mon + 1), DataExchange::ValidationStrategy::eThrow},
+             DayOfMonth{static_cast<unsigned> (tmTime.tm_mday), DataExchange::ValidationStrategy::eThrow}, DataExchange::ValidationStrategy::eThrow}
     , fTimeOfDay_{TimeOfDay{static_cast<unsigned> (tmTime.tm_hour), static_cast<unsigned> (tmTime.tm_min),
                             static_cast<unsigned> (tmTime.tm_sec), DataExchange::ValidationStrategy::eThrow}}
 {
 }
 
-DateTime::DateTime (const ::timespec& tmTime) noexcept
+DateTime::DateTime (const ::timespec& tmTime)
     : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_nsec: a DateTime holds whole seconds
 {
 }
 
 #if qStroika_Platform_POSIX
-DateTime::DateTime (const timeval& tmTime) noexcept
+DateTime::DateTime (const timeval& tmTime)
     : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_usec: a DateTime holds whole seconds
 {
 }
 #endif
 
 #if qStroika_Platform_Windows
-DateTime::DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz) noexcept
+DateTime::DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz)
     : fTimezone_{tz}
     , fDate_{mkDate_ (sysTime)}
     , fTimeOfDay_{mkTimeOfDay_ (sysTime)}
 {
 }
 
-DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz) noexcept
+DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
     : fTimezone_{tz}
     , fDate_{Date::kMinJulianRep} // avoid initialization warning
 {
@@ -688,6 +690,8 @@ DateTime DateTime::AsTimezone (Timezone tz) const
     return DateTime{tmp.GetDate (), tmp.GetTimeOfDay (), tz};
 }
 
+// NOLINTBEGIN(bugprone-exception-escape): the clock's time is always in range, so these throw nothing
+
 DateTime DateTime::Now () noexcept
 {
 #if qStroika_Platform_POSIX
@@ -716,6 +720,7 @@ DateTime DateTime ::NowUTC () noexcept
     return DateTime{};
 #endif
 }
+// NOLINTEND(bugprone-exception-escape)
 
 optional<bool> DateTime::IsDaylightSavingsTime () const
 {
