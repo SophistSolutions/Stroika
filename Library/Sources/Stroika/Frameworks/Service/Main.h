@@ -588,7 +588,7 @@ namespace Stroika::Frameworks::Service {
          *
          *  It might be written as:
          *      ...
-         *      [[maybe_unused]] auto&& cleanup  =   Execution::Finally ([this] () {
+         *      [[maybe_unused]] auto&& cleanup  =   Execution::Finally ([this] () noexcept {
          *      // do your cleanup here
          *      });
          *      // INITIALIZE_SOMETHING(); - maybe firing off other threads

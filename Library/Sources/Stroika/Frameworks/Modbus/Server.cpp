@@ -8,6 +8,8 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/Endian.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Execution/Finally.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/IO/Network/Listener.h"
 #include "Stroika/Foundation/IO/Network/Socket.h"
 #include "Stroika/Foundation/IO/Network/SocketStream.h"
@@ -156,8 +158,9 @@ namespace {
         static atomic<uint32_t> sConnectionNumber_;
         uint32_t                thisModbusConnectionNumber = ++sConnectionNumber_;
         DbgTrace ("Starting Modbus connection {}"_f, thisModbusConnectionNumber);
-        [[maybe_unused]] auto&& cleanup =
-            Finally ([thisModbusConnectionNumber] () { DbgTrace ("Finishing Modbus connection {}"_f, thisModbusConnectionNumber); });
+        [[maybe_unused]] auto&& cleanup = Finally ([thisModbusConnectionNumber] () noexcept {
+            IgnoreExceptionsForCall (DbgTrace ("Finishing Modbus connection {}"_f, thisModbusConnectionNumber));
+        });
 #endif
         if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
             if (auto p = connectionSocket.GetPeerAddress ()) {

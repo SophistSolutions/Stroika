@@ -74,8 +74,10 @@ namespace Stroika::Foundation::Execution {
      *  \note   This is (now) done in such a way that no locks are used or memory allocated, except if
      *          argument lambda uses them/does it.
      *
-     *  \note   This automatically suppresses any expressions triggered in the argument function, but its usually best
-     *          to pass in a noexcept lambda (future versions may be more efficient in that case).
+     *  \note   The argument function must be noexcept (checked: Common::INoThrowInvocable) - it runs in a destructor, which
+     *          cannot pass an exception on. That noexcept is the caller's promise, so one that throws anyway ends the program
+     *          (std::terminate): a cleanup that may throw says itself what becomes of its exceptions - drops them, say, with
+     *          IgnoreExceptionsForCall, as the second example does.
      *
      *  \note   Important parts of why this works: use auto so 'type' (size of struct for params) is dynamically calculated,
      *          and on stack with no memory allocation/indirection; and NAMED rvalue-reference so that its lifetime

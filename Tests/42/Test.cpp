@@ -35,6 +35,7 @@
 #include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Time/DateTime.h"
@@ -569,6 +570,10 @@ namespace {
 }
 
 namespace {
+    // whether Finally takes a function of type F - asked in a template, where a call refused makes a requires-expression false
+    template <typename F>
+    concept IFinallyTakes_ = requires (F f) { Finally (std::move (f)); };
+
     GTEST_TEST (Foundation_Execution, Finally)
     {
         Debug::TraceContextBumper ctx{"Finally"};
@@ -579,6 +584,25 @@ namespace {
                 ++cnt;
             }
             EXPECT_EQ (cnt, 0u);
+        }
+        {
+            // a cleanup runs in a destructor, so must be noexcept: one that may throw is refused when compiled
+            [[maybe_unused]] auto noThrow  = [] () noexcept {};
+            [[maybe_unused]] auto mayThrow = [] () {};
+            static_assert (IFinallyTakes_<decltype (noThrow)> and not IFinallyTakes_<decltype (mayThrow)>);
+            static_assert (Common::INoThrowInvocable<void (*) () noexcept> and not Common::INoThrowInvocable<void (*) ()>);
+        }
+        {
+            // so a cleanup that may throw says what becomes of its exceptions - here, dropped
+            bool ran               = false;
+            auto cleanupThatThrows = [&ran] () {
+                ran = true;
+                throw runtime_error{"from a cleanup"};
+            };
+            {
+                [[maybe_unused]] auto&& c = Finally ([&] () noexcept { IgnoreExceptionsForCall (cleanupThatThrows ()); });
+            }
+            EXPECT_TRUE (ran);
         }
     }
 }

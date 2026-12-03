@@ -58,7 +58,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
 
     // Just so you get a clear message in the log that the service didn't startup.
     bool                    successfullyStarted{false};
-    [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () {
+    [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
         if (not successfullyStarted) {
             Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f);
         }
@@ -91,7 +91,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
      * sets the 'activity' to 'shutting down' so any exceptions cleaning up will more clearly report what was going on during the
      * failure (timeout exception).
      */
-    [[maybe_unused]] auto&& cleanup2 = Execution::Finally ([&] () {
+    [[maybe_unused]] auto&& cleanup2 = Execution::Finally ([&] () noexcept {
         Execution::Thread::SuppressInterruptionInContext suppressSoWeActuallyShutDownOtherTaskWhenWereBeingShutDown;
         Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f);
         oDeclareActivity.emplace (&kShuttingDownServices_);

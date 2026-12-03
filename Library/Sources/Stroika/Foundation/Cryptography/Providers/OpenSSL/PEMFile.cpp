@@ -64,7 +64,7 @@ namespace {
             }
 #endif
             BIO* bio     = ::BIO_new_mem_buf (d.data (), static_cast<int> (d.size ())); // example had sz -1, but seems probably wrong here
-            auto cleanup = Execution::Finally ([&] () { ::BIO_free (bio); });
+            auto cleanup = Execution::Finally ([&] () noexcept { ::BIO_free (bio); });
 
             {
                 EVP_PKEY* pp = nullptr;

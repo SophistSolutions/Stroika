@@ -599,7 +599,7 @@ namespace {
         }
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
         // if this triggers - add waits to end of procedure - so we assure no 'side effects' moving on to next test...
-        [[maybe_unused]] auto&& cleanupReport = Finally ([] () {
+        [[maybe_unused]] auto&& cleanupReport = Finally ([] () noexcept {
             again:
                 auto runningThreads = Execution::Thread::GetStatistics ().fRunningThreads;
                 DbgTrace ("Total Running threads at end: {}"_f, runningThreads.size ());

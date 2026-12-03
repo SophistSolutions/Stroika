@@ -69,7 +69,7 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
 #if qUseLogger
     // Just so you get a clear message in the log that the service didn't startup. The things that actually caused the problem should
     bool                    successfullyStarted{false};
-    [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () {
+    [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
         if (not successfullyStarted) {
             Logger::sThe.Log (Logger::eError, "Failed to successfully start service"_f);
         }
@@ -93,7 +93,8 @@ void SampleAppServiceRep::MainLoop (const std::function<void ()>& startedCB)
 
     // the final object delcared on the stack before we wait, so its the first run when we are handling the
     // thread aboort exception, and unwinding this call.
-    [[maybe_unused]] auto&& cleanup2 = Execution::Finally ([&] () { Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f); });
+    [[maybe_unused]] auto&& cleanup2 =
+        Execution::Finally ([&] () noexcept { Logger::sThe.Log (Logger::eInfo, "Beginning service shutdown"_f); });
 #endif
 
     /*

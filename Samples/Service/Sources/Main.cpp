@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/SignalHandlers.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
 #include "Stroika/Foundation/Execution/Platform/Windows/StructuredException.h"
@@ -64,8 +65,9 @@ int main (int argc, const char* argv[])
     Debug::TraceContextBumper ctx{"main", "argv={}"_f, cmdLine};
 
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-    [[maybe_unused]] auto&& cleanupReport =
-        Finally ([] () { DbgTrace ("Exiting main with thread {} running"_f, Thread::GetStatistics ().fRunningThreads); });
+    [[maybe_unused]] auto&& cleanupReport = Finally ([] () noexcept {
+        IgnoreExceptionsForCall (DbgTrace ("Exiting main with thread {} running"_f, Thread::GetStatistics ().fRunningThreads));
+    });
 #endif
 
     /*

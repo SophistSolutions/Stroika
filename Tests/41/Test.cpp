@@ -1206,7 +1206,7 @@ int main (int argc, const char* argv[])
 {
     Test::Setup (argc, argv);
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-    [[maybe_unused]] auto&& cleanupReport = Execution::Finally ([] () {
+    [[maybe_unused]] auto&& cleanupReport = Execution::Finally ([] () noexcept {
         auto runningThreads = Execution::Thread::GetStatistics ().fRunningThreads;
         DbgTrace ("Total Running threads at end: {}"_f, runningThreads.size ());
         for (Execution::Thread::IDType threadID : runningThreads) {

@@ -94,8 +94,9 @@ namespace Stroika::Foundation::Common {
      */
     template <typename F, typename... Args>
     concept INoThrowInvocable = invocable<F, Args...> and requires (F f, Args... args) {
-        { noexcept (f (args...)) };
+        { f (args...) } noexcept;
     };
+    static_assert (INoThrowInvocable<void (*) () noexcept> and not INoThrowInvocable<void (*) ()>);
 
     /**
      *  \par Example Usage
