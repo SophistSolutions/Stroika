@@ -157,11 +157,10 @@ DLLLoader::~DLLLoader ()
 #if qStroika_Platform_Windows
     ::FreeLibrary (fModule_);
 #else
-    if (::dlclose (fModule_) != 0) {
+    if (::dlclose (fModule_) != 0) [[unlikely]] {
+        // a destructor cannot pass a failure on, and a failed unload leaves its caller nothing to do
         const char* err = ::dlerror ();
-        if (err != nullptr) [[unlikely]] {
-            Execution::Throw (DLLException{err});
-        }
+        DbgTrace ("DLLLoader: dlclose failed: {}"_f, err == nullptr ? Characters::String{} : Characters::String::FromNarrowSDKString (err));
     }
 #endif
 }

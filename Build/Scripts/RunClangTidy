@@ -26,8 +26,10 @@ import DirectoryLayout  # noqa: E402
 
 OWN_SOURCE_DIRS = ("Library/", "Tests/", "Samples/", "Tools/")
 
-# path:line:col: warning: message [check] - and an error clang-tidy could not get past (a check's or the compiler's)
-DIAGNOSTIC = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): (?P<kind>warning|error): (?P<message>.*?)(?: \[(?P<check>[^\]]+)\])?$")
+# path:line:col: warning: message [check] - with the notes after it, which say why (where an exception comes from, say) - and
+# an error clang-tidy could not get past (a check's or the compiler's)
+DIAGNOSTIC = re.compile(r"^(?P<path>.+?):(?P<line>\d+):(?P<col>\d+): (?P<kind>warning|error|note): (?P<message>.*?)(?: \[(?P<check>[^\]]+)\])?$")
+MAX_NOTES = 8
 
 
 def Die(msg):
@@ -51,9 +53,15 @@ def FindClangTidy(given):
     return found
 
 
+def Relative(path):
+    """path relative to the source tree, where it is in it"""
+    relative = os.path.relpath(os.path.normpath(path), os.path.normpath(DirectoryLayout.STROIKA_SOURCE_ROOT)).replace(os.sep, "/")
+    return path if relative.startswith("../") else relative
+
+
 def OwnSource(path):
     """path, relative to the source tree, if it is one of Stroika's own sources (not generated, nor a third-party one)"""
-    relative = os.path.relpath(os.path.normpath(path), os.path.normpath(DirectoryLayout.STROIKA_SOURCE_ROOT)).replace(os.sep, "/")
+    relative = Relative(path)
     return relative if relative.startswith(OWN_SOURCE_DIRS) else None
 
 
@@ -95,19 +103,30 @@ def Main():
         return (source, r.returncode, r.stdout + r.stderr)
 
     findings = {}  # (path, line, col, check) -> message: one finding per place, as a template's is reported for each instance
+    notes = {}  # the same key -> the notes after it, from the first source that reported it
     failed = {}
     start = time.time()
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for n, (source, returnCode, output) in enumerate(pool.map(Check, sources), 1):
             errors = []
+            noting = None  # the finding the notes that follow are about, if new
             for l in output.splitlines():
                 m = DIAGNOSTIC.match(l)
                 if m is None:
                     continue
+                if m["kind"] == "note":
+                    if noting is not None:
+                        notes[noting].append(Relative(m["path"]) + ":" + m["line"] + ": " + m["message"])
+                    continue
+                noting = None
                 if m["kind"] == "error":
                     errors.append(l)
                 elif m["check"] is not None and (own := OwnSource(m["path"])) is not None:
-                    findings.setdefault((own, m["line"], m["col"], m["check"]), m["message"])
+                    key = (own, m["line"], m["col"], m["check"])
+                    if key not in findings:
+                        findings[key] = m["message"]
+                        notes[key] = []
+                        noting = key
             if returnCode != 0 and errors:
                 failed[OwnSource(source)] = errors
             if n % 50 == 0 or n == len(sources):
@@ -120,8 +139,11 @@ def Main():
             print("    " + e)
     print(str(len(findings)) + " findings" + (":" if findings else ""))
     ordered = sorted(findings.items(), key=lambda kv: (kv[0][0], int(kv[0][1]), int(kv[0][2]), kv[0][3]))
-    for ((path, line, col, check), message) in ordered:
+    for (key, message) in ordered:
+        (path, line, col, check) = key
         print("  " + path + ":" + line + ":" + col + ": " + message + " [" + check + "]")
+        for note in notes[key][:MAX_NOTES]:
+            print("        " + note)
     if os.environ.get("GITHUB_ACTIONS") == "true":
         for (key, message) in ordered:
             print(Annotate(key + (message,)))

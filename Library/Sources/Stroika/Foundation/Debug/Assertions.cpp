@@ -58,21 +58,27 @@ namespace {
     void DefaultWeakAssertionHandler_ (const wchar_t* assertCategory, const wchar_t* assertionText, const wchar_t* fileName, int lineNum,
                                        const wchar_t* functionName) noexcept
     {
-        String msg = "{} ({}) failed in '{}'; {}:{}"_f(assertCategory == nullptr ? L"Unknown weak assertion" : assertCategory,
-                                                       assertionText == nullptr ? L"" : assertionText, functionName == nullptr ? L"" : functionName,
-                                                       fileName == nullptr ? L"" : fileName, lineNum);
-        DbgTrace ("{}"_f, msg);
+        // a report, as a DbgTrace is: so, like one, it never throws - building it failing is traced instead
+        try {
+            String msg = "{} ({}) failed in '{}'; {}:{}"_f(assertCategory == nullptr ? L"Unknown weak assertion" : assertCategory,
+                                                           assertionText == nullptr ? L"" : assertionText, functionName == nullptr ? L"" : functionName,
+                                                           fileName == nullptr ? L"" : fileName, lineNum);
+            DbgTrace ("{}"_f, msg);
 #if qStroika_Platform_POSIX
-        fprintf (stderr, "%s\n", msg.AsNarrowSDKString (AllowMissingCharacterErrorsFlag::eIgnoreErrors).c_str ());
+            fprintf (stderr, "%s\n", msg.AsNarrowSDKString (AllowMissingCharacterErrorsFlag::eIgnoreErrors).c_str ());
 #endif
 #if qStroika_Foundation_Debug_DefaultTracingOn
-        {
-            wstring tmp{Debug::BackTrace::Capture ()};
-            if (not tmp.empty ()) {
-                DbgTrace ("BackTrace: {}"_f, tmp);
+            {
+                wstring tmp{Debug::BackTrace::Capture ()};
+                if (not tmp.empty ()) {
+                    DbgTrace ("BackTrace: {}"_f, tmp);
+                }
             }
-        }
 #endif
+        }
+        catch (...) {
+            DbgTrace ("Reporting a weak assertion failed ({}:{}): {}"_f, fileName == nullptr ? L"" : fileName, lineNum, current_exception ());
+        }
     }
 }
 

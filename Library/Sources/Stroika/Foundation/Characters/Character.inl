@@ -173,6 +173,7 @@ namespace Stroika::Foundation::Characters {
         : fCharacterCode_{c}
     {
     }
+    // NOLINTNEXTLINE(bugprone-exception-escape): its throw is in a branch discarded where wchar_t is 4 bytes - the only case it is noexcept
     constexpr inline Character::Character (wchar_t c) noexcept (sizeof (wchar_t) == 4)
         : fCharacterCode_{static_cast<char32_t> (c)}
     {

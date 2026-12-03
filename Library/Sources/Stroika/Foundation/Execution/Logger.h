@@ -198,7 +198,8 @@ namespace Stroika::Foundation::Execution {
         static constexpr Priority eEmergency     = Priority::eEmergency;
 
     private:
-        nonvirtual void Shutdown_ ();
+        // Stops the bookkeeping thread, and flushes: for ~Activator, so a failure is traced, not thrown
+        nonvirtual void Shutdown_ () noexcept;
 
     public:
         /**

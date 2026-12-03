@@ -217,19 +217,25 @@ Logger::~Logger ()
 }
 #endif
 
-void Logger::Shutdown_ ()
+void Logger::Shutdown_ () noexcept
 {
     Debug::TraceContextBumper ctx{"Logger::Shutdown"};
     // see https://github.com/SophistSolutions/Stroika/issues/1049 (STK-917)
     RequireNotNull (fRep_); // not yet destroyed
-    {
-        lock_guard configuring{fRep_->fConfiguring_};
-        fRep_->fSuppressDuplicatesThreshold_.store (nullopt);
-        fRep_->fBufferingEnabled_ = false;
-        fRep_->UpdateBookkeepingThread_ (); // stops it, and starts none
+    try {
+        {
+            lock_guard configuring{fRep_->fConfiguring_};
+            fRep_->fSuppressDuplicatesThreshold_.store (nullopt);
+            fRep_->fBufferingEnabled_ = false;
+            fRep_->UpdateBookkeepingThread_ (); // stops it, and starts none
+        }
+        Flush (); // what is buffered - which can fail, as any write can
+        Ensure (fRep_->fBookkeepingThread_.load () == nullptr);
     }
-    Flush ();
-    Ensure (fRep_->fBookkeepingThread_.load () == nullptr);
+    catch (...) {
+        // its caller, a destructor, cannot pass the failure on: what was buffered is lost - said where it can still be seen
+        DbgTrace ("Logger: shutting down failed - buffered messages may be lost: {}"_f, current_exception ());
+    }
 }
 
 auto Logger::GetAppenders () const -> Traversal::Iterable<shared_ptr<IAppenderRep>>
@@ -593,10 +599,16 @@ void Execution::DefaultLoggingFatalErrorHandler (const Characters::SDKChar* msg)
 {
     Thread::SuppressInterruptionInContext suppressCtx;
     DbgTrace ("Fatal Error: {} encountered"_f, String::FromSDKString (msg));
-    Logger::sThe.Log (Logger::eCriticalError, "Fatal Error: {}; Aborting..."_f, String::FromSDKString (msg));
-    Logger::sThe.Log (Logger::eCriticalError, "Backtrace: {}"_f, Debug::BackTrace::Capture ());
-    Logger::sThe.Log (Logger::eCriticalError, "Uncaught exception: {}"_f, std::current_exception ());
-    Logger::sThe.Flush ();
+    // a report on the way out: its failing must not stop the exit below
+    try {
+        Logger::sThe.Log (Logger::eCriticalError, "Fatal Error: {}; Aborting..."_f, String::FromSDKString (msg));
+        Logger::sThe.Log (Logger::eCriticalError, "Backtrace: {}"_f, Debug::BackTrace::Capture ());
+        Logger::sThe.Log (Logger::eCriticalError, "Uncaught exception: {}"_f, std::current_exception ());
+        Logger::sThe.Flush ();
+    }
+    catch (...) {
+        DbgTrace ("Logging the fatal error failed: {}"_f, current_exception ());
+    }
     std::_Exit (EXIT_FAILURE); // skip
 }
 
@@ -610,8 +622,14 @@ void Execution::DefaultLoggingCrashSignalHandler (Execution::SignalID signal) no
 {
     Thread::SuppressInterruptionInContext suppressCtx;
     DbgTrace ("Fatal Signal: {} encountered"_f, Execution::SignalToName (signal));
-    Logger::sThe.Log (Logger::eCriticalError, "Fatal Signal: {}; Aborting..."_f, Execution::SignalToName (signal));
-    Logger::sThe.Log (Logger::eCriticalError, "Backtrace: {}"_f, Debug::BackTrace::Capture ());
-    Logger::sThe.Flush ();
+    // a report on the way out: its failing must not stop the exit below
+    try {
+        Logger::sThe.Log (Logger::eCriticalError, "Fatal Signal: {}; Aborting..."_f, Execution::SignalToName (signal));
+        Logger::sThe.Log (Logger::eCriticalError, "Backtrace: {}"_f, Debug::BackTrace::Capture ());
+        Logger::sThe.Flush ();
+    }
+    catch (...) {
+        DbgTrace ("Logging the fatal signal failed: {}"_f, current_exception ());
+    }
     std::_Exit (EXIT_FAILURE); // skip
 }

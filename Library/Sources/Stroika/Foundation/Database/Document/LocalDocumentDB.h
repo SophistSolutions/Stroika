@@ -202,6 +202,9 @@ namespace Stroika::Foundation::Database::Document::LocalDocumentDB {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-But-Ambiguous-Thread-Safety-For-Letter">C++-Standard-Thread-Safety-For-Envelope-But-Ambiguous-Thread-Safety-For-Letter/a>
      *          the internal synchronization of the resulting letter object is controlled by Options::fInternallySynchronizedLetter
      *
+     *  \note   A file's changes not yet written (SingleFileStorage::fFlushOnEachWrite false) are written as the connection's last
+     *          Ptr goes - but a failure then cannot be reported, a destructor throwing nothing: it is only traced (DbgTrace), and the
+     *          changes lost. So to know they were written, call Flush () first.
      */
     Ptr New (const Options& options);
 

@@ -437,7 +437,14 @@ namespace {
         virtual ~SingleFileDatabaseRep_ () override
         {
             if (fDirty_) {
-                DoWriteToFS ();
+                // a destructor cannot pass a failure on: a caller who must know the changes were written calls Flush () first (@see New)
+                try {
+                    DoWriteToFS ();
+                }
+                catch (...) {
+                    DbgTrace ("LocalDocumentDB: writing {} as the connection closed failed - its changes are lost: {}"_f, fExternalFile_,
+                              current_exception ());
+                }
             }
         }
         virtual shared_ptr<const EngineProperties> GetEngineProperties () const override
