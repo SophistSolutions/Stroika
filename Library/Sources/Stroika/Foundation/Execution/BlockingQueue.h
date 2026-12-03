@@ -8,7 +8,7 @@
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Containers/Queue.h"
-#include "Stroika/Foundation/Execution/ConditionVariable.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
 
 /*
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
@@ -34,6 +34,9 @@ namespace Stroika::Foundation::Execution {
      *  Examine             Front()             peek()              not applicable      not applicable
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
+     *
+     *  \note   Each item added, or the end of input, wakes ONE waiting consumer, not every one - so many consumers cost no more,
+     *          per item, than one (@see SynchronizedSupport::WakeOneWaitableTraits; its consumers all wait for the same thing).
      *
      *  \par Example Usage (RegressionTest10_BlockingQueue_)
      *      \code
@@ -86,6 +89,7 @@ namespace Stroika::Foundation::Execution {
          */
         BlockingQueue () = default;
         BlockingQueue (const Containers::Queue<T>& useQueue);
+        BlockingQueue (const BlockingQueue&) = delete;
 
     public:
         /**
@@ -144,6 +148,9 @@ namespace Stroika::Foundation::Execution {
          *
          *  Similar to the java BlockingQueue<T>::take() or BlockingQueue<T>::poll (time) method.
          *
+         *  \note ***Cancellation Point*** - even with an item ready: a thread being aborted that must still empty the queue does so
+         *        in a Thread::SuppressInterruptionInContext.
+         *
          *  @see RemoveHeadIfPossible()
          */
         nonvirtual T RemoveHead (Time::DurationSeconds timeout = Time::kInfinity);
@@ -159,6 +166,9 @@ namespace Stroika::Foundation::Execution {
          *  If timeout == 0 (the default) this amounts to peeking (but with remove), and never waits.
          *
          *  Analogous to the java BlockingQueue<T>::poll () method.
+         *
+         *  \note ***Cancellation Point*** - even with an item ready: a thread being aborted that must still empty the queue does so
+         *        in a Thread::SuppressInterruptionInContext.
          */
         nonvirtual optional<T> RemoveHeadIfPossible (Time::DurationSeconds timeout = 0s);
 
@@ -204,9 +214,16 @@ namespace Stroika::Foundation::Execution {
         nonvirtual void clear ();
 
     private:
-        mutable ConditionVariable<> fConditionVariable_;
-        bool                        fEndOfInput_{false};
-        Containers::Queue<T>        fQueue_;
+        struct State_ {
+            Containers::Queue<T> fQueue;
+            bool                 fEndOfInput{false};
+        };
+        // what a consumer waits for
+        static bool ItemOrEndOfInput_ (const State_& s);
+
+        // its consumers all wait for the same thing - an item, or the end of input - so each change need wake only one of them
+        using SynchronizedState_ = Synchronized<State_, SynchronizedSupport::WakeOneWaitableTraits<>>;
+        SynchronizedState_ fState_;
     };
 
 }

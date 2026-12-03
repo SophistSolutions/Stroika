@@ -74,6 +74,13 @@ namespace Stroika::Foundation::Execution {
         concept IWaitableTraits_ = requires { typename TRAITS::ConditionVariableType; };
 
         /*
+         *  A change wakes one waiter, not every one, when the TRAITS say so (@see SynchronizedSupport::WakeOneWaitableTraits) -
+         *  detected, as waiting is
+         */
+        template <typename TRAITS>
+        constexpr bool kWakesOneWaiter_ = requires { requires TRAITS::kWakeOneWaiter; };
+
+        /*
          *  ARGS is a single argument of type SYNCHRONIZED (any const or reference): a copy - which Synchronized's forwarding
          *  constructor leaves to its copy constructor, rather than make a T from it
          */
@@ -386,6 +393,29 @@ namespace Stroika::Foundation::Execution {
                            "a wait releases the mutex once, so a recursive mutex held twice would stay locked, and the wait never end");
             using ConditionVariableType =
                 ConditionVariable<typename DefaultTraits<MUTEX>::MutexType, condition_variable_any, ConditionVariableSupport::MutexOwnership::eExternal>;
+        };
+
+        /**
+         *  \brief WaitableTraits, but each change wakes ONE waiter, not every one - for waiters that all wait for the same thing,
+         *         any of whom can act on it: workers taking jobs from a queue, say (@see BlockingQueue)
+         *
+         *  WaitableTraits wake every waiter at each change: with many waiting for one thing that one of them takes (a job), each
+         *  change wakes them all, and all but one find nothing to do and wait again - wake-ups in proportion to the waiters. These
+         *  wake one: the next waiter is woken as that one's lock ends, as every WriteLock wakes one as it ends. So a change that
+         *  left more for others (a second job; the end of input, which every waiter must see) reaches them, one after another.
+         *
+         *  \note RISK - a hang: use these ONLY when every waiter waits for the same condition, so whichever is woken can act. With
+         *        waiters waiting for different things, the one woken may be one whose condition is still false: it waits again -
+         *        and one whose condition came true is never woken, till some later change happens to wake it.
+         *
+         *  \note No such risk from the waiter woken leaving without acting - aborted, or timed out, just as it was woken: the
+         *        wake-up does not go with it. Every wait is in a WriteLock (WriteLock::Wait), and its lock - ending as the abort's
+         *        exception, or the timeout, leaves the wait - wakes the next waiter, as any WriteLock's end does. With
+         *        condition_variable's notify_one alone, the item would sit, unclaimed, while every other waiter slept on.
+         */
+        template <typename MUTEX = mutex>
+        struct WakeOneWaitableTraits : WaitableTraits<MUTEX> {
+            static constexpr bool kWakeOneWaiter = true;
         };
 
         /**
@@ -1407,8 +1437,9 @@ namespace Stroika::Foundation::Execution {
      *  It is one lock for the data and the waiting, where otherwise a Synchronized would sit beside a mutex and condition
      *  variable of their own, with an order between the two locks to keep.
      *
-     *  Not for: data no thread waits on (Synchronized); a wait for time alone (Sleep); many interchangeable workers, where each
-     *  change should wake just one of them (ConditionVariable's notify_one, or BlockingQueue).
+     *  Not for: data no thread waits on (Synchronized); a wait for time alone (Sleep). For many waiters all waiting for the same
+     *  thing - workers taking jobs - where each change need wake just one of them, Synchronized<T,
+     *  SynchronizedSupport::WakeOneWaitableTraits<>> - after reading the RISK note on WakeOneWaitableTraits.
      *
      *  \par Example Usage
      *      \code

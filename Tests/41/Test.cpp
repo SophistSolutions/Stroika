@@ -29,6 +29,7 @@
 #include "Stroika/Foundation/DataExchange/XML/SAXReader.h"
 #include "Stroika/Foundation/DataExchange/XML/Schema.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/NullLock.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
@@ -459,6 +460,68 @@ namespace {
             Lock_{s}.store (3);
             t.WaitForDone ();
             EXPECT_TRUE (waitEnded);
+        }
+    }
+}
+
+namespace {
+    /*
+     *  With WakeOneWaitableTraits a change wakes ONE waiter - and one that leaves without acting on it (declining here, as one
+     *  aborted or timed out just then would) passes the wake-up on: its lock wakes the next waiter as it ends. So the change
+     *  reaches a waiter that acts, whichever was woken first; and a change every waiter must see reaches them all, in turn.
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, WakeOneWaitableSynchronized_)
+    {
+        Debug::TraceContextBumper traceCtx{"WakeOneWaitableSynchronized_"};
+        using S_              = Synchronized<int, SynchronizedSupport::WakeOneWaitableTraits<>>;
+        using Lock_           = S_::WriteLock;
+        auto waitForAtMost10s = [] (const function<bool ()>& done) {
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not done () and Time::GetTickCount () < giveUpAt;) {
+                Execution::Sleep (1ms);
+            }
+            return done ();
+        };
+        for (int round = 0; round < 50; ++round) {
+            S_                 jobs{0};
+            atomic<bool>       taken{false};
+            Thread::CleanupPtr decliner{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                                     [&] () {
+                                                                                         Lock_ lk{jobs};
+                                                                                         lk.Wait ([] (const int& n) { return n > 0; });
+                                                                                         // and leaves the job
+                                                                                     },
+                                                                                     Thread::eAutoStart)};
+            Execution::Sleep (5ms); // the decliner waits first, so is usually the one woken
+            Thread::CleanupPtr taker{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                                  [&] () {
+                                                                                      Lock_ lk{jobs};
+                                                                                      lk.Wait ([] (const int& n) { return n > 0; });
+                                                                                      lk.store (lk.cref () - 1);
+                                                                                      taken = true;
+                                                                                  },
+                                                                                  Thread::eAutoStart)};
+            Execution::Sleep (5ms); // both waiting
+            jobs.store (1);
+            ASSERT_TRUE (waitForAtMost10s ([&] () { return taken.load (); })) << "round " << round << ": the job was never taken";
+        }
+        {
+            constexpr int         kWaiters_ = 16;
+            S_                    done{0};
+            atomic<int>           ended{0};
+            Sequence<Thread::Ptr> waiters;
+            for (int i = 0; i < kWaiters_; ++i) {
+                waiters.push_back (Thread::New (
+                    [&] () {
+                        Lock_ lk{done};
+                        lk.Wait ([] (const int& d) { return d == 1; });
+                        ++ended;
+                    },
+                    Thread::eAutoStart));
+            }
+            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { Thread::AbortAndWaitForDone (waiters); });
+            Execution::Sleep (50ms); // all waiting
+            done.store (1);
+            EXPECT_TRUE (waitForAtMost10s ([&] () { return ended == kWaiters_; })) << ended << " of " << kWaiters_ << " waiters saw it";
         }
     }
 }

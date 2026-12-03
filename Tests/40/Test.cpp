@@ -4,8 +4,10 @@
 //  TEST    Foundation::Execution::Threads
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <iostream>
 #include <mutex>
+#include <thread>
 
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Collection.h"
@@ -1860,6 +1862,95 @@ namespace {
 }
 
 namespace {
+    /*
+     *  Many consumers: each item is taken by exactly one, and the end of input reaches every one - though an item, or the end of
+     *  input, wakes just one waiting consumer (the next is woken as that one's lock ends)
+     */
+    void RegressionTest31_BlockingQueueManyConsumers_ ()
+    {
+        Debug::TraceContextBumper ctx{"RegressionTest31_BlockingQueueManyConsumers_"};
+        constexpr int             kConsumers_ = 32;
+        constexpr int             kItems_     = 10'000;
+        BlockingQueue<int>        q;
+        atomic<int>               taken{0};
+        atomic<long long>         sum{0};
+        atomic<int>               sawEnd{0};
+        Sequence<Thread::Ptr>     consumers;
+        for (int i = 0; i < kConsumers_; ++i) {
+            consumers.push_back (Thread::New (
+                [&] () {
+                    try {
+                        while (true) {
+                            sum += q.RemoveHead ();
+                            ++taken;
+                        }
+                    }
+                    catch (const Streams::EOFException&) {
+                        ++sawEnd;
+                    }
+                },
+                Thread::eAutoStart));
+        }
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { Thread::AbortAndWaitForDone (consumers); });
+        Execution::Sleep (50ms); // all waiting: an item each wakes one
+        for (int i = 1; i <= kItems_; ++i) {
+            q.AddTail (i);
+        }
+        q.SignalEndOfInput ();
+        Thread::WaitForDone (consumers, 60s);
+        EXPECT_EQ (taken, kItems_);
+        EXPECT_EQ (sum, static_cast<long long> (kItems_) * (kItems_ + 1) / 2);
+        EXPECT_EQ (sawEnd, kConsumers_);
+    }
+}
+
+namespace {
+    /*
+     *  RemoveHead and RemoveHeadIfPossible are cancellation points even with an item ready: a thread being aborted that calls
+     *  one throws, and the item stays queued
+     */
+    void RegressionTest32_BlockingQueueRemoveIsACancellationPoint_ ()
+    {
+        Debug::TraceContextBumper ctx{"RegressionTest32_BlockingQueueRemoveIsACancellationPoint_"};
+        for (bool ifPossible : {false, true}) {
+            BlockingQueue<int> q;
+            q.AddTail (1);
+            atomic<bool> running{false};
+            atomic<bool> abortRequested{false};
+            atomic<bool> threw{false};
+            Thread::Ptr  t = Thread::New (
+                [&] () {
+                    running = true;
+                    while (not abortRequested) {
+                        this_thread::yield (); // not a cancellation point
+                    }
+                    try {
+                        if (ifPossible) {
+                            (void)q.RemoveHeadIfPossible ();
+                        }
+                        else {
+                            (void)q.RemoveHead ();
+                        }
+                    }
+                    catch (const Thread::AbortException&) {
+                        threw = true;
+                        throw;
+                    }
+                },
+                Thread::eAutoStart);
+            while (not running) { // a thread aborted before it starts never runs
+                this_thread::yield ();
+            }
+            t.Abort ();
+            abortRequested = true;
+            t.WaitForDone ();
+            EXPECT_EQ (q.size (), 1u) << (ifPossible ? "RemoveHeadIfPossible" : "RemoveHead") << " took the item ready, though aborted";
+            EXPECT_TRUE (threw);
+        }
+    }
+}
+
+namespace {
     namespace RegressionTest25_AbortNotYetStartedThread_ {
         void Test ()
         {
@@ -2251,6 +2342,8 @@ namespace {
         RegressionTest28_EventFDSetClearRace_::Test ();
         RegressionTest29_UpdatableWaitForIOReadyDurationOverload_::Test ();
         RegressionTest30_AbortWhileBusyInStdLibrary_::Test ();
+        RegressionTest31_BlockingQueueManyConsumers_ ();
+        RegressionTest32_BlockingQueueRemoveIsACancellationPoint_ ();
     }
 }
 #endif

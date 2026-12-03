@@ -2,7 +2,7 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 
-#include "Stroika/Foundation/Execution/Timeout.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Streams/EOFException.h"
 
 namespace Stroika::Foundation::Execution {
@@ -15,93 +15,76 @@ namespace Stroika::Foundation::Execution {
 
     template <typename T>
     BlockingQueue<T>::BlockingQueue (const Containers::Queue<T>& useQueue)
-        : fQueue_{useQueue}
+        : fState_{State_{.fQueue = useQueue}}
     {
         Require (useQueue.empty ()); // this constructor is only used to control the 'type' (data structure/backend) used by the Blocking Queue
+    }
+    template <typename T>
+    inline bool BlockingQueue<T>::ItemOrEndOfInput_ (const State_& s)
+    {
+        return s.fEndOfInput or not s.fQueue.empty ();
     }
     template <typename T>
     inline void BlockingQueue<T>::AddTail (const T& e, Time::DurationSeconds /*timeout*/)
     {
         // Our locks are short-lived, so its safe to ignore the timeout - this will always be fast
-        //
-        // note also: this must be NotifyAll, not NotifyOne () - because we could wake a useless, ineffective thread, e.g. https://stackoverflow.com/questions/13774802/notify-instead-of-notifyall-for-blocking-queue
-        fConditionVariable_.MutateDataNotifyAll ([&, this] () {
-            Require (not fEndOfInput_);
-            fQueue_.AddTail (e);
-        });
+        typename SynchronizedState_::WriteLock state{fState_};
+        Require (not state->fEndOfInput);
+        state->fQueue.AddTail (e);
     }
     template <typename T>
     inline void BlockingQueue<T>::SignalEndOfInput ()
     {
-        fConditionVariable_.MutateDataNotifyAll ([this] () { fEndOfInput_ = true; });
+        fState_.rwget ()->fEndOfInput = true;
     }
     template <typename T>
     inline bool BlockingQueue<T>::EndOfInputHasBeenQueued () const
     {
-        // lock may not always be strictly needed, but could report stale (cross thread) value without lock
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fEndOfInput_;
+        return fState_.cget ()->fEndOfInput;
     }
     template <typename T>
     inline bool BlockingQueue<T>::QAtEOF () const
     {
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fEndOfInput_ and fQueue_.empty ();
+        typename SynchronizedState_::ReadLock state{fState_};
+        return state->fEndOfInput and state->fQueue.empty ();
     }
     template <typename T>
     T BlockingQueue<T>::RemoveHead (Time::DurationSeconds timeout)
     {
-        Time::TimePointSeconds waitTil = Time::GetTickCount () + timeout;
-        while (true) {
-            typename ConditionVariable<>::LockType waitableLock{fConditionVariable_.fMutex}; // despite appearances to the contrary, not holding lock lock cuz condition variable unlocks before waiting
-            if (optional<T> tmp = fQueue_.RemoveHeadIf ()) {
-                // Only notify_all() on additions, cuz waiters just looking for more data
-                return *tmp;
-            }
-            if (fEndOfInput_) [[unlikely]] {
-                Execution::Throw (Streams::EOFException::kThe); // Since we always must return, and know we never will, throw timeout now
-            }
-            ThrowTimeoutExceptionAfter (waitTil);
-            (void)fConditionVariable_.wait_until (waitableLock, Time::Pin2SafeSeconds (waitTil),
-                                                  [this] () { return fEndOfInput_ or not fQueue_.empty (); });
+        Thread::CheckForInterruption (); // a cancellation point even with an item ready, when nothing below waits
+        typename SynchronizedState_::WriteLock state{fState_};
+        if (not ItemOrEndOfInput_ (state.cref ())) {
+            state.Wait (ItemOrEndOfInput_, timeout);
         }
+        if (optional<T> item = state->fQueue.RemoveHeadIf ()) {
+            return *item;
+        }
+        Execution::Throw (Streams::EOFException::kThe); // the end of input, and no items left
     }
     template <typename T>
     optional<T> BlockingQueue<T>::RemoveHeadIfPossible (Time::DurationSeconds timeout)
     {
-        Time::TimePointSeconds waitTil = Time::GetTickCount () + timeout;
-        while (true) {
-            typename ConditionVariable<>::LockType waitableLock{fConditionVariable_.fMutex}; // despite appearances to the contrary, not holding lock lock cuz condition variable unlocks before waiting
-            if (optional<T> tmp = fQueue_.RemoveHeadIf ()) {
-                return tmp;
-            }
-            if (fEndOfInput_) {
-                return nullopt; // on end of input, no point in waiting
-            }
-            if (Time::GetTickCount () > waitTil) {
-                return nullopt; // on timeout, return 'missing'
-            }
-            (void)fConditionVariable_.wait_until (waitableLock, Time::Pin2SafeSeconds (waitTil),
-                                                  [this] () { return fEndOfInput_ or not fQueue_.empty (); });
+        Thread::CheckForInterruption (); // a cancellation point even with an item ready, when nothing below waits
+        typename SynchronizedState_::WriteLock state{fState_};
+        if (not ItemOrEndOfInput_ (state.cref ()) and not state.WaitQuietly (ItemOrEndOfInput_, timeout)) {
+            return nullopt; // timed out
         }
+        return state->fQueue.RemoveHeadIf (); // nullopt - the end of input, and no items left
     }
     template <typename T>
     inline optional<T> BlockingQueue<T>::PeekHead () const
     {
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fQueue_.HeadIf ();
+        return fState_.cget ()->fQueue.HeadIf ();
     }
     template <typename T>
     inline bool BlockingQueue<T>::empty () const
     {
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fQueue_.empty ();
+        return fState_.cget ()->fQueue.empty ();
     }
     template <typename T>
     inline size_t BlockingQueue<T>::size () const
     {
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fQueue_.size ();
+        return fState_.cget ()->fQueue.size ();
     }
     template <typename T>
     inline size_t BlockingQueue<T>::length () const
@@ -111,17 +94,12 @@ namespace Stroika::Foundation::Execution {
     template <typename T>
     inline Containers::Queue<T> BlockingQueue<T>::GetQueue () const
     {
-        typename ConditionVariable<>::QuickLockType critSection{fConditionVariable_.fMutex};
-        return fQueue_;
+        return fState_.cget ()->fQueue;
     }
     template <typename T>
     inline void BlockingQueue<T>::clear ()
     {
-        typename ConditionVariable<>::LockType waitableLock{fConditionVariable_.fMutex};
-        fQueue_.clear ();
-        if (fEndOfInput_) {
-            fConditionVariable_.release_and_notify_all (waitableLock); // cuz readers could be waiting and need to know no more
-        }
+        fState_.rwget ()->fQueue.clear ();
     }
 
 }

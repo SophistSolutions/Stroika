@@ -663,7 +663,12 @@ namespace Stroika::Foundation::Execution {
     inline void Synchronized<T, TRAITS>::NotifyWaiters_ () const noexcept
     {
         if constexpr (Private_::IWaitableTraits_<TRAITS>) {
-            fChanged_.notify_all ();
+            if constexpr (Private_::kWakesOneWaiter_<TRAITS>) {
+                fChanged_.notify_one ();
+            }
+            else {
+                fChanged_.notify_all ();
+            }
         }
     }
     template <typename T, typename TRAITS>
