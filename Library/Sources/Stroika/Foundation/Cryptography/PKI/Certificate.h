@@ -24,6 +24,9 @@ namespace Stroika::Foundation::Cryptography::PKI::Certificate {
 
     /**
      * EG Subject: C=US, ST=California, L=San Francisco, O=Wikimedia Foundation, Inc., CN=*.wikipedia.org
+     *
+     *  A field is empty where the certificate has none - as one made by New (SelfSignedCertParams) with that field empty.
+     *  fCountry, where there is one, is a two-letter (ISO 3166) code.
      */
     struct SubjectInfo {
         String fCountry;

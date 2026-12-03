@@ -949,6 +949,22 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Cryptography, SelfSignedCertCommonNameOnly)
+    {
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::PKI;
+        Debug::TraceContextBumper ctx{"::SelfSignedCertCommonNameOnly"};
+        auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}});
+        EXPECT_EQ (cert.GetSubject ().fCommonName, "localhost"sv);
+        EXPECT_TRUE (cert.GetSubject ().fCountry.empty ());
+        EXPECT_TRUE (cert.GetSubject ().fOrganization.empty ());
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Cryptography, PEMFileIO)
     {
 #if qStroika_HasComponent_OpenSSL

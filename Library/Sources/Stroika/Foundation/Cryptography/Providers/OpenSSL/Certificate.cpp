@@ -122,17 +122,19 @@ auto OpenSSL::Certificate::New (const SelfSignedCertParams& params) -> tuple<Ope
     // Set public key to be the key we generated earlier
     Exception::ThrowLastErrorIfFailed (::X509_set_pubkey (newCert.get (), pkey.get ()));
 
-    u8string                org     = params.fSubject.fOrganization.AsUTF8 ();
-    u8string                cn      = params.fSubject.fCommonName.AsUTF8 ();
-    u8string                country = params.fSubject.fCountry.AsUTF8 ();
     X509_NAME*              name    = X509_NAME_new ();
     [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::X509_NAME_free (name); });
-    Exception::ThrowLastErrorIfFailed (
-        ::X509_NAME_add_entry_by_txt (name, "C", MBSTRING_UTF8, reinterpret_cast<const unsigned char*> (country.c_str ()), -1, -1, 0));
-    Exception::ThrowLastErrorIfFailed (
-        ::X509_NAME_add_entry_by_txt (name, "O", MBSTRING_UTF8, reinterpret_cast<const unsigned char*> (org.c_str ()), -1, -1, 0));
-    Exception::ThrowLastErrorIfFailed (
-        ::X509_NAME_add_entry_by_txt (name, "CN", MBSTRING_UTF8, reinterpret_cast<const unsigned char*> (cn.c_str ()), -1, -1, 0));
+    // an empty field is left out of the name: OpenSSL refuses an empty value
+    auto addEntry = [&] (const char* field, const String& value) {
+        if (not value.empty ()) {
+            u8string v = value.AsUTF8 ();
+            Exception::ThrowLastErrorIfFailed (
+                ::X509_NAME_add_entry_by_txt (name, field, MBSTRING_UTF8, reinterpret_cast<const unsigned char*> (v.c_str ()), -1, -1, 0));
+        }
+    };
+    addEntry ("C", params.fSubject.fCountry);
+    addEntry ("O", params.fSubject.fOrganization);
+    addEntry ("CN", params.fSubject.fCommonName);
     Exception::ThrowLastErrorIfFailed (::X509_set_subject_name (newCert.get (), name));
     // Since this is a self-signed certificate, we set the name of the issuer to the name of the subject
     Exception::ThrowLastErrorIfFailed (::X509_set_issuer_name (newCert.get (), name));
