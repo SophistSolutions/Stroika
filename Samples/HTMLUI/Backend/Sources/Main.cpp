@@ -52,6 +52,14 @@ namespace {
          * no command line arguments. Then neatly shut down in DTOR automatically.
          */
 
+        /*
+         *  Which signals this program handles, and how (@see SignalHandler::Type):
+         *      o   SIGINT and SIGTERM stop it, and SIGHUP calls OnReReadConfigurationRequest - on Windows, run directly, Ctrl+C
+         *          and Ctrl+Break stop it: safe handlers, which Service::Main adds while it runs (@see Main, "Stopping and
+         *          reloading"). Safe handlers need this SafeSignalsManager - they run on its thread.
+         *      o   The crash signals (SignalHandlerRegistry::GetStandardCrashSignals - SIGSEGV and the like) log a backtrace and
+         *          end it: direct handlers, run in the signal itself, which the constructor below sets.
+         */
         SignalHandlerRegistry::SafeSignalsManager fSafeSignals;
 
         Logger::Activator fLoggerActivation{Logger::Options{

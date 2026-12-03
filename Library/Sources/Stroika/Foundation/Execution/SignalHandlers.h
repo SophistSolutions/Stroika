@@ -283,7 +283,6 @@ namespace Stroika::Foundation::Execution {
          *      o   SIGSEGV
          *      o   SIGSYS      (POSIX ONLY)
          *      o   SIGBUS      (POSIX ONLY)
-         *      o   SIGQUIT     (POSIX ONLY)
          */
         static Containers::Set<SignalID> GetStandardCrashSignals ();
 

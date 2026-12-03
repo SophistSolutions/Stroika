@@ -37,18 +37,6 @@
  *              Logger::Get ().Log (Logger::eNotice, L"User-service code is shut down");
  *              message printed out. Basic startup/shutdown seems roughly OK though.
  *
- *      @todo   Fix Main::BasicUNIXServiceImpl::SignalHandler_() use of static variable. Race conditions
- *              accessing static var. Use instance var and proper locking.
- *
- *      @todo   Fix Main::BasicUNIXServiceImpl::SignalHandler_ on kSIG_ReReadConfiguration to somehow q message
- *              to re-read, and not invoke re-read from thread (avoid possible deadlock with allocating mem in signal handler).
- *
- *      @todo   Fix majorly hacked (and unsafe anyhow cuz of malloc in signal handler)
- *              stuff. Righjt now needed to make Sercice STOP work under posix, but its
- *              NOT reliably done!!!
- *
- *              SEE "ADD SAFE SIGNAL HANDLER (DEADLOCK FREE) SUPPORT" in Execution::Signal module
- *
  *      @todo   Carefully review Windows service code for thread locking and races. Complete missing cases, and
  *              bullet proof.
  *
@@ -601,16 +589,24 @@ namespace Stroika::Frameworks::Service {
          *      });
          *      // INITIALIZE_SOMETHING(); - maybe firing off other threads
          *      startedCallback (); // notify the service subsystem you've successfully started your service
-         *      Execution::Event w;
+         *      Execution::WaitableEvent w;
          *      w.Wait ();  // wait til your told your done. This could be replaced with real work, but need
          *                  // not be - if you do you real work on another thread
          *      return;
          *
-         *  See the Samples/SimpleService example code for a functional example.
+         *  See the Samples/Service example code for a functional example.
          */
         virtual void MainLoop (const function<void ()>& startedCB) = 0;
 
     public:
+        /**
+         *  Called on SIGHUP (kSIG_ReReadConfiguration) - which --reload-configuration sends - to re-read whatever configuration
+         *  the service can apply while it runs; by default it does nothing. Not on Windows, which sends no SIGHUP (Main's
+         *  "Stopping and reloading").
+         *
+         *  It runs on SafeSignalsManager's thread, as the stop signals' handler does, so a stop request waits for it to return:
+         *  keep it short, or hand longer work to another thread.
+         */
         virtual void OnReReadConfigurationRequest ();
 
     public:
