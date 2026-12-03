@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 
@@ -17,6 +19,7 @@
 //#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Execution;
 
 using Debug::TraceContextBumper;
@@ -52,7 +55,7 @@ namespace {
         // @todo should do something to record the original DLL name
 #if qStroika_Platform_POSIX
         // either main module or not found
-        const char* err = dlerror ();
+        const char* err = ::dlerror ();
         if (err != nullptr) [[unlikely]] {
             Execution::Throw (DLLException{err});
         }
@@ -64,7 +67,7 @@ namespace {
 DLLLoader::DLLLoader (const SDKChar* dllName)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL %s"), dllName);
+    DbgTrace (SDKSTR ("DLLLoader - loading DLL {}"_f), dllName);
 #endif
     RequireNotNull (dllName);
 #if qStroika_Platform_POSIX
@@ -80,7 +83,7 @@ DLLLoader::DLLLoader (const SDKChar* dllName)
 DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& searchPath)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL %s (with searchPath)"), dllName);
+    DbgTrace (SDKSTR ("DLLLoader - loading DLL {} (with searchPath)"_f), dllName);
 #endif
     RequireNotNull (dllName);
 #if qStroika_Platform_POSIX
@@ -160,7 +163,7 @@ DLLLoader::~DLLLoader ()
     if (::dlclose (fModule_) != 0) [[unlikely]] {
         // a destructor cannot pass a failure on, and a failed unload leaves its caller nothing to do
         const char* err = ::dlerror ();
-        DbgTrace ("DLLLoader: dlclose failed: {}"_f, err == nullptr ? Characters::String{} : Characters::String::FromNarrowSDKString (err));
+        DbgTrace ("DLLLoader: dlclose failed: {}"_f, err == nullptr ? String{} : String::FromNarrowSDKString (err));
     }
 #endif
 }

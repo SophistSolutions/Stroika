@@ -456,7 +456,7 @@ auto ThreadPool::GetCurrentStatistics () const -> Statistics
 void ThreadPool::Abort_ () noexcept
 {
     Thread::SuppressInterruptionInContext suppressCtx; // must cleanly shut down each of our sub-threads - even if our thread is aborting... don't be half-way aborted
-    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::Abort_", "*this={}"_f, ToString ())};
+    Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("ThreadPool::Abort_", "*this={}"_f, *this)};
     Debug::TimingTrace        tt{1.0s};
     fAborted_ = true; // No race, because fAborted never 'unset'
     {

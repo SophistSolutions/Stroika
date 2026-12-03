@@ -3,3 +3,7 @@
 # component's headers, installed under Builds/ (RunClangTidy also drops findings in files the build generates).
 Checks: '-*,bugprone-exception-escape'
 HeaderFilterRegex: '.*/(Library|Samples|Tests|Tools)/.*'
+CheckOptions:
+  # libstdc++'s debug mode (_GLIBCXX_DEBUG, on in Debug builds) throws this only when locking its own internal mutex fails -
+  # a broken program, where std::terminate is right. A bare name: clang-tidy 22 matches no qualified one.
+  bugprone-exception-escape.IgnoredExceptions: '__concurrence_lock_error'
