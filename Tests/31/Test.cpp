@@ -1234,6 +1234,34 @@ namespace {
         }
         EXPECT_EQ (failures, 3u);
     }
+    // A TLS stream keeps open the socket it was made from: each end here lets go of its socket once its stream has it
+    GTEST_TEST (Foundation_Cryptography, SSLStreamKeepsItsSocket_)
+    {
+        Debug::TraceContextBumper                        ctx{"SSLStreamKeepsItsSocket_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it echoes what it reads
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           server      = nullptr;
+                                                           byte buf[10];
+                                                           stream.Write (stream.ReadBlocking (span{buf}));
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        client                               = nullptr;
+        const byte kData_[]{byte{1}, byte{2}, byte{3}};
+        stream.Write (span{kData_});
+        byte       buf[10];
+        span<byte> received = stream.ReadBlocking (span{buf});
+        EXPECT_TRUE (equal (received.begin (), received.end (), begin (kData_), end (kData_)));
+    }
 }
 #endif
 #endif

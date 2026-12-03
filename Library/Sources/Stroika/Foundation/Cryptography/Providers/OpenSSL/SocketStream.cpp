@@ -149,6 +149,7 @@ namespace {
         bool           fOpenForRead_{true};
         bool           fOpenForWrite_{true};
         SeekOffsetType fReadSeekOffset_{};
+        ConnectionOrientedStreamSocket::Ptr fSocket_{nullptr}; // what fSSLConnection_ reads and writes, kept open while it lives (so declared before it)
         variant<OpenSSL::ClientContext::Ptr, OpenSSL::ServerContext::Ptr> fContext_; // dont access really, but keep cuz fSSLConnection_ object may retain pointer to context inside here
         OpenSSL::SocketStream::LibRepType fSSLConnection_;
 
@@ -157,7 +158,8 @@ namespace {
         {
         }
         Rep_ (const ConnectionOrientedStreamSocket::Ptr& sd, const OpenSSL::ClientContext::Options& o)
-            : fContext_{OpenSSL::ClientContext::New (o)}
+            : fSocket_{sd}
+            , fContext_{OpenSSL::ClientContext::New (o)}
             , fSSLConnection_{::SSL_new (get<OpenSSL::ClientContext::Ptr> (fContext_)->Get_SSL_CTX ())}
         {
             SetSocket_ (fSSLConnection_.get (), sd);
@@ -177,7 +179,8 @@ namespace {
             }
         }
         Rep_ (const ConnectionOrientedStreamSocket::Ptr& sd, const OpenSSL::ServerContext::Options& o)
-            : fContext_{OpenSSL::ServerContext::New (o)}
+            : fSocket_{sd}
+            , fContext_{OpenSSL::ServerContext::New (o)}
             , fSSLConnection_{::SSL_new (get<OpenSSL::ServerContext::Ptr> (fContext_)->Get_SSL_CTX ())}
         {
             SetSocket_ (fSSLConnection_.get (), sd);
