@@ -94,7 +94,7 @@ Characters::String SignalHandler::ToString () const
  */
 class SignalHandlerRegistry::SafeSignalsManager::Rep_ final {
 private:
-    void waitForNextSig_ ()
+    void WaitForNextSig_ ()
     {
 #if qStroika_Platform_POSIX
         fRecievedSig_.Wait ();
@@ -104,7 +104,7 @@ private:
     }
     // Called by the signal handler (NotifyOfArrivalOfPossiblySafeSignal), so it takes no lock (see SignalHandler::Type): sem_post,
     // or a Win32 event - not a mutex and condition_variable
-    void tell2WakeAfterDataUpdate_ ()
+    void Tell2WakeAfterDataUpdate_ () noexcept
     {
         fWorkMaybeAvailable_ = true;
 #if qStroika_Platform_POSIX
@@ -128,7 +128,7 @@ public:
                 while (true) {
                     Debug::TraceContextBumper trcCtx1{"Waiting for next safe signal"};
                     Thread::CheckForInterruption ();
-                    waitForNextSig_ ();
+                    WaitForNextSig_ ();
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
                     DbgTrace ("fRecievedSig_ wait complete (either arrival or timeout): fLastSignalRecieved_ = {}"_f, fLastSignalRecieved_.load ());
 #endif
@@ -202,7 +202,7 @@ public:
     {
         Thread::SuppressInterruptionInContext suppressInterruption;
         fBlockingQueuePusherThread_.Abort ();
-        tell2WakeAfterDataUpdate_ ();
+        Tell2WakeAfterDataUpdate_ ();
         fBlockingQueuePusherThread_.AbortAndWaitForDone ();
     }
 
@@ -224,7 +224,7 @@ public:
     /*
      *  Called at VERY UNSAFE TIME. NEVER allocates memory, or use locks.
      */
-    void NotifyOfArrivalOfPossiblySafeSignal (SignalID signal)
+    void NotifyOfArrivalOfPossiblySafeSignal (SignalID signal) noexcept
     {
         Require (0 <= signal and signal < static_cast<SignalID> (std::size (fIncomingSignalCounts_)));
         // Check fHanlderAvailable_ [] as a performance optimizaiton. This gets called by direct-sginals, even when there are no safe signals to
@@ -232,7 +232,7 @@ public:
         if (fHanlderAvailable_[signal]) {
             fIncomingSignalCounts_[signal]++;
             fLastSignalRecieved_ = signal; // used as a quick check
-            tell2WakeAfterDataUpdate_ ();
+            Tell2WakeAfterDataUpdate_ ();
         }
     }
 
@@ -754,9 +754,9 @@ void SignalHandlerRegistry::FirstPassSignalHandler_ (SignalID signal)
 #endif
 #if qDoBacktraceOnFirstPassSignalHandler_ and qStroika_Foundation_Debug_DefaultTracingOn
     {
-        wstring tmp{Debug::BackTrace ()};
+        wstring tmp{Debug::BackTrace::Capture ()}; // very unsafe - can easily deadlock
         if (not tmp.empty ()) {
-            DbgTrace (L"BackTrace: %s", tmp.c_str ());
+            DbgTrace ("BackTrace: {}"_f, tmp);
         }
     }
 #endif

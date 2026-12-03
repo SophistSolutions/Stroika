@@ -22,7 +22,8 @@ namespace Stroika::Foundation::Execution::Platform::POSIX {
     /**
      *  Very simplistic wrapper on sem_init/sem_wait/sem_post POSIX semaphore APIs.
      *
-     *  Useful because they work from signal handlers, when most other APIs don't.
+     *  Useful because Set () works from a signal handler, when most other APIs don't - so a handler can wake a thread waiting in
+     *  Wait ().
      */
     class SemWaitableEvent {
     public:
@@ -35,8 +36,12 @@ namespace Stroika::Foundation::Execution::Platform::POSIX {
     public:
         /**
          *  @see http://pubs.opengroup.org/onlinepubs/7908799/xsh/sem_wait.html
+         *
+         *  \note NOT safe to call from a signal handler: sem_wait is not async-signal-safe (POSIX lists sem_post, not sem_wait).
+         *  \note Thread::Abort () does not interrupt it (an interrupted sem_wait is restarted): to stop a thread waiting here,
+         *        abort it, then Set ().
          */
-        nonvirtual void Wait ();
+        nonvirtual void Wait () noexcept;
 
     public:
         /**
@@ -44,7 +49,7 @@ namespace Stroika::Foundation::Execution::Platform::POSIX {
          *
          *  \note this is SAFE to call from within a signal handler on POSIX.
          */
-        nonvirtual void Set ();
+        nonvirtual void Set () noexcept;
 
     private:
 #if qCompilerAndStdLib_unnamed_semaphores_Buggy

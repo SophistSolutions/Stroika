@@ -45,7 +45,7 @@ SemWaitableEvent::~SemWaitableEvent ()
 #endif
 }
 
-void SemWaitableEvent::Wait ()
+void SemWaitableEvent::Wait () noexcept
 {
 #if qCompilerAndStdLib_unnamed_semaphores_Buggy
     sem_t* pSem = fSem_;
@@ -56,10 +56,10 @@ void SemWaitableEvent::Wait ()
     while ((s = ::sem_wait (pSem)) == -1 && errno == EINTR) {
         continue; /* Restart if interrupted by handler */
     }
-    Execution::ThrowPOSIXErrNoIfNegative (s);
+    Verify (s == 0); // its other failures, EINVAL (not a valid semaphore) and EDEADLK, are bugs - nothing a caller could handle
 }
 
-void SemWaitableEvent::Set ()
+void SemWaitableEvent::Set () noexcept
 {
 #if qCompilerAndStdLib_unnamed_semaphores_Buggy
     sem_t* pSem = fSem_;
