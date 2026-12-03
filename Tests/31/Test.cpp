@@ -1262,6 +1262,39 @@ namespace {
         span<byte> received = stream.ReadBlocking (span{buf});
         EXPECT_TRUE (equal (received.begin (), received.end (), begin (kData_), end (kData_)));
     }
+    // A TLS stream's non-blocking read reads the socket: it returns what has come, and nullopt only while nothing has
+    GTEST_TEST (Foundation_Cryptography, SSLStreamReadNonBlocking_)
+    {
+        Debug::TraceContextBumper                        ctx{"SSLStreamReadNonBlocking_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        const byte kData_[]{byte{1}, byte{2}, byte{3}};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it sends kData_ when told to
+        Execution::WaitableEvent      send;
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           send.Wait ();
+                                                           stream.Write (span{kData_});
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        byte                          buf[10];
+        EXPECT_FALSE (stream.ReadNonBlocking (span{buf}).has_value ()) << "nothing was sent yet";
+        send.Set ();
+        optional<span<byte>> received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not received and Time::GetTickCount () < giveUpAt;) {
+            received = stream.ReadNonBlocking (span{buf});
+            Execution::Sleep (10ms);
+        }
+        ASSERT_TRUE (received.has_value ()) << "what the server sent was never read";
+        EXPECT_TRUE (equal (received->begin (), received->end (), begin (kData_), end (kData_)));
+    }
 }
 #endif
 #endif

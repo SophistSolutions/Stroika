@@ -23,7 +23,6 @@
 #include "Stroika/Foundation/Cryptography/Providers/OpenSSL/Exception.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
-#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/OperationNotSupportedException.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
@@ -48,15 +47,50 @@ using std::byte;
 #if qStroika_HasComponent_OpenSSL
 namespace {
     /*
+     *  Makes sd non-blocking while it lives, for one OpenSSL call - as OpenSSL takes no MSG_DONTWAIT (the socket is the caller's).
+     *  That cannot race with another call on sd, as a socket Read and Write could: an SSL connection takes one call at a time.
+     */
+    class NonBlockingForTheCall_ {
+    public:
+        NonBlockingForTheCall_ (Socket::PlatformNativeHandle sd)
+            : fSD_{sd}
+        {
+#if qStroika_Platform_POSIX
+            fSavedFlags_ = Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_GETFL));
+            Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_SETFL, fSavedFlags_ | O_NONBLOCK));
+#elif qStroika_Platform_Windows
+            u_long nonBlocking = 1;
+            if (::ioctlsocket (sd, FIONBIO, &nonBlocking) == SOCKET_ERROR) {
+                Execution::ThrowSystemErrNo (::WSAGetLastError ());
+            }
+#endif
+        }
+        NonBlockingForTheCall_ (const NonBlockingForTheCall_&) = delete;
+        ~NonBlockingForTheCall_ ()
+        {
+#if qStroika_Platform_POSIX
+            (void)::fcntl (fSD_, F_SETFL, fSavedFlags_);
+#elif qStroika_Platform_Windows
+            // Windows cannot read a socket's blocking mode back, so this sets it back to blocking - as Stroika's sockets are
+            u_long nonBlocking = 0;
+            (void)::ioctlsocket (fSD_, FIONBIO, &nonBlocking);
+#endif
+        }
+
+    private:
+        Socket::PlatformNativeHandle fSD_;
+#if qStroika_Platform_POSIX
+        int fSavedFlags_{};
+#endif
+    };
+
+    /*
      *  Runs call - an SSL_read, SSL_write, SSL_connect or SSL_accept on ssl - and returns its result, for the caller to judge as
      *  before. ssl's socket is non-blocking for the call, so it never blocks: while it would (it wants to read, or to write - a
      *  TLS read can need a write), the thread waits in WaitForIOReady, which ends on a thread abort whenever the abort comes. A
      *  blocking call does not: on POSIX it misses an abort that came just before it (#1195); on Windows it misses any (#1096).
      *  It gives up, as a blocking call would, once the socket's own timeout for it (timeoutOptName: SO_RCVTIMEO or SO_SNDTIMEO;
      *  zero is none) has passed - with errc::timed_out, as a socket read or write does.
-     *
-     *  Making the socket non-blocking for the call cannot race with another call on it, as a socket Read and Write could: an
-     *  SSL connection takes one call at a time.
      */
     template <invocable CALL>
     int SSLInterruptibly_ (::SSL* ssl, int timeoutOptName, CALL&& call)
@@ -66,12 +100,9 @@ namespace {
         if (fd < 0) {
             return call (); // not over a descriptor (a memory BIO, say): nothing to wait on
         }
-        const auto sd = static_cast<Socket::PlatformNativeHandle> (fd);
+        const auto             sd = static_cast<Socket::PlatformNativeHandle> (fd);
+        NonBlockingForTheCall_ nonBlocking{sd};
 #if qStroika_Platform_POSIX
-        // O_NONBLOCK only for the call, as OpenSSL takes no MSG_DONTWAIT: the socket is the caller's
-        int savedFlags = Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_GETFL));
-        Execution::ThrowPOSIXErrNoIfNegative (::fcntl (sd, F_SETFL, savedFlags | O_NONBLOCK));
-        [[maybe_unused]] auto&& restoreFlags = Execution::Finally ([&] () noexcept { (void)::fcntl (sd, F_SETFL, savedFlags); });
         // the socket's own timeout for the call
         auto getTimeout = [&] () -> optional<Time::DurationSeconds> {
             timeval   tv{};
@@ -82,18 +113,6 @@ namespace {
             return Time::DurationSeconds{static_cast<double> (tv.tv_sec) + static_cast<double> (tv.tv_usec) / 1e6};
         };
 #elif qStroika_Platform_Windows
-        // FIONBIO only for the call, as on POSIX. Windows cannot read a socket's blocking mode back, so this sets it back to
-        // blocking - as Stroika's sockets are
-        {
-            u_long nonBlocking = 1;
-            if (::ioctlsocket (sd, FIONBIO, &nonBlocking) == SOCKET_ERROR) {
-                Execution::ThrowSystemErrNo (::WSAGetLastError ());
-            }
-        }
-        [[maybe_unused]] auto&& restoreFlags = Execution::Finally ([&] () noexcept {
-            u_long nonBlocking = 0;
-            (void)::ioctlsocket (sd, FIONBIO, &nonBlocking);
-        });
         // the socket's own timeout for the call: Windows' is a DWORD of milliseconds, not a timeval
         auto getTimeout = [&] () -> optional<Time::DurationSeconds> {
             DWORD ms{};
@@ -127,6 +146,28 @@ namespace {
                 Execution::ThrowError (errc::timed_out);
             }
             (void)Execution::WaitForIOReady{sd, {waitFor}}.WaitQuietlyUntil (*timeoutAt);
+        }
+    }
+
+    /*
+     *  Runs call - an SSL_read on ssl - waiting for nothing: its result, for the caller to judge, or nullopt where the call would
+     *  have to wait (to read, or to write - a TLS read can need a write).
+     */
+    template <invocable CALL>
+    optional<int> SSLWithoutWaiting_ (::SSL* ssl, CALL&& call)
+    {
+        optional<NonBlockingForTheCall_> nonBlocking; // none if ssl is not over a descriptor (a memory BIO, say)
+        if (int fd = ::SSL_get_fd (ssl); fd >= 0) {
+            nonBlocking.emplace (static_cast<Socket::PlatformNativeHandle> (fd));
+        }
+        ::ERR_clear_error (); // SSL_get_error reads the error queue, which must be empty before the call
+        int r = call ();
+        switch (::SSL_get_error (ssl, r)) {
+            case SSL_ERROR_WANT_READ:
+            case SSL_ERROR_WANT_WRITE:
+                return nullopt;
+            default:
+                return r;
         }
     }
 
@@ -291,15 +332,19 @@ namespace {
                     }
                 } break;
                 case NoDataAvailableHandling::eDontBlock: {
-                    int pending = ::SSL_pending (fSSLConnection_.get ());
-                    if (pending == 0) {
+                    auto read = [&] () {
+                        return ::SSL_read (fSSLConnection_.get (), intoBuffer.data (), static_cast<int> (intoBuffer.size ()));
+                    };
+                    // what OpenSSL holds decrypted already (reading no socket), else what a read of the socket gets without waiting -
+                    // nothing till a whole TLS record has come
+                    optional<int> r = ::SSL_pending (fSSLConnection_.get ()) > 0 ? read () : SSLWithoutWaiting_ (fSSLConnection_.get (), read);
+                    if (not r) {
                         return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
                     }
-                    auto r = ::SSL_read (fSSLConnection_.get (), intoBuffer.data (), static_cast<int> (intoBuffer.size ()));
-                    if (r > 0) {
-                        result = intoBuffer.subspan (0, r);
+                    if (*r > 0) {
+                        result = intoBuffer.subspan (0, *r);
                     }
-                    else if (r == 0) {
+                    else if (*r == 0) {
                         // DOCS not clear, but I think this is just EOF
                         result = span<byte>{};
                     }
