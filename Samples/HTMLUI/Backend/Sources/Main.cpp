@@ -56,7 +56,9 @@ namespace {
          *  Which signals this program handles, and how (@see SignalHandler::Type):
          *      o   SIGINT and SIGTERM stop it, and SIGHUP calls OnReReadConfigurationRequest - on Windows, run directly, Ctrl+C
          *          and Ctrl+Break stop it: safe handlers, which Service::Main adds while it runs (@see Main, "Stopping and
-         *          reloading"). Safe handlers need this SafeSignalsManager - they run on its thread.
+         *          reloading"). Safe handlers need this SafeSignalsManager - they run on its thread - so it is made before any
+         *          Main, and outlives it: a member of this object, whose methods make them (Main's constructor checks it
+         *          exists: SafeSignalsManager::AssertEstablished).
          *      o   The crash signals (SignalHandlerRegistry::GetStandardCrashSignals - SIGSEGV and the like) log a backtrace and
          *          end it: direct handlers, run in the signal itself, which the constructor below sets.
          */
@@ -146,6 +148,9 @@ namespace {
 
                 /*
                  *  Create the service manager objects
+                 *
+                 *  \note fSafeSignals must exist all the while m does - m's signal handlers run on its thread - so it is a member
+                 *        of this MyApp_: made before Run is called, and destroyed after.
                  */
                 shared_ptr<Main::IServiceIntegrationRep> serviceIntegrationRep =
                     MakeSharedPtr<Main::LoggerServiceWrapper> (Main::mkDefaultServiceIntegrationRep ());

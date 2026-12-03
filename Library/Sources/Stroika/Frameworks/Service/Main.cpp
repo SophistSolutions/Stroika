@@ -211,6 +211,7 @@ Main::Main (const shared_ptr<IApplicationRep>& rep, const shared_ptr<IServiceInt
 {
     RequireNotNull (rep);
     RequireNotNull (serviceIntegrationRep);
+    SignalHandlerRegistry::SafeSignalsManager::AssertEstablished (); // its stop and reload handlers run on its thread
     serviceIntegrationRep->_Attach (rep);
 }
 

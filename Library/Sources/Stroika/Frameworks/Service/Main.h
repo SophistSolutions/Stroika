@@ -123,8 +123,9 @@ namespace Stroika::Frameworks::Service {
      *          o   SIGHUP calls IApplicationRep::OnReReadConfigurationRequest () - what to re-read is the application's (by
      *              default, nothing); --reload-configuration sends it. So closing the terminal RunDirectly runs in does not end it:
      *              Ctrl+C does.
-     *      These handlers are installed only while RunAsService or RunDirectly runs, beside any the application adds. They need a
-     *      SignalHandlerRegistry::SafeSignalsManager (as Samples/Service's main makes).
+     *      These handlers are installed only while RunAsService or RunDirectly runs, beside any the application adds. They run on a
+     *      SignalHandlerRegistry::SafeSignalsManager's thread, so the program makes one before Main - as Samples/Service's main
+     *      does - and Main's constructor checks that it has (SafeSignalsManager::AssertEstablished).
      *
      *      EXCEPT ON WINDOWS, which sends a program no SIGTERM or SIGHUP:
      *          o   RunDirectly: Ctrl+C and Ctrl+Break stop it, as SIGINT does above - a second ends it at once.
@@ -187,6 +188,9 @@ namespace Stroika::Frameworks::Service {
     public:
         /**
          *  Signal handlers are installed only while RunAsService or RunDirectly runs (@see Main, "Stopping and reloading").
+         *
+         *  \pre a SignalHandlerRegistry::SafeSignalsManager exists - Main's signal handlers run on its thread (checked:
+         *       SafeSignalsManager::AssertEstablished)
          */
         explicit Main (const shared_ptr<IApplicationRep>&        appRep,
                        const shared_ptr<IServiceIntegrationRep>& serviceIntegrationRep = mkDefaultServiceIntegrationRep ());

@@ -54,6 +54,17 @@ namespace Stroika::Foundation::Execution {
         return fType_ == rhs.fType_ and fIdentity_ == rhs.fIdentity_;
     }
 
+    /*
+     ********************************************************************************
+     ****************** SignalHandlerRegistry::SafeSignalsManager *******************
+     ********************************************************************************
+     */
+
+    inline void SignalHandlerRegistry::SafeSignalsManager::AssertEstablished () noexcept
+    {
+        Require (sTheRepForSignalHandler_.load () != nullptr); // none: construct a SignalHandlerRegistry::SafeSignalsManager first, in main ()
+    }
+
     /// <summary>
     //////////////////////////// DEPRECATED BELOW.../////////////////////////////
     /// </summary>

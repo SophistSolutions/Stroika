@@ -56,6 +56,7 @@ namespace {
     void Test2_Safe_ ()
     {
         SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
+        SignalHandlerRegistry::SafeSignalsManager::AssertEstablished ();
         // safe signal handlers all run through another thread, so this amounts to thread sync
         {
             Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);

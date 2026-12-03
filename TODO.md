@@ -29,8 +29,6 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
-   - **Signal handlers: could Service::Main make the SafeSignalsManager its handlers need** (LGP 2026-12-02), so a Service app
-     need not - managers that nest, sharing one thread? Left from the signal handler design review; talk it through first.
 
 ## Watching
 

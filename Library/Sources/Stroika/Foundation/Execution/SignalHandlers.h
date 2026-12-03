@@ -399,7 +399,8 @@ namespace Stroika::Foundation::Execution {
      *  \brief The thread safe (eOnSafeThread) signal handlers run on - see SignalHandler::Type for what that means
      *
      *  To use safe handlers, you must construct a SignalHandlerRegistry::SafeSignalsManager. A program adding none needs none -
-     *  but Frameworks::Service adds some of its own (Service::Main's "Stopping and reloading"), so a program using it needs one.
+     *  but Frameworks::Service adds some of its own (Service::Main's "Stopping and reloading"), so a program using it needs one
+     *  (Service::Main's constructor checks: AssertEstablished).
      *  Samples/WebServer uses one so that Ctrl-C, or SIGTERM, shuts it down cleanly.
      *
      *  \note   This must be constructed BEFORE adding any safe signal handler, and
@@ -436,6 +437,17 @@ namespace Stroika::Foundation::Execution {
     public:
         nonvirtual SafeSignalsManager& operator= (const SafeSignalsManager&) = delete;
 
+    public:
+        /**
+         *  \brief Asserts that a SafeSignalsManager exists - for a module whose safe handlers need one to call as it is set up,
+         *         so a program without one is caught then, not later when a signal arrives and is lost
+         *
+         *  The program makes the SafeSignalsManager, not a module that needs it - so the program sees its thread, and orders its
+         *  lifetime against what its handlers use (as in the example). The module documents that it needs one, and calls this
+         *  from its constructor, as Frameworks::Service::Main does.
+         */
+        static void AssertEstablished () noexcept;
+
     private:
         class Rep_;
 #if defined(__cpp_lib_atomic_shared_ptr)
@@ -443,8 +455,9 @@ namespace Stroika::Foundation::Execution {
 #else
         static inline shared_ptr<Rep_> sTheRep_{nullptr};
 #endif
-        // The signal handler's way to it - a shared_ptr copy is not signal-safe (see SignalHandler::Type): a raw pointer, and how
-        // many handlers are using it, which ~SafeSignalsManager waits to drain before letting it go
+        // The signal handler's way to it - a shared_ptr copy is not signal-safe (see SignalHandler::Type): a raw pointer (null while
+        // there is none: AssertEstablished), and how many handlers are using it, which ~SafeSignalsManager waits to drain before
+        // letting it go
         static inline atomic<Rep_*>        sTheRepForSignalHandler_{nullptr};
         static inline atomic<unsigned int> sSignalHandlersUsingRep_{0};
         static_assert (atomic<Rep_*>::is_always_lock_free and atomic<unsigned int>::is_always_lock_free);
