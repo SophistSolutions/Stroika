@@ -48,13 +48,13 @@ builtin - as part of your application.
 ## Miscelaneous Features status
 
 Very roughly, this web server supports HTTP 1.1 protocol version.
-What this means - is that unless you need HTTPS - this will do everything you need, and work just fine interoperating with web browsers and web applications.
+What this means - is that unless you need HTTP/2 - this will do everything you need, and work just fine interoperating with web browsers and web applications.
 
 | Feature                        | Supported?                 |
 | ---------------------          | ----------                 |
 | Chuncked Transfers             | yes                        |
 | Cookies                        | yes (partly - not storage) |
-| HTTPS                          | no (planned v3)            |
+| HTTPS                          | yes (HTTP/1.1 over TLS: ConnectionManager::Options::fTLS; needs OpenSSL) |
 | Compression                    | yes                        |
 | HTTP Keep Alives               | yes                        |
 | CORS                           | yes                        |

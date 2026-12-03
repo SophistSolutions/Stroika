@@ -41,3 +41,13 @@ auto Cryptography::SSL::SocketStream::New ([[maybe_unused]] const ConnectionOrie
     Throw (RequiredComponentMissingException{"SSL providing service"sv});
 #endif
 }
+
+auto Cryptography::SSL::SocketStream::New ([[maybe_unused]] const ConnectionOrientedStreamSocket::Ptr& sd,
+                                           [[maybe_unused]] const ServerContext::Ptr&                  context) -> Ptr
+{
+#if qStroika_HasComponent_OpenSSL
+    return Providers::OpenSSL::SocketStream::New (sd, Providers::OpenSSL::ServerContext::Ptr{context});
+#else
+    Throw (RequiredComponentMissingException{"SSL providing service"sv});
+#endif
+}

@@ -12,6 +12,8 @@
 #include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Containers/KeyedCollection.h"
 #include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
+#include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/DataExchange/JSON/Patch.h"
@@ -585,6 +587,114 @@ namespace {
             Execution::Sleep (10ms);
         }
         return nullopt;
+    }
+
+#if qStroika_HasComponent_OpenSSL
+    // the test server's TLS: a self-signed certificate for localhost, made once
+    Cryptography::SSL::ServerContext::Options TestServerTLS_ ()
+    {
+        using namespace Cryptography::PKI;
+        static const tuple<PrivateKey::Ptr, Certificate::Ptr> kCertificate_ =
+            Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}});
+        return Cryptography::SSL::ServerContext::Options{.fCertificate = kCertificate_};
+    }
+
+    // a TLS connection to the test server - its certificate not checked (the client checks none)
+    Streams::InputOutputStream::Ptr<byte> ConnectTLSToTestServer_ ()
+    {
+        return Cryptography::SSL::SocketStream::New (ConnectToTestServer_ (), Cryptography::SSL::ClientContext::Options{});
+    }
+
+    // what the server sent on in, once done (it) says so - or nullopt if in closes first, or 10 seconds pass
+    optional<string> ReadTLSUntil_ (const Streams::InputStream::Ptr<byte>& in, const function<bool (const string&)>& done)
+    {
+        string received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
+            byte buf[1024];
+            try {
+                if (optional<span<byte>> r = in.ReadNonBlocking (span{buf})) {
+                    if (r->empty ()) {
+                        return nullopt; // closed
+                    }
+                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
+                    if (done (received)) {
+                        return received;
+                    }
+                    continue;
+                }
+            }
+            catch (...) {
+                return nullopt; // reset: closed too
+            }
+            Execution::Sleep (10ms);
+        }
+        return nullopt;
+    }
+
+    // how many times what occurs in s
+    size_t CountOf_ (const string& s, string_view what)
+    {
+        size_t n = 0;
+        for (size_t i = s.find (what); i != string::npos; i = s.find (what, i + what.size ())) {
+            ++n;
+        }
+        return n;
+    }
+#endif
+
+    /*
+     *  A server given Options::fTLS speaks HTTPS: requests one after the other on one connection, and requests pipelined - sent
+     *  in one write, so decrypted together: the second, already read off the socket, wakes no poller.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper    ctx{"HTTPS_"};
+        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                     ConnectionManager::Options{.fTLS = TestServerTLS_ ()}};
+        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv;
+        {
+            Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
+            for (int i = 0; i < 2; ++i) {
+                tls.Write (as_bytes (span<const char>{kRequest_}));
+                optional<string> response = ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); });
+                ASSERT_TRUE (response) << "no answer to request " << i;
+                EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+            }
+        }
+        {
+            Streams::InputOutputStream::Ptr<byte> tls       = ConnectTLSToTestServer_ ();
+            string                                pipelined = string{kRequest_} + string{kRequest_};
+            tls.Write (as_bytes (span<const char>{pipelined}));
+            optional<string> responses =
+                ReadTLSUntil_ (tls, [] (const string& s) { return CountOf_ (s, "HTTP/1.1 200") == 2 and s.ends_with ("FRED"); });
+            ASSERT_TRUE (responses) << "the second of two pipelined requests was not answered";
+        }
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
+     *  A client that begins its TLS handshake and stops has its connection closed Options::fClientStallTimeout later - and the
+     *  server goes on serving.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_HandshakeStall_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper ctx{"HTTPS_HandshakeStall_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                  ConnectionManager::Options{.fClientStallTimeout = 1s, .fTLS = TestServerTLS_ ()}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr stalled = ConnectToTestServer_ ();
+        stalled.Write (as_bytes (span<const char>{"\x16"sv})); // a TLS record's first byte (a handshake), and never the rest
+        EXPECT_TRUE (ReadUntilClosed_ (stalled).has_value ()) << "the stalled handshake's connection was left open";
+        Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
+        tls.Write (as_bytes (span<const char>{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); }).has_value ())
+            << "the server stopped serving";
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
     }
 
     /*

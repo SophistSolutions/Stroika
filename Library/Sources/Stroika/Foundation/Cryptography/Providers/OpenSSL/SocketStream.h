@@ -68,7 +68,9 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
      */
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ClientContext::Options& o);
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o); ///< \brief The server's end of a TLS stream over sd
-    Ptr New (LibRepType&& r); ///< \brief A stream over an OpenSSL connection the caller has made already (r)
+    Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd,
+             const ServerContext::Ptr& context); ///< \brief The server's end, its context shared by many connections - the certificate and key loaded once
+    Ptr New (LibRepType&& r);                    ///< \brief A stream over an OpenSSL connection the caller has made already (r)
 #endif
 
 }

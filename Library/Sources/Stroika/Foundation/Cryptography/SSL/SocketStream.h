@@ -40,6 +40,8 @@ namespace Stroika::Foundation::Cryptography::SSL::SocketStream {
      */
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ClientContext::Options& o);
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o); ///< \brief The server's end of a TLS stream over sd
+    Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd,
+             const ServerContext::Ptr& context); ///< \brief The server's end, its context (ServerContext::New) shared by many connections - the certificate and key loaded once
 
 }
 

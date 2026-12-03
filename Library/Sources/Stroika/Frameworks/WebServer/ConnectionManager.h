@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Containers/Collection.h"
 #include "Stroika/Foundation/Containers/KeyedCollection.h"
 #include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/Cryptography/SSL/ServerContext.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/ThreadPool.h"
 #include "Stroika/Foundation/Execution/UpdatableWaitForIOReady.h"
@@ -241,6 +242,17 @@ namespace Stroika::Frameworks::WebServer {
              *  \see WebServer::Connection::Options::fSupportedCompressionEncodings
              */
             optional<Containers::Set<HTTP::ContentEncoding>> fSupportedCompressionEncodings;
+
+            /**
+             *  \brief Given, every connection is HTTPS: TLS, with this private key and certificate
+             *
+             *  The context they make is made once, as the ConnectionManager is constructed - which throws if Stroika has no TLS
+             *  provider (built without OpenSSL). Each connection's handshake is done as its first request is read, on the thread
+             *  that handles it - not the one accepting connections.
+             *
+             *  To serve both http and https, use two ConnectionManagers - one on each port - with the same routes.
+             */
+            optional<Cryptography::SSL::ServerContext::Options> fTLS;
 
             static constexpr unsigned int                              kDefault_MaxConnections{64};
             static constexpr ConnectionOrientedMasterSocket::BindFlags kDefault_BindFlags{};
@@ -571,10 +583,11 @@ namespace Stroika::Frameworks::WebServer {
                                                     const optional<Interceptor>& newValue) const;
 
     private:
-        const Options                            fEffectiveOptions_;
-        const Traversal::Iterable<SocketAddress> fBindings_; // just to return bindings API
-        const Router                             fRouter_;   // before fInterceptors_, whose connection options are derived from it
-        Execution::Synchronized<Interceptors_>   fInterceptors_;
+        const Options                               fEffectiveOptions_;
+        const Traversal::Iterable<SocketAddress>    fBindings_;   // just to return bindings API
+        const Router                                fRouter_;     // before fInterceptors_, whose connection options are derived from it
+        const Cryptography::SSL::ServerContext::Ptr fTLSContext_; // from fEffectiveOptions_.fTLS (null: http); before fInterceptors_ too
+        Execution::Synchronized<Interceptors_>      fInterceptors_;
 
         Execution::Synchronized<State_> fState_;
 

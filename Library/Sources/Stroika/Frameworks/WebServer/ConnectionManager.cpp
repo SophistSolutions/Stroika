@@ -303,6 +303,7 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
     , fEffectiveOptions_{FillInDefaults_ (options)}
     , fBindings_{bindAddresses}
     , fRouter_{routes, fEffectiveOptions_.fCORS}
+    , fTLSContext_{fEffectiveOptions_.fTLS ? Cryptography::SSL::ServerContext::New (*fEffectiveOptions_.fTLS) : nullptr}
     , fInterceptors_{[this] () {
         Interceptor defaultFaultInterceptor = DefaultFaultInterceptor{};
         Interceptors_ interceptors{.fDefaultFaultInterceptor = defaultFaultInterceptor, .fEarly = mkEarlyInterceptors_ (defaultFaultInterceptor)};
@@ -368,6 +369,7 @@ void ConnectionManager::DeriveConnectionOptions_ (Interceptors_& interceptors) c
         .fAutomaticTransferChunkSize    = fEffectiveOptions_.fAutomaticTransferChunkSize,
         .fSupportedCompressionEncodings = fEffectiveOptions_.fSupportedCompressionEncodings,
         .fIdleConnectionTimeout         = fEffectiveOptions_.fIdleConnectionTimeout,
+        .fTLS                           = fTLSContext_,
     });
 }
 
@@ -494,6 +496,11 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                      * Process the request
                      */
                     bool keepAlive = (readyConnection->ReadAndProcessMessage () == Connection::eTryAgainLater);
+                    // input read off the socket but not yet handled - over TLS, a request pipelined behind this one, decrypted with
+                    // it - wakes no poller: handle it now
+                    while (keepAlive and readyConnection->HasInputBuffered ()) {
+                        keepAlive = (readyConnection->ReadAndProcessMessage () == Connection::eTryAgainLater);
+                    }
 
                     /*
                      * Handle the Connection object, moving it to the appropriate list etc...

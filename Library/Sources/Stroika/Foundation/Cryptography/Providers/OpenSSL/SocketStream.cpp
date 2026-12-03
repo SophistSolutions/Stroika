@@ -220,10 +220,15 @@ namespace {
             }
         }
         Rep_ (const ConnectionOrientedStreamSocket::Ptr& sd, const OpenSSL::ServerContext::Options& o)
-            : fSocket_{sd}
-            , fContext_{OpenSSL::ServerContext::New (o)}
-            , fSSLConnection_{::SSL_new (get<OpenSSL::ServerContext::Ptr> (fContext_)->Get_SSL_CTX ())}
+            : Rep_{sd, OpenSSL::ServerContext::New (o)}
         {
+        }
+        Rep_ (const ConnectionOrientedStreamSocket::Ptr& sd, const OpenSSL::ServerContext::Ptr& context)
+            : fSocket_{sd}
+            , fContext_{context}
+            , fSSLConnection_{::SSL_new (context->Get_SSL_CTX ())}
+        {
+            RequireNotNull (context);
             SetSocket_ (fSSLConnection_.get (), sd);
             switch (int ar =
                         SSLInterruptibly_ (fSSLConnection_.get (), SO_RCVTIMEO, [this] () { return ::SSL_accept (fSSLConnection_.get ()); })) {
@@ -414,5 +419,9 @@ auto Cryptography::Providers::OpenSSL::SocketStream::New (const ConnectionOrient
 auto Cryptography::Providers::OpenSSL::SocketStream::New (const ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o) -> Ptr
 {
     return Ptr{MakeSharedPtr<Rep_> (sd, o)};
+}
+auto Cryptography::Providers::OpenSSL::SocketStream::New (const ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Ptr& context) -> Ptr
+{
+    return Ptr{MakeSharedPtr<Rep_> (sd, context)};
 }
 #endif

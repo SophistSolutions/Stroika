@@ -11,6 +11,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Property.h"
+#include "Stroika/Foundation/Cryptography/SSL/ServerContext.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Exception.h"
 #include "Stroika/Foundation/IO/Network/HTTP/KeepAlive.h"
@@ -134,6 +135,13 @@ namespace Stroika::Frameworks::WebServer {
              *  can stop using the connection before it is closed. Time::kInfinity: nothing said.
              */
             Time::DurationSeconds fIdleConnectionTimeout{Time::kInfinity};
+
+            /**
+             *  Given, the connection is HTTPS: TLS, with this context (ConnectionManager makes it once, from its Options::fTLS). Its
+             *  handshake, as any read or write, waits at most the socket's own timeouts (ConnectionManager's
+             *  Options::fClientStallTimeout) for each part of it.
+             */
+            Cryptography::SSL::ServerContext::Ptr fTLS;
         };
 
     public:
@@ -317,8 +325,20 @@ namespace Stroika::Frameworks::WebServer {
     public:
         /**
          *  Return eTryAgainLater if 'keep alive' (or otherwise should try again - like incomplete input).
+         *
+         *  Over TLS (Options::fTLS), the first call does the handshake - on its caller's thread, as the constructor runs where
+         *  connections are accepted - and returns eClose if that fails.
          */
         nonvirtual ReadAndProcessResult ReadAndProcessMessage () noexcept;
+
+    public:
+        /**
+         *  \brief True if input has come that is read off the socket but not yet handled - so a poller of the socket is not woken
+         *         by it: over TLS, a request pipelined behind the last, decrypted with it
+         *
+         *  Call it only from the thread that calls ReadAndProcessMessage, once that returns eTryAgainLater: if true, call it again.
+         */
+        nonvirtual bool HasInputBuffered () const;
 
     public:
         /**
@@ -368,6 +388,10 @@ namespace Stroika::Frameworks::WebServer {
         };
 
     private:
+        // makes fSocketStream_ over fSocket_ - over TLS (fTLS_), the handshake - and wraps it in the messaging log where compiled in
+        nonvirtual void OpenSocketStream_ ();
+
+    private:
         // ReadAndProcessMessage's steps, in order - each called within its WriteContext
         nonvirtual MyMessage_::ReadHeadersResult ReadHeaders_ (); // MyMessage_::ReadHeaders, its result logged
         // when reading its header rejects the request (malformed, say): answers it with e's status, and "Connection: close"
@@ -410,11 +434,12 @@ namespace Stroika::Frameworks::WebServer {
         const optional<size_t>                                 fAutomaticTransferChunkSize_;
         const optional<Containers::Set<HTTP::ContentEncoding>> fSupportedCompressionEncodings_;
         const Time::DurationSeconds                            fIdleConnectionTimeout_;
+        const Cryptography::SSL::ServerContext::Ptr            fTLS_;
         const ConnectionOrientedStreamSocket::Ptr              fSocket_;
         // fSocket_'s native socket, as the connection was made: what stats reports - on any thread, so without using fSocket_,
         // whose rep this connection's own thread changes (sets options, shuts down, closes)
         const Socket::PlatformNativeHandle    fSocketID_;
-        Streams::InputOutputStream::Ptr<byte> fSocketStream_;
+        Streams::InputOutputStream::Ptr<byte> fSocketStream_; // over TLS, null till the first ReadAndProcessMessage (the handshake)
         const TimePointSeconds                fConnectionStartedAt_{};
         TimePointSeconds                      fIdleSince_{};
         optional<TimePointSeconds>            fIncompleteHeaderSince_; // @see GetIncompleteHeaderSince

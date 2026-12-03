@@ -9,6 +9,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
 #include "Stroika/Foundation/DataExchange/Compression/GZip.h"
@@ -313,6 +314,7 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
     , fAutomaticTransferChunkSize_{options.fAutomaticTransferChunkSize}
     , fSupportedCompressionEncodings_{options.fSupportedCompressionEncodings}
     , fIdleConnectionTimeout_{options.fIdleConnectionTimeout}
+    , fTLS_{options.fTLS}
     , fSocket_{s}
     , fSocketID_{s.GetNativeSocket ()}
     , fConnectionStartedAt_{Time::GetTickCount ()}
@@ -322,10 +324,23 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     DbgTrace ("Created connection for socket {}"_f, s);
 #endif
-    fSocketStream_ = SocketStream::New (fSocket_);
+    if (fTLS_ == nullptr) {
+        OpenSocketStream_ ();
+    }
+    // else in the first ReadAndProcessMessage: the handshake waits for the client, which here would stall accepting connections
+}
+
+void Connection::OpenSocketStream_ ()
+{
+    if (fTLS_ == nullptr) {
+        fSocketStream_ = SocketStream::New (fSocket_);
+    }
+    else {
+        fSocketStream_ = Cryptography::SSL::SocketStream::New (fSocket_, fTLS_);
+    }
 #if qStroika_Frameworks_WebServer_Connection_DetailedMessagingLog
     {
-        String socketName = "{}-{}"_f((long)DateTime::Now ().As<time_t> (), (int)s.GetNativeSocket ());
+        String socketName = "{}-{}"_f((long)DateTime::Now ().As<time_t> (), (int)fSocket_.GetNativeSocket ());
         auto   logFile    = [&] (const String& what) {
             return IO::FileSystem::FileOutputStream::New (IO::FileSystem::WellKnownLocations::GetTemporary () /
                                                           "socket-{}-{}-trace.txt"_f(socketName, what).As<filesystem::path> ());
@@ -335,6 +350,13 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
                                                                    Characters::ByteOrderMark::eDontInclude);
     }
 #endif
+}
+
+bool Connection::HasInputBuffered () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
+    // only over TLS: over plain TCP, what has come is in the socket, so wakes its poller
+    return fTLS_ != nullptr and fSocketStream_ != nullptr and fSocketStream_.AvailableToRead ().value_or (0) > 0;
 }
 
 Connection::~Connection ()
@@ -426,6 +448,15 @@ Connection::ReadAndProcessResult Connection::ReadAndProcessMessage () noexcept
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
     [[maybe_unused]] auto&& markIdle = Finally ([this] () noexcept { fIdleSince_ = Time::GetTickCount (); }); // however it returns
+    if (fSocketStream_ == nullptr) {
+        try {
+            OpenSocketStream_ (); // over TLS, the handshake (@see the constructor)
+        }
+        catch (...) {
+            DbgTrace ("Connection: the TLS handshake failed ({}), so closing it"_f, current_exception ());
+            return eClose;
+        }
+    }
     try {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"Connection::ReadAndProcessMessage", "this->socket={}"_f, fSocket_};
