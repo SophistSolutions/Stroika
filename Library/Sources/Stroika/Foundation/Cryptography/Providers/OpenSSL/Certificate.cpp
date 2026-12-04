@@ -139,8 +139,9 @@ auto OpenSSL::Certificate::New (const SelfSignedCertParams& params) -> tuple<Ope
     // Since this is a self-signed certificate, we set the name of the issuer to the name of the subject
     Exception::ThrowLastErrorIfFailed (::X509_set_issuer_name (newCert.get (), name));
 
-    // Now sign with SHA1 digest
-    Exception::ThrowLastErrorIfFailed (::X509_sign (newCert.get (), pkey.get (), ::EVP_sha1 ()));
+    // signed with SHA-256: SHA-1 is broken (collisions found), and OpenSSL 3 refuses it in the signatures it checks from security
+    // level 1 (its default) up
+    Exception::ThrowLastErrorIfFailed (::X509_sign (newCert.get (), pkey.get (), ::EVP_sha256 ()));
     return make_tuple (OpenSSL::PrivateKey::New (move (pkey)), New (move (newCert)));
 }
 #endif
