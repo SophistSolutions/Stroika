@@ -71,7 +71,7 @@ public:
             }
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             DbgTrace ("DataExchange::Variant::CharacterDelimitedLines::Reader::ReadMatrix: line={}, tokenCount={}"_f, line, tokens.size ());
-            for ([[maybe_unused]] const auto& i : tokens) {
+            for (const auto& i : tokens) {
                 DbgTrace ("token='{}'"_f, i);
             }
 #endif

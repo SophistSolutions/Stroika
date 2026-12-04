@@ -357,7 +357,7 @@ namespace {
                     for (int j = 0; j < perThreadOpCount; j++) {
                         int op = rand () % (perThreadOpCount / 100);
                         if (op == 0) {
-                            [[maybe_unused]] auto cleared = a.clear ();
+                            auto cleared = a.clear ();
                             DbgTrace ("cleared={}"_f, cleared);
                         }
                         else {

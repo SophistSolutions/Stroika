@@ -2886,14 +2886,20 @@ SUMMARY: AddressSanitizer: access-violation (<unknown module>)
 #endif
 
 /*
- *   Sometimes its handy to mark a line of code as a no-op - so its arguments are not executed (as with
- * trace macros).
+ *  _NoOp_ (args...) does nothing: its arguments are never evaluated, and make no code. But they are still compiled, so
+ *  they stay correct, and a variable named only there counts as used (no unused-variable warning). That is MSVC's __noop;
+ *  elsewhere the arguments are passed to a function named only inside sizeof, which never evaluates its operand.
+ *  DbgTrace is a _NoOp_ when tracing is off.
  */
 #if !defined(_NoOp_)
 #if defined(_MSC_VER)
 #define _NoOp_ __noop
 #else
-#define _NoOp_(...)
+namespace Stroika::Foundation::Common::Private_ {
+    template <typename... ARGS>
+    int NoOp_ (const ARGS&...); // never defined: named only inside sizeof
+}
+#define _NoOp_(...) static_cast<void> (sizeof (::Stroika::Foundation::Common::Private_::NoOp_ (__VA_ARGS__)))
 #endif
 #endif
 

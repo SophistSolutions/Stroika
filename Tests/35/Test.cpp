@@ -204,13 +204,13 @@ namespace {
         auto encodedJWT =
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXUyJ9.eyJpc3MiOiJhdXRoMCIsInNhbXBsZSI6InRlc3QifQ.lQm3N2bVlqt2-1L-FsOjtR6uE-L4E9zJutMWKIe1v1M";
         JWT jwt{encodedJWT};
-        for ([[maybe_unused]] auto& claim : jwt.GetHeaderClaims ()) {
+        for (auto& claim : jwt.GetHeaderClaims ()) {
             DbgTrace ("header claim: {}"_f, claim);
         }
-        for ([[maybe_unused]] auto& claim : jwt.GetPayloadClaims ()) {
+        for (auto& claim : jwt.GetPayloadClaims ()) {
             DbgTrace ("payload claim: {}"_f, claim);
         }
-        if ([[maybe_unused]] auto audience = jwt.GetAudience ()) {
+        if (auto audience = jwt.GetAudience ()) {
             DbgTrace ("Audience is {}"_f, *audience);
         }
         DbgTrace ("ValidFor={}"_f, jwt.GetValidFor ());
@@ -271,8 +271,8 @@ namespace {
             EXPECT_TRUE (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, ct1));
         }
         {
-            auto dumpCT = [] ([[maybe_unused]] const String& label, InternetMediaType i) {
-                [[maybe_unused]] InternetMediaTypeRegistry r = InternetMediaTypeRegistry::sThe;
+            auto dumpCT = [] (const String& label, InternetMediaType i) {
+                InternetMediaTypeRegistry r = InternetMediaTypeRegistry::sThe;
                 DbgTrace ("SUFFIX({})={}"_f, label.As<wstring> (), Characters::ToString (r.GetPreferredAssociatedFileSuffix (i)));
                 DbgTrace ("ASSOCFILESUFFIXES({})={}"_f, label.As<wstring> (), Characters::ToString (r.GetAssociatedFileSuffixes (i)));
                 DbgTrace ("GetAssociatedPrettyName({})={}"_f, label, Characters::ToString (r.GetAssociatedPrettyName (i)));

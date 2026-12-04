@@ -295,9 +295,9 @@ namespace Stroika::Foundation::Debug {
     /**
      * \def DbgTrace
      *
-     *   This function either does NOTHING (trying to not even evaluate its arguments)
-     *   or does a printf style PRINT function by delegating to @'EmitTraceMessage'. Which of
-     *   these two behaviors you see is conditioned on @'qStroika_Foundation_Debug_DefaultTracingOn'</p>
+     *   With @'qStroika_Foundation_Debug_DefaultTracingOn', prints its message, through @'EmitTraceMessage'. Without, does
+     *   nothing (_NoOp_): its arguments are never evaluated, but still compiled - so a variable used only in a trace needs
+     *   no #if or [[maybe_unused]] to keep the compiler quiet.
      *
      *   \note A trace never throws, nor changes what the program does - so it may be used anywhere, a noexcept function or
      *         a destructor too. An exception building its message - evaluating its arguments, or formatting them - is caught,

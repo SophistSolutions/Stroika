@@ -644,20 +644,16 @@ auto ProcessRunner::Run (const String& cmdStdInValue, const StringOptions& strin
     catch (const Exception& e) {
         String out = mkReadStream (useStdOut).ReadAll ();
         String err = mkReadStream (useStdErr).ReadAll ();
-#if qStroika_Foundation_Debug_DefaultTracingOn
         DbgTrace ("Captured stdout: {}"_f, out);
         DbgTrace ("Captured stderr: {}"_f, err);
-#endif
         Throw (Exception{e.fFailureMessage, err, e.fExitStatus, e.fTermSignal});
         Throw (Exception{this->fArgs_.As<String> (), "{}: output: {}, stderr: {}"_f(e.As<String> (), out, err)});
     }
     catch (...) {
         String out = mkReadStream (useStdOut).ReadAll ();
         String err = mkReadStream (useStdErr).ReadAll ();
-#if qStroika_Foundation_Debug_DefaultTracingOn
         DbgTrace ("Captured stdout: {}"_f, out);
         DbgTrace ("Captured stderr: {}"_f, err);
-#endif
         exception_ptr e = current_exception ();
         Throw (NestedException{"{} (stderr: {})"_f(e, err), e});
     }

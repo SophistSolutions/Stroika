@@ -22,7 +22,7 @@ using namespace Stroika::Foundation::Execution;
  ********************************************************************************
  */
 
-void Debug::DefaultFatalErrorHandler ([[maybe_unused]] const SDKChar* msg) noexcept
+void Debug::DefaultFatalErrorHandler (const SDKChar* msg) noexcept
 {
     DbgTrace ("Fatal Error {} encountered"_f, String::FromSDKString (msg));
     if (auto exc = current_exception ()) {

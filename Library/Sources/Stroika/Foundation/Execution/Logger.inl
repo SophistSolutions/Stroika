@@ -46,9 +46,7 @@ namespace Stroika::Foundation::Execution {
             Log_ (logLevel, msg);
         }
         else {
-#if qStroika_Foundation_Debug_DefaultTracingOn
             DbgTrace ("...suppressed by WouldLog: {}"_f, fmt (args...));
-#endif
         }
     }
     template <Characters::IFormatLiteral FORMAT_LITERAL, typename... ARGS>

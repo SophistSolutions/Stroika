@@ -55,9 +55,7 @@ namespace {
         }
         void HandleMessage (Message& m, bool& handled)
         {
-#if qStroika_Foundation_Debug_DefaultTracingOn
             Debug::TimingTrace ttrc{"FSRouterRep_::HandleMessage", 1ms}; // prelim - gather info on whether worth supporting ETAGs etc - why is this sometimes somewhat slow
-#endif
 
             /*
              * @todo rewrite to incrementally copy file from stream, not read all into RAM

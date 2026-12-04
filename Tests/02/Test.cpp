@@ -2118,8 +2118,8 @@ namespace {
             EXPECT_EQ (Characters::ToString (make_tuple (1, 2, 3, 4)), "{1, 2, 3, 4}");
         }
         {
-            auto                    sp = make_shared<int> (3);
-            [[maybe_unused]] String a  = "{}"_f(sp);
+            auto   sp = make_shared<int> (3);
+            String a  = "{}"_f(sp);
             DbgTrace ("a={}"_f, a);
         }
         {

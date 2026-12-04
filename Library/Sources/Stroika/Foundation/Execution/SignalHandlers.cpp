@@ -569,7 +569,7 @@ void SignalHandlerRegistry::RemoveSignalHandler (SignalID signal, const SignalHa
     });
 }
 
-void SignalHandlerRegistry::DefaultCrashSignalHandler ([[maybe_unused]] SignalID signal) noexcept
+void SignalHandlerRegistry::DefaultCrashSignalHandler (SignalID signal) noexcept
 {
     DbgTrace ("Serious Signal Error trapped: {} ... Aborting"_f, SignalToName (signal));
     abort ();
