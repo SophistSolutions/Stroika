@@ -41,9 +41,9 @@ public:
         AddAssociation (kEnterFindStringCmd, LedLineItView::kEnterFindString_CmdID);
         AddAssociation (kReplaceCmd, LedLineItView::kReplace_CmdID);
         AddAssociation (kReplaceAgainCmd, LedLineItView::kReplaceAgain_CmdID);
-#if qIncludeBasicSpellcheckEngine_
-        AddAssociation (kSpellCheckCmd, LedLineItView::kSpellCheck_CmdID);
-#endif
+        if constexpr (qIncludeBasicSpellcheckEngine_) {
+            AddAssociation (kSpellCheckCmd, LedLineItView::kSpellCheck_CmdID);
+        }
     }
 };
 My_CMDNUM_MAPPING sMy_CMDNUM_MAPPING;
@@ -320,9 +320,9 @@ LedLineItView::~LedLineItView ()
 {
     SpecifyTextStore (NULL);
     SetCommandHandler (NULL);
-#if qIncludeBasicSpellcheckEngine_
-    SetSpellCheckEngine (NULL);
-#endif
+    if constexpr (qIncludeBasicSpellcheckEngine_) {
+        SetSpellCheckEngine (NULL);
+    }
 #if qSupportSyntaxColoring_
     Assert (fSyntaxColoringMarkerOwner == NULL);
 #endif

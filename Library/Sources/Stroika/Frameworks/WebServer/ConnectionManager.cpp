@@ -671,35 +671,35 @@ auto ConnectionManager::ComputeStatistics_ () const -> Statistics
     connectionStats.fDurationOfOpenConnections = ComputeCommonStatistics (
         conns.Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> { return now - cs.fCreatedAt; }));
 
-#if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
-    connectionStats.fDurationOfOpenConnectionsRequests =
-        ComputeCommonStatistics (conns.Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
-            if (cs.fMostRecentMessage) {
-                return cs.fMostRecentMessage->ReplaceEnd (min (cs.fMostRecentMessage->GetUpperBound (), now)).GetDistanceSpanned ();
-            }
-            return nullopt;
-        }));
-    connectionStats.fDurationOfActiveConnectionsRequests =
-        ComputeCommonStatistics (conns.Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
-            if (cs.fActive == false)
+    if constexpr (qStroika_Frameworks_WebServer_Connection_TrackExtraStats) {
+        connectionStats.fDurationOfOpenConnectionsRequests =
+            ComputeCommonStatistics (conns.Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
+                if (cs.fMostRecentMessage) {
+                    return cs.fMostRecentMessage->ReplaceEnd (min (cs.fMostRecentMessage->GetUpperBound (), now)).GetDistanceSpanned ();
+                }
                 return nullopt;
-            if (cs.fMostRecentMessage) {
-                return cs.fMostRecentMessage->ReplaceEnd (min (cs.fMostRecentMessage->GetUpperBound (), now)).GetDistanceSpanned ();
-            }
-            return nullopt;
-        }));
-    connectionStats.fConnectionsPiningForTheFjords =
-        conns
-            .Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
+            }));
+        connectionStats.fDurationOfActiveConnectionsRequests =
+            ComputeCommonStatistics (conns.Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
                 if (cs.fActive == false)
                     return nullopt;
                 if (cs.fMostRecentMessage) {
                     return cs.fMostRecentMessage->ReplaceEnd (min (cs.fMostRecentMessage->GetUpperBound (), now)).GetDistanceSpanned ();
                 }
                 return nullopt;
-            })
-            .Count ([&] (const Duration& d) { return d > fEffectiveOptions_.fConnectionPiningForTheFjordsDelay; });
-#endif
+            }));
+        connectionStats.fConnectionsPiningForTheFjords =
+            conns
+                .Map<Iterable<Duration>> ([&] (const Connection::Stats& cs) -> optional<Duration> {
+                    if (cs.fActive == false)
+                        return nullopt;
+                    if (cs.fMostRecentMessage) {
+                        return cs.fMostRecentMessage->ReplaceEnd (min (cs.fMostRecentMessage->GetUpperBound (), now)).GetDistanceSpanned ();
+                    }
+                    return nullopt;
+                })
+                .Count ([&] (const Duration& d) { return d > fEffectiveOptions_.fConnectionPiningForTheFjordsDelay; });
+    }
     return Statistics{.fThreadPool = threadPoolStats, .fConnections = connectionStats};
 }
 

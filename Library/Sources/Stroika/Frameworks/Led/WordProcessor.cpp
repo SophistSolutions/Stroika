@@ -876,11 +876,11 @@ void WordProcessorTextIOSinkStream::StartTable ()
     fTableCellOpen = false;
     ++fTableOpenLevel;
 #endif
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        return;
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            return;
+        }
     }
-#endif
 
     if (GetCachedTextSize () != 0) {
         // Because we address directly into the textstore here - we need any pending writes to actually go in so the right stuff
@@ -888,13 +888,13 @@ void WordProcessorTextIOSinkStream::StartTable ()
         Flush ();
     }
 
-#if qStroika_Frameworks_Led_NestedTablesSupported
-    if (fCurrentTable != nullptr) {
-        // when we support nested tables for REAL - we need to also save other context like fCurrentTableCellWidths / fCurrentTableColSpanArray
-        fTableStack.push_back (fCurrentTable);
+    if constexpr (qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (fCurrentTable != nullptr) {
+            // when we support nested tables for REAL - we need to also save other context like fCurrentTableCellWidths / fCurrentTableColSpanArray
+            fTableStack.push_back (fCurrentTable);
+        }
+        fCurrentTable = nullptr;
     }
-    fCurrentTable = nullptr;
-#endif
 
     if (GetOverwriteTableMode ()) {
         TextStore&                                  ts             = GetTextStore ();
@@ -940,21 +940,21 @@ void WordProcessorTextIOSinkStream::EndTable ()
         fTableCellOpen = false;
     }
 #endif
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        AppendText (LED_TCHAR_OF ("\n"), 1, nullptr);
-        return;
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            AppendText (LED_TCHAR_OF ("\n"), 1, nullptr);
+            return;
+        }
     }
-#endif
     if (fCurrentTable != nullptr) {
         // Be careful to protect against unbalanced start/ends cuz of bad StyledTextIO input data
         fCurrentTable = nullptr;
-#if qStroika_Frameworks_Led_NestedTablesSupported
-        if (not fTableStack.empty ()) {
-            fCurrentTable = fTableStack.back ();
-            fTableStack.pop_back ();
+        if constexpr (qStroika_Frameworks_Led_NestedTablesSupported) {
+            if (not fTableStack.empty ()) {
+                fCurrentTable = fTableStack.back ();
+                fTableStack.pop_back ();
+            }
         }
-#endif
     }
 }
 
@@ -966,13 +966,13 @@ void WordProcessorTextIOSinkStream::StartTableRow ()
     Require (not fTableCellOpen);
     fTableRowOpen = true;
 #endif
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        fNextTableCell = 0;
-        AppendText (LED_TCHAR_OF ("\n"), 1, nullptr);
-        return;
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            fNextTableCell = 0;
+            AppendText (LED_TCHAR_OF ("\n"), 1, nullptr);
+            return;
+        }
     }
-#endif
     RequireNotNull (fCurrentTable);
     ++fNextTableRow;
     if (GetOverwriteTableMode ()) {
@@ -998,11 +998,11 @@ void WordProcessorTextIOSinkStream::EndTableRow ()
     Require (not fTableCellOpen);
     fTableRowOpen = false;
 #endif
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        return;
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            return;
+        }
     }
-#endif
     AssertNotNull (fCurrentTable);
     size_t nCellsInThisRow = fCurrentTableCellWidths.size ();
 
@@ -1058,15 +1058,15 @@ void WordProcessorTextIOSinkStream::StartTableCell (size_t colSpan)
     fTableCellOpen = true;
 #endif
 
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        if (fNextTableCell >= 1) {
-            AppendText (LED_TCHAR_OF ("\t"), 1, nullptr);
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            if (fNextTableCell >= 1) {
+                AppendText (LED_TCHAR_OF ("\t"), 1, nullptr);
+            }
+            ++fNextTableCell;
+            return;
         }
-        ++fNextTableCell;
-        return;
     }
-#endif
     Require (colSpan >= 1);
 
     fCurrentTableCell = fNextTableCell;
@@ -1098,11 +1098,11 @@ void WordProcessorTextIOSinkStream::EndTableCell ()
     Require (fTableCellOpen);
     fTableCellOpen = false;
 #endif
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    if (GetNoTablesAllowed ()) {
-        return;
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        if (GetNoTablesAllowed ()) {
+            return;
+        }
     }
-#endif
     Flush ();
     fCurrentTable->SetCellColor (fNextTableRow - 1, fCurrentTableCell, fCurrentTableCellColor);
     PopContext ();
@@ -5576,9 +5576,9 @@ StandardStyledTextIOSinkStream* WordProcessorFlavorPackageInternalizer::mkStanda
         new WordProcessorTextIOSinkStream (PeekAtTextStore (), fStyleDatabase, fParagraphDatabase, fHidableTextDatabase, insertionStart);
     sinkStream->SetIgnoreLastParaAttributes (true);
     sinkStream->SetOverwriteTableMode (GetOverwriteTableMode ());
-#if !qStroika_Frameworks_Led_NestedTablesSupported
-    sinkStream->SetNoTablesAllowed (GetNoTablesAllowed ());
-#endif
+    if constexpr (not qStroika_Frameworks_Led_NestedTablesSupported) {
+        sinkStream->SetNoTablesAllowed (GetNoTablesAllowed ());
+    }
 
     return sinkStream;
 }

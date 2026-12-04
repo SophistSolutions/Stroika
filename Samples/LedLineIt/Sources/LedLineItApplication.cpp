@@ -89,11 +89,12 @@ public:
         if (m_hMenuShared != NULL) {
             CMenu tmp;
             tmp.Attach (m_hMenuShared);
-#if qSupportSyntaxColoring_
-            FixupFontMenu (tmp.GetSubMenu (2)->GetSubMenu (7));
-#else
-            FixupFontMenu (tmp.GetSubMenu (2)->GetSubMenu (6));
-#endif
+            if constexpr (qSupportSyntaxColoring_) {
+                FixupFontMenu (tmp.GetSubMenu (2)->GetSubMenu (7));
+            }
+            else {
+                FixupFontMenu (tmp.GetSubMenu (2)->GetSubMenu (6));
+            }
             tmp.Detach ();
         }
     }
@@ -787,9 +788,9 @@ void LedLineItApplication::UpdateViewsForPrefsChange ()
                 LedLineItView* lv = dynamic_cast<LedLineItView*> (v);
                 if (lv != NULL) {
                     lv->SetSmartCutAndPasteMode (smartCutNPaste);
-#if qSupportSyntaxColoring_
-                    lv->ResetSyntaxColoringTable ();
-#endif
+                    if constexpr (qSupportSyntaxColoring_) {
+                        lv->ResetSyntaxColoringTable ();
+                    }
                 }
             }
         }

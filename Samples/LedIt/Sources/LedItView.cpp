@@ -49,10 +49,10 @@ public:
         AddAssociation (kEnterFindStringCmd, LedItView::kEnterFindString_CmdID);
         AddAssociation (kReplaceCmd, LedItView::kReplace_CmdID);
         AddAssociation (kReplaceAgainCmd, LedItView::kReplaceAgain_CmdID);
-#if qStroika_Frameworks_Led_IncludeBakedInDictionaries
-        // If we have no dictionaries - assume no spellcheck command should be enabled (mapped)
-        AddAssociation (kSpellCheckCmd, LedItView::kSpellCheck_CmdID);
-#endif
+        if constexpr (qStroika_Frameworks_Led_IncludeBakedInDictionaries) {
+            // If we have no dictionaries - assume no spellcheck command should be enabled (mapped)
+            AddAssociation (kSpellCheckCmd, LedItView::kSpellCheck_CmdID);
+        }
         AddAssociation (kSelectWordCmd, LedItView::kSelectWord_CmdID);
         AddAssociation (kSelectTextRowCmd, LedItView::kSelectTextRow_CmdID);
         AddAssociation (kSelectParagraphCmd, LedItView::kSelectParagraph_CmdID);

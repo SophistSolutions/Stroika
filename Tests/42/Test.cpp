@@ -1402,11 +1402,11 @@ namespace {
         if (CommandLine{argc, copy.data ()}.GetArguments ()[2] != String::FromNarrowSDKString (argv[2])) {
             return 2;
         }
-#if qStroika_Foundation_Execution_CommandLine_SupportsThisProcess
-        if (CommandLine::ThisProcess ().GetArguments () != CommandLine{argc, argv}.GetArguments ()) {
-            return 3;
+        if constexpr (qStroika_Foundation_Execution_CommandLine_SupportsThisProcess) {
+            if (CommandLine::ThisProcess ().GetArguments () != CommandLine{argc, argv}.GetArguments ()) {
+                return 3;
+            }
         }
-#endif
         return 0;
     }
 }

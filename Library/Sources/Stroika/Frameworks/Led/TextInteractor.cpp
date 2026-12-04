@@ -1630,18 +1630,18 @@ void TextInteractor::WhileTrackingConstrainSelection_ForWholeWords (size_t* selS
     *selStart = wordStart;
 
     GetTextStore ().FindWordBreaks (*selEnd, &wordStart, &wordEnd, &wordReal);
-#if qStroika_Frameworks_Led_DoubleClickSelectsSpaceAfterWord
-    if (wordReal) {
-        // select the space forward...
-        size_t xWordStart = 0;
-        size_t xWordEnd   = 0;
-        bool   xWordReal  = false;
-        GetTextStore ().FindWordBreaks (wordEnd, &xWordStart, &xWordEnd, &xWordReal);
-        if (not xWordReal) {
-            wordEnd = xWordEnd;
+    if constexpr (qStroika_Frameworks_Led_DoubleClickSelectsSpaceAfterWord) {
+        if (wordReal) {
+            // select the space forward...
+            size_t xWordStart = 0;
+            size_t xWordEnd   = 0;
+            bool   xWordReal  = false;
+            GetTextStore ().FindWordBreaks (wordEnd, &xWordStart, &xWordEnd, &xWordReal);
+            if (not xWordReal) {
+                wordEnd = xWordEnd;
+            }
         }
     }
-#endif
     *selEnd = wordEnd;
 }
 
@@ -3261,11 +3261,12 @@ void TextInteractor::OnTypedNormalCharacter (Led_tChar theChar, bool /*optionPre
     }
 
     ScrollToSelection ();
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-    UpdateIfNoKeysPending ();
-#else
-    Update ();
-#endif
+    if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+        UpdateIfNoKeysPending ();
+    }
+    else {
+        Update ();
+    }
 }
 
 bool TextInteractor::DelaySomeForScrollBarClick ()

@@ -276,13 +276,13 @@ void TextLayoutBlock_Basic::Construct (const Led_tChar* realText, const Led_tCha
     fVirtualText.GrowToSize (textLength);
     copy (realText, realText + textLength, static_cast<Led_tChar*> (fRealText));
 
-#if qDebugHack_UpperCaseCharsTratedAsRTL_
-    for (size_t i = 0; i < textLength; ++i) {
-        if ('A' <= fRealText[i] and fRealText[i] <= 'Z') {
-            fRealText[i] = 0xfe7d; // random arabic character
+    if constexpr (qDebugHack_UpperCaseCharsTratedAsRTL_) {
+        for (size_t i = 0; i < textLength; ++i) {
+            if ('A' <= fRealText[i] and fRealText[i] <= 'Z') {
+                fRealText[i] = 0xfe7d; // random arabic character
+            }
         }
     }
-#endif
 
     // No bidirectional layout engine: each paragraph is one left-to-right run - see https://github.com/SophistSolutions/Stroika/issues/1182
     Construct_Default ();

@@ -176,11 +176,12 @@ int LedLineItMainFrame::OnCreate (LPCREATESTRUCT lpCreateStruct)
 
     CMenu* menuBar = GetMenu ();
     AssertNotNull (menuBar);
-#if qSupportSyntaxColoring_
-    FixupFontMenu (menuBar->GetSubMenu (2)->GetSubMenu (7));
-#else
-    FixupFontMenu (menuBar->GetSubMenu (2)->GetSubMenu (6));
-#endif
+    if constexpr (qSupportSyntaxColoring_) {
+        FixupFontMenu (menuBar->GetSubMenu (2)->GetSubMenu (7));
+    }
+    else {
+        FixupFontMenu (menuBar->GetSubMenu (2)->GetSubMenu (6));
+    }
 
     if (!fToolBar.Create (this) || !fToolBar.LoadToolBar (IDR_MAINFRAME)) {
         TRACE0 ("Failed to create toolbar\n");

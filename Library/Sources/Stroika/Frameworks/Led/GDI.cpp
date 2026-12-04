@@ -1475,15 +1475,16 @@ Tablet* OffscreenTablet::PrepareRect (const Led_Rect& currentRowRect, DistanceTy
                 (void)fMemDC.SelectObject (fOldBitmapInDC);
             }
             fMemoryBitmap.DeleteObject (); // lose previous contents, if any...
-#if qUseDIBSectionForOffscreenBitmap_
-            if (fMemoryBitmap.CreateCompatibleDIBSection (fOrigTablet->m_hDC, fOffscreenRect.GetWidth (), fOffscreenRect.GetHeight ()) == 0) {
-                fOffscreenTablet = nullptr; // OK, just don't use...
+            if constexpr (qUseDIBSectionForOffscreenBitmap_) {
+                if (fMemoryBitmap.CreateCompatibleDIBSection (fOrigTablet->m_hDC, fOffscreenRect.GetWidth (), fOffscreenRect.GetHeight ()) == 0) {
+                    fOffscreenTablet = nullptr; // OK, just don't use...
+                }
             }
-#else
-            if (fMemoryBitmap.CreateCompatibleBitmap (fOrigTablet->m_hDC, fOffscreenRect.GetWidth (), fOffscreenRect.GetHeight ()) == 0) {
-                fOffscreenTablet = nullptr; // OK, just don't use...
+            else {
+                if (fMemoryBitmap.CreateCompatibleBitmap (fOrigTablet->m_hDC, fOffscreenRect.GetWidth (), fOffscreenRect.GetHeight ()) == 0) {
+                    fOffscreenTablet = nullptr; // OK, just don't use...
+                }
             }
-#endif
             if (fOffscreenTablet != nullptr) {
                 fOldBitmapInDC = fMemDC.SelectObject (fMemoryBitmap);
                 if (fOldBitmapInDC == nullptr) {

@@ -1061,40 +1061,41 @@ void StyledTextIOReader_HTML::HandleHTMLThingyTag_BANG_doctype (bool /*start*/, 
 
 void StyledTextIOReader_HTML::HandleHTMLThingyTag_a (bool start, const char* text, size_t nBytes)
 {
-#if qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags
-    if (start) {
-        string tagText (text, nBytes);
+    if constexpr (qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags) {
+        if (start) {
+            string tagText (text, nBytes);
 
-        fCurAHRefStart          = GetSrcStream ().current_offset ();
-        fCurAHRefText           = tagText;
-        fHiddenTextMode         = true;
-        fHiddenTextAccumulation = Led_tString{};
+            fCurAHRefStart          = GetSrcStream ().current_offset ();
+            fCurAHRefText           = tagText;
+            fHiddenTextMode         = true;
+            fHiddenTextAccumulation = Led_tString{};
+        }
+        else {
+            if (fCurAHRefStart != size_t (-1)) {
+                string tagValue;
+                (void)ParseHTMLTagArgOut (fCurAHRefText, "href", &tagValue);
+#if qStroika_Frameworks_Led_SupportGDI
+                EmbeddedObjectCreatorRegistry::Assoc assoc;
+                if (EmbeddedObjectCreatorRegistry::Get ().Lookup (StandardURLStyleMarker::kEmbeddingTag, &assoc)) {
+                    AssertNotNull (assoc.fReadFromMemory);
+                    Led_URLD urld =
+                        Led_URLD{tagValue.c_str (),
+                                 CodeCvt<Led_tChar>{WellKnownCodePages::kANSI}.String2Bytes<string> (span{fHiddenTextAccumulation}).c_str ()};
+                    GetSinkStream ().AppendEmbedding (
+                        (assoc.fReadFromMemory) (StandardURLStyleMarker::kEmbeddingTag, urld.PeekAtURLD (), urld.GetURLDLength ()));
+                }
+#endif
+            }
+            fCurAHRefStart          = size_t (-1);
+            fCurAHRefText           = string{};
+            fHiddenTextMode         = false;
+            fHiddenTextAccumulation = Led_tString{};
+            fLastCharSpace          = false;
+        }
     }
     else {
-        if (fCurAHRefStart != size_t (-1)) {
-            string tagValue;
-            (void)ParseHTMLTagArgOut (fCurAHRefText, "href", &tagValue);
-#if qStroika_Frameworks_Led_SupportGDI
-            EmbeddedObjectCreatorRegistry::Assoc assoc;
-            if (EmbeddedObjectCreatorRegistry::Get ().Lookup (StandardURLStyleMarker::kEmbeddingTag, &assoc)) {
-                AssertNotNull (assoc.fReadFromMemory);
-                Led_URLD urld =
-                    Led_URLD{tagValue.c_str (),
-                             CodeCvt<Led_tChar>{WellKnownCodePages::kANSI}.String2Bytes<string> (span{fHiddenTextAccumulation}).c_str ()};
-                GetSinkStream ().AppendEmbedding (
-                    (assoc.fReadFromMemory) (StandardURLStyleMarker::kEmbeddingTag, urld.PeekAtURLD (), urld.GetURLDLength ()));
-            }
-#endif
-        }
-        fCurAHRefStart          = size_t (-1);
-        fCurAHRefText           = string{};
-        fHiddenTextMode         = false;
-        fHiddenTextAccumulation = Led_tString{};
-        fLastCharSpace          = false;
+        HandleHTMLThingyTagUnknown (start, text, nBytes);
     }
-#else
-    HandleHTMLThingyTagUnknown (start, text, nBytes);
-#endif
 }
 
 void StyledTextIOReader_HTML::HandleHTMLThingyTag_b (bool start, const char* /*text*/, size_t /*nBytes*/)
@@ -1302,14 +1303,15 @@ void StyledTextIOReader_HTML::HandleHTMLThingyTag_html (bool start, const char* 
 void StyledTextIOReader_HTML::HandleHTMLThingyTag_hr ([[maybe_unused]] bool start, [[maybe_unused]] const char* text, [[maybe_unused]] size_t nBytes)
 {
     EndParaIfOpen ();
-// emit it unchanged (since we don't support these), but also emit a line-break as well so
-// looks more readable
-#if qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags
-    const Led_tChar kSeparator[] = LED_TCHAR_OF ("----------------------------------------------------------------");
-    EmitText (kSeparator, Led_tStrlen (kSeparator));
-#else
-    HandleHTMLThingyTagUnknown (start, text, nBytes);
-#endif
+    // emit it unchanged (since we don't support these), but also emit a line-break as well so
+    // looks more readable
+    if constexpr (qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags) {
+        const Led_tChar kSeparator[] = LED_TCHAR_OF ("----------------------------------------------------------------");
+        EmitText (kSeparator, Led_tStrlen (kSeparator));
+    }
+    else {
+        HandleHTMLThingyTagUnknown (start, text, nBytes);
+    }
     EmitForcedLineBreak ();
 }
 
@@ -1319,37 +1321,37 @@ void StyledTextIOReader_HTML::HandleHTMLThingyTag_hN (bool start, const char* te
     if (start) {
         EmitForcedLineBreak ();
     }
-#if qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags
-    BasicFontStackOperation (start);
-    if (start) {
-        FontSpecification fsp = fFontStack.back ();
-        fsp.SetStyle_Bold (true);
-        fFontStack.back () = fsp;
-        if (nBytes > 3 and isdigit (text[2])) {
-            int headingLevel = Led_DigitCharToNumber (text[2]);
-            switch (headingLevel) {
-                case 1:
-                    SetHTMLFontSize (7);
-                    break;
-                case 2:
-                    SetHTMLFontSize (6);
-                    break;
-                case 3:
-                    SetHTMLFontSize (5);
-                    break;
-                case 4:
-                    SetHTMLFontSize (4);
-                    break;
-                case 5:
-                    SetHTMLFontSize (3);
-                    break;
-                default: {
-                    // ignored
+    if constexpr (qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags) {
+        BasicFontStackOperation (start);
+        if (start) {
+            FontSpecification fsp = fFontStack.back ();
+            fsp.SetStyle_Bold (true);
+            fFontStack.back () = fsp;
+            if (nBytes > 3 and isdigit (text[2])) {
+                int headingLevel = Led_DigitCharToNumber (text[2]);
+                switch (headingLevel) {
+                    case 1:
+                        SetHTMLFontSize (7);
+                        break;
+                    case 2:
+                        SetHTMLFontSize (6);
+                        break;
+                    case 3:
+                        SetHTMLFontSize (5);
+                        break;
+                    case 4:
+                        SetHTMLFontSize (4);
+                        break;
+                    case 5:
+                        SetHTMLFontSize (3);
+                        break;
+                    default: {
+                        // ignored
+                    }
                 }
             }
         }
     }
-#endif
     if (start) {
         GrabAndApplyCSSStyleFromTagText (text, nBytes);
     }
@@ -1963,15 +1965,15 @@ const vector<StyledTextIOWriter_HTML::EntityRefMapEntry>& StyledTextIOWriter_HTM
     if (sFirstTime) {
         sFirstTime = false;
         for (size_t i = 0; i < HTMLInfo::kDefaultEntityRefMapTable_Count; ++i) {
-#if !qStroika_Frameworks_Led_WriteOutMostHTMLEntitiesByName
-            // Then skip all but a handfull of very important ones...
-            if (HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "amp" and HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "gt" and
-                HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "lt" and HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "quot"
+            if constexpr (not qStroika_Frameworks_Led_WriteOutMostHTMLEntitiesByName) {
+                // Then skip all but a handfull of very important ones...
+                if (HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "amp" and HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "gt" and
+                    HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "lt" and HTMLInfo::sDefaultEntityRefMapTable[i].fEntityRefName != "quot"
 
-            ) {
-                continue;
+                ) {
+                    continue;
+                }
             }
-#endif
             sResult.push_back (HTMLInfo::sDefaultEntityRefMapTable[i]);
         }
     }

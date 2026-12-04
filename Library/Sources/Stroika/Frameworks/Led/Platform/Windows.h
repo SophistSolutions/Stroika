@@ -736,9 +736,9 @@ namespace Stroika::Frameworks::Led::Platform {
                         selectionAdjuster.CompleteAdjustment (*this);
                     }
                 }
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_NEXT: { // page DOWN
@@ -763,9 +763,9 @@ namespace Stroika::Frameworks::Led::Platform {
                         selectionAdjuster.CompleteAdjustment (*this);
                     }
                 }
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_END: {
@@ -776,9 +776,9 @@ namespace Stroika::Frameworks::Led::Platform {
                 this->DoSingleCharCursorEdit (eCursorToEnd, controlPressed ? eCursorByBuffer : eCursorByRow,
                                               shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                               qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_HOME: {
@@ -789,9 +789,9 @@ namespace Stroika::Frameworks::Led::Platform {
                 this->DoSingleCharCursorEdit (eCursorToStart, controlPressed ? eCursorByBuffer : eCursorByRow,
                                               shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                               qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_LEFT: {
@@ -802,9 +802,9 @@ namespace Stroika::Frameworks::Led::Platform {
                 this->DoSingleCharCursorEdit (eCursorBack, controlPressed ? eCursorByWord : eCursorByChar,
                                               shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                               qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_UP: {
@@ -833,9 +833,9 @@ namespace Stroika::Frameworks::Led::Platform {
                     this->DoSingleCharCursorEdit (eCursorBack, eCursorByRow, shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                                   qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
                 }
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_RIGHT: {
@@ -846,9 +846,9 @@ namespace Stroika::Frameworks::Led::Platform {
                 this->DoSingleCharCursorEdit (eCursorForward, controlPressed ? eCursorByWord : eCursorByChar,
                                               shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                               qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_DOWN: {
@@ -877,9 +877,9 @@ namespace Stroika::Frameworks::Led::Platform {
                     this->DoSingleCharCursorEdit (eCursorForward, eCursorByRow, shiftPressed ? eCursorExtendingSelection : eCursorMoving,
                                                   qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping ? eDefaultUpdate : eImmediateUpdate);
                 }
-#if qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping
-                this->UpdateIfNoKeysPending ();
-#endif
+                if constexpr (qStroika_Frameworks_Led_PeekForMoreCharsOnUserTyping) {
+                    this->UpdateIfNoKeysPending ();
+                }
             } break;
 
             case VK_SELECT: {
@@ -1000,10 +1000,10 @@ namespace Stroika::Frameworks::Led::Platform {
     */
     void Led_Win32_Helper<BASE_INTERACTOR>::OnSetFocus_Msg (HWND /*oldWnd*/)
     {
-#if qStroika_Frameworks_Led_ProvideIMESupport
-        IME::Get ().ForgetPosition ();
-        IME::Get ().Enable ();
-#endif
+        if constexpr (qStroika_Frameworks_Led_ProvideIMESupport) {
+            IME::Get ().ForgetPosition ();
+            IME::Get ().Enable ();
+        }
 
         this->SetCaretShown (true);
         this->SetSelectionShown (true);
@@ -1166,11 +1166,12 @@ namespace Stroika::Frameworks::Led::Platform {
             } break;
 
             case SB_THUMBTRACK:
-#if qStroika_Frameworks_Led_ScrollTextDuringThumbTracking
-// Fall through into SB_THUMBPOSITION code
-#else
-                break;
-#endif
+                if constexpr (qStroika_Frameworks_Led_ScrollTextDuringThumbTracking) {
+                    // Fall through into SB_THUMBPOSITION code
+                }
+                else {
+                    break;
+                }
             case SB_THUMBPOSITION: {
                 size_t newPos = 0;
                 {
@@ -1205,10 +1206,10 @@ namespace Stroika::Frameworks::Led::Platform {
 #endif
                 }
 
-#if qStroika_Frameworks_Led_ScrollTextDuringThumbTracking
-                this->InvalidateScrollBarParameters (); // In case below SetHScrollPos doesn't cause inval (due to caching), make sure
-                                                        // things really get recomputed
-#endif
+                if constexpr (qStroika_Frameworks_Led_ScrollTextDuringThumbTracking) {
+                    this->InvalidateScrollBarParameters (); // In case below SetHScrollPos doesn't cause inval (due to caching), make sure
+                                                            // things really get recomputed
+                }
 
                 this->SetTopRowInWindowByMarkerPosition (newPos);
             } break;
@@ -1286,11 +1287,12 @@ namespace Stroika::Frameworks::Led::Platform {
             } break;
 
             case SB_THUMBTRACK:
-#if qStroika_Frameworks_Led_ScrollTextDuringThumbTracking
-// Fall through into SB_THUMBPOSITION code
-#else
-                break;
-#endif
+                if constexpr (qStroika_Frameworks_Led_ScrollTextDuringThumbTracking) {
+                    // Fall through into SB_THUMBPOSITION code
+                }
+                else {
+                    break;
+                }
             case SB_THUMBPOSITION: {
 #if qStroika_Frameworks_Led_ScrollTextDuringThumbTracking
                 fSBarThumbTracking = (nSBCode == SB_THUMBTRACK);
@@ -1316,10 +1318,10 @@ namespace Stroika::Frameworks::Led::Platform {
                 this->SetHScrollInfo (this->GetScrollBarType (TextInteractor::h), scrollInfo);
 #endif
 
-#if qStroika_Frameworks_Led_ScrollTextDuringThumbTracking
-                this->InvalidateScrollBarParameters (); // In case below SetHScrollPos doesn't cause inval (due to caching), make sure
-                                                        // things really get recomputed
-#endif
+                if constexpr (qStroika_Frameworks_Led_ScrollTextDuringThumbTracking) {
+                    this->InvalidateScrollBarParameters (); // In case below SetHScrollPos doesn't cause inval (due to caching), make sure
+                                                            // things really get recomputed
+                }
 
                 this->SetHScrollPos (min<CoordinateType> (static_cast<CoordinateType> (newPos), this->ComputeMaxHScrollPos ()));
             } break;
@@ -1933,12 +1935,12 @@ namespace Stroika::Frameworks::Led::Platform {
                 Led_Rect caretRect = this->CalculateCaretRect ();
 
                 if (caretRect.IsEmpty ()) {
-#if qStroika_Frameworks_Led_ProvideIMESupport
-                    // if caret is to be invisible, then make sure the IME is moved
-                    // offscreen (maybe should be hidden?) - SPR#1359
-                    Led_Rect wr = this->GetWindowRect ();
-                    IME::Get ().NotifyPosition (hWnd, (SHORT)wr.GetLeft (), (SHORT)wr.GetBottom () + 1000);
-#endif
+                    if constexpr (qStroika_Frameworks_Led_ProvideIMESupport) {
+                        // if caret is to be invisible, then make sure the IME is moved
+                        // offscreen (maybe should be hidden?) - SPR#1359
+                        Led_Rect wr = this->GetWindowRect ();
+                        IME::Get ().NotifyPosition (hWnd, (SHORT)wr.GetLeft (), (SHORT)wr.GetBottom () + 1000);
+                    }
                 }
                 else {
                     // NB: I tried being clever and not calling ::CreateCaret () if the height hadn't changed,
@@ -1963,10 +1965,10 @@ namespace Stroika::Frameworks::Led::Platform {
 
                     ::SetCaretPos (caretRect.GetLeft (), caretRect.GetTop ());
 
-// When we support the IME - it probably needs to be notified here!!!
-#if qStroika_Frameworks_Led_ProvideIMESupport
-                    IME::Get ().NotifyPosition (hWnd, (SHORT)caretRect.GetLeft (), (SHORT)caretRect.GetTop ());
-#endif
+                    // When we support the IME - it probably needs to be notified here!!!
+                    if constexpr (qStroika_Frameworks_Led_ProvideIMESupport) {
+                        IME::Get ().NotifyPosition (hWnd, (SHORT)caretRect.GetLeft (), (SHORT)caretRect.GetTop ());
+                    }
                 }
             }
             else {

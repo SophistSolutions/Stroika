@@ -99,23 +99,25 @@ namespace Stroika::Foundation::Memory {
     template <typename... ARGS>
     inline T* ManuallyBlockAllocated<T>::New (ARGS&&... args)
     {
-#if qStroika_Foundation_Memory_PreferBlockAllocation
-        return new (BlockAllocator<T>{}.allocate (1)) T{forward<ARGS> (args)...};
-#else
-        return new T{forward<ARGS> (args)...};
-#endif
+        if constexpr (qStroika_Foundation_Memory_PreferBlockAllocation) {
+            return new (BlockAllocator<T>{}.allocate (1)) T{forward<ARGS> (args)...};
+        }
+        else {
+            return new T{forward<ARGS> (args)...};
+        }
     }
     template <typename T>
     inline void ManuallyBlockAllocated<T>::Delete (T* p) noexcept
     {
-#if qStroika_Foundation_Memory_PreferBlockAllocation
-        if (p != nullptr) {
-            destroy_at (p);
-            BlockAllocator<T>{}.deallocate (p, 1);
+        if constexpr (qStroika_Foundation_Memory_PreferBlockAllocation) {
+            if (p != nullptr) [[likely]] {
+                destroy_at (p);
+                BlockAllocator<T>{}.deallocate (p, 1);
+            }
         }
-#else
-        delete p;
-#endif
+        else {
+            delete p;
+        }
     }
 
 }

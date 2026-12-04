@@ -160,9 +160,9 @@ void StyleMarkerSummarySink::CombineElements (StyleRunElement* runElement, Style
     }
     else {
         bool newEltStronger = runElement->fMarker->GetPriority () < newStyleMarker->GetPriority ();
-#if qStroika_Frameworks_Led_AssertWarningForEqualPriorityMarkers
-        Assert (runElement->fMarker->GetPriority () != newStyleMarker->GetPriority ());
-#endif
+        if constexpr (qStroika_Frameworks_Led_AssertWarningForEqualPriorityMarkers) {
+            Assert (runElement->fMarker->GetPriority () != newStyleMarker->GetPriority ());
+        }
         if (newEltStronger) {
             runElement->fSupercededMarkers.push_back (runElement->fMarker);
             runElement->fMarker = newStyleMarker;
