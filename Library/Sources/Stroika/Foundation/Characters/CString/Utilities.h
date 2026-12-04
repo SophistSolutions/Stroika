@@ -43,7 +43,7 @@ namespace Stroika::Foundation::Characters::CString {
      *
      * Only implemented for char/wchar_t. Reason for this is so code using old-style C++ strings can leverage overloading!
      */
-    template <IPossibleCharacterRepresentation T>
+    template <IUNICODECanUnambiguouslyConvertFrom T>
     size_t Length (const T* p);
 
     /**

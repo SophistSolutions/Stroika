@@ -112,7 +112,7 @@ namespace Stroika::Foundation::Characters {
      ********************************************************************************
      */
 
-    template <IPossibleCharacterRepresentation CHAR_T>
+    template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     constexpr bool Character::IsASCII (CHAR_T c) noexcept
     {
         // clang++-14 likes to see this defined before where its used...
@@ -231,7 +231,7 @@ namespace Stroika::Foundation::Characters {
     {
         return 0x0 <= fCharacterCode_ and fCharacterCode_ <= 0x7f;
     }
-    template <IPossibleCharacterRepresentation CHAR_T>
+    template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     constexpr bool Character::IsASCII (span<const CHAR_T> fromS) noexcept
     {
         constexpr auto charComparer = [] () noexcept {
@@ -251,14 +251,14 @@ namespace Stroika::Foundation::Characters {
         return ranges::all_of (fromS, charComparer);
 #endif
     }
-    template <IPossibleCharacterRepresentation CHAR_T>
+    template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     constexpr void Character::CheckASCII (span<const CHAR_T> s)
     {
         if (not IsASCII (s)) [[unlikely]] {
             Private_::ThrowNotIsASCII_ (); // not constexpr: in a constant evaluation, this call is the compile error
         }
     }
-    template <IPossibleCharacterRepresentation CHAR_T>
+    template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     constexpr void Character::CheckASCII (span<CHAR_T> s)
     {
         CheckASCII (Memory::ConstSpan (s));
@@ -492,7 +492,7 @@ namespace Stroika::Foundation::Characters {
         // See ToLowerCase() for implementation comments
         return static_cast<wchar_t> (::towupper (static_cast<wchar_t> (fCharacterCode_)));
     }
-    template <typename RESULT_T, IPossibleCharacterRepresentation CHAR_T>
+    template <typename RESULT_T, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     inline bool Character::AsASCIIQuietly (span<const CHAR_T> fromS, RESULT_T* into)
         requires requires (RESULT_T* into) {
             { into->empty () } -> same_as<bool>;
@@ -625,4 +625,8 @@ namespace Stroika::Foundation::Characters {
  */
 namespace Stroika::Foundation::Characters {
     [[deprecated ("UNSUPPORTED Since Stroika v3.0d1")]] const wchar_t* CVT_CHARACTER_2_wchar_t (const Character* c);
+
+    // DEPRECATED since Stroika v3.0d26 - use IUNICODECanUnambiguouslyConvertFrom (a concept cannot be marked [[deprecated]], so this one does not warn)
+    template <typename T>
+    concept IPossibleCharacterRepresentation = IUNICODECanUnambiguouslyConvertFrom<T>;
 }

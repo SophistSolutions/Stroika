@@ -140,21 +140,6 @@ namespace Stroika::Foundation::Characters {
     static_assert (not IUNICODECanAlwaysConvertTo<ASCII>);
     static_assert (not IUNICODECanAlwaysConvertTo<Latin1>);
 
-    /*
-     *  IPossibleCharacterRepresentation concept corresponds to any type which MIGHT be convertible back and forth into a Character (possibly with extra information).
-     *  For example, ASCII, Latin1, wchar_t, and obviously char32_t, etc...
-     */
-    template <typename T>
-    concept IPossibleCharacterRepresentation = convertible_to<T, char32_t> or same_as<remove_cv_t<T>, Character>;
-    static_assert (IPossibleCharacterRepresentation<char8_t>);
-    static_assert (IPossibleCharacterRepresentation<char16_t>);
-    static_assert (IPossibleCharacterRepresentation<char32_t>);
-    static_assert (IPossibleCharacterRepresentation<wchar_t>);
-    //static_assert (IPossibleCharacterRepresentation<Character>); true but not defined yet, so cannot assert here
-    static_assert (IPossibleCharacterRepresentation<ASCII>);
-    static_assert (IPossibleCharacterRepresentation<Latin1>);
-    static_assert (not IPossibleCharacterRepresentation<std::byte>);
-
     /**
      *  \brief IUNICODECanUnambiguouslyConvertFrom is any 'character representation type' where array of them unambiguously convertible to UNICODE string
      *
@@ -186,6 +171,8 @@ namespace Stroika::Foundation::Characters {
     //static_assert (IUNICODECanUnambiguouslyConvertFrom<Character>); true but not defined yet, so cannot assert here
     static_assert (IUNICODECanUnambiguouslyConvertFrom<ASCII>);
     static_assert (IUNICODECanUnambiguouslyConvertFrom<Latin1>);
+    static_assert (not IUNICODECanUnambiguouslyConvertFrom<std::byte> and not IUNICODECanUnambiguouslyConvertFrom<int> and
+                   not IUNICODECanUnambiguouslyConvertFrom<float>);
 
     /**
      *  \brief IUNICODECanUnambiguouslyConvertTo is any 'character representation type' you can unambiguously convert a UNICODE string into.
@@ -290,18 +277,18 @@ namespace Stroika::Foundation::Characters {
          *        and you need some way to check a bunch of 'char' elements and see if they are ascii.
          */
         constexpr bool IsASCII () const noexcept;
-        template <IPossibleCharacterRepresentation CHAR_T>
+        template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static constexpr bool IsASCII (CHAR_T c) noexcept;
-        template <IPossibleCharacterRepresentation CHAR_T>
+        template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static constexpr bool IsASCII (span<const CHAR_T> s) noexcept;
 
     public:
         /**
          *  \brief if not IsASCII (arg) throw RuntimeException...
          */
-        template <IPossibleCharacterRepresentation CHAR_T>
+        template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static constexpr void CheckASCII (span<const CHAR_T> s);
-        template <IPossibleCharacterRepresentation CHAR_T>
+        template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static constexpr void CheckASCII (span<CHAR_T> s);
 
     public:
@@ -489,7 +476,7 @@ namespace Stroika::Foundation::Characters {
          *      o   string
          *      o   u8string
          */
-        template <typename RESULT_T = string, IPossibleCharacterRepresentation CHAR_T>
+        template <typename RESULT_T = string, IUNICODECanUnambiguouslyConvertFrom CHAR_T>
         static bool AsASCIIQuietly (span<const CHAR_T> fromS, RESULT_T* into)
             requires requires (RESULT_T* into) {
                 { into->empty () } -> same_as<bool>;

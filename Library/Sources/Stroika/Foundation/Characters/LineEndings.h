@@ -21,7 +21,7 @@ namespace Stroika::Foundation::Characters {
      *  given kEOL it would write \r\r\n). kEOL is for text written where nothing converts: a binary stream, a socket,
      *  OutputDebugString. To convert \n text for such a place, String::NLToNative ().
      */
-    template <IPossibleCharacterRepresentation T>
+    template <IUNICODECanUnambiguouslyConvertFrom T>
     static constexpr T kEOL[] = {
 #if qStroika_Platform_Windows
         '\r', '\n', '\0' // "\r\n"

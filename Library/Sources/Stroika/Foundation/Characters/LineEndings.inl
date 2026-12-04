@@ -14,7 +14,7 @@ namespace Stroika::Foundation::Characters {
      ********************************************************************************
      */
 
-    template <IPossibleCharacterRepresentation T>
+    template <IUNICODECanUnambiguouslyConvertFrom T>
     [[deprecated ("Since Stroika v3.0d7 - use kEOL")]] inline
 #if __cpp_constexpr >= 202211L
         constexpr

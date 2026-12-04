@@ -14,7 +14,7 @@ namespace Stroika::Foundation::Characters::CString {
      ********************************************************************************
      */
 
-    template <IPossibleCharacterRepresentation T>
+    template <IUNICODECanUnambiguouslyConvertFrom T>
     inline size_t Length (const T* p)
     {
         RequireNotNull (p);
