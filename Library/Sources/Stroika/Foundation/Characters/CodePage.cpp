@@ -693,7 +693,7 @@ void CodePageConverter::MapFromUNICODE (const char16_t* inChars, size_t inCharCn
     Require (*outCharCnt == 0 or outChars != nullptr);
 
     [[maybe_unused]] size_t outBufferSize = *outCharCnt;
-#if qStroika_Foundation_Debug_AssertionsChecked && qStroika_Platform_Windows
+#if qStroika_Platform_Windows
     size_t countOfBOMCharsAdded = 0; // just for the Windows debug check at the end
 #endif
 
@@ -722,7 +722,7 @@ void CodePageConverter::MapFromUNICODE (const char16_t* inChars, size_t inCharCn
                 if (GetHandleBOM ()) {
                     outChars[0] = '\xff';
                     outChars[1] = '\xfe';
-#if qStroika_Foundation_Debug_AssertionsChecked && qStroika_Platform_Windows
+#if qStroika_Platform_Windows
                     countOfBOMCharsAdded = 2;
 #endif
                 }
@@ -744,7 +744,7 @@ void CodePageConverter::MapFromUNICODE (const char16_t* inChars, size_t inCharCn
                 if (GetHandleBOM ()) {
                     outChars[0] = '\xfe';
                     outChars[1] = '\xff';
-#if qStroika_Foundation_Debug_AssertionsChecked && qStroika_Platform_Windows
+#if qStroika_Platform_Windows
                     countOfBOMCharsAdded = 2;
 #endif
                 }
@@ -769,7 +769,7 @@ void CodePageConverter::MapFromUNICODE (const char16_t* inChars, size_t inCharCn
                     reinterpret_cast<unsigned char*> (outChars)[0] = 0xef;
                     reinterpret_cast<unsigned char*> (outChars)[1] = 0xbb;
                     reinterpret_cast<unsigned char*> (outChars)[2] = 0xbf;
-#if qStroika_Foundation_Debug_AssertionsChecked && qStroika_Platform_Windows
+#if qStroika_Platform_Windows
                     countOfBOMCharsAdded = 3;
 #endif
                 }
