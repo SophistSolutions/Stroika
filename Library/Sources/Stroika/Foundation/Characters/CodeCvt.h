@@ -28,20 +28,15 @@ namespace Stroika::Foundation::Characters {
 
     class String; // forward declare to reference without deadly embrace
 
-    namespace Private_ {
-        template <typename>
-        inline constexpr bool IsStdCodeCvt_ = false;
-        template <class _Elem, class _Byte, class _Statype>
-        inline constexpr bool IsStdCodeCvt_<const std::codecvt_byname<_Elem, _Byte, _Statype>*> = true; // @todo NOT CLEAR WHY THIS IS NEEDED???
-        template <class _Elem, class _Byte, class _Statype>
-        inline constexpr bool IsStdCodeCvt_<const std::codecvt<_Elem, _Byte, _Statype>*> = true;
-    }
-
     /**
-     *  Is std::codecvt or subclass of std::codecvt (such as codecvt_byname).
+     *  \brief std::codecvt, or any class derived from it (such as std::codecvt_byname, or an application's own facet)
      */
     template <typename STD_CODECVT_T>
-    concept IStdCodeCVT = Private_::IsStdCodeCvt_<const STD_CODECVT_T*>;
+    concept IStdCodeCVT = requires {
+        typename STD_CODECVT_T::intern_type;
+        typename STD_CODECVT_T::extern_type;
+        typename STD_CODECVT_T::state_type;
+    } and derived_from<STD_CODECVT_T, std::codecvt<typename STD_CODECVT_T::intern_type, typename STD_CODECVT_T::extern_type, typename STD_CODECVT_T::state_type>>;
     DISABLE_COMPILER_MSC_WARNING_START (4996) // https://cplusplus.github.io/LWG/issue3767 DEPRECATED
     static_assert (IStdCodeCVT<std::codecvt<char16_t, char8_t, std::mbstate_t>>);
     static_assert (IStdCodeCVT<std::codecvt<char32_t, char8_t, std::mbstate_t>>);

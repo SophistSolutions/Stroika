@@ -2555,6 +2555,16 @@ namespace {
             CodeCvt<char16_t> codeCvt2 = CodeCvt<char16_t>::mkFromStdCodeCvt<std::codecvt<char16_t, char8_t, std::mbstate_t>> ();
             DISABLE_COMPILER_MSC_WARNING_END (4996)
             codeCvtChar16Test (codeCvt2);
+            {
+                // any class derived from std::codecvt wraps the same way - here an application's own
+                DISABLE_COMPILER_MSC_WARNING_START (4996)
+                struct AppCodeCvt_ : std::codecvt<char16_t, char8_t, std::mbstate_t> {};
+                static_assert (IStdCodeCVT<AppCodeCvt_>);
+                static_assert (not IStdCodeCVT<String>);
+                CodeCvt<char16_t> codeCvt2b = CodeCvt<char16_t>::mkFromStdCodeCvt<AppCodeCvt_> ();
+                DISABLE_COMPILER_MSC_WARNING_END (4996)
+                codeCvtChar16Test (codeCvt2b);
+            }
 
             auto hasLocale = [] (const string& n) {
                 try {
