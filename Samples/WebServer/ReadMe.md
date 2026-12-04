@@ -22,6 +22,13 @@ To test this example:
     curl  http://localhost:8080/Files/index.html -v
     # OR      (to see error handling)
     curl  http://localhost:8080/Files/filenotfound.html -v
+    ~~~
+  - Or HTTPS: run it with --https (a self-signed certificate for localhost, made as it starts - so curl needs -k, and a
+    browser warns)
+    ~~~bash
+    ./Builds/Debug/Samples-WebServer/WebServer --https --quit-after 60
+    curl -k https://localhost:8080/
+    ~~~
 
 Source Code:
  - [Sources/WebServer.cpp](Sources/WebServer.cpp)

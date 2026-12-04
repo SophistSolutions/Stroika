@@ -6,6 +6,7 @@
 #include <iostream>
 
 #include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/CommandLine.h"
@@ -83,7 +84,7 @@ namespace {
          */
         ConnectionManager fConnectionMgr_;
 
-        MyWebServer_ (uint16_t portNumber)
+        MyWebServer_ (uint16_t portNumber, const optional<Cryptography::SSL::ServerContext::Options>& tls)
             : kRoutes_{/*
                         *  Define the 'routes' for your webserver - the dispatch of URLs to callbacks (usually lambdas).
                         *  But - sometimes the callbacks are complex objects, like the filesystem handler.
@@ -123,7 +124,8 @@ namespace {
               }
             , fConnectionMgr_{SocketAddresses (InternetAddresses_Any (), portNumber), kRoutes_,
                               ConnectionManager::Options{.fBindFlags              = ConnectionOrientedMasterSocket::BindFlags{},
-                                                         .fDefaultResponseHeaders = kDefaultResponseHeaders_}}
+                                                         .fDefaultResponseHeaders = kDefaultResponseHeaders_,
+                                                         .fTLS                    = tls}} // given: HTTPS
         {
             cerr << "Listening on {}..."_f(fConnectionMgr_.bindings ()) << endl;
         }
@@ -157,6 +159,7 @@ namespace {
             response.writeln ("<li>curl -v -H \"Content-Type: application/json\" -X POST -d '{\"AppState\":\"Start\"}' http://localhost:8080/SetAppState</li>"sv);
             response.writeln ("<li>curl -v http://localhost:8080/Files/index.html</li>"sv);
             response.writeln ("<li>curl -v http://localhost:8080/stats OR</li>"sv);
+            response.writeln ("<li>(run with --https: curl -k -v https://localhost:8080/)</li>"sv);
             response.writeln ("</ul>"sv);
             response.writeln ("</body></html>"sv);
         }
@@ -200,7 +203,9 @@ int main (int argc, const char* argv[])
             .fLongName = "port"sv, .fSupportsArgument = true, .fDefaultArgument = "8080"sv, .fHelpOptionText = "specify webserver listen port"sv};
         const CommandLine::Option kQuitAfterO_{
             .fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpOptionText = "automatically quit after <argument> seconds"sv};
-        const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_};
+        const CommandLine::Option kHTTPSO_{.fLongName = "https"sv, .fHelpOptionText = "serve HTTPS, with a self-signed certificate for localhost"sv};
+        const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_, kHTTPSO_};
+        bool                                https = false;
 
         try {
             CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
@@ -209,6 +214,7 @@ int main (int argc, const char* argv[])
                 return EXIT_SUCCESS;
             }
             portNumber = args.GetArgumentValue<uint16_t> (kPortO_);
+            https      = args.Has (kHTTPSO_);
             if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
                 quitAfter = Time::DurationSeconds{*o};
             }
@@ -237,7 +243,15 @@ int main (int argc, const char* argv[])
         SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, quitOnSignal);
         SignalHandlerRegistry::sThe.AddSignalHandler (SIGTERM, quitOnSignal);
 
-        MyWebServer_ myWebServer{portNumber};                                      // listen and dispatch while this object exists
+        optional<Cryptography::SSL::ServerContext::Options> tls;
+        if (https) {
+            // a certificate made now, signed by itself - so a browser warns before using it (and curl needs -k). A real one would
+            // come from a PEM file (Cryptography::PKI::PEMFile). Stroika built without OpenSSL throws here
+            using namespace Cryptography::PKI;
+            tls = Cryptography::SSL::ServerContext::Options{
+                .fCertificate = Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}})};
+        }
+        MyWebServer_ myWebServer{portNumber, tls};                                 // listen and dispatch while this object exists
         if (quit.WaitQuietly (quitAfter) == WaitableEvent::WaitStatus::eTimeout) { // wait quitAfter seconds, or till Ctrl-C or SIGTERM
             cerr << "Timed out - so - exiting..." << endl;
         }

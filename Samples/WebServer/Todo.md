@@ -8,9 +8,6 @@
 
 >	Embellish the WebServer functionality to work with streams.
 
->	MAYBE EVENTUALLY (not needed on first draft) add support for server cert, so does
-	SSL server-side
-	
 >	Enable TESTING - by creating a TEST in the Tests folder (../), and have that just
 	RUN this demo.
 	>> Use NEW Execution::SubProcess module (with streams)
