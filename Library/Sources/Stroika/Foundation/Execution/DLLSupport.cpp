@@ -162,8 +162,10 @@ DLLLoader::~DLLLoader ()
 #else
     if (::dlclose (fModule_) != 0) [[unlikely]] {
         // a destructor cannot pass a failure on, and a failed unload leaves its caller nothing to do
+#if qStroika_Foundation_Debug_DefaultTracingOn
         const char* err = ::dlerror ();
         DbgTrace ("DLLLoader: dlclose failed: {}"_f, err == nullptr ? String{} : String::FromNarrowSDKString (err));
+#endif
     }
 #endif
 }
