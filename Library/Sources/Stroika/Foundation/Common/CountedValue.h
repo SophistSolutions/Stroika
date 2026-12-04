@@ -84,6 +84,7 @@ namespace Stroika::Foundation::Common {
     }
 
     /**
+     *  \brief T is a CountedValue<VALUE_TYPE, COUNTER_TYPE>
      */
     template <typename T>
     concept ICountedValue =

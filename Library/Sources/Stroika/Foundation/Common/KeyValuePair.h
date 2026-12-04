@@ -181,6 +181,7 @@ namespace Stroika::Foundation::Common {
     }
 
     /**
+     *  \brief T is a KeyValuePair<KEY_TYPE, VALUE_TYPE>
      */
     template <typename T>
     concept IKeyValuePair =

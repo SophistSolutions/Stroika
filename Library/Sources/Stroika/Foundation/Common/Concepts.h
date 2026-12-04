@@ -217,7 +217,7 @@ namespace Stroika::Foundation::Common {
     }
 
     /**
-     *  \brief return true iff argument type T, is std::pair<a,b> for some a/b types
+     *  \brief T is a std::pair<A, B>
      */
     template <typename T>
     concept IPair =
@@ -233,7 +233,7 @@ namespace Stroika::Foundation::Common {
         ;
 
     /**
-     *  \brief return true iff argument type T, is std::shared_ptr<A> for some A types
+     *  \brief T is a std::shared_ptr<A>
      */
     template <typename T>
     concept ISharedPtr =
@@ -271,7 +271,7 @@ namespace Stroika::Foundation::Common {
     } && []<size_t... N> (index_sequence<N...>) { return (Private_::has_tuple_element<T, N> && ...); }(make_index_sequence<tuple_size_v<T>> ());
 
     /**
-     *  \brief - detect if T is a std::variant<> type.
+     *  \brief T is a std::variant<TYPES...>
      */
     template <typename T>
     concept IVariant =

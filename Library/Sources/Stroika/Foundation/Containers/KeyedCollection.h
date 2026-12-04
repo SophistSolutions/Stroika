@@ -81,10 +81,13 @@ namespace Stroika::Foundation::Containers {
 
         /**
          *  KeyedCollection can be templated with a KeyExtractorType that allows it to be used with default construction
-         *  and no key extractor specfied.
+         *  and no key extractor specified: a stateless function object (a captureless lambda's type, a struct with operator ()).
          *
          *  But the default definition - using std::function - requires the constructor to provide an extractor function
          *  since the default for this std::function is not callable.
+         *
+         *  \note This cannot check that a default-constructed extractor is callable: a function pointer type passes, though its
+         *        default is nullptr - so give such an extractor to the constructor too.
          */
         template <typename T, typename KEY_TYPE, typename TRAITS>
         concept IExtractorCanBeDefaulted = is_invocable_v<typename TRAITS::KeyExtractorType, T> and

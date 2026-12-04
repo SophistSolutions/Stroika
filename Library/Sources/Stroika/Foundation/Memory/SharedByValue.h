@@ -63,7 +63,10 @@ namespace Stroika::Foundation::Memory {
         using MissingCopierTypeSentinel = nullptr_t;
 
         /**
-         * Is COPIER_TYPE a legit copier of T to SHARED_IMPL.
+         *  \brief COPIER_TYPE can be called with a T, returning a SHARED_IMPL - what SharedByValue calls to copy its shared value
+         *
+         *  \note This checks only the call's types: DefaultValueCopier passes for any T, even one that cannot be copied - which
+         *        fails only where a copy is made
          */
         template <typename COPIER_TYPE, typename T, typename SHARED_IMPL>
         concept ICopier = requires (COPIER_TYPE copier, SHARED_IMPL, T t) {
