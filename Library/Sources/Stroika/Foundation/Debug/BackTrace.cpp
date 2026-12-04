@@ -268,7 +268,7 @@ namespace {
  ********************************************************************************
  */
 
-wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& options)
+dont_inline wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& options)
 {
     // Throw () logs a Capture (), and Capture () calls code that may throw (character conversion, allocation) - so a
     // Capture () inside a Capture () returns nothing, rather than recursing
@@ -281,8 +281,9 @@ wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace::Options& op
 
     Execution::Thread::SuppressInterruptionInContext suppressAborts;
     // fSkipFrames = 0 starts at Capture's caller: so two frames are always skipped, Capture's own and the CaptureWith..._
-    // function's it calls. That frame is always there: each such function is dont_inline, and returns its text - so its call
-    // to its backend is not its last, which an optimizer could make a tail call, leaving no frame of its own.
+    // function's it calls. Both are always there: each is dont_inline - Capture too, or link-time code generation (MSVC's
+    // -LTCG) inlines it into its caller, whose frame is then the one skipped - and each does work after its call, so that
+    // call is not its last, which an optimizer could make a tail call, leaving no frame of its own.
     [[maybe_unused]] unsigned int skipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames) + 2;
     [[maybe_unused]] unsigned int maxFrames  = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
     [[maybe_unused]] bool includeSourceLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
