@@ -559,11 +559,11 @@ namespace Stroika::Foundation::Containers::DataStructures {
     template <typename T>
     inline Array<T>::IteratorBase::~IteratorBase ()
     {
-#if qStroika_Foundation_Debug_AssertionsChecked
-        // hack so crash and debug easier
-        _fData       = reinterpret_cast<Array<T>*> (-1);
-        _fCurrentIdx = numeric_limits<size_t>::max ();
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            // hack so crash and debug easier
+            _fData       = reinterpret_cast<Array<T>*> (-1);
+            _fCurrentIdx = numeric_limits<size_t>::max ();
+        }
     }
 #endif
     template <typename T>
@@ -623,9 +623,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
     template <typename T>
     constexpr void Array<T>::IteratorBase::AssertDataMatches (const Array* data) const
     {
-#if qStroika_Foundation_Debug_AssertionsChecked
         Require (data == _fData);
-#endif
     }
     template <typename T>
     inline void Array<T>::IteratorBase::Invariant () const noexcept

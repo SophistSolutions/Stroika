@@ -1142,10 +1142,10 @@ Providers::LibXML2::Provider::Provider ()
     : fLibrary_{MakeSharedPtr<Library_> ()}
 {
     TraceContextBumper ctx{"LibXML2::Provider::CTOR"};
-#if qStroika_Foundation_Debug_AssertionsChecked
-    static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
-    Assert (++sNProvidersCreated_ == 1);
-#endif
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
+        Assert (++sNProvidersCreated_ == 1);
+    }
 }
 
 shared_ptr<Schema::IRep> Providers::LibXML2::Provider::SchemaFactory (const InputStream::Ptr<byte>& schemaData, const Resource::ResolverPtr& resolver) const

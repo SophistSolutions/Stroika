@@ -54,18 +54,16 @@ namespace Stroika::Foundation::Containers::DataStructures {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this};
         RequireNotNull (pi);
         RequireNotNull (movedFrom);
-#if qStroika_Foundation_Debug_AssertionsChecked
         Require (pi->fData_ == movedFrom);
-#endif
         Require (this->bucket_count () == movedFrom->bucket_count ());
         //Require (this->fHasher_ == movedFrom->fHasher_); // logically required but not equals comparable
         // Also require no changes to this after clone!!! - cuz those could re-order elements
         if constexpr (derived_from<LayoutType_, HashTableSupport::SeparateChainingTag>) {
             // then easy - cuz iterator rep is same - index into bucket list and index into array within bucket
         }
-#if qStroika_Foundation_Debug_AssertionsChecked
-        pi->fData_ = this;
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            pi->fData_ = this;
+        }
     }
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     inline bool HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::Add (const value_type& t)
@@ -531,9 +529,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     constexpr void HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::AssertDataMatches ([[maybe_unused]] const HashTable* data) const
     {
-#if qStroika_Foundation_Debug_AssertionsChecked
         Require (data == this->fData_);
-#endif
     }
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     constexpr void HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::ForwardIterator::Invariant () const noexcept

@@ -41,11 +41,11 @@ namespace Stroika::Frameworks::Led {
         if (rhs != nullptr) {
             *rhs = this->GetWindowRect ().GetWidth ();
         }
-#if qStroika_Foundation_Debug_AssertionsChecked
-        if (lhs != nullptr and rhs != nullptr) {
-            Ensure (*rhs > *lhs);
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            if (lhs != nullptr and rhs != nullptr) {
+                Ensure (*rhs > *lhs);
+            }
         }
-#endif
     }
     template <typename TEXTSTORE, typename IMAGER>
     /*

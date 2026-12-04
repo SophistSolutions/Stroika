@@ -37,14 +37,12 @@ namespace {
 #if qStroika_Platform_POSIX
             fprintf (stderr, "%s\n", msg.AsNarrowSDKString (eIgnoreErrors).c_str ());
 #endif
-#if qStroika_Foundation_Debug_DefaultTracingOn
-            {
+            if constexpr (qStroika_Foundation_Debug_DefaultTracingOn) {
                 wstring tmp{Debug::BackTrace::Capture ()};
                 if (not tmp.empty ()) {
                     DbgTrace ("BackTrace: {}"_f, tmp);
                 }
             }
-#endif
             DropIntoDebuggerIfPresent ();
             DbgTrace ("ABORTING..."_f);
 #if qStroika_Platform_POSIX
@@ -67,14 +65,12 @@ namespace {
 #if qStroika_Platform_POSIX
             fprintf (stderr, "%s\n", msg.AsNarrowSDKString (AllowMissingCharacterErrorsFlag::eIgnoreErrors).c_str ());
 #endif
-#if qStroika_Foundation_Debug_DefaultTracingOn
-            {
+            if constexpr (qStroika_Foundation_Debug_DefaultTracingOn) {
                 wstring tmp{Debug::BackTrace::Capture ()};
                 if (not tmp.empty ()) {
                     DbgTrace ("BackTrace: {}"_f, tmp);
                 }
             }
-#endif
         }
         catch (...) {
             DbgTrace ("Reporting a weak assertion failed ({}:{}): {}"_f, fileName == nullptr ? L"" : fileName, lineNum, current_exception ());

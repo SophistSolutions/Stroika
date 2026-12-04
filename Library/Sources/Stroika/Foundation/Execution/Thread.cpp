@@ -656,12 +656,10 @@ void Thread::Ptr::Start () const
     Debug::TraceContextBumper ctx{"Thread::Start", "*this={}"_f, *this};
     RequireNotNull (fRep_);
     Require (not fRep_->fStartEverInitiated_);
-#if qStroika_Foundation_Debug_AssertionsChecked
-    {
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
         auto s = GetStatus ();                                           // @todo - consider - not sure about this
         Require (s == Status::eNotYetRunning or s == Status::eAborting); // if works - document
     }
-#endif
 
     /*
      *  Stroika thread-start choreography:
@@ -724,10 +722,10 @@ void Thread::Ptr::Start (WaitUntilStarted) const
         // --LGP 2023-11-30
         this_thread::yield ();
     }
-#if qStroika_Foundation_Debug_AssertionsChecked
-    auto s = GetStatus ();
-    Ensure (s == Status::eRunning or s == Status::eAborting or s == Status::eCompleted);
-#endif
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        auto s = GetStatus ();
+        Ensure (s == Status::eRunning or s == Status::eAborting or s == Status::eCompleted);
+    }
 }
 
 void Thread::Ptr::Abort () const

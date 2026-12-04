@@ -903,9 +903,7 @@ Document::MongoDBClient::Connection::Ptr::Ptr (const shared_ptr<IRep>& src)
 
 auto Document::MongoDBClient::AdminConnection::New (const AdminConnection::Options& options) -> Ptr
 {
-#if qStroika_Foundation_Debug_AssertionsChecked
     Require (sActivatorLiveCnt_ > 0);
-#endif
     switch (options.fInternallySynchronizedLetter) {
         case Execution::eInternallySynchronized:
             return Ptr{Memory::MakeSharedPtr<AdminRep_<Execution::eInternallySynchronized>> (options)};
@@ -925,9 +923,7 @@ auto Document::MongoDBClient::AdminConnection::New (const AdminConnection::Optio
 
 auto Document::MongoDBClient::Connection::New (const Connection::Options& options) -> Ptr
 {
-#if qStroika_Foundation_Debug_AssertionsChecked
     Require (sActivatorLiveCnt_ > 0);
-#endif
     switch (options.fInternallySynchronizedLetter) {
         case Execution::eInternallySynchronized:
             return Ptr{Memory::MakeSharedPtr<ConnectionRep_<Execution::eInternallySynchronized>> (options)};

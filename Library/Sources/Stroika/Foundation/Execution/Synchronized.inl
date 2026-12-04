@@ -758,9 +758,9 @@ namespace Stroika::Foundation::Execution {
             this->fDbgTraceLocksName = move (src.fDbgTraceLocksName);
         }
         _NoteLockStateChanged (L"ReadLock move-Locked");
-#if qStroika_Foundation_Debug_AssertionsChecked
-        src.fT = nullptr;
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            src.fT = nullptr;
+        }
         //src.fSharedLock_ = nullptr;
     }
     template <typename T, typename TRAITS>

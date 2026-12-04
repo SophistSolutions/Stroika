@@ -1557,15 +1557,11 @@ String String::LTrim (bool (*shouldBeTrimmed) (Character)) const
             }();
             if (not thisCharacterTrimmed) {
                 if (i == 0) {
-#if qStroika_Foundation_Debug_AssertionsChecked
                     Assert (*this == referenceImpl ());
-#endif
                     return *this; // no change in string
                 }
                 else {
-#if qStroika_Foundation_Debug_AssertionsChecked
                     Assert (mk_ (lowLevelCharSpan.subspan (i)) == referenceImpl ());
-#endif
                     return mk_ (lowLevelCharSpan.subspan (i));
                 }
             }
@@ -1637,21 +1633,15 @@ String String::RTrim (bool (*shouldBeTrimmed) (Character)) const
             }
         }
         if (endOfFirstTrim == 0) {
-#if qStroika_Foundation_Debug_AssertionsChecked
             Assert (String{} == referenceImpl ());
-#endif
             return String{}; // all trimmed
         }
         else if (static_cast<size_t> (endOfFirstTrim) == length) {
-#if qStroika_Foundation_Debug_AssertionsChecked
             Assert (*this == referenceImpl ());
-#endif
             return *this; // nothing trimmed
         }
         else {
-#if qStroika_Foundation_Debug_AssertionsChecked
             Assert (mk_ (lowLevelCharSpan.subspan (0, endOfFirstTrim)) == referenceImpl ());
-#endif
             return mk_ (lowLevelCharSpan.subspan (0, endOfFirstTrim)); //return SubString (0, endOfFirstTrim);
         }
     };
@@ -1710,21 +1700,15 @@ String String::Trim (bool (*shouldBeTrimmed) (Character)) const
             }
         }
         if (firstKeptIdx == 0 and static_cast<size_t> (endOfFirstTrim) == length) {
-#if qStroika_Foundation_Debug_AssertionsChecked
             Assert (*this == referenceImpl ());
-#endif
             return *this; // nothing changed, just bump reference count on shared_ptr
         }
         if (firstKeptIdx == length) {
-#if qStroika_Foundation_Debug_AssertionsChecked
             Assert (String{} == referenceImpl ());
-#endif
             return String{}; // trimmed everything way
         }
         Assert (static_cast<ptrdiff_t> (firstKeptIdx) < endOfFirstTrim);
-#if qStroika_Foundation_Debug_AssertionsChecked
         Assert (mk_ (lowLevelCharSpan.subspan (firstKeptIdx, endOfFirstTrim - firstKeptIdx)) == referenceImpl ());
-#endif
         return mk_ (lowLevelCharSpan.subspan (firstKeptIdx, endOfFirstTrim - firstKeptIdx));
     };
 

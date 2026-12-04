@@ -242,9 +242,9 @@ namespace {
                      printResults = DEFAULT_TEST_PRINTER)
     {
         Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Tester", "testName={}, runCount={}"_f, testName, runCount)};
-#if qStroika_Foundation_Debug_AssertionsChecked
-        runCount = static_cast<unsigned int> (runCount * qDebugCaseRuncountRatio);
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            runCount = static_cast<unsigned int> (runCount * qDebugCaseRuncountRatio);
+        }
         Duration baselineTime    = RunTest_ (baselineT, runCount);
         Duration compareWithTime = RunTest_ (compareWithT, runCount);
 #if qPrintOutIfBaselineOffFromOneSecond
@@ -268,9 +268,9 @@ namespace {
                      printResults = DEFAULT_TEST_PRINTER)
     {
         Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("Tester", "testName={}, runCount={}"_f, testName, runCount)};
-#if qStroika_Foundation_Debug_AssertionsChecked
-        runCount = Math::AtLeast<unsigned int> (static_cast<unsigned int> (runCount * qDebugCaseRuncountRatio), 1);
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            runCount = Math::AtLeast<unsigned int> (static_cast<unsigned int> (runCount * qDebugCaseRuncountRatio), 1);
+        }
         baselineTime *= runCount;
         Duration compareWithTime = RunTest_ (compareWithT, runCount);
 #if qPrintOutIfBaselineOffFromOneSecond

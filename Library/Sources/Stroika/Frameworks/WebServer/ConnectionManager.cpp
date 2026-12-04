@@ -356,11 +356,11 @@ ConnectionManager::~ConnectionManager ()
 void ConnectionManager::DeriveConnectionOptions_ (Interceptors_& interceptors) const
 {
     InterceptorChain chain = mkInterceptorChain_ (fRouter_, interceptors.fEarly, interceptors.fBefore, interceptors.fAfter);
-#if qStroika_Foundation_Debug_DefaultTracingOn
-    if (interceptors.fConnectionOptions == nullptr or interceptors.fConnectionOptions->fInterceptorChain != chain) {
-        DbgTrace ("Updated InterceptorChain: {}"_f, chain);
+    if constexpr (qStroika_Foundation_Debug_DefaultTracingOn) {
+        if (interceptors.fConnectionOptions == nullptr or interceptors.fConnectionOptions->fInterceptorChain != chain) {
+            DbgTrace ("Updated InterceptorChain: {}"_f, chain);
+        }
     }
-#endif
     interceptors.fConnectionOptions = MakeSharedPtr<Connection::Options> (Connection::Options{
         .fInterceptorChain              = chain,
         .fDefaultResponseHeaders        = fEffectiveOptions_.fDefaultResponseHeaders,

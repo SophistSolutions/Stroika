@@ -843,9 +843,9 @@ namespace {
                 struct APrime : Debug::AssertExternallySynchronizedChecker {
                     int x;
                 };
-#if !qStroika_Foundation_Debug_AssertionsChecked
-                EXPECT_EQ (sizeof (A), sizeof (APrime));
-#endif
+                if constexpr (not qStroika_Foundation_Debug_AssertionsChecked) {
+                    EXPECT_EQ (sizeof (A), sizeof (APrime));
+                }
             }
         }
         GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test8_AssertExternallySynchronized_)

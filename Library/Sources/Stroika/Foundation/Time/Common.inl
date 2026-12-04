@@ -23,10 +23,10 @@ namespace Stroika::Foundation::Time {
         static constexpr auto kMin  = chrono::time_point<CLOCK_T, DURATION_T>{chrono::seconds::min ()};
         static constexpr auto kMax_ = chrono::time_point<CLOCK_T, DURATION_T>{chrono::seconds::max ()};
 #endif
-#if qStroika_Foundation_Debug_AssertionsChecked
-        [[maybe_unused]] static auto test1 = chrono::time_point_cast<chrono::seconds> (kMax_); // verify the +1000/-1000 stuff enuf
-        [[maybe_unused]] static auto test2 = chrono::time_point_cast<chrono::seconds> (kMin_);
-#endif
+        if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+            [[maybe_unused]] static auto test1 = chrono::time_point_cast<chrono::seconds> (kMax_); // verify the +1000/-1000 stuff enuf
+            [[maybe_unused]] static auto test2 = chrono::time_point_cast<chrono::seconds> (kMin_);
+        }
 
         typename DURATION_T::rep tpSeconds = tp.time_since_epoch ().count () * DURATION_T::period::den / DURATION_T::period::num;
         if (tpSeconds > static_cast<typename DURATION_T::rep> (chrono::seconds::max ().count ())) {

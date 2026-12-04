@@ -86,10 +86,10 @@ namespace {
         }
         ~MyXercesMemMgr_ ()
         {
-#if qStroika_Foundation_Debug_AssertionsChecked
-            auto snapshot = fAllocator.GetSnapshot ();
-            Assert (snapshot.fAllocations.empty ()); // else we have a memory leak which can be perused here in the debugger
-#endif
+            if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+                auto snapshot = fAllocator.GetSnapshot ();
+                Assert (snapshot.fAllocations.empty ()); // else we have a memory leak which can be perused here in the debugger
+            }
         }
 
     public:
@@ -1698,10 +1698,10 @@ Providers::Xerces::Provider::Provider ()
     : fLibrary_{MakeSharedPtr<Library_> ()}
 {
     TraceContextBumper ctx{"Xerces::Provider::CTOR"};
-#if qStroika_Foundation_Debug_AssertionsChecked
-    static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
-    Assert (++sNProvidersCreated_ == 1);
-#endif
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
+        Assert (++sNProvidersCreated_ == 1);
+    }
 }
 
 shared_ptr<Schema::IRep> Providers::Xerces::Provider::SchemaFactory (const InputStream::Ptr<byte>& schemaData, const Resource::ResolverPtr& resolver) const

@@ -1331,23 +1331,23 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
             optional<filesystem::path> useEXEPath = executable;
 
             // WARN if EXE not in path...
-#if qStroika_Foundation_Debug_AssertionsChecked
-            if (useEXEPath) {
-                if (!FindExecutableInPath (*useEXEPath)) {
-                    DbgTrace ("Warning: Cannot find exe '{}' in PATH ({})"_f, useEXEPath, kPath ());
+            if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+                if (useEXEPath) {
+                    if (!FindExecutableInPath (*useEXEPath)) {
+                        DbgTrace ("Warning: Cannot find exe '{}' in PATH ({})"_f, useEXEPath, kPath ());
+                    }
                 }
-            }
-            else {
-                // not sure we want to do this? - since first thing could be magic interpreted by shell, like set
-                auto cmdArgs = cmdLine.GetArguments ();
-                if (cmdArgs.size () >= 1) {
-                    filesystem::path exe2Find = cmdArgs[0].As<filesystem::path> ();
-                    if (!FindExecutableInPath (exe2Find)) {
-                        DbgTrace ("Warning: Cannot find exe '{}' in PATH ({})"_f, exe2Find, kPath ());
+                else {
+                    // not sure we want to do this? - since first thing could be magic interpreted by shell, like set
+                    auto cmdArgs = cmdLine.GetArguments ();
+                    if (cmdArgs.size () >= 1) {
+                        filesystem::path exe2Find = cmdArgs[0].As<filesystem::path> ();
+                        if (!FindExecutableInPath (exe2Find)) {
+                            DbgTrace ("Warning: Cannot find exe '{}' in PATH ({})"_f, exe2Find, kPath ());
+                        }
                     }
                 }
             }
-#endif
 
             unique_ptr<String2ContigArrayCStrs_<SDKChar>> envBuffer;
             LPVOID                                        lpEnvironment = nullptr;

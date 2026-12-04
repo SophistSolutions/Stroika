@@ -28,14 +28,12 @@ void Debug::DefaultFatalErrorHandler (const SDKChar* msg) noexcept
     if (auto exc = current_exception ()) {
         DbgTrace ("Uncaught exception: {}"_f, exc);
     }
-#if qStroika_Foundation_Debug_DefaultTracingOn
-    {
+    if constexpr (qStroika_Foundation_Debug_DefaultTracingOn) {
         wstring tmp{Debug::BackTrace::Capture ()};
         if (not tmp.empty ()) {
             DbgTrace ("BackTrace: {}"_f, tmp);
         }
     }
-#endif
     Debug::DropIntoDebuggerIfPresent ();
     abort ();
 }

@@ -155,9 +155,9 @@ TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int secon
             Require (false);
         }
     }
-#if qStroika_Foundation_Debug_AssertionsChecked
-    *this = TimeOfDay{hour, minute, seconds};
-#endif
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        *this = TimeOfDay{hour, minute, seconds};
+    }
 }
 TimeOfDay::TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy)
     : fTime_{t}

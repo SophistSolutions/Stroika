@@ -582,10 +582,10 @@ namespace Stroika::Foundation::Characters::Number {
                     return nullopt;
                 };
                 if (optional<T> r = readHere ()) {
-#if qStroika_Foundation_Debug_AssertionsChecked
-                    auto reference = Private_::ParseIntegerReference_<T> (s, options);
-                    Ensure (reference.has_value () and *reference == *r);
-#endif
+                    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+                        auto reference = Private_::ParseIntegerReference_<T> (s, options);
+                        Ensure (reference.has_value () and *reference == *r);
+                    }
                     return *r;
                 }
             }

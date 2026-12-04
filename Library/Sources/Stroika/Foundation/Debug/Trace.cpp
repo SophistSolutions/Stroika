@@ -139,9 +139,9 @@ Debug::Private_::ModuleInit_::~ModuleInit_ ()
 {
     Assert (sModuleData_ != nullptr);
     delete sModuleData_;
-#if qStroika_Foundation_Debug_AssertionsChecked
-    sModuleData_ = nullptr;
-#endif
+    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
+        sModuleData_ = nullptr;
+    }
 }
 
 /*
