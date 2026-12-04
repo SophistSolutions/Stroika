@@ -4,6 +4,10 @@
 Checks: '-*,bugprone-exception-escape'
 HeaderFilterRegex: '.*/(Library|Samples|Tests|Tools)/.*'
 CheckOptions:
-  # libstdc++'s debug mode (_GLIBCXX_DEBUG, on in Debug builds) throws this only when locking its own internal mutex fails -
-  # a broken program, where std::terminate is right. A bare name: clang-tidy 22 matches no qualified one.
-  bugprone-exception-escape.IgnoredExceptions: '__concurrence_lock_error'
+  # Exceptions the standard library throws only where a program is broken or asks the impossible, so std::terminate is
+  # right: a string, vector or allocation larger than can exist (length_error, and bad_array_new_length - a bad_alloc, which
+  # the check itself ignores), calling an empty std::function (bad_function_call), and libstdc++'s debug mode
+  # (_GLIBCXX_DEBUG, on in Debug builds) failing to lock its own mutex (__concurrence_lock_error). libc++ throws the first
+  # three from its headers, so without this the check flags each string or vector a noexcept function grows; libstdc++
+  # throws them from its compiled library, out of the check's sight. Bare names: clang-tidy 22 matches no qualified one.
+  bugprone-exception-escape.IgnoredExceptions: '__concurrence_lock_error,length_error,bad_array_new_length,bad_function_call'

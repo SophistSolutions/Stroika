@@ -586,20 +586,10 @@ filesystem::path Debug::GetTraceFileName ()
         SDKString mfname;
         {
             try {
-                mfname = Execution::GetEXEPath ().native ();
+                mfname = Execution::GetEXEPath ().stem ().native ();
             }
             catch (...) {
                 mfname = SDKSTR ("{unknown}");
-            }
-            {
-                size_t i = mfname.rfind (filesystem::path::preferred_separator);
-                if (i != SDKString::npos) {
-                    mfname = mfname.substr (i + 1);
-                }
-                i = mfname.rfind ('.');
-                if (i != SDKString::npos) {
-                    mfname.erase (i);
-                }
             }
             for (auto i = mfname.begin (); i != mfname.end (); ++i) {
                 if (*i == ' ') {
