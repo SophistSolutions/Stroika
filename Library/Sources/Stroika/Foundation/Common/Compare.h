@@ -167,7 +167,14 @@ namespace Stroika::Foundation::Common {
      * 
      *  Basically, this means we KNOW if its a LESS or EQUALS etc comparer (see ExtractComparisonTraits_v).
      * 
-     *  \note Any function object (eg lambda) taking 2 ARG_T arguments and returning ComparisonRelationType works automatically).
+     *  \note Any function object (eg lambda) taking 2 ARG_T arguments and returning strong_ordering - a three-way comparer - works
+     *        automatically. One returning bool says what it compares only once declared (DeclareInOrderComparer, DeclareEqualsComparer).
+     * 
+     *  \par Example Usage
+     *      \code
+     *          template <typename ARG_T, IComparer<ARG_T> COMPARE_FUNCTION>
+     *          static constexpr ComparisonRelationType ExtractComparisonTraits_v ...
+     *      \endcode
      */
     template <typename POTENTIALLY_COMPARER, typename ARG_T>
     concept IComparer = requires (POTENTIALLY_COMPARER, ARG_T) {

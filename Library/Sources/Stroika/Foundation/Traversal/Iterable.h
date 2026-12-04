@@ -102,7 +102,7 @@ namespace Stroika::Foundation::Traversal {
     /**
      *  IIterableOfFrom concept: IIterable with the constraint that the items produced by iteration are 'ConvertibleFrom' the argument OF_T type
      *
-     *  Checks if argument is ranges::range and if the value of items iterated over is convertible to OF_T.
+     *  Checks if argument is ranges::range and if the type of the items iterated over is constructible from OF_T.
      */
     template <typename ITERABLE, typename OF_T>
     concept IIterableOfFrom = IIterable<ITERABLE, Common::ConvertibleFrom<OF_T>::template Test>;
