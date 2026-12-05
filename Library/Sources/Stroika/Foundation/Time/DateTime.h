@@ -557,8 +557,7 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Add the given amount of time to construct a new DateTime object. This function does NOT change 
-         *  the timezone value nor adjust for timezone issues. 
+         *  \brief That much time later (earlier, for a negative Duration): elapsed time, as AddSeconds - in the same time zone
          *
          *  Add doesn't modify *this.
          *
@@ -568,8 +567,10 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Add the given number of days to construct a new DateTime object. This function does NOT change 
-         *  the timezone value nor adjust for timezone issues. 
+         *  \brief The same time of day, that many days later (earlier, for a negative count) on the calendar - in the same time zone
+         *
+         *  So where daylight saving time changes in between, the time elapsed is an hour more or less than that many days: the
+         *  clock reads the same. For an elapsed time, Add () or AddSeconds ().
          *
          *  AddDays doesn't modify this.
          *
@@ -579,8 +580,11 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Add the given number of seconds to construct a new DateTime object. This function does NOT change 
-         *  the timezone value nor adjust for timezone issues. 
+         *  \brief That many seconds later (earlier, for a negative count): elapsed time - in the same time zone
+         *
+         *  So where daylight saving time changes in between, in a zone from the time zone database (Timezone::Parse), the clock
+         *  moves an hour more or less than that: an hour after 01:30 is 03:30, where the clocks skip from 02:00 to 03:00. In UTC, a
+         *  fixed offset, or none, it moves by just that.
          *
          *  AddSeconds doesn't modify this.
          *
@@ -593,11 +597,8 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Returns the difference between the two DateTime records. This can then be easily converted to 
-         *  seconds, or days, or whatever.
-         *
-         *  If the DateTime objects have different timezones, they are converted to a common timezone before the difference
-         *  is computed.
+         *  \brief The time elapsed from rhs to this - by their moments, so the same whatever their time zones, and across a
+         *         daylight saving change
          */
         nonvirtual Duration Difference (const DateTime& rhs) const;
 
@@ -618,6 +619,10 @@ namespace Stroika::Foundation::Time {
 
     public:
         struct ThreeWayComparer;
+
+    private:
+        // the clock reading moved that many seconds, in the same time zone: AddSeconds, but for a zone with daylight saving time
+        nonvirtual DateTime AddSecondsToClockReading_ (int64_t seconds) const;
 
     private:
         template <typename T>

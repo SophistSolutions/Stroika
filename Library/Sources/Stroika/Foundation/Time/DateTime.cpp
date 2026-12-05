@@ -653,7 +653,7 @@ DateTime DateTime::AsLocalTime () const
             return *r;
         }
         // the offset at these UTC fields read as local time - wrong only near a daylight saving change
-        DateTime tmp = AddSeconds (Timezone::kLocalTime.GetBiasFromUTC (fDate_, tod));
+        DateTime tmp = AddSecondsToClockReading_ (Timezone::kLocalTime.GetBiasFromUTC (fDate_, tod));
         return DateTime{tmp.GetDate (), tmp.GetTimeOfDay (), Timezone::kLocalTime};
     }
     else if (GetTimezone () == Timezone::kLocalTime) {
@@ -684,9 +684,10 @@ DateTime DateTime::AsTimezone (Timezone tz) const
     if (tz == Timezone::kLocalTime) {
         return AsLocalTime (); // its offset depends on the moment, not on a date and time in it
     }
-    // to UTC, then to tz - UTC, or a fixed offset from it, so the same offset at every moment
-    DateTime utc = AddSeconds (-fTimezone_->GetBiasFromUTC (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0})));
-    DateTime tmp = utc.AddSeconds (tz.GetBiasFromUTC (utc.fDate_, Memory::NullCoalesce (utc.fTimeOfDay_, TimeOfDay{0})));
+    // to UTC, by this zone's offset for its date and time; then to tz, by tz's offset at that moment
+    DateTime utc = AddSecondsToClockReading_ (-fTimezone_->GetBiasFromUTC (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0})));
+    DateTime tmp =
+        utc.AddSecondsToClockReading_ (60 * tz.GetBiasInMinutesAtUTC_ (utc.fDate_, Memory::NullCoalesce (utc.fTimeOfDay_, TimeOfDay{0})));
     return DateTime{tmp.GetDate (), tmp.GetTimeOfDay (), tz};
 }
 
@@ -974,6 +975,15 @@ DateTime DateTime::AddDays (int days) const
 
 DateTime DateTime::AddSeconds (int64_t seconds) const
 {
+    if (fTimezone_ and fTimezone_->IsNamed_ ()) {
+        // elapsed time: in UTC, where every day has 24 hours - then the zone's clock reading at that moment
+        return AsUTC ().AddSecondsToClockReading_ (seconds).AsTimezone (*fTimezone_);
+    }
+    return AddSecondsToClockReading_ (seconds); // the same offset at every moment: the clock moves just that
+}
+
+DateTime DateTime::AddSecondsToClockReading_ (int64_t seconds) const
+{
     /* @todo - SHOULD BE MORE CAREFUL ABOUT OVERFLOW */
     int64_t n = GetSecondCount_ (GetTimeOfDay ());
     n += seconds;
@@ -1005,7 +1015,8 @@ DateTime DateTime::AddSeconds (int64_t seconds) const
 
 Duration DateTime::Difference (const DateTime& rhs) const
 {
-    if (GetTimezone () == rhs.GetTimezone ()) {
+    // in one time zone with the same offset at every moment, the clock readings' difference; else by their moments, in UTC
+    if (GetTimezone () == rhs.GetTimezone () and not(fTimezone_ and fTimezone_->IsNamed_ ())) {
         int64_t dayDiff = static_cast<int64_t> (GetDate ().GetJulianRep ()) - static_cast<int64_t> (rhs.GetDate ().GetJulianRep ());
         Time::DurationSeconds intraDaySecDiff = static_cast<Time::DurationSeconds> (GetSecondCount_ (GetTimeOfDay ())) -
                                                 static_cast<Time::DurationSeconds> (GetSecondCount_ (rhs.GetTimeOfDay ()));

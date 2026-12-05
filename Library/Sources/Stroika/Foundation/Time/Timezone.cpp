@@ -13,6 +13,10 @@
 #include <time.h>
 #endif
 
+#if qStroika_HasComponent_HinnantDate
+#include <date/tz.h>
+#endif
+
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
@@ -34,6 +38,43 @@ using namespace Stroika::Foundation::Time;
 
 // Comment this in to turn on aggressive noisy DbgTrace in this module
 //#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+
+// The time zone database named zones come from: C++20's - or, where the standard library lacks it (configure's NeedsHinnantDate_),
+// Howard Hinnant's date library, which it was standardized from, with the same names
+#if qStroika_HasComponent_HinnantDate
+namespace TZDB_ = date;
+#elif __cpp_lib_chrono >= 201907L
+namespace TZDB_ = std::chrono;
+#else
+static_assert (false, "Stroika v3 requires a time zone database - with a standard library lacking C++20's, configure --HinnantDate "
+                      "use (the default there: make reconfigure)");
+#endif
+
+namespace {
+    // a named zone, by its index among the database's zones (which a Timezone holds)
+    const TZDB_::time_zone* ZoneAt_ (int16_t index)
+    {
+        const auto& zones = TZDB_::get_tzdb ().zones;
+        Require (0 <= index and static_cast<size_t> (index) < zones.size ());
+        return &zones[static_cast<size_t> (index)];
+    }
+    int16_t IndexOf_ (const TZDB_::time_zone* zone)
+    {
+        const auto& zones = TZDB_::get_tzdb ().zones;
+        Require (zones.data () <= zone and zone < zones.data () + zones.size ());
+        return static_cast<int16_t> (zone - zones.data ());
+    }
+    chrono::seconds SinceEpoch_ (const Date& date, const TimeOfDay& tod)
+    {
+        return chrono::sys_days{date.As<chrono::year_month_day> ()}.time_since_epoch () + chrono::seconds{tod.GetAsSecondsCount ()};
+    }
+    // the database's account of a date and time read in that zone: its offset, or - read where daylight saving time changes - the
+    // offsets on either side of the change
+    TZDB_::local_info LocalInfo_ (const TZDB_::time_zone* zone, const Date& date, const TimeOfDay& tod)
+    {
+        return zone->get_info (TZDB_::local_seconds{SinceEpoch_ (date, tod)});
+    }
+}
 
 #if qStroika_Platform_POSIX
 namespace {
@@ -385,28 +426,73 @@ Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC (const Date
         case TZ_::eUTC:
             return 0;
         case TZ_::eFixedOffsetBias:
-            Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasInMinutesFromUTC_));
-            return fBiasInMinutesFromUTC_;
+            Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasOrZone_));
+            return fBiasOrZone_;
         case TZ_::eLocalTime: {
             auto result = GetLocalTime_ (date, tod).fBiasInMinutesFromUTC;
             Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (result));
             return result;
         }
+        case TZ_::eNamed:
+            // where daylight saving time changes: for a time the clock shows twice, the first's offset; for one it skips, the
+            // offset before the change, as though the clock had not yet changed
+            return static_cast<BiasInMinutesFromUTCType> (
+                chrono::duration_cast<chrono::minutes> (LocalInfo_ (ZoneAt_ (fBiasOrZone_), date, tod).first.offset).count ());
         default:
             AssertNotReached ();
             return 0;
     }
 }
 
+Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay) const
+{
+    switch (fTZ_) {
+        case TZ_::eLocalTime:
+            if (optional<int> r = Private_::GetLocalTimeOffsetAtUTC_ (utcDate, utcTimeOfDay)) {
+                return static_cast<BiasInMinutesFromUTCType> (*r / 60);
+            }
+            // the platform cannot say (@see GetLocalTimeOffsetAtUTC_): the offset at these UTC fields read as local time - wrong
+            // only near a daylight saving change
+            return GetBiasInMinutesFromUTC (utcDate, utcTimeOfDay);
+        case TZ_::eNamed:
+            return static_cast<BiasInMinutesFromUTCType> (
+                chrono::duration_cast<chrono::minutes> (
+                    ZoneAt_ (fBiasOrZone_)->get_info (TZDB_::sys_seconds{SinceEpoch_ (utcDate, utcTimeOfDay)}).offset)
+                    .count ());
+        default:
+            return GetBiasInMinutesFromUTC (utcDate, utcTimeOfDay); // UTC, or a fixed offset: the same at every moment
+    }
+}
+
 optional<bool> Timezone::IsDaylightSavingsTime (const Date& date, const optional<TimeOfDay>& tod)
 {
-    // @todo - fix for other (not fixed) timezones - like America/NewYork
     if (fTZ_ == TZ_::eLocalTime) {
         return GetLocalTime_ (date, tod).fDaylightSavingsTime;
     }
-    else {
-        return {};
+    if (fTZ_ == TZ_::eNamed) {
+        return LocalInfo_ (ZoneAt_ (fBiasOrZone_), date, tod.value_or (TimeOfDay{0})).first.save != chrono::minutes{0};
     }
+    return nullopt; // UTC, or a fixed offset: no daylight saving time to be in or not
+}
+
+Common::StdCompat::expected<Timezone, DataExchange::BadFormatException> Timezone::ParseQuietly (const String& name)
+{
+    try {
+        return Timezone{TZ_::eNamed, IndexOf_ (TZDB_::locate_zone (name.AsUTF8<string> ()))};
+    }
+    catch (...) {
+        // no zone of that name - or the zone files missing
+    }
+    return Common::StdCompat::unexpected<DataExchange::BadFormatException>{
+        DataExchange::BadFormatException{"no time zone named {} in the time zone database"_f(name)}};
+}
+
+optional<String> Timezone::GetName () const
+{
+    if (fTZ_ == TZ_::eNamed) {
+        return String::FromUTF8 (string{ZoneAt_ (fBiasOrZone_)->name ()});
+    }
+    return nullopt;
 }
 
 Characters::String Timezone::ToString () const
@@ -418,13 +504,16 @@ Characters::String Timezone::ToString () const
         case TZ_::eUTC:
             return kUTC_;
         case TZ_::eFixedOffsetBias: {
-            Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasInMinutesFromUTC_));
-            bool         isNeg      = fBiasInMinutesFromUTC_ < 0;
-            unsigned int nMinOffset = abs (fBiasInMinutesFromUTC_);
+            Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasOrZone_));
+            bool         isNeg      = fBiasOrZone_ < 0;
+            unsigned int nMinOffset = abs (fBiasOrZone_);
             return "{}{:02}:{:02}"_f(isNeg ? L"-" : L"+", nMinOffset / 60, nMinOffset % 60);
         } break;
         case TZ_::eLocalTime: {
             return kLocaltime_;
+        } break;
+        case TZ_::eNamed: {
+            return *GetName ();
         } break;
         default:
             AssertNotReached ();

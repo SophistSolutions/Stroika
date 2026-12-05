@@ -10,20 +10,20 @@ namespace Stroika::Foundation::Time {
      ********************************************************************************
      */
 
-    inline constexpr Timezone::Timezone (TZ_ tz) noexcept
+    inline constexpr Timezone::Timezone (TZ_ tz, int16_t biasOrZone) noexcept
         : fTZ_{tz}
-        , fBiasInMinutesFromUTC_{0}
+        , fBiasOrZone_{biasOrZone}
     {
     }
     inline constexpr Timezone::Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC) noexcept
         : fTZ_{TZ_::eFixedOffsetBias}
-        , fBiasInMinutesFromUTC_{biasInMinutesFromUTC}
+        , fBiasOrZone_{biasInMinutesFromUTC}
     {
         Require (kBiasInMinutesFromUTCTypeValidRange.Contains (biasInMinutesFromUTC));
     }
     inline constexpr Timezone::Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC, DataExchange::ValidationStrategy validationStrategy)
         : fTZ_{TZ_::eFixedOffsetBias}
-        , fBiasInMinutesFromUTC_{biasInMinutesFromUTC}
+        , fBiasOrZone_{biasInMinutesFromUTC}
     {
         if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {
             if (not kBiasInMinutesFromUTCTypeValidRange.Contains (biasInMinutesFromUTC)) {
@@ -65,6 +65,14 @@ namespace Stroika::Foundation::Time {
     {
         // Cast to avoid warning, but no chance of overflow cuz GetBiasInMinutesFromUTC range restricted and time_t at least 4 bytes
         return static_cast<make_signed_t<time_t>> (60) * GetBiasInMinutesFromUTC (date, tod);
+    }
+    inline Timezone Timezone::Parse (const Characters::String& name)
+    {
+        return Execution::ThrowIfFailed (ParseQuietly (name));
+    }
+    inline constexpr bool Timezone::IsNamed_ () const noexcept
+    {
+        return fTZ_ == TZ_::eNamed;
     }
 
 }

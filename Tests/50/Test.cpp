@@ -1078,6 +1078,47 @@ namespace {
     }
 
     /*
+     *  A zone from the IANA time zone database, with its rules: its offset follows daylight saving time - AddSeconds counting
+     *  elapsed time across a change, AddDays the calendar
+     */
+    GTEST_TEST (Foundation_Time, Timezone_Named_)
+    {
+        TraceContextBumper ctx{"Timezone_Named_"};
+        auto               newYork = Timezone::ParseQuietly ("America/New_York"sv);
+        if (not newYork) {
+            GTEST_SKIP () << "no time zone database";
+        }
+        EXPECT_EQ (newYork->GetName (), "America/New_York"sv);
+        EXPECT_EQ (Timezone::Parse ("America/New_York"sv), *newYork);
+        EXPECT_FALSE (Timezone::ParseQuietly ("Not/A_Zone"sv).has_value ());
+        EXPECT_FALSE (Timezone{-5 * 60}.GetName ().has_value ());
+
+        // its offset follows daylight saving time
+        const Date winter{2026y, January, 15d};
+        const Date summer{2026y, July, 15d};
+        EXPECT_EQ (newYork->GetBiasInMinutesFromUTC (winter, TimeOfDay{12, 0, 0}), -5 * 60);
+        EXPECT_EQ (newYork->GetBiasInMinutesFromUTC (summer, TimeOfDay{12, 0, 0}), -4 * 60);
+        EXPECT_EQ (newYork->IsDaylightSavingsTime (winter, TimeOfDay{12, 0, 0}), false);
+        EXPECT_EQ (newYork->IsDaylightSavingsTime (summer, TimeOfDay{12, 0, 0}), true);
+        EXPECT_EQ ((DateTime{summer, TimeOfDay{12, 0, 0}, *newYork}.Format (DateTime::kISO8601Format)), "2026-07-15T12:00:00-04:00"sv);
+
+        // to and from UTC, by the offset at that moment
+        EXPECT_EQ ((DateTime{summer, TimeOfDay{16, 0, 0}, Timezone::kUTC}.AsTimezone (*newYork).GetTimeOfDay ()), (TimeOfDay{12, 0, 0}));
+        EXPECT_EQ ((DateTime{winter, TimeOfDay{12, 0, 0}, *newYork}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{17, 0, 0}));
+        EXPECT_EQ ((DateTime{winter, TimeOfDay{12, 0, 0}, *newYork}), (DateTime{winter, TimeOfDay{17, 0, 0}, Timezone::kUTC}));
+        EXPECT_LT ((DateTime{summer, TimeOfDay{12, 0, 0}, *newYork}), (DateTime{summer, TimeOfDay{16, 30, 0}, Timezone::kUTC}));
+
+        // where the clocks skip from 02:00 to 03:00 (March 8, 2026): an hour after 01:30 is 03:30 - and a day after 09:00 the
+        // day before is 09:00 again, 23 hours later
+        const DateTime oneThirty{Date{2026y, March, 8d}, TimeOfDay{1, 30, 0}, *newYork};
+        EXPECT_EQ (oneThirty.AddSeconds (60 * 60).GetTimeOfDay (), (TimeOfDay{3, 30, 0}));
+        EXPECT_EQ (oneThirty.AddSeconds (60 * 60).Difference (oneThirty), Duration{"PT1H"});
+        const DateTime nineAM{Date{2026y, March, 7d}, TimeOfDay{9, 0, 0}, *newYork};
+        EXPECT_EQ (nineAM.AddDays (1).GetTimeOfDay (), (TimeOfDay{9, 0, 0}));
+        EXPECT_EQ (nineAM.AddDays (1).Difference (nineAM), Duration{"PT23H"});
+    }
+
+    /*
      *  Date::As<time_point> is the date's local midnight - in summer too, when daylight saving time is in effect
      */
     GTEST_TEST (Foundation_Time, Date_AsTimePoint_)

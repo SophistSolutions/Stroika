@@ -11,6 +11,8 @@
 #include <optional>
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/DataExchange/ValidationStrategy.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
@@ -18,23 +20,6 @@
  *  \file
  *
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
- *
- * TODO:
- *      @todo   See https://en.cppreference.com/w/cpp/chrono/time_zone - and support this. But the C++20 doesn't REPLACE
- *              the Stroika timezone - just an extra thing a Stroika timezone can reference (may replace stroika tz database).
- *              But Stroika tz allows representing explicit stuff like +04:00 etc, which cannot be represented by time_zone
- *              class.  --LGP 2022-11-07
- *
- *      @todo   https://github.com/SophistSolutions/Stroika/issues/772 (STK-636)
- *              Enhance Timezone class to support real timezones (e.g. American/NewYork) and handle all the cases
- *              of mapping offsets (applying all teh rules for different dates)
- *
- *              Could use boost or  http://www.iana.org/time-zones/repository/releases/tzdata2015b.tar.gz  or other.
- *
- *              But good news - I think I have API right now. Just construct a Timezone object with enum or data read from file
- *              and can be used as is throughout rest of DateTime code (well, TimeZoneInformationType probably needs changes).
- *
- *              REVIEW C++20 support here - I think they added support for named timezone map to offsets.
  */
 
 namespace Stroika::Foundation::Time {
@@ -86,16 +71,19 @@ namespace Stroika::Foundation::Time {
     [[nodiscard]] TimeZoneInformationType GetCurrentLocaleTimezoneInfo ();
 
     /**
-     *  The Timezone class represents what one would think of as a timezone - mostly.
-     *
-     *  But - it only supports these timezones:
+     *  The Timezone class represents what one would think of as a timezone - mostly. It supports these:
      *      o   UTC
+     *      o   a fixed offset from UTC (-05:00), as ISO 8601 times carry
+     *      o   a zone in the IANA time zone database (America/New_York): Parse () - with its rules, so its offset follows daylight
+     *          saving time and the zone's history
      *      o   kLocalTime - special: floating - the local time zone at the moment the value is used, not when it was made
-     *      o   Fixed Offset from UTC (suitable for reading and writing ISO8601 times)
      *  and a DateTime may have none (kUnknown).
      *
-     *  But it currently does NOT support the notion of timezone like American/NewYork (unless that happens to be localtime)
-     *  That feature may be eventually added - https://github.com/SophistSolutions/Stroika/issues/772 (STK-636)
+     *  \par The time zone database
+     *      A named zone comes from the operating system's time zone database (on POSIX, /usr/share/zoneinfo; on Windows, the one
+     *      its ICU provides), read through C++20's time zone database - or, where the standard library lacks that, through Howard
+     *      Hinnant's date library, which it was standardized from (configure's --HinnantDate): Stroika requires one or the other.
+     *      Where the zone files are missing, Parse () finds no zone.
      *
      *  \par Local time
      *      Handling local time is complicated, and not quite portable. Local time is:
@@ -130,9 +118,10 @@ namespace Stroika::Foundation::Time {
         enum class TZ_ : uint16_t {
             eLocalTime,
             eUTC,
-            eFixedOffsetBias
+            eFixedOffsetBias,
+            eNamed
         };
-        constexpr Timezone (TZ_ tz) noexcept;
+        constexpr Timezone (TZ_ tz, int16_t biasOrZone = 0) noexcept;
 
     public:
         using BiasInMinutesFromUTCType = int16_t;
@@ -145,15 +134,20 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief A fixed offset from UTC, in minutes. For a zone from the time zone database ("America/New_York"): Parse (); for
+         *         UTC and local time: kUTC and kLocalTime.
+         *
          *  if ValidationStrategy is eAssert (DEFAULT if not specified)
          *      \pre kBiasInMinutesFromUTCTypeValidRange.Contains (biasInMinutesFromUTC)
          *  else throws if out of range.
+         *
+         *  \note No default constructor: no time zone is a natural default. For none, use optional<Timezone> (kUnknown).
          */
-        Timezone () = delete;
         constexpr explicit Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC) noexcept;
-        constexpr Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC, DataExchange::ValidationStrategy validationStrategy);
+        constexpr Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC, DataExchange::ValidationStrategy validationStrategy); ///< \brief out of range, as validationStrategy says
         constexpr Timezone (const Timezone& src)     = default;
         constexpr Timezone (Timezone&& src) noexcept = default;
+        Timezone ()                                  = delete;
 
     public:
         /**
@@ -208,6 +202,37 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief The zone of that name in the IANA time zone database ("America/New_York", "Europe/Paris") - with its rules, so
+         *         its offset from UTC follows daylight saving time and the zone's history (@see Timezone, "The time zone database")
+         *
+         *  Parse throws a DataExchange::BadFormatException where there is no zone of that name - or the zone files are missing.
+         *  GetName () gives the name back.
+         *
+         *  \par Example Usage
+         *      \code
+         *          Timezone newYork = Timezone::Parse ("America/New_York");
+         *          DateTime meeting{Date{2026y, December, 4d}, TimeOfDay{14, 30, 0}, newYork}; // 14:30 EST (-05:00)
+         *          DateTime inParis = meeting.AsTimezone (Timezone::Parse ("Europe/Paris"));   // 20:30 CET: the same moment
+         *          DateTime inJune  = meeting.AddDays (180);                                   // June 2, 14:30 EDT (-04:00)
+         *          Assert (meeting.GetTimezone ()->GetName () == "America/New_York"sv);
+         *
+         *          // a name read from a file, which may be wrong: UTC instead
+         *          Timezone tz = Timezone::ParseQuietly (nameFromFile).value_or (Timezone::kUTC);
+         *      \endcode
+         *
+         *  For an offset from UTC (-05:00): ParseTimezoneOffsetString.
+         */
+        static Timezone Parse (const Characters::String& name);
+        static Common::StdCompat::expected<Timezone, DataExchange::BadFormatException> ParseQuietly (const Characters::String& name); ///< \brief the zone, or why not
+
+    public:
+        /**
+         *  \brief The name of a zone from the IANA time zone database ("America/New_York"); nullopt for any other kind of Timezone
+         */
+        nonvirtual optional<Characters::String> GetName () const;
+
+    public:
+        /**
          *  generate a string of the form:
          *      [+-]?HHMM, or [+-]?HH:MM, so for example -0500 is Timezone (-5*60), or -04:00 would be Timezone (-4*60).
          *
@@ -235,7 +260,7 @@ namespace Stroika::Foundation::Time {
          *
          *  date and tod are in this time zone - for kLocalTime, a local date and time.
          *
-         *  \post  (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasInMinutesFromUTC_));
+         *  \post  (kBiasInMinutesFromUTCTypeValidRange.Contains (result));
          */
         nonvirtual BiasInMinutesFromUTCType GetBiasInMinutesFromUTC (const Date& date, const TimeOfDay& tod) const;
 
@@ -265,8 +290,18 @@ namespace Stroika::Foundation::Time {
         nonvirtual Characters::String ToString () const;
 
     private:
-        TZ_                      fTZ_ : 16;
-        BiasInMinutesFromUTCType fBiasInMinutesFromUTC_ : 16;
+        // the offset in effect at a moment, given as a UTC date and time - what DateTime converts to this zone by (where
+        // GetBiasInMinutesFromUTC takes a date and time in this zone)
+        nonvirtual BiasInMinutesFromUTCType GetBiasInMinutesAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay) const;
+        // a zone from the time zone database - whose offset changes with the moment (daylight saving time)
+        nonvirtual constexpr bool IsNamed_ () const noexcept;
+        friend class DateTime;
+
+    private:
+        TZ_ fTZ_ : 16;
+        // eFixedOffsetBias: the offset, in minutes; eNamed: the zone's index among the time zone database's zones (they stay put
+        // while the program runs); otherwise 0
+        int16_t fBiasOrZone_ : 16;
     };
     namespace {
         struct _HACK_2_TEST_4_static_assert_ {
