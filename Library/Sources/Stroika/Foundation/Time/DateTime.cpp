@@ -726,10 +726,57 @@ optional<bool> DateTime::IsDaylightSavingsTime () const
     return {};
 }
 
+namespace {
+    // n (0..99) as two digits, at p
+    ASCII* Put2Digits_ (ASCII* p, unsigned int n)
+    {
+        *p++ = static_cast<ASCII> ('0' + n / 10);
+        *p++ = static_cast<ASCII> ('0' + n % 10);
+        return p;
+    }
+}
+
 String DateTime::Format (LocaleIndependentFormat format) const
 {
+    /*
+     *  ISO 8601's and RFC 1123's text is written directly, not through a locale (std::time_put): it is the same in every locale,
+     *  and a locale's way is far slower - an HTTP server writes a Date header with each response. Years outside four digits
+     *  still go the locale's way (and RFC 1123's, through a tm, throws before 1900).
+     */
+    const int year = static_cast<int> (fDate_.GetYear ());
     switch (format) {
         case LocaleIndependentFormat::eISO8601: {
+            if (1000 <= year and year <= 9999) [[likely]] {
+                ASCII  buf[32];
+                ASCII* p = Put2Digits_ (Put2Digits_ (buf, year / 100), year % 100);
+                *p++     = '-';
+                p        = Put2Digits_ (p, static_cast<unsigned int> (fDate_.GetMonth ()));
+                *p++     = '-';
+                p        = Put2Digits_ (p, static_cast<unsigned int> (fDate_.GetDayOfMonth ()));
+                if (fTimeOfDay_.has_value ()) {
+                    unsigned int s = fTimeOfDay_->GetAsSecondsCount ();
+                    *p++           = 'T';
+                    p              = Put2Digits_ (p, s / (60 * 60));
+                    *p++           = ':';
+                    p              = Put2Digits_ (p, s / 60 % 60);
+                    *p++           = ':';
+                    p              = Put2Digits_ (p, s % 60);
+                    if (fTimezone_) {
+                        if (fTimezone_ == Timezone::kUTC) {
+                            *p++ = 'Z';
+                        }
+                        else {
+                            auto tzBias     = fTimezone_->GetBiasFromUTC (fDate_, *fTimeOfDay_);
+                            int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
+                            *p++            = tzBias < 0 ? '-' : '+';
+                            p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias / 60));
+                            *p++            = ':';
+                            p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias % 60));
+                        }
+                    }
+                }
+                return String{span<const ASCII> (buf, p)};
+            }
             StringBuilder r = fDate_.Format (Date::kISO8601Format);
             if (fTimeOfDay_.has_value ()) {
                 String timeStr = fTimeOfDay_->Format (TimeOfDay::kISO8601Format);
@@ -751,6 +798,35 @@ String DateTime::Format (LocaleIndependentFormat format) const
             return r;
         } break;
         case LocaleIndependentFormat::eRFC1123: {
+            if (1900 <= year and year <= 9999) [[likely]] {
+                static constexpr ASCII kDays_[7][4]    = {"Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"};
+                static constexpr ASCII kMonths_[12][4] = {"Jan", "Feb", "Mar", "Apr", "May", "Jun",
+                                                          "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"};
+                ASCII                  buf[40];
+                ASCII*                 p = copy_n (kDays_[fDate_.GetDayOfWeek ().c_encoding ()], 3, buf);
+                *p++                     = ',';
+                *p++                     = ' ';
+                p                        = Put2Digits_ (p, static_cast<unsigned int> (fDate_.GetDayOfMonth ()));
+                *p++                     = ' ';
+                p                        = copy_n (kMonths_[static_cast<unsigned int> (fDate_.GetMonth ()) - 1], 3, p);
+                *p++                     = ' ';
+                p                        = Put2Digits_ (Put2Digits_ (p, year / 100), year % 100);
+                unsigned int s           = fTimeOfDay_.has_value () ? fTimeOfDay_->GetAsSecondsCount () : 0;
+                *p++                     = ' ';
+                p                        = Put2Digits_ (p, s / (60 * 60));
+                *p++                     = ':';
+                p                        = Put2Digits_ (p, s / 60 % 60);
+                *p++                     = ':';
+                p                        = Put2Digits_ (p, s % 60);
+                if (fTimezone_ == Timezone::kUTC) {
+                    p = copy_n (" GMT", 4, p); // as AsRFC1123 () gives it, for any zone at offset 0
+                }
+                String result{span<const ASCII> (buf, p)};
+                if (not fTimezone_.has_value () or fTimezone_ == Timezone::kUTC) {
+                    return result;
+                }
+                return result + " "sv + fTimezone_->AsRFC1123 (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}));
+            }
             optional<Timezone>  tz     = GetTimezone ();
             static const String kFMT_  = "%a, %d %b %Y %H:%M:%S"_k;
             String              result = Format (locale::classic (), {kFMT_});
@@ -1047,7 +1123,12 @@ strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, con
     if (fCompareStyle == DateTimeSupport::CompareStyle::eByMembers or lhs.GetTimezone () == rhs.GetTimezone ()) {
         return CompareConstituents_ (lhs, rhs); // in one time zone, the order of the moments too (@see ThreeWayComparer)
     }
-    // by moment: both in UTC - one with no time zone counting as UTC, as AsUTC () reads it
+    // by moment: both in UTC - one with no time zone counting as UTC, as AsUTC () reads it. But no two zones' offsets differ by
+    // as much as a day and a half (+-16h at most, even historically), so dates 3 or more days apart are in date order whatever
+    // their zones, and need no conversion (comparing with DateTime::kMin or kMax, Range<DateTime>'s open bounds, say)
+    if (auto daysApart = (lhs.GetDate () - rhs.GetDate ()).count (); daysApart >= 3 or daysApart <= -3) {
+        return daysApart < 0 ? strong_ordering::less : strong_ordering::greater;
+    }
     return CompareConstituents_ (lhs.AsUTC (), rhs.AsUTC ());
 }
 

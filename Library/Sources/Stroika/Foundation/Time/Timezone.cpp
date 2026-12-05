@@ -8,6 +8,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <limits>
 
 #if qStroika_Platform_POSIX
 #include <time.h>
@@ -68,12 +69,77 @@ namespace {
     {
         return chrono::sys_days{date.As<chrono::year_month_day> ()}.time_since_epoch () + chrono::seconds{tod.GetAsSecondsCount ()};
     }
-    // the database's account of a date and time read in that zone: its offset, or - read where daylight saving time changes - the
-    // offsets on either side of the change
-    TZDB_::local_info LocalInfo_ (const TZDB_::time_zone* zone, const Date& date, const TimeOfDay& tod)
-    {
-        return zone->get_info (TZDB_::local_seconds{SinceEpoch_ (date, tod)});
-    }
+    /*
+     *  The spans of named zones this thread converted in lately - each a stretch of time with one offset (the database's
+     *  sys_info) - so that a moment inside one, or a clock reading well inside it, needs no lookup in the database: its
+     *  lookups are slow, and far slower when threads look up at once, as they share state inside the standard library - on
+     *  paths such as DateTime::Now (). Keyed by the zone's index, so that a hit does not touch the database at all. Trivially
+     *  destructible, so a thread can still use it while its other thread_locals are destroyed.
+     */
+    class RecentSpans_ {
+    public:
+        struct Info {
+            chrono::seconds fOffset;
+            chrono::minutes fSave; // daylight saving time's part of fOffset: 0 outside it
+        };
+        // at a moment - seconds since the epoch, UTC
+        Info AtUTC (int16_t zone, chrono::seconds utc)
+        {
+            int64_t t = utc.count ();
+            for (const Span_& s : fSpans_) {
+                if (s.fZone == zone and s.fBegin <= t and t < s.fEnd) {
+                    return {chrono::seconds{s.fOffset}, chrono::minutes{s.fSave}};
+                }
+            }
+            return Remember_ (zone, ZoneAt_ (zone)->get_info (TZDB_::sys_seconds{utc}));
+        }
+        // for a clock reading - seconds since the epoch, read in the zone. Where daylight saving time changes: for a reading the
+        // clock shows twice, the first's offset; for one it skips, the offset before the change (local_info's first)
+        Info AtLocal (int16_t zone, chrono::seconds local)
+        {
+            int64_t t = local.count ();
+            for (const Span_& s : fSpans_) {
+                // well inside the span's own clock readings: no change in offset reaches 2 days, so no other span's come so far
+                if (s.fZone == zone and Add_ (s.fBegin, s.fOffset + k2Days_) <= t and t < Add_ (s.fEnd, s.fOffset - k2Days_)) {
+                    return {chrono::seconds{s.fOffset}, chrono::minutes{s.fSave}};
+                }
+            }
+            return Remember_ (zone, ZoneAt_ (zone)->get_info (TZDB_::local_seconds{local}).first);
+        }
+
+    private:
+        static constexpr int64_t k2Days_ = 2 * 24 * 60 * 60;
+        static int64_t           Add_ (int64_t a, int64_t b) // saturating: a span can reach the clock's limits
+        {
+            if (b > 0 and a > numeric_limits<int64_t>::max () - b) {
+                return numeric_limits<int64_t>::max ();
+            }
+            if (b < 0 and a < numeric_limits<int64_t>::min () - b) {
+                return numeric_limits<int64_t>::min ();
+            }
+            return a + b;
+        }
+        Info Remember_ (int16_t zone, const TZDB_::sys_info& info)
+        {
+            Span_ s{info.begin.time_since_epoch ().count (), info.end.time_since_epoch ().count (),
+                    static_cast<int32_t> (chrono::duration_cast<chrono::seconds> (info.offset).count ()),
+                    static_cast<int16_t> (chrono::duration_cast<chrono::minutes> (info.save).count ()), zone};
+            fSpans_[fNext_] = s;
+            fNext_          = (fNext_ + 1) % fSpans_.size ();
+            return {chrono::seconds{s.fOffset}, chrono::minutes{s.fSave}};
+        }
+        struct Span_ {
+            int64_t fBegin{};
+            int64_t fEnd{};
+            int32_t fOffset{};
+            int16_t fSave{};
+            int16_t fZone{-1}; // none yet
+        };
+        array<Span_, 4> fSpans_{};
+        size_t          fNext_{};
+    };
+    thread_local RecentSpans_ tRecentSpans_;
+    static_assert (is_trivially_destructible_v<RecentSpans_>);
 }
 
 #if qStroika_Platform_POSIX
@@ -437,7 +503,7 @@ Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC (const Date
             // where daylight saving time changes: for a time the clock shows twice, the first's offset; for one it skips, the
             // offset before the change, as though the clock had not yet changed
             return static_cast<BiasInMinutesFromUTCType> (
-                chrono::duration_cast<chrono::minutes> (LocalInfo_ (ZoneAt_ (fBiasOrZone_), date, tod).first.offset).count ());
+                chrono::duration_cast<chrono::minutes> (tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod)).fOffset).count ());
         default:
             AssertNotReached ();
             return 0;
@@ -456,9 +522,7 @@ Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesAtUTC_ (const Date&
             return GetBiasInMinutesFromUTC (utcDate, utcTimeOfDay);
         case TZ_::eNamed:
             return static_cast<BiasInMinutesFromUTCType> (
-                chrono::duration_cast<chrono::minutes> (
-                    ZoneAt_ (fBiasOrZone_)->get_info (TZDB_::sys_seconds{SinceEpoch_ (utcDate, utcTimeOfDay)}).offset)
-                    .count ());
+                chrono::duration_cast<chrono::minutes> (tRecentSpans_.AtUTC (fBiasOrZone_, SinceEpoch_ (utcDate, utcTimeOfDay)).fOffset).count ());
         default:
             return GetBiasInMinutesFromUTC (utcDate, utcTimeOfDay); // UTC, or a fixed offset: the same at every moment
     }
@@ -470,7 +534,7 @@ optional<bool> Timezone::IsDaylightSavingsTime (const Date& date, const optional
         return GetLocalTime_ (date, tod).fDaylightSavingsTime;
     }
     if (fTZ_ == TZ_::eNamed) {
-        return LocalInfo_ (ZoneAt_ (fBiasOrZone_), date, tod.value_or (TimeOfDay{0})).first.save != chrono::minutes{0};
+        return tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod.value_or (TimeOfDay{0}))).fSave != chrono::minutes{0};
     }
     return nullopt; // UTC, or a fixed offset: no daylight saving time to be in or not
 }
