@@ -303,8 +303,8 @@ namespace Stroika::Foundation::Time {
         // a zone from the time zone database - whose offset changes with the moment (daylight saving time)
         nonvirtual constexpr bool IsNamed_ () const noexcept;
         // the machine's time zone now, as the time zone database names it - nullopt where it has no name there (the zone files
-        // missing; on POSIX, a TZ that names no zone), or that zone disagrees with local time: what kLocalTime is resolved to,
-        // where it has one
+        // missing; on POSIX, a TZ that names no zone), or that zone disagrees with local time, or (Hinnant's database) the
+        // program's exit has destroyed the database: what kLocalTime is resolved to, where it has one
         static optional<Timezone> GetCurrentNamed_ ();
         friend class DateTime;
 

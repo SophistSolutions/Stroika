@@ -16,6 +16,9 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/CommandLine.h"
+#include "Stroika/Foundation/Execution/Module.h"
+#include "Stroika/Foundation/Execution/ProcessRunner.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Time/Date.h"
@@ -1941,12 +1944,53 @@ namespace {
 }
 #endif
 
+namespace {
+    // given kTimeAtExitChild_, main runs as TimeAtExit_'s child: it reads the time (so the time zone database), then exits -
+    // and sTimeAtExit_, made before main, reads the time again as it is destroyed, after statics made since
+    constexpr string_view kTimeAtExitChild_ = "--Stroika-Tests-Time-At-Exit-Child"sv;
+    struct TimeAtExit_ {
+        bool fChild{false};
+        ~TimeAtExit_ ()
+        {
+            if (fChild) {
+                // as ISO 8601 text: Format ()'s default, locale form matches with function-local static regular expressions,
+                // themselves destroyed at exit
+                (void)DateTime::Now ().Format (DateTime::kISO8601Format);
+                // far from now, so that nothing looked up in main, and cached, answers it
+                (void)DateTime{Date{2001y / January / 1d}, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}.Format (DateTime::kISO8601Format);
+            }
+        }
+    } sTimeAtExit_;
+}
+
+#if qStroika_HasComponent_googletest
+namespace {
+    GTEST_TEST (Foundation_Time, TimeAtExit_)
+    {
+        TraceContextBumper ctx{"TimeAtExit_"};
+        // code run by static destructors reads the time too - a trace begun at exit, a Logger's - though the time zone database
+        // is a static object itself, perhaps destroyed already: so this program, run again as kTimeAtExitChild_'s child, must
+        // exit cleanly
+        Execution::ProcessRunner pr{Execution::CommandLine{Containers::Sequence<String>{String{Execution::GetEXEPath ()}, String{kTimeAtExitChild_}}}};
+        EXPECT_NO_THROW (pr.Run ());
+    }
+}
+#endif
+
 #if qCompilerAndStdLib_arm_isConstantEvaluatedInCtor_UnusedValueWarning_Buggy
 DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wunused-value\"");
 #endif
 
 int main (int argc, const char* argv[])
 {
+    if (argc == 2 and argv[1] == kTimeAtExitChild_) {
+#if qStroika_Platform_POSIX
+        ::setenv ("TZ", "America/New_York", 1); // local time in a named zone, whatever the machine's
+#endif
+        (void)DateTime::Now ();
+        sTimeAtExit_.fChild = true;
+        return 0;
+    }
     Stroika::Frameworks::Test::Setup (argc, argv);
 #if qStroika_HasComponent_googletest
     return RUN_ALL_TESTS ();

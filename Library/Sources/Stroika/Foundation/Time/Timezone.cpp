@@ -4,6 +4,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <array>
+#include <atomic>
 #include <chrono>
 #include <cstdlib>
 #include <cstring>
@@ -52,17 +53,52 @@ static_assert (false, "Stroika v3 requires a time zone database - with a standar
 #endif
 
 namespace {
+    /*
+     *  The time zone database, as first loaded. Code run by static destructors reads it too - a trace begun at exit, a Logger's
+     *  DateTime::Now () - but it is a static object itself, destroyed at exit like any other, and not after Stroika's:
+     *  libstdc++'s, where linked statically (as Stroika's Linux Release builds link it), before every static of Stroika's;
+     *  Hinnant's, made when first used, before every static made earlier. (Microsoft's is never destroyed.)
+     *
+     *  So with libstdc++, a reference never destroyed keeps it: a tzdb_list::const_iterator holds its list's node. Nothing keeps
+     *  Hinnant's, so sHinnantDatabaseGone_ says when it goes - set by a static made just after it, so destroyed just before it -
+     *  and from then local time is resolved by its offset, without the database (@see Timezone::GetCurrentNamed_); a named
+     *  zone still needs it.
+     */
+#if qStroika_HasComponent_HinnantDate
+    atomic<bool> sHinnantDatabaseGone_{false};
+#endif
+    const TZDB_::tzdb& Database_ ()
+    {
+#if qStroika_HasComponent_HinnantDate
+        static const TZDB_::tzdb& sDatabase_ = TZDB_::get_tzdb ();
+        static struct GoneDetector_ {
+            ~GoneDetector_ ()
+            {
+                sHinnantDatabaseGone_ = true;
+            }
+        } sGoneDetector_;
+        return sDatabase_;
+#elif defined(_GLIBCXX_RELEASE)
+        static const auto* const sKeptNode_ = new TZDB_::tzdb_list::const_iterator{TZDB_::get_tzdb_list ().begin ()};
+        return **sKeptNode_;
+#else
+        static const TZDB_::tzdb& sDatabase_ = TZDB_::get_tzdb ();
+        return sDatabase_;
+#endif
+    }
     // a named zone, by its index among the database's zones (which a Timezone holds)
     const TZDB_::time_zone* ZoneAt_ (int16_t index)
     {
-        const auto& zones = TZDB_::get_tzdb ().zones;
+        const auto& zones = Database_ ().zones;
         Require (0 <= index and static_cast<size_t> (index) < zones.size ());
         return &zones[static_cast<size_t> (index)];
     }
     int16_t IndexOf_ (const TZDB_::time_zone* zone)
     {
-        const auto& zones = TZDB_::get_tzdb ().zones;
-        Require (zones.data () <= zone and zone < zones.data () + zones.size ());
+        const auto& zones = Database_ ().zones;
+        if (not(zones.data () <= zone and zone < zones.data () + zones.size ())) [[unlikely]] {
+            zone = Database_ ().locate_zone (zone->name ()); // a zone of a database reloaded since (reload_tzdb ()): this one's, by name
+        }
         return static_cast<int16_t> (zone - zones.data ());
     }
     chrono::seconds SinceEpoch_ (const Date& date, const TimeOfDay& tod)
@@ -542,7 +578,7 @@ optional<bool> Timezone::IsDaylightSavingsTime (const Date& date, const optional
 Common::StdCompat::expected<Timezone, DataExchange::BadFormatException> Timezone::ParseQuietly (const String& name)
 {
     try {
-        return Timezone{TZ_::eNamed, IndexOf_ (TZDB_::locate_zone (name.AsUTF8<string> ()))};
+        return Timezone{TZ_::eNamed, IndexOf_ (Database_ ().locate_zone (name.AsUTF8<string> ()))};
     }
     catch (...) {
         // no zone of that name - or the zone files missing
@@ -553,6 +589,11 @@ Common::StdCompat::expected<Timezone, DataExchange::BadFormatException> Timezone
 
 optional<Timezone> Timezone::GetCurrentNamed_ ()
 {
+#if qStroika_HasComponent_HinnantDate
+    if (sHinnantDatabaseGone_) [[unlikely]] {
+        return nullopt; // the program exiting, its database destroyed: local time by its offset (@see Database_)
+    }
+#endif
     /*
      *  Asked of the database again (it reads the system's setting: a file, or the registry) after a second at most, in case
      *  the setting changed - and, on POSIX, whenever TZ changes. Trivially destructible, so a thread can still use it while
@@ -586,13 +627,13 @@ optional<Timezone> Timezone::GetCurrentNamed_ ()
             if (name.starts_with (':')) {
                 name.remove_prefix (1);
             }
-            result = name.empty () ? kUTC : Timezone{TZ_::eNamed, IndexOf_ (TZDB_::locate_zone (string{name}))};
+            result = name.empty () ? kUTC : Timezone{TZ_::eNamed, IndexOf_ (Database_ ().locate_zone (string{name}))};
         }
         else {
-            result = Timezone{TZ_::eNamed, IndexOf_ (TZDB_::current_zone ())};
+            result = Timezone{TZ_::eNamed, IndexOf_ (Database_ ().current_zone ())};
         }
 #else
-        result = Timezone{TZ_::eNamed, IndexOf_ (TZDB_::current_zone ())};
+        result = Timezone{TZ_::eNamed, IndexOf_ (Database_ ().current_zone ())};
 #endif
     }
     catch (...) {
