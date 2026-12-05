@@ -137,7 +137,25 @@ namespace Stroika::Foundation::Time {
     }
     inline bool DateTime::operator== (const DateTime& rhs) const
     {
-        return ThreeWayComparer{}(*this, rhs) == 0;
+        return EqualsComparer{}(*this, rhs);
+    }
+
+    /*
+     ********************************************************************************
+     *************************** DateTime::EqualsComparer ***************************
+     ********************************************************************************
+     */
+
+    constexpr DateTime::EqualsComparer::EqualsComparer (DateTimeSupport::CompareStyle compareStyle) noexcept
+        : fCompareStyle{compareStyle}
+    {
+    }
+    inline bool DateTime::EqualsComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
+    {
+        if (fCompareStyle == DateTimeSupport::CompareStyle::eByMoment and lhs.GetTimezone () != rhs.GetTimezone ()) {
+            return ThreeWayComparer{}(lhs, rhs) == 0; // both converted to UTC
+        }
+        return lhs.GetDate () == rhs.GetDate () and lhs.GetTimeOfDay () == rhs.GetTimeOfDay () and lhs.GetTimezone () == rhs.GetTimezone ();
     }
 
     /*
@@ -146,8 +164,8 @@ namespace Stroika::Foundation::Time {
      ********************************************************************************
      */
 
-    constexpr DateTime::ThreeWayComparer::ThreeWayComparer (bool coerceToCommonTimezone)
-        : fCoerceToCommonTimezone{coerceToCommonTimezone}
+    constexpr DateTime::ThreeWayComparer::ThreeWayComparer (DateTimeSupport::CompareStyle compareStyle) noexcept
+        : fCompareStyle{compareStyle}
     {
     }
 

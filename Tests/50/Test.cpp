@@ -12,6 +12,7 @@
 
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/Locale.h"
+#include "Stroika/Foundation/Containers/SortedMapping.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -642,6 +643,7 @@ namespace {
         {
             DateTime now = DateTime::Now ();
             TestRoundTripFormatThenParseNoChange_ (now);
+            const DateTime nowWithNoZone{now.GetDate (), now.GetTimeOfDay ()}; // the short locale form has no time zone, so nor has what is read back
 
             constexpr bool kLocaleDateTimeFormatMaybeLossy_{true}; // 2 digit date - 03/04/05 parsed as 2005 on windows, and 1905 of glibc (neither wrong) - see StdCPctxTraits, but cannot consult it cuz we could be using any locale
             if (kLocaleDateTimeFormatMaybeLossy_) {
@@ -656,10 +658,10 @@ namespace {
                     d  = Date{nYear, d.GetMonth (), d.GetDayOfMonth ()};
                     dt = DateTime{dt, d};
                 }
-                EXPECT_EQ (now, dt); // if this fails, look at qCompilerAndStdLib_locale_time_get_reverses_month_day_with_2digit_year_Buggy
+                EXPECT_EQ (nowWithNoZone, dt); // if this fails, look at qCompilerAndStdLib_locale_time_get_reverses_month_day_with_2digit_year_Buggy
             }
             else {
-                EXPECT_EQ (now, DateTime::Parse (now.Format (DateTime::kShortLocaleFormatPattern), DateTime::kShortLocaleFormatPattern));
+                EXPECT_EQ (nowWithNoZone, DateTime::Parse (now.Format (DateTime::kShortLocaleFormatPattern), DateTime::kShortLocaleFormatPattern));
             }
         }
         {
@@ -986,6 +988,93 @@ namespace {
         EXPECT_EQ (noonUTC.AsTimezone (Timezone{5 * 60}).GetTimeOfDay (), (TimeOfDay{17, 0, 0}));
         // with no time zone there is nothing to convert from: the same date and time, now in the zone given
         EXPECT_EQ ((DateTime{Date{2026y, November, 16d}, TimeOfDay{12, 0, 0}}.AsTimezone (Timezone{5 * 60}).GetTimeOfDay ()), (TimeOfDay{12, 0, 0}));
+    }
+
+    /*
+     *  DateTime's comparisons - by moment (the default), or by date, time of day and time zone (CompareStyle eByMembers):
+     *  each a consistent order, its EqualsComparer equal exactly where its ThreeWayComparer returns equal
+     */
+    GTEST_TEST (Foundation_Time, DateTime_Compare_)
+    {
+        TraceContextBumper ctx{"DateTime_Compare_"};
+        const Date         day{2026y, December, 4d};
+        // US/Eastern and US/Pacific in winter, as fixed offsets - so these do not depend on the machine's time zone
+        const Timezone eastern{-5 * 60};
+        const Timezone pacific{-8 * 60};
+        const DateTime onePMEastern{day, TimeOfDay{13, 0, 0}, eastern}; // 18:00 UTC
+        const DateTime tenAMPacific{day, TimeOfDay{10, 0, 0}, pacific}; // 18:00 UTC: the same moment
+        const DateTime tenAMEastern{day, TimeOfDay{10, 0, 0}, eastern}; // 15:00 UTC
+        const DateTime nineAMPacific{day, TimeOfDay{9, 0, 0}, pacific}; // 17:00 UTC
+
+        // by moment (operator<=>, operator==): the same moment in another time zone is equal - so a Range contains it at its bound
+        EXPECT_EQ (onePMEastern, tenAMPacific);
+        EXPECT_LT (tenAMEastern, nineAMPacific);
+        EXPECT_TRUE ((Traversal::Range<DateTime>{onePMEastern, DateTime{day, TimeOfDay{14, 0, 0}, eastern}}.Contains (tenAMPacific)));
+        // without converting: not equal in another time zone; ordered by time of day, though 9AM US/Pacific is the later moment
+        EXPECT_FALSE ((DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(onePMEastern, tenAMPacific)));
+        EXPECT_EQ ((DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(nineAMPacific, tenAMEastern)), strong_ordering::less);
+
+        // one with no time zone counts as UTC, so with it there is still an order (https://github.com/SophistSolutions/Stroika/issues/1324)
+        {
+            const DateTime nineAMEastern{day, TimeOfDay{9, 0, 0}, eastern}; // 14:00 UTC
+            const DateTime tenNoZone{day, TimeOfDay{10, 0, 0}};             // 10:00 UTC
+            const DateTime onePMUTC{day, TimeOfDay{13, 0, 0}, Timezone::kUTC};
+            EXPECT_LT (tenNoZone, onePMUTC);
+            EXPECT_LT (onePMUTC, nineAMEastern);
+            EXPECT_LT (tenNoZone, nineAMEastern);
+            // each Range's bounds in order, so the union's are too
+            Traversal::Range<DateTime> a{DateTime{day, TimeOfDay{8, 0, 0}, eastern}, nineAMEastern}; // 13:00-14:00 UTC
+            Traversal::Range<DateTime> b{tenNoZone, DateTime{day, TimeOfDay{13, 30, 0}, Timezone::kUTC}};
+            Traversal::Range<DateTime> u = a.UnionBounds (b);
+            EXPECT_EQ (u.GetLowerBound (), tenNoZone);
+            EXPECT_EQ (u.GetUpperBound (), nineAMEastern);
+        }
+
+        // each a consistent order - antisymmetric and transitive - equal exactly where its EqualsComparer says so; and
+        // operator<=> and operator== are the defaults. Local times at hours no daylight saving change is near
+        {
+            vector<DateTime> samples;
+            for (const optional<Timezone>& tz : {Timezone::kUnknown, optional<Timezone>{Timezone::kUTC}, optional<Timezone>{eastern},
+                                                 optional<Timezone>{pacific}, optional<Timezone>{Timezone::kLocalTime}}) {
+                for (unsigned int hour : {9u, 10u, 12u, 13u, 15u, 18u}) {
+                    samples.push_back (DateTime{day, TimeOfDay{hour, 0, 0}, tz});
+                }
+            }
+            for (DateTimeSupport::CompareStyle style : {DateTimeSupport::CompareStyle::eByMoment, DateTimeSupport::CompareStyle::eByMembers}) {
+                DateTime::EqualsComparer   equal{style};
+                DateTime::ThreeWayComparer compare{style};
+                for (const DateTime& a : samples) {
+                    for (const DateTime& b : samples) {
+                        strong_ordering ab = compare (a, b);
+                        EXPECT_EQ (equal (a, b), ab == 0);
+                        EXPECT_TRUE ((ab == (0 <=> compare (b, a))));
+                        for (const DateTime& c : samples) {
+                            if (ab <= 0 and compare (b, c) <= 0 and not(compare (a, c) <= 0)) {
+                                ADD_FAILURE () << "not transitive: " << Characters::ToString (a).AsNarrowSDKString () << ", "
+                                               << Characters::ToString (b).AsNarrowSDKString () << ", "
+                                               << Characters::ToString (c).AsNarrowSDKString ();
+                            }
+                        }
+                    }
+                }
+            }
+            for (const DateTime& a : samples) {
+                for (const DateTime& b : samples) {
+                    EXPECT_EQ (a == b, DateTime::EqualsComparer{}(a, b));
+                    EXPECT_EQ (a <=> b, DateTime::ThreeWayComparer{}(a, b));
+                }
+            }
+        }
+
+        // a sorted container that stays sorted whatever the machine's time zone does: compared without converting
+        {
+            Containers::SortedMapping<DateTime, int> m{DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}};
+            m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}, 1);
+            m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kUTC}, 2);
+            m.Add (DateTime{day, TimeOfDay{12, 0, 0}}, 3);
+            EXPECT_EQ (m.size (), 3u);
+            EXPECT_EQ (m.Lookup (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kUTC}), optional<int>{2});
+        }
     }
 
     /*

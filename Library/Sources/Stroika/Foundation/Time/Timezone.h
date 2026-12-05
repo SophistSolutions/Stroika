@@ -170,7 +170,8 @@ namespace Stroika::Foundation::Time {
          *
          *  A DateTime in kLocalTime holds a wall-clock date and time, read in the operating system's local time zone each time it
          *  is converted (AsUTC (), comparing with another time zone, writing an offset). So the same value can mean a different
-         *  moment later - after the machine's time zone (or, on POSIX, TZ) changes - or on another machine.
+         *  moment later - after the machine's time zone (or, on POSIX, TZ) changes - or on another machine. So a sorted container
+         *  holding local times beside DateTimes in other time zones can go out of order: DateTime::ThreeWayComparer says what to do.
          *
          *  The local time zone is, on POSIX, the C library's (TZ, else /etc/localtime); on Windows, Windows' own setting (TZ is
          *  never examined there).
@@ -183,7 +184,7 @@ namespace Stroika::Foundation::Time {
     public:
         /**
          *  \brief No time zone - for a DateTime whose date and time are in none said: read as UTC by AsUTC (), as local time by
-         *         AsLocalTime (), and compared with any other DateTime as if in its time zone
+         *         AsLocalTime (), and as UTC compared by moment with a DateTime in a time zone (@see DateTime::ThreeWayComparer)
          */
 #if qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy
         static const optional<Timezone>& kUnknown; // defined constexpr

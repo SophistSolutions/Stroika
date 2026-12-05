@@ -1022,22 +1022,10 @@ Duration DateTime::Difference (const DateTime& rhs) const
  ********************************************************************************
  */
 
-strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
-{
-    if (lhs.GetTimezone () == rhs.GetTimezone () or (lhs.GetTimezone () == Timezone::kUnknown) or (rhs.GetTimezone () == Timezone::kUnknown)) {
-        if (auto cmp = lhs.GetDate () <=> rhs.GetDate (); cmp != strong_ordering::equal) {
-            return cmp;
-        }
-        return StdCompat::compare_three_way{}(lhs.GetTimeOfDay (), rhs.GetTimeOfDay ());
-    }
-    else if (fCoerceToCommonTimezone) {
-        return operator() (lhs.AsUTC (), rhs.AsUTC ());
-    }
-    else {
-        // if not coercing to common timezone, unclear how best to compare times. Probably default to the way we already compare datetime
-        // with first index being date, and then time, and only if those are the same use timezone as tie breaker
-        //
-        // This isn't a clearly good choice, so leave open the possability of changing this in the future -- LGP 2020-05-24
+namespace {
+    // by what is stored: the date, then the time of day, then the time zone
+    strong_ordering CompareConstituents_ (const DateTime& lhs, const DateTime& rhs)
+    {
         if (auto cmp = lhs.GetDate () <=> rhs.GetDate (); cmp != strong_ordering::equal) {
             return cmp;
         }
@@ -1046,6 +1034,15 @@ strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, con
         }
         return StdCompat::compare_three_way{}(lhs.GetTimezone (), rhs.GetTimezone ());
     }
+}
+
+strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
+{
+    if (fCompareStyle == DateTimeSupport::CompareStyle::eByMembers or lhs.GetTimezone () == rhs.GetTimezone ()) {
+        return CompareConstituents_ (lhs, rhs); // in one time zone, the order of the moments too (@see ThreeWayComparer)
+    }
+    // by moment: both in UTC - one with no time zone counting as UTC, as AsUTC () reads it
+    return CompareConstituents_ (lhs.AsUTC (), rhs.AsUTC ());
 }
 
 /*

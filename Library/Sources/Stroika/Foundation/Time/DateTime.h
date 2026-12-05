@@ -56,6 +56,32 @@ namespace Stroika::Foundation::Time {
 
     class Duration; // forward declare for Difference ()
 
+    /**
+     *  \brief Support for DateTime: the options of its comparers
+     */
+    namespace DateTimeSupport {
+
+        /**
+         *  \brief How DateTime's EqualsComparer and ThreeWayComparer compare two DateTimes in different time zones - in one time
+         *         zone, both styles compare the date, then the time of day
+         */
+        enum class CompareStyle {
+            /**
+             *  By moment - as if both were converted to UTC (AsUTC ()), so a DateTime with no time zone counts as UTC: 1PM
+             *  US/Eastern equals 10AM US/Pacific. The default - as operator<=> and operator== compare.
+             */
+            eByMoment,
+
+            /**
+             *  By what is stored - the date, then the time of day, then the time zone - with nothing converted. So the order never
+             *  changes, but between time zones it is not the order of the moments: 9AM US/Pacific (noon US/Eastern) sorts before
+             *  10AM US/Eastern.
+             */
+            eByMembers,
+        };
+
+    }
+
     /*
      *  Description:
      *
@@ -90,13 +116,10 @@ namespace Stroika::Foundation::Time {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
-     *        o Standard Stroika Comparison support (operator<=>,operator==, etc);
-     *
-     *          Also note - if the datetimes differ in their GetTimeZone() value, they are not necessarily 
-     *          considered different. If either one is unknown, they will both be treated as the same timezone. 
-     *          Otherwise, they will BOTH be converted to GMT, and compared as GMT.
-     *
-     *          This coercion to GMT can be avoided by optional constructor argument to DateTime::ThreeWayComparer
+     *        o Standard Stroika Comparison support (operator<=>,operator==, etc).
+     *        o operator<=> and operator== compare by moment - as if both were converted to UTC, a DateTime with no time zone
+     *          counting as UTC - so 1PM US/Eastern equals 10AM US/Pacific. DateTimeSupport::CompareStyle says how else
+     *          DateTime's comparers can compare, and when to.
      */
     class DateTime {
     public:
@@ -580,13 +603,18 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief By moment: ThreeWayComparer{} (it has the details)
          */
         nonvirtual strong_ordering operator<=> (const DateTime& rhs) const;
 
     public:
         /**
+         *  \brief The same moment: EqualsComparer{}
          */
         nonvirtual bool operator== (const DateTime& rhs) const;
+
+    public:
+        struct EqualsComparer;
 
     public:
         struct ThreeWayComparer;
@@ -665,16 +693,50 @@ namespace Stroika::Foundation::Time {
     };
 
     /**
+     *  \brief Whether two DateTimes are equal - by default, whether they are the same moment
+     *
+     *  It agrees with a ThreeWayComparer given the same CompareStyle: equal exactly where that returns equal.
+     */
+    struct DateTime::EqualsComparer : Common::ComparisonRelationDeclarationBase<Common::ComparisonRelationType::eEquals> {
+        constexpr EqualsComparer (DateTimeSupport::CompareStyle compareStyle = DateTimeSupport::CompareStyle::eByMoment) noexcept;
+
+        nonvirtual bool operator() (const DateTime& lhs, const DateTime& rhs) const;
+
+        DateTimeSupport::CompareStyle fCompareStyle;
+    };
+
+    /**
+     *  \brief Orders two DateTimes - by default by moment (DateTimeSupport::CompareStyle says how else)
+     *
+     *  By moment (eByMoment, the default, as operator<=> uses), two at the same moment are equal, whatever their time zones:
+     *  strictly a weak order, though the result is a strong_ordering, as Stroika's comparer concepts require.
+     *
+     *  Either way, two DateTimes in the same time zone compare by date and time of day, as that is the order of their moments -
+     *  except for a local clock reading that no moment has, in the hour skipped when daylight saving time starts.
+     *
+     *  It agrees with an EqualsComparer given the same CompareStyle: it returns equal exactly where that says equal.
+     *
+     *  \note A local time (Timezone::kLocalTime) has no fixed moment: it is read in the machine's time zone each time it is
+     *        converted. So comparing one by moment with a DateTime in another time zone (UTC, an offset, or none) can give
+     *        another answer once that time zone, or its rules, change - and a sorted container holding both then goes out of
+     *        order. (A Mapping<DateTime, T> or Set<DateTime> can be sorted too: their default backends are, as of Stroika
+     *        v3.0d26.) Where that matters, compare without converting:
+     *        \code
+     *            SortedMapping<DateTime, int> m{DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}};
+     *        \endcode
+     *        or keep the moments in UTC (DateTime::NowUTC (), AsUTC ()), which nothing has to convert to compare.
      */
     struct DateTime::ThreeWayComparer : Common::ComparisonRelationDeclarationBase<Common::ComparisonRelationType::eThreeWayCompare> {
-        /**
-         */
-        constexpr ThreeWayComparer (bool coerceToCommonTimezone = true);
+        constexpr ThreeWayComparer (DateTimeSupport::CompareStyle compareStyle = DateTimeSupport::CompareStyle::eByMoment) noexcept;
+        [[deprecated ("Since Stroika v3.0d26 - use DateTimeSupport::CompareStyle: eByMoment for true, "
+                      "eByMembers for false")]] constexpr ThreeWayComparer (bool coerceToCommonTimezone) noexcept
+            : ThreeWayComparer{coerceToCommonTimezone ? DateTimeSupport::CompareStyle::eByMoment : DateTimeSupport::CompareStyle::eByMembers}
+        {
+        }
 
-        /**
-         */
         nonvirtual strong_ordering operator() (const DateTime& lhs, const DateTime& rhs) const;
-        bool                       fCoerceToCommonTimezone;
+
+        DateTimeSupport::CompareStyle fCompareStyle;
     };
 
     /**
