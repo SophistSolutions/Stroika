@@ -73,9 +73,8 @@ namespace Stroika::Foundation::Time {
             eByMoment,
 
             /**
-             *  By what is stored - the date, then the time of day, then the time zone - with nothing converted. So the order never
-             *  changes, but between time zones it is not the order of the moments: 9AM US/Pacific (noon US/Eastern) sorts before
-             *  10AM US/Eastern.
+             *  By what is stored - the date, then the time of day, then the time zone - with nothing converted. Cheaper, but between
+             *  time zones it is not the order of the moments: 9AM US/Pacific (noon US/Eastern) sorts before 10AM US/Eastern.
              */
             eByMembers,
         };
@@ -96,9 +95,10 @@ namespace Stroika::Foundation::Time {
      * 
      *  \note   DateTime is only precise up to the nearest second - use TimePointSeconds for more precision.
      *
-     *  \note   DateTime values are (optionally) associated with a particular timezone. If the value of the timezone is localtime and
-     *          localtime changes, the DateTime then is relative to that new localtime. If the associated timezone is localtime, the
-     *          interpretation of that timezone happens at the time a request requires it.
+     *  \note   DateTime values are (optionally) associated with a particular timezone - UTC, a fixed offset, or a zone from the
+     *          time zone database, with its daylight saving time. One made in local time (Timezone::kLocalTime: Now (), AsLocalTime ())
+     *          takes the local time zone of when it was made, and keeps it: so its moment never changes, whatever happens to the
+     *          machine's time zone later.
      *
      *  \note   Time zones: handling them is complicated, and not quite portable - what local time is on each platform, and where
      *          Stroika's answer can differ from the C and C++ libraries' (TZ on Windows, say): @see Timezone (Timezone.h).
@@ -350,7 +350,8 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief Return the current DateTime, in Timezone::kLocalTime - on Windows, Windows' own time zone (TZ is examined only on POSIX)
+         *  \brief Return the current DateTime, in local time (Timezone::kLocalTime: the machine's time zone now, which it keeps) - on
+         *         Windows, Windows' own time zone (TZ is examined only on POSIX)
          */
         static DateTime Now () noexcept;
 
@@ -388,13 +389,13 @@ namespace Stroika::Foundation::Time {
         nonvirtual constexpr optional<Timezone> GetTimezone () const noexcept;
 
     public:
-        /** 
-         *  Creates a new DateTime object known to be in localtime. If this DateTime timezone is unknown, then the
-         *  the datetime will be just assumed to have been in localtime.
+        /**
+         *  \brief The same moment in local time - the machine's time zone now (Timezone::kLocalTime), which the result keeps
          *
-         *  From another time zone, it is converted by the local offset in effect at that moment.
+         *  With no time zone, its date and time are read as local.
          *
-         *  \post result.GetTimezone () == Timezone::kLocalTime
+         *  \post result.GetTimezone () != Timezone::kLocalTime: it is resolved (by name, where the time zone database has the
+         *        machine's zone; else as the offset local time has at that moment)
          */
         nonvirtual DateTime AsLocalTime () const;
 
@@ -625,6 +626,11 @@ namespace Stroika::Foundation::Time {
         nonvirtual DateTime AddSecondsToClockReading_ (int64_t seconds) const;
 
     private:
+        // Timezone::kLocalTime resolved, for a date and time read in it: the machine's zone now, by name where the time zone
+        // database has it - else the offset local time has for that date and time
+        static Timezone LocalTimezoneFor_ (const Date& date, const optional<TimeOfDay>& timeOfDay);
+
+    private:
         template <typename T>
         nonvirtual T As_Simple_ () const
 #if !qCompilerAndStdLib_template_requires_doesnt_work_with_specialization_Buggy
@@ -717,19 +723,12 @@ namespace Stroika::Foundation::Time {
      *  strictly a weak order, though the result is a strong_ordering, as Stroika's comparer concepts require.
      *
      *  Either way, two DateTimes in the same time zone compare by date and time of day, as that is the order of their moments -
-     *  except for a local clock reading that no moment has, in the hour skipped when daylight saving time starts.
+     *  except for a clock reading that no moment has, in the hour skipped when daylight saving time starts.
+     *
+     *  Either way, the order of two DateTimes never changes: each keeps its moment, whatever happens to the machine's time zone
+     *  later (a local time takes the local time zone of when it was made: @see Timezone::kLocalTime).
      *
      *  It agrees with an EqualsComparer given the same CompareStyle: it returns equal exactly where that says equal.
-     *
-     *  \note A local time (Timezone::kLocalTime) has no fixed moment: it is read in the machine's time zone each time it is
-     *        converted. So comparing one by moment with a DateTime in another time zone (UTC, an offset, or none) can give
-     *        another answer once that time zone, or its rules, change - and a sorted container holding both then goes out of
-     *        order. (A Mapping<DateTime, T> or Set<DateTime> can be sorted too: their default backends are, as of Stroika
-     *        v3.0d26.) Where that matters, compare without converting:
-     *        \code
-     *            SortedMapping<DateTime, int> m{DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}};
-     *        \endcode
-     *        or keep the moments in UTC (DateTime::NowUTC (), AsUTC ()), which nothing has to convert to compare.
      */
     struct DateTime::ThreeWayComparer : Common::ComparisonRelationDeclarationBase<Common::ComparisonRelationType::eThreeWayCompare> {
         constexpr ThreeWayComparer (DateTimeSupport::CompareStyle compareStyle = DateTimeSupport::CompareStyle::eByMoment) noexcept;

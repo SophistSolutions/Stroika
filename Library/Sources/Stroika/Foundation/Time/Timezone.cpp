@@ -487,6 +487,91 @@ Common::StdCompat::expected<Timezone, DataExchange::BadFormatException> Timezone
         DataExchange::BadFormatException{"no time zone named {} in the time zone database"_f(name)}};
 }
 
+optional<Timezone> Timezone::GetCurrentNamed_ ()
+{
+    /*
+     *  Asked of the database again (it reads the system's setting: a file, or the registry) after a second at most, in case
+     *  the setting changed - and, on POSIX, whenever TZ changes. Trivially destructible, so a thread can still use it while
+     *  its other thread_locals are destroyed.
+     */
+    struct Recent_ {
+        char                             fTZ[128]; // TZ's value when asked ("" while unset) - POSIX only
+        bool                             fTZUnset;
+        bool                             fValid;
+        optional<Timezone>               fZone;
+        chrono::steady_clock::time_point fAsOf;
+    };
+    static thread_local Recent_ tRecent_{};
+    const auto                  now = chrono::steady_clock::now ();
+#if qStroika_Platform_POSIX
+    const char* tz     = ::getenv ("TZ");
+    bool        sameTZ = (tz == nullptr) == tRecent_.fTZUnset and (tz == nullptr or ::strcmp (tz, tRecent_.fTZ) == 0);
+#else
+    constexpr bool sameTZ = true;
+#endif
+    if (tRecent_.fValid and sameTZ and now - tRecent_.fAsOf < chrono::seconds{1}) {
+        return tRecent_.fZone;
+    }
+    optional<Timezone> result;
+    try {
+#if qStroika_Platform_POSIX
+        // TZ, where set, as the C library reads it: the zone it names (with or without a leading ':'), or UTC where it is empty.
+        // std::chrono::current_zone () (libstdc++, as of 16) does not look at TZ - it names /etc/localtime's zone
+        if (tz != nullptr) {
+            string_view name{tz};
+            if (name.starts_with (':')) {
+                name.remove_prefix (1);
+            }
+            result = name.empty () ? kUTC : Timezone{TZ_::eNamed, IndexOf_ (TZDB_::locate_zone (string{name}))};
+        }
+        else {
+            result = Timezone{TZ_::eNamed, IndexOf_ (TZDB_::current_zone ())};
+        }
+#else
+        result = Timezone{TZ_::eNamed, IndexOf_ (TZDB_::current_zone ())};
+#endif
+    }
+    catch (...) {
+        // no zone of that name - TZ a POSIX rule string, say - or the zone files missing: no name for the machine's zone
+    }
+    /*
+     *  The name is trusted only where its zone agrees with local time as Stroika has it (on POSIX, the C library's; on Windows,
+     *  Windows' own setting) - now, and half a year from now, so in daylight saving time too. A name can say otherwise: a
+     *  container whose /etc/localtime names Etc/UTC but holds another zone's rules (which the C library reads); on Windows, a
+     *  zone ICU maps Windows' setting to, but with automatic daylight saving time turned off there. Where it does not, local
+     *  time is resolved to its offset instead.
+     */
+    auto agreesWithLocalTime = [] (const Timezone& named) {
+        const time_t now = ::time (nullptr);
+        for (time_t t : {now, now + 182 * 24 * 60 * 60}) {
+            DateTime  utc{t};
+            TimeOfDay tod = Memory::NullCoalesce (utc.GetTimeOfDay (), TimeOfDay{0});
+            if (optional<int> localOffset = Private_::GetLocalTimeOffsetAtUTC_ (utc.GetDate (), tod)) {
+                if (60 * named.GetBiasInMinutesAtUTC_ (utc.GetDate (), tod) != *localOffset) {
+                    return false;
+                }
+            }
+        }
+        return true;
+    };
+    if (result and result->IsNamed_ () and not agreesWithLocalTime (*result)) {
+        result = nullopt;
+    }
+    tRecent_.fZone  = result;
+    tRecent_.fAsOf  = now;
+    tRecent_.fValid = true;
+#if qStroika_Platform_POSIX
+    tRecent_.fTZUnset = tz == nullptr;
+    if (tz != nullptr and ::strlen (tz) >= size (tRecent_.fTZ)) {
+        tRecent_.fValid = false; // too long to keep: asked again next time
+    }
+    else {
+        (void)::strcpy (tRecent_.fTZ, tz == nullptr ? "" : tz);
+    }
+#endif
+    return result;
+}
+
 optional<String> Timezone::GetName () const
 {
     if (fTZ_ == TZ_::eNamed) {

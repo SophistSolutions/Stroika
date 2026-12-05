@@ -76,7 +76,7 @@ namespace Stroika::Foundation::Time {
      *      o   a fixed offset from UTC (-05:00), as ISO 8601 times carry
      *      o   a zone in the IANA time zone database (America/New_York): Parse () - with its rules, so its offset follows daylight
      *          saving time and the zone's history
-     *      o   kLocalTime - special: floating - the local time zone at the moment the value is used, not when it was made
+     *      o   kLocalTime - special: the machine's time zone, resolved when a DateTime is made with it (to one of the above)
      *  and a DateTime may have none (kUnknown).
      *
      *  \par The time zone database
@@ -90,11 +90,12 @@ namespace Stroika::Foundation::Time {
      *          o   POSIX: the C library's local time zone (mktime) - the TZ environment variable, else the system's (/etc/localtime)
      *          o   Windows: Windows' own time zone setting, by each year's rules (GetTimeZoneInformationForYear - a year outside
      *              1601-30827 as standard time). TZ is never examined on Windows.
-     *      It is looked up each time it is used, not when a DateTime is made: a DateTime in kLocalTime is a wall-clock date and
-     *      time, meaning whatever moment that is in the local time zone of then. Its offset from UTC depends on the date and time
-     *      (daylight saving time), so GetBiasFromUTC () and the like take them.
-     *      Which to use depends on what the time means: UTC for a moment, the same everywhere (when a log entry was written);
-     *      kLocalTime for a time on the local clock (lunch at noon), whatever moment that is where and when it is read.
+     *      A DateTime made in kLocalTime (DateTime::Now (), AsLocalTime ()) takes the local time zone of then, which it keeps: by
+     *      name, where the time zone database has it, so its offset follows that zone's daylight saving time; else as the offset
+     *      local time has for its date and time. So a DateTime's moment never changes after it is made - nor does the order of a
+     *      sorted container of them - whatever happens to the machine's time zone later.
+     *      kLocalTime itself still answers for the local time zone as it is when asked: its offset from UTC depends on the date
+     *      and time (daylight saving time), so GetBiasFromUTC () and the like take them.
      *
      *  \par Where Stroika's local time can differ from what other code says
      *      o   Windows, TZ set (Cygwin passes its TZ, an IANA name, to the programs it starts): the C library's time functions
@@ -160,15 +161,21 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief Local time, whatever it is when used - floating, not a zone fixed when a DateTime is made
+         *  \brief Local time: the machine's time zone - resolved when a DateTime is made with it, which then keeps that zone
          *
-         *  A DateTime in kLocalTime holds a wall-clock date and time, read in the operating system's local time zone each time it
-         *  is converted (AsUTC (), comparing with another time zone, writing an offset). So the same value can mean a different
-         *  moment later - after the machine's time zone (or, on POSIX, TZ) changes - or on another machine. So a sorted container
-         *  holding local times beside DateTimes in other time zones can go out of order: DateTime::ThreeWayComparer says what to do.
+         *  A DateTime made in kLocalTime (DateTime{date, timeOfDay, kLocalTime}, DateTime::Now (), AsLocalTime ()) takes the local
+         *  time zone of then: by its name in the time zone database where it has one there - and that zone agrees with local time
+         *  (below), now and half a year from now - so following that zone's daylight saving time; else (the zone files missing; on
+         *  POSIX, a TZ that names no zone, as a POSIX rule string - CET-1CEST,M3.5.0,M10.5.0/3) as the offset local time has for
+         *  that date and time. So its GetTimezone () is never kLocalTime, and its moment never changes - nor the order of a sorted
+         *  container of them - after the machine's time zone (or, on POSIX, TZ) does.
+         *
+         *  Asked itself (GetBiasFromUTC (), AsHHMM ()...), kLocalTime answers for the local time zone as it is when asked.
          *
          *  The local time zone is, on POSIX, the C library's (TZ, else /etc/localtime); on Windows, Windows' own setting (TZ is
          *  never examined there).
+         *
+         *  \note A DateTime cannot be made in kLocalTime in a constant expression: it is resolved when made, at run time.
          *
          *  @see Timezone - how each platform defines local time, and where Stroika's can differ from what the C and C++ libraries say
          *  @see GetCurrentLocaleTimezoneInfo () - its names and offsets
@@ -295,6 +302,10 @@ namespace Stroika::Foundation::Time {
         nonvirtual BiasInMinutesFromUTCType GetBiasInMinutesAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay) const;
         // a zone from the time zone database - whose offset changes with the moment (daylight saving time)
         nonvirtual constexpr bool IsNamed_ () const noexcept;
+        // the machine's time zone now, as the time zone database names it - nullopt where it has no name there (the zone files
+        // missing; on POSIX, a TZ that names no zone), or that zone disagrees with local time: what kLocalTime is resolved to,
+        // where it has one
+        static optional<Timezone> GetCurrentNamed_ ();
         friend class DateTime;
 
     private:

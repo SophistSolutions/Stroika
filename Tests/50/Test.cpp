@@ -831,7 +831,8 @@ namespace {
         EXPECT_EQ (utc.GetTimezone (), Timezone::kUTC);
         EXPECT_LE (before, utc);
         EXPECT_LE (utc, after.AddSeconds (1)); // time () has whole seconds; Windows' system time, milliseconds
-        EXPECT_EQ (DateTime::Now ().GetTimezone (), Timezone::kLocalTime);
+        EXPECT_TRUE (DateTime::Now ().GetTimezone ().has_value ());
+        EXPECT_NE (DateTime::Now ().GetTimezone (), Timezone::kLocalTime); // resolved when made: the local time zone of then
     }
 
     /*
@@ -981,7 +982,12 @@ namespace {
         const DateTime     noonUTC{Date{2026y, November, 16d}, TimeOfDay{12, 0, 0}, Timezone::kUTC};
         for (Timezone tz : {Timezone::kUTC, Timezone{5 * 60}, Timezone{-(3 * 60 + 30)}, Timezone::kLocalTime}) {
             DateTime d = noonUTC.AsTimezone (tz);
-            EXPECT_EQ (d.GetTimezone (), tz);
+            if (tz == Timezone::kLocalTime) {
+                EXPECT_NE (d.GetTimezone (), Timezone::kLocalTime); // resolved when made: the local time zone of then
+            }
+            else {
+                EXPECT_EQ (d.GetTimezone (), tz);
+            }
             EXPECT_EQ (d, noonUTC) << tz.ToString ().AsNarrowSDKString ();
             EXPECT_EQ (d.AsTimezone (Timezone{5 * 60}), noonUTC) << tz.ToString ().AsNarrowSDKString ();
         }
@@ -1066,7 +1072,7 @@ namespace {
             }
         }
 
-        // a sorted container that stays sorted whatever the machine's time zone does: compared without converting
+        // compared without converting - cheaper, but not by moment
         {
             Containers::SortedMapping<DateTime, int> m{DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}};
             m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}, 1);
@@ -1116,6 +1122,51 @@ namespace {
         const DateTime nineAM{Date{2026y, March, 7d}, TimeOfDay{9, 0, 0}, *newYork};
         EXPECT_EQ (nineAM.AddDays (1).GetTimeOfDay (), (TimeOfDay{9, 0, 0}));
         EXPECT_EQ (nineAM.AddDays (1).Difference (nineAM), Duration{"PT23H"});
+    }
+
+    /*
+     *  kLocalTime is resolved when a DateTime is made - to the machine's zone then, by name where the time zone database has it
+     *  (on POSIX, TZ's) - so a DateTime keeps its moment, and a sorted container its order, after the machine's zone changes
+     */
+    GTEST_TEST (Foundation_Time, DateTime_LocalTimeResolvedWhenMade_)
+    {
+        TraceContextBumper ctx{"DateTime_LocalTimeResolvedWhenMade_"};
+        const Date         day{2026y, July, 15d};
+        const TimeOfDay    noon{12, 0, 0};
+        EXPECT_NE ((DateTime{day, noon, Timezone::kLocalTime}.GetTimezone ()), Timezone::kLocalTime);
+        EXPECT_NE (DateTime::NowUTC ().AsLocalTime ().GetTimezone (), Timezone::kLocalTime);
+#if qStroika_Platform_POSIX
+        if (not Timezone::ParseQuietly ("America/New_York"sv)) {
+            GTEST_SKIP () << "no time zone database";
+        }
+        optional<DateTime>                       newYorkNoon;
+        Containers::SortedMapping<DateTime, int> byMoment;
+        {
+            ScopedTZ_ setTZ{"America/New_York"};
+            newYorkNoon = DateTime{day, noon, Timezone::kLocalTime}; // 16:00 UTC, in July
+            EXPECT_EQ (newYorkNoon->GetTimezone ()->GetName (), "America/New_York"sv);
+            byMoment.Add (*newYorkNoon, 1);
+            byMoment.Add (DateTime{day, TimeOfDay{17, 0, 0}, Timezone::kUTC}, 2);
+        }
+        {
+            // were it still read in the machine's zone, New York's noon would now be 06:30 UTC - before both the others
+            ScopedTZ_ setTZ{"Asia/Kolkata"};
+            EXPECT_EQ (newYorkNoon->AsUTC ().GetTimeOfDay (), (TimeOfDay{16, 0, 0}));
+            byMoment.Add (DateTime{day, TimeOfDay{16, 30, 0}, Timezone::kUTC}, 3);
+            vector<int> order;
+            for (const auto& kv : byMoment) {
+                order.push_back (kv.fValue);
+            }
+            EXPECT_EQ (order, (vector<int>{1, 3, 2}));
+            EXPECT_EQ (byMoment.Lookup (*newYorkNoon), optional<int>{1});
+        }
+        {
+            // a TZ that names no zone in the database (a POSIX rule string): the offset local time has for that date and time
+            ScopedTZ_ setTZ{"IST-5:30"};
+            DateTime  d{day, noon, Timezone::kLocalTime};
+            EXPECT_EQ (d.GetTimezone (), Timezone{5 * 60 + 30});
+        }
+#endif
     }
 
     /*
@@ -1568,7 +1619,8 @@ namespace {
             EXPECT_EQ (d2.GetTimeOfDay (), d.GetTimeOfDay ());
         }
         {
-            DateTime n1 = DateTime{Date{2015y, June, 9d}, TimeOfDay{19, 18, 42}, Timezone::kLocalTime};
+            // in UTC a Duration moves the clock by just that: 100 years of whole days keep the time of day
+            DateTime n1 = DateTime{Date{2015y, June, 9d}, TimeOfDay{19, 18, 42}, Timezone::kUTC};
             DateTime n2 = n1 - Duration{"P100Y"};
             EXPECT_EQ (n2.GetDate ().GetYear (), Year{(int)n1.GetDate ().GetYear () - 100});
 #if 0
@@ -1577,6 +1629,10 @@ namespace {
             EXPECT_TRUE (n2.GetDate ().GetDayOfMonth () == n1.GetDate ().GetDayOfMonth ());
 #endif
             EXPECT_EQ (n2.GetTimeOfDay (), n1.GetTimeOfDay ());
+            // in local time it is elapsed time - so where the zone's offset then differs (New York had no daylight saving time
+            // in 1915), so does the clock: exactly 100 years elapse
+            DateTime l1 = DateTime{Date{2015y, June, 9d}, TimeOfDay{19, 18, 42}, Timezone::kLocalTime};
+            EXPECT_EQ (l1.Difference (l1 - Duration{"P100Y"}), Duration{"P100Y"});
         }
     }
 }

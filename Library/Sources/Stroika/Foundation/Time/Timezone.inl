@@ -38,13 +38,7 @@ namespace Stroika::Foundation::Time {
      */
     inline constexpr Timezone Timezone::kUTC{TZ_::eUTC};
 
-    /**
-     *  Returns Timezone object in localtime timezone.
-     *
-     *  \note - LocalTime is a STICKY property. This does NOT return the FIXED OFFSET for the current local-time, but rather a special
-     *          Timezone which always references that global current timezone.
-     */
-    inline constexpr Timezone Timezone::kLocalTime{TZ_::eLocalTime};
+    inline constexpr Timezone Timezone::kLocalTime{TZ_::eLocalTime}; // resolved when a DateTime is made with it (@see kLocalTime)
 
 #if qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy
     namespace Private_ {

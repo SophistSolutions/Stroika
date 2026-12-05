@@ -182,6 +182,9 @@ DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz)
     , fTimeOfDay_{TimeOfDay{static_cast<unsigned> (tmTime.tm_hour), static_cast<unsigned> (tmTime.tm_min),
                             static_cast<unsigned> (tmTime.tm_sec), DataExchange::ValidationStrategy::eThrow}}
 {
+    if (tz == Timezone::kLocalTime) {
+        fTimezone_ = LocalTimezoneFor_ (fDate_, fTimeOfDay_);
+    }
 }
 
 DateTime::DateTime (const ::timespec& tmTime)
@@ -202,6 +205,9 @@ DateTime::DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz)
     , fDate_{mkDate_ (sysTime)}
     , fTimeOfDay_{mkTimeOfDay_ (sysTime)}
 {
+    if (tz == Timezone::kLocalTime) {
+        fTimezone_ = LocalTimezoneFor_ (fDate_, fTimeOfDay_);
+    }
 }
 
 DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
@@ -213,8 +219,19 @@ DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
         fDate_      = mkDate_ (sysTime);
         fTimeOfDay_ = mkTimeOfDay_ (sysTime);
     }
+    if (tz == Timezone::kLocalTime) {
+        fTimezone_ = LocalTimezoneFor_ (fDate_, fTimeOfDay_);
+    }
 }
 #endif
+
+Timezone DateTime::LocalTimezoneFor_ (const Date& date, const optional<TimeOfDay>& timeOfDay)
+{
+    if (optional<Timezone> named = Timezone::GetCurrentNamed_ ()) {
+        return *named;
+    }
+    return Timezone{Timezone::kLocalTime.GetBiasInMinutesFromUTC (date, Memory::NullCoalesce (timeOfDay, TimeOfDay{0}))};
+}
 
 DateTime DateTime::Parse (const String& rep, LocaleIndependentFormat format)
 {
@@ -627,45 +644,17 @@ optional<DateTime> DateTime::ParseQuietly_ (const wstring& rep, const time_get<w
     return DateTime{when, Timezone::kUnknown};
 }
 
-namespace {
-    /*
-     *  A UTC date and time in local time, by the offset in effect at that moment (@see Timezone::kLocalTime), or nullopt where
-     *  the platform cannot say (with a 32-bit time_t, before 1901 or after 2038; on Windows, outside 1601-30827).
-     *
-     *  Timezone::GetBiasFromUTC takes a time in that zone, so cannot do this: the UTC date and time, read as local, can be on
-     *  the other side of a daylight saving change from the moment they name.
-     */
-    optional<DateTime> UTCToLocal_ (const Date& d, const TimeOfDay& tod)
-    {
-        if (optional<int> offset = Time::Private_::GetLocalTimeOffsetAtUTC_ (d, tod)) {
-            DateTime local = DateTime{d, tod}.AddSeconds (*offset);
-            return DateTime{local.GetDate (), local.GetTimeOfDay (), Timezone::kLocalTime};
-        }
-        return nullopt;
-    }
-}
-
 DateTime DateTime::AsLocalTime () const
 {
-    if (GetTimezone () == Timezone::kUTC) {
-        TimeOfDay tod = Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0});
-        if (optional<DateTime> r = UTCToLocal_ (fDate_, tod)) {
-            return *r;
-        }
-        // the offset at these UTC fields read as local time - wrong only near a daylight saving change
-        DateTime tmp = AddSecondsToClockReading_ (Timezone::kLocalTime.GetBiasFromUTC (fDate_, tod));
-        return DateTime{tmp.GetDate (), tmp.GetTimeOfDay (), Timezone::kLocalTime};
+    if (not fTimezone_.has_value ()) {
+        return DateTime{fDate_, fTimeOfDay_, Timezone::kLocalTime}; // no time zone to convert from: its date and time, read as local
     }
-    else if (GetTimezone () == Timezone::kLocalTime) {
-        return *this;
+    // that moment in the machine's zone now: by name where the time zone database has it, else by the offset local time has then
+    DateTime utc = AsUTC ();
+    if (optional<Timezone> named = Timezone::GetCurrentNamed_ ()) {
+        return utc.AsTimezone (*named);
     }
-    else if (GetTimezone () == Timezone::kUnknown) {
-        return DateTime{GetDate (), GetTimeOfDay (), Timezone::kLocalTime};
-    }
-    else {
-        // Convert to UTC, and then back to localtime
-        return AsUTC ().AsLocalTime ();
-    }
+    return utc.AsTimezone (Timezone{Timezone::kLocalTime.GetBiasInMinutesAtUTC_ (utc.fDate_, Memory::NullCoalesce (utc.fTimeOfDay_, TimeOfDay{0}))});
 }
 
 DateTime DateTime::AsUTC () const

@@ -35,6 +35,9 @@ namespace Stroika::Foundation::Time {
         , fDate_{date}
         , fTimeOfDay_{timeOfDay}
     {
+        if (tz == Timezone::kLocalTime) {
+            fTimezone_ = LocalTimezoneFor_ (date, timeOfDay); // resolved now - so not in a constant expression
+        }
     }
     template <Common::ITimePoint T>
     DateTime::DateTime (T timePoint)
