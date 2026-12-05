@@ -11,6 +11,7 @@ There is code for managing Dates, Time Durations, RealTime values (ticks), and t
 - [Realtime.h](Realtime.h) - DurationSeconds, TimePointSeconds, GetTickCount (), etc...
 - [TimeOfDay.h](TimeOfDay.h) - intra-day time
 - [Timezone.h](Timezone.h)
+- [ZoneNeutralDateTime.h](ZoneNeutralDateTime.h) - a date and time of day in no time zone (a clock reading)
 
 ## Things considered and intentionally omitted
 

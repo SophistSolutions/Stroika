@@ -22,6 +22,7 @@
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
 #include "Stroika/Foundation/Time/Realtime.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 #include "Stroika/Foundation/Traversal/DiscreteRange.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
@@ -1165,6 +1166,30 @@ namespace {
             ScopedTZ_ setTZ{"IST-5:30"};
             DateTime  d{day, noon, Timezone::kLocalTime};
             EXPECT_EQ (d.GetTimezone (), Timezone{5 * 60 + 30});
+        }
+#endif
+    }
+
+    /*
+     *  ZoneNeutralDateTime: a date and time of day in no time zone, ordered by them - a DateTime made of one reads it in the
+     *  zone given, by default local time
+     */
+    GTEST_TEST (Foundation_Time, ZoneNeutralDateTime_)
+    {
+        TraceContextBumper        ctx{"ZoneNeutralDateTime_"};
+        const Date                day{2026y, December, 24d};
+        const ZoneNeutralDateTime opens{day, TimeOfDay{9, 0, 0}};
+        EXPECT_LT (opens, (ZoneNeutralDateTime{day, TimeOfDay{10, 0, 0}}));
+        EXPECT_EQ (opens, (ZoneNeutralDateTime{DateTime{day, TimeOfDay{9, 0, 0}, Timezone{-5 * 60}}}));
+        EXPECT_EQ ((DateTime{opens, Timezone{-5 * 60}}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{14, 0, 0}));
+        const DateTime local{opens}; // local time: resolved now
+        EXPECT_NE (local.GetTimezone (), Timezone::kLocalTime);
+        EXPECT_EQ (local.GetTimeOfDay (), (TimeOfDay{9, 0, 0}));
+        EXPECT_EQ (ZoneNeutralDateTime{local}, opens);
+#if qStroika_Platform_POSIX
+        {
+            ScopedTZ_ setTZ{"IST-5:30"};
+            EXPECT_EQ ((DateTime{opens}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{3, 30, 0}));
         }
 #endif
     }

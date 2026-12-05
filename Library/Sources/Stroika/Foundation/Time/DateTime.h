@@ -54,7 +54,8 @@ namespace Stroika::Foundation::Time {
 
     using Characters::String;
 
-    class Duration; // forward declare for Difference ()
+    class Duration;            // forward declare for Difference ()
+    class ZoneNeutralDateTime; // forward declare for its constructor
 
     /**
      *  \brief Support for DateTime: the options of its comparers
@@ -133,6 +134,10 @@ namespace Stroika::Foundation::Time {
          *  explicit DateTime (time_t unixEpochTime)
          *      Creates a DateTime object in UTC, using UNIX Epoch time.
          *
+         *  explicit DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz = Timezone::kLocalTime)
+         *      Its date and time of day, read in tz - by default in local time: the machine's time zone now, which the
+         *      DateTime keeps (@see Timezone::kLocalTime).
+         *
          *  explicit DateTime (const timespec& tmTime), and on POSIX explicit DateTime (const timeval& tmTime)
          *      The same: a moment since the UNIX Epoch, so in UTC (the fraction of a second dropped).
          *
@@ -164,6 +169,7 @@ namespace Stroika::Foundation::Time {
         constexpr explicit DateTime (const DateTime& dt, const Date& updateDate) noexcept;
         constexpr explicit DateTime (const DateTime& dt, const TimeOfDay& updateTOD) noexcept;
         constexpr DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const optional<Timezone>& tz = Timezone::kUnknown) noexcept;
+        explicit DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz = Timezone::kLocalTime);
         explicit DateTime (time_t unixEpochTime);
         explicit DateTime (const ::tm& tmTime, const optional<Timezone>& tz = Timezone::kUnknown);
         explicit DateTime (const ::timespec& tmTime);

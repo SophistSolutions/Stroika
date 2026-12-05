@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 
 #include "DateTime.h"
 
@@ -168,6 +169,11 @@ DateTime::FormatException::FormatException ()
  *********************************** DateTime ***********************************
  ********************************************************************************
  */
+
+DateTime::DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz)
+    : DateTime{clockReading.GetDate (), clockReading.GetTimeOfDay (), tz}
+{
+}
 
 DateTime::DateTime (time_t unixEpochTime)
     : DateTime{UTCFromUnixTime_ (unixEpochTime)}
