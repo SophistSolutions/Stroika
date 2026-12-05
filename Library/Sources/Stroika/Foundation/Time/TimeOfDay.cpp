@@ -52,35 +52,72 @@ namespace {
 #endif
 
 namespace {
-    constexpr bool      kLocaleIndependent_iso8601_PerformanceOptimization_ = true; // TBD if this is actual performance help or not
-    optional<TimeOfDay> LocaleIndependent_Parse_iso8601_ (const String& rep)
-    {
-        int hour   = 0;
-        int minute = 0;
-        int secs   = 0;
-        DISABLE_COMPILER_MSC_WARNING_START (4996) // MSVC SILLY WARNING ABOUT USING swscanf_s
-        if (::swscanf (rep.As<wstring> ().c_str (), L"%d:%d:%d", &hour, &minute, &secs) >= 2) {
-            hour   = std::max (hour, 0);
-            hour   = std::min (hour, 23);
-            minute = std::max (minute, 0);
-            minute = std::min (minute, 59);
-            secs   = std::max (secs, 0);
-            secs   = std::min (secs, 59);
-            return TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (secs)};
+    constexpr bool kLocaleIndependent_iso8601_PerformanceOptimization_ = true; // TBD if this is actual performance help or not
+}
+
+optional<TimeOfDay> TimeOfDay::LocaleIndependent_Parse_iso8601_ (const String& rep)
+{
+    int     hour   = 0;
+    int     minute = 0;
+    int     secs   = 0;
+    int     ncc    = 0;
+    wstring repW   = rep.As<wstring> ();
+    DISABLE_COMPILER_MSC_WARNING_START (4996) // MSVC SILLY WARNING ABOUT USING swscanf_s
+    int nItems = ::swscanf (repW.c_str (), L"%d:%d%n:%d%n", &hour, &minute, &ncc, &secs, &ncc);
+    DISABLE_COMPILER_MSC_WARNING_END (4996)
+    if (nItems >= 2) {
+        hour                 = std::max (hour, 0);
+        hour                 = std::min (hour, 23);
+        minute               = std::max (minute, 0);
+        minute               = std::min (minute, 59);
+        secs                 = std::max (secs, 0);
+        secs                 = std::min (secs, 59);
+        const wchar_t* after = repW.c_str () + ncc;
+        uint32_t       ns    = nItems >= 3 ? ReadISO8601Fraction_ (after) : 0;
+        return TimeOfDay{chrono::seconds{(hour * 60 + minute) * 60 + secs} + chrono::nanoseconds{ns}};
+    }
+    return nullopt;
+}
+
+ASCII* TimeOfDay::WriteISO8601_ (ASCII* p) const
+{
+    auto put2 = [&p] (unsigned int n) {
+        *p++ = static_cast<ASCII> ('0' + n / 10);
+        *p++ = static_cast<ASCII> ('0' + n % 10);
+    };
+    put2 (GetHours ());
+    *p++ = ':';
+    put2 (GetMinutes ());
+    *p++ = ':';
+    put2 (GetSeconds ());
+    if (uint32_t ns = GetNanoseconds (); ns != 0) {
+        // as few digits as hold it exactly, in groups of 3: milli, micro or nanoseconds
+        int digits = ns % 1'000'000 == 0 ? 3 : (ns % 1'000 == 0 ? 6 : 9);
+        *p++       = '.';
+        for (int i = 0, d = 100'000'000; i < digits; ++i, d /= 10) {
+            *p++ = static_cast<ASCII> ('0' + ns / d % 10);
         }
-        DISABLE_COMPILER_MSC_WARNING_END (4996)
-        return nullopt;
     }
-    String LocaleIndependent_Format_iso8601_ (uint32_t timeInSeconds)
-    {
-        uint32_t hour    = timeInSeconds / (60 * 60);
-        uint32_t minutes = (timeInSeconds - hour * 60 * 60) / 60;
-        uint32_t secs    = timeInSeconds - hour * 60 * 60 - minutes * 60;
-        Assert (hour >= 0 and hour < 24);
-        Assert (minutes >= 0 and minutes < 60);
-        Assert (secs >= 0 and secs < 60);
-        return "{:02}:{:02}:{:02}"_f(hour, minutes, secs);
+    return p;
+}
+
+uint32_t TimeOfDay::ReadISO8601Fraction_ (const wchar_t*& p)
+{
+    if ((*p != '.' and *p != ',') or not(L'0' <= p[1] and p[1] <= L'9')) {
+        return 0;
     }
+    ++p;
+    uint32_t ns = 0;
+    int      i  = 0;
+    for (; L'0' <= *p and *p <= L'9'; ++p, ++i) {
+        if (i < 9) {
+            ns = ns * 10 + static_cast<uint32_t> (*p - L'0');
+        }
+    }
+    for (; i < 9; ++i) {
+        ns *= 10;
+    }
+    return ns;
 }
 
 /*
@@ -160,7 +197,7 @@ TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int secon
     }
 }
 TimeOfDay::TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy)
-    : fTime_{t}
+    : fSeconds_{t}
 {
     switch (validationStrategy) {
         case DataExchange::ValidationStrategy::eAssertion:
@@ -172,7 +209,7 @@ TimeOfDay::TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStr
             }
             break;
     }
-    Assert (fTime_ < kMaxSecondsPerDay);
+    Assert (fSeconds_ < kMaxSecondsPerDay);
 }
 
 TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l)
@@ -352,7 +389,8 @@ String TimeOfDay::Format (const locale& l) const
 String TimeOfDay::Format (const String& formatPattern) const
 {
     if (kLocaleIndependent_iso8601_PerformanceOptimization_ and formatPattern == kISO8601Format) {
-        return LocaleIndependent_Format_iso8601_ (fTime_);
+        ASCII buf[20];
+        return String{span<const ASCII> (buf, WriteISO8601_ (buf))};
     }
     return Format (locale{}, formatPattern);
 }
@@ -374,13 +412,14 @@ String TimeOfDay::Format (const locale& l, const String& formatPattern) const
 
 void TimeOfDay::ClearSecondsField ()
 {
-    Assert (fTime_ < kMaxSecondsPerDay);
-    int hour    = fTime_ / (60 * 60);
-    int minutes = (fTime_ - hour * 60 * 60) / 60;
-    int secs    = fTime_ - hour * 60 * 60 - minutes * 60;
+    Assert (fSeconds_ < kMaxSecondsPerDay);
+    int hour    = fSeconds_ / (60 * 60);
+    int minutes = (fSeconds_ - hour * 60 * 60) / 60;
+    int secs    = fSeconds_ - hour * 60 * 60 - minutes * 60;
     Assert (hour >= 0 and hour < 24);
     Assert (minutes >= 0 and minutes < 60);
     Assert (secs >= 0 and secs < 60);
-    fTime_ -= secs;
-    Assert (fTime_ < kMaxSecondsPerDay);
+    fSeconds_ -= secs;
+    fNanoseconds_ = 0;
+    Assert (fSeconds_ < kMaxSecondsPerDay);
 }

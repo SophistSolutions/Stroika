@@ -45,9 +45,6 @@
  *      @todo   Future directions consider representing as big struct
  *          o   And maybe store cached string reps for common cases as optimization and
  *              store cached second-offset (mutable) for quick compares
- *          o   Note for timeofday it COULD be enhanced in the future to store TOD as
- *              fractional number of seconds. COULD use LINUX style struct with number of seconds and fixed
- *              point like number of nanoseconds (or some such)
  */
 
 namespace Stroika::Foundation::Time {
@@ -94,7 +91,7 @@ namespace Stroika::Foundation::Time {
      *  \note   DateTime constructors REQUIRE valid inputs, and any operations which might overflow throw range_error
      *          instead of creating invalid values.
      * 
-     *  \note   DateTime is only precise up to the nearest second - use TimePointSeconds for more precision.
+     *  \note   DateTime is precise to the nanosecond (its TimeOfDay's precision).
      *
      *  \note   DateTime values are (optionally) associated with a particular timezone - UTC, a fixed offset, or a zone from the
      *          time zone database, with its daylight saving time. One made in local time (Timezone::kLocalTime: Now (), AsLocalTime ())
@@ -157,8 +154,9 @@ namespace Stroika::Foundation::Time {
          *        time_point, tm, timespec, timeval, SYSTEMTIME, FILETIME), whose values come from outside the program: they throw a
          *        FormatException (Date's or TimeOfDay's) for one out of range.
          * 
-         *  \note Since DateTime is only precise up to the nearest second, some constructions (like from time_point)
-         *        will necessarily round/lose precision.
+         *  \note A DateTime is precise to the nanosecond (its TimeOfDay): a time_point, timespec, timeval or FILETIME keeps its
+         *        fraction of a second, to the nanosecond (a floating-point one rounded to the nearest, a finer integral one
+         *        truncated), a SYSTEMTIME its milliseconds; a time_t and a tm have none.
          *
          *  \note No default constructor: no date and time is a natural default. For no value, use optional<DateTime>.
          */
@@ -206,18 +204,20 @@ namespace Stroika::Foundation::Time {
     public:
         /**
          *  \brief ISO 8601's date-time, as RFC 3339 profiles it - the format to prefer for DateTime data you store or exchange:
-         *         simple, readable, its sort order works naturally (alphabetical == by time), and the date-time of JSON APIs, XML
+         *         simple, readable, its sort order works naturally (alphabetical == by time, for times at one offset whose
+         *         fractions of a second are written with the same number of digits), and the date-time of JSON APIs, XML
          *         Schema and most formats designed since. (RFC 1123's lives on in older protocols - HTTP, email - for
          *         compatibility.) It is what Stroika itself writes: a VariantValue - so JSON - holds a DateTime in this format.
          *
-         *  Format writes the date, then T and the time (if it has one), then Z for UTC, or the offset - or nothing, if its time
-         *  zone is unknown:
+         *  Format writes the date, then T and the time (if it has one) - with a fraction of a second where there is one, in 3, 6
+         *  or 9 digits (milli, micro or nanoseconds, as needed) - then Z for UTC, or the offset - or nothing, if its time zone is
+         *  unknown:
          *      2026-10-05T21:30:00Z
-         *      2026-10-05T17:30:00-04:00
+         *      2026-10-05T17:30:00.250-04:00
          *      2026-10-05
          *
-         *  Parse takes those, with t or a space in place of the T, seconds with a fraction (dropped - a DateTime keeps whole
-         *  seconds), and an offset written -0400 or -04.
+         *  Parse takes those, with t or a space in place of the T, a fraction after a '.' or ',' in any number of digits (those
+         *  past the ninth dropped), and an offset written -0400 or -04.
          *
          *  See https://datatracker.ietf.org/doc/html/rfc3339
          */
@@ -358,6 +358,8 @@ namespace Stroika::Foundation::Time {
         /**
          *  \brief Return the current DateTime, in local time (Timezone::kLocalTime: the machine's time zone now, which it keeps) - on
          *         Windows, Windows' own time zone (TZ is examined only on POSIX)
+         *
+         *  To the system clock's precision: on POSIX the nanosecond, on Windows the millisecond (NowUTC (): 100ns).
          */
         static DateTime Now () noexcept;
 
@@ -366,8 +368,9 @@ namespace Stroika::Foundation::Time {
          *  \brief Return the current DateTime in UTC
          *
          *  Prefer it wherever UTC is wanted (an HTTP Date header, say): Now ().AsUTC () works out the local time zone's offset
-         *  twice (on POSIX, with mktime, under the C library's timezone lock), and is ambiguous in the hour that repeats when
-         *  daylight saving time ends.
+         *  twice, and is ambiguous in the hour that repeats when daylight saving time ends.
+         *
+         *  To the system clock's precision: on POSIX the nanosecond, on Windows 100ns.
          */
         static DateTime NowUTC () noexcept;
 
@@ -637,6 +640,20 @@ namespace Stroika::Foundation::Time {
         static Timezone LocalTimezoneFor_ (const Date& date, const optional<TimeOfDay>& timeOfDay);
 
     private:
+        // a moment, in UTC: seconds since the Epoch (UNIX time), and nanoseconds past that second (\pre < 1,000,000,000)
+        static DateTime FromUnixTime_ (time_t seconds, uint32_t nanoseconds);
+        template <typename DURATION>
+        static DateTime FromSysTime_ (const time_point<chrono::system_clock, DURATION>& t);
+
+    private:
+        // the fraction of a second, in nanoseconds - 0 for no time of day
+        nonvirtual constexpr uint32_t GetNanoseconds_ () const;
+
+    private:
+        // the moment, as a system_clock time - what As<time_point> converts from, to any clock
+        nonvirtual chrono::system_clock::time_point AsSystemClockTimePoint_ () const;
+
+    private:
         template <typename T>
         nonvirtual T As_Simple_ () const
 #if !qCompilerAndStdLib_template_requires_doesnt_work_with_specialization_Buggy
@@ -650,9 +667,9 @@ namespace Stroika::Foundation::Time {
         nonvirtual time_point<CLOCK_T, DURATION_T> As_TP_ () const;
 
     private:
-        optional<Timezone> fTimezone_;
-        Date               fDate_;
-        optional<TimeOfDay> fTimeOfDay_; // for now - still can be 'empty' - but API (as of v2.1d4) disallows passing in or getting out empty TimeOfDay
+        optional<Timezone>  fTimezone_;
+        Date                fDate_;
+        optional<TimeOfDay> fTimeOfDay_; // empty for a date alone
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling

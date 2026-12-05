@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <chrono>
 #include <climits>
 #include <compare>
 #include <locale>
@@ -24,9 +25,6 @@
  *  \note Code-Status:  <a href="Code-Status.md#Release">Release</a>
  *
  * TODO:
- *      @todo   Consider having some way to support double as TimeOfDay (or maybe float). Don't want the
- *              complexity of the chrono code, but some of the power ;-). Not sure how to compromise.
- *
  *      @todo   I'm not sure eCurrentLocale_WithZerosStripped is a good idea. Not sure if better
  *              to use separate format print arg or???
  *
@@ -49,7 +47,24 @@ namespace Stroika::Foundation::Time {
      * Description:
      *      A time value - which is assumed to be within a given day - e.g 2:30 pm.
      * 
-     *      TimeOfDay precision is up to the second (use TimePointSeconds for more precision).
+     *      TimeOfDay is precise to the nanosecond: whole seconds since midnight (GetAsSecondsCount ()), and the fraction of a
+     *      second, in nanoseconds (GetNanoseconds ()) - so a C++ time (std::chrono, timespec) keeps its fraction through one.
+     *
+     *  \note Why whole seconds and nanoseconds, two uint32_t:
+     *        o Nanoseconds is the finest unit of any time Stroika meets - POSIX's timespec and libstdc++'s system_clock;
+     *          Windows' FILETIME is 100ns, libc++'s clock and SQL's timestamps microseconds, JavaScript and BSON
+     *          milliseconds - so each converts in and out exactly. It is POSIX's own split (timespec: seconds and
+     *          nanoseconds), and the unit of Java's LocalTime and JavaScript's Temporal; .NET counts 100ns ticks, Python
+     *          microseconds - integers all.
+     *        o Integers, not floating point, so exact: two TimeOfDays read from the same text compare and hash equal, and
+     *          write the same text. A double cannot hold 0.1s (12.1 is stored just below it), and a float's steps are
+     *          about 8ms apart late in a day.
+     *        o One type, not a template: std::chrono's hh_mm_ss makes the precision a template parameter, so every API
+     *          that takes a time of day must be a template too, or choose one. TimeOfDay fixes it at the nanosecond, and
+     *          is made from any chrono duration.
+     *        o Whole seconds kept in their own field, so code that needs only them (hours, minutes, most formats) reads
+     *          them directly, rather than dividing a count of nanoseconds by a billion.
+     *        The cost: 8 bytes, where whole seconds alone (before Stroika v3.0d26) took 4.
      *
      *  \note this implies NO NOTION of timezone. Its a time relative to midnight of a given day.
      *
@@ -90,6 +105,18 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief The time sinceMidnight - any std::chrono::duration (a Duration too) - to the nanosecond: a floating-point one
+         *         rounded to the nearest (a Duration's 12.1 seconds is stored just below 12.1), a finer integral one truncated
+         *
+         *  \pre 0 <= sinceMidnight < 24 hours - unless validationStrategy is eThrow, which throws a FormatException instead
+         */
+        template <typename REP, typename PERIOD>
+        constexpr explicit TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight);
+        template <typename REP, typename PERIOD>
+        TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
+
+    public:
+        /**
          */
         nonvirtual TimeOfDay& operator= (TimeOfDay&&) noexcept = default;
         nonvirtual TimeOfDay& operator= (const TimeOfDay&)     = default;
@@ -97,7 +124,9 @@ namespace Stroika::Foundation::Time {
     public:
         /**
          *  \note https://en.cppreference.com/w/cpp/locale/time_get/get and https://en.cppreference.com/w/cpp/locale/time_put/put
-         *        equivalent to "%H:%M:%S"
+         *        equivalent to "%H:%M:%S" - but Format () and Parse () given kISO8601Format also write and read a fraction of a
+         *        second, as ISO 8601 allows: written where a TimeOfDay has one, in 3, 6 or 9 digits (milli, micro or nanoseconds,
+         *        as needed), after a '.'; read after a '.' or ',', in any number of digits (those past the ninth dropped)
          *
          *  \note leading zeros in hours, minutes, seconds, required, not optional
          *  \note this is locale-independent
@@ -184,12 +213,21 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief whole seconds since midnight - the fraction of the last is GetNanoseconds ()
+         *
          *  \post {return} < kMaxSecondsPerDay
          */
-        nonvirtual constexpr uint32_t GetAsSecondsCount () const; // seconds since StartOfDay (midnight)
+        nonvirtual constexpr uint32_t GetAsSecondsCount () const;
 
     public:
         /**
+         *  \brief the fraction of the second, in nanoseconds - 0..999,999,999 - after GetAsSecondsCount ()'s whole seconds
+         */
+        nonvirtual constexpr uint32_t GetNanoseconds () const;
+
+    public:
+        /**
+         *  \brief the seconds field set to 0 - and so the fraction of a second too
          */
         nonvirtual void ClearSecondsField ();
 
@@ -257,7 +295,22 @@ namespace Stroika::Foundation::Time {
         nonvirtual String ToString () const;
 
     private:
-        uint32_t fTime_;
+        // for DateTime (a friend) too: ISO 8601's text - HH:MM:SS, then the fraction of a second where there is one, in 3, 6 or 9
+        // digits after a '.' - written at p (at most 18 characters); returns the end
+        nonvirtual Characters::ASCII* WriteISO8601_ (Characters::ASCII* p) const;
+
+        // for DateTime (a friend) too: ISO 8601's fraction of a second at p - a '.' or ',', then digits - moving p past it; its
+        // nanoseconds (digits past the ninth dropped), or 0 where p has none
+        static uint32_t ReadISO8601Fraction_ (const wchar_t*& p);
+
+        // Parse (rep, kISO8601Format)'s work, locale-independent: HH:MM[:SS[.fraction]]
+        static optional<TimeOfDay> LocaleIndependent_Parse_iso8601_ (const String& rep);
+
+        friend class DateTime;
+
+    private:
+        uint32_t fSeconds_{};     // since midnight: < kMaxSecondsPerDay
+        uint32_t fNanoseconds_{}; // the fraction of that second: < 1,000,000,000
     };
 
     class TimeOfDay::FormatException : public Execution::Exception<runtime_error> {

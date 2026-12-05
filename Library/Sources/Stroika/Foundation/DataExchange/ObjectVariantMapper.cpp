@@ -250,13 +250,26 @@ TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::DurationSecon
 template <>
 TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::TimeOfDay> ()
 {
+    // seconds since midnight, a whole number, as a TimeOfDay has always been written - or, for one with a fraction of a second,
+    // ISO 8601 text (12:34:56.250), which keeps the fraction exactly where a floating number would not (JSON writes 6
+    // significant digits by default). Either is read back, as is a floating number of seconds
     FromObjectMapperType<Time::TimeOfDay> fromObjectMapper = [] ([[maybe_unused]] const ObjectVariantMapper&,
                                                                  const Time::TimeOfDay* fromObjOfTypeT) -> VariantValue {
-        return VariantValue{fromObjOfTypeT->GetAsSecondsCount ()};
+        if (fromObjOfTypeT->GetNanoseconds () == 0) {
+            return VariantValue{fromObjOfTypeT->GetAsSecondsCount ()};
+        }
+        return VariantValue{fromObjOfTypeT->Format (Time::TimeOfDay::kISO8601Format)};
     };
     ToObjectMapperType<Time::TimeOfDay> toObjectMapper = [] ([[maybe_unused]] const ObjectVariantMapper&, const VariantValue& d,
                                                              Time::TimeOfDay* intoObjOfTypeT) -> void {
-        *reinterpret_cast<TimeOfDay*> (intoObjOfTypeT) = TimeOfDay{d.As<uint32_t> ()};
+        if (d.GetType () == VariantValue::eString and d.As<String> ().Contains (':')) {
+            *reinterpret_cast<TimeOfDay*> (intoObjOfTypeT) = TimeOfDay::Parse (d.As<String> (), TimeOfDay::kISO8601Format);
+        }
+        else {
+            // rounded to the nanosecond - but not up to midnight, which is the next day's
+            chrono::nanoseconds t = chrono::round<chrono::nanoseconds> (chrono::duration<double>{d.As<double> ()});
+            *reinterpret_cast<TimeOfDay*> (intoObjOfTypeT) = TimeOfDay{min (t, chrono::nanoseconds{chrono::hours{24}} - chrono::nanoseconds{1})};
+        }
     };
     return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (TimeOfDay)};
 }

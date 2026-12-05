@@ -931,7 +931,7 @@ namespace {
         using Time::DateTime;
         using Traversal::Range;
         Debug::TraceContextBumper ctx{"::SelfSignedCert"};
-        DateTime                  now = DateTime::Now ();
+        DateTime                  now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
         Range<DateTime>           validDates{now, now + Time::Duration{"P1Y"sv}};
         auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{
             .fValidDates = validDates, .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}});
@@ -974,7 +974,7 @@ namespace {
         Debug::TraceContextBumper ctx{"::PEMFileIO"};
 
         {
-            DateTime        now = DateTime::Now ();
+            DateTime        now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
             Range<DateTime> validDates{now, now + Time::Duration{"P1Y"sv}};
 
             String commonName = "localhost"sv;

@@ -52,7 +52,8 @@ namespace {
 
 #if qStroika_Platform_Windows
 namespace {
-    TimeOfDay mkTimeOfDay_ (const ::SYSTEMTIME& sysTime)
+    // its time of day, to the millisecond - and nanoseconds past that, where a FILETIME's 100ns units give them
+    TimeOfDay mkTimeOfDay_ (const ::SYSTEMTIME& sysTime, uint32_t subMillisecondNanoseconds = 0)
     {
         ::WORD hour   = max (sysTime.wHour, static_cast<WORD> (0));
         hour          = min (hour, static_cast<WORD> (23));
@@ -60,7 +61,9 @@ namespace {
         minute        = min (minute, static_cast<WORD> (59));
         ::WORD secs   = max (sysTime.wSecond, static_cast<WORD> (0));
         secs          = min (secs, static_cast<WORD> (59));
-        return TimeOfDay{hour, minute, secs, DataExchange::ValidationStrategy::eThrow};
+        ::WORD millis = min (sysTime.wMilliseconds, static_cast<WORD> (999));
+        return TimeOfDay{chrono::seconds{TimeOfDay{hour, minute, secs, DataExchange::ValidationStrategy::eThrow}.GetAsSecondsCount ()} +
+                         chrono::milliseconds{millis} + chrono::nanoseconds{subMillisecondNanoseconds}};
     }
     Date mkDate_ (const SYSTEMTIME& sysTime)
     {
@@ -86,8 +89,9 @@ namespace {
         t.wMinute = static_cast<WORD> (minutes);
 
         seconds -= (60 * 60 * hours + 60 * minutes);
-        seconds   = min (seconds, 59U);
-        t.wSecond = static_cast<WORD> (seconds);
+        seconds         = min (seconds, 59U);
+        t.wSecond       = static_cast<WORD> (seconds);
+        t.wMilliseconds = static_cast<WORD> (tod.GetNanoseconds () / 1'000'000);
         return t;
     }
 #endif
@@ -142,14 +146,25 @@ namespace {
         return secs;
     }
 
-    // a time_t's UTC date and time - by calendar arithmetic, not gmtime_r, which (glibc's) takes the time zone lock all threads
-    // share, though UTC has no time zone to read
-    DateTime UTCFromUnixTime_ (time_t unixEpochTime)
+    // a time_t's UTC date and time, and nanoseconds past that second - by calendar arithmetic, not gmtime_r, which (glibc's)
+    // takes the time zone lock all threads share, though UTC has no time zone to read
+    DateTime UTCFromUnixTime_ (time_t unixEpochTime, uint32_t nanoseconds = 0)
     {
+        Require (nanoseconds < 1'000'000'000);
         const chrono::sys_seconds t{chrono::seconds{unixEpochTime}};
         const chrono::sys_days    day = chrono::floor<chrono::days> (t);
         return DateTime{Date{chrono::year_month_day{day}, DataExchange::ValidationStrategy::eThrow},
-                        TimeOfDay{static_cast<uint32_t> ((t - day).count ())}, Timezone::kUTC};
+                        TimeOfDay{chrono::seconds{t - day} + chrono::nanoseconds{nanoseconds}}, Timezone::kUTC};
+    }
+
+    // a count of a second's units - a timespec's tv_nsec, a timeval's tv_usec - in nanoseconds; checked, as it comes from
+    // outside the program
+    uint32_t SubsecondNanoseconds_ (long long count, long long unitsPerSecond)
+    {
+        if (count < 0 or count >= unitsPerSecond) [[unlikely]] {
+            Execution::Throw (TimeOfDay::FormatException::kThe);
+        }
+        return static_cast<uint32_t> (count * (1'000'000'000 / unitsPerSecond));
     }
 }
 
@@ -194,13 +209,13 @@ DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz)
 }
 
 DateTime::DateTime (const ::timespec& tmTime)
-    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_nsec: a DateTime holds whole seconds
+    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec, SubsecondNanoseconds_ (tmTime.tv_nsec, 1'000'000'000))}
 {
 }
 
 #if qStroika_Platform_POSIX
 DateTime::DateTime (const timeval& tmTime)
-    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec)} // ignoring tv_usec: a DateTime holds whole seconds
+    : DateTime{UTCFromUnixTime_ (tmTime.tv_sec, SubsecondNanoseconds_ (tmTime.tv_usec, 1'000'000))}
 {
 }
 #endif
@@ -222,14 +237,28 @@ DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
 {
     ::SYSTEMTIME sysTime{};
     if (::FileTimeToSystemTime (&fileTime, &sysTime)) {
-        fDate_      = mkDate_ (sysTime);
-        fTimeOfDay_ = mkTimeOfDay_ (sysTime);
+        // the SYSTEMTIME has milliseconds; the FILETIME's 100ns units past them, the rest of the fraction
+        uint64_t ticks = (static_cast<uint64_t> (fileTime.dwHighDateTime) << 32) | fileTime.dwLowDateTime;
+        fDate_         = mkDate_ (sysTime);
+        fTimeOfDay_    = mkTimeOfDay_ (sysTime, static_cast<uint32_t> (ticks % 10'000 * 100));
     }
     if (tz == Timezone::kLocalTime) {
         fTimezone_ = LocalTimezoneFor_ (fDate_, fTimeOfDay_);
     }
 }
 #endif
+
+DateTime DateTime::FromUnixTime_ (time_t seconds, uint32_t nanoseconds)
+{
+    return UTCFromUnixTime_ (seconds, nanoseconds);
+}
+
+chrono::system_clock::time_point DateTime::AsSystemClockTimePoint_ () const
+{
+    // the whole seconds since the Epoch (time_t's), then the fraction - the same in any time zone: offsets are whole minutes
+    return chrono::system_clock::from_time_t (As<time_t> ()) +
+           chrono::duration_cast<chrono::system_clock::duration> (chrono::nanoseconds{GetNanoseconds_ ()});
+}
 
 Timezone DateTime::LocalTimezoneFor_ (const Date& date, const optional<TimeOfDay>& timeOfDay)
 {
@@ -382,24 +411,23 @@ auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, 
                 // https://www.rfc-editor.org/rfc/rfc822#section-5 says can be upper or lower case T, or even ' ', but 'T' preferred/most common/recommended
                 if (*startOfTimePart == 'T' or *startOfTimePart == 't' or *startOfTimePart == ' ') [[likely]] {
                     ++numCharsConsumed;
-                    int   hour{};
-                    int   minute{};
-                    int   second{};
-                    int   ncc{};
-                    float secsFloat{};
+                    int hour{};
+                    int minute{};
+                    int second{};
+                    int ncc{};
                     DISABLE_COMPILER_MSC_WARNING_START (4996) // MSVC SILLY WARNING ABOUT USING swscanf_s
-                    int nItems = ::swscanf (startOfTimePart + 1, L"%d:%d:%f%n", &hour, &minute, &secsFloat, &ncc);
+                    int nItems = ::swscanf (startOfTimePart + 1, L"%d:%d:%d%n", &hour, &minute, &second, &ncc);
                     DISABLE_COMPILER_MSC_WARNING_END (4996)
-                    if (nItems == 3 and ncc >= 8) {
-                        // for now we only support integral number of seconds, but allow reading to not fail if fractions given
-                        second = static_cast<int> (secsFloat);
-                    }
-                    else {
+                    if (not(nItems == 3 and ncc >= 8)) {
                         return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
                     }
-                    numCharsConsumed += ncc; // @todo fix - this is count of wchar_t not necessary full 'char32_t' characters
-                    t = TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second),
-                                  DataExchange::ValidationStrategy::eThrow};
+                    const wchar_t* afterSeconds = startOfTimePart + 1 + ncc;
+                    uint32_t       nanoseconds  = TimeOfDay::ReadISO8601Fraction_ (afterSeconds); // 0 if no fraction follows
+                    numCharsConsumed += static_cast<int> (afterSeconds - (startOfTimePart + 1)); // @todo fix - this is count of wchar_t not necessary full 'char32_t' characters
+                    t = TimeOfDay{chrono::seconds{TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute),
+                                                            static_cast<unsigned> (second), DataExchange::ValidationStrategy::eThrow}
+                                                      .GetAsSecondsCount ()} +
+                                  chrono::nanoseconds{nanoseconds}};
                 }
             }
             // see about timezone (aka time-offset)
@@ -706,11 +734,11 @@ DateTime DateTime::Now () noexcept
 DateTime DateTime ::NowUTC () noexcept
 {
 #if qStroika_Platform_POSIX
-    return DateTime{::time (nullptr)}; // seconds since the Epoch (00:00:00 UTC, January 1, 1970): already UTC
+    return DateTime{chrono::system_clock::now ()}; // since the Epoch (00:00:00 UTC, January 1, 1970): already UTC
 #elif qStroika_Platform_Windows
-    ::SYSTEMTIME st{};
-    ::GetSystemTime (&st);
-    return DateTime{st, Timezone::kUTC};
+    ::FILETIME ft{};
+    ::GetSystemTimePreciseAsFileTime (&ft); // UTC, in 100ns units
+    return DateTime{ft, Timezone::kUTC};
 #else
     AssertNotImplemented ();
     return DateTime{};
@@ -747,20 +775,15 @@ String DateTime::Format (LocaleIndependentFormat format) const
     switch (format) {
         case LocaleIndependentFormat::eISO8601: {
             if (1000 <= year and year <= 9999) [[likely]] {
-                ASCII  buf[32];
+                ASCII  buf[48];
                 ASCII* p = Put2Digits_ (Put2Digits_ (buf, year / 100), year % 100);
                 *p++     = '-';
                 p        = Put2Digits_ (p, static_cast<unsigned int> (fDate_.GetMonth ()));
                 *p++     = '-';
                 p        = Put2Digits_ (p, static_cast<unsigned int> (fDate_.GetDayOfMonth ()));
                 if (fTimeOfDay_.has_value ()) {
-                    unsigned int s = fTimeOfDay_->GetAsSecondsCount ();
-                    *p++           = 'T';
-                    p              = Put2Digits_ (p, s / (60 * 60));
-                    *p++           = ':';
-                    p              = Put2Digits_ (p, s / 60 % 60);
-                    *p++           = ':';
-                    p              = Put2Digits_ (p, s % 60);
+                    *p++ = 'T';
+                    p    = fTimeOfDay_->WriteISO8601_ (p);
                     if (fTimezone_) {
                         if (fTimezone_ == Timezone::kUTC) {
                             *p++ = 'Z';
@@ -1015,7 +1038,7 @@ timespec DateTime::As_Simple_ () const
 {
     timespec tspec;
     tspec.tv_sec  = As<time_t> ();
-    tspec.tv_nsec = 0; // IGNORE tv_nsec because we currently don't support fractional seconds in DateTime
+    tspec.tv_nsec = GetNanoseconds_ (); // the same in any time zone: offsets are whole minutes
     return tspec;
 }
 
@@ -1036,7 +1059,16 @@ timespec DateTime::As_Simple_ () const
 
 DateTime DateTime::Add (const Duration& d) const
 {
-    return AddSeconds (d.As<int64_t> ());
+    // its whole seconds as AddSeconds () adds them (elapsed time), then its fraction - carried into the seconds where the two
+    // fractions pass one; the fraction itself is the clock reading's in any time zone, as offsets are whole minutes
+    const chrono::seconds     whole       = chrono::floor<chrono::seconds> (d);
+    const int64_t             nanoseconds = GetNanoseconds_ () + chrono::round<chrono::nanoseconds> (d - whole).count ();
+    DateTime                  result      = AddSeconds (whole.count () + nanoseconds / 1'000'000'000);
+    const chrono::nanoseconds fraction{nanoseconds % 1'000'000'000};
+    if (fraction != chrono::nanoseconds{0} or result.fTimeOfDay_.has_value ()) {
+        result.fTimeOfDay_ = TimeOfDay{chrono::seconds{GetSecondCount_ (result.fTimeOfDay_)} + fraction};
+    }
+    return result;
 }
 
 DateTime DateTime::AddDays (int days) const
@@ -1080,7 +1112,8 @@ DateTime DateTime::AddSecondsToClockReading_ (int64_t seconds) const
         return DateTime{GetDate ().Add (days{dayDiff}), nullopt, GetTimezone ()}; // whole days added to a date alone: still a date alone
     }
     else {
-        return DateTime{GetDate ().Add (days{dayDiff}), TimeOfDay{static_cast<uint32_t> (n)}, GetTimezone ()};
+        // whole seconds added: the fraction of a second stays
+        return DateTime{GetDate ().Add (days{dayDiff}), TimeOfDay{chrono::seconds{n} + chrono::nanoseconds{GetNanoseconds_ ()}}, GetTimezone ()};
     }
 }
 
@@ -1091,7 +1124,8 @@ Duration DateTime::Difference (const DateTime& rhs) const
         int64_t dayDiff = static_cast<int64_t> (GetDate ().GetJulianRep ()) - static_cast<int64_t> (rhs.GetDate ().GetJulianRep ());
         Time::DurationSeconds intraDaySecDiff = static_cast<Time::DurationSeconds> (GetSecondCount_ (GetTimeOfDay ())) -
                                                 static_cast<Time::DurationSeconds> (GetSecondCount_ (rhs.GetTimeOfDay ()));
-        return Duration{Time::DurationSeconds (kSecondsPerDay_ * dayDiff) + intraDaySecDiff};
+        Time::DurationSeconds fractionDiff{(static_cast<double> (GetNanoseconds_ ()) - static_cast<double> (rhs.GetNanoseconds_ ())) / 1e9};
+        return Duration{Time::DurationSeconds (kSecondsPerDay_ * dayDiff) + intraDaySecDiff + fractionDiff};
     }
     else {
         return AsUTC ().Difference (rhs.AsUTC ());

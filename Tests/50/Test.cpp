@@ -376,7 +376,8 @@ namespace {
             EXPECT_EQ (t2.GetHours (), 23);
             EXPECT_EQ (t2.GetMinutes (), 59);
             EXPECT_EQ (t2.GetSeconds (), 59);
-            EXPECT_EQ (t2, TimeOfDay::kMax);
+            EXPECT_EQ (t2.GetAsSecondsCount (), TimeOfDay::kMax.GetAsSecondsCount ()); // kMax: the last nanosecond of that second
+            EXPECT_LT (t2, TimeOfDay::kMax);
             TestRoundTripFormatThenParseNoChange_ (t2);
         }
         {
@@ -647,7 +648,8 @@ namespace {
         {
             DateTime now = DateTime::Now ();
             TestRoundTripFormatThenParseNoChange_ (now);
-            const DateTime nowWithNoZone{now.GetDate (), now.GetTimeOfDay ()}; // the short locale form has no time zone, so nor has what is read back
+            // the short locale form has no time zone, and whole seconds, so nor has what is read back
+            const DateTime nowWithNoZone{now.GetDate (), TimeOfDay{now.GetTimeOfDay ()->GetAsSecondsCount ()}};
 
             constexpr bool kLocaleDateTimeFormatMaybeLossy_{true}; // 2 digit date - 03/04/05 parsed as 2005 on windows, and 1905 of glibc (neither wrong) - see StdCPctxTraits, but cannot consult it cuz we could be using any locale
             if (kLocaleDateTimeFormatMaybeLossy_) {
@@ -871,6 +873,87 @@ namespace {
         tv.tv_sec = kWhen;
         EXPECT_EQ (DateTime{tv}.GetTimezone (), Timezone::kUTC);
         EXPECT_EQ (DateTime{tv}.AsLocalTime ().AsUTC (), fromTimeT);
+#endif
+    }
+
+    /*
+     *  A TimeOfDay - so a DateTime - is precise to the nanosecond: a C++ time keeps its fraction of a second through one, as does
+     *  ISO 8601 text, and arithmetic and comparisons count it
+     */
+    GTEST_TEST (Foundation_Time, DateTime_SubSecond_)
+    {
+        TraceContextBumper ctx{"DateTime_SubSecond_"};
+        {
+            const TimeOfDay t{1500ms};
+            EXPECT_EQ (t.GetAsSecondsCount (), 1u);
+            EXPECT_EQ (t.GetNanoseconds (), 500'000'000u);
+            EXPECT_LT (TimeOfDay{1s}, TimeOfDay{1s + 1ns});
+            EXPECT_EQ (TimeOfDay::kMax.GetAsSecondsCount (), TimeOfDay::kMaxSecondsPerDay - 1);
+            EXPECT_EQ (TimeOfDay::kMax.GetNanoseconds (), 999'999'999u);
+            EXPECT_EQ (TimeOfDay{Duration{0.25}}.GetNanoseconds (), 250'000'000u);
+            // a floating-point duration rounded to the nanosecond: a Duration's 12.1 seconds is stored just below 12.1
+            EXPECT_EQ (TimeOfDay{Duration{12.1}}.GetNanoseconds (), 100'000'000u);
+            EXPECT_EQ (TimeOfDay{Duration{12.1}}.Format (TimeOfDay::kISO8601Format), "00:00:12.100"sv);
+            EXPECT_EQ (TimeOfDay{chrono::duration<double>{86'399.9999999999}}, TimeOfDay::kMax); // rounded up no further than the day's last nanosecond
+            EXPECT_EQ (TimeOfDay{chrono::duration<int64_t, std::pico>{1'999}}.GetNanoseconds (), 1u); // an integral one finer than that: truncated
+            EXPECT_THROW ((TimeOfDay{24h, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
+        }
+        {
+            const chrono::seconds kHMS = 12h + 34min + 56s;
+            EXPECT_EQ (TimeOfDay{kHMS}.Format (TimeOfDay::kISO8601Format), "12:34:56"sv);
+            EXPECT_EQ (TimeOfDay{kHMS + 250ms}.Format (TimeOfDay::kISO8601Format), "12:34:56.250"sv);
+            EXPECT_EQ (TimeOfDay{kHMS + 1us}.Format (TimeOfDay::kISO8601Format), "12:34:56.000001"sv);
+            EXPECT_EQ (TimeOfDay{kHMS + 1ns}.Format (TimeOfDay::kISO8601Format), "12:34:56.000000001"sv);
+            EXPECT_EQ (TimeOfDay::Parse ("12:34:56,5"sv, TimeOfDay::kISO8601Format), TimeOfDay{kHMS + 500ms});
+            EXPECT_EQ (TimeOfDay::Parse ("12:34:56.1234567891"sv, TimeOfDay::kISO8601Format), TimeOfDay{kHMS + 123'456'789ns}); // past the ninth digit, dropped
+        }
+        const Date oct5{Time::Year{2026}, October, 5d};
+        {
+            for (chrono::nanoseconds f : {123'456'789ns, chrono::nanoseconds{1us}, chrono::nanoseconds{1ns}}) {
+                DateTime d{oct5, TimeOfDay{21h + 30min + f}, Timezone::kUTC};
+                EXPECT_EQ (DateTime::Parse (d.Format (DateTime::kISO8601Format), DateTime::kISO8601Format), d) << d.Format (DateTime::kISO8601Format);
+            }
+            EXPECT_EQ ((DateTime{oct5, TimeOfDay{21h + 30min + 123'456'789ns}, Timezone::kUTC}.Format (DateTime::kISO8601Format)),
+                       "2026-10-05T21:30:00.123456789Z"sv);
+        }
+        {
+            // a time_point, to the system clock's precision (libc++'s: microseconds; Windows': 100ns), and a timespec, to the
+            // nanosecond, both ways
+            const auto tp = chrono::time_point_cast<chrono::system_clock::duration> (
+                chrono::sys_time<chrono::nanoseconds>{chrono::nanoseconds{1'700'000'000'123'456'789}});
+            EXPECT_EQ (DateTime{tp}.GetTimeOfDay ()->GetNanoseconds (),
+                       static_cast<uint32_t> (chrono::duration_cast<chrono::nanoseconds> (tp.time_since_epoch () % 1s).count ()));
+            EXPECT_EQ (DateTime{tp}.As<chrono::system_clock::time_point> (), tp);
+            const chrono::time_point<chrono::system_clock, chrono::duration<double>> floatingTP{chrono::duration<double>{12.1}};
+            EXPECT_EQ (DateTime{floatingTP}.GetTimeOfDay ()->GetNanoseconds (), 100'000'000u); // rounded too, as a duration is
+            ::timespec ts{};
+            ts.tv_sec             = 1'234'567'890;
+            ts.tv_nsec            = 987'654'321;
+            const ::timespec back = DateTime{ts}.As<::timespec> ();
+            EXPECT_EQ (back.tv_sec, ts.tv_sec);
+            EXPECT_EQ (back.tv_nsec, ts.tv_nsec);
+            ts.tv_nsec = 1'000'000'000;
+            EXPECT_THROW (DateTime{ts}, TimeOfDay::FormatException); // from outside the program: checked
+        }
+        {
+            // arithmetic: a fraction carried into the seconds, and counted in a difference; zones keep it
+            const DateTime d{oct5, TimeOfDay{10s + 900ms}, Timezone::kUTC};
+            EXPECT_EQ (d.Add (Duration{0.2}), (DateTime{oct5, TimeOfDay{11s + 100ms}, Timezone::kUTC}));
+            EXPECT_NEAR ((d.Add (Duration{1.25}) - d).count (), 1.25, 1e-9);
+            EXPECT_LT (d, d.Add (Duration{1e-9}));
+            const DateTime edt{oct5, TimeOfDay{17h + 30min + 123ns}, Timezone{-4 * 60}};
+            EXPECT_EQ (edt.AsUTC ().GetTimeOfDay ()->GetNanoseconds (), 123u);
+            EXPECT_EQ (edt.AsUTC ().AsTimezone (Timezone{-4 * 60}), edt);
+        }
+#if qStroika_Platform_Windows
+        {
+            // a FILETIME's 100ns units, and a SYSTEMTIME's milliseconds
+            const time_t     unixSeconds = DateTime{oct5, TimeOfDay{21, 30, 0}, Timezone::kUTC}.As<time_t> ();
+            const uint64_t   ticks       = (static_cast<uint64_t> (unixSeconds) + 11'644'473'600ull) * 10'000'000 + 1'234'567;
+            const ::FILETIME ft{static_cast<::DWORD> (ticks), static_cast<::DWORD> (ticks >> 32)};
+            EXPECT_EQ (DateTime{ft}.GetTimeOfDay ()->GetNanoseconds (), 123'456'700u);
+            EXPECT_EQ (DateTime{ft}.As<::SYSTEMTIME> ().wMilliseconds, 123);
+        }
 #endif
     }
 
@@ -1897,8 +1980,14 @@ namespace {
             EXPECT_EQ (edt.Format (DateTime::kISO8601Format), "2026-10-05T17:30:00-04:00"sv);
             EXPECT_EQ (DateTime{oct5}.Format (DateTime::kISO8601Format), "2026-10-05"sv);
             for (string_view s : {"2026-10-05T17:30:00-04:00"sv, "2026-10-05t17:30:00-04:00"sv, "2026-10-05 17:30:00-04:00"sv,
-                                  "2026-10-05T17:30:00.25-04:00"sv, "2026-10-05T17:30:00-0400"sv, "2026-10-05T17:30:00-04"sv}) {
+                                  "2026-10-05T17:30:00-0400"sv, "2026-10-05T17:30:00-04"sv}) {
                 EXPECT_EQ (DateTime::Parse (String{s}, DateTime::kISO8601Format), edt) << s;
+            }
+            // with a fraction of a second, written in as few groups of 3 digits as hold it
+            const DateTime edtAndAQuarter = edt.Add (Duration{0.25});
+            EXPECT_EQ (edtAndAQuarter.Format (DateTime::kISO8601Format), "2026-10-05T17:30:00.250-04:00"sv);
+            for (string_view s : {"2026-10-05T17:30:00.25-04:00"sv, "2026-10-05T17:30:00,25-04:00"sv, "2026-10-05T17:30:00.250000-04:00"sv}) {
+                EXPECT_EQ (DateTime::Parse (String{s}, DateTime::kISO8601Format), edtAndAQuarter) << s;
             }
         }
         {

@@ -4,6 +4,24 @@
 
 namespace Stroika::Foundation::Time {
 
+    namespace Private_ {
+        /*
+         *  d to the nanosecond: a floating-point duration rounded to the nearest - a Duration's 12.1 seconds is stored just
+         *  below 12.1, so flooring it would give 12.099999999 - and an integral one finer than a nanosecond floored (the rest
+         *  dropped)
+         */
+        template <typename REP, typename PERIOD>
+        constexpr chrono::nanoseconds ToNanoseconds_ (const chrono::duration<REP, PERIOD>& d)
+        {
+            if constexpr (chrono::treat_as_floating_point_v<REP>) {
+                return chrono::round<chrono::nanoseconds> (d);
+            }
+            else {
+                return chrono::floor<chrono::nanoseconds> (d);
+            }
+        }
+    }
+
     /*
      ********************************************************************************
      ************************************ TimeOfDay *********************************
@@ -11,22 +29,51 @@ namespace Stroika::Foundation::Time {
      */
 
     inline constexpr TimeOfDay::TimeOfDay (uint32_t t)
-        : fTime_{t}
+        : fSeconds_{t}
     {
         Require (t < kMaxSecondsPerDay);
-        Assert (fTime_ < kMaxSecondsPerDay);
+        Assert (fSeconds_ < kMaxSecondsPerDay);
     }
     inline constexpr TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds)
         : TimeOfDay{static_cast<uint32_t> (((hour * 60) + minute) * 60 + seconds)}
     {
-        Assert (fTime_ < kMaxSecondsPerDay);
+        Assert (fSeconds_ < kMaxSecondsPerDay);
+    }
+    template <typename REP, typename PERIOD>
+    constexpr TimeOfDay::TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight)
+    {
+        Require (sinceMidnight.count () >= 0 and sinceMidnight < chrono::hours{24});
+        chrono::nanoseconds ns = Private_::ToNanoseconds_ (sinceMidnight);
+        if (ns >= chrono::hours{24}) [[unlikely]] {
+            ns = chrono::hours{24} - chrono::nanoseconds{1}; // a floating-point sinceMidnight within half a nanosecond of 24 hours
+        }
+        fSeconds_     = static_cast<uint32_t> (chrono::floor<chrono::seconds> (ns).count ());
+        fNanoseconds_ = static_cast<uint32_t> ((ns - chrono::floor<chrono::seconds> (ns)).count ());
+        Ensure (fSeconds_ < kMaxSecondsPerDay and fNanoseconds_ < 1'000'000'000);
+    }
+    template <typename REP, typename PERIOD>
+    TimeOfDay::TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight, DataExchange::ValidationStrategy validationStrategy)
+        : TimeOfDay{0u}
+    {
+        if (not(sinceMidnight.count () >= 0 and sinceMidnight < chrono::hours{24})) [[unlikely]] {
+            if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {
+                Execution::Throw (FormatException::kThe);
+            }
+            Require (false);
+        }
+        *this = TimeOfDay{sinceMidnight};
     }
     inline constexpr TimeOfDay    TimeOfDay::kMin{0};
-    inline constexpr TimeOfDay    TimeOfDay::kMax{TimeOfDay::kMaxSecondsPerDay - 1};
+    inline constexpr TimeOfDay    TimeOfDay::kMax{chrono::nanoseconds{chrono::hours{24}} - chrono::nanoseconds{1}};
     inline constexpr unsigned int TimeOfDay::GetAsSecondsCount () const
     {
-        Ensure (fTime_ < kMaxSecondsPerDay);
-        return fTime_;
+        Ensure (fSeconds_ < kMaxSecondsPerDay);
+        return fSeconds_;
+    }
+    inline constexpr uint32_t TimeOfDay::GetNanoseconds () const
+    {
+        Ensure (fNanoseconds_ < 1'000'000'000);
+        return fNanoseconds_;
     }
     constexpr uint8_t TimeOfDay::GetHours () const
     {

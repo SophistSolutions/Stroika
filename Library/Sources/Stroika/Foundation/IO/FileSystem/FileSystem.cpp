@@ -120,7 +120,11 @@ DateTime IO::FileSystem::Ptr::GetFileLastModificationDate (const filesystem::pat
 #if qStroika_Platform_POSIX
     struct stat s{};
     FileSystem::Exception::ThrowPOSIXErrNoIfNegative (::stat (fileName.generic_string ().c_str (), &s), fileName);
-    return DateTime{s.st_mtime};
+#if qStroika_Platform_MacOS
+    return DateTime{s.st_mtimespec}; // POSIX's st_mtim, under macOS's name: to the nanosecond
+#else
+    return DateTime{s.st_mtim}; // to the nanosecond
+#endif
 #elif qStroika_Platform_Windows
     WIN32_FILE_ATTRIBUTE_DATA fileAttrData{};
     FileSystem::Exception::ThrowIfZeroGetLastError (::GetFileAttributesExW (fileName.c_str (), GetFileExInfoStandard, &fileAttrData), fileName);
@@ -136,7 +140,11 @@ DateTime IO::FileSystem::Ptr::GetFileLastAccessDate (const filesystem::path& fil
 #if qStroika_Platform_POSIX
     struct stat s{};
     FileSystem::Exception::ThrowPOSIXErrNoIfNegative (::stat (fileName.generic_string ().c_str (), &s), fileName);
-    return DateTime{s.st_atime};
+#if qStroika_Platform_MacOS
+    return DateTime{s.st_atimespec}; // POSIX's st_atim, under macOS's name: to the nanosecond
+#else
+    return DateTime{s.st_atim}; // to the nanosecond
+#endif
 #elif qStroika_Platform_Windows
     WIN32_FILE_ATTRIBUTE_DATA fileAttrData{};
     FileSystem::Exception::ThrowIfZeroGetLastError (::GetFileAttributesExW (fileName.c_str (), GetFileExInfoStandard, &fileAttrData), fileName);

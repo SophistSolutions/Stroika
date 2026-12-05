@@ -41,8 +41,28 @@ namespace Stroika::Foundation::Time {
     }
     template <Common::ITimePoint T>
     DateTime::DateTime (T timePoint)
-        : DateTime{chrono::system_clock::to_time_t (Time::clock_cast<chrono::system_clock> (timePoint))}
+        : DateTime{[&] () {
+            if constexpr (same_as<typename T::clock, chrono::system_clock>) {
+                return FromSysTime_ (timePoint); // in its own precision: a floating-point one rounded, not first cast down
+            }
+            else {
+                return FromSysTime_ (Time::clock_cast<chrono::system_clock> (timePoint));
+            }
+        }()}
     {
+    }
+    template <typename DURATION>
+    DateTime DateTime::FromSysTime_ (const time_point<chrono::system_clock, DURATION>& t)
+    {
+        // split in t's own precision: as nanoseconds since the Epoch it could overflow (beyond 2262)
+        const auto          wholeSeconds = chrono::floor<chrono::seconds> (t);
+        time_t              seconds      = static_cast<time_t> (wholeSeconds.time_since_epoch ().count ());
+        chrono::nanoseconds fraction     = Private_::ToNanoseconds_ (t - wholeSeconds);
+        if (fraction >= chrono::seconds{1}) [[unlikely]] {
+            ++seconds; // a floating-point t, rounded up to the next second
+            fraction -= chrono::seconds{1};
+        }
+        return FromUnixTime_ (seconds, static_cast<uint32_t> (fraction.count ()));
     }
     inline constexpr DateTime DateTime::kMin{Date::kMin, optional<TimeOfDay>{TimeOfDay::kMin}, Timezone::kUnknown};
     inline constexpr DateTime DateTime::kMax{Date::kMax, optional<TimeOfDay>{TimeOfDay::kMax}, Timezone::kUnknown};
@@ -53,6 +73,10 @@ namespace Stroika::Foundation::Time {
     inline constexpr optional<TimeOfDay> DateTime::GetTimeOfDay () const noexcept
     {
         return fTimeOfDay_;
+    }
+    inline constexpr uint32_t DateTime::GetNanoseconds_ () const
+    {
+        return fTimeOfDay_.has_value () ? fTimeOfDay_->GetNanoseconds () : 0;
     }
     inline DateTime DateTime::Parse (const String& rep, const locale& l)
     {
@@ -94,7 +118,7 @@ namespace Stroika::Foundation::Time {
     template <typename CLOCK_T, typename DURATION_T>
     time_point<CLOCK_T, DURATION_T> DateTime::As_TP_ () const
     {
-        auto t = Time::clock_cast<CLOCK_T> (chrono::system_clock::from_time_t (this->As<time_t> ()));
+        auto t = Time::clock_cast<CLOCK_T> (AsSystemClockTimePoint_ ());
         if constexpr (same_as<DURATION_T, chrono::system_clock::duration>) {
             return t;
         }

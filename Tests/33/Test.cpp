@@ -389,6 +389,15 @@ namespace {
         Assert (tmp.fTimeOfDay1.has_value ());
         tmp.fTimeOfDay1 = TimeOfDay{tmp.fTimeOfDay1->GetAsSecondsCount () + 60};
         VariantValue v  = mapper.FromObject (tmp);
+        {
+            // a fraction of a second too, in a DateTime and a TimeOfDay: through JSON and back, exactly
+            SharedContactsConfig_ withFraction = tmp;
+            withFraction.fDateTime1            = tmp.fDateTime1->Add (Duration{0.123456789});
+            withFraction.fTimeOfDay1           = TimeOfDay{chrono::seconds{tmp.fTimeOfDay1->GetAsSecondsCount ()} + 250ms};
+            Streams::MemoryStream::Ptr<byte> s = Streams::MemoryStream::New<byte> ();
+            Variant::JSON::Writer{}.Write (mapper.FromObject (withFraction), s);
+            EXPECT_EQ (mapper.ToObject<SharedContactsConfig_> (Variant::JSON::Reader{}.Read (s)), withFraction);
+        }
 
         // at this point - we should have VariantValue object with "Enabled" field.
         // This can then be serialized using
