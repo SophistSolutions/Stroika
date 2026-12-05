@@ -166,7 +166,7 @@ def ConfigurationMkText_(c):
     w("\n")
     w("CONFIGURATION := " + c.name + "\n")
     for vn in ("qCompiler_HasNoMisleadingIndentation_Flag", "qFeatureFlag_ATLMFC", "qFeatureFlag_boost", "qFeatureFlag_cares",
-               "qFeatureFlag_fmtlib", "qFeatureFlag_GoogleTest", "qFeatureFlag_LibCurl", "qFeatureFlag_LibCurl_Resolver",
+               "qFeatureFlag_fmtlib", "qFeatureFlag_GoogleTest", "qFeatureFlag_HinnantDate", "qFeatureFlag_LibCurl", "qFeatureFlag_LibCurl_Resolver",
                "qFeatureFlag_LZMA", "qFeatureFlag_mongocxxdriver", "qFeatureFlag_OpenSSL", "qFeatureFlag_OpenSSL_ExtraArgs",
                "qFeatureFlag_sqlite", "qFeatureFlag_StrawberryPerl", "qFeatureFlag_WinHTTP", "qFeatureFlag_WIX", "qFeatureFlag_Xerces",
                "qFeatureFlag_libxml2", "qFeatureFlag_ZLib", "qFeatureFlag_zstd", "ConfigTags", "SanitizerFlags"):
@@ -345,7 +345,7 @@ def StroikaConfigurationText_(c):
     w("set(STROIKA_BUILDS_DIR " + CMakeString_(path(DirectoryLayout.BUILDS_ROOT + c.name) + "/") + ")\n")
     w("\n")
     w("# each optional component: use (Stroika builds it), use-system, or no - configure's --<component>\n")
-    for feature in ("ATLMFC", "boost", "cares", "fmtlib", "GoogleTest", "LibCurl", "LZMA", "mongocxxdriver", "OpenSSL", "sqlite",
+    for feature in ("ATLMFC", "boost", "cares", "fmtlib", "GoogleTest", "HinnantDate", "LibCurl", "LZMA", "mongocxxdriver", "OpenSSL", "sqlite",
                     "StrawberryPerl", "WinHTTP", "WIX", "Xerces", "libxml2", "ZLib", "zstd"):
         w("set(STROIKA_FEATURE_" + feature + " " + CMakeString_(c.G("qFeatureFlag_" + feature)) + ")\n")
     w("# whether each component's package keeps its sources, deployed into Builds/<configuration>/src, for a debugger -\n")

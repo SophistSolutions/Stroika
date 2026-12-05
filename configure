@@ -170,6 +170,7 @@ class Configure_:
         self.FEATUREFLAG_LIBCURL = None
         self.LIBCURL_RESOLVER = "threaded"  # --libcurl-resolver's: libcurl's own threaded resolver, or c-ares
         self.FEATUREFLAG_fmtlib = None
+        self.FEATUREFLAG_HinnantDate = None
         self.FEATUREFLAG_OpenSSL = None
         self.FEATUREFLAG_OpenSSLExtraArgs = ""
         self.FEATUREFLAG_ATLMFC = None
@@ -377,6 +378,9 @@ class Configure_:
         if self.FEATUREFLAG_fmtlib is None:
             # for <format>
             self.FEATUREFLAG_fmtlib = LIBFEATUREFLAG_UseStaticTPP_ if self.NeedsFmtLib_() else LIBFEATUREFLAG_No_
+        if self.FEATUREFLAG_HinnantDate is None:
+            # for C++20's time zone database
+            self.FEATUREFLAG_HinnantDate = LIBFEATUREFLAG_UseStaticTPP_ if self.NeedsHinnantDate_() else LIBFEATUREFLAG_No_
 
     def DoHelp_(self, status):
         self.Print(HelpText_())
@@ -525,6 +529,18 @@ class Configure_:
                 return True
         return False
 
+    def NeedsHinnantDate_(self):
+        # C++20's time zone database (__cpp_lib_chrono 201907): Visual Studio's standard library has it, as libstdc++ has from
+        # 14; libc++ (as of 22, even with -fexperimental-library), Xcode's and older libstdc++ do not - there Howard Hinnant's
+        # date library, which it was standardized from, stands in. Asked of the compiler and standard library this configuration
+        # builds with, as the version of a clang's libstdc++ is that of the gcc it finds.
+        if self.BuildPlatform in ("VisualStudio.Net-2022", "VisualStudio.Net-2026"):
+            return False
+        stdlibFlag = " -stdlib=" + self.STDCXXLIB if self.STDCXXLIB and self.IsClangOrClangPlusPlus_(self.COMPILER_DRIVER_CPlusPlus) else ""
+        probe = "#include <chrono>\n#if not defined(__cpp_lib_chrono) or __cpp_lib_chrono < 201907L\n#error no time zone database\n#endif\n"
+        return self.System("printf '" + probe + "' | " + self.COMPILER_DRIVER_CPlusPlus.strip() +" -std=c++20" + stdlibFlag +
+                           " -fsyntax-only -x c++ - 2>/dev/null > /dev/null") != 0
+
     def FillDefaultIncludesPathIfNeeded_(self):
         # IF we set include path explicitly, then suppress adding include path automatically (based on features etc) - just explicitly added ones from the commandline
         includeAutomaticDependencies = not self.INCLUDES_PATH_SET
@@ -563,7 +579,7 @@ class Configure_:
         if includeAutomaticLibDependencies:
             for flag, name in (("Xerces", "xerces-c"), ("libxml2", "libxml-2.0"),
                                ("mongocxxdriver", "libmongocxx1-static"),  # Since mongovcxx version 4.4.0
-                               ("OpenSSL", "openssl"), ("LIBCURL", "libcurl"), ("fmtlib", "fmt"), ("LZMA", "lzma"),
+                               ("OpenSSL", "openssl"), ("LIBCURL", "libcurl"), ("fmtlib", "fmt"), ("HinnantDate", "date"), ("LZMA", "lzma"),
                                ("sqlite", "sqlite"), ("ZLib", "zlib"), ("zstd", "libzstd"), ("GoogleTest", "gtest_main"),
                                ("boost", "boost"), ("cares", "libcares")):
                 if getattr(self, "FEATUREFLAG_" + flag) != LIBFEATUREFLAG_No_:
@@ -1416,6 +1432,7 @@ class Configure_:
                 flags.append(dashFlag + "qStroika_HasComponent_cares=" + Bit_(Has(self.FEATUREFLAG_cares)))
                 flags.append(dashFlag + "qStroika_HasComponent_libcurl=" + Bit_(Has(self.FEATUREFLAG_LIBCURL)))
                 flags.append(dashFlag + "qStroika_HasComponent_fmtlib=" + Bit_(Has(self.FEATUREFLAG_fmtlib)))
+                flags.append(dashFlag + "qStroika_HasComponent_HinnantDate=" + Bit_(Has(self.FEATUREFLAG_HinnantDate)))
                 flags.append(dashFlag + "qStroika_HasComponent_googletest=" + Bit_(Has(self.FEATUREFLAG_GoogleTest)))
                 flags.append(dashFlag + "qStroika_HasComponent_LZMA=" + Bit_(Has(self.FEATUREFLAG_LZMA)))
                 flags.append(dashFlag + "qStroika_HasComponent_OpenSSL=" + Bit_(Has(self.FEATUREFLAG_OpenSSL)))
@@ -1721,6 +1738,11 @@ class Configure_:
             self.Print("CONFIGURATION-WARNING: --fmtlib " + self.FEATUREFLAG_fmtlib + " is unsupported with this compiler, whose <format> works (fmtlib is a stand-in for one) - the build may fail.\n")
         elif self.FEATUREFLAG_fmtlib == LIBFEATUREFLAG_No_ and self.NeedsFmtLib_():
             self.Print("CONFIGURATION-WARNING: --fmtlib no, but this compiler's <format> is missing or unusable, and Stroika requires one (fmtlib stands in for it) - the build will fail.\n")
+        # likewise HinnantDate, for a standard library without C++20's time zone database
+        if self.FEATUREFLAG_HinnantDate is not None and self.FEATUREFLAG_HinnantDate != LIBFEATUREFLAG_No_ and not self.NeedsHinnantDate_():
+            self.Print("CONFIGURATION-WARNING: --HinnantDate " + self.FEATUREFLAG_HinnantDate + " is untested with this standard library, which has C++20's time zone database (HinnantDate is a stand-in for one).\n")
+        elif self.FEATUREFLAG_HinnantDate == LIBFEATUREFLAG_No_ and self.NeedsHinnantDate_():
+            self.Print("CONFIGURATION-WARNING: --HinnantDate no, but this standard library lacks C++20's time zone database, and Stroika requires one (HinnantDate stands in for it) - the build will fail.\n")
 
     def GetMSVCVarName_(self, envVarName):
         """
@@ -1939,6 +1961,7 @@ class Configure_:
         w(Element("qFeatureFlag_LibCurl", self.FEATUREFLAG_LIBCURL))
         w(Element("qFeatureFlag_LibCurl_Resolver", self.LIBCURL_RESOLVER))
         w(Element("qFeatureFlag_fmtlib", self.FEATUREFLAG_fmtlib))
+        w(Element("qFeatureFlag_HinnantDate", self.FEATUREFLAG_HinnantDate))
         w(Element("qFeatureFlag_GoogleTest", self.FEATUREFLAG_GoogleTest))
         w(Element("qFeatureFlag_LZMA", self.FEATUREFLAG_LZMA))
         w(Element("qFeatureFlag_mongocxxdriver", self.FEATUREFLAG_mongocxxdriver))
@@ -2070,6 +2093,9 @@ class Configure_:
             if self.FEATUREFLAG_fmtlib is not None and self.FEATUREFLAG_fmtlib == LIBFEATUREFLAG_No_ and self.NeedsFmtLib_():
                 generate = False
                 generateBecause = "This compiler requires fmtlib, and configure arguments disabled fmtlib use."
+            if generate and self.FEATUREFLAG_HinnantDate == LIBFEATUREFLAG_No_ and self.NeedsHinnantDate_():
+                generate = False
+                generateBecause = "This standard library requires HinnantDate (it lacks C++20's time zone database), and configure arguments disabled HinnantDate use."
             ubuntuVersion = self.getUbuntuVersion()
             # if flag to use libc++ - check if right version is available (but not on XCode)
             if generate and self.IsClangOrClangPlusPlus_(CXX):
@@ -2263,6 +2289,8 @@ OPTIONS_ = [
             Set_("FEATUREFLAG_OpenSSLExtraArgs")),
     Option_("fmtlib", COMPONENT_, "Enables/disables use of fmtlib (for std::format) for this configuration [default use only if the compiler's <format> is not good enough]",
             Set_("FEATUREFLAG_fmtlib")),
+    Option_("HinnantDate", COMPONENT_, "Enables/disables use of Howard Hinnant's date library (for C++20's time zone database) for this configuration [default use only if the standard library lacks that database]",
+            Set_("FEATUREFLAG_HinnantDate")),
     Option_("lzma", COMPONENT_, "Enables/disables use of LZMA SDK for this configuration [default use]",
             Set_("FEATUREFLAG_LZMA")),
     Option_("mongo-cxx-driver", COMPONENT_, "Enables/disables use of MongoCXX for this configuration [default use]",
@@ -2289,7 +2317,7 @@ OPTIONS_ = [
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "all-available")),
     Option_("default-third-party-components", None, "the default third party settings (maybe less than all-available-third-party-components) - as if neither it nor\n--all-available-third-party-components nor --no-third-party-components were given; of the three, the last given wins",
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "fill-in-defaults")),
-    Option_("no-third-party-components", None, "equivalent to --boost no --LibCurl no ... for every component - but one standing in for a piece of the\nstandard library Stroika requires, where this compiler's lacks it: fmtlib (<format>)",
+    Option_("no-third-party-components", None, "equivalent to --boost no --LibCurl no ... for every component - but one standing in for a piece of the\nstandard library Stroika requires, where this compiler's lacks it: fmtlib (<format>), HinnantDate (C++20's time zone database)",
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "none")),
     Option_("third-party-sources", TRUE_FALSE_, "keep the third-party components' C and C++ sources - in their packages in Conan's cache, and in\nBuilds/<configuration>/src - where their debug information names them, for a debugger [default true]. About 120 MB a\nconfiguration; changing it builds the components again",
             Set_("THIRD_PARTY_SOURCES")),

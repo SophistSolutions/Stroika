@@ -1,0 +1,9 @@
+libdir=${pcfiledir}/..
+includedir=${pcfiledir}/../../include
+
+Name: date
+Description: Howard Hinnant's date and time zone library (date-tz), reading the operating system's time zone files
+Version: 3.0.6
+
+Libs: -L${libdir} -ldate-tz -pthread
+Cflags: -I${includedir} -DUSE_OS_TZDB=1
