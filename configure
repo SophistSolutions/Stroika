@@ -343,8 +343,7 @@ class Configure_:
                 self.FEATUREFLAG_Xerces = LIBFEATUREFLAG_UseStaticTPP_ if self.FEATUREFLAG_libxml2 == LIBFEATUREFLAG_No_ else LIBFEATUREFLAG_No_
             if self.FEATUREFLAG_LZMA is None:
                 self.FEATUREFLAG_LZMA = LIBFEATUREFLAG_UseStaticTPP_
-            if self.FEATUREFLAG_fmtlib is None:
-                self.FEATUREFLAG_fmtlib = LIBFEATUREFLAG_UseStaticTPP_ if self.NeedsFmtLib_() else LIBFEATUREFLAG_No_
+            self.FillInStandIns_()
             if self.FEATUREFLAG_OpenSSL is None:
                 self.FEATUREFLAG_OpenSSL = LIBFEATUREFLAG_UseStaticTPP_
             if self.FEATUREFLAG_sqlite is None:
@@ -361,12 +360,23 @@ class Configure_:
             if self.FEATUREFLAG_GoogleTest is None:
                 self.FEATUREFLAG_GoogleTest = LIBFEATUREFLAG_UseStaticTPP_
         elif x == "none":
-            for f in ("ATLMFC", "boost", "cares", "LIBCURL", "libxml2", "Xerces", "LZMA", "fmtlib", "OpenSSL", "sqlite", "mongocxxdriver",
-                      "WinHTTP", "ZLib", "zstd", "GoogleTest", "WIX"):
+            for f in ("ATLMFC", "boost", "cares", "LIBCURL", "libxml2", "Xerces", "LZMA", "OpenSSL", "sqlite", "mongocxxdriver", "WinHTTP",
+                      "ZLib", "zstd", "GoogleTest", "WIX"):
                 if getattr(self, "FEATUREFLAG_" + f) is None:
                     setattr(self, "FEATUREFLAG_" + f, LIBFEATUREFLAG_No_)
+            self.FillInStandIns_()  # not off: Stroika requires what they stand in for
         else:
             Die_("Bad argument to DoSetThirdPartyComponents_")
+
+    def FillInStandIns_(self):
+        """
+        The components standing in for a piece of the standard library Stroika requires, unless an option set them: each is
+        used exactly where this configuration's standard library lacks that piece, whatever the other components' settings -
+        so --no-third-party-components leaves them on there
+        """
+        if self.FEATUREFLAG_fmtlib is None:
+            # for <format>
+            self.FEATUREFLAG_fmtlib = LIBFEATUREFLAG_UseStaticTPP_ if self.NeedsFmtLib_() else LIBFEATUREFLAG_No_
 
     def DoHelp_(self, status):
         self.Print(HelpText_())
@@ -1709,6 +1719,8 @@ class Configure_:
         # fmtlib stands in for a missing or unusable <format>: Stroika is not built or tested on it beside a working one
         if self.FEATUREFLAG_fmtlib is not None and self.FEATUREFLAG_fmtlib != LIBFEATUREFLAG_No_ and not self.NeedsFmtLib_():
             self.Print("CONFIGURATION-WARNING: --fmtlib " + self.FEATUREFLAG_fmtlib + " is unsupported with this compiler, whose <format> works (fmtlib is a stand-in for one) - the build may fail.\n")
+        elif self.FEATUREFLAG_fmtlib == LIBFEATUREFLAG_No_ and self.NeedsFmtLib_():
+            self.Print("CONFIGURATION-WARNING: --fmtlib no, but this compiler's <format> is missing or unusable, and Stroika requires one (fmtlib stands in for it) - the build will fail.\n")
 
     def GetMSVCVarName_(self, envVarName):
         """
@@ -2277,7 +2289,7 @@ OPTIONS_ = [
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "all-available")),
     Option_("default-third-party-components", None, "the default third party settings (maybe less than all-available-third-party-components) - as if neither it nor\n--all-available-third-party-components nor --no-third-party-components were given; of the three, the last given wins",
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "fill-in-defaults")),
-    Option_("no-third-party-components", None, "equivilent to --StrawberryPerl no --LibCurl no ...",
+    Option_("no-third-party-components", None, "equivalent to --boost no --LibCurl no ... for every component - but one standing in for a piece of the\nstandard library Stroika requires, where this compiler's lacks it: fmtlib (<format>)",
             SetTo_("DoSetThirdPartyComponentsParameterFromCommandLine", "none")),
     Option_("third-party-sources", TRUE_FALSE_, "keep the third-party components' C and C++ sources - in their packages in Conan's cache, and in\nBuilds/<configuration>/src - where their debug information names them, for a debugger [default true]. About 120 MB a\nconfiguration; changing it builds the components again",
             Set_("THIRD_PARTY_SOURCES")),
