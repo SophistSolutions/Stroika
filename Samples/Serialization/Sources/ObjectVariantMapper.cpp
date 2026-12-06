@@ -118,7 +118,8 @@ namespace {
             bool newEnabled = true;
             tmp.fEnabled    = newEnabled;
             tmp.fThisPHRsIDToSharedContactID.Add ("A"sv, "B"sv);
-            tmp.fLastSynchronizedAt = DateTime{1998y / Time::April / 11d, Time::TimeOfDay::Parse ("3pm"sv, locale::classic ())};
+            tmp.fLastSynchronizedAt =
+                DateTime{1998y / Time::April / 11d, Time::TimeOfDay::Parse ("3pm"sv, locale::classic ()), Time::Timezone::kUTC}; // a moment: in a time zone
         }
 
         /// Map that object to a VariantValue

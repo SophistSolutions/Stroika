@@ -29,6 +29,8 @@
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -123,8 +125,8 @@ namespace {
         tmp.fEnabled = newEnabled;
         tmp.fThisPHRsIDToSharedContactID.Add ("A", "B");
         tmp.fThisPHRsIDToSharedContactID2.Add ("A", "B");
-        tmp.fLastSynchronizedAt =
-            DateTime{Time::Date{Time::Year{1998}, Time::April, Time::day{11}}, Time::TimeOfDay::Parse ("3pm", locale::classic ())};
+        tmp.fLastSynchronizedAt = DateTime{Time::Date{Time::Year{1998}, Time::April, Time::day{11}},
+                                           Time::TimeOfDay::Parse ("3pm", locale::classic ()), Time::Timezone::kUTC};
 
         VariantValue v = mapper.FromObject (tmp);
 
@@ -383,8 +385,10 @@ namespace {
 #if qCompilerAndStdLib_arm_isConstantEvaluatedInCtor_UnusedValueWarning_Buggy
         DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wunused-value\"");
 #endif
-        tmp.fDate1 = DateTime{Date{Time::Year{2001}, Time::February, Time::day{12}}};
-        tmp.fDateTime1 = DateTime{Date{Time::Year{2001}, Time::February, Time::day{12}}, Time::TimeOfDay::Parse ("3pm", locale::classic ())};
+        tmp.fDate1     = DateTime{Date{Time::Year{2001}, Time::February, Time::day{12}}, nullopt,
+                                  Time::Timezone::kLocalTime}; // a date alone's ISO 8601 text names no time zone: read back in local time
+        tmp.fDateTime1 = DateTime{Date{Time::Year{2001}, Time::February, Time::day{12}}, Time::TimeOfDay::Parse ("3pm", locale::classic ()),
+                                  Time::Timezone::kUTC};
         tmp.fTimeOfDay1 = tmp.fDateTime1->GetTimeOfDay ();
         Assert (tmp.fTimeOfDay1.has_value ());
         tmp.fTimeOfDay1 = TimeOfDay{tmp.fTimeOfDay1->GetAsSecondsCount () + 60};
@@ -989,6 +993,28 @@ namespace {
         EXPECT_EQ (boundNames ({}), (Set<String>{"LowerBound"sv, "UpperBound"sv}));
         EXPECT_EQ (boundNames ({"lowerBound"sv, "upperBound"sv}), (Set<String>{"lowerBound"sv, "upperBound"sv}));
         EXPECT_EQ (boundNames ({.fUpperBoundFieldName = "High"sv}), (Set<String>{"LowerBound"sv, "High"sv}));
+    }
+
+    /*
+     *  An OptionallyZonedDateTime, mapped by default: ISO 8601 text, with its offset where its time zone is known, else none - and a
+     *  ZoneNeutralDateTime, with none
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, OptionallyZonedDateTime_)
+    {
+        Debug::TraceContextBumper ctx{"OptionallyZonedDateTime_"};
+        using Time::OptionallyZonedDateTime;
+        using Time::ZoneNeutralDateTime;
+        ObjectVariantMapper           mapper;
+        const Time::Date              day{Time::Year{2026}, Time::December, Time::day{24}};
+        const ZoneNeutralDateTime     nine{day, Time::TimeOfDay{9, 0, 0}};
+        const OptionallyZonedDateTime zoned{DateTime{nine, Time::Timezone{-5 * 60}}};
+        const OptionallyZonedDateTime notZoned{nine};
+        EXPECT_EQ (mapper.FromObject (zoned), VariantValue{"2026-12-24T09:00:00-05:00"sv});
+        EXPECT_EQ (mapper.FromObject (notZoned), VariantValue{"2026-12-24T09:00:00"sv});
+        EXPECT_EQ (mapper.FromObject (nine), VariantValue{"2026-12-24T09:00:00"sv});
+        EXPECT_EQ (mapper.ToObject<OptionallyZonedDateTime> (mapper.FromObject (zoned)), zoned);
+        EXPECT_EQ (mapper.ToObject<OptionallyZonedDateTime> (mapper.FromObject (notZoned)), notZoned);
+        EXPECT_EQ (mapper.ToObject<ZoneNeutralDateTime> (mapper.FromObject (nine)), nine);
     }
 }
 

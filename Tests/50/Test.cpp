@@ -24,6 +24,7 @@
 #include "Stroika/Foundation/Time/Date.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 #include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 #include "Stroika/Foundation/Traversal/DiscreteRange.h"
@@ -288,7 +289,13 @@ namespace {
         // disable for now cuz fails SO OFTEN
         String     formatByLocale = startDateOrTime.Format (l);
         DATEORTIME andBack        = DATEORTIME::Parse (formatByLocale, l);
-        EXPECT_EQ (startDateOrTime, andBack);
+        if constexpr (same_as<DATEORTIME, DateTime>) {
+            // a locale's formats name no time zone (Parse reads the text in local time): its date and time of day come back
+            EXPECT_EQ (ZoneNeutralDateTime{startDateOrTime}, ZoneNeutralDateTime{andBack});
+        }
+        else {
+            EXPECT_EQ (startDateOrTime, andBack);
+        }
     }
     template <typename DATEORTIME>
     void TestRoundTripFormatThenParseNoChange_ (DATEORTIME startDateOrTime)
@@ -464,8 +471,8 @@ namespace {
         }
         {
             optional<Date> d;
-            EXPECT_TRUE (d < DateTime::GetToday ());
-            EXPECT_TRUE (DateTime::GetToday () > d);
+            EXPECT_TRUE (d < Date::Now ());
+            EXPECT_TRUE (Date::Now () > d);
             //TestRoundTripFormatThenParseNoChange_ (d);
         }
         {
@@ -560,7 +567,7 @@ namespace {
     {
         TraceContextBumper ctx{"TestDateTime_"};
         {
-            DateTime d{Date{1903y, April, 4d}};
+            DateTime d{Date{1903y, April, 4d}, nullopt, Timezone::kUTC};
             EXPECT_EQ (d.Format (DateTime::kISO8601Format), "1903-04-04");
             TestRoundTripFormatThenParseNoChange_ (d);
         }
@@ -592,7 +599,7 @@ namespace {
             }
         }
         {
-            DateTime d = {Date::kGregorianCalendarEpoch.fYMD, TimeOfDay{0}};
+            DateTime d = {Date::kGregorianCalendarEpoch.fYMD, TimeOfDay{0}, Timezone::kUTC};
             EXPECT_TRUE (d < DateTime::Now ());
             EXPECT_TRUE (DateTime::Now () > d);
             d = DateTime{d.GetDate (), d.GetTimeOfDay (), Timezone::kUTC}; // so that compare works - cuz we don't know timezone we'll run test with...
@@ -612,7 +619,7 @@ namespace {
             // set the global C++ locale (used by PrintFormat::eCurrentLocale) to US english, and verify things look right.
             Common::ScopedUseLocale tmpLocale{Common::FindNamedLocale ("en", "us")};
             Date                    d = Date{1903y, April, 5d};
-            DateTime                dt{d, TimeOfDay{101}};
+            DateTime                dt{d, TimeOfDay{101}, Timezone::kUTC};
 
             {
                 String tmp = dt.Format (locale{});
@@ -626,7 +633,7 @@ namespace {
 #endif
 #endif
             }
-            DateTime dt2{d, TimeOfDay{60}};
+            DateTime dt2{d, TimeOfDay{60}, Timezone::kUTC};
             //TOFIX!EXPECT_TRUE (dt2.Format (DateTime::PrintFormat::eCurrentLocale) == "4/4/1903 12:01 AM");
         }
         catch ([[maybe_unused]] const Common::LocaleNotFoundException& e) {
@@ -635,11 +642,11 @@ namespace {
         {
             Date d = Date{1903y, April, 6d};
             TestRoundTripFormatThenParseNoChange_ (d);
-            DateTime dt{d, TimeOfDay{101}};
+            DateTime dt{d, TimeOfDay{101}, Timezone::kUTC};
             TestRoundTripFormatThenParseNoChange_ (dt);
             String tmp = dt.Format (locale{});
             EXPECT_EQ (tmp, "Mon Apr  6 00:01:41 1903"); // see qCompilerAndStdLib_locale_pctC_returns_numbers_not_alphanames_Buggy if fails
-            DateTime dt2{d, TimeOfDay{60}};
+            DateTime dt2{d, TimeOfDay{60}, Timezone::kUTC};
             TestRoundTripFormatThenParseNoChange_ (dt2);
             // want a variant that does this formatting!
             //EXPECT_TRUE (dt2.Format (DateTime::PrintFormat::eCurrentLocale) == "4/4/1903 12:01 AM");
@@ -648,8 +655,8 @@ namespace {
         {
             DateTime now = DateTime::Now ();
             TestRoundTripFormatThenParseNoChange_ (now);
-            // the short locale form has no time zone, and whole seconds, so nor has what is read back
-            const DateTime nowWithNoZone{now.GetDate (), TimeOfDay{now.GetTimeOfDay ()->GetAsSecondsCount ()}};
+            // the short locale form names no time zone - Parse reads it in local time, as now is - and has whole seconds
+            const DateTime nowInWholeSeconds{now.GetDate (), TimeOfDay{now.GetTimeOfDay ()->GetAsSecondsCount ()}, Timezone::kLocalTime};
 
             constexpr bool kLocaleDateTimeFormatMaybeLossy_{true}; // 2 digit date - 03/04/05 parsed as 2005 on windows, and 1905 of glibc (neither wrong) - see StdCPctxTraits, but cannot consult it cuz we could be using any locale
             if (kLocaleDateTimeFormatMaybeLossy_) {
@@ -664,15 +671,15 @@ namespace {
                     d  = Date{nYear, d.GetMonth (), d.GetDayOfMonth ()};
                     dt = DateTime{dt, d};
                 }
-                EXPECT_EQ (nowWithNoZone, dt); // if this fails, look at qCompilerAndStdLib_locale_time_get_reverses_month_day_with_2digit_year_Buggy
+                EXPECT_EQ (nowInWholeSeconds, dt); // if this fails, look at qCompilerAndStdLib_locale_time_get_reverses_month_day_with_2digit_year_Buggy
             }
             else {
-                EXPECT_EQ (nowWithNoZone, DateTime::Parse (now.Format (DateTime::kShortLocaleFormatPattern), DateTime::kShortLocaleFormatPattern));
+                EXPECT_EQ (nowInWholeSeconds, DateTime::Parse (now.Format (DateTime::kShortLocaleFormatPattern), DateTime::kShortLocaleFormatPattern));
             }
         }
         {
-            const DateTime kProblemBaseDT_ = DateTime{Date{2023y / February / 18}, TimeOfDay{10, 35, 59}}.AsLocalTime ();
-            const DateTime kProblemDT_     = DateTime{Date{2023y / March / 2d}, TimeOfDay{10, 35, 59}}.AsLocalTime ();
+            const DateTime kProblemBaseDT_ = DateTime{Date{2023y / February / 18}, TimeOfDay{10, 35, 59}, Timezone::kLocalTime};
+            const DateTime kProblemDT_     = DateTime{Date{2023y / March / 2d}, TimeOfDay{10, 35, 59}, Timezone::kLocalTime};
             Duration       diff            = kProblemDT_ - kProblemBaseDT_;
             EXPECT_TRUE (diff == days{12}); // note not a leap year
         }
@@ -725,10 +732,10 @@ namespace {
                 constexpr Date kDate_{Time::Year {2016}, Time::MonthOfYear{9}, 29d};
                 constexpr TimeOfDay kTOD_{10, 21, 32};
                 constexpr TimeOfDay kTOD2_{10, 21, 35};
-                EXPECT_TRUE ((DateTime {kDate_, kTOD_} - DateTime {kDate_, kTOD2_}).As<Time::DurationSeconds::rep> () == -3);
-                EXPECT_TRUE ((DateTime {kDate_, kTOD2_} - DateTime {kDate_, kTOD_}).As<Time::DurationSeconds::rep> () == 3);
-                EXPECT_TRUE ((DateTime {kDate_.Add (1), kTOD_} - DateTime {kDate_, kTOD_}).As<Time::DurationSeconds::rep> () == 24 * 60 * 60);
-                EXPECT_TRUE ((DateTime {kDate_, kTOD_} - DateTime {kDate_.Add (1), kTOD_}).As<Time::DurationSeconds::rep> () == -24 * 60 * 60);
+                EXPECT_TRUE ((DateTime {kDate_, kTOD_, Timezone::kUTC} - DateTime {kDate_, kTOD2_, Timezone::kUTC}).As<Time::DurationSeconds::rep> () == -3);
+                EXPECT_TRUE ((DateTime {kDate_, kTOD2_, Timezone::kUTC} - DateTime {kDate_, kTOD_, Timezone::kUTC}).As<Time::DurationSeconds::rep> () == 3);
+                EXPECT_TRUE ((DateTime {kDate_.Add (1), kTOD_, Timezone::kUTC} - DateTime {kDate_, kTOD_, Timezone::kUTC}).As<Time::DurationSeconds::rep> () == 24 * 60 * 60);
+                EXPECT_TRUE ((DateTime {kDate_, kTOD_, Timezone::kUTC} - DateTime {kDate_.Add (1), kTOD_, Timezone::kUTC}).As<Time::DurationSeconds::rep> () == -24 * 60 * 60);
             }
             {
                 EXPECT_TRUE ((DateTime::Now () - DateTime::kMin) > "P200Y"_duration);
@@ -774,7 +781,7 @@ namespace {
                 DateTime dt = DateTime::Parse ("1906-05-12 12:00:00+00", DateTime::kISO8601Format);    //allowed to use space or 't'
                 EXPECT_EQ (dt.GetDate (), (Date{1906y, May, 12d}));
                 EXPECT_EQ (dt.GetTimeOfDay () ,(TimeOfDay {12, 0, 0}));
-                EXPECT_EQ (dt.GetTimezone ()->GetBiasFromUTC (dt.GetDate (), *dt.GetTimeOfDay ()) , 0);
+                EXPECT_EQ (dt.GetTimezone ().GetBiasFromUTC (dt.GetDate (), *dt.GetTimeOfDay ()) , 0);
             }
             catch (...) {
                 EXPECT_TRUE (false);
@@ -784,7 +791,7 @@ namespace {
                 EXPECT_TRUE ((dt.GetDate () == Date{1906y, May, 12d}));
                 EXPECT_TRUE ((1906y/May/12d == Date{1906y, May, 12d}));
                 EXPECT_TRUE ((dt.GetTimeOfDay () == TimeOfDay {12, 0, 0}));
-                EXPECT_TRUE (dt.GetTimezone ()->GetBiasFromUTC (dt.GetDate (), *dt.GetTimeOfDay ()) == 0);
+                EXPECT_TRUE (dt.GetTimezone ().GetBiasFromUTC (dt.GetDate (), *dt.GetTimeOfDay ()) == 0);
             }
             catch (...) {
                 EXPECT_TRUE (false);
@@ -799,23 +806,23 @@ namespace {
     {
         TraceContextBumper ctx{"DateTime_time_t_"};
         {
-            DateTime d{Date{2000y, April, DayOfMonth{20}}};
+            DateTime d{Date{2000y, April, DayOfMonth{20}}, nullopt, Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 956188800); // source - http://www.onlineconversion.com/unix_time.htm
         }
         {
-            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3pm", locale{})};
+            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3pm", locale{}), Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 802278000); // source - http://www.onlineconversion.com/unix_time.htm
         }
         {
-            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3pm")};
+            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3pm"), Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 802278000); // source - http://www.onlineconversion.com/unix_time.htm
         }
         {
-            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3am")};
+            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3am"), Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 802234800); // source - http://www.onlineconversion.com/unix_time.htm
         }
         {
-            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3:00")};
+            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3:00"), Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 802234800); // source - http://www.onlineconversion.com/unix_time.htm
         }
         {
@@ -836,8 +843,7 @@ namespace {
         DateTime           after{::time (nullptr)};
         EXPECT_EQ (utc.GetTimezone (), Timezone::kUTC);
         EXPECT_LE (before, utc);
-        EXPECT_LE (utc, after.AddSeconds (1)); // time () has whole seconds; Windows' system time, milliseconds
-        EXPECT_TRUE (DateTime::Now ().GetTimezone ().has_value ());
+        EXPECT_LE (utc, after.AddSeconds (1));                             // time () has whole seconds; Windows' system time, milliseconds
         EXPECT_NE (DateTime::Now ().GetTimezone (), Timezone::kLocalTime); // resolved when made: the local time zone of then
     }
 
@@ -897,6 +903,13 @@ namespace {
             EXPECT_EQ (TimeOfDay{chrono::duration<double>{86'399.9999999999}}, TimeOfDay::kMax); // rounded up no further than the day's last nanosecond
             EXPECT_EQ ((TimeOfDay{chrono::duration<int64_t, std::pico>{1'999}}.GetNanoseconds ()), 1u); // an integral one finer than that: truncated
             EXPECT_THROW ((TimeOfDay{24h, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
+            // from hour, minute, seconds and nanoseconds
+            static_assert (TimeOfDay{14, 30, 15, 250'000'000}.GetNanoseconds () == 250'000'000u);
+            EXPECT_EQ ((TimeOfDay{14, 30, 15, 250'000'000}), (TimeOfDay{14h + 30min + 15s + 250ms}));
+            EXPECT_EQ ((TimeOfDay{23, 59, 59, 999'999'999}), TimeOfDay::kMax);
+            EXPECT_EQ ((TimeOfDay{14, 30, 15, 250'000'000, DataExchange::ValidationStrategy::eThrow}), (TimeOfDay{14, 30, 15, 250'000'000}));
+            EXPECT_THROW ((TimeOfDay{14, 30, 15, 1'000'000'000, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
+            EXPECT_THROW ((TimeOfDay{23, 59, 60, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException); // a leap second, at midnight
         }
         {
             const chrono::seconds kHMS = 12h + 34min + 56s;
@@ -1054,10 +1067,10 @@ namespace {
     {
         TraceContextBumper ctx{"DateTime_AddSecondsToMidnight_"};
         const Date         d{2026y, January, 1d};
-        EXPECT_EQ ((DateTime{d, TimeOfDay{5, 0, 0}}.AddSeconds (-5 * 60 * 60).GetTimeOfDay ()), (TimeOfDay{0}));
-        EXPECT_EQ ((DateTime{d, TimeOfDay{19, 0, 0}}.AddSeconds (5 * 60 * 60)), (DateTime{d.Add (1), TimeOfDay{0}}));
-        EXPECT_EQ ((DateTime{d}.AddSeconds (2 * 24 * 60 * 60)), (DateTime{d.Add (2)}));
-        EXPECT_FALSE ((DateTime{d}.AddSeconds (2 * 24 * 60 * 60).GetTimeOfDay ().has_value ()));
+        EXPECT_EQ ((DateTime{d, TimeOfDay{5, 0, 0}, Timezone::kUTC}.AddSeconds (-5 * 60 * 60).GetTimeOfDay ()), (TimeOfDay{0}));
+        EXPECT_EQ ((DateTime{d, TimeOfDay{19, 0, 0}, Timezone::kUTC}.AddSeconds (5 * 60 * 60)), (DateTime{d.Add (1), TimeOfDay{0}, Timezone::kUTC}));
+        EXPECT_EQ ((DateTime{d, nullopt, Timezone::kUTC}.AddSeconds (2 * 24 * 60 * 60)), (DateTime{d.Add (2), nullopt, Timezone::kUTC}));
+        EXPECT_FALSE ((DateTime{d, nullopt, Timezone::kUTC}.AddSeconds (2 * 24 * 60 * 60).GetTimeOfDay ().has_value ()));
     }
 
     /*
@@ -1079,8 +1092,9 @@ namespace {
             EXPECT_EQ (d.AsTimezone (Timezone{5 * 60}), noonUTC) << tz.ToString ().AsNarrowSDKString ();
         }
         EXPECT_EQ (noonUTC.AsTimezone (Timezone{5 * 60}).GetTimeOfDay (), (TimeOfDay{17, 0, 0}));
-        // with no time zone there is nothing to convert from: the same date and time, now in the zone given
-        EXPECT_EQ ((DateTime{Date{2026y, November, 16d}, TimeOfDay{12, 0, 0}}.AsTimezone (Timezone{5 * 60}).GetTimeOfDay ()), (TimeOfDay{12, 0, 0}));
+        // a clock reading, in no time zone, read in one: its date and time, in that zone
+        EXPECT_EQ ((DateTime{ZoneNeutralDateTime{Date{2026y, November, 16d}, TimeOfDay{12, 0, 0}}, Timezone{5 * 60}}.GetTimeOfDay ()),
+                   (TimeOfDay{12, 0, 0}));
     }
 
     /*
@@ -1107,19 +1121,19 @@ namespace {
         EXPECT_FALSE ((DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(onePMEastern, tenAMPacific)));
         EXPECT_EQ ((DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(nineAMPacific, tenAMEastern)), strong_ordering::less);
 
-        // one with no time zone counts as UTC, so with it there is still an order (https://github.com/SophistSolutions/Stroika/issues/1324)
+        // DateTimes in different time zones order by moment, so Ranges' bounds stay in order - and the union's too
+        // (https://github.com/SophistSolutions/Stroika/issues/1324)
         {
             const DateTime nineAMEastern{day, TimeOfDay{9, 0, 0}, eastern}; // 14:00 UTC
-            const DateTime tenNoZone{day, TimeOfDay{10, 0, 0}};             // 10:00 UTC
+            const DateTime tenUTC{day, TimeOfDay{10, 0, 0}, Timezone::kUTC};
             const DateTime onePMUTC{day, TimeOfDay{13, 0, 0}, Timezone::kUTC};
-            EXPECT_LT (tenNoZone, onePMUTC);
+            EXPECT_LT (tenUTC, onePMUTC);
             EXPECT_LT (onePMUTC, nineAMEastern);
-            EXPECT_LT (tenNoZone, nineAMEastern);
-            // each Range's bounds in order, so the union's are too
+            EXPECT_LT (tenUTC, nineAMEastern);
             Traversal::Range<DateTime> a{DateTime{day, TimeOfDay{8, 0, 0}, eastern}, nineAMEastern}; // 13:00-14:00 UTC
-            Traversal::Range<DateTime> b{tenNoZone, DateTime{day, TimeOfDay{13, 30, 0}, Timezone::kUTC}};
+            Traversal::Range<DateTime> b{tenUTC, DateTime{day, TimeOfDay{13, 30, 0}, Timezone::kUTC}};
             Traversal::Range<DateTime> u = a.UnionBounds (b);
-            EXPECT_EQ (u.GetLowerBound (), tenNoZone);
+            EXPECT_EQ (u.GetLowerBound (), tenUTC);
             EXPECT_EQ (u.GetUpperBound (), nineAMEastern);
         }
 
@@ -1127,8 +1141,7 @@ namespace {
         // operator<=> and operator== are the defaults. Local times at hours no daylight saving change is near
         {
             vector<DateTime> samples;
-            for (const optional<Timezone>& tz : {Timezone::kUnknown, optional<Timezone>{Timezone::kUTC}, optional<Timezone>{eastern},
-                                                 optional<Timezone>{pacific}, optional<Timezone>{Timezone::kLocalTime}}) {
+            for (const Timezone& tz : {Timezone::kUTC, eastern, pacific, Timezone::kLocalTime}) {
                 for (unsigned int hour : {9u, 10u, 12u, 13u, 15u, 18u}) {
                     samples.push_back (DateTime{day, TimeOfDay{hour, 0, 0}, tz});
                 }
@@ -1164,7 +1177,7 @@ namespace {
             Containers::SortedMapping<DateTime, int> m{DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}};
             m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}, 1);
             m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kUTC}, 2);
-            m.Add (DateTime{day, TimeOfDay{12, 0, 0}}, 3);
+            m.Add (DateTime{day, TimeOfDay{12, 0, 0}, Timezone{5 * 60 + 45}}, 3); // +05:45 - not the machine's zone, surely
             EXPECT_EQ (m.size (), 3u);
             EXPECT_EQ (m.Lookup (DateTime{day, TimeOfDay{12, 0, 0}, Timezone::kUTC}), optional<int>{2});
         }
@@ -1250,6 +1263,62 @@ namespace {
     }
 
     /*
+     *  To and from std::chrono's types (StdCompat's - std::chrono's, or HinnantDate's where the standard library lacks the time zone
+     *  database), both ways: TimeOfDay - durations and hh_mm_ss; ZoneNeutralDateTime and DateTime - local_time; Timezone -
+     *  time_zone; DateTime - zoned_time
+     */
+    GTEST_TEST (Foundation_Time, ChronoConversions_)
+    {
+        TraceContextBumper ctx{"ChronoConversions_"};
+        using Common::StdCompat::local_time;
+        using Common::StdCompat::time_zone;
+        using Common::StdCompat::zoned_time;
+        {
+            const TimeOfDay t{12h + 34min + 56s + 789ms};
+            EXPECT_TRUE (t.As<chrono::nanoseconds> () == 12h + 34min + 56s + 789ms);
+            EXPECT_TRUE (t.As<chrono::seconds> () == 12h + 34min + 56s); // rounded down
+            const chrono::hh_mm_ss<chrono::milliseconds> hms = t.As<chrono::hh_mm_ss<chrono::milliseconds>> ();
+            EXPECT_TRUE (hms.hours () == 12h and hms.minutes () == 34min and hms.seconds () == 56s and hms.subseconds () == 789ms);
+            EXPECT_EQ (TimeOfDay{hms}, t);
+        }
+        const Date oct5{Time::Year{2026}, October, 5d};
+        {
+            // a local_time - a clock reading - for a DateTime its date and time, its zone dropped
+            const local_time<chrono::milliseconds> clockReading{chrono::sys_days{oct5.As<chrono::year_month_day> ()}.time_since_epoch () +
+                                                                17h + 30min + 250ms};
+            const ZoneNeutralDateTime              zoneNeutral{clockReading};
+            EXPECT_EQ (zoneNeutral, (ZoneNeutralDateTime{oct5, TimeOfDay{17h + 30min + 250ms}}));
+            EXPECT_TRUE (zoneNeutral.As<local_time<chrono::milliseconds>> () == clockReading);
+            const DateTime edt{clockReading, Timezone{-4 * 60}};
+            EXPECT_EQ (edt, (DateTime{oct5, TimeOfDay{17h + 30min + 250ms}, Timezone{-4 * 60}}));
+            EXPECT_TRUE (edt.As<local_time<chrono::milliseconds>> () == clockReading);
+        }
+        auto newYork = Timezone::ParseQuietly ("America/New_York"sv);
+        if (not newYork) {
+            GTEST_SKIP () << "no time zone database";
+        }
+        {
+            const time_zone* nyZone = newYork->As<const time_zone*> ();
+            EXPECT_EQ (nyZone, Common::StdCompat::TZDB::locate_zone ("America/New_York"));
+            EXPECT_EQ (Timezone{nyZone}, *newYork);
+            EXPECT_EQ (Timezone::kUTC.As<const time_zone*> (), Common::StdCompat::TZDB::locate_zone ("UTC"));
+            EXPECT_THROW (Timezone{-5 * 60}.As<const time_zone*> (), domain_error);            // a fixed offset is no zone of the database
+            EXPECT_EQ (newYork->As<optional<const time_zone*>> ().value_or (nullptr), nyZone); // the quiet form: nullopt, not a throw
+            EXPECT_FALSE (Timezone{-5 * 60}.As<optional<const time_zone*>> ().has_value ());
+        }
+        {
+            // the moment, in its zone - in the hour daylight saving time's end repeats too, the pass it is (here 01:30 EST)
+            const DateTime later = DateTime{Date{2026y, November, 1d}, TimeOfDay{6, 30, 0}, Timezone::kUTC}.AsTimezone (*newYork);
+            const zoned_time<chrono::seconds> zt = later.As<zoned_time<chrono::seconds>> ();
+            EXPECT_EQ (zt.get_time_zone (), Common::StdCompat::TZDB::locate_zone ("America/New_York"));
+            EXPECT_TRUE (zt.get_sys_time () == chrono::sys_days{2026y / November / 1d} + 6h + 30min);
+            EXPECT_EQ (DateTime{zt}, later);
+            EXPECT_EQ (DateTime{zt}.Format (DateTime::kISO8601Format), "2026-11-01T01:30:00-05:00"sv);
+            EXPECT_THROW ((DateTime{oct5, TimeOfDay{12, 0, 0}, Timezone{-5 * 60}}.As<zoned_time<chrono::seconds>> ()), domain_error);
+        }
+    }
+
+    /*
      *  kLocalTime is resolved when a DateTime is made - to the machine's zone then, by name where the time zone database has it
      *  (on POSIX, TZ's) - so a DateTime keeps its moment, and a sorted container its order, after the machine's zone changes
      */
@@ -1269,7 +1338,7 @@ namespace {
         {
             ScopedTZ_ setTZ{"America/New_York"};
             newYorkNoon = DateTime{day, noon, Timezone::kLocalTime}; // 16:00 UTC, in July
-            EXPECT_EQ (newYorkNoon->GetTimezone ()->GetName (), "America/New_York"sv);
+            EXPECT_EQ (newYorkNoon->GetTimezone ().GetName (), "America/New_York"sv);
             byMoment.Add (*newYorkNoon, 1);
             byMoment.Add (DateTime{day, TimeOfDay{17, 0, 0}, Timezone::kUTC}, 2);
         }
@@ -1316,6 +1385,71 @@ namespace {
             EXPECT_EQ ((DateTime{opens}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{3, 30, 0}));
         }
 #endif
+        // its own text: ISO 8601 with no offset - a time zone the text names dropped - and RFC 1123 with no zone
+        EXPECT_EQ (opens.Format (DateTime::kISO8601Format), "2026-12-24T09:00:00"sv);
+        EXPECT_EQ (opens.Format (DateTime::kRFC1123Format), "Thu, 24 Dec 2026 09:00:00"sv);
+        EXPECT_EQ (ZoneNeutralDateTime::Parse ("2026-12-24T09:00:00"sv, DateTime::kISO8601Format), opens);
+        EXPECT_EQ (ZoneNeutralDateTime::Parse ("2026-12-24T09:00:00-05:00"sv, DateTime::kISO8601Format), opens);
+        EXPECT_EQ (ZoneNeutralDateTime::Parse ("2026-12-24 09:00:00"sv, locale::classic (), "%Y-%m-%d %H:%M:%S"sv), opens);
+    }
+
+    /*
+     *  Date::Now (), TimeOfDay::Now () and ZoneNeutralDateTime::Now (): what a clock shows now - the local clock, or, given a
+     *  time zone, a clock in that zone. Each is checked against DateTime::Now () read just before and just after it, where
+     *  neither midnight nor a clock change came between.
+     */
+    GTEST_TEST (Foundation_Time, Now_)
+    {
+        TraceContextBumper ctx{"Now_"};
+        for (const optional<Timezone>& tz : initializer_list<optional<Timezone>>{nullopt, Timezone::kUTC, Timezone{-5 * 60}}) {
+            auto readClock = [&] () { return ZoneNeutralDateTime{tz ? DateTime::Now ().AsTimezone (*tz) : DateTime::Now ()}; };
+            const ZoneNeutralDateTime before = readClock ();
+            const Date                date   = tz ? Date::Now (*tz) : Date::Now ();
+            const TimeOfDay           time   = tz ? TimeOfDay::Now (*tz) : TimeOfDay::Now ();
+            const ZoneNeutralDateTime both   = tz ? ZoneNeutralDateTime::Now (*tz) : ZoneNeutralDateTime::Now ();
+            const ZoneNeutralDateTime after  = readClock ();
+            if (before.GetDate () == after.GetDate () and before <= after) {
+                EXPECT_EQ (date, before.GetDate ());
+                EXPECT_TRUE (before.GetTimeOfDay () <= time and time <= after.GetTimeOfDay ());
+                EXPECT_TRUE (before <= both and both <= after);
+            }
+        }
+    }
+
+    /*
+     *  OptionallyZonedDateTime: what text that may name a time zone, or not, says - a DateTime where it names one, a
+     *  ZoneNeutralDateTime where not; DateTime::Parse reads text naming none in local time
+     */
+    GTEST_TEST (Foundation_Time, OptionallyZonedDateTime_)
+    {
+        TraceContextBumper ctx{"OptionallyZonedDateTime_"};
+        const Date         day{2026y, December, 24d};
+        const TimeOfDay    nine{9, 0, 0};
+        const Timezone     eastern{-5 * 60};
+        // with an offset: the moment
+        const OptionallyZonedDateTime withOffset = OptionallyZonedDateTime::Parse ("2026-12-24T09:00:00-05:00"sv, DateTime::kISO8601Format);
+        ASSERT_TRUE (withOffset.GetDateTime ().has_value ());
+        EXPECT_EQ (*withOffset.GetDateTime (), (DateTime{day, nine, eastern}));
+        EXPECT_EQ (withOffset.ReadIn (Timezone::kUTC), (DateTime{day, nine, eastern})); // a known time zone is kept
+        EXPECT_EQ (withOffset.GetClockReading (), (ZoneNeutralDateTime{day, nine}));
+        // with none: a clock reading, read in whatever time zone its caller says - DateTime::Parse reads it in local time
+        const OptionallyZonedDateTime noOffset = OptionallyZonedDateTime::Parse ("2026-12-24T09:00:00"sv, DateTime::kISO8601Format);
+        EXPECT_FALSE (noOffset.GetDateTime ().has_value ());
+        EXPECT_EQ (noOffset.GetClockReading (), (ZoneNeutralDateTime{day, nine}));
+        EXPECT_EQ (noOffset.ReadIn (eastern), (DateTime{day, nine, eastern}));
+        EXPECT_EQ (DateTime::Parse ("2026-12-24T09:00:00"sv, DateTime::kISO8601Format), noOffset.ReadIn (Timezone::kLocalTime));
+        EXPECT_NE (withOffset, noOffset); // a moment is no clock reading, though they read the same
+        // written as read: with its offset, or with none
+        EXPECT_EQ (withOffset.Format (DateTime::kISO8601Format), "2026-12-24T09:00:00-05:00"sv);
+        EXPECT_EQ (noOffset.Format (DateTime::kISO8601Format), "2026-12-24T09:00:00"sv);
+        // a locale's formats name no time zone; an HTTP date is in GMT
+        EXPECT_FALSE ((OptionallyZonedDateTime::Parse ("2026-12-24 09:00:00"sv, locale::classic (), "%Y-%m-%d %H:%M:%S"sv).GetDateTime ().has_value ()));
+        const OptionallyZonedDateTime httpDate = OptionallyZonedDateTime::Parse ("Thu, 24 Dec 2026 14:00:00 GMT"sv, DateTime::kHTTPDateFormat);
+        ASSERT_TRUE (httpDate.GetDateTime ().has_value ());
+        EXPECT_EQ (httpDate.GetDateTime ()->GetTimezone (), Timezone::kUTC);
+        EXPECT_EQ (*httpDate.GetDateTime (), (DateTime{day, nine, eastern}));
+        EXPECT_THROW (OptionallyZonedDateTime::Parse ("not a date"sv, DateTime::kISO8601Format), DateTime::FormatException);
+        EXPECT_FALSE (OptionallyZonedDateTime::ParseQuietly ("not a date"sv, DateTime::kISO8601Format).has_value ());
     }
 
     /*
@@ -1364,13 +1498,13 @@ namespace {
             EXPECT_EQ (d.Format (DateTime::eCurrentLocale_WithZerosStripped), "Sun Dec 8 19:08:34 2024");
         }
         {
-            DateTime d{Date{January / 4 / 2017y}, TimeOfDay{3, 3, 0}};
+            DateTime d{Date{January / 4 / 2017y}, TimeOfDay{3, 3, 0}, Timezone::kUTC};
             EXPECT_EQ (d.Format (locale{}).NormalizeSpace (), "Wed Jan 4 03:03:00 2017"); // locale{} on windows adds extra space...
             EXPECT_EQ (d.Format (DateTime::eCurrentLocale_WithZerosStripped), d.Format ());
             EXPECT_EQ (d.Format (DateTime::eCurrentLocale_WithZerosStripped), "Wed Jan 4 3:03 2017");
         }
         {
-            DateTime d{Date (Year{1903}, April, 5d)};
+            DateTime d{Date (Year{1903}, April, 5d), nullopt, Timezone::kUTC};
             EXPECT_EQ (d.Format (DateTime::eCurrentLocale_WithZerosStripped), "4/5/03");
         }
     }
@@ -1387,7 +1521,7 @@ namespace {
             x.tm_year    = 80;
             x.tm_mon     = 3;
             x.tm_mday    = 15;
-            DateTime  d  = DateTime{x};
+            DateTime  d  = DateTime{x, Timezone::kUTC};
             struct tm x2 = d.As<struct tm> ();
             EXPECT_EQ (x.tm_hour, x2.tm_hour);
             EXPECT_EQ (x.tm_min, x2.tm_min);
@@ -1404,7 +1538,7 @@ namespace {
         TraceContextBumper ctx{"ParseConsumedCharacters_"};
         // the count of characters consumed is how far the parse got - whether or not that is the whole string
         const Date     kDate{Year{2026}, Time::September, DayOfMonth{26}};
-        const DateTime kDateTime{kDate, TimeOfDay{10, 11, 12}};
+        const DateTime kDateTime{kDate, TimeOfDay{10, 11, 12}, Timezone::kLocalTime}; // as Parse reads text naming no time zone
         for (const String& rep : initializer_list<String>{"2026-09-26 and more"sv, "2026-09-26"sv}) {
             size_t consumed = 99;
             EXPECT_EQ (Date::Parse (rep, locale::classic (), String{Date::kISO8601Format}, &consumed), kDate);
@@ -1758,7 +1892,7 @@ namespace {
     {
         TraceContextBumper ctx{"DateTimeWithDuration_"};
         {
-            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3:00")};
+            DateTime d = DateTime{Date{1995y, June, 4d}, TimeOfDay::Parse ("3:00"), Timezone::kUTC};
             EXPECT_EQ (d.As<time_t> (), 802234800); // source - http://www.onlineconversion.com/unix_time.htm
             const Duration k30Days = Duration{"P30D"};
             DateTime       d2      = d + k30Days;
@@ -1938,14 +2072,16 @@ namespace {
             EXPECT_EQ (d2.GetUpperBound (), DateTime::kMax);
         }
         {
-            Range<DateTime> d1{DateTime{Date{2000y, April, DayOfMonth{20}}}, DateTime{Date{2000y, April, DayOfMonth{22}}}};
+            Range<DateTime> d1{DateTime{Date{2000y, April, DayOfMonth{20}}, nullopt, Timezone::kUTC},
+                               DateTime{Date{2000y, April, DayOfMonth{22}}, nullopt, Timezone::kUTC}};
             EXPECT_EQ (d1.GetDistanceSpanned () / 2, Duration{"P1D"});
             // SEE https://github.com/SophistSolutions/Stroika/issues/651 (STK-514) for accuracy of compare (sb .1 or less)
-            EXPECT_TRUE (Math::NearlyEquals (d1.GetMidpoint (), DateTime{Date{2000y, April, DayOfMonth{21}}}, DurationSeconds{2}));
+            EXPECT_TRUE (Math::NearlyEquals (d1.GetMidpoint (), DateTime{Date{2000y, April, DayOfMonth{21}}, nullopt, Timezone::kUTC},
+                                             DurationSeconds{2}));
         }
 
         {
-            DateTime        d{Date{January / 4 / 2017y}, TimeOfDay{3, 3, 0}};
+            DateTime        d{Date{January / 4 / 2017y}, TimeOfDay{3, 3, 0}, Timezone::kUTC};
             Range<DateTime> d1{d, nullopt};
 
             DbgTrace ("d1={}"_f, d1);
@@ -2016,7 +2152,7 @@ namespace {
             const DateTime edt{oct5, TimeOfDay{17, 30, 0}, Timezone{-4 * 60}};
             EXPECT_EQ ((DateTime{oct5, TimeOfDay{21, 30, 0}, Timezone::kUTC}.Format (DateTime::kISO8601Format)), "2026-10-05T21:30:00Z"sv);
             EXPECT_EQ (edt.Format (DateTime::kISO8601Format), "2026-10-05T17:30:00-04:00"sv);
-            EXPECT_EQ (DateTime{oct5}.Format (DateTime::kISO8601Format), "2026-10-05"sv);
+            EXPECT_EQ ((DateTime{oct5, nullopt, Timezone::kUTC}.Format (DateTime::kISO8601Format)), "2026-10-05"sv); // a date alone: no offset
             for (string_view s : {"2026-10-05T17:30:00-04:00"sv, "2026-10-05t17:30:00-04:00"sv, "2026-10-05 17:30:00-04:00"sv,
                                   "2026-10-05T17:30:00-0400"sv, "2026-10-05T17:30:00-04"sv}) {
                 EXPECT_EQ (DateTime::Parse (String{s}, DateTime::kISO8601Format), edt) << s;

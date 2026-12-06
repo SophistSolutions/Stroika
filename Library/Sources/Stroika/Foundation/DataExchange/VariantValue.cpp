@@ -569,7 +569,7 @@ DateTime VariantValue::AsDateTime_ () const
             Execution::Throw (DateTime::FormatException::kThe); // until Stroika v2.1d11 this returned DateTime{}, but no longer support empty DateTime objects
         }
         case Type::eDate: {
-            return DateTime{fDate_};
+            return DateTime{fDate_, nullopt, Time::Timezone::kLocalTime}; // a date alone, naming no zone: read in local time, as Parse reads one
         }
         case Type::eDateTime: {
             return Shared_<DateTime> ();

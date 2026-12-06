@@ -64,6 +64,17 @@ namespace Stroika::Foundation::Time {
     {
         return Execution::ThrowIfFailed (ParseQuietly (name));
     }
+    template <typename T>
+    inline T Timezone::As () const
+        requires (same_as<T, const Common::StdCompat::time_zone*> or same_as<T, optional<const Common::StdCompat::time_zone*>>)
+    {
+        if constexpr (same_as<T, const Common::StdCompat::time_zone*>) {
+            return AsTimeZone_ ();
+        }
+        else {
+            return AsTimeZoneQuietly_ ();
+        }
+    }
     inline constexpr bool Timezone::IsNamed_ () const noexcept
     {
         return fTZ_ == TZ_::eNamed;

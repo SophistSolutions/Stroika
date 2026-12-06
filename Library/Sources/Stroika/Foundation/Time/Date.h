@@ -47,6 +47,7 @@
 namespace Stroika::Foundation::Time {
 
     class Duration;
+    class Timezone; // forward declare for Now ()
 
     using Characters::String;
 
@@ -451,9 +452,16 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Return the current Date - shorthand for DateTime::Now ().GetDate () (so uses localtime)
+         *  \brief Today's date: on the local clock, or, given a time zone, on a clock in that zone
+         *
+         *  At one moment, the date can differ between time zones: when it is 8 PM on December 6 in New York, it is already
+         *  December 7 in Tokyo. Now () is the same as DateTime::Now ().GetDate (), and Now (tz) the same as
+         *  DateTime::Now ().AsTimezone (tz).GetDate ().
+         *
+         *  \note Two overloads rather than a default argument, because only Now () is noexcept.
          */
         static Date Now () noexcept;
+        static Date Now (const Timezone& tz); ///< \brief the date on a clock in time zone tz, now
 
     public:
         /**

@@ -36,6 +36,8 @@
 #include "Stroika/Foundation/Math/Statistics.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Memory/Optional.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 #include "Stroika/Foundation/Traversal/DiscreteRange.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
@@ -143,6 +145,10 @@ namespace Stroika::Foundation::DataExchange {
     struct DefaultConstructForRead<Time::DateTime>;
     template <>
     struct DefaultConstructForRead<Time::TimeOfDay>;
+    template <>
+    struct DefaultConstructForRead<Time::ZoneNeutralDateTime>;
+    template <>
+    struct DefaultConstructForRead<Time::OptionallyZonedDateTime>;
     template <>
     struct DefaultConstructForRead<IO::Network::CIDR>;
 
@@ -1340,6 +1346,10 @@ namespace Stroika::Foundation::DataExchange {
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::Date> ();
     template <>
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::DateTime> ();
+    template <>
+    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::OptionallyZonedDateTime> ();
+    template <>
+    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::ZoneNeutralDateTime> ();
     template <>
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Characters::String> ();
     template <>

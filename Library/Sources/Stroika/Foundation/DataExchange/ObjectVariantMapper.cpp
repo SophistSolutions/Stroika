@@ -17,6 +17,8 @@
 #include "Stroika/Foundation/Time/Date.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/OptionallyZonedDateTime.h"
+#include "Stroika/Foundation/Time/ZoneNeutralDateTime.h"
 
 #include "ObjectVariantMapper.h"
 
@@ -203,6 +205,36 @@ template <>
 TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::DateTime> ()
 {
     return mkSerializerInfo_<Time::DateTime, Time::DateTime> ();
+}
+
+template <>
+TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::OptionallyZonedDateTime> ()
+{
+    // ISO 8601 text - with an offset where the time zone is known, else none
+    FromObjectMapperType<Time::OptionallyZonedDateTime> fromObjectMapper =
+        [] (const ObjectVariantMapper&, const Time::OptionallyZonedDateTime* fromObjOfTypeT) -> VariantValue {
+        return VariantValue{fromObjOfTypeT->Format (DateTime::kISO8601Format)};
+    };
+    ToObjectMapperType<Time::OptionallyZonedDateTime> toObjectMapper = [] (const ObjectVariantMapper&, const VariantValue& d,
+                                                                           Time::OptionallyZonedDateTime* intoObjOfTypeT) -> void {
+        *intoObjOfTypeT = Time::OptionallyZonedDateTime::Parse (d.As<String> (), DateTime::kISO8601Format);
+    };
+    return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (Time::OptionallyZonedDateTime)};
+}
+
+template <>
+TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer<Time::ZoneNeutralDateTime> ()
+{
+    // ISO 8601 text, with no offset
+    FromObjectMapperType<Time::ZoneNeutralDateTime> fromObjectMapper = [] (const ObjectVariantMapper&,
+                                                                           const Time::ZoneNeutralDateTime* fromObjOfTypeT) -> VariantValue {
+        return VariantValue{fromObjOfTypeT->Format (DateTime::kISO8601Format)};
+    };
+    ToObjectMapperType<Time::ZoneNeutralDateTime> toObjectMapper = [] (const ObjectVariantMapper&, const VariantValue& d,
+                                                                       Time::ZoneNeutralDateTime* intoObjOfTypeT) -> void {
+        *intoObjOfTypeT = Time::ZoneNeutralDateTime::Parse (d.As<String> (), DateTime::kISO8601Format);
+    };
+    return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (Time::ZoneNeutralDateTime)};
 }
 
 template <>
@@ -448,6 +480,8 @@ namespace {
             ObjectVariantMapper::MakeCommonSerializer<filesystem::path> (),
             ObjectVariantMapper::MakeCommonSerializer<Date> (),
             ObjectVariantMapper::MakeCommonSerializer<DateTime> (),
+            ObjectVariantMapper::MakeCommonSerializer<Time::OptionallyZonedDateTime> (),
+            ObjectVariantMapper::MakeCommonSerializer<Time::ZoneNeutralDateTime> (),
             ObjectVariantMapper::MakeCommonSerializer<Duration> (),
             ObjectVariantMapper::MakeCommonSerializer<DurationSeconds> (),
             ObjectVariantMapper::MakeCommonSerializer<Common::GUID> (),

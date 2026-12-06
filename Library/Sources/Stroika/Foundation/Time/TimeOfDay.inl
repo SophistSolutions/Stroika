@@ -44,10 +44,12 @@ namespace Stroika::Foundation::Time {
         Require (t < kMaxSecondsPerDay);
         Assert (fSeconds_ < kMaxSecondsPerDay);
     }
-    inline constexpr TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds)
-        : TimeOfDay{static_cast<uint32_t> (((hour * 60) + minute) * 60 + seconds)}
+    inline constexpr TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds)
+        : fSeconds_{static_cast<uint32_t> (((hour * 60) + minute) * 60 + seconds)}
+        , fNanoseconds_{nanoseconds}
     {
-        Assert (fSeconds_ < kMaxSecondsPerDay);
+        Require (hour < 24 and minute < 60 and seconds <= 60 and nanoseconds < 1'000'000'000);
+        Require (fSeconds_ < kMaxSecondsPerDay); // not 23:59:60
     }
     // its work in the member-initializer list: VS2022 (MSVC 19.44) crashes (C1001) compiling it in this constexpr constructor's body
     template <typename REP, typename PERIOD>
@@ -70,6 +72,11 @@ namespace Stroika::Foundation::Time {
         }
         *this = TimeOfDay{sinceMidnight};
     }
+    template <typename DURATION>
+    constexpr TimeOfDay::TimeOfDay (const chrono::hh_mm_ss<DURATION>& hms)
+        : TimeOfDay{hms.to_duration ()}
+    {
+    }
     inline constexpr TimeOfDay    TimeOfDay::kMin{0};
     inline constexpr TimeOfDay    TimeOfDay::kMax{chrono::nanoseconds{chrono::hours{24}} - chrono::nanoseconds{1}};
     inline constexpr unsigned int TimeOfDay::GetAsSecondsCount () const
@@ -81,6 +88,18 @@ namespace Stroika::Foundation::Time {
     {
         Ensure (fNanoseconds_ < 1'000'000'000);
         return fNanoseconds_;
+    }
+    template <typename T>
+    constexpr T TimeOfDay::As () const
+        requires (Common::IDuration<T> or Private_::IHHMMSS_<T>)
+    {
+        const chrono::nanoseconds sinceMidnight = chrono::seconds{fSeconds_} + chrono::nanoseconds{fNanoseconds_};
+        if constexpr (Common::IDuration<T>) {
+            return chrono::floor<T> (sinceMidnight);
+        }
+        else {
+            return T{chrono::floor<typename Private_::IsHHMMSS_<T>::Duration> (sinceMidnight)};
+        }
     }
     constexpr uint8_t TimeOfDay::GetHours () const
     {

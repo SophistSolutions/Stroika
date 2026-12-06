@@ -20,6 +20,12 @@ namespace Stroika::Foundation::Time {
         , fTimeOfDay_{dateTime.GetTimeOfDay ().value_or (TimeOfDay{0})}
     {
     }
+    template <typename DURATION>
+    constexpr ZoneNeutralDateTime::ZoneNeutralDateTime (const Common::StdCompat::local_time<DURATION>& clockReading)
+        : fDate_{chrono::year_month_day{chrono::sys_days{chrono::floor<chrono::days> (clockReading).time_since_epoch ()}}}
+        , fTimeOfDay_{clockReading - chrono::floor<chrono::days> (clockReading)}
+    {
+    }
     inline constexpr Date ZoneNeutralDateTime::GetDate () const noexcept
     {
         return fDate_;
@@ -28,9 +34,14 @@ namespace Stroika::Foundation::Time {
     {
         return fTimeOfDay_;
     }
-    inline Characters::String ZoneNeutralDateTime::ToString () const
+#if not qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy
+    template <typename T>
+    constexpr T ZoneNeutralDateTime::As () const
+        requires (Private_::ILocalTime_<T>)
     {
-        return DateTime{fDate_, fTimeOfDay_}.ToString (); // as a DateTime with no time zone shows
+        const Common::StdCompat::local_time<chrono::days> midnight{chrono::sys_days{fDate_.As<chrono::year_month_day> ()}.time_since_epoch ()};
+        return chrono::floor<typename T::duration> (midnight + fTimeOfDay_.As<chrono::nanoseconds> ());
     }
+#endif
 
 }

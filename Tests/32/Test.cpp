@@ -1128,7 +1128,7 @@ namespace {
             f (VariantValue{44905.3});
             f (VariantValue{"'"});
             f (VariantValue{Date{Year{1933}, February, day{12}}});
-            f (VariantValue{DateTime{Date{Year{1933}, February, day{12}}, TimeOfDay{432}}});
+            f (VariantValue{DateTime{Date{Year{1933}, February, day{12}}, TimeOfDay{432}, Timezone::kUTC}});
 
             {
                 stringstream tmpStrm;
@@ -1877,7 +1877,8 @@ namespace {
                                                    chrono::day{1 + Pick (28)}}};
                 case VariantValue::eDateTime: {
                     Time::Date d{chrono::year{static_cast<int> (1900 + Pick (300))}, chrono::month{1 + Pick (12)}, chrono::day{1 + Pick (28)}};
-                    return VariantValue{Time::DateTime{d, Time::TimeOfDay{Pick (86400)}, Pick (2) == 0 ? Time::Timezone::kUTC : Time::Timezone::kUnknown}};
+                    return VariantValue{
+                        Time::DateTime{d, Time::TimeOfDay{Pick (86400)}, Pick (2) == 0 ? Time::Timezone::kUTC : Time::Timezone{-5 * 60}}};
                 }
                 case VariantValue::eBLOB: {
                     vector<byte> bytes;

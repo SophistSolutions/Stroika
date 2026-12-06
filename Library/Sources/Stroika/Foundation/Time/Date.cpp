@@ -46,6 +46,11 @@ Date Date::Now () noexcept
     return DateTime::Now ().GetDate ();
 }
 
+Date Date::Now (const Timezone& tz)
+{
+    return DateTime::Now ().AsTimezone (tz).GetDate ();
+}
+
 Date Date::Parse_ (const String& rep, const locale& l, const Traversal::Iterable<String>& formatPatterns, size_t* consumedCharsInStringUpTo)
 {
     if (rep.empty ()) {
@@ -214,7 +219,7 @@ Date Date::operator- (const Duration& d) const
 
 days Date::Since () const
 {
-    return Since (DateTime::GetToday (), this->As<year_month_day> ());
+    return Since (Date::Now (), this->As<year_month_day> ());
 }
 
 weekday Date::GetDayOfWeek () const
@@ -294,7 +299,7 @@ float Time::YearDifferenceF (const Date& lhs, const Date& rhs)
 String Time::GetFormattedAge (const optional<Date>& birthDate, const optional<Date>& deathDate)
 {
     if (birthDate.has_value ()) {
-        int yearDiff = deathDate.has_value () ? YearDifference (*deathDate, *birthDate) : YearDifference (DateTime::GetToday (), *birthDate);
+        int yearDiff = deathDate.has_value () ? YearDifference (*deathDate, *birthDate) : YearDifference (Date::Now (), *birthDate);
         return Format ("{}"_f, yearDiff);
     }
     else {
@@ -311,9 +316,9 @@ String Time::GetFormattedAge (const optional<Date>& birthDate, const optional<Da
 String Time::GetFormattedAgeWithUnit (const optional<Date>& birthDate, const optional<Date>& deathDate, bool abbrevUnit)
 {
     if (birthDate.has_value ()) {
-        int yearDiff = deathDate.has_value () ? YearDifference (*deathDate, *birthDate) : YearDifference (DateTime::GetToday (), *birthDate);
+        int yearDiff = deathDate.has_value () ? YearDifference (*deathDate, *birthDate) : YearDifference (Date::Now (), *birthDate);
         if (yearDiff >= 0 and yearDiff < 2) {
-            float yearDiffF = deathDate.has_value () ? YearDifferenceF (*deathDate, *birthDate) : YearDifferenceF (DateTime::GetToday (), *birthDate);
+            float yearDiffF = deathDate.has_value () ? YearDifferenceF (*deathDate, *birthDate) : YearDifferenceF (Date::Now (), *birthDate);
             int    months   = int (yearDiffF * 12.0f + 0.4999f);
             String unitBase = abbrevUnit ? "mo"_k : "month"_k;
             return Format ("{} {}"_f, months, Linguistics::MessageUtilities::Manager::sThe.PluralizeNoun (unitBase, months));

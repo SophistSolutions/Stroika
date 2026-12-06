@@ -14,6 +14,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Concepts.h"
 #include "Stroika/Foundation/Common/Enumeration.h"
 #include "Stroika/Foundation/DataExchange/ValidationStrategy.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
@@ -43,14 +44,37 @@ namespace Stroika::Foundation::Time {
 
     using Characters::String;
 
+    namespace Private_ {
+        // std::chrono::hh_mm_ss<D>, and its D - which hh_mm_ss does not name (its precision can differ: seconds, for minutes)
+        template <typename T>
+        struct IsHHMMSS_ : false_type {};
+        template <typename DURATION>
+        struct IsHHMMSS_<chrono::hh_mm_ss<DURATION>> : true_type {
+            using Duration = DURATION;
+        };
+        template <typename T>
+        concept IHHMMSS_ = IsHHMMSS_<T>::value;
+    }
+
+    class Timezone; // forward declare for Now ()
+
     /**
      * Description:
      *      A time value - which is assumed to be within a given day - e.g 2:30 pm.
      * 
      *      TimeOfDay is precise to the nanosecond: whole seconds since midnight (GetAsSecondsCount ()), and the fraction of a
-     *      second, in nanoseconds (GetNanoseconds ()) - so a C++ time (std::chrono, timespec) keeps its fraction through one.
+     *      second, in nanoseconds (GetNanoseconds ()). So a C++ time - a std::chrono duration or time_point, or a timespec -
+     *      keeps its fraction of a second when converted to a TimeOfDay (or a DateTime, which holds one) and back.
      *
-     *  \note Why whole seconds and nanoseconds, two uint32_t:
+     *  \note TimeOfDay is similar to std::chrono's hh_mm_ss, except that hh_mm_ss can be negative or 24 hours or more.
+     *        TimeOfDay adds:
+     *          o   ordering (hh_mm_ss has no comparison operators)
+     *          o   one type, not a template over its precision (so simpler to use)
+     *          o   text: ISO 8601 and the locale's formats (Format (), Parse ())
+     *          o   validation (ValidationStrategy)
+     *        It is trivial to convert back and forth (via the TimeOfDay CTOR and As<> methods).
+     *
+     *  \note Why TimeOfDay holds whole seconds and nanoseconds, two uint32_t:
      *        o Nanoseconds is the finest unit of any time Stroika meets - POSIX's timespec and libstdc++'s system_clock;
      *          Windows' FILETIME is 100ns, libc++'s clock and SQL's timestamps microseconds, JavaScript and BSON
      *          milliseconds - so each converts in and out exactly. It is POSIX's own split (timespec: seconds and
@@ -82,38 +106,36 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         * If value out of range - pinned to kMax.
-         * We normalize to be within a given day (seconds since midnight)
+         *  \brief A time within one day, from: t (seconds since midnight); hour:minute:seconds, and nanoseconds into that second;
+         *         sinceMidnight, any std::chrono::duration (a Duration too); or std::chrono's hh_mm_ss
          *
-         *  For the TimeOfDay, we allow out of range values and pin/accumulate. But you can still never have a time of day >= kMaxSecondsPerDay.
-         *  And the first hour (1pm) is hour 0, so TimeOfDay{2, 0, 0} is 3am.
+         *      o   Hour 0 is the hour after midnight, so TimeOfDay{2, 0} is 2am, and TimeOfDay{14, 30, 15, 250'000'000}
+         *          is 2:30:15.25pm.
+         *      o   A duration or hh_mm_ss is kept to the nanosecond: a floating-point one rounded to the nearest (a Duration's
+         *          12.1 seconds is stored just below 12.1), a finer integral one truncated.
          *
-         *  if DataExchange::ValidationStrategy is NOT specified, or == DataExchange::ValidationStrategy::eAssertion, then
-         *      \pre argument time-of-day (in seconds or hours/minutes/seconds) is in valid range for one day
-         *      \pre t < kMaxSecondsPerDay
-         *      \pre hour < 24
-         *      \pre minute < 60
-         *      \pre seconds <= 60   (note <= not < due to leap seconds)
-         *  else if validationStrategy == eThrow, then check and throw if out of range.
+         *  \pre the time is within one day - unless validationStrategy is eThrow, which throws a FormatException instead:
+         *          o   t < kMaxSecondsPerDay
+         *          o   hour < 24, minute < 60, seconds <= 60 (60 for a leap second, counted into the next minute),
+         *              nanoseconds < 1,000,000,000, and the time they make before midnight (so not 23:59:60)
+         *          o   0 <= sinceMidnight < 24 hours
+         *          o   0 <= hms < 24 hours
          */
-        constexpr TimeOfDay (TimeOfDay&& src) noexcept = default;
-        constexpr TimeOfDay (const TimeOfDay&)         = default;
         constexpr explicit TimeOfDay (uint32_t t);
-        explicit TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy);
-        explicit constexpr TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds = 0);
-        TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, DataExchange::ValidationStrategy validationStrategy);
-
-    public:
-        /**
-         *  \brief The time sinceMidnight - any std::chrono::duration (a Duration too) - to the nanosecond: a floating-point one
-         *         rounded to the nearest (a Duration's 12.1 seconds is stored just below 12.1), a finer integral one truncated
-         *
-         *  \pre 0 <= sinceMidnight < 24 hours - unless validationStrategy is eThrow, which throws a FormatException instead
-         */
+        explicit TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
+        explicit constexpr TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds = 0,
+                                      unsigned int nanoseconds = 0); ///< \brief hour:minute:seconds, and nanoseconds into that second
+        TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds,
+                   DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
+        TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
         template <typename REP, typename PERIOD>
-        constexpr explicit TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight);
+        constexpr explicit TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight); ///< \brief the time since midnight, to the nanosecond
         template <typename REP, typename PERIOD>
         TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
+        template <typename DURATION>
+        constexpr explicit TimeOfDay (const chrono::hh_mm_ss<DURATION>& hms); ///< \brief std::chrono's hh_mm_ss, to the nanosecond
+        constexpr TimeOfDay (TimeOfDay&& src) noexcept = default;
+        constexpr TimeOfDay (const TimeOfDay&)         = default;
 
     public:
         /**
@@ -213,6 +235,18 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief The time of day now: on the local clock, or, given a time zone, on a clock in that zone
+         *
+         *  Now () is the same as DateTime::Now ().GetTimeOfDay (), and Now (tz) the same as
+         *  DateTime::Now ().AsTimezone (tz).GetTimeOfDay ().
+         *
+         *  \note Two overloads rather than a default argument, because only Now () is noexcept.
+         */
+        static TimeOfDay Now () noexcept;
+        static TimeOfDay Now (const Timezone& tz); ///< \brief the time of day on a clock in time zone tz, now
+
+    public:
+        /**
          *  \brief whole seconds since midnight - the fraction of the last is GetNanoseconds ()
          *
          *  \post {return} < kMaxSecondsPerDay
@@ -224,6 +258,15 @@ namespace Stroika::Foundation::Time {
          *  \brief the fraction of the second, in nanoseconds - 0..999,999,999 - after GetAsSecondsCount ()'s whole seconds
          */
         nonvirtual constexpr uint32_t GetNanoseconds () const;
+
+    public:
+        /**
+         *  \brief As<D> (), for any std::chrono::duration D: the time since midnight (As<chrono::nanoseconds> () exactly; a
+         *         coarser D rounded down). As<chrono::hh_mm_ss<D>> (): its hours, minutes, seconds and fraction, in D's precision
+         */
+        template <typename T>
+        constexpr T As () const
+            requires (Common::IDuration<T> or Private_::IHHMMSS_<T>);
 
     public:
         /**

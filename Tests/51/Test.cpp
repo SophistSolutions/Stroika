@@ -769,16 +769,18 @@ namespace {
         EXPECT_EQ ((Range<int>{3, 4}.ToString ()), "[3 ... 4]");
         {
             using namespace Time;
-            EXPECT_EQ (
-                (Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4})}, DateTime{Date (Year{1903}, April, DayOfMonth{5})}}.ToString ()),
-                "[4/4/03 ... 4/5/03]");
+            EXPECT_EQ ((Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4}), nullopt, Timezone::kUTC},
+                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}}
+                            .ToString ()),
+                       "[4/4/03 UTC ... 4/5/03 UTC]"); // a DateTime always has a time zone, which its ToString () shows
         }
         if (auto ol = Common::FindNamedLocaleQuietly ("en", "us")) {
             Common::ScopedUseLocale tmpLocale{*ol};
             using namespace Time;
-            EXPECT_EQ (
-                (Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4})}, DateTime{Date (Year{1903}, April, DayOfMonth{5})}}.ToString ()),
-                "[4/4/1903 ... 4/5/1903]");
+            EXPECT_EQ ((Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4}), nullopt, Timezone::kUTC},
+                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}}
+                            .ToString ()),
+                       "[4/4/1903 UTC ... 4/5/1903 UTC]");
         }
         else {
             SkipTestPart ("en_US locale not installed");

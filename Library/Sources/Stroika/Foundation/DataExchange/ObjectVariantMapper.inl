@@ -51,6 +51,20 @@ namespace Stroika::Foundation::DataExchange {
         }
     };
     template <>
+    struct DefaultConstructForRead<Time::ZoneNeutralDateTime> {
+        constexpr Time::ZoneNeutralDateTime operator() () const
+        {
+            return Time::ZoneNeutralDateTime{Time::Date::kMin, Time::TimeOfDay::kMin};
+        }
+    };
+    template <>
+    struct DefaultConstructForRead<Time::OptionallyZonedDateTime> {
+        Time::OptionallyZonedDateTime operator() () const
+        {
+            return Time::OptionallyZonedDateTime{Time::DateTime::kMin};
+        }
+    };
+    template <>
     struct DefaultConstructForRead<IO::Network::CIDR> {
         IO::Network::CIDR operator() () const
         {

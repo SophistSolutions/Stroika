@@ -51,8 +51,30 @@ namespace Stroika::Foundation::Time {
 
     using Characters::String;
 
-    class Duration;            // forward declare for Difference ()
-    class ZoneNeutralDateTime; // forward declare for its constructor
+    class Duration;                // forward declare for Difference ()
+    class ZoneNeutralDateTime;     // forward declare for its constructor
+    class OptionallyZonedDateTime; // forward declare: it reads text through DateTime's parsers
+
+    namespace Private_ {
+        // a time_point of a clock that reads the time - not a local_time, whose local_t (std::chrono's, or HinnantDate's) names no zone
+        template <typename T>
+        concept IClockTimePoint_ = Common::ITimePoint<T> and not same_as<typename T::clock, chrono::local_t> and
+                                   not same_as<typename T::clock, Common::StdCompat::TZDB::local_t>;
+
+        // StdCompat::zoned_time<D>, and its D - which zoned_time does not name (its duration is common_type_t<D, seconds>)
+        template <typename T>
+        struct IsZonedTime_ : false_type {};
+        template <typename DURATION>
+        struct IsZonedTime_<Common::StdCompat::zoned_time<DURATION>> : true_type {
+            using Duration = DURATION;
+        };
+        template <typename T>
+        concept IZonedTime_ = IsZonedTime_<T>::value;
+
+        // StdCompat::local_time<D> (std::chrono's, or HinnantDate's) - its D is its duration
+        template <typename T>
+        concept ILocalTime_ = same_as<T, Common::StdCompat::local_time<typename T::duration>>;
+    }
 
     /**
      *  \brief Support for DateTime: the options of its comparers
@@ -65,8 +87,8 @@ namespace Stroika::Foundation::Time {
          */
         enum class CompareStyle {
             /**
-             *  By moment - as if both were converted to UTC (AsUTC ()), so a DateTime with no time zone counts as UTC: 1PM
-             *  US/Eastern equals 10AM US/Pacific. The default - as operator<=> and operator== compare.
+             *  By moment - as if both were converted to UTC (AsUTC ()): 1PM US/Eastern equals 10AM US/Pacific. The default - as
+             *  operator<=> and operator== compare.
              */
             eByMoment,
 
@@ -83,19 +105,33 @@ namespace Stroika::Foundation::Time {
     /*
      *  Description:
      *
-     *      DateTime is more than just a combination of Date, and Time. It also introduces the notion of TIMEZONE.
+     *      A DateTime is a moment: a date, a time of day, and the time zone they are read in (@see Timezone).
      *
-     *      Date part is always valid/required (use optional <DateTime> to support old DateTime{}.empty() behavior).
-     *      TimeOfDay may be "unknown" (missing).
-     *      Timezone may be "unknown" (missing), or a Timezone object (@see Timezone).
+     *      The date and the time zone are required (for no value at all, use optional<DateTime>). The time of day may be
+     *      missing, in which case the DateTime holds just a date.
+     *
+     *      For a date and time that are not in any time zone - like the time a wall clock shows, which does not say what
+     *      zone it is in - use ZoneNeutralDateTime. For a date and time that may or may not have a time zone - like text
+     *      that may or may not name one - use OptionallyZonedDateTime. (Before Stroika v3.0d26, a DateTime could have no
+     *      time zone: Timezone::kUnknown.)
+     *
+     *  \note   Compared with std::chrono's zoned_time: a zoned_time is a moment (a sys_time) and a named zone to read it in. A
+     *          DateTime is a date, a time of day and a time zone, and adds:
+     *          o   any Timezone: a fixed offset (-05:00), or local time, too
+     *          o   a DateTime without a time of day: a date alone
+     *          o   ordering by moment, across zones (a zoned_time has only ==, true only within one zone)
+     *          o   text: ISO 8601, RFC 1123 and HTTP dates, and the locale's formats (Format (), Parse ())
+     *          o   arithmetic: AddDays (), Add (), Difference ()
+     *          o   conversions both ways with the C library's and Windows' times (time_t, struct tm, timespec, SYSTEMTIME)
+     *          It converts both ways with std::chrono's types too (any clock's time_point, zoned_time, local_time).
      *
      *  \note   DateTime constructors REQUIRE valid inputs, and any operations which might overflow throw range_error
      *          instead of creating invalid values.
      * 
      *  \note   DateTime is precise to the nanosecond (its TimeOfDay's precision).
      *
-     *  \note   DateTime values are (optionally) associated with a particular timezone - UTC, a fixed offset, or a zone from the
-     *          time zone database, with its daylight saving time. One made in local time (Timezone::kLocalTime: Now (), AsLocalTime ())
+     *  \note   A DateTime's time zone is UTC, a fixed offset, or a zone from the time zone database, with its daylight saving
+     *          time. One made in local time (Timezone::kLocalTime: Now (), AsLocalTime ())
      *          takes the local time zone of when it was made, and keeps it: so its moment never changes, whatever happens to the
      *          machine's time zone later.
      *
@@ -116,70 +152,86 @@ namespace Stroika::Foundation::Time {
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *        o Standard Stroika Comparison support (operator<=>,operator==, etc).
-     *        o operator<=> and operator== compare by moment - as if both were converted to UTC, a DateTime with no time zone
-     *          counting as UTC - so 1PM US/Eastern equals 10AM US/Pacific. DateTimeSupport::CompareStyle says how else
-     *          DateTime's comparers can compare, and when to.
+     *        o operator<=> and operator== compare by moment - as if both were converted to UTC - so 1PM US/Eastern equals 10AM
+     *          US/Pacific. DateTimeSupport::CompareStyle says how else DateTime's comparers can compare, and when to.
      */
     class DateTime {
     public:
         /**
-         *  Construct a DateTime record with the given date and time value. Presume that these values
-         *  apply to the given (argument) timezone. This does not adjust the value of date/time for the given tz -
-         *  but just records that this datetime refers to the given timezone.
+         *  \brief A moment: a date and time of day, and the time zone they are read in. The constructors:
          *
-         *  To change TO a target timezone, use AsUTC () or AsLocalTime ().
+         *      DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const Timezone& tz)
+         *          The date and time of day given, read in tz: it records tz, and does not adjust them for it. To change to
+         *          another time zone, use AsUTC (), AsLocalTime () or AsTimezone ().
          *
-         *  explicit DateTime (time_t unixEpochTime)
-         *      Creates a DateTime object in UTC, using UNIX Epoch time.
+         *      DateTime (const DateTime& dt, const Date& updateDate), DateTime (const DateTime& dt, const TimeOfDay& updateTOD)
+         *          dt, with its date, or its time of day, replaced.
          *
-         *  explicit DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz = Timezone::kLocalTime)
-         *      Its date and time of day, read in tz - by default in local time: the machine's time zone now, which the
-         *      DateTime keeps (@see Timezone::kLocalTime).
+         *      DateTime (const ZoneNeutralDateTime& clockReading, const Timezone& tz = Timezone::kLocalTime)
+         *          Its date and time of day, read in tz - by default in local time: the machine's time zone now, which the
+         *          DateTime keeps (@see Timezone::kLocalTime).
          *
-         *  explicit DateTime (const timespec& tmTime), and on POSIX explicit DateTime (const timeval& tmTime)
-         *      The same: a moment since the UNIX Epoch, so in UTC (the fraction of a second dropped).
+         *      DateTime (time_t unixEpochTime), DateTime (const timespec& tmTime), and on POSIX DateTime (const timeval& tmTime)
+         *          A moment since the UNIX Epoch, in UTC.
          *
-         *  explicit DateTime (const SYSTEMTIME& sysTime, const optional<Timezone>& tz);
-         *      A SYSTEMTIME carries no time zone, so say which: Timezone::kLocalTime for GetLocalTime's, Timezone::kUTC for
-         *      GetSystemTime's.
+         *      DateTime (const tm& tmTime, const Timezone& tz)
+         *          A tm carries no time zone (of its own), so say which.
          *
-         *  explicit DateTime (const FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC);
-         *      Most windows APIs return file-times in UTC (or so it appears). Because of this,
-         *      our default interpretation of a FILETIME structure as as UTC.
-         *      Call DateTime (ft).AsLocalTime () to get the value returned in local time.
+         *      DateTime (const SYSTEMTIME& sysTime, const Timezone& tz), on Windows
+         *          A SYSTEMTIME carries no time zone, so say which: Timezone::kLocalTime for GetLocalTime's, Timezone::kUTC for
+         *          GetSystemTime's.
          *
-         *  \note DateTime (time_t unixEpochTime) creates a datetime in UTC
-         *  \note DateTime (ITimePoint) creates a datetime in UTC
+         *      DateTime (const FILETIME& fileTime, const Timezone& tz = Timezone::kUTC), on Windows
+         *          Most Windows APIs return file times in UTC (or so it appears), so by default a FILETIME is read as UTC.
+         *          DateTime{ft}.AsLocalTime () gives it in local time.
+         *
+         *      DateTime (T timePoint)
+         *          A clock's time_point (system_clock's, steady_clock's, ... - not a local_time): its moment, in UTC.
+         *
+         *      DateTime (const zoned_time<DURATION>& zonedTime)
+         *          A zoned_time's moment, in its zone - one of the time zone database's (@see Timezone (const time_zone*)):
+         *          AsTimezone gives it, so in the hour daylight saving time's end repeats, the pass that moment is in.
+         *
+         *      DateTime (const local_time<DURATION>& clockReading, const Timezone& tz = Timezone::kLocalTime)
+         *          A local_time - a clock reading, in no zone - read in tz (by default the machine's zone, at that moment): the
+         *          same as DateTime{ZoneNeutralDateTime{clockReading}, tz}.
          *
          *  \note All DateTime constructors REQUIRE valid (in range) arguments, except those from a C or OS time (time_t, a
          *        time_point, tm, timespec, timeval, SYSTEMTIME, FILETIME), whose values come from outside the program: they throw a
          *        FormatException (Date's or TimeOfDay's) for one out of range.
-         * 
+         *
          *  \note A DateTime is precise to the nanosecond (its TimeOfDay): a time_point, timespec, timeval or FILETIME keeps its
          *        fraction of a second, to the nanosecond (a floating-point one rounded to the nearest, a finer integral one
          *        truncated), a SYSTEMTIME its milliseconds; a time_t and a tm have none.
          *
          *  \note No default constructor: no date and time is a natural default. For no value, use optional<DateTime>.
+         *
+         *  \note Every DateTime has a time zone, so a constructor from a date (and time of day), or from a tm, takes one - no
+         *        default: for a date and time in none, ZoneNeutralDateTime. (Before Stroika v3.0d26 their time zone defaulted to
+         *        none: Timezone::kUnknown.)
          */
+        constexpr DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const Timezone& tz) noexcept;
+        constexpr explicit DateTime (const DateTime& dt, const Date& updateDate) noexcept;     ///< \brief dt, with its date replaced
+        constexpr explicit DateTime (const DateTime& dt, const TimeOfDay& updateTOD) noexcept; ///< \brief dt, with its time of day replaced
+        explicit DateTime (const ZoneNeutralDateTime& clockReading, const Timezone& tz = Timezone::kLocalTime); ///< \brief its date and time of day, read in tz
+        explicit DateTime (time_t unixEpochTime);                   ///< \brief a moment since the UNIX Epoch, in UTC
+        explicit DateTime (const ::tm& tmTime, const Timezone& tz); ///< \brief a tm, read in tz
+        explicit DateTime (const ::timespec& tmTime);               ///< \brief a moment since the UNIX Epoch, in UTC
+#if qStroika_Platform_POSIX
+        explicit DateTime (const ::timeval& tmTime); ///< \brief a moment since the UNIX Epoch, in UTC
+#elif qStroika_Platform_Windows
+        explicit DateTime (const ::SYSTEMTIME& sysTime, const Timezone& tz);                 ///< \brief a SYSTEMTIME, read in tz
+        explicit DateTime (const ::FILETIME& fileTime, const Timezone& tz = Timezone::kUTC); ///< \brief a FILETIME, read in tz (by default UTC)
+#endif
+        template <Private_::IClockTimePoint_ T>
+        explicit DateTime (T timePoint); ///< \brief a clock's time_point: its moment, in UTC
+        template <typename DURATION>
+        explicit DateTime (const Common::StdCompat::zoned_time<DURATION>& zonedTime); ///< \brief a zoned_time's moment, in its zone
+        template <typename DURATION>
+        explicit DateTime (const Common::StdCompat::local_time<DURATION>& clockReading, const Timezone& tz = Timezone::kLocalTime); ///< \brief a local_time, read in tz
         DateTime ()                                  = delete;
         constexpr DateTime (DateTime&& src) noexcept = default;
         constexpr DateTime (const DateTime& src)     = default;
-        constexpr explicit DateTime (const Date& d) noexcept;
-        constexpr explicit DateTime (const DateTime& dt, const Date& updateDate) noexcept;
-        constexpr explicit DateTime (const DateTime& dt, const TimeOfDay& updateTOD) noexcept;
-        constexpr DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const optional<Timezone>& tz = Timezone::kUnknown) noexcept;
-        explicit DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz = Timezone::kLocalTime);
-        explicit DateTime (time_t unixEpochTime);
-        explicit DateTime (const ::tm& tmTime, const optional<Timezone>& tz = Timezone::kUnknown);
-        explicit DateTime (const ::timespec& tmTime);
-#if qStroika_Platform_POSIX
-        explicit DateTime (const ::timeval& tmTime);
-#elif qStroika_Platform_Windows
-        explicit DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz);
-        explicit DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz = Timezone::kUTC);
-#endif
-        template <Common::ITimePoint T>
-        explicit DateTime (T timePoint);
 
     public:
         /**
@@ -211,14 +263,14 @@ namespace Stroika::Foundation::Time {
          *         compatibility.) It is what Stroika itself writes: a VariantValue - so JSON - holds a DateTime in this format.
          *
          *  Format writes the date, then T and the time (if it has one) - with a fraction of a second where there is one, in 3, 6
-         *  or 9 digits (milli, micro or nanoseconds, as needed) - then Z for UTC, or the offset - or nothing, if its time zone is
-         *  unknown:
+         *  or 9 digits (milli, micro or nanoseconds, as needed) - then Z for UTC, or the offset (a date alone has none):
          *      2026-10-05T21:30:00Z
          *      2026-10-05T17:30:00.250-04:00
          *      2026-10-05
          *
          *  Parse takes those, with t or a space in place of the T, a fraction after a '.' or ',' in any number of digits (those
-         *  past the ninth dropped), and an offset written -0400 or -04.
+         *  past the ninth dropped), and an offset written -0400 or -04 - or none, which DateTime::Parse reads as local time
+         *  (OptionallyZonedDateTime::Parse keeps none: a ZoneNeutralDateTime).
          *
          *  See https://datatracker.ietf.org/doc/html/rfc3339
          */
@@ -230,7 +282,7 @@ namespace Stroika::Foundation::Time {
          *         those, use kHTTPDateFormat.
          *
          *  Format writes the names of the day and month in English (whatever the locale), the day of the month in 2 digits, then
-         *  GMT for UTC, or the offset - or nothing, if its time zone is unknown:
+         *  GMT for UTC, or the offset:
          *      Sun, 06 Nov 1994 08:49:37 GMT
          *      Tue, 06 Nov 2018 06:25:51 -0800
          *
@@ -249,7 +301,7 @@ namespace Stroika::Foundation::Time {
          *         If-Modified-Since headers, and a cookie's Expires.
          *
          *  Format writes the one form an HTTP sender may, IMF-fixdate: kRFC1123Format's, always in GMT, whatever the DateTime's
-         *  time zone (an unknown one taken as UTC, as AsUTC () does):
+         *  time zone:
          *      Sun, 06 Nov 1994 08:49:37 GMT
          *
          *  Parse takes anything kRFC1123Format reads, and HTTP's two obsolete forms, as an HTTP recipient must - both in GMT, with
@@ -307,7 +359,9 @@ namespace Stroika::Foundation::Time {
         /**
          *  Parse will throw if the argument cannot be parsed as a valid DateTime.
          *
-         *  \note If the timezone cannot be identified in the source string, it will be returned as 'unknown'.
+         *  \note Text that names no time zone - any locale format, and ISO 8601 or RFC 1123 text with no offset - is read in local
+         *        time (Timezone::kLocalTime); an HTTP date, in GMT. To tell whether the text named one, or to read it in another
+         *        zone, use OptionallyZonedDateTime::Parse - OptionallyZonedDateTime::Parse (text).ReadIn (tz).
          * 
          *  \note for Parse () overloads which don't specify a locale, the default locale (locale{}) is used (unless the formatPattern is locale independent)
          *
@@ -355,6 +409,20 @@ namespace Stroika::Foundation::Time {
         // this requires rep!= ""
         static optional<DateTime> ParseQuietly_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern, size_t* consumedCharacters);
 
+    private:
+        // what text says - a date, perhaps a time of day, and the time zone, where it names one: what Parse and
+        // OptionallyZonedDateTime::Parse read, which differ only in what text naming no zone becomes
+        struct Parsed_ {
+            Date                fDate;
+            optional<TimeOfDay> fTimeOfDay;
+            optional<Timezone>  fTimezone;
+        };
+        static Common::StdCompat::expected<Parsed_, FormatException> ParseText_ (const String& rep, LocaleIndependentFormat format,
+                                                                                 size_t* consumedCharacters);
+        static optional<Parsed_> ParseText_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern,
+                                             size_t* consumedCharacters); ///< \pre rep != ""
+        friend class OptionallyZonedDateTime;
+
     public:
         /**
          *  \brief Return the current DateTime, in local time (Timezone::kLocalTime: the machine's time zone now, which it keeps) - on
@@ -378,12 +446,6 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Return the current Date (in LocalTime - local timezone)
-         */
-        static Date GetToday () noexcept;
-
-    public:
-        /**
          *  DateTime::kMin is the first date this DateTime class supports representing.
          */
         static const DateTime kMin; // defined constexpr
@@ -396,14 +458,15 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
+         *  \brief Its time zone - never Timezone::kLocalTime: one made in local time keeps the machine's zone of then
+         *
+         *  \note Before Stroika v3.0d26 this returned an optional<Timezone>: a DateTime could have none.
          */
-        nonvirtual constexpr optional<Timezone> GetTimezone () const noexcept;
+        nonvirtual constexpr Timezone GetTimezone () const noexcept;
 
     public:
         /**
          *  \brief The same moment in local time - the machine's time zone now (Timezone::kLocalTime), which the result keeps
-         *
-         *  With no time zone, its date and time are read as local.
          *
          *  \post result.GetTimezone () != Timezone::kLocalTime: it is resolved (by name, where the time zone database has the
          *        machine's zone; else as the offset local time has at that moment)
@@ -412,12 +475,9 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Creates a new DateTime object known to be in UTC. If this DateTime timezone is unknown, then the
-         *  the datetime will be just assumed to have been in UTC.
+         *  \brief The same moment in UTC
          *
-         *  Either way, this will always produce a result in the timezone UTC.
-         *
-         *  \post result.GetTimezone () == Timezone::UTC ()
+         *  \post result.GetTimezone () == Timezone::kUTC
          *
          *  @see AsTimezone ()
          */
@@ -425,10 +485,7 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  Return this DateTime converted to the given timezone. If the current timezone is unknown, this just
-         *  sets the timezone. But if it is known, the time value is adjusted to correspond for the given timezone.
-         *
-         *  Either way, this will always produce a result in the timezone tz.
+         *  \brief The same moment in tz - its date and time of day are tz's clock reading then
          *
          *  \note In the hour daylight saving time's end repeats, tz's clock shows each reading twice. A DateTime made from that
          *        date and time (DateTime{d, t, tz}) is the first pass; AsTimezone keeps which pass the moment is in - so it, and
@@ -524,7 +581,10 @@ namespace Stroika::Foundation::Time {
          *      SYSTEMTIME                              (WINDOWS ONLY)
          *      Date
          *      String                                  (Format () - so in the current locale, zeros stripped)
-         *      chrono::time_point<CLOCK,DURATION>      (satisfies Common::ITimePoint)
+         *      chrono::time_point<CLOCK,DURATION>      (of a clock that reads the time: satisfies Common::ITimePoint, not local_time)
+         *      StdCompat::zoned_time<DURATION>         (its moment in its zone - in a fixed offset (-05:00), which is no zone of the
+         *                                              time zone database, throws a domain_error)
+         *      StdCompat::local_time<DURATION>         (its clock reading: its date and time of day, its zone dropped)
          *
          *  NB: Intentionally NOT defined for TimeOfDay () - cuz it wouldn't make sense. A DateTime IS a Date, but its not a TimeOfDay. Time of day just
          *  logically extends Date with extra (TOD) information.
@@ -549,9 +609,34 @@ namespace Stroika::Foundation::Time {
                                      SYSTEMTIME
 #endif
                                      > or
-                      Common::ITimePoint<T>)
+                      Private_::IClockTimePoint_<T> or Private_::IZonedTime_<T> or Private_::ILocalTime_<T>)
 #endif
-        ;
+#if qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy
+        {
+            if constexpr (Common::IAnyOf<T, time_t, struct tm, struct timespec, Date, Characters::String>) {
+                return As_Simple_<T> ();
+            }
+#if qStroika_Platform_Windows
+            else if constexpr (same_as<T, SYSTEMTIME>) {
+                return AsSYSTEMTIME_ ();
+            }
+#endif
+            else if constexpr (Private_::IZonedTime_<T>) {
+                // its moment, in its zone as the database has it
+                return T{fTimezone_.As<const Common::StdCompat::time_zone*> (),
+                         As_TP_<chrono::system_clock, typename Private_::IsZonedTime_<T>::Duration> ()};
+            }
+            else if constexpr (Private_::ILocalTime_<T>) {
+                // its clock reading
+                return chrono::floor<typename T::duration> (GetLocalMidnight_ () + GetSinceMidnight_ ());
+            }
+            else if constexpr (Private_::IClockTimePoint_<T>) {
+                return As_TP_<typename T::clock, typename T::duration> ();
+            }
+        }
+#else
+            ;
+#endif
 
     public:
         /**
@@ -661,7 +746,7 @@ namespace Stroika::Foundation::Time {
 
     private:
         // its time zone's offset from UTC, in seconds, for its date and time - for a reading the clock shows twice, the offset of
-        // the pass it is. \pre a time zone
+        // the pass it is
         nonvirtual make_signed_t<time_t> GetBiasFromUTC_ () const;
 
     private:
@@ -678,7 +763,12 @@ namespace Stroika::Foundation::Time {
         nonvirtual time_point<CLOCK_T, DURATION_T> As_TP_ () const;
 
     private:
-        optional<Timezone>  fTimezone_;
+        // its clock reading's date, as a local_time; its time of day since midnight - 0 for none
+        nonvirtual Common::StdCompat::local_time<chrono::days> GetLocalMidnight_ () const;
+        nonvirtual chrono::nanoseconds GetSinceMidnight_ () const;
+
+    private:
+        Timezone            fTimezone_;
         Date                fDate_;
         bool                fLaterPass_{}; // in a named zone, a reading its clock shows twice (daylight saving time ending): the later
         optional<TimeOfDay> fTimeOfDay_;   // empty for a date alone
@@ -693,6 +783,10 @@ namespace Stroika::Foundation::Time {
         FromTickCount (Time::TimePointSeconds tickCount)
         {
             return DateTime{tickCount};
+        }
+        [[deprecated ("Since Stroika v3.0d26 - use Date::Now ()")]] static Date GetToday () noexcept
+        {
+            return Date::Now ();
         }
         [[deprecated ("Since Stroika v3.0d26 - a timespec is a moment, so the DateTime is in UTC: DateTime{ts}, then AsLocalTime () or "
                       "AsTimezone () for another time zone")]] explicit DateTime (const ::timespec& tmTime, const optional<Timezone>&)
@@ -712,6 +806,23 @@ namespace Stroika::Foundation::Time {
         {
         }
 #endif
+        [[deprecated ("Since Stroika v3.0d26 - a DateTime always has a time zone: say which, DateTime{d, nullopt, tz} (this gives "
+                      "UTC, as AsUTC () read a DateTime with none)")]] constexpr explicit DateTime (const Date& d) noexcept
+            : DateTime{d, nullopt, Timezone::kUTC}
+        {
+        }
+        [[deprecated (
+            "Since Stroika v3.0d26 - a DateTime always has a time zone: say which, DateTime{d, t, tz} - or, for a date and "
+            "time in none, ZoneNeutralDateTime{d, t} (this gives UTC, as AsUTC () read a DateTime with none)")]] constexpr DateTime (const Date& date,
+                                                                                                                                     const optional<TimeOfDay>& timeOfDay) noexcept
+            : DateTime{date, timeOfDay, Timezone::kUTC}
+        {
+        }
+        [[deprecated ("Since Stroika v3.0d26 - a DateTime always has a time zone: say which, DateTime{tm, tz} (this gives UTC, as "
+                      "AsUTC () read a DateTime with none)")]] explicit DateTime (const ::tm& tmTime)
+            : DateTime{tmTime, Timezone::kUTC}
+        {
+        }
     };
 
     class DateTime::FormatException : public Execution::Exception<runtime_error> {
@@ -819,10 +930,6 @@ namespace Stroika::Foundation::Traversal::RangeSupport {
     struct DefaultTraits<Time::DateTime> : ExplicitOpennessAndDifferenceType<Time::DateTime> {
         static const Time::DateTime kLowerBound;
         static const Time::DateTime kUpperBound;
-
-        // @todo - not important (just used for PinValue I think)
-        // static Time::DateTime GetNext (Time::DateTime n);
-        // static Time::DateTime GetPrevious (Time::DateTime n);
     };
 
 }

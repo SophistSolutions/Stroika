@@ -750,7 +750,7 @@ namespace {
                 // check dates
                 Date startCertDate = DateTime{certInfo.ftStart}.GetDate ();
                 Date endCertDate   = DateTime{certInfo.ftExpiry}.GetDate ();
-                Date now           = DateTime::GetToday ();
+                Date now           = Date::Now ();
                 if (now < startCertDate) {
                     resultSSLInfo.fValidationStatus = Response::SSLResultInfo::ValidationStatus::eCertNotYetValid;
                 }

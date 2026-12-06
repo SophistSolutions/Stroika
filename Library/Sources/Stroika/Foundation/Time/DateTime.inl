@@ -13,11 +13,6 @@ namespace Stroika::Foundation::Time {
      ********************************************************************************
      */
 
-    inline constexpr DateTime::DateTime (const Date& d) noexcept
-        : fTimezone_{Timezone::kUnknown}
-        , fDate_{d}
-    {
-    }
     inline constexpr DateTime::DateTime (const DateTime& dt, const Date& updateDate) noexcept
         : fTimezone_{dt.GetTimezone ()}
         , fDate_{updateDate}
@@ -30,7 +25,7 @@ namespace Stroika::Foundation::Time {
         , fTimeOfDay_{updateTOD}
     {
     }
-    inline constexpr DateTime::DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const optional<Timezone>& tz) noexcept
+    inline constexpr DateTime::DateTime (const Date& date, const optional<TimeOfDay>& timeOfDay, const Timezone& tz) noexcept
         : fTimezone_{tz}
         , fDate_{date}
         , fTimeOfDay_{timeOfDay}
@@ -39,7 +34,7 @@ namespace Stroika::Foundation::Time {
             fTimezone_ = LocalTimezoneFor_ (date, timeOfDay); // resolved now - so not in a constant expression
         }
     }
-    template <Common::ITimePoint T>
+    template <Private_::IClockTimePoint_ T>
     DateTime::DateTime (T timePoint)
         : DateTime{[&] () {
             if constexpr (same_as<typename T::clock, chrono::system_clock>) {
@@ -49,6 +44,17 @@ namespace Stroika::Foundation::Time {
                 return FromSysTime_ (Time::clock_cast<chrono::system_clock> (timePoint));
             }
         }()}
+    {
+    }
+    template <typename DURATION>
+    DateTime::DateTime (const Common::StdCompat::zoned_time<DURATION>& zonedTime)
+        : DateTime{DateTime{zonedTime.get_sys_time ()}.AsTimezone (Timezone{zonedTime.get_time_zone ()})}
+    {
+    }
+    template <typename DURATION>
+    DateTime::DateTime (const Common::StdCompat::local_time<DURATION>& clockReading, const Timezone& tz)
+        : DateTime{Date{chrono::year_month_day{chrono::sys_days{chrono::floor<chrono::days> (clockReading).time_since_epoch ()}}},
+                   TimeOfDay{clockReading - chrono::floor<chrono::days> (clockReading)}, tz}
     {
     }
     template <typename DURATION>
@@ -64,8 +70,8 @@ namespace Stroika::Foundation::Time {
         }
         return FromUnixTime_ (seconds, static_cast<uint32_t> (fraction.count ()));
     }
-    inline constexpr DateTime DateTime::kMin{Date::kMin, optional<TimeOfDay>{TimeOfDay::kMin}, Timezone::kUnknown};
-    inline constexpr DateTime DateTime::kMax{Date::kMax, optional<TimeOfDay>{TimeOfDay::kMax}, Timezone::kUnknown};
+    inline constexpr DateTime DateTime::kMin{Date::kMin, optional<TimeOfDay>{TimeOfDay::kMin}, Timezone::kUTC};
+    inline constexpr DateTime DateTime::kMax{Date::kMax, optional<TimeOfDay>{TimeOfDay::kMax}, Timezone::kUTC};
     inline constexpr Date     DateTime::GetDate () const noexcept
     {
         return fDate_;
@@ -126,6 +132,7 @@ namespace Stroika::Foundation::Time {
             return chrono::time_point_cast<DURATION_T> (t);
         }
     }
+#if not qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy
     template <typename T>
     inline T DateTime::As () const
 #if !qCompilerAndStdLib_template_requires_doesnt_work_with_specialization_Buggy
@@ -135,7 +142,7 @@ namespace Stroika::Foundation::Time {
                                  SYSTEMTIME
 #endif
                                  > or
-                  Common::ITimePoint<T>)
+                  Private_::IClockTimePoint_<T> or Private_::IZonedTime_<T> or Private_::ILocalTime_<T>)
 #endif
     {
         if constexpr (Common::IAnyOf<T, time_t, struct tm, struct timespec, Date, Characters::String>) {
@@ -146,15 +153,21 @@ namespace Stroika::Foundation::Time {
             return AsSYSTEMTIME_ ();
         }
 #endif
-        else if constexpr (Common::ITimePoint<T>) {
+        else if constexpr (Private_::IZonedTime_<T>) {
+            // its moment, in its zone as the database has it
+            return T{fTimezone_.As<const Common::StdCompat::time_zone*> (),
+                     As_TP_<chrono::system_clock, typename Private_::IsZonedTime_<T>::Duration> ()};
+        }
+        else if constexpr (Private_::ILocalTime_<T>) {
+            // its clock reading
+            return chrono::floor<typename T::duration> (GetLocalMidnight_ () + GetSinceMidnight_ ());
+        }
+        else if constexpr (Private_::IClockTimePoint_<T>) {
             return As_TP_<typename T::clock, typename T::duration> ();
         }
     }
-    inline Date DateTime::GetToday () noexcept
-    {
-        return Now ().GetDate ();
-    }
-    inline constexpr optional<Timezone> DateTime::GetTimezone () const noexcept
+#endif
+    inline constexpr Timezone DateTime::GetTimezone () const noexcept
     {
         return fTimezone_;
     }

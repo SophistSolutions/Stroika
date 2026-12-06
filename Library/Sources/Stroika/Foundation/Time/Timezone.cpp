@@ -15,10 +15,6 @@
 #include <time.h>
 #endif
 
-#if qStroika_HasComponent_HinnantDate
-#include <date/tz.h>
-#endif
-
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
@@ -43,14 +39,7 @@ using namespace Stroika::Foundation::Time;
 
 // The time zone database named zones come from: C++20's - or, where the standard library lacks it (configure's NeedsHinnantDate_),
 // Howard Hinnant's date library, which it was standardized from, with the same names
-#if qStroika_HasComponent_HinnantDate
-namespace TZDB_ = date;
-#elif __cpp_lib_chrono >= 201907L
-namespace TZDB_ = std::chrono;
-#else
-static_assert (false, "Stroika v3 requires a time zone database - with a standard library lacking C++20's, configure --HinnantDate "
-                      "use (the default there: make reconfigure)");
-#endif
+namespace TZDB_ = Common::StdCompat::TZDB;
 
 namespace {
     /*
@@ -390,12 +379,12 @@ namespace {
         int                     year = static_cast<int> (date.GetYear ());
         ::TIME_ZONE_INFORMATION thatYears{};
         if (1601 <= year and year <= 30827 and ::GetTimeZoneInformationForYear (static_cast<::USHORT> (year), &zone, &thatYears)) {
-            ::SYSTEMTIME local = DateTime{date, tod}.As<::SYSTEMTIME> ();
+            ::SYSTEMTIME local = DateTime{date, tod, Timezone::kUTC}.As<::SYSTEMTIME> (); // its fields, unconverted
             ::SYSTEMTIME utc{};
             if (::TzSpecificLocalTimeToSystemTime (&thatYears, &local, &utc)) {
-                // both read as plain clock values - no time zone - so their difference is plain arithmetic
-                auto bias = static_cast<Timezone::BiasInMinutesFromUTCType> (
-                    (DateTime{local, Timezone::kUnknown} - DateTime{utc, Timezone::kUnknown}).count () / 60);
+                // both read as plain clock values - both in UTC, so nothing converted - so their difference is plain arithmetic
+                auto bias =
+                    static_cast<Timezone::BiasInMinutesFromUTCType> ((DateTime{local, Timezone::kUTC} - DateTime{utc, Timezone::kUTC}).count () / 60);
                 return {bias, bias != -(thatYears.Bias + thatYears.StandardBias)};
             }
         }
@@ -425,11 +414,11 @@ optional<int> Time::Private_::GetLocalTimeOffsetAtUTC_ (const Date& utcDate, con
     if (1601 <= year and year <= 30827) {
         ::DYNAMIC_TIME_ZONE_INFORMATION zone{};
         (void)::GetDynamicTimeZoneInformation (&zone);
-        ::SYSTEMTIME utc = DateTime{utcDate, utcTimeOfDay}.As<::SYSTEMTIME> ();
+        ::SYSTEMTIME utc = DateTime{utcDate, utcTimeOfDay, Timezone::kUTC}.As<::SYSTEMTIME> (); // its fields, unconverted
         ::SYSTEMTIME local{};
         if (::SystemTimeToTzSpecificLocalTimeEx (&zone, &utc, &local)) {
-            // both read as plain clock values - no time zone - so their difference is plain arithmetic
-            return static_cast<int> ((DateTime{local, Timezone::kUnknown} - DateTime{utc, Timezone::kUnknown}).count ());
+            // both read as plain clock values - both in UTC, so nothing converted - so their difference is plain arithmetic
+            return static_cast<int> ((DateTime{local, Timezone::kUTC} - DateTime{utc, Timezone::kUTC}).count ());
         }
     }
 #endif
@@ -699,6 +688,39 @@ optional<String> Timezone::GetName () const
         return String::FromUTF8 (string{ZoneAt_ (fBiasOrZone_)->name ()});
     }
     return nullopt;
+}
+
+Timezone::Timezone (const Common::StdCompat::time_zone* zone)
+    : Timezone{TZ_::eNamed, IndexOf_ (zone)}
+{
+}
+
+const Common::StdCompat::time_zone* Timezone::AsTimeZone_ () const
+{
+    if (optional<const Common::StdCompat::time_zone*> zone = AsTimeZoneQuietly_ ()) [[likely]] {
+        return *zone;
+    }
+    if (fTZ_ == TZ_::eLocalTime) {
+        Execution::Throw (Execution::Exception<domain_error>{"the time zone database has no name for the machine's time zone"sv});
+    }
+    Execution::Throw (Execution::Exception<domain_error>{"a fixed offset from UTC is no zone of the time zone database"sv});
+}
+
+optional<const Common::StdCompat::time_zone*> Timezone::AsTimeZoneQuietly_ () const
+{
+    switch (fTZ_) {
+        case TZ_::eNamed:
+            return ZoneAt_ (fBiasOrZone_);
+        case TZ_::eUTC:
+            return Database_ ().locate_zone ("UTC");
+        case TZ_::eLocalTime:
+            if (optional<Timezone> named = GetCurrentNamed_ ()) {
+                return named->AsTimeZoneQuietly_ ();
+            }
+            return nullopt; // the database has no name for the machine's zone
+        default:
+            return nullopt; // a fixed offset
+    }
 }
 
 Characters::String Timezone::ToString () const

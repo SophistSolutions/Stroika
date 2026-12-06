@@ -29,6 +29,9 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
+   - **Time: DateTime's by-moment ThreeWayComparer returns strong_ordering for a weak order** (LGP 2026-12-05: not a
+     regression - fix once the date work is done): 1PM US/Eastern "equals" 10AM US/Pacific. Order by moment, then zone
+     (a strong order, as Java's compareTo), or return weak_ordering - which Stroika's comparer concepts would then accept.
 
 ## Watching
 

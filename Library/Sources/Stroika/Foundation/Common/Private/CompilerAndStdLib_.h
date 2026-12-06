@@ -619,6 +619,31 @@ In file included from /Sandbox/Stroika-Dev/Library/Sources/Stroika/Foundation/Me
 #endif
 
 /*
+ *  MSVC 19.44 crashes compiling DateTime::As and ZoneNeutralDateTime::As defined after their classes (in their .inl files), as
+ *  soon as a file instantiates them - though it compiles the same definitions in their classes. Each failure points at the
+ *  definition's closing brace. Defined after their classes, TimeOfDay::As and DateTime::As_TP_ compile (2026-12-06):
+ *
+ *      DateTime.inl(173): fatal error C1001: Internal compiler error.
+ *      (compiler file 'msc1.cpp', line 1589)
+ *       To work around this problem, try simplifying or changing the program near the locations listed above.
+ *      ...
+ *      ZoneNeutralDateTime.inl(44): fatal error C1001: Internal compiler error.
+ *      (compiler file 'msc1.cpp', line 1589)
+ */
+#ifndef qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy
+
+#if defined(_MSC_VER)
+// verified broken in _MSC_VER_2k22_17Pt14_ (cl 19.44.35207)
+// appears fixed in _MSC_VER_v145_1952_ (cl 19.52.37025)
+#define qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy                                                                   \
+    CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_MSC_VER <= _MSC_VER_2k22_17Pt14_)
+#else
+#define qCompilerAndStdLib_member_template_defined_after_class_ICE_Buggy 0
+#endif
+
+#endif
+
+/*
 
 raspberrypi-g++-11-debug-sanitize_undefined - running on raspi
 

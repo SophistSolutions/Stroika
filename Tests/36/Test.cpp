@@ -274,7 +274,8 @@ namespace {
         GTEST_TEST (Foundation_Database, RegressionTest1_SQL_sqlite_ScansDBTest_)
         {
             //static const     DateTime   kScanStartTime4Reference_   = DateTime::Now ();
-            static const DateTime kScanStartTime4Reference_ = DateTime{Date{Year{2020}, April, day{1}}, TimeOfDay{4, 0, 0}}; // hardwired data to be able to ccompare DBs
+            static const DateTime kScanStartTime4Reference_ =
+                DateTime{Date{Year{2020}, April, day{1}}, TimeOfDay{4, 0, 0}, Timezone::kUTC}; // hardwired data to be able to ccompare DBs
             using namespace PRIVATE_;
             TraceContextBumper ctx{"ScanDB::DB::RunTest"};
             auto               test = [] (PRIVATE_::DB& db, unsigned nTimesRanBefore) {

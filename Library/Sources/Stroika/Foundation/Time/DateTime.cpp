@@ -62,8 +62,7 @@ namespace {
         ::WORD secs   = max (sysTime.wSecond, static_cast<WORD> (0));
         secs          = min (secs, static_cast<WORD> (59));
         ::WORD millis = min (sysTime.wMilliseconds, static_cast<WORD> (999));
-        return TimeOfDay{chrono::seconds{TimeOfDay{hour, minute, secs, DataExchange::ValidationStrategy::eThrow}.GetAsSecondsCount ()} +
-                         chrono::milliseconds{millis} + chrono::nanoseconds{subMillisecondNanoseconds}};
+        return TimeOfDay{hour, minute, secs, millis * 1'000'000u + subMillisecondNanoseconds, DataExchange::ValidationStrategy::eThrow};
     }
     Date mkDate_ (const SYSTEMTIME& sysTime)
     {
@@ -185,7 +184,7 @@ DateTime::FormatException::FormatException ()
  ********************************************************************************
  */
 
-DateTime::DateTime (const ZoneNeutralDateTime& clockReading, const optional<Timezone>& tz)
+DateTime::DateTime (const ZoneNeutralDateTime& clockReading, const Timezone& tz)
     : DateTime{clockReading.GetDate (), clockReading.GetTimeOfDay (), tz}
 {
 }
@@ -195,7 +194,7 @@ DateTime::DateTime (time_t unixEpochTime)
 {
 }
 
-DateTime::DateTime (const ::tm& tmTime, const optional<Timezone>& tz)
+DateTime::DateTime (const ::tm& tmTime, const Timezone& tz)
     : fTimezone_{tz}
     , fDate_{Year{tmTime.tm_year + kTM_Year_RelativeToYear_, DataExchange::ValidationStrategy::eThrow},
              MonthOfYear{static_cast<unsigned> (tmTime.tm_mon + 1), DataExchange::ValidationStrategy::eThrow},
@@ -221,7 +220,7 @@ DateTime::DateTime (const timeval& tmTime)
 #endif
 
 #if qStroika_Platform_Windows
-DateTime::DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz)
+DateTime::DateTime (const ::SYSTEMTIME& sysTime, const Timezone& tz)
     : fTimezone_{tz}
     , fDate_{mkDate_ (sysTime)}
     , fTimeOfDay_{mkTimeOfDay_ (sysTime)}
@@ -231,7 +230,7 @@ DateTime::DateTime (const ::SYSTEMTIME& sysTime, const optional<Timezone>& tz)
     }
 }
 
-DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
+DateTime::DateTime (const ::FILETIME& fileTime, const Timezone& tz)
     : fTimezone_{tz}
     , fDate_{Date::kMinJulianRep} // avoid initialization warning
 {
@@ -251,6 +250,16 @@ DateTime::DateTime (const ::FILETIME& fileTime, const optional<Timezone>& tz)
 DateTime DateTime::FromUnixTime_ (time_t seconds, uint32_t nanoseconds)
 {
     return UTCFromUnixTime_ (seconds, nanoseconds);
+}
+
+Common::StdCompat::local_time<chrono::days> DateTime::GetLocalMidnight_ () const
+{
+    return Common::StdCompat::local_time<chrono::days>{chrono::sys_days{fDate_.As<chrono::year_month_day> ()}.time_since_epoch ()};
+}
+
+chrono::nanoseconds DateTime::GetSinceMidnight_ () const
+{
+    return fTimeOfDay_.has_value () ? fTimeOfDay_->As<chrono::nanoseconds> () : chrono::nanoseconds{0};
 }
 
 chrono::system_clock::time_point DateTime::AsSystemClockTimePoint_ () const
@@ -380,6 +389,18 @@ namespace {
 auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, size_t* consumedCharacters)
     -> Common::StdCompat::expected<DateTime, FormatException>
 {
+    auto parsed = ParseText_ (rep, format, consumedCharacters);
+    if (not parsed) [[unlikely]] {
+        return Common::StdCompat::unexpected<FormatException>{parsed.error ()};
+    }
+    // text naming no time zone is read in local time - but an HTTP date in GMT, the only zone HTTP's dates are in
+    const Timezone ifNone = format == LocaleIndependentFormat::eHTTPDate ? Timezone::kUTC : Timezone::kLocalTime;
+    return DateTime{parsed->fDate, parsed->fTimeOfDay, parsed->fTimezone.value_or (ifNone)};
+}
+
+auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, size_t* consumedCharacters)
+    -> Common::StdCompat::expected<Parsed_, FormatException>
+{
     if (rep.empty ()) [[unlikely]] {
         return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
     }
@@ -424,10 +445,8 @@ auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, 
                     const wchar_t* afterSeconds = startOfTimePart + 1 + ncc;
                     uint32_t       nanoseconds  = TimeOfDay::ReadISO8601Fraction_ (afterSeconds); // 0 if no fraction follows
                     numCharsConsumed += static_cast<int> (afterSeconds - (startOfTimePart + 1)); // @todo fix - this is count of wchar_t not necessary full 'char32_t' characters
-                    t = TimeOfDay{chrono::seconds{TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute),
-                                                            static_cast<unsigned> (second), DataExchange::ValidationStrategy::eThrow}
-                                                      .GetAsSecondsCount ()} +
-                                  chrono::nanoseconds{nanoseconds}};
+                    t = TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second), nanoseconds,
+                                  DataExchange::ValidationStrategy::eThrow};
                 }
             }
             // see about timezone (aka time-offset)
@@ -491,7 +510,7 @@ auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, 
             if (consumedCharacters != nullptr) {
                 *consumedCharacters = numCharsConsumed;
             }
-            return t.has_value () ? DateTime{*d, t, tz} : DateTime{*d};
+            return Parsed_{*d, t, tz};
         } break;
         case LocaleIndependentFormat::eRFC1123: {
             /*
@@ -600,16 +619,16 @@ auto DateTime::ParseQuietly (const String& rep, LocaleIndependentFormat format, 
             if (consumedCharacters != nullptr) {
                 *consumedCharacters = numCharsConsumed;
             }
-            return t.has_value () ? DateTime{d, *t, tz} : DateTime{d};
+            return Parsed_{d, t, tz};
         } break;
         case LocaleIndependentFormat::eHTTPDate: {
             // IMF-fixdate is RFC 1123's - so whatever kRFC1123Format reads (leniently, its other forms too); else one of HTTP's two
             // obsolete forms
-            if (auto r = ParseQuietly (rep, LocaleIndependentFormat::eRFC1123, consumedCharacters)) {
+            if (auto r = ParseText_ (rep, LocaleIndependentFormat::eRFC1123, consumedCharacters)) {
                 return r;
             }
             if (optional<DateTime> r = ParseObsoleteHTTPDate_ (rep, consumedCharacters)) {
-                return *r;
+                return Parsed_{r->GetDate (), r->GetTimeOfDay (), r->GetTimezone ()};
             }
             return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
         } break;
@@ -639,6 +658,15 @@ auto DateTime::ParseQuietly (const String& rep, const locale& l, const Traversal
 }
 
 optional<DateTime> DateTime::ParseQuietly_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern, size_t* consumedCharacters)
+{
+    if (optional<Parsed_> parsed = ParseText_ (rep, tmget, formatPattern, consumedCharacters)) {
+        return DateTime{parsed->fDate, parsed->fTimeOfDay, Timezone::kLocalTime}; // a locale's formats name no time zone
+    }
+    return nullopt;
+}
+
+auto DateTime::ParseText_ (const wstring& rep, const time_get<wchar_t>& tmget, const String& formatPattern, size_t* consumedCharacters)
+    -> optional<Parsed_>
 {
     Require (not rep.empty ());
 
@@ -675,14 +703,12 @@ optional<DateTime> DateTime::ParseQuietly_ (const wstring& rep, const time_get<w
     }
     // @todo probably could read TIMEZONE (occasionally) from the when output (maybe look at format string to tell if its being set)
     // SEE https://github.com/SophistSolutions/Stroika/issues/806 (STK-671)
-    return DateTime{when, Timezone::kUnknown};
+    const DateTime clockReading{when, Timezone::kUTC}; // its date and time of day, checked: the zone is not used
+    return Parsed_{clockReading.GetDate (), clockReading.GetTimeOfDay (), nullopt};
 }
 
 DateTime DateTime::AsLocalTime () const
 {
-    if (not fTimezone_.has_value ()) {
-        return DateTime{fDate_, fTimeOfDay_, Timezone::kLocalTime}; // no time zone to convert from: its date and time, read as local
-    }
     // that moment in the machine's zone now: by name where the time zone database has it, else by the offset local time has then
     DateTime utc = AsUTC ();
     if (optional<Timezone> named = Timezone::GetCurrentNamed_ ()) {
@@ -701,9 +727,6 @@ DateTime DateTime::AsTimezone (Timezone tz) const
     if (GetTimezone () == tz) {
         return *this;
     }
-    if (not fTimezone_.has_value ()) {
-        return DateTime{fDate_, fTimeOfDay_, tz}; // no time zone to convert from
-    }
     if (tz == Timezone::kLocalTime) {
         return AsLocalTime (); // its offset depends on the moment, not on a date and time in it
     }
@@ -720,9 +743,8 @@ DateTime DateTime::AsTimezone (Timezone tz) const
 
 make_signed_t<time_t> DateTime::GetBiasFromUTC_ () const
 {
-    Require (fTimezone_.has_value ());
     return static_cast<make_signed_t<time_t>> (60) *
-           fTimezone_->GetBiasInMinutesFromUTC_ (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}), fLaterPass_);
+           fTimezone_.GetBiasInMinutesFromUTC_ (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}), fLaterPass_);
 }
 
 // NOLINTBEGIN(bugprone-exception-escape): the clock's time is always in range, so these throw nothing
@@ -751,10 +773,7 @@ DateTime DateTime ::NowUTC () noexcept
 
 optional<bool> DateTime::IsDaylightSavingsTime () const
 {
-    if (fTimezone_) {
-        return fTimezone_->IsDaylightSavingsTime_ (GetDate (), GetTimeOfDay (), fLaterPass_);
-    }
-    return {};
+    return fTimezone_.IsDaylightSavingsTime_ (GetDate (), GetTimeOfDay (), fLaterPass_);
 }
 
 namespace {
@@ -787,18 +806,16 @@ String DateTime::Format (LocaleIndependentFormat format) const
                 if (fTimeOfDay_.has_value ()) {
                     *p++ = 'T';
                     p    = fTimeOfDay_->WriteISO8601_ (p);
-                    if (fTimezone_) {
-                        if (fTimezone_ == Timezone::kUTC) {
-                            *p++ = 'Z';
-                        }
-                        else {
-                            auto tzBias     = GetBiasFromUTC_ ();
-                            int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
-                            *p++            = tzBias < 0 ? '-' : '+';
-                            p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias / 60));
-                            *p++            = ':';
-                            p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias % 60));
-                        }
+                    if (fTimezone_ == Timezone::kUTC) {
+                        *p++ = 'Z';
+                    }
+                    else {
+                        auto tzBias     = GetBiasFromUTC_ ();
+                        int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
+                        *p++            = tzBias < 0 ? '-' : '+';
+                        p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias / 60));
+                        *p++            = ':';
+                        p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias % 60));
                     }
                 }
                 return String{span<const ASCII> (buf, p)};
@@ -807,18 +824,16 @@ String DateTime::Format (LocaleIndependentFormat format) const
             if (fTimeOfDay_.has_value ()) {
                 String timeStr = fTimeOfDay_->Format (TimeOfDay::kISO8601Format);
                 r << "T"sv << timeStr;
-                if (fTimezone_) {
-                    if (fTimezone_ == Timezone::kUTC) {
-                        static const String kZ_{"Z"sv};
-                        r << kZ_;
-                    }
-                    else {
-                        auto tzBias     = GetBiasFromUTC_ ();
-                        int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
-                        int  hrs        = minuteBias / 60;
-                        int  mins       = minuteBias - hrs * 60;
-                        r << ::Format ("{}{:02}:{:02}"_f, (tzBias < 0 ? L"-" : L"+"), hrs, mins);
-                    }
+                if (fTimezone_ == Timezone::kUTC) {
+                    static const String kZ_{"Z"sv};
+                    r << kZ_;
+                }
+                else {
+                    auto tzBias     = GetBiasFromUTC_ ();
+                    int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
+                    int  hrs        = minuteBias / 60;
+                    int  mins       = minuteBias - hrs * 60;
+                    r << ::Format ("{}{:02}:{:02}"_f, (tzBias < 0 ? L"-" : L"+"), hrs, mins);
                 }
             }
             return r;
@@ -848,19 +863,14 @@ String DateTime::Format (LocaleIndependentFormat format) const
                     p = copy_n (" GMT", 4, p); // as AsRFC1123 () gives it, for any zone at offset 0
                 }
                 String result{span<const ASCII> (buf, p)};
-                if (not fTimezone_.has_value () or fTimezone_ == Timezone::kUTC) {
+                if (fTimezone_ == Timezone::kUTC) {
                     return result;
                 }
                 return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
             }
             static const String kFMT_  = "%a, %d %b %Y %H:%M:%S"_k;
             String              result = Format (locale::classic (), {kFMT_});
-            if (not fTimezone_.has_value ()) {
-                return result;
-            }
-            else {
-                return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
-            }
+            return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
         } break;
         case LocaleIndependentFormat::eHTTPDate: {
             return AsUTC ().Format (LocaleIndependentFormat::eRFC1123); // IMF-fixdate: RFC 1123's, in GMT
@@ -965,15 +975,13 @@ String DateTime::ToString () const
 {
     // @todo - reconsider how we format this cuz unclear if Format() already includes timezone -- LGP 2018-10-16
     StringBuilder tmp = Format ();
-    if (const auto& tz = GetTimezone ()) {
-        tmp << " "sv << Characters::ToString (*tz);
-    }
+    tmp << " "sv << Characters::ToString (fTimezone_);
     return tmp;
 }
 
 Date::JulianDayNumber DateTime::DaysSince () const
 {
-    int r = DayDifference (GetToday (), As<Date> ());
+    int r = DayDifference (Date::Now (), As<Date> ());
     if (r < 0) {
         return 0;
     }
@@ -1080,9 +1088,9 @@ DateTime DateTime::AddDays (int days) const
 
 DateTime DateTime::AddSeconds (int64_t seconds) const
 {
-    if (fTimezone_ and fTimezone_->IsNamed_ ()) {
+    if (fTimezone_.IsNamed_ ()) {
         // elapsed time: in UTC, where every day has 24 hours - then the zone's clock reading at that moment
-        return AsUTC ().AddSecondsToClockReading_ (seconds).AsTimezone (*fTimezone_);
+        return AsUTC ().AddSecondsToClockReading_ (seconds).AsTimezone (fTimezone_);
     }
     return AddSecondsToClockReading_ (seconds); // the same offset at every moment: the clock moves just that
 }
@@ -1122,7 +1130,7 @@ DateTime DateTime::AddSecondsToClockReading_ (int64_t seconds) const
 Duration DateTime::Difference (const DateTime& rhs) const
 {
     // in one time zone with the same offset at every moment, the clock readings' difference; else by their moments, in UTC
-    if (GetTimezone () == rhs.GetTimezone () and not(fTimezone_ and fTimezone_->IsNamed_ ())) {
+    if (GetTimezone () == rhs.GetTimezone () and not fTimezone_.IsNamed_ ()) {
         int64_t dayDiff = static_cast<int64_t> (GetDate ().GetJulianRep ()) - static_cast<int64_t> (rhs.GetDate ().GetJulianRep ());
         Time::DurationSeconds intraDaySecDiff = static_cast<Time::DurationSeconds> (GetSecondCount_ (GetTimeOfDay ())) -
                                                 static_cast<Time::DurationSeconds> (GetSecondCount_ (rhs.GetTimeOfDay ()));
@@ -1165,8 +1173,7 @@ strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, con
         }
         return lhs.fLaterPass_ <=> rhs.fLaterPass_; // which pass: first, then later
     }
-    // by moment: both in UTC - one with no time zone counting as UTC, as AsUTC () reads it. But no two zones' offsets differ by
-    // as much as a day and a half (+-16h at most, even historically), so dates 3 or more days apart are in date order whatever
+    // by moment: both in UTC. But no two zones' offsets differ by as much as a day and a half (+-16h at most, even historically), so dates 3 or more days apart are in date order whatever
     // their zones, and need no conversion (comparing with DateTime::kMin or kMax, Range<DateTime>'s open bounds, say)
     if (auto daysApart = (lhs.GetDate () - rhs.GetDate ()).count (); daysApart >= 3 or daysApart <= -3) {
         return daysApart < 0 ? strong_ordering::less : strong_ordering::greater;

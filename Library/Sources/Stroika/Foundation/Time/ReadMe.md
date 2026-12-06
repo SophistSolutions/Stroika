@@ -6,8 +6,9 @@ There is code for managing Dates, Time Durations, RealTime values (ticks), and t
 
 - [Common.h](Common.h)
 - [Date.h](Date.h) - just a date - without time involved
-- [DateTime.h](DateTime.h) - date and time combined
+- [DateTime.h](DateTime.h) - date and time combined - a moment: always in a time zone
 - [Duration.h](Duration.h) - chrono::duration\<> but without template bother, and with formatting/ISO-8601 suport
+- [OptionallyZonedDateTime.h](OptionallyZonedDateTime.h) - a DateTime or a ZoneNeutralDateTime: a date and time whose time zone may be unknown (text that may name one)
 - [Realtime.h](Realtime.h) - DurationSeconds, TimePointSeconds, GetTickCount (), etc...
 - [TimeOfDay.h](TimeOfDay.h) - intra-day time
 - [Timezone.h](Timezone.h)

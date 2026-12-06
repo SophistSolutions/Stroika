@@ -166,7 +166,7 @@ namespace {
             EXPECT_EQ (roundTrip (5), 5);
             EXPECT_EQ (roundTrip (optional<int>{}), optional<int>{});
             EXPECT_EQ (roundTrip (optional<Date>{}), optional<Date>{});
-            constexpr DateTime kT1_ = DateTime{Date{January / 3 / 1944}};
+            const DateTime kT1_{Date{January / 3 / 1944}, nullopt, Timezone::kLocalTime}; // a date alone's ISO 8601 text names no time zone: read back in local time
             EXPECT_EQ (roundTrip (kT1_), kT1_);
 
             // But doesn't work perfectly. Empty string and optional<String>{} get represented as the same so that's ambiguous

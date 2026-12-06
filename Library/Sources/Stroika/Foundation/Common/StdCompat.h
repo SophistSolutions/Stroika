@@ -37,6 +37,10 @@
 #include <format>
 #endif
 
+#if qStroika_HasComponent_HinnantDate
+#include <date/tz.h>
+#endif
+
 /**
  *  \file
  * 
@@ -62,6 +66,26 @@ namespace Stroika::Foundation::Common::StdCompat {
      *  By default include all of std, but throw in selected missing things from some implementations.
      */
     using namespace std;
+
+    /**
+     *  \brief C++20's time zone database - std::chrono's tzdb, time_zone, zoned_time, local_time - or, where the standard library
+     *         lacks it (configure's HinnantDate, there), Howard Hinnant's date library it was standardized from, with the same
+     *         names: StdCompat::time_zone, StdCompat::zoned_time<D>, StdCompat::local_time<D>; and TZDB:: for the rest
+     *         (TZDB::locate_zone (), TZDB::get_tzdb ()...)
+     */
+#if qStroika_HasComponent_HinnantDate
+    namespace TZDB = date;
+#elif __cpp_lib_chrono >= 201907L
+    namespace TZDB = std::chrono;
+#else
+    static_assert (false, "Stroika v3 requires a time zone database - with a standard library lacking C++20's, configure --HinnantDate "
+                          "use (the default there: make reconfigure)");
+#endif
+    using time_zone = TZDB::time_zone;
+    template <typename DURATION>
+    using zoned_time = TZDB::zoned_time<DURATION>;
+    template <typename DURATION>
+    using local_time = TZDB::local_time<DURATION>;
 
     /**
      * \brief Logically the C++ standard BasicLockable named requirement, but that was not included in std c++ library

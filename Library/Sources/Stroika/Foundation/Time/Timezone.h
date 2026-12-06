@@ -77,7 +77,16 @@ namespace Stroika::Foundation::Time {
      *      o   a zone in the IANA time zone database (America/New_York): Parse () - with its rules, so its offset follows daylight
      *          saving time and the zone's history
      *      o   kLocalTime - special: the machine's time zone, resolved when a DateTime is made with it (to one of the above)
-     *  and a DateTime may have none (kUnknown).
+     *  A DateTime always has one; a date and time in none is a ZoneNeutralDateTime.
+     *
+     *  \par Compared with std::chrono's time_zone
+     *      A Timezone adds:
+     *          o   reading it from text: Parse () a zone's name, ParseTimezoneOffsetString () an offset (-05:00)
+     *          o   writing it as text: GetName (), and its offset as ISO 8601 and RFC 1123 write it (AsHHMM (), AsRFC1123 ())
+     *          o   value semantics: small, and copied, compared and ordered like a number - where a time_zone, which the database
+     *              owns, is used through a pointer
+     *      Any time_zone* (from the time zone database) can be used as a Timezone. Any timezone represented in the current
+     *      time zone database can be converted to chrono's time_zone* (As<> ()).
      *
      *  \par The time zone database
      *      A named zone comes from the operating system's time zone database (on POSIX, /usr/share/zoneinfo; on Windows, the one
@@ -135,17 +144,23 @@ namespace Stroika::Foundation::Time {
 
     public:
         /**
-         *  \brief A fixed offset from UTC, in minutes. For a zone from the time zone database ("America/New_York"): Parse (); for
-         *         UTC and local time: kUTC and kLocalTime.
+         *  \brief A fixed offset from UTC, in minutes; or a zone of the time zone database (StdCompat::time_zone: std::chrono's,
+         *         or HinnantDate's), as a named zone - as Parse () gives, so Timezone{chrono::locate_zone ("America/New_York")} ==
+         *         Timezone::Parse ("America/New_York"). For UTC and local time: kUTC and kLocalTime.
          *
-         *  if ValidationStrategy is eAssert (DEFAULT if not specified)
-         *      \pre kBiasInMinutesFromUTCTypeValidRange.Contains (biasInMinutesFromUTC)
-         *  else throws if out of range.
+         *  \pre kBiasInMinutesFromUTCTypeValidRange.Contains (biasInMinutesFromUTC) - unless validationStrategy is eThrow, which
+         *       throws a runtime_error instead
+         *  \pre zone is one of the database's (locate_zone (), current_zone (), get_tzdb ().zones), not a copy
          *
-         *  \note No default constructor: no time zone is a natural default. For none, use optional<Timezone> (kUnknown).
+         *  \note zone is read only here: a Timezone keeps which zone of the database it is (its index there), not the pointer -
+         *        so zone need not outlive it. The database's zones live as long as the program anyway (reload_tzdb () adds a
+         *        newer database, leaving the old one).
+         *
+         *  \note No default constructor: no time zone is a natural default. For none, use optional<Timezone>.
          */
         constexpr explicit Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC) noexcept;
-        constexpr Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC, DataExchange::ValidationStrategy validationStrategy); ///< \brief out of range, as validationStrategy says
+        constexpr Timezone (BiasInMinutesFromUTCType biasInMinutesFromUTC, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
+        explicit Timezone (const Common::StdCompat::time_zone* zone); ///< \brief a zone of the time zone database, as a named zone
         constexpr Timezone (const Timezone& src)     = default;
         constexpr Timezone (Timezone&& src) noexcept = default;
         Timezone ()                                  = delete;
@@ -183,14 +198,12 @@ namespace Stroika::Foundation::Time {
         static const Timezone kLocalTime; // defined constexpr
 
     public:
-        /**
-         *  \brief No time zone - for a DateTime whose date and time are in none said: read as UTC by AsUTC (), as local time by
-         *         AsLocalTime (), and as UTC compared by moment with a DateTime in a time zone (@see DateTime::ThreeWayComparer)
-         */
 #if qCompilerAndStdLib_reflection_static_member_type_instantiated_while_incomplete_Buggy
-        static const optional<Timezone>& kUnknown; // defined constexpr
+        [[deprecated ("Since Stroika v3.0d26 - a DateTime always has a time zone: for a date and time in none, ZoneNeutralDateTime; "
+                      "for text that may name one, OptionallyZonedDateTime")]] static const optional<Timezone>& kUnknown; // defined constexpr
 #else
-        static const optional<Timezone> kUnknown; // defined constexpr
+        [[deprecated ("Since Stroika v3.0d26 - a DateTime always has a time zone: for a date and time in none, ZoneNeutralDateTime; "
+                      "for text that may name one, OptionallyZonedDateTime")]] static const optional<Timezone> kUnknown; // defined constexpr
 #endif
 
     public:
@@ -221,7 +234,7 @@ namespace Stroika::Foundation::Time {
          *          DateTime meeting{Date{2026y, December, 4d}, TimeOfDay{14, 30, 0}, newYork}; // 14:30 EST (-05:00)
          *          DateTime inParis = meeting.AsTimezone (Timezone::Parse ("Europe/Paris"));   // 20:30 CET: the same moment
          *          DateTime inJune  = meeting.AddDays (180);                                   // June 2, 14:30 EDT (-04:00)
-         *          Assert (meeting.GetTimezone ()->GetName () == "America/New_York"sv);
+         *          Assert (meeting.GetTimezone ().GetName () == "America/New_York"sv);
          *
          *          // a name read from a file, which may be wrong: UTC instead
          *          Timezone tz = Timezone::ParseQuietly (nameFromFile).value_or (Timezone::kUTC);
@@ -237,6 +250,21 @@ namespace Stroika::Foundation::Time {
          *  \brief The name of a zone from the IANA time zone database ("America/New_York"); nullopt for any other kind of Timezone
          */
         nonvirtual optional<Characters::String> GetName () const;
+
+    public:
+        /**
+         *  \brief As<const StdCompat::time_zone*> (): the time zone database's zone (std::chrono's, or HinnantDate's) - a named
+         *         zone's own; for kUTC, the database's "UTC"; for kLocalTime, the machine's zone now
+         *
+         *  A fixed offset (-05:00) is no zone of the database: that throws a domain_error - as does kLocalTime where the database
+         *  cannot name the machine's zone (@see kLocalTime). As<optional<const StdCompat::time_zone*>> () returns nullopt there
+         *  instead.
+         *
+         *  The zone is the database's own, which lives as long as the program: so the pointer stays valid.
+         */
+        template <typename T>
+        nonvirtual T As () const
+            requires (same_as<T, const Common::StdCompat::time_zone*> or same_as<T, optional<const Common::StdCompat::time_zone*>>);
 
     public:
         /**
@@ -306,6 +334,9 @@ namespace Stroika::Foundation::Time {
         nonvirtual optional<bool> IsDaylightSavingsTime_ (const Date& date, const optional<TimeOfDay>& tod, bool laterPass) const;
         // AsRFC1123's text for an offset: GMT for 0, else +HHMM
         static String AsRFC1123_ (BiasInMinutesFromUTCType minutes);
+        // As<const StdCompat::time_zone*> ()'s work, and As<optional<const StdCompat::time_zone*>> ()'s
+        nonvirtual const Common::StdCompat::time_zone* AsTimeZone_ () const;
+        nonvirtual optional<const Common::StdCompat::time_zone*> AsTimeZoneQuietly_ () const;
         // a zone from the time zone database - whose offset changes with the moment (daylight saving time)
         nonvirtual constexpr bool IsNamed_ () const noexcept;
         // the machine's time zone now, as the time zone database names it - nullopt where it has no name there (the zone files

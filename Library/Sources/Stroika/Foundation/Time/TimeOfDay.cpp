@@ -15,6 +15,8 @@
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Linguistics/Words.h"
+#include "Stroika/Foundation/Memory/Optional.h"
+#include "Stroika/Foundation/Time/DateTime.h"
 
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/Characters/Platform/Windows/SmartBSTR.h"
@@ -74,7 +76,7 @@ optional<TimeOfDay> TimeOfDay::LocaleIndependent_Parse_iso8601_ (const String& r
         secs                 = std::min (secs, 59);
         const wchar_t* after = repW.c_str () + ncc;
         uint32_t       ns    = nItems >= 3 ? ReadISO8601Fraction_ (after) : 0;
-        return TimeOfDay{chrono::seconds{(hour * 60 + minute) * 60 + secs} + chrono::nanoseconds{ns}};
+        return TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (secs), ns};
     }
     return nullopt;
 }
@@ -131,6 +133,16 @@ TimeOfDay::FormatException::FormatException ()
 {
 }
 
+TimeOfDay TimeOfDay::Now () noexcept
+{
+    return Memory::ValueOf (DateTime::Now ().GetTimeOfDay ());
+}
+
+TimeOfDay TimeOfDay::Now (const Timezone& tz)
+{
+    return Memory::ValueOf (DateTime::Now ().AsTimezone (tz).GetTimeOfDay ());
+}
+
 /*
  ********************************************************************************
  *********************************** TimeOfDay **********************************
@@ -171,30 +183,23 @@ namespace {
 }
 #endif
 
-TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, DataExchange::ValidationStrategy validationStrategy)
-    : TimeOfDay{
-#if qStroika_Foundation_Debug_AssertionsChecked
-          0
-#else
-          hour, minute, seconds
-#endif
-      }
+TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds, DataExchange::ValidationStrategy validationStrategy)
+    : TimeOfDay{0u}
 {
-    // Subtle - but we can let the base constructor run on the unvalidated data in NO-DEBUG mode, cuz it will just compute a bogus
-    // value that will be ignored because of the below exception
-    //
-    // But for the qStroika_Foundation_Debug_AssertionsChecked case, we have to initialize with a valid value and only assign if it passes muster
-    if (hour >= 24 or minute >= 60 or seconds > 60) {
+    // checked before the value is made: in a Release build Require is an assumption ([[assume]]), so arguments it rejects must
+    // never reach it. The last check is 23:59:60 - a leap second, where it would make midnight
+    if (hour >= 24 or minute >= 60 or seconds > 60 or nanoseconds >= 1'000'000'000 or (hour * 60 + minute) * 60 + seconds >= kMaxSecondsPerDay)
+        [[unlikely]] {
         if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {
             Execution::Throw (FormatException::kThe);
         }
-        else {
-            Require (false);
-        }
+        Require (false);
     }
-    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        *this = TimeOfDay{hour, minute, seconds};
-    }
+    *this = TimeOfDay{hour, minute, seconds, nanoseconds};
+}
+TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, DataExchange::ValidationStrategy validationStrategy)
+    : TimeOfDay{hour, minute, seconds, 0u, validationStrategy}
+{
 }
 TimeOfDay::TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy)
     : fSeconds_{t}
