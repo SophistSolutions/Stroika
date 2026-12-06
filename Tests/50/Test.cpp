@@ -895,7 +895,7 @@ namespace {
             EXPECT_EQ (TimeOfDay{Duration{12.1}}.GetNanoseconds (), 100'000'000u);
             EXPECT_EQ (TimeOfDay{Duration{12.1}}.Format (TimeOfDay::kISO8601Format), "00:00:12.100"sv);
             EXPECT_EQ (TimeOfDay{chrono::duration<double>{86'399.9999999999}}, TimeOfDay::kMax); // rounded up no further than the day's last nanosecond
-            EXPECT_EQ (TimeOfDay{chrono::duration<int64_t, std::pico>{1'999}}.GetNanoseconds (), 1u); // an integral one finer than that: truncated
+            EXPECT_EQ ((TimeOfDay{chrono::duration<int64_t, std::pico>{1'999}}.GetNanoseconds ()), 1u); // an integral one finer than that: truncated
             EXPECT_THROW ((TimeOfDay{24h, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
         }
         {

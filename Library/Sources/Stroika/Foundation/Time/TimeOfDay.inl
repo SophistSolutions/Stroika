@@ -20,6 +20,16 @@ namespace Stroika::Foundation::Time {
                 return chrono::floor<chrono::nanoseconds> (d);
             }
         }
+        /*
+         *  sinceMidnight to the nanosecond (ToNanoseconds_), the day's last nanosecond at most: a floating-point sinceMidnight
+         *  within half a nanosecond of 24 hours rounds up to 24 hours
+         */
+        template <typename REP, typename PERIOD>
+        constexpr chrono::nanoseconds NanosecondsSinceMidnight_ (const chrono::duration<REP, PERIOD>& sinceMidnight)
+        {
+            const chrono::nanoseconds ns = ToNanoseconds_ (sinceMidnight);
+            return ns < chrono::hours{24} ? ns : chrono::nanoseconds{chrono::hours{24}} - chrono::nanoseconds{1};
+        }
     }
 
     /*
@@ -39,16 +49,13 @@ namespace Stroika::Foundation::Time {
     {
         Assert (fSeconds_ < kMaxSecondsPerDay);
     }
+    // its work in the member-initializer list: VS2022 (MSVC 19.44) crashes (C1001) compiling it in this constexpr constructor's body
     template <typename REP, typename PERIOD>
     constexpr TimeOfDay::TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight)
+        : fSeconds_{static_cast<uint32_t> (chrono::floor<chrono::seconds> (Private_::NanosecondsSinceMidnight_ (sinceMidnight)).count ())}
+        , fNanoseconds_{static_cast<uint32_t> ((Private_::NanosecondsSinceMidnight_ (sinceMidnight) % chrono::seconds{1}).count ())}
     {
         Require (sinceMidnight.count () >= 0 and sinceMidnight < chrono::hours{24});
-        chrono::nanoseconds ns = Private_::ToNanoseconds_ (sinceMidnight);
-        if (ns >= chrono::hours{24}) [[unlikely]] {
-            ns = chrono::hours{24} - chrono::nanoseconds{1}; // a floating-point sinceMidnight within half a nanosecond of 24 hours
-        }
-        fSeconds_     = static_cast<uint32_t> (chrono::floor<chrono::seconds> (ns).count ());
-        fNanoseconds_ = static_cast<uint32_t> ((ns - chrono::floor<chrono::seconds> (ns)).count ());
         Ensure (fSeconds_ < kMaxSecondsPerDay and fNanoseconds_ < 1'000'000'000);
     }
     template <typename REP, typename PERIOD>
