@@ -182,7 +182,8 @@ namespace Stroika::Foundation::Time {
         if (fCompareStyle == DateTimeSupport::CompareStyle::eByMoment and lhs.GetTimezone () != rhs.GetTimezone ()) {
             return ThreeWayComparer{}(lhs, rhs) == 0; // both converted to UTC
         }
-        return lhs.GetDate () == rhs.GetDate () and lhs.GetTimeOfDay () == rhs.GetTimeOfDay () and lhs.GetTimezone () == rhs.GetTimezone ();
+        return lhs.GetDate () == rhs.GetDate () and lhs.GetTimeOfDay () == rhs.GetTimeOfDay () and
+               lhs.GetTimezone () == rhs.GetTimezone () and lhs.fLaterPass_ == rhs.fLaterPass_;
     }
 
     /*

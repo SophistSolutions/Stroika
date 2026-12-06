@@ -300,6 +300,12 @@ namespace Stroika::Foundation::Time {
         // the offset in effect at a moment, given as a UTC date and time - what DateTime converts to this zone by (where
         // GetBiasInMinutesFromUTC takes a date and time in this zone)
         nonvirtual BiasInMinutesFromUTCType GetBiasInMinutesAtUTC_ (const Date& utcDate, const TimeOfDay& utcTimeOfDay) const;
+        // GetBiasInMinutesFromUTC's and IsDaylightSavingsTime's work - for a date and time this zone's clock shows twice (as
+        // daylight saving time ends), with laterPass the later of the two moments', else the first's
+        nonvirtual BiasInMinutesFromUTCType GetBiasInMinutesFromUTC_ (const Date& date, const TimeOfDay& tod, bool laterPass) const;
+        nonvirtual optional<bool> IsDaylightSavingsTime_ (const Date& date, const optional<TimeOfDay>& tod, bool laterPass) const;
+        // AsRFC1123's text for an offset: GMT for 0, else +HHMM
+        static String AsRFC1123_ (BiasInMinutesFromUTCType minutes);
         // a zone from the time zone database - whose offset changes with the moment (daylight saving time)
         nonvirtual constexpr bool IsNamed_ () const noexcept;
         // the machine's time zone now, as the time zone database names it - nullopt where it has no name there (the zone files

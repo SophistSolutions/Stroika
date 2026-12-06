@@ -71,8 +71,9 @@ namespace Stroika::Foundation::Time {
             eByMoment,
 
             /**
-             *  By what is stored - the date, then the time of day, then the time zone - with nothing converted. Cheaper, but between
-             *  time zones it is not the order of the moments: 9AM US/Pacific (noon US/Eastern) sorts before 10AM US/Eastern.
+             *  By what is stored - the date, then the time of day, then the time zone, then (for a reading the clock shows twice, as
+             *  daylight saving time ends) which pass - with nothing converted. Cheaper, but between time zones it is not the order
+             *  of the moments: 9AM US/Pacific (noon US/Eastern) sorts before 10AM US/Eastern.
              */
             eByMembers,
         };
@@ -359,7 +360,8 @@ namespace Stroika::Foundation::Time {
          *  \brief Return the current DateTime, in local time (Timezone::kLocalTime: the machine's time zone now, which it keeps) - on
          *         Windows, Windows' own time zone (TZ is examined only on POSIX)
          *
-         *  To the system clock's precision: on POSIX the nanosecond, on Windows the millisecond (NowUTC (): 100ns).
+         *  To the system clock's precision: on POSIX the nanosecond, on Windows 100ns. NowUTC ().AsLocalTime (): so in the hour
+         *  daylight saving time's end repeats, it is the pass the moment is in (@see AsTimezone).
          */
         static DateTime Now () noexcept;
 
@@ -427,6 +429,10 @@ namespace Stroika::Foundation::Time {
          *  sets the timezone. But if it is known, the time value is adjusted to correspond for the given timezone.
          *
          *  Either way, this will always produce a result in the timezone tz.
+         *
+         *  \note In the hour daylight saving time's end repeats, tz's clock shows each reading twice. A DateTime made from that
+         *        date and time (DateTime{d, t, tz}) is the first pass; AsTimezone keeps which pass the moment is in - so it, and
+         *        Now (), convert back to that moment, and its ISO 8601 and RFC 1123 text has that pass's offset.
          *
          *  \post result.GetTimezone () == tz
          */
@@ -654,6 +660,11 @@ namespace Stroika::Foundation::Time {
         nonvirtual chrono::system_clock::time_point AsSystemClockTimePoint_ () const;
 
     private:
+        // its time zone's offset from UTC, in seconds, for its date and time - for a reading the clock shows twice, the offset of
+        // the pass it is. \pre a time zone
+        nonvirtual make_signed_t<time_t> GetBiasFromUTC_ () const;
+
+    private:
         template <typename T>
         nonvirtual T As_Simple_ () const
 #if !qCompilerAndStdLib_template_requires_doesnt_work_with_specialization_Buggy
@@ -669,7 +680,8 @@ namespace Stroika::Foundation::Time {
     private:
         optional<Timezone>  fTimezone_;
         Date                fDate_;
-        optional<TimeOfDay> fTimeOfDay_; // empty for a date alone
+        bool                fLaterPass_{}; // in a named zone, a reading its clock shows twice (daylight saving time ending): the later
+        optional<TimeOfDay> fTimeOfDay_;   // empty for a date alone
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling

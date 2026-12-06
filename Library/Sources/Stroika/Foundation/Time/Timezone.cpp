@@ -130,8 +130,8 @@ namespace {
             return Remember_ (zone, ZoneAt_ (zone)->get_info (TZDB_::sys_seconds{utc}));
         }
         // for a clock reading - seconds since the epoch, read in the zone. Where daylight saving time changes: for a reading the
-        // clock shows twice, the first's offset; for one it skips, the offset before the change (local_info's first)
-        Info AtLocal (int16_t zone, chrono::seconds local)
+        // clock shows twice, the first's offset - with laterPass, the second's; for one it skips, the offset before the change
+        Info AtLocal (int16_t zone, chrono::seconds local, bool laterPass = false)
         {
             int64_t t = local.count ();
             for (const Span_& s : fSpans_) {
@@ -140,7 +140,8 @@ namespace {
                     return {chrono::seconds{s.fOffset}, chrono::minutes{s.fSave}};
                 }
             }
-            return Remember_ (zone, ZoneAt_ (zone)->get_info (TZDB_::local_seconds{local}).first);
+            auto info = ZoneAt_ (zone)->get_info (TZDB_::local_seconds{local});
+            return Remember_ (zone, laterPass and info.result == TZDB_::local_info::ambiguous ? info.second : info.first);
         }
 
     private:
@@ -514,15 +515,25 @@ String Timezone::AsHHMM (const Date& date, const TimeOfDay& tod, bool insertColo
 
 String Timezone::AsRFC1123 (const Date& date, const TimeOfDay& tod) const
 {
-    int minutes = GetBiasInMinutesFromUTC (date, tod);
+    return AsRFC1123_ (GetBiasInMinutesFromUTC (date, tod));
+}
+
+String Timezone::AsRFC1123_ (BiasInMinutesFromUTCType minutes)
+{
     if (minutes == 0) {
         static const String kUTC_ = "GMT"sv; // UT or GMT for UTC in  https://tools.ietf.org/html/rfc822#section-5
         return kUTC_;
     }
-    return AsHHMM (date, tod, false);
+    unsigned int nMinOffset = abs (minutes);
+    return "{}{:02}{:02}"_f(minutes < 0 ? L"-" : L"+", nMinOffset / 60, nMinOffset % 60); // as AsHHMM, without its colon
 }
 
 Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC (const Date& date, const TimeOfDay& tod) const
+{
+    return GetBiasInMinutesFromUTC_ (date, tod, false);
+}
+
+Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC_ (const Date& date, const TimeOfDay& tod, bool laterPass) const
 {
     switch (fTZ_) {
         case TZ_::eUTC:
@@ -536,10 +547,10 @@ Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC (const Date
             return result;
         }
         case TZ_::eNamed:
-            // where daylight saving time changes: for a time the clock shows twice, the first's offset; for one it skips, the
-            // offset before the change, as though the clock had not yet changed
+            // where daylight saving time changes: for a time the clock shows twice, the first's offset (laterPass: the second's);
+            // for one it skips, the offset before the change, as though the clock had not yet changed
             return static_cast<BiasInMinutesFromUTCType> (
-                chrono::duration_cast<chrono::minutes> (tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod)).fOffset).count ());
+                chrono::duration_cast<chrono::minutes> (tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod), laterPass).fOffset).count ());
         default:
             AssertNotReached ();
             return 0;
@@ -566,11 +577,16 @@ Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesAtUTC_ (const Date&
 
 optional<bool> Timezone::IsDaylightSavingsTime (const Date& date, const optional<TimeOfDay>& tod)
 {
+    return IsDaylightSavingsTime_ (date, tod, false);
+}
+
+optional<bool> Timezone::IsDaylightSavingsTime_ (const Date& date, const optional<TimeOfDay>& tod, bool laterPass) const
+{
     if (fTZ_ == TZ_::eLocalTime) {
         return GetLocalTime_ (date, tod).fDaylightSavingsTime;
     }
     if (fTZ_ == TZ_::eNamed) {
-        return tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod.value_or (TimeOfDay{0}))).fSave != chrono::minutes{0};
+        return tRecentSpans_.AtLocal (fBiasOrZone_, SinceEpoch_ (date, tod.value_or (TimeOfDay{0})), laterPass).fSave != chrono::minutes{0};
     }
     return nullopt; // UTC, or a fixed offset: no daylight saving time to be in or not
 }

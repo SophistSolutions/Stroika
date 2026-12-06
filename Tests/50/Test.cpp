@@ -1212,6 +1212,44 @@ namespace {
     }
 
     /*
+     *  Where daylight saving time ends (November 1, 2026 in New York), the clock shows 01:00-01:59 twice: 05:30 UTC is 01:30
+     *  EDT, 06:30 UTC 01:30 EST. A DateTime keeps which pass it is, so each converts back to its own moment, its text has its own
+     *  offset, and the two are an hour apart
+     */
+    GTEST_TEST (Foundation_Time, DateTime_RepeatedHour_)
+    {
+        TraceContextBumper ctx{"DateTime_RepeatedHour_"};
+        auto               newYork = Timezone::ParseQuietly ("America/New_York"sv);
+        if (not newYork) {
+            GTEST_SKIP () << "no time zone database";
+        }
+        const Date     nov1{2026y, November, 1d};
+        const DateTime firstUTC{nov1, TimeOfDay{5, 30, 0}, Timezone::kUTC};
+        const DateTime laterUTC{nov1, TimeOfDay{6, 30, 0}, Timezone::kUTC};
+        const DateTime first = firstUTC.AsTimezone (*newYork);
+        const DateTime later = laterUTC.AsTimezone (*newYork);
+        EXPECT_EQ (first.GetTimeOfDay (), (TimeOfDay{1, 30, 0}));
+        EXPECT_EQ (later.GetTimeOfDay (), (TimeOfDay{1, 30, 0}));
+        EXPECT_EQ (first.AsUTC (), firstUTC);
+        EXPECT_EQ (later.AsUTC (), laterUTC);
+        EXPECT_EQ (first.Format (DateTime::kISO8601Format), "2026-11-01T01:30:00-04:00"sv);
+        EXPECT_EQ (later.Format (DateTime::kISO8601Format), "2026-11-01T01:30:00-05:00"sv);
+        EXPECT_EQ (later.Format (DateTime::kRFC1123Format), "Sun, 01 Nov 2026 01:30:00 -0500"sv);
+        EXPECT_EQ (first.IsDaylightSavingsTime (), true);
+        EXPECT_EQ (later.IsDaylightSavingsTime (), false);
+        EXPECT_NE (first, later);
+        EXPECT_LT (first, later);
+        EXPECT_LT ((DateTime{nov1, TimeOfDay{1, 45, 0}, *newYork}), later); // 01:45 EDT is before 01:30 EST
+        EXPECT_EQ (later.Difference (first), Duration{"PT1H"});
+        EXPECT_EQ (later.AddSeconds (-60 * 60), first);
+        // made from the date and time, it is the first pass
+        EXPECT_EQ ((DateTime{nov1, TimeOfDay{1, 30, 0}, *newYork}), first);
+        // by members: the same date, time and zone - then which pass
+        EXPECT_FALSE (DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(first, later));
+        EXPECT_TRUE (DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(first, later) < 0); // a strong_ordering compares only with a literal 0
+    }
+
+    /*
      *  kLocalTime is resolved when a DateTime is made - to the machine's zone then, by name where the time zone database has it
      *  (on POSIX, TZ's) - so a DateTime keeps its moment, and a sorted container its order, after the machine's zone changes
      */

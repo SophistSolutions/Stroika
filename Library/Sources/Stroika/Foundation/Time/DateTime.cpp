@@ -707,28 +707,31 @@ DateTime DateTime::AsTimezone (Timezone tz) const
     if (tz == Timezone::kLocalTime) {
         return AsLocalTime (); // its offset depends on the moment, not on a date and time in it
     }
-    // to UTC, by this zone's offset for its date and time; then to tz, by tz's offset at that moment
-    DateTime utc = AddSecondsToClockReading_ (-fTimezone_->GetBiasFromUTC (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0})));
-    DateTime tmp =
-        utc.AddSecondsToClockReading_ (60 * tz.GetBiasInMinutesAtUTC_ (utc.fDate_, Memory::NullCoalesce (utc.fTimeOfDay_, TimeOfDay{0})));
-    return DateTime{tmp.GetDate (), tmp.GetTimeOfDay (), tz};
+    // to UTC, by this zone's offset for its date and time (and pass); then to tz, by tz's offset at that moment
+    DateTime utc = AddSecondsToClockReading_ (-GetBiasFromUTC_ ());
+    Timezone::BiasInMinutesFromUTCType offset = tz.GetBiasInMinutesAtUTC_ (utc.fDate_, Memory::NullCoalesce (utc.fTimeOfDay_, TimeOfDay{0}));
+    DateTime tmp = utc.AddSecondsToClockReading_ (60 * offset);
+    DateTime result{tmp.GetDate (), tmp.GetTimeOfDay (), tz};
+    // a reading tz's clock shows twice is the later pass where the offset in effect is not the first pass's
+    result.fLaterPass_ =
+        tz.IsNamed_ () and result.fTimeOfDay_.has_value () and tz.GetBiasInMinutesFromUTC (result.fDate_, *result.fTimeOfDay_) != offset;
+    return result;
+}
+
+make_signed_t<time_t> DateTime::GetBiasFromUTC_ () const
+{
+    Require (fTimezone_.has_value ());
+    return static_cast<make_signed_t<time_t>> (60) *
+           fTimezone_->GetBiasInMinutesFromUTC_ (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}), fLaterPass_);
 }
 
 // NOLINTBEGIN(bugprone-exception-escape): the clock's time is always in range, so these throw nothing
 
 DateTime DateTime::Now () noexcept
 {
-#if qStroika_Platform_POSIX
+    // from the moment, not the local clock's reading (as Windows' GetLocalTime gives it): that reading is ambiguous in the hour
+    // daylight saving time's end repeats - which of the two passes is the moment's
     return NowUTC ().AsLocalTime ();
-#elif qStroika_Platform_Windows
-    // Windows converts to local time itself, in one call - cheaper than NowUTC ().AsLocalTime (), which works out the offset here
-    ::SYSTEMTIME st{};
-    ::GetLocalTime (&st);
-    return DateTime{st, Timezone::kLocalTime};
-#else
-    AssertNotImplemented ();
-    return DateTime{};
-#endif
 }
 
 DateTime DateTime ::NowUTC () noexcept
@@ -748,8 +751,8 @@ DateTime DateTime ::NowUTC () noexcept
 
 optional<bool> DateTime::IsDaylightSavingsTime () const
 {
-    if (optional<Timezone> otz = GetTimezone ()) {
-        return otz->IsDaylightSavingsTime (GetDate (), GetTimeOfDay ());
+    if (fTimezone_) {
+        return fTimezone_->IsDaylightSavingsTime_ (GetDate (), GetTimeOfDay (), fLaterPass_);
     }
     return {};
 }
@@ -789,7 +792,7 @@ String DateTime::Format (LocaleIndependentFormat format) const
                             *p++ = 'Z';
                         }
                         else {
-                            auto tzBias     = fTimezone_->GetBiasFromUTC (fDate_, *fTimeOfDay_);
+                            auto tzBias     = GetBiasFromUTC_ ();
                             int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
                             *p++            = tzBias < 0 ? '-' : '+';
                             p               = Put2Digits_ (p, static_cast<unsigned int> (minuteBias / 60));
@@ -810,7 +813,7 @@ String DateTime::Format (LocaleIndependentFormat format) const
                         r << kZ_;
                     }
                     else {
-                        auto tzBias     = fTimezone_->GetBiasFromUTC (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}));
+                        auto tzBias     = GetBiasFromUTC_ ();
                         int  minuteBias = abs (static_cast<int> (tzBias)) / 60;
                         int  hrs        = minuteBias / 60;
                         int  mins       = minuteBias - hrs * 60;
@@ -848,16 +851,15 @@ String DateTime::Format (LocaleIndependentFormat format) const
                 if (not fTimezone_.has_value () or fTimezone_ == Timezone::kUTC) {
                     return result;
                 }
-                return result + " "sv + fTimezone_->AsRFC1123 (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}));
+                return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
             }
-            optional<Timezone>  tz     = GetTimezone ();
             static const String kFMT_  = "%a, %d %b %Y %H:%M:%S"_k;
             String              result = Format (locale::classic (), {kFMT_});
-            if (tz == Timezone::kUnknown) {
+            if (not fTimezone_.has_value ()) {
                 return result;
             }
             else {
-                return result + " "sv + tz->AsRFC1123 (fDate_, Memory::NullCoalesce (fTimeOfDay_, TimeOfDay{0}));
+                return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
             }
         } break;
         case LocaleIndependentFormat::eHTTPDate: {
@@ -1154,8 +1156,14 @@ namespace {
 
 strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
 {
-    if (fCompareStyle == DateTimeSupport::CompareStyle::eByMembers or lhs.GetTimezone () == rhs.GetTimezone ()) {
-        return CompareConstituents_ (lhs, rhs); // in one time zone, the order of the moments too (@see ThreeWayComparer)
+    // in one time zone, the order of the moments too (@see ThreeWayComparer) - but not for a reading the clock shows twice: its
+    // later pass is after readings in its first
+    if (fCompareStyle == DateTimeSupport::CompareStyle::eByMembers or
+        (lhs.GetTimezone () == rhs.GetTimezone () and not lhs.fLaterPass_ and not rhs.fLaterPass_)) {
+        if (auto cmp = CompareConstituents_ (lhs, rhs); cmp != strong_ordering::equal) {
+            return cmp;
+        }
+        return lhs.fLaterPass_ <=> rhs.fLaterPass_; // which pass: first, then later
     }
     // by moment: both in UTC - one with no time zone counting as UTC, as AsUTC () reads it. But no two zones' offsets differ by
     // as much as a day and a half (+-16h at most, even historically), so dates 3 or more days apart are in date order whatever
