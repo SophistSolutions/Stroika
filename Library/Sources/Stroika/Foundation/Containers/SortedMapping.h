@@ -87,7 +87,7 @@ namespace Stroika::Foundation::Containers {
          */
         using KeyThreeWayComparerType =
             Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare,
-                                                  function<strong_ordering (ArgByValueType<KEY_TYPE>, ArgByValueType<KEY_TYPE>)>>;
+                                                  function<weak_ordering (ArgByValueType<KEY_TYPE>, ArgByValueType<KEY_TYPE>)>>;
 
     public:
         /**
@@ -183,7 +183,7 @@ namespace Stroika::Foundation::Containers {
         /**
          *  Compare sequentially using the associated GetKeyThreeWayComparer ()  
          */
-        nonvirtual strong_ordering operator<=> (const SortedMapping& rhs) const;
+        nonvirtual weak_ordering operator<=> (const SortedMapping& rhs) const;
 
     protected:
         /**

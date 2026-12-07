@@ -157,7 +157,7 @@ namespace Stroika::Foundation::Containers {
         return typename Iterable<T>::template SequentialEqualsComparer<decltype (elementEqualsComparer)>{elementEqualsComparer}(*this, rhs);
     }
     template <typename T>
-    inline strong_ordering SortedCollection<T>::operator<=> (const SortedCollection& rhs) const
+    inline weak_ordering SortedCollection<T>::operator<=> (const SortedCollection& rhs) const
     {
         auto elementThreeWayComparer = Common::ThreeWayComparerAdapter{this->GetInOrderComparer ()};
         // @todo understand/fix why decltype(elementEqualsComparer>) needed, and not deduced

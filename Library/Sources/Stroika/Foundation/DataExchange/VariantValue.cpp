@@ -786,7 +786,7 @@ bool Stroika::Foundation::DataExchange::VariantValue::EqualsComparer::operator()
  ********************************************************************************
  */
 
-strong_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& lhs, const VariantValue& rhs) const
+weak_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& lhs, const VariantValue& rhs) const
 {
     VariantValue       ln = lhs.Normalize ();
     VariantValue       rn = rhs.Normalize ();
@@ -797,7 +797,7 @@ strong_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& 
     }
     switch (lt) {
         case VariantValue::eNull:
-            return strong_ordering::equal;
+            return weak_ordering::equivalent;
         case VariantValue::eBoolean:
             return ln.As<bool> () <=> rn.As<bool> ();
         case VariantValue::eFloat: {
@@ -805,13 +805,13 @@ strong_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& 
             FloatType_ l = ln.As<FloatType_> ();
             FloatType_ r = rn.As<FloatType_> ();
             if (Math::NearlyEquals (l, r)) {
-                return strong_ordering::equal;
+                return weak_ordering::equivalent;
             }
             else if (l < r) {
-                return strong_ordering::less;
+                return weak_ordering::less;
             }
             else {
-                return strong_ordering::greater;
+                return weak_ordering::greater;
             }
         }
         case VariantValue::eString:
@@ -845,6 +845,6 @@ strong_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& 
             AssertNotReached (); // cuz normalized
         default:
             AssertNotReached ();
-            return strong_ordering::equal;
+            return weak_ordering::equivalent;
     }
 }

@@ -88,7 +88,7 @@ namespace Stroika::Foundation::Containers {
          */
         using KeyThreeWayComparerType =
             Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare,
-                                                  function<strong_ordering (ArgByValueType<KEY_TYPE>, ArgByValueType<KEY_TYPE>)>>;
+                                                  function<weak_ordering (ArgByValueType<KEY_TYPE>, ArgByValueType<KEY_TYPE>)>>;
 
     public:
         using KeyEqualityComparerType = typename inherited::KeyEqualityComparerType;

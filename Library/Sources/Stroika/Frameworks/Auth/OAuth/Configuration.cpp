@@ -141,7 +141,7 @@ String ClientConfiguration::ToString (SensitiveData sensitiveData) const
     return sb;
 }
 
-auto ClientConfiguration::operator<=> (const ClientConfiguration& rhs) const
+weak_ordering ClientConfiguration::operator<=> (const ClientConfiguration& rhs) const
 {
 #if qCompilerAndStdLib_tie_trick_spaceship_impl_Buggy
     if (auto o = fProvider <=> rhs.fProvider; o != strong_ordering::equal) {

@@ -68,6 +68,18 @@ namespace Stroika::Foundation::Common {
      *  equal_to and less_equal.
      *
      *  THIS is what drives how we do containers/related algorithms (less is equiv to greater for most of them)
+     *
+     *  \par Strong and weak orders
+     *      A three-way comparer (or operator<=>) returns one of C++'s comparison categories, and each is a promise:
+     *          o   strong_ordering: when neither value comes first, they are the same value - interchangeable, so nothing
+     *              observable about one differs for the other (integers; strings compared character by character)
+     *          o   weak_ordering: the order is total, but values it calls equivalent can still differ (strings compared
+     *              case-insensitively: "Hello" and "HELLO"; DateTimes compared by moment: 1PM US/Eastern and 10AM US/Pacific)
+     *          o   partial_ordering: some values are unordered (floating point's NaN)
+     *      A comparer declares strong_ordering only when equivalent values are interchangeable. One built from a less-than
+     *      comparer (ThreeWayComparerAdapter) can only know weak_ordering: less-than tells which value comes first, not whether
+     *      two values are the same. Stroika's sorted containers need a total order - strong_ordering or weak_ordering - and
+     *      treat values their comparer calls equivalent as one, as std::set does.
      */
     enum class ComparisonRelationType {
         eEquals,
@@ -115,7 +127,7 @@ namespace Stroika::Foundation::Common {
         template <typename ARG_T, typename COMPARE_FUNCTION>
             requires (
                 requires (COMPARE_FUNCTION c, ARG_T l, ARG_T r) {
-                    { c (l, r) } -> convertible_to<strong_ordering>;
+                    { c (l, r) } -> convertible_to<weak_ordering>;
                 } and
                 not requires (COMPARE_FUNCTION) {
                     { COMPARE_FUNCTION::kComparisonRelationKind } -> convertible_to<ComparisonRelationType>;
@@ -159,7 +171,7 @@ namespace Stroika::Foundation::Common {
     template <typename COMPARER, typename ARG_T>
     concept IPotentiallyComparer = relation<COMPARER, ARG_T, ARG_T> or (same_as<COMPARER, compare_three_way> and three_way_comparable<ARG_T>) or
                                    (regular_invocable<COMPARER, ARG_T, ARG_T> and requires (COMPARER c, ARG_T l, ARG_T r) {
-                                       { c (l, r) } -> convertible_to<strong_ordering>;
+                                       { c (l, r) } -> convertible_to<weak_ordering>;
                                    });
 
     /**
@@ -167,8 +179,9 @@ namespace Stroika::Foundation::Common {
      * 
      *  Basically, this means we KNOW if its a LESS or EQUALS etc comparer (see ExtractComparisonTraits_v).
      * 
-     *  \note Any function object (eg lambda) taking 2 ARG_T arguments and returning strong_ordering - a three-way comparer - works
-     *        automatically. One returning bool says what it compares only once declared (DeclareInOrderComparer, DeclareEqualsComparer).
+     *  \note Any function object (eg lambda) taking 2 ARG_T arguments and returning strong_ordering or weak_ordering - a three-way
+     *        comparer - works automatically. One returning bool says what it compares only once declared (DeclareInOrderComparer,
+     *        DeclareEqualsComparer).
      * 
      *  \par Example Usage
      *      \code
@@ -421,6 +434,9 @@ namespace Stroika::Foundation::Common {
      *  \note attempted deduction guide, but so far doesn't seem to work well, possibly because FunctionTraits may have trouble
      *        sometimes deducing argument type (like if function overloaded).
      * 
+     *  It returns the comparison category it can vouch for: a three-way BASE_COMPARER's own; from a less-than BASE_COMPARER,
+     *  weak_ordering - less-than tells which value comes first, not whether two values are the same.
+     *
      *  \@todo extend set of comparers ITotallyOrderingComparer - easy - to include less_or_equal, etc...
      *  \note this will NOT work with an equals_to<T> comparer! - as that's not sufficient to generate a total ordering...
      */
@@ -434,7 +450,7 @@ namespace Stroika::Foundation::Common {
         /**
          */
         template <typename LT, typename RT>
-        constexpr strong_ordering operator() (LT&& lhs, RT&& rhs) const;
+        constexpr auto operator() (LT&& lhs, RT&& rhs) const;
 
     private:
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE BASE_COMPARER fBASE_COMPARER_;
@@ -449,12 +465,15 @@ namespace Stroika::Foundation::Common {
      *  You dont need this when the default comparer for 'T' works as you wish. But for example, ThreeWayComparer<optional<String>> - where you want
      *  to use a case insensitive comparer for the strings, is tricky. THIS class solves that, by letting you pass in explicitly the 
      *  'base comparer'.
+     *
+     *  It returns its element comparer's comparison category (weak_ordering, for a case-insensitive String comparer), where both
+     *  values are present.
      */
     template <typename ARG_T, IComparer<ARG_T> TCOMPARER = std::compare_three_way>
     struct OptionalThreeWayComparer : ComparisonRelationDeclarationBase<ComparisonRelationType::eThreeWayCompare> {
         constexpr OptionalThreeWayComparer (TCOMPARER&& tComparer);
         constexpr OptionalThreeWayComparer (const TCOMPARER& tComparer);
-        constexpr strong_ordering operator() (const optional<ARG_T>& lhs, const optional<ARG_T>& rhs) const;
+        constexpr auto operator() (const optional<ARG_T>& lhs, const optional<ARG_T>& rhs) const;
 
     private:
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE TCOMPARER fTComparer_;
@@ -463,18 +482,22 @@ namespace Stroika::Foundation::Common {
     /**
      * Take the given value and map it to -1, 0, 1 - without any compiler warnings. Handy for 32/64 bit etc coding when you maybe comparing
      * different sized values and just returning an int, but don't want the warnings about overflow etc.
+     *
+     * \note The result is a strong_ordering: where 0 means only equivalent - a case-insensitive compare, say - convert it to
+     *       weak_ordering.
      */
     template <typename FROM_INT_TYPE>
     constexpr strong_ordering CompareResultNormalizer (FROM_INT_TYPE f);
 
     /**
+     *  \brief -1, 0 or 1, for a strong or weak ordering (a strong_ordering converts to weak_ordering)
      */
-    constexpr int ToInt (strong_ordering f)
+    constexpr int ToInt (weak_ordering f)
     {
-        if (f == strong_ordering::less) {
+        if (f < 0) {
             return -1;
         }
-        else if (f == strong_ordering::equal or f == strong_ordering::equivalent) {
+        else if (f == 0) {
             return 0;
         }
         else {
@@ -486,6 +509,7 @@ namespace Stroika::Foundation::Common {
      *  Map equals to equals, but less becomes greater and greater becomes less
      */
     constexpr strong_ordering ReverseCompareOrder (strong_ordering so);
+    constexpr weak_ordering   ReverseCompareOrder (weak_ordering so); ///< \brief the same, for a weak ordering
 
 }
 

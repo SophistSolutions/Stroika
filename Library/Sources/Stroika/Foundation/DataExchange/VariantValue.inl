@@ -207,13 +207,13 @@ namespace Stroika::Foundation::DataExchange {
             }
         }
     }
-    inline strong_ordering VariantValue::operator<=> (const VariantValue& rhs) const
+    inline weak_ordering VariantValue::operator<=> (const VariantValue& rhs) const
     {
         return ThreeWayComparer{}(*this, rhs);
     }
     inline bool VariantValue::operator== (const VariantValue& rhs) const
     {
-        Ensure (EqualsComparer{}(*this, rhs) == (ThreeWayComparer{}(*this, rhs) == strong_ordering::equal)); // These must return the same answer
+        Ensure (EqualsComparer{}(*this, rhs) == (ThreeWayComparer{}(*this, rhs) == 0)); // These must return the same answer
         return EqualsComparer{}(*this, rhs);
     }
 

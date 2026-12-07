@@ -96,7 +96,7 @@ namespace Stroika::Foundation::Common {
             }
         }
         if constexpr (kRelationKind == ComparisonRelationType::eThreeWayCompare) {
-            return baseComparison == strong_ordering::equal;
+            return baseComparison == 0;
         }
         AssertNotReached ();
         return false;
@@ -144,7 +144,7 @@ namespace Stroika::Foundation::Common {
             return baseComparison and not fBASE_COMPARER_ (forward<RT> (rhs), forward<LT> (lhs)); // eliminate equals case
         }
         if constexpr (kRelationKind == ComparisonRelationType::eThreeWayCompare) {
-            return baseComparison == strong_ordering::less;
+            return baseComparison < 0;
         }
         AssertNotReached ();
         return false;
@@ -168,26 +168,21 @@ namespace Stroika::Foundation::Common {
     }
     template <typename ARG_T, ITotallyOrderingComparer<ARG_T> BASE_COMPARER>
     template <typename LT, typename RT>
-    constexpr strong_ordering ThreeWayComparerAdapter<ARG_T, BASE_COMPARER>::operator() (LT&& lhs, RT&& rhs) const
+    constexpr auto ThreeWayComparerAdapter<ARG_T, BASE_COMPARER>::operator() (LT&& lhs, RT&& rhs) const
     {
-        /*
-         *  It would  be nice to be able to use switch statement but use constexpr if because 
-         *  inappropriate 'cases' that wouldn't get executed might not compile -- LGP 2020-05-05
-         */
         constexpr auto kRelationKind  = ExtractComparisonTraits_v<ARG_T, BASE_COMPARER>;
         auto           baseComparison = fBASE_COMPARER_ (forward<LT> (lhs), forward<RT> (rhs));
         if constexpr (kRelationKind == ComparisonRelationType::eThreeWayCompare) {
-            return baseComparison;
+            return baseComparison; // its own category
         }
-        if constexpr (kRelationKind == ComparisonRelationType::eStrictInOrder) {
+        else {
+            static_assert (kRelationKind == ComparisonRelationType::eStrictInOrder); // ITotallyOrderingComparer allows no other
             if (baseComparison) {
-                return strong_ordering::less;
+                return weak_ordering::less;
             }
-            // if not <, then either equal or greater: if RHS < LHS, then LHS > RHS
-            return fBASE_COMPARER_ (forward<RT> (rhs), forward<LT> (lhs)) ? strong_ordering::greater : strong_ordering::equal;
+            // if not <, then either equivalent or greater: if RHS < LHS, then LHS > RHS
+            return fBASE_COMPARER_ (forward<RT> (rhs), forward<LT> (lhs)) ? weak_ordering::greater : weak_ordering::equivalent;
         }
-        AssertNotReached ();
-        return strong_ordering::equal;
     }
 
     /*
@@ -207,21 +202,18 @@ namespace Stroika::Foundation::Common {
     {
     }
     template <typename ARG_T, IComparer<ARG_T> TCOMPARER>
-    constexpr strong_ordering OptionalThreeWayComparer<ARG_T, TCOMPARER>::operator() (const optional<ARG_T>& lhs, const optional<ARG_T>& rhs) const
+    constexpr auto OptionalThreeWayComparer<ARG_T, TCOMPARER>::operator() (const optional<ARG_T>& lhs, const optional<ARG_T>& rhs) const
     {
+        // the element comparer's category - weak_ordering, say - which the missing cases' strong results convert to
+        using Ordering = common_comparison_category_t<decltype (fTComparer_ (*lhs, *rhs)), strong_ordering>;
         if (lhs and rhs) {
-            return fTComparer_ (*lhs, *rhs);
+            return static_cast<Ordering> (fTComparer_ (*lhs, *rhs));
         }
         if (not lhs and not rhs) {
-            return strong_ordering::equal;
+            return static_cast<Ordering> (strong_ordering::equal);
         }
         // treat missing as less than present
-        if (lhs) {
-            return strong_ordering::greater;
-        }
-        else {
-            return strong_ordering::less;
-        }
+        return static_cast<Ordering> (lhs ? strong_ordering::greater : strong_ordering::less);
     }
 
     /*
@@ -255,6 +247,16 @@ namespace Stroika::Foundation::Common {
         }
         else if (so == strong_ordering::greater) {
             return strong_ordering::less;
+        }
+        return so;
+    }
+    constexpr weak_ordering ReverseCompareOrder (weak_ordering so)
+    {
+        if (so == weak_ordering::less) {
+            return weak_ordering::greater;
+        }
+        else if (so == weak_ordering::greater) {
+            return weak_ordering::less;
         }
         return so;
     }

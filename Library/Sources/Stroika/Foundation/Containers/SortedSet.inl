@@ -108,7 +108,7 @@ namespace Stroika::Foundation::Containers {
         return _SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().GetElementThreeWayComparer ();
     }
     template <typename T>
-    inline strong_ordering SortedSet<T>::operator<=> (const SortedSet& rhs) const
+    inline weak_ordering SortedSet<T>::operator<=> (const SortedSet& rhs) const
     {
         return typename Iterable<T>::template SequentialThreeWayComparer<ElementThreeWayComparerType>{GetElementThreeWayComparer ()}(*this, rhs);
     }

@@ -92,7 +92,7 @@ namespace Stroika::Foundation::Containers {
         /**
          */
         using ElementThreeWayComparerType =
-            Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare, function<strong_ordering (ArgByValueType<T>, ArgByValueType<T>)>>;
+            Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare, function<weak_ordering (ArgByValueType<T>, ArgByValueType<T>)>>;
 
     public:
         /**
@@ -149,7 +149,7 @@ namespace Stroika::Foundation::Containers {
 
     public:
         /**
-         *  Return the function used to compare if two elements returning strong_ordering (sorted properly)
+         *  Return the function used to compare if two elements returning weak_ordering (sorted properly)
          */
         nonvirtual ElementThreeWayComparerType GetElementThreeWayComparer () const;
 
@@ -196,7 +196,7 @@ namespace Stroika::Foundation::Containers {
         /**
          *  Compare sequentially using the associated GetInOrderComparer ()  
          */
-        nonvirtual strong_ordering operator<=> (const SortedCollection& rhs) const;
+        nonvirtual weak_ordering operator<=> (const SortedCollection& rhs) const;
 
     protected:
         /**

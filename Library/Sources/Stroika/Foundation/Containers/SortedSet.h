@@ -81,7 +81,7 @@ namespace Stroika::Foundation::Containers {
         /**
          */
         using ElementThreeWayComparerType =
-            Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare, function<strong_ordering (ArgByValueType<T>, ArgByValueType<T>)>>;
+            Common::ComparisonRelationDeclaration<Common::ComparisonRelationType::eThreeWayCompare, function<weak_ordering (ArgByValueType<T>, ArgByValueType<T>)>>;
 
     public:
         /**
@@ -145,7 +145,7 @@ namespace Stroika::Foundation::Containers {
 
     public:
         /**
-         *  Return the function used to compare if two elements returning strong_ordering (sorted properly)
+         *  Return the function used to compare if two elements returning weak_ordering (sorted properly)
          * 
          *  \note - this is a function-object wrapper on the underlying comparer, so use will work, but isn't as optimized
          *          as already directly knowing the function object via 'other means'
@@ -156,7 +156,7 @@ namespace Stroika::Foundation::Containers {
         /**
          *  Compare sequentially using the associated GetElementThreeWayComparer ()  
          */
-        nonvirtual strong_ordering operator<=> (const SortedSet& rhs) const;
+        nonvirtual weak_ordering operator<=> (const SortedSet& rhs) const;
 
     public:
         /**

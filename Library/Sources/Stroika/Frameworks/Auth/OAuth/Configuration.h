@@ -225,8 +225,9 @@ namespace Stroika::Frameworks::Auth::OAuth {
         nonvirtual bool operator== (const ClientConfiguration& rhs) const = default;
 
         /**
+         *  \note weak_ordering: its scopes compare as a SortedSet<String>, whose order is weak
          */
-        nonvirtual auto operator<=> (const ClientConfiguration& rhs) const;
+        nonvirtual weak_ordering operator<=> (const ClientConfiguration& rhs) const;
 
         /**
          *  \note SensitiveData: masked by default - fClientSecret as '*'

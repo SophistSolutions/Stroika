@@ -457,8 +457,11 @@ namespace Stroika::Foundation::DataExchange {
     public:
         /**
          * \brief compares as if first normalized with Normalize()
+         *
+         * \note weak_ordering: values that compare equivalent can still differ - floats compare equal within NearlyEquals'
+         *       tolerance, and values are compared as Normalize () gives them.
          */
-        nonvirtual strong_ordering operator<=> (const VariantValue& rhs) const;
+        nonvirtual weak_ordering operator<=> (const VariantValue& rhs) const;
 
     public:
         /**
@@ -552,7 +555,7 @@ namespace Stroika::Foundation::DataExchange {
      */
     struct VariantValue::ThreeWayComparer : Common::ComparisonRelationDeclarationBase<Common::ComparisonRelationType::eThreeWayCompare> {
         constexpr ThreeWayComparer () = default;
-        nonvirtual strong_ordering operator() (const VariantValue& lhs, const VariantValue& rhs) const;
+        nonvirtual weak_ordering operator() (const VariantValue& lhs, const VariantValue& rhs) const;
     };
 
 }
