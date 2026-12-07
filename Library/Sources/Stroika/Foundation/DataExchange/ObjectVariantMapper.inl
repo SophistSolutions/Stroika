@@ -124,7 +124,7 @@ namespace Stroika::Foundation::DataExchange {
         : TypeMappingDetails{mkGenericFromMapper_ (fromObjectMapper), mkGenericToMapper_ (toObjectMapper), forTypeInfo}
     {
     }
-    inline strong_ordering ObjectVariantMapper::TypeMappingDetails::operator<=> (const TypeMappingDetails& rhs) const
+    inline weak_ordering ObjectVariantMapper::TypeMappingDetails::operator<=> (const TypeMappingDetails& rhs) const
     {
         return Common::StdCompat::compare_three_way{}(fForType_, rhs.fForType_);
     }

@@ -396,7 +396,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const UserInfo& rhs) const;
+        nonvirtual weak_ordering operator<=> (const UserInfo& rhs) const; // weak: compares the decoded text, not the encoded form kept ("a%62c", "abc")
 
     public:
         /**
@@ -404,7 +404,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual bool operator== (const UserInfo& rhs) const;
 
     private:
-        static strong_ordering TWC_ (const UserInfo& lhs, const UserInfo& rhs); // utility code share between c++17 and c++20 versions
+        static weak_ordering TWC_ (const UserInfo& lhs, const UserInfo& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         /**

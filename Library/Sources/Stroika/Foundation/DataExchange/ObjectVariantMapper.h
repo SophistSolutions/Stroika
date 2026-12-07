@@ -394,7 +394,7 @@ namespace Stroika::Foundation::DataExchange {
         public:
             /**
              */
-            nonvirtual strong_ordering operator<=> (const TypeMappingDetails& rhs) const;
+            nonvirtual weak_ordering operator<=> (const TypeMappingDetails& rhs) const; // weak: compares only the type, not the mapping functions
 
         public:
             /**

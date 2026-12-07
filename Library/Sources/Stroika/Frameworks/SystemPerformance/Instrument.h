@@ -180,7 +180,7 @@ namespace Stroika::Frameworks::SystemPerformance {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const Instrument& rhs) const
+        nonvirtual weak_ordering operator<=> (const Instrument& rhs) const // weak: compares only the instrument's name
         {
             return fInstrumentName_ <=> rhs.fInstrumentName_;
         }

@@ -583,11 +583,6 @@ namespace Stroika::Frameworks::Led {
     public:
         /**
          */
-        strong_ordering operator<=> (const FontSpecification& rhs) const;
-
-    public:
-        /**
-         */
         bool operator== (const FontSpecification& rhs) const;
 
     public:

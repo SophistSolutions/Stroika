@@ -153,7 +153,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
             return As<String> (pctEncode.value_or (ePCTEncoded)).AsASCII (); // may throw due to non-ascii characters...
         }
     }
-    inline strong_ordering UserInfo::operator<=> (const UserInfo& rhs) const
+    inline weak_ordering UserInfo::operator<=> (const UserInfo& rhs) const
     {
         return TWC_ (*this, rhs);
     }
@@ -161,7 +161,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         return As (eDecoded) == rhs.As (eDecoded);
     }
-    inline strong_ordering UserInfo::TWC_ (const UserInfo& lhs, const UserInfo& rhs)
+    inline weak_ordering UserInfo::TWC_ (const UserInfo& lhs, const UserInfo& rhs)
     {
         return lhs.As (eDecoded) <=> rhs.As (eDecoded);
     }
