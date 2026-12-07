@@ -23,6 +23,10 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \brief mostly internal concept validator for hash-table that resides inside KeyedCollection_HashTable
      */
     namespace KeyedCollection_HashTableSupport {
+        /**
+         *  \brief TRAITS is a HashTable's traits for T that replaces an element on Add (kAddOrExtendOrReplace is eAddReplaces);
+         *         KEY_TYPE is not tested
+         */
         template <typename TRAITS, typename T, typename KEY_TYPE>
         concept ITraits =
             DataStructures::HashTableSupport::ITraits<TRAITS, T, void> and TRAITS::kAddOrExtendOrReplace == AddOrExtendOrReplaceMode::eAddReplaces;

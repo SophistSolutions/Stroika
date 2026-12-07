@@ -32,8 +32,10 @@ namespace Stroika::Foundation::Memory {
     /**
      *  For when you want to assert an argument is a SPAN, but you haven't yet deduced the type its a span of yet.
      * 
-     *  \note matches span<T>, span<T,EXTENT>, span<const T>, span<const T,EXTENT>, but not things that
-     *  are CONVERTIBLE to span<T>
+     *  \note matches span<T>, span<T,EXTENT>, span<const T>, span<const T,EXTENT> - but not a type merely convertible to
+     *        one (a vector, an array). A const span, or a class derived from a span, matches only where the compiler
+     *        evaluates the requires form below - not where qCompilerAndStdLib_ISpanMisevaluatedInContext_Buggy: rely on
+     *        neither answer
      */
 #if qCompilerAndStdLib_ISpanMisevaluatedInContext_Buggy
     template <typename SPAN_T>

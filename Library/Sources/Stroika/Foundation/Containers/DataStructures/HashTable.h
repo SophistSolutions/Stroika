@@ -102,7 +102,8 @@ namespace Stroika::Foundation::Containers::DataStructures {
         };
 
         /**
-         *  \brief validated the HashTable provided TRAITS object looks healthy (for better compiler diagnostics and usage docs)
+         *  \brief validated the HashTable provided TRAITS object looks healthy (for better compiler diagnostics and usage docs):
+         *         its hasher and equals comparer take KEY_TYPE - MAPPED_TYPE is not tested
          */
         template <typename TRAITS, typename KEY_TYPE, typename MAPPED_TYPE>
         concept ITraits = requires (TRAITS traits) {
