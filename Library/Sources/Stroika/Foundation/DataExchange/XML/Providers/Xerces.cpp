@@ -1699,7 +1699,7 @@ Providers::Xerces::Provider::Provider ()
 {
     TraceContextBumper ctx{"Xerces::Provider::CTOR"};
     if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
+        [[maybe_unused]] static unsigned int sNProvidersCreated_{0}; // don't create multiple of these - will lead to confusion
         Assert (++sNProvidersCreated_ == 1);
     }
 }

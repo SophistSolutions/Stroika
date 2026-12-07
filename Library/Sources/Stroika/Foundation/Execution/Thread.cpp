@@ -657,7 +657,7 @@ void Thread::Ptr::Start () const
     RequireNotNull (fRep_);
     Require (not fRep_->fStartEverInitiated_);
     if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        auto s = GetStatus ();                                           // @todo - consider - not sure about this
+        [[maybe_unused]] auto s = GetStatus ();                          // @todo - consider - not sure about this
         Require (s == Status::eNotYetRunning or s == Status::eAborting); // if works - document
     }
 
@@ -723,7 +723,7 @@ void Thread::Ptr::Start (WaitUntilStarted) const
         this_thread::yield ();
     }
     if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        auto s = GetStatus ();
+        [[maybe_unused]] auto s = GetStatus ();
         Ensure (s == Status::eRunning or s == Status::eAborting or s == Status::eCompleted);
     }
 }
