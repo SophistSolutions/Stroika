@@ -29,7 +29,10 @@ them alone.
 - **macOS** - arm64 (m1), **XCode 16.4** and **XCode 26.3**.
 - **WSL2** - Ubuntu, tested per release (WSL1 works but is too slow to be worth testing).
 
-Everything must be a C++20-or-later toolchain; see [Building-Stroika.md](Building-Stroika.md).
+Everything must be a C++20-or-later toolchain; see [Building-Stroika.md](Building-Stroika.md). C++23 and C++26 work
+too (`configure --cppstd-version c++23` or `c++26`): C++26 is tested with g++-16 (the release regression runs, and CI on
+v3-Release); MSVC builds with `/std:c++latest` by default, so in C++26's draft already; with clang, C++26 waits on
+[#1198](https://github.com/SophistSolutions/Stroika/issues/1198).
 
 ## Compilers supported
 

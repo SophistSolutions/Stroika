@@ -1099,7 +1099,12 @@ class Configure_:
             self.Print("Warning: unrecognized arg to --cppstd-version\n")
         if v == "":
             Die_("--cppstd-version needs a value (configure --help lists the options)")
-        self.CPPSTD_VERSION_FLAG = "--std=" + v
+        # spelled as the compiler takes it (known: this option applies after the defaults). MSVC names a standard it
+        # supports in full - /std:c++20 - and a later one, with its drafts, /std:c++latest
+        if re.match(r"VisualStudio.Net", self.BuildPlatform):
+            self.CPPSTD_VERSION_FLAG = "-std:c++20" if v in ("c++20", "c++2a") else "-std:c++latest"
+        else:
+            self.CPPSTD_VERSION_FLAG = "--std=" + v
 
     def OptionConfigTag_(self, v):
         if re.search(r"[\s+.]", v):

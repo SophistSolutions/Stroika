@@ -254,6 +254,18 @@
     },
     {
         "build_job": "Linux",
+        "displayTargetName": "ubuntu-26.04-g++-16-c++26",
+        "compiler": "g++-16",
+        "runs_on": "ubuntu-latest",
+        "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
+        "cpp_version": "c++26",
+        "config_name": "Release",
+        "#": "C++26 (#1199) - as the c++23 entry: -Os, and debug symbols false, to fit the runner's disk",
+        "extra_config_args": "--apply-default-release-flags --trace2file enable --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
+        "run_on_branch": "v3-Release"
+    },
+    {
+        "build_job": "Linux",
         "displayTargetName": "ubuntu-26.04-g++-16-debug-sanitize_thread",
         "compiler": "g++-16",
         "runs_on": "ubuntu-latest",
