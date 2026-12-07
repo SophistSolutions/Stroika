@@ -2204,6 +2204,39 @@ namespace {
             EXPECT_FALSE (DateTime::ParseQuietly ("Sunday, 06-Nov-94 08:49:37 EST"sv, DateTime::kHTTPDateFormat)); // RFC 850's is only GMT
         }
     }
+    GTEST_TEST (Foundation_Time, DateTime_ParseQuietlyOutOfRange_)
+    {
+        TraceContextBumper ctx{"DateTime_ParseQuietlyOutOfRange_"};
+        // text naming a date, time of day or offset out of range is not a DateTime: ParseQuietly says so, neither throwing nor
+        // asserting, and Parse throws DateTime's FormatException
+        auto notADateTime = [] (string_view s, DateTime::LocaleIndependentFormat format) {
+            bool threw = false;
+            try {
+                EXPECT_FALSE (DateTime::ParseQuietly (String{s}, format)) << s;
+            }
+            catch (...) {
+                threw = true;
+            }
+            EXPECT_FALSE (threw) << s;
+            EXPECT_THROW (DateTime::Parse (String{s}, format), DateTime::FormatException) << s;
+        };
+        for (string_view s : {"2026-12-06T25:00:00Z"sv, "2026-12-06T10:60:00Z"sv, "2026-12-06T10:00:00+25:00"sv, "2026-12-06T10:00:00+2500"sv}) {
+            notADateTime (s, DateTime::kISO8601Format);
+        }
+        for (string_view s : {"Sun, 06 Nov 1994 25:49:37 GMT"sv, "Wed, 31 Nov 1994 08:49:37 GMT"sv, "Sun, 06 Nov 1994 08:49:37 XYZ"sv}) {
+            notADateTime (s, DateTime::kRFC1123Format);
+        }
+        for (string_view s : {"Sunday, 06-Nov-94 25:49:37 GMT"sv, "Sun Nov 31 08:49:37 1994"sv}) {
+            notADateTime (s, DateTime::kHTTPDateFormat);
+        }
+        // last, as these asserted in a Debug build: a month, day or year no calendar has
+        for (string_view s : {"2026-13-06T10:00:00Z"sv, "2026-02-30T10:00:00Z"sv, "9999-01-01T10:00:00Z"sv}) {
+            notADateTime (s, DateTime::kISO8601Format);
+        }
+        for (string_view s : {"Sun, 06 Foo 1994 08:49:37 GMT"sv, "Sun, 45 Nov 1994 08:49:37 GMT"sv}) {
+            notADateTime (s, DateTime::kRFC1123Format);
+        }
+    }
 }
 #endif
 

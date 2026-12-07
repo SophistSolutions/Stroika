@@ -321,6 +321,43 @@ DateTime DateTime::Parse (const String& rep, const String& formatPattern)
 }
 
 namespace {
+    /*
+     *  A date, time of day or offset from the numbers a parser read - or nullopt where they are out of range, so that text
+     *  naming one is quietly not a DateTime: ParseQuietly neither throws nor asserts. The checks are those the checked
+     *  (ValidationStrategy::eThrow) constructors make, done first; and for a date, Date's range (kMin to kMax).
+     */
+    optional<Date> MakeDateQuietly_ (int year, int month, int day)
+    {
+        // in int's range first: chrono's year, month and day keep only the low bits of a larger number
+        if (month < 1 or 12 < month or day < 1 or 31 < day or year < static_cast<int> (Year::eFirstYear) or static_cast<int> (Year::eLastYear) < year) {
+            return nullopt;
+        }
+        chrono::year_month_day ymd{chrono::year{year}, chrono::month{static_cast<unsigned int> (month)}, chrono::day{static_cast<unsigned int> (day)}};
+        if (not ymd.ok () or ymd < Date::kMin.As<chrono::year_month_day> () or Date::kMax.As<chrono::year_month_day> () < ymd) {
+            return nullopt;
+        }
+        return Date{ymd, DataExchange::ValidationStrategy::eThrow};
+    }
+    optional<TimeOfDay> MakeTimeOfDayQuietly_ (int hour, int minute, int second, uint32_t nanoseconds = 0)
+    {
+        // as TimeOfDay's checked constructor: a second may be 60 (a leap second), but not where that makes midnight
+        if (hour < 0 or 24 <= hour or minute < 0 or 60 <= minute or second < 0 or 60 < second or 1'000'000'000 <= nanoseconds or
+            static_cast<int> (TimeOfDay::kMaxSecondsPerDay) <= (hour * 60 + minute) * 60 + second) {
+            return nullopt;
+        }
+        return TimeOfDay{static_cast<unsigned int> (hour), static_cast<unsigned int> (minute), static_cast<unsigned int> (second),
+                         nanoseconds, DataExchange::ValidationStrategy::eThrow};
+    }
+    optional<Timezone> MakeOffsetQuietly_ (int64_t minutes)
+    {
+        using Bias = Timezone::BiasInMinutesFromUTCType;
+        if (minutes < numeric_limits<Bias>::min () or numeric_limits<Bias>::max () < minutes or
+            not Timezone::kBiasInMinutesFromUTCTypeValidRange.Contains (static_cast<Bias> (minutes))) {
+            return nullopt;
+        }
+        return Timezone{static_cast<Bias> (minutes), DataExchange::ValidationStrategy::eThrow};
+    }
+
     // the month a 3-letter English name names - as RFC 822 and HTTP write them - numbered from 1; or 0
     int MonthNamed_ (const wchar_t* name)
     {
@@ -376,13 +413,15 @@ namespace {
                 year = FromTwoDigitYear_ (year);
             }
         }
+        optional<Date>      d = MakeDateQuietly_ (year, month, day);
+        optional<TimeOfDay> t = MakeTimeOfDayQuietly_ (hour, minute, second);
+        if (not d or not t) {
+            return nullopt;
+        }
         if (consumedCharacters != nullptr) {
             *consumedCharacters = static_cast<size_t> (nConsumed);
         }
-        return DateTime{Date{Year{year}, static_cast<MonthOfYear> (month), static_cast<DayOfMonth> (day), DataExchange::ValidationStrategy::eThrow},
-                        TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second),
-                                  DataExchange::ValidationStrategy::eThrow},
-                        Timezone::kUTC};
+        return DateTime{*d, *t, Timezone::kUTC};
     }
 }
 
@@ -420,7 +459,10 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
                 if (nItems < 3 or numCharsConsumed < 8) [[unlikely]] {
                     return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
                 }
-                d = Date{Year{year}, MonthOfYear (month), DayOfMonth (day)};
+                d = MakeDateQuietly_ (year, month, day);
+                if (not d) [[unlikely]] {
+                    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                }
             }
             Assert (d);
             optional<TimeOfDay> t;
@@ -445,8 +487,10 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
                     const wchar_t* afterSeconds = startOfTimePart + 1 + ncc;
                     uint32_t       nanoseconds  = TimeOfDay::ReadISO8601Fraction_ (afterSeconds); // 0 if no fraction follows
                     numCharsConsumed += static_cast<int> (afterSeconds - (startOfTimePart + 1)); // @todo fix - this is count of wchar_t not necessary full 'char32_t' characters
-                    t = TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second), nanoseconds,
-                                  DataExchange::ValidationStrategy::eThrow};
+                    t = MakeTimeOfDayQuietly_ (hour, minute, second, nanoseconds);
+                    if (not t) [[unlikely]] {
+                        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                    }
                 }
             }
             // see about timezone (aka time-offset)
@@ -472,7 +516,10 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
                             tzHr = -tzHr;
                             tzMn = -tzMn;
                         }
-                        tz = Timezone{static_cast<int16_t> (tzHr * 60 + tzMn), DataExchange::ValidationStrategy::eThrow};
+                        tz = MakeOffsetQuietly_ (int64_t{tzHr} * 60 + tzMn);
+                        if (not tz) [[unlikely]] {
+                            return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                        }
                         numCharsConsumed += ncc;
                     }
                     else if ((nItems == 2) and (plusMinusChar == '+' or plusMinusChar == '-')) {
@@ -498,7 +545,10 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
                         if (plusMinusChar == '-') {
                             tzMn = -tzMn;
                         }
-                        tz = Timezone{static_cast<int16_t> (tzMn), DataExchange::ValidationStrategy::eThrow};
+                        tz = MakeOffsetQuietly_ (tzMn);
+                        if (not tz) [[unlikely]] {
+                            return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                        }
                         numCharsConsumed += ncc;
                     }
                     else {
@@ -588,11 +638,16 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
             if (yearEnd - yearStart == 2) {
                 year = FromTwoDigitYear_ (year); // RFC 822's 2-digit year
             }
-            Date d = Date{Year{year}, static_cast<MonthOfYear> (month), static_cast<DayOfMonth> (day), DataExchange::ValidationStrategy::eThrow};
+            optional<Date> d = MakeDateQuietly_ (year, month, day);
+            if (not d) [[unlikely]] {
+                return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+            }
             optional<TimeOfDay> t;
             if (nItems >= 5) {
-                t = TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (second),
-                              DataExchange::ValidationStrategy::eThrow};
+                t = MakeTimeOfDayQuietly_ (hour, minute, second);
+                if (not t) [[unlikely]] {
+                    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                }
             }
             optional<Timezone>                       tz;
             constexpr pair<const wchar_t*, Timezone> kNamedTimezones_[]{
@@ -613,13 +668,20 @@ auto DateTime::ParseText_ (const String& rep, LocaleIndependentFormat format, si
                 }
             }
             if (not tz.has_value ()) {
-                tz = Timezone::ParseTimezoneOffsetString (tzStr);
+                // ParseTimezoneOffsetString throws on text that is no offset (-0800), or one out of range: here such text is just
+                // not RFC 1123's
+                try {
+                    tz = Timezone::ParseTimezoneOffsetString (tzStr);
+                }
+                catch (const runtime_error&) {
+                    return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+                }
             }
             Assert (0 <= numCharsConsumed and numCharsConsumed <= rep.length ());
             if (consumedCharacters != nullptr) {
                 *consumedCharacters = numCharsConsumed;
             }
-            return Parsed_{d, t, tz};
+            return Parsed_{*d, t, tz};
         } break;
         case LocaleIndependentFormat::eHTTPDate: {
             // IMF-fixdate is RFC 1123's - so whatever kRFC1123Format reads (leniently, its other forms too); else one of HTTP's two
