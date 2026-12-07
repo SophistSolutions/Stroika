@@ -2298,9 +2298,14 @@ namespace {
         ~TimeAtExit_ ()
         {
             if (fChild) {
-                WriteTheTimeEachWay_ ();
-                // far from now, so that nothing looked up in main, and cached, answers it
-                (void)DateTime{Date{2001y / January / 1d}, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}.Format (DateTime::kISO8601Format);
+                try {
+                    WriteTheTimeEachWay_ ();
+                    // far from now, so that nothing looked up in main, and cached, answers it
+                    (void)DateTime{Date{2001y / January / 1d}, TimeOfDay{12, 0, 0}, Timezone::kLocalTime}.Format (DateTime::kISO8601Format);
+                }
+                catch (...) {
+                    std::_Exit (EXIT_FAILURE); // a destructor must not throw: the parent, TimeAtExit_, sees this child fail
+                }
             }
         }
     } sTimeAtExit_;
