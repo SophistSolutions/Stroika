@@ -932,6 +932,10 @@ namespace {
             EXPECT_EQ (TimeOfDay{kHMS + 1ns}.Format (TimeOfDay::kISO8601Format), "12:34:56.000000001"sv);
             EXPECT_EQ (TimeOfDay::Parse ("12:34:56,5"sv, TimeOfDay::kISO8601Format), TimeOfDay{kHMS + 500ms});
             EXPECT_EQ (TimeOfDay::Parse ("12:34:56.1234567891"sv, TimeOfDay::kISO8601Format), TimeOfDay{kHMS + 123'456'789ns}); // past the ninth digit, dropped
+            // a field out of range is no time, as DateTime's reader finds too
+            for (string_view s : {"25:00"sv, "24:00"sv, "10:60"sv, "10:30:61"sv, "-1:00"sv}) {
+                EXPECT_FALSE (TimeOfDay::ParseQuietly (String{s}, TimeOfDay::kISO8601Format)) << s;
+            }
         }
         const Date oct5{Time::Year{2026}, October, 5d};
         {

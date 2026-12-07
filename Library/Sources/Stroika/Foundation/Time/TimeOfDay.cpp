@@ -68,15 +68,13 @@ optional<TimeOfDay> TimeOfDay::LocaleIndependent_Parse_iso8601_ (const String& r
     int nItems = ::swscanf (repW.c_str (), L"%d:%d%n:%d%n", &hour, &minute, &ncc, &secs, &ncc);
     DISABLE_COMPILER_MSC_WARNING_END (4996)
     if (nItems >= 2) {
-        hour                 = std::max (hour, 0);
-        hour                 = std::min (hour, 23);
-        minute               = std::max (minute, 0);
-        minute               = std::min (minute, 59);
-        secs                 = std::max (secs, 0);
-        secs                 = std::min (secs, 59);
         const wchar_t* after = repW.c_str () + ncc;
         uint32_t       ns    = nItems >= 3 ? ReadISO8601Fraction_ (after) : 0;
-        return TimeOfDay{static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (secs), ns};
+        // its fields checked as the checked constructor checks them: one out of range is no time (a negative one, made
+        // unsigned, is out of range too)
+        if (auto t = MakeQuietly (static_cast<unsigned> (hour), static_cast<unsigned> (minute), static_cast<unsigned> (secs), ns)) {
+            return *t;
+        }
     }
     return nullopt;
 }
