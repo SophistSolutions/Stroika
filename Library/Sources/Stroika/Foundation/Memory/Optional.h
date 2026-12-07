@@ -129,6 +129,7 @@ namespace Stroika::Foundation::Memory {
     constexpr void CopyToIf (optional<CONVERTABLE_TO_OPTIONAL_OF_TYPE>* to, const optional<T>& copyFromIfHasValue);
 
     namespace Private_ {
+        // what NullCoalesce takes: anything that tests as bool and dereferences - an optional, a pointer, a shared_ptr, ...
         template <typename T>
         concept INullCoalescable = requires (T t) {
             static_cast<bool> (t);
@@ -136,36 +137,70 @@ namespace Stroika::Foundation::Memory {
         };
         template <typename OT>
         using OptionalType2ValueType = remove_cvref_t<decltype (*declval<OT> ())>;
+        // ... whose value NullCoalesce can return a copy of: an optional - or a pointer, except to a polymorphic type (a copy made
+        // through the base would lose the derived part) or a raw pointer to a character (that is a C string, not one character)
+        template <typename T>
+        concept INullCoalescableByValue =
+            INullCoalescable<T> and
+            (Common::IOptional<T> or
+             (not is_polymorphic_v<OptionalType2ValueType<T>> and
+              not(is_pointer_v<T> and
+                  Common::IAnyOf<remove_cv_t<remove_pointer_t<T>>, char, signed char, unsigned char, wchar_t, char8_t, char16_t, char32_t>)));
+        static_assert (INullCoalescableByValue<optional<int>>);
+        static_assert (INullCoalescableByValue<optional<char>>); // an optional's char is one character
+        static_assert (INullCoalescableByValue<const int*>);
+        static_assert (INullCoalescableByValue<shared_ptr<int>>);
+        static_assert (INullCoalescableByValue<unique_ptr<int>>);
+        static_assert (not INullCoalescableByValue<const char*>);           // a C string, not a pointer to one character
+        static_assert (not INullCoalescableByValue<shared_ptr<exception>>); // exception is polymorphic: a copy would lose the derived part
+        static_assert (not INullCoalescableByValue<int>);                   // nothing to test for a value, or dereference
     }
 
     /**
-     * \brief return one of l, or r, with first preference for which is engaged, and second preference for left-to-right.
+     *  \brief The ?? operator of C# and JavaScript, which C++ lacks: o's value if it has one, else the default d - always returned
+     *         as a value (a copy), never as a reference into the arguments
      *
-     *  So Equivalent to (depending on overload)
-     *      static_cast<bool> (l)? l : r;
-     *      or 
-     *      static_cast<bool> (l)? *l : r;
-     * 
-     *  This is similar to/inspired by C# ?? operator  (https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/operators/null-coalescing-operator)
+     *  C#'s: https://docs.microsoft.com/en-us/dotnet/csharp/language-reference/operators/null-coalescing-operator; JavaScript's:
+     *  https://developer.mozilla.org/en-US/docs/Web/JavaScript/Reference/Operators/Nullish_coalescing
      *
-     *  \note This is handy because there is no default argument for std::optional<>::value_or () - there should be (like this).
-     *  \note a bit like value_or, but RHS arg can be optional or T, and depending returns optional or T and this takes default value
-     *  @see Value ()
+     *  o is an optional, or a pointer (a raw pointer, shared_ptr or unique_ptr - anything that tests as bool and dereferences).
+     *  d is anything that converts to o's value type; if it is omitted, it is a default-constructed value. So NullCoalesce (o, d)
+     *  is o ? *o : d, as a value. It returns a value for the reason std::optional::value_or () does: the result outlives the
+     *  arguments, so NullCoalesce (f ()) is safe. Unlike value_or, NullCoalesce lets d be omitted.
+     *
+     *  Given a temporary optional, NullCoalesce moves the value out of it, rather than copying it.
+     *
+     *  Given two optionals (or two pointers), NullCoalesce (l, r) returns a copy of l if l has a value, and otherwise a copy of r.
+     *
+     *  Two kinds of pointer do not compile, because a copy of what they point to would be wrong: a pointer to a polymorphic type
+     *  (the copy, made through the base, would lose the derived part - use the pointer itself instead), and a raw pointer to a
+     *  character (a const char* is a C string, not a pointer to one character).
      *
      *  \par Example Usage
      *      \code
      *          optional<uint64_t> workingOrResidentSetSize = NullCoalesce (thisProcess.fWorkingSetSize, thisProcess.fResidentMemorySize);
      *          uint64_t useMemUsageSz = NullCoalesce (workingOrResidentSetSize, 1024);
      *          uint64_t useMemUsageSz2 = NullCoalesce (workingOrResidentSetSize);
+     *
+     *          // a pointer - raw, shared_ptr or unique_ptr - gives a copy of what it points to, else the default
+     *          shared_ptr<int> configuredLimit = ...;                                  // null when no limit is configured
+     *          int             limit           = NullCoalesce (configuredLimit, 10);   // configuredLimit != nullptr ? *configuredLimit : 10;
+     *          const String*   nickname        = ...;                                  // null when there is none
+     *          String          name            = NullCoalesce (nickname, fullName);    // nickname != nullptr ? *nickname : fullName;
      *      \endcode
      *
-     *  \note NullCoalesce overloads returns a const T& internal pointer: that means the caller
-     *        MAY need to be careful to finish using the result of the function before the end of the full expression calling NullCoalesce ().
+     *  \note Before Stroika v3.0d26, NullCoalesce returned a const T& into its arguments. That reference dangled once a temporary
+     *        argument was destroyed - and always, given a default of another type (as 1024 above), which NullCoalesce converted
+     *        to a temporary of its own.
+     *
+     *  @see ValueOf ()
      */
+    template <Private_::INullCoalescableByValue OT, convertible_to<Private_::OptionalType2ValueType<OT>> DEFAULT_TYPE = Private_::OptionalType2ValueType<OT>>
+    constexpr Private_::OptionalType2ValueType<OT> NullCoalesce (const OT& o, DEFAULT_TYPE&& d = DEFAULT_TYPE{});
+    template <typename T, convertible_to<T> DEFAULT_TYPE = T>
+    constexpr T NullCoalesce (optional<T>&& o, DEFAULT_TYPE&& d = DEFAULT_TYPE{}); ///< \brief the same, for a temporary optional: its value moved out, not copied
     template <Private_::INullCoalescable OT>
-    const OT& NullCoalesce (const OT& l, const OT& r);
-    template <Private_::INullCoalescable OT, convertible_to<const Private_::OptionalType2ValueType<OT>&> DEFAULT_TYPE = Private_::OptionalType2ValueType<OT>>
-    const Private_::OptionalType2ValueType<OT>& NullCoalesce (const OT& l, const DEFAULT_TYPE& r = DEFAULT_TYPE{});
+    constexpr OT NullCoalesce (const OT& l, const OT& r); ///< \brief a copy of l if it has a value, else of r - two optionals, or two pointers
 
     /**
      *  \brief Same as *t, but Requires that 't' is engaged.

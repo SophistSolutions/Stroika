@@ -6,7 +6,9 @@
 
 #include <iostream>
 #include <iterator>
+#include <memory>
 #include <sstream>
+#include <vector>
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Characters/ToString.h"
@@ -144,6 +146,48 @@ namespace {
 }
 
 namespace {
+    struct Polymorphic_ {
+        virtual ~Polymorphic_ () = default;
+    };
+    // whether NullCoalesce (p, d) compiles
+    template <typename P, typename D>
+    concept ICanNullCoalesce_ = requires (P p, D d) { Memory::NullCoalesce (p, d); };
+
+    /*
+     *  NullCoalesce returns a value - a copy, or moved out of a temporary optional - never a reference into its arguments: so it is
+     *  safe given a temporary, and given a default of another type (#1327)
+     */
+    GTEST_TEST (Foundation_Memory_, NullCoalesce_)
+    {
+        Debug::TraceContextBumper ctx{"{}::NullCoalesce_"};
+        // a default of another type: the int 1024 becomes the optional's uint64_t
+        EXPECT_EQ (NullCoalesce (optional<uint64_t>{}, 1024), 1024u);
+        EXPECT_EQ (NullCoalesce (optional<uint64_t>{7}, 1024), 7u);
+        // a temporary optional: the result outlives it
+        auto               makeNumbers = [] () -> optional<vector<int>> { return vector<int>{1, 2, 3}; };
+        const vector<int>& numbers     = NullCoalesce (makeNumbers ());
+        EXPECT_EQ (numbers.size (), 3u);
+        int sum = 0;
+        for (int i : NullCoalesce (makeNumbers ())) {
+            sum += i;
+        }
+        EXPECT_EQ (sum, 6);
+        // two optionals
+        EXPECT_EQ (NullCoalesce (optional<int>{}, optional<int>{3}), optional<int>{3});
+        // pointers: a copy of what they point to, else the default
+        const int  three = 3;
+        const int* none  = nullptr;
+        EXPECT_EQ (NullCoalesce (&three, 9), 3);
+        EXPECT_EQ (NullCoalesce (none, 9), 9);
+        EXPECT_EQ (NullCoalesce (MakeSharedPtr<int> (4)), 4);
+        EXPECT_EQ (NullCoalesce (unique_ptr<int>{}, 5), 5);
+        // a copy of what these point to would be wrong, so they do not compile: a polymorphic type, and a C string
+        static_assert (ICanNullCoalesce_<shared_ptr<int>, int>);
+        static_assert (ICanNullCoalesce_<optional<char>, char>);
+        static_assert (not ICanNullCoalesce_<shared_ptr<Polymorphic_>, Polymorphic_>);
+        static_assert (not ICanNullCoalesce_<const char*, char>);
+    }
+
     GTEST_TEST (Foundation_Memory_, Test2_SharedByValue)
     {
         using Memory::BLOB;

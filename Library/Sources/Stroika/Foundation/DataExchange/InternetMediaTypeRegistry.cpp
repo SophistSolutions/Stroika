@@ -31,7 +31,6 @@ using namespace Stroika::Foundation::DataExchange;
 using namespace Stroika::Foundation::Execution;
 
 using Memory::MakeSharedPtr;
-using Memory::NullCoalesce;
 
 // Comment this in to turn on aggressive noisy DbgTrace in this module
 //#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
@@ -319,9 +318,9 @@ InternetMediaTypeRegistry& InternetMediaTypeRegistry::operator= (const InternetM
     return *this;
 }
 
-auto InternetMediaTypeRegistry::DefaultFrontEnd_ () -> const FrontendRep_&
+auto InternetMediaTypeRegistry::DefaultFrontEnd_ () -> const shared_ptr<FrontendRep_>&
 {
-    static const FrontendRep_ sDefault_{nullptr}; // its backend - DefaultBackend () - made on first use too
+    static const shared_ptr<FrontendRep_> sDefault_ = MakeSharedPtr<FrontendRep_> (nullptr); // its backend - DefaultBackend () - made on first use too
     return sDefault_;
 }
 
@@ -331,10 +330,18 @@ auto InternetMediaTypeRegistry::PeekFrontEndRep_ () const -> shared_ptr<IFronten
     return fFrontEndRep_;
 }
 
+auto InternetMediaTypeRegistry::FrontEnd_ () const -> shared_ptr<const IFrontendRep_>
+{
+    if (shared_ptr<IFrontendRep_> rep = PeekFrontEndRep_ ()) {
+        return rep;
+    }
+    return DefaultFrontEnd_ ();
+}
+
 void InternetMediaTypeRegistry::MakeFrontEndRepUnshared_ ()
 {
     if (fFrontEndRep_ == nullptr) {
-        fFrontEndRep_ = MakeSharedPtr<FrontendRep_> (DefaultFrontEnd_ ());
+        fFrontEndRep_ = MakeSharedPtr<FrontendRep_> (*DefaultFrontEnd_ ());
     }
     else if (fFrontEndRep_.use_count () > 1) {
         // a count read while a copy of this is let go meanwhile may be high - so at worst copies a rep it need not
@@ -344,7 +351,7 @@ void InternetMediaTypeRegistry::MakeFrontEndRepUnshared_ ()
 
 auto InternetMediaTypeRegistry::GetOverrides () const -> Mapping<InternetMediaType, OverrideRecord>
 {
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetOverrides ();
+    return FrontEnd_ ()->GetOverrides ();
 }
 
 void InternetMediaTypeRegistry::SetOverrides (const Mapping<InternetMediaType, OverrideRecord>& overrides)
@@ -363,13 +370,13 @@ void InternetMediaTypeRegistry::AddOverride (const InternetMediaType& mediaType,
 
 optional<InternetMediaTypeRegistry::FileSuffixType> InternetMediaTypeRegistry::GetPreferredAssociatedFileSuffix (const InternetMediaType& ct) const
 {
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetPreferredAssociatedFileSuffix (ct);
+    return FrontEnd_ ()->GetPreferredAssociatedFileSuffix (ct);
 }
 
 Containers::Set<String> InternetMediaTypeRegistry::GetAssociatedFileSuffixes (const InternetMediaType& ct) const
 {
     Containers::Set<String> r;
-    r = NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetAssociatedFileSuffixes (ct);
+    r = FrontEnd_ ()->GetAssociatedFileSuffixes (ct);
     // if a MediaType has a builtin suffix, include that as well...
     if (auto os = ct.GetSuffix<String> ()) {
         r += *os;
@@ -379,7 +386,7 @@ Containers::Set<String> InternetMediaTypeRegistry::GetAssociatedFileSuffixes (co
 
 optional<String> InternetMediaTypeRegistry::GetAssociatedPrettyName (const InternetMediaType& ct) const
 {
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetAssociatedPrettyName (ct);
+    return FrontEnd_ ()->GetAssociatedPrettyName (ct);
 }
 
 shared_ptr<InternetMediaTypeRegistry::IBackendRep> InternetMediaTypeRegistry::DefaultBackend ()
@@ -851,12 +858,12 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
 
 Set<InternetMediaType> InternetMediaTypeRegistry::GetMediaTypes () const
 {
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetMediaTypes (nullopt);
+    return FrontEnd_ ()->GetMediaTypes (nullopt);
 }
 
 Set<InternetMediaType> InternetMediaTypeRegistry::GetMediaTypes (InternetMediaType::AtomType majorType) const
 {
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetMediaTypes (majorType);
+    return FrontEnd_ ()->GetMediaTypes (majorType);
 }
 
 Set<String> InternetMediaTypeRegistry::GetAssociatedFileSuffixes (const Iterable<InternetMediaType>& mediaTypes) const
@@ -876,7 +883,7 @@ optional<InternetMediaType> InternetMediaTypeRegistry::GetAssociatedContentType 
         return nullopt;
     }
     Assert (fileSuffix[0] == '.');
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).GetAssociatedContentType (fileSuffix);
+    return FrontEnd_ ()->GetAssociatedContentType (fileSuffix);
 }
 
 bool InternetMediaTypeRegistry::IsTextFormat (const InternetMediaType& ct) const
@@ -902,5 +909,5 @@ bool InternetMediaTypeRegistry::IsA (const InternetMediaType& moreGeneralType, c
         moreSpecificType.GetSubType<AtomType> () == moreGeneralType.GetSubType<AtomType> ()) {
         return true;
     }
-    return NullCoalesce (PeekFrontEndRep_ (), DefaultFrontEnd_ ()).IsA (moreGeneralType, moreSpecificType);
+    return FrontEnd_ ()->IsA (moreGeneralType, moreSpecificType);
 }

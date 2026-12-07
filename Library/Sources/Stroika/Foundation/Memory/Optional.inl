@@ -134,21 +134,23 @@ namespace Stroika::Foundation::Memory {
      ********************************************************************************
      */
 
-    template <Private_::INullCoalescable OT>
-    inline const OT& NullCoalesce (const OT& l, const OT& r)
+    template <Private_::INullCoalescableByValue OT, convertible_to<Private_::OptionalType2ValueType<OT>> DEFAULT_TYPE>
+    constexpr Private_::OptionalType2ValueType<OT> NullCoalesce (const OT& o, DEFAULT_TYPE&& d)
     {
-        if (l) {
-            return l;
+        if (o) {
+            return *o;
         }
-        return r;
+        return static_cast<Private_::OptionalType2ValueType<OT>> (forward<DEFAULT_TYPE> (d));
     }
-    template <Private_::INullCoalescable OT, convertible_to<const Private_::OptionalType2ValueType<OT>&> DEFAULT_TYPE>
-    inline const Private_::OptionalType2ValueType<OT>& NullCoalesce (const OT& l, const DEFAULT_TYPE& r)
+    template <typename T, convertible_to<T> DEFAULT_TYPE>
+    constexpr T NullCoalesce (optional<T>&& o, DEFAULT_TYPE&& d)
     {
-        if (l) {
-            return *l;
-        }
-        return r;
+        return move (o).value_or (forward<DEFAULT_TYPE> (d));
+    }
+    template <Private_::INullCoalescable OT>
+    constexpr OT NullCoalesce (const OT& l, const OT& r)
+    {
+        return l ? l : r;
     }
 
     /*

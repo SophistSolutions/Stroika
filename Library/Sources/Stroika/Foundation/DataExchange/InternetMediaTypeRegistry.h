@@ -213,12 +213,16 @@ namespace Stroika::Foundation::DataExchange {
 
     private:
         // The frontend while fFrontEndRep_ is null (no backend given, nothing changed) - made on first use, so usable before main ()
-        static const FrontendRep_& DefaultFrontEnd_ ();
+        static const shared_ptr<FrontendRep_>& DefaultFrontEnd_ ();
 
     private:
         // The frontend rep, for a query: a copy, taken under fLock_ - so it stays while used, if this is assigned to meanwhile; null
         // for DefaultFrontEnd_ ()
         nonvirtual shared_ptr<IFrontendRep_> PeekFrontEndRep_ () const;
+
+    private:
+        // The frontend a query uses: this one's own (PeekFrontEndRep_ ()), else DefaultFrontEnd_ ()
+        nonvirtual shared_ptr<const IFrontendRep_> FrontEnd_ () const;
 
     private:
         // With fLock_ held: makes fFrontEndRep_ this one's own - not null, and shared with no copy of this - so changing it changes
