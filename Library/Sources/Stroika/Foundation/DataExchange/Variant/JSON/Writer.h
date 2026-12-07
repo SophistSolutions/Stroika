@@ -84,8 +84,12 @@ namespace Stroika::Foundation::DataExchange::Variant::JSON {
             bool fCanonicalize{false};
 
             /**
+             *  How a float is written: by default kRoundTrip, the fewest digits that read back as the same number - so
+             *  VariantValue -> JSON -> VariantValue keeps every float.
+             *
+             *  \note Before Stroika v3.0d26 the default was 6 significant digits.
              */
-            Characters::Number::FloatToStringOptions fFloatOptions{};
+            Characters::Number::FloatToStringOptions fFloatOptions{Characters::Number::FloatToStringOptions::kRoundTrip};
 
             /**
              *  Ignored where fPrettyPrint is false.

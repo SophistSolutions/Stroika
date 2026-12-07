@@ -2565,7 +2565,11 @@ namespace {
     {
         {
             Variant::JSON::Writer w{};
-            EXPECT_EQ (w.WriteAsString (VariantValue{numbers::pi}), "3.14159"); // defaults to 6 digits of precision
+            EXPECT_EQ (w.WriteAsString (VariantValue{numbers::pi}), "3.141592653589793"); // by default the fewest digits that read back
+            // so a float survives VariantValue -> JSON -> VariantValue
+            for (double d : {numbers::pi, 0.1, 1e-7, 12345678901234567890.123, 5e-324, 1.7976931348623157e308}) {
+                EXPECT_EQ (Variant::JSON::Reader{}.Read (w.WriteAsString (VariantValue{d})).As<double> (), d) << d;
+            }
         }
         {
             using namespace Characters;
