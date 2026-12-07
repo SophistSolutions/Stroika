@@ -153,13 +153,14 @@ namespace Stroika::Foundation::Time {
 
     constexpr inline Date::JulianDayNumber Date::ToJulianRep (month m, day d, year y, DataExchange::ValidationStrategy validationStrategy)
     {
+        // a day of its month (not November 31), in Date's range (kMin to kMax)
         if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {
-            if (not m.ok () or not d.ok () or not y.ok () or y / m / d < kMinDateReference.fYMD) {
+            if (not(y / m / d).ok () or y / m / d < kMinDateReference.fYMD or Year::eLastYear < y) {
                 Execution::Throw (FormatException::kThe);
             }
         }
-        Require (y.ok () and m.ok () and d.ok ());
-        Require (y / m / d >= kMinDateReference.fYMD);
+        Require ((y / m / d).ok ());
+        Require (y / m / d >= kMinDateReference.fYMD and y <= Year::eLastYear);
 
         // @todo https://github.com/SophistSolutions/Stroika/issues/1108 (STK-976) - improve precision of map to/from JulianDateRep
 

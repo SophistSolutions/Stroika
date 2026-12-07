@@ -460,6 +460,14 @@ namespace {
             EXPECT_EQ (d.Format (Date::kISO8601Format), "1903-04-04");
             TestRoundTripFormatThenParseNoChange_ (d);
         }
+        {
+            // checked (eThrow), a Date is a day of its month, in Date's range (kMin to kMax)
+            using DataExchange::ValidationStrategy;
+            EXPECT_THROW ((Date{2026y, November, 31d, ValidationStrategy::eThrow}), Date::FormatException);
+            EXPECT_THROW ((Date{2026y, February, 29d, ValidationStrategy::eThrow}), Date::FormatException);
+            EXPECT_EQ ((Date{2028y, February, 29d, ValidationStrategy::eThrow}).Format (Date::kISO8601Format), "2028-02-29");
+            EXPECT_THROW ((Date{chrono::year{9000}, January, 1d, ValidationStrategy::eThrow}), Date::FormatException);
+        }
         try {
             Date d = Date::Parse ("09/14/1752", Date::kMonthDayYearFormat);
             EXPECT_EQ (d, Date::kGregorianCalendarEpoch.fYMD);
