@@ -108,7 +108,11 @@ namespace Stroika::Foundation::Execution {
     template <typename DURATION>
     inline bool Private_::UpgradableSharedMutex_<SHARED_MUTEX>::try_lock_for (const DURATION& timeout)
     {
+#if qCompilerAndStdLib_stdlib_timed_mutex_steady_clock_tsan_Buggy
+        return try_lock_until (chrono::system_clock::now () + timeout); // one deadline for both mutexes
+#else
         return try_lock_until (chrono::steady_clock::now () + timeout); // one deadline for both mutexes
+#endif
     }
     template <typename SHARED_MUTEX>
     template <typename TIME_POINT>

@@ -1695,6 +1695,25 @@ From:    https://en.cppreference.com/w/cpp/locale/time_get/date_order
 #endif
 
 /*
+ *  libstdc++ 14 before 14.3, under ThreadSanitizer: a timed_mutex's try_lock_until, given a steady_clock time, does not
+ *  compile -
+ *      /usr/include/c++/14/mutex:205:48: error: 'class std::timed_mutex' has no member named '_M_clocklock'
+ *  Its <mutex> tests '#ifdef _GLIBCXX_USE_PTHREAD_MUTEX_CLOCKLOCK', but c++config.h defines that macro in every build, as
+ *  (_GLIBCXX_TSAN==0); the test should be #if. So under ThreadSanitizer, <mutex> calls _M_clocklock, which it does not
+ *  declare there. Seen with Ubuntu 24.04's g++-14 (14.2.0, __GLIBCXX__ 20240908); 14.3 (Ubuntu 26.04's g++-14) tests #if,
+ *  and compiles. The workaround passes a system_clock deadline instead, as libstdc++'s own try_lock_for does under
+ *  ThreadSanitizer.
+ */
+#ifndef qCompilerAndStdLib_stdlib_timed_mutex_steady_clock_tsan_Buggy
+#if defined(_GLIBCXX_RELEASE) and defined(_GLIBCXX_TSAN)
+// a libstdc++ 14 from before 14.3.0's release (2025-05-23) is assumed broken
+#define qCompilerAndStdLib_stdlib_timed_mutex_steady_clock_tsan_Buggy (_GLIBCXX_RELEASE == 14 and _GLIBCXX_TSAN and __GLIBCXX__ < 20250523)
+#else
+#define qCompilerAndStdLib_stdlib_timed_mutex_steady_clock_tsan_Buggy 0
+#endif
+#endif
+
+/*
  *  Not a compiler bug - a library limitation: libc++ before 17 has no operator<=> for std::basic_string or std::optional
  *  (measured: missing in libc++ 15, present in 18; the history here says 16 lacked it too). So an 'auto operator<=> ()
  *  const = default' on a type with such a member is implicitly deleted there, and clang (-Wdefaulted-function-deleted)
