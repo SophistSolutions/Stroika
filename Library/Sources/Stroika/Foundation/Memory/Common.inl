@@ -500,8 +500,8 @@ namespace Stroika::Foundation::Memory {
                 {
                     // NOT real assert - just tmphack to test
                     //   auto a1 = Private_::OffsetOfImpl_::UsingRecursiveSideStruct_::offset_of<OUTER_OBJECT> (dataMember);
-                    //    auto a2 = PRIVATE_::OffsetOfImpl_::UsingAlignedByteArrayBuf_ (dataMember);
-                    //   auto a3 = PRIVATE_::OffsetOfImpl_::RequiringDefaultConstructibleObjectType_::offset_of<DATA_MEMBER_TYPE, OUTER_OBJECT>::offset (dataMember);
+                    //    auto a2 = Private_::OffsetOfImpl_::UsingAlignedByteArrayBuf_ (dataMember);
+                    //   auto a3 = Private_::OffsetOfImpl_::RequiringDefaultConstructibleObjectType_::offset_of<DATA_MEMBER_TYPE, OUTER_OBJECT>::offset (dataMember);
                     //WeakAssert (a1 == a2);
 
                     union X {

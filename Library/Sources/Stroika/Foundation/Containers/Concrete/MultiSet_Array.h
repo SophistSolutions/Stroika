@@ -25,9 +25,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
-    class MultiSet_Array : public Private::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true> {
+    class MultiSet_Array : public Private_::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true> {
     private:
-        using inherited = Private::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true>;
+        using inherited = Private_::ArrayBasedContainer<MultiSet_Array<T, TRAITS>, MultiSet<T, TRAITS>, true>;
 
     public:
         using CounterType                 = typename inherited::CounterType;
@@ -77,7 +77,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual MultiSet_Array& operator= (const MultiSet_Array&)     = default;
 
     private:
-        using IImplRepBase_ = Containers::Private::ArrayBasedContainerIRep<typename MultiSet<T, TRAITS>::_IRep>;
+        using IImplRepBase_ = Containers::Private_::ArrayBasedContainerIRep<typename MultiSet<T, TRAITS>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) EQUALS_COMPARER>
         class Rep_;
 

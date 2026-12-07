@@ -176,22 +176,22 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     private:
         using DataStructureImplType_ = DataStructures::STLContainerWrapper<vector<value_type>>;
-        using IteratorRep_           = Private::IteratorImplHelper_<value_type, DataStructureImplType_>;
+        using IteratorRep_           = Private_::IteratorImplHelper_<value_type, DataStructureImplType_>;
 
     private:
         // same as IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_>, but pointing at
         // DataStructureImplType_::RandomAccessIterator instead of its (forward-only) ForwardIterator
-        struct RandomAccessIteratorTraits_ : Private::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
+        struct RandomAccessIteratorTraits_ : Private_::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
             using DataStructureIteratorT = typename DataStructureImplType_::RandomAccessIterator;
         };
-        using RandomAccessIteratorRep_ = Private::RandomAccessIteratorImplHelper_<value_type, DataStructureImplType_, RandomAccessIteratorTraits_>;
+        using RandomAccessIteratorRep_ = Private_::RandomAccessIteratorImplHelper_<value_type, DataStructureImplType_, RandomAccessIteratorTraits_>;
 
     private:
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
-        friend class Private::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>>;
+        friend class Private_::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>>;
     };
 
     /*

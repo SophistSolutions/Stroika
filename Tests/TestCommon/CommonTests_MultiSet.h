@@ -44,7 +44,7 @@ namespace CommonTests {
         template <typename DEFAULT_TESTING_SCHEMA>
         void All_For_Type (const DEFAULT_TESTING_SCHEMA& testingSchema);
 
-        namespace PRIVATE_ {
+        namespace Private_ {
 
             template <typename FACTORY, typename DEFAULT_VALUES_ITERABLE>
             auto mk_ (const FACTORY& f, const DEFAULT_VALUES_ITERABLE& il)
@@ -455,11 +455,11 @@ namespace CommonTests {
         void All_For_Type (const DEFAULT_TESTING_SCHEMA& testingSchema)
         {
             Debug::TraceContextBumper ctx{"{}::All_For_Type"};
-            PRIVATE_::Test1_MiscStarterTests_::DoAllTests_ (testingSchema);
-            PRIVATE_::Test2_Equals::DoAllTests_ (testingSchema);
-            PRIVATE_::Test3_Elements::DoAllTests_ (testingSchema);
-            PRIVATE_::Test4_UniqueElements::DoAllTests_ (testingSchema);
-            PRIVATE_::Test5_Elements_Crasher_::DoAllTests_ (testingSchema);
+            Private_::Test1_MiscStarterTests_::DoAllTests_ (testingSchema);
+            Private_::Test2_Equals::DoAllTests_ (testingSchema);
+            Private_::Test3_Elements::DoAllTests_ (testingSchema);
+            Private_::Test4_UniqueElements::DoAllTests_ (testingSchema);
+            Private_::Test5_Elements_Crasher_::DoAllTests_ (testingSchema);
         }
 #endif
 

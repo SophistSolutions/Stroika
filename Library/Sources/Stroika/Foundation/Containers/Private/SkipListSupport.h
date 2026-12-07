@@ -17,7 +17,7 @@
  *      support classes for Concrete classes 'extensions' of behavior specific to the SkipList data structure
  */
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     /**
      *  \brief SkipListBasedContainer is a Stroika implementation detail, but its public methods are fair game and fully supported (as used in subclasses)

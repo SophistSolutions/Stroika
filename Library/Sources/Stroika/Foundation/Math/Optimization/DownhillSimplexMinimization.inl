@@ -53,7 +53,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
      ********************************************************************************
      */
 
-    namespace PRIVATE_ {
+    namespace Private_ {
         using Containers::Sequence;
         using namespace LinearAlgebra;
 
@@ -190,7 +190,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
         FLOAT_TYPE          no_improve_thr  = options.fNoImprovementThreshold;
         unsigned int        no_improv_break = 10;
         unsigned int        max_iter        = options.fMaxIterations;
-        results = PRIVATE_::nelder_mead_by_fchollet<FLOAT_TYPE> (function2Minimize, initialValues, step, no_improve_thr, no_improv_break, max_iter);
+        results = Private_::nelder_mead_by_fchollet<FLOAT_TYPE> (function2Minimize, initialValues, step, no_improve_thr, no_improv_break, max_iter);
 #if Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_
         DbgTrace ("returns: {}"_f, results);
 #endif

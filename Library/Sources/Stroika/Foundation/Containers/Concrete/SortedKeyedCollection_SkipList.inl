@@ -16,13 +16,13 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<KEY_TYPE>) COMPARER>
-    class SortedKeyedCollection_SkipList<T, KEY_TYPE, TRAITS>::Rep_ : public Private::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>,
+    class SortedKeyedCollection_SkipList<T, KEY_TYPE, TRAITS>::Rep_ : public Private_::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>,
                                                                       public Memory::UseBlockAllocationIfAppropriate<Rep_<COMPARER>> {
     public:
         static_assert (not is_reference_v<COMPARER>);
 
     private:
-        using inherited = Private::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>;
+        using inherited = Private_::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>;
 
     private:
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KeyExtractorType fKeyExtractor_;
@@ -169,17 +169,17 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     private:
         using DataStructureImplType_ = SKIPLIST<COMPARER>;
-        struct IterTraits_ : Private::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
+        struct IterTraits_ : Private_::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
             static constexpr value_type ConvertDataStructureIterationResult2ContainerIteratorResult (const typename DataStructureImplType_::value_type& t)
             {
                 return t.fKey;
             }
         };
-        using IteratorRep_ = Private::IteratorImplHelper_<value_type, DataStructureImplType_, IterTraits_>;
+        using IteratorRep_ = Private_::IteratorImplHelper_<value_type, DataStructureImplType_, IterTraits_>;
 
     private:
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited;

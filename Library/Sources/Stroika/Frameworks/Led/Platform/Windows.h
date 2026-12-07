@@ -491,7 +491,7 @@ namespace Stroika::Frameworks::Led::Platform {
      ***************************** Implementation Details ***************************
      ********************************************************************************
      */
-    namespace Private {
+    namespace Private_ {
         /*
          * Hack to assure the Led_Win32.o module is linked in. Without it being linked in,
          * the IdleManagerOSImpl_Win32 won't get installed.

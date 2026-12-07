@@ -28,7 +28,7 @@
  *
  */
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     /**
      */

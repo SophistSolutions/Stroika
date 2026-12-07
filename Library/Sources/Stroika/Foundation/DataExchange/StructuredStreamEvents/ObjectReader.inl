@@ -952,7 +952,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     {
         return ListOfObjectsReader<Sequence<T>>::AsFactory (name);
     }
-    namespace PRIVATE_ {
+    namespace Private_ {
         struct OptionalTypesReader_DateTime_DefaultTraits_ {
             static inline const Time::DateTime kDefaultValue = Time::DateTime::kMin;
         };
@@ -960,7 +960,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     template <>
     inline ReaderFromVoidStarFactory Registry::MakeCommonReader_ (const optional<Time::DateTime>*)
     {
-        return OptionalTypesReader<Time::DateTime, PRIVATE_::OptionalTypesReader_DateTime_DefaultTraits_>::AsFactory ();
+        return OptionalTypesReader<Time::DateTime, Private_::OptionalTypesReader_DateTime_DefaultTraits_>::AsFactory ();
     }
     template <typename T, typename... ARGS>
     inline ReaderFromVoidStarFactory Registry::MakeCommonReader (ARGS&&... args)

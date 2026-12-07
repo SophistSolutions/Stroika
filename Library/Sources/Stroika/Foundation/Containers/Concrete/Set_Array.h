@@ -29,9 +29,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T>
-    class Set_Array : public Private::ArrayBasedContainer<Set_Array<T>, Set<T>, true> {
+    class Set_Array : public Private_::ArrayBasedContainer<Set_Array<T>, Set<T>, true> {
     private:
-        using inherited = Private::ArrayBasedContainer<Set_Array<T>, Set<T>, true>;
+        using inherited = Private_::ArrayBasedContainer<Set_Array<T>, Set<T>, true>;
 
     public:
         using ElementEqualityComparerType = typename inherited::ElementEqualityComparerType;
@@ -74,7 +74,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual Set_Array& operator= (const Set_Array&)     = default;
 
     private:
-        using IImplRepBase_ = Containers::Private::ArrayBasedContainerIRep<typename Set<T>::_IRep>;
+        using IImplRepBase_ = Containers::Private_::ArrayBasedContainerIRep<typename Set<T>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<T>) EQUALS_COMPARER>
         class Rep_;
 

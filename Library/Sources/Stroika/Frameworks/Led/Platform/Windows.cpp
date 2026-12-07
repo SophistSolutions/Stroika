@@ -15,7 +15,7 @@ CompileTimeFlagChecker_SOURCE (Stroika::Frameworks::Led::Platform, qSupportWindo
 
 namespace Stroika::Frameworks::Led::Platform {
 
-    namespace Private {
+    namespace Private_ {
         IdleMangerLinkerSupport::IdleMangerLinkerSupport ()
         {
         }

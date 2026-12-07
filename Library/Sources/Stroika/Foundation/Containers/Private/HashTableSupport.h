@@ -17,7 +17,7 @@
  *      support classes for Concrete classes 'extensions' of behavior specific to the HashTable data structure
  */
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     /**
      *  \brief HashTableBasedContainer is a Stroika implementation detail, but its public methods are fair game and fully supported (as used in subclasses)
@@ -31,8 +31,8 @@ namespace Stroika::Foundation::Containers::Private {
      *          class Association_Array : public  Association<KEY_TYPE, MAPPED_VALUE_TYPE> {
      *          using inherited =  Association<KEY_TYPE, MAPPED_VALUE_TYPE>;
      *          // BECOMES
-     *          class Association_Array : public Private::HashTableBasedContainer<Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>, Association<KEY_TYPE, MAPPED_VALUE_TYPE>, true> {
-     *          using inherited = Private::HashTableBasedContainer<Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>, Association<KEY_TYPE, MAPPED_VALUE_TYPE>, true>;
+     *          class Association_Array : public Private_::HashTableBasedContainer<Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>, Association<KEY_TYPE, MAPPED_VALUE_TYPE>, true> {
+     *          using inherited = Private_::HashTableBasedContainer<Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>, Association<KEY_TYPE, MAPPED_VALUE_TYPE>, true>;
      * 
      *          // AND need in main public container, 
      *          friend inherited;       // for HashTableBasedContainer
@@ -95,7 +95,7 @@ namespace Stroika::Foundation::Containers::Private {
      *      \code
      *          // In Association_HashTable template
      *          //using IImplRepBase_ = typename Association<KEY_TYPE, MAPPED_VALUE_TYPE>::_IRep;      // BECOMES
-     *          using IImplRepBase_ = Private::HashTableBasedContainerIRep<    typename Association<KEY_TYPE, MAPPED_VALUE_TYPE>::_IRep     >;
+     *          using IImplRepBase_ = Private_::HashTableBasedContainerIRep<    typename Association<KEY_TYPE, MAPPED_VALUE_TYPE>::_IRep     >;
      *      \endcode
      */
     template <typename CONTAINER_REP_BASE_CLASS>
@@ -123,9 +123,9 @@ namespace Stroika::Foundation::Containers::Private {
      *          // BECOMES
      *          template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
      *              class Association_Array<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_
-     *              : public Private::HashTableBasedContainerRepImpl<Rep_<KEY_EQUALS_COMPARER>, IImplRepBase_>,
+     *              : public Private_::HashTableBasedContainerRepImpl<Rep_<KEY_EQUALS_COMPARER>, IImplRepBase_>,
      *              public Memory::UseBlockAllocationIfAppropriate<Rep_<KEY_EQUALS_COMPARER>> {
-     *              using inherited = Private::HashTableBasedContainerRepImpl<Rep_<KEY_EQUALS_COMPARER>, IImplRepBase_>;
+     *              using inherited = Private_::HashTableBasedContainerRepImpl<Rep_<KEY_EQUALS_COMPARER>, IImplRepBase_>;
      * 
      *          // AND need in Rep_, 
      *          friend inherited;       // for HashTableBasedContainerRepImpl

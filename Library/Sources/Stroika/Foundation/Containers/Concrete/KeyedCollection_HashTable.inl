@@ -18,12 +18,12 @@ namespace Stroika::Foundation::Containers::Concrete {
     template <typename T, typename KEY_TYPE, typename TRAITS>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
     class KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_
-        : public Private::HashTableBasedContainerRepImpl<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_<HASH_TABLE_TRAITS>, IImplRepBase_>,
+        : public Private_::HashTableBasedContainerRepImpl<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::Rep_<HASH_TABLE_TRAITS>, IImplRepBase_>,
           public Memory::UseBlockAllocationIfAppropriate<Rep_<HASH_TABLE_TRAITS>> {
 
     private:
         using inherited =
-            Private::HashTableBasedContainerRepImpl<typename KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::template Rep_<HASH_TABLE_TRAITS>, IImplRepBase_>;
+            Private_::HashTableBasedContainerRepImpl<typename KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>::template Rep_<HASH_TABLE_TRAITS>, IImplRepBase_>;
 
     private:
         // these are stored inside fData_ (often zero sized so no matter) - but if not zero sized - @todo just re-use the space inside fData_
@@ -162,18 +162,18 @@ namespace Stroika::Foundation::Containers::Concrete {
     private:
         static_assert (same_as<value_type, remove_cvref_t<value_type>>);
         using DataStructureImplType_ = HASHTABLE<HASH_TABLE_TRAITS>;
-        struct IterTraits_ : Private::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
+        struct IterTraits_ : Private_::IteratorImplHelper_DefaultTraits<value_type, DataStructureImplType_> {
             static_assert (same_as<typename DataStructureImplType_::value_type, Common::KeyValuePair<value_type, void>>);
             static constexpr value_type ConvertDataStructureIterationResult2ContainerIteratorResult (const typename DataStructureImplType_::value_type& t)
             {
                 return t.fKey;
             }
         };
-        using IteratorRep_ = Private::IteratorImplHelper_<value_type, DataStructureImplType_, IterTraits_>;
+        using IteratorRep_ = Private_::IteratorImplHelper_<value_type, DataStructureImplType_, IterTraits_>;
 
     private:
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited; // for HashTableBasedContainerRepImpl

@@ -171,15 +171,15 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     private:
         using DataStructureImplType_   = DataStructures::Array<value_type>;
-        using IteratorRep_             = Private::IteratorImplHelper_<value_type, DataStructureImplType_>;
-        using RandomAccessIteratorRep_ = Private::RandomAccessIteratorImplHelper_<value_type, DataStructureImplType_>;
+        using IteratorRep_             = Private_::IteratorImplHelper_<value_type, DataStructureImplType_>;
+        using RandomAccessIteratorRep_ = Private_::RandomAccessIteratorImplHelper_<value_type, DataStructureImplType_>;
 
     private:
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
-        friend class Private::ArrayBasedContainer<Sequence_Array, Sequence<T>, false>;
+        friend class Private_::ArrayBasedContainer<Sequence_Array, Sequence<T>, false>;
     };
 
     /*

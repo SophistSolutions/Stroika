@@ -40,7 +40,7 @@ namespace Stroika::Foundation::Math {
      ********************************************************************************
      */
 
-    namespace Private {
+    namespace Private_ {
         template <unsigned_integral T>
         constexpr T RoundUpTo_UnSignedHelper_ (T x, T toNearest)
         {
@@ -78,29 +78,29 @@ namespace Stroika::Foundation::Math {
         template <signed_integral T>
         constexpr T RoundUpTo_ (T x, T toNearest)
         {
-            return Private::RoundUpTo_SignedHelper_<T> (x, toNearest);
+            return Private_::RoundUpTo_SignedHelper_<T> (x, toNearest);
         }
         template <unsigned_integral T>
         constexpr T RoundUpTo_ (T x, T toNearest)
         {
-            return Private::RoundUpTo_UnSignedHelper_<T> (x, toNearest);
+            return Private_::RoundUpTo_UnSignedHelper_<T> (x, toNearest);
         }
         template <signed_integral T>
         constexpr T RoundDownTo_ (T x, T toNearest)
         {
-            return Private::RoundDownTo_SignedHelper_<T> (x, toNearest);
+            return Private_::RoundDownTo_SignedHelper_<T> (x, toNearest);
         }
         template <unsigned_integral T>
         constexpr T RoundDownTo_ (T x, T toNearest)
         {
-            return Private::RoundDownTo_UnSignedHelper_<T> (x, toNearest);
+            return Private_::RoundDownTo_UnSignedHelper_<T> (x, toNearest);
         }
     }
     template <Common::IBuiltinArithmetic T>
     constexpr T RoundUpTo (T x, T toNearest)
     {
         // @todo could simplify with if constexpr in this function, and lose the helpers above
-        return Private::RoundUpTo_ (x, toNearest);
+        return Private_::RoundUpTo_ (x, toNearest);
     }
 
     /*
@@ -113,7 +113,7 @@ namespace Stroika::Foundation::Math {
     constexpr T RoundDownTo (T x, T toNearest)
     {
         // @todo could simplify with if constexpr in this function, and lose the helpers above
-        return Private::RoundDownTo_ (x, toNearest);
+        return Private_::RoundDownTo_ (x, toNearest);
     }
 
     /*

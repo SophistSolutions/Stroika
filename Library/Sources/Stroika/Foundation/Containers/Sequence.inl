@@ -422,7 +422,7 @@ namespace Stroika::Foundation::Containers {
         /*
          *  FAST PATH - an index is exactly what a contiguous buffer yields for free (pointer difference),
          *  where the general path below asks Find () to carry a counting side effect in its predicate
-         *  (see Private::IndexOf_ ()) - so it pays type erasure into std::function, per-element virtual
+         *  (see Private_::IndexOf_ ()) - so it pays type erasure into std::function, per-element virtual
          *  iteration, and an Iterator<T> construction, all to produce a number.
          *
          *  Deliberately duplicated rather than shared with Iterable<T>::Contains (): a common helper
@@ -450,13 +450,13 @@ namespace Stroika::Foundation::Containers {
                 return static_cast<size_t> (i - s->begin ());
             }
         }
-        return Private::IndexOf_<T, EQUALS_COMPARER> (*this, item, forward<EQUALS_COMPARER> (equalsComparer));
+        return Private_::IndexOf_<T, EQUALS_COMPARER> (*this, item, forward<EQUALS_COMPARER> (equalsComparer));
     }
     template <typename T>
     template <Common::IEqualsComparer<T> EQUALS_COMPARER>
     inline optional<size_t> Sequence<T>::IndexOf (const Sequence& s, EQUALS_COMPARER&& equalsComparer) const
     {
-        return Private::IndexOf_<T, EQUALS_COMPARER> (*this, s, forward<EQUALS_COMPARER> (equalsComparer));
+        return Private_::IndexOf_<T, EQUALS_COMPARER> (*this, s, forward<EQUALS_COMPARER> (equalsComparer));
     }
     template <typename T>
     template <typename IGNORED>

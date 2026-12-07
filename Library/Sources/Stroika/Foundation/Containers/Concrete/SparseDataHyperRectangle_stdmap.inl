@@ -115,7 +115,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         }
 
     private:
-        // @todo see why we cannot just use Private::IterorImplHelper version of this!!!
+        // @todo see why we cannot just use Private_::IterorImplHelper version of this!!!
         template <typename PATCHABLE_CONTAINER, typename PATCHABLE_CONTAINER_ITERATOR = typename PATCHABLE_CONTAINER::ForwardIterator>
         class MyIteratorImplHelper_
             : public Iterator<tuple<T, INDEXES...>>::IRep,
@@ -126,8 +126,8 @@ namespace Stroika::Foundation::Containers::Concrete {
         public:
             MyIteratorImplHelper_ ()                             = delete;
             MyIteratorImplHelper_ (const MyIteratorImplHelper_&) = default;
-            explicit MyIteratorImplHelper_ (const PATCHABLE_CONTAINER*                                   data,
-                                            [[maybe_unused]] const Private::ContainerDebugChangeCounts_* changeCounter = nullptr)
+            explicit MyIteratorImplHelper_ (const PATCHABLE_CONTAINER*                                    data,
+                                            [[maybe_unused]] const Private_::ContainerDebugChangeCounts_* changeCounter = nullptr)
                 : fIterator{data}
             {
                 RequireNotNull (data);
@@ -188,7 +188,7 @@ namespace Stroika::Foundation::Containers::Concrete {
     private:
         T                                           fDefaultValue_;
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
     };
 
     /*

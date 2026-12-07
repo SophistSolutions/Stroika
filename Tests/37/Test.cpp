@@ -283,7 +283,7 @@ namespace {
 
 namespace {
     namespace Test5_error_code_condition_compares_ {
-        namespace Private {
+        namespace Private_ {
             void Bug1_ ()
             {
                 try {
@@ -453,11 +453,11 @@ namespace {
     GTEST_TEST (Foundation_Execution_Exceptions, Test5_error_code_condition_compares_)
     {
         Debug::TraceContextBumper ctx{"Test5_error_code_condition_compares_"};
-        Test5_error_code_condition_compares_::Private::Bug1_ ();
-        Test5_error_code_condition_compares_::Private::IsA_overloads_ ();
+        Test5_error_code_condition_compares_::Private_::Bug1_ ();
+        Test5_error_code_condition_compares_::Private_::IsA_overloads_ ();
 #if qStroika_Platform_Windows
-        Test5_error_code_condition_compares_::Private::Bug2_Windows_Errors_Mapped_To_Conditions_ ();
-        Test5_error_code_condition_compares_::Private::Win32_error_category_ ();
+        Test5_error_code_condition_compares_::Private_::Bug2_Windows_Errors_Mapped_To_Conditions_ ();
+        Test5_error_code_condition_compares_::Private_::Win32_error_category_ ();
 #endif
     }
 }
@@ -501,7 +501,7 @@ namespace {
 
 namespace {
     namespace Test6_Throw_Logging_with_and_without_srclines_in_stack_backtrace_ {
-        namespace Private {
+        namespace Private_ {
             void ThrowCatchStringException_ ()
             {
                 Debug::TraceContextBumper ctx{"ThrowCatchStringException_"};
@@ -533,13 +533,13 @@ namespace {
         auto                      prevValue = Debug::BackTrace::Options::sDefault_IncludeSourceLines;
         DbgTrace ("sDefault_IncludeSourceLines = true"_f);
         Debug::BackTrace::Options::sDefault_IncludeSourceLines = true;
-        Private::ThrowCatchStringException_ ();
+        Private_::ThrowCatchStringException_ ();
         DbgTrace ("sDefault_IncludeSourceLines = false"_f);
         Debug::BackTrace::Options::sDefault_IncludeSourceLines = false;
-        Private::ThrowCatchStringException_ ();
+        Private_::ThrowCatchStringException_ ();
         DbgTrace ("sDefault_IncludeSourceLines = <<default>>"_f);
         Debug::BackTrace::Options::sDefault_IncludeSourceLines = prevValue;
-        Private::ThrowCatchStringException_ ();
+        Private_::ThrowCatchStringException_ ();
     }
     GTEST_TEST (Foundation_Execution_Exceptions, BackTrace_MaxFrames_)
     {

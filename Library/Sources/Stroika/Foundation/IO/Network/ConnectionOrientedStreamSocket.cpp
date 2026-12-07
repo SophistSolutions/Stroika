@@ -26,7 +26,7 @@
 
 using std::byte;
 
-using namespace Stroika::Foundation::IO::Network::PRIVATE_;
+using namespace Stroika::Foundation::IO::Network::Private_;
 
 using namespace ConnectionOrientedStreamSocket;
 

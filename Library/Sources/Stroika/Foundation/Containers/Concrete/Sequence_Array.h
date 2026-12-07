@@ -29,9 +29,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T>
-    class Sequence_Array : public Private::ArrayBasedContainer<Sequence_Array<T>, Sequence<T>, false> {
+    class Sequence_Array : public Private_::ArrayBasedContainer<Sequence_Array<T>, Sequence<T>, false> {
     private:
-        using inherited = Private::ArrayBasedContainer<Sequence_Array<T>, Sequence<T>, false>;
+        using inherited = Private_::ArrayBasedContainer<Sequence_Array<T>, Sequence<T>, false>;
 
     public:
         using value_type = typename inherited::value_type;
@@ -74,7 +74,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual void AssertRepValidType_ () const;
 
     private:
-        friend class Private::ArrayBasedContainer<Sequence_Array, Sequence<T>, false>;
+        friend class Private_::ArrayBasedContainer<Sequence_Array, Sequence<T>, false>;
     };
 
 }

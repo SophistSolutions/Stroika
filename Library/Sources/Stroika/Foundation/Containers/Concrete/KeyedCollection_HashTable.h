@@ -41,9 +41,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      */
     template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
     class KeyedCollection_HashTable
-        : public Private::HashTableBasedContainer<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>> {
+        : public Private_::HashTableBasedContainer<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>> {
     private:
-        using inherited = Private::HashTableBasedContainer<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>>;
+        using inherited = Private_::HashTableBasedContainer<KeyedCollection_HashTable<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>>;
 
     public:
         using TraitsType              = typename inherited::TraitsType;
@@ -176,7 +176,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual KeyedCollection_HashTable& operator= (const KeyedCollection_HashTable& rhs)     = default;
 
     private:
-        using IImplRepBase_ = Containers::Private::HashTableBasedContainerIRep<typename KeyedCollection<T, KEY_TYPE, TRAITS>::_IRep>;
+        using IImplRepBase_ = Containers::Private_::HashTableBasedContainerIRep<typename KeyedCollection<T, KEY_TYPE, TRAITS>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (KeyedCollection_HashTableSupport::ITraits<T, KEY_TYPE>) HASH_TABLE_TRAITS>
         class Rep_;
 

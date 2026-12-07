@@ -20,7 +20,7 @@
  */
 
 #if qStroika_HasComponent_sqlite
-namespace Stroika::Foundation::Database::Private {
+namespace Stroika::Foundation::Database::Private_ {
 
     /**
      *  The sqlite library's lifetime, from sqlite3_initialize to sqlite3_shutdown - which frees sqlite's own allocations, so

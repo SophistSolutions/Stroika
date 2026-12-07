@@ -658,7 +658,7 @@ namespace {
 
 namespace {
     namespace Test5_ModuleGetterSetter_ {
-        namespace PRIVATE_ {
+        namespace Private_ {
             using namespace DataExchange;
             using namespace Execution;
             using namespace Time;
@@ -739,9 +739,9 @@ namespace {
         Debug::TraceContextBumper ctx{"ModuleGetterSetter_"};
         using namespace Test5_ModuleGetterSetter_;
         Execution::Logger::Activator logMgrActivator; // needed for OptionsFile test
-        PRIVATE_::TestUse1_ ();
-        PRIVATE_::TestUse2_ ();
-        PRIVATE_::TestUse3_ ();
+        Private_::TestUse1_ ();
+        Private_::TestUse2_ ();
+        Private_::TestUse3_ ();
     }
 }
 

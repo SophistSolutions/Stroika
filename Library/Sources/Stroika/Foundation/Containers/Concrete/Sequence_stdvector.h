@@ -36,9 +36,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *
      */
     template <typename T>
-    class Sequence_stdvector : public Private::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>> {
+    class Sequence_stdvector : public Private_::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>> {
     private:
-        using inherited = Private::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>>;
+        using inherited = Private_::StdVectorBasedContainer<Sequence_stdvector<T>, Sequence<T>>;
 
     public:
         using value_type = typename inherited::value_type;

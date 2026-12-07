@@ -41,9 +41,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      */
     template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
     class KeyedCollection_Array
-        : public Private::ArrayBasedContainer<KeyedCollection_Array<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>, true> {
+        : public Private_::ArrayBasedContainer<KeyedCollection_Array<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>, true> {
     private:
-        using inherited = Private::ArrayBasedContainer<KeyedCollection_Array<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>, true>;
+        using inherited = Private_::ArrayBasedContainer<KeyedCollection_Array<T, KEY_TYPE, TRAITS>, KeyedCollection<T, KEY_TYPE, TRAITS>, true>;
 
     public:
         using TraitsType              = typename inherited::TraitsType;
@@ -95,7 +95,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual KeyedCollection_Array& operator= (const KeyedCollection_Array&)     = default;
 
     private:
-        using IImplRepBase_ = Containers::Private::ArrayBasedContainerIRep<typename KeyedCollection<T, KEY_TYPE, TRAITS>::_IRep>;
+        using IImplRepBase_ = Containers::Private_::ArrayBasedContainerIRep<typename KeyedCollection<T, KEY_TYPE, TRAITS>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
         class Rep_;
 

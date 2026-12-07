@@ -6,7 +6,7 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Cast.h"
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     /*
      ********************************************************************************

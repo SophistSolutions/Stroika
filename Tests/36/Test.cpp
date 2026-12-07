@@ -69,7 +69,7 @@ namespace {
 namespace {
     // Bad example (for now) without Bind - just formatting sql lines
     namespace RegressionTest1_sqlite_ScansDBTest_ {
-        namespace PRIVATE_ {
+        namespace Private_ {
             using namespace Database::SQL::SQLite;
             enum class ScanKindType_ {
                 Background,
@@ -276,9 +276,9 @@ namespace {
             //static const     DateTime   kScanStartTime4Reference_   = DateTime::Now ();
             static const DateTime kScanStartTime4Reference_ =
                 DateTime{Date{Year{2020}, April, day{1}}, TimeOfDay{4, 0, 0}, Timezone::kUTC}; // hardwired data to be able to ccompare DBs
-            using namespace PRIVATE_;
+            using namespace Private_;
             TraceContextBumper ctx{"ScanDB::DB::RunTest"};
-            auto               test = [] (PRIVATE_::DB& db, unsigned nTimesRanBefore) {
+            auto               test = [] (Private_::DB& db, unsigned nTimesRanBefore) {
                 db.fDB_->Exec ("select * from ScanTypes;");
                 {
                     Statement s{db.fDB_, "select * from ScanTypes;"};
@@ -307,12 +307,12 @@ namespace {
                 filesystem::path dbFileName = IO::FileSystem::WellKnownLocations::GetTemporary () / "foo.db";
                 (void)remove (dbFileName);
                 for (unsigned int i = 0; i < 5; ++i) {
-                    PRIVATE_::DB db{dbFileName};
+                    Private_::DB db{dbFileName};
                     test (db, i);
                 }
             }
             {
-                PRIVATE_::DB db{};
+                Private_::DB db{};
                 test (db, 0);
             }
         }
@@ -322,7 +322,7 @@ namespace {
 
         using namespace Database::SQL::SQLite;
 
-        namespace PRIVATE_ {
+        namespace Private_ {
 
             Connection::Ptr SetupDB_ (const Connection::Options& options)
             {
@@ -533,7 +533,7 @@ namespace {
             using namespace Database::SQL::SQLite;
             auto dbPath = IO::FileSystem::WellKnownLocations::GetTemporary () / "threads-test.db";
             (void)std::filesystem::remove (dbPath);
-            PRIVATE_::ThreadTest_ (Connection::Options{.fDBPath = dbPath, .fThreadingMode = Connection::Options::ThreadingMode::eMultiThread});
+            Private_::ThreadTest_ (Connection::Options{.fDBPath = dbPath, .fThreadingMode = Connection::Options::ThreadingMode::eMultiThread});
         }
     }
 
@@ -542,7 +542,7 @@ namespace {
         using namespace SQL::ORM;
         using namespace SQL::SQLite;
 
-        namespace PRIVATE_ {
+        namespace Private_ {
 
             struct Employee {
                 optional<int> ID{};
@@ -774,7 +774,7 @@ namespace {
             using namespace Database::SQL::SQLite;
             auto dbPath = IO::FileSystem::WellKnownLocations::GetTemporary () / "threads-and-orm-test.db";
             (void)std::filesystem::remove (dbPath);
-            PRIVATE_::ThreadTest_ (Connection::Options{.fDBPath = dbPath, .fThreadingMode = Connection::Options::ThreadingMode::eMultiThread});
+            Private_::ThreadTest_ (Connection::Options{.fDBPath = dbPath, .fThreadingMode = Connection::Options::ThreadingMode::eMultiThread});
         }
     }
 

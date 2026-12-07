@@ -49,7 +49,7 @@
  */
 namespace Stroika::Foundation::IO::Network {
 
-    namespace PRIVATE_ {
+    namespace Private_ {
         using namespace Stroika::Foundation;
         using namespace Stroika::Foundation::Characters;
         using namespace Stroika::Foundation::Execution;

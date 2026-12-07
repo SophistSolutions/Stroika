@@ -1027,9 +1027,9 @@ namespace {
             return Document::Connection::Private_::WrapLoggingExecuteHelper_ (forward<FUN> (f), this, fOptions_, collectionName, write);
         }
 
-        // held so sqlite shuts down only after fDB_ closes (@see Database::Private::SQLiteLibrary)
-        shared_ptr<Database::Private::SQLiteLibrary> fSQLiteLibrary_{Database::Private::SQLiteLibrary::Reference ()};
-        ::sqlite3*                                   fDB_{};
+        // held so sqlite shuts down only after fDB_ closes (@see Database::Private_::SQLiteLibrary)
+        shared_ptr<Database::Private_::SQLiteLibrary> fSQLiteLibrary_{Database::Private_::SQLiteLibrary::Reference ()};
+        ::sqlite3*                                    fDB_{};
     };
 }
 

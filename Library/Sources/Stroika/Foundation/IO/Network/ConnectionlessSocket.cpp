@@ -46,7 +46,7 @@ using namespace Stroika::Foundation::Memory;
 using namespace Stroika::Foundation::IO;
 using namespace Stroika::Foundation::IO::Network;
 
-using namespace Stroika::Foundation::IO::Network::PRIVATE_;
+using namespace Stroika::Foundation::IO::Network::Private_;
 
 using ConnectionlessSocket::PacketInfo;
 

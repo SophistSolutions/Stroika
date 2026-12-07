@@ -16,7 +16,7 @@
  *      support classes for Concrete classes 'extensions' of behavior specific to the std::vector data structure
  */
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     /**
      *  \brief StdVectorBasedContainer is a Stroika implementation detail, but its public methods are fair game and fully supported (as used in subclasses)

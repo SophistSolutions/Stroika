@@ -188,7 +188,7 @@ namespace Stroika::Foundation::Containers {
         ELEMENT_EQUALS_COMPARER fElementComparer_;
     };
 
-    namespace Private_DataHyperRectangle_ {
+    namespace Private_ {
         template <typename T, template <typename, typename...> class BASE_TEMPLATE>
         struct NTemplate {
             template <typename>
@@ -204,8 +204,7 @@ namespace Stroika::Foundation::Containers {
      *  using DataHyperRectangleN = DataHyperRectangle<T, size_t N REPEATED TIMES>
      */
     template <typename T, size_t N>
-    using DataHyperRectangleN =
-        typename Private_DataHyperRectangle_::template NTemplate<T, DataHyperRectangle>::template Helper_<make_index_sequence<N>>::CombinedType;
+    using DataHyperRectangleN = typename Private_::template NTemplate<T, DataHyperRectangle>::template Helper_<make_index_sequence<N>>::CombinedType;
 
 }
 

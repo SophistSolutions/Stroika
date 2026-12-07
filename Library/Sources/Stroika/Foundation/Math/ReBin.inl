@@ -122,11 +122,11 @@ namespace Stroika::Foundation::Math::ReBin {
 
     /*
      ********************************************************************************
-     ************************************* PRIVATE_ *********************************
+     ************************************* Private_ *********************************
      ********************************************************************************
      */
 
-    namespace PRIVATE_ {
+    namespace Private_ {
         template <typename DATA_DESCRIPTOR_TYPE>
         void CheckRebinDataDescriptorInvariant_ (const DATA_DESCRIPTOR_TYPE& d)
         {
@@ -182,8 +182,8 @@ namespace Stroika::Foundation::Math::ReBin {
          */
 
 #if qStroika_Foundation_Debug_AssertionsChecked
-        PRIVATE_::CheckRebinDataDescriptorInvariant_ (srcData);
-        PRIVATE_::CheckRebinDataDescriptorInvariant_ (*trgData);
+        Private_::CheckRebinDataDescriptorInvariant_ (srcData);
+        Private_::CheckRebinDataDescriptorInvariant_ (*trgData);
 #endif
 
         /*

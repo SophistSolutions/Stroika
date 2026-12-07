@@ -33,9 +33,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T>
-    class Queue_Array : public Private::ArrayBasedContainer<Queue_Array<T>, Queue<T>, false> {
+    class Queue_Array : public Private_::ArrayBasedContainer<Queue_Array<T>, Queue<T>, false> {
     private:
-        using inherited = Private::ArrayBasedContainer<Queue_Array<T>, Queue<T>, false>;
+        using inherited = Private_::ArrayBasedContainer<Queue_Array<T>, Queue<T>, false>;
 
     public:
         using value_type = typename inherited::value_type;

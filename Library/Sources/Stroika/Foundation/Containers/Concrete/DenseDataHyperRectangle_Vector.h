@@ -50,7 +50,7 @@ namespace Stroika::Foundation::Containers::Concrete {
      */
     template <typename T, size_t N>
     using DenseDataHyperRectangle_VectorN =
-        typename Private_DataHyperRectangle_::template NTemplate<T, DenseDataHyperRectangle_Vector>::template Helper_<make_index_sequence<N>>::CombinedType;
+        typename Private_::template NTemplate<T, DenseDataHyperRectangle_Vector>::template Helper_<make_index_sequence<N>>::CombinedType;
 
 }
 

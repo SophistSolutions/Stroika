@@ -3,7 +3,7 @@
  */
 #include "Stroika/Foundation/Debug/Assertions.h"
 
-namespace Stroika::Foundation::Containers::Private {
+namespace Stroika::Foundation::Containers::Private_ {
 
     template <typename T, typename ELEMENT_COMPARE_EQUALS_TYPE>
     optional<size_t> IndexOf_ (const Iterable<T>& c, ArgByValueType<T> item, const ELEMENT_COMPARE_EQUALS_TYPE& equalsComparer)

@@ -1,7 +1,7 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Containers::Private::DataStructures::STLContainerWrapper
+//  TEST    Foundation::Containers::Private_::DataStructures::STLContainerWrapper
 ///             STATUS - ALL WRONG - REWRITE!!!!!
 #include "Stroika/Foundation/StroikaPreComp.h"
 

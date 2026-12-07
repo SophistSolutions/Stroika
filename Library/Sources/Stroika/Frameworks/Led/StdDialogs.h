@@ -95,14 +95,14 @@ namespace Stroika::Frameworks::Led {
 
 #if qStroika_Platform_Windows && defined(__cplusplus)
 
-    namespace LedDialogWidget_Private {
+    namespace Private_ {
         using LedDialogWidget_BASE = Platform::Led_Win32_SimpleWndProc_HelperWithSDKMessages<Platform::Led_Win32_Helper<SimpleTextInteractor>>;
     }
 
     DISABLE_COMPILER_MSC_WARNING_START (4250) // inherits via dominance warning
-    class LedDialogWidget : public LedDialogWidget_Private::LedDialogWidget_BASE {
+    class LedDialogWidget : public Private_::LedDialogWidget_BASE {
     private:
-        using inherited = LedDialogWidget_Private::LedDialogWidget_BASE;
+        using inherited = Private_::LedDialogWidget_BASE;
 
     public:
         LedDialogWidget ();

@@ -65,7 +65,7 @@ namespace Stroika::Foundation::Containers {
      */
     template <typename T, size_t N>
     using SparseDataHyperRectangleN =
-        typename Private_DataHyperRectangle_::template NTemplate<T, SparseDataHyperRectangle>::template Helper_<make_index_sequence<N>>::CombinedType;
+        typename Private_::template NTemplate<T, SparseDataHyperRectangle>::template Helper_<make_index_sequence<N>>::CombinedType;
 
 }
 

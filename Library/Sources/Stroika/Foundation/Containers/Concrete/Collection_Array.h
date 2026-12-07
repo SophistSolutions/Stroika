@@ -29,9 +29,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T>
-    class Collection_Array : public Private::ArrayBasedContainer<Collection_Array<T>, Collection<T>, false> {
+    class Collection_Array : public Private_::ArrayBasedContainer<Collection_Array<T>, Collection<T>, false> {
     private:
-        using inherited = Private::ArrayBasedContainer<Collection_Array<T>, Collection<T>, false>;
+        using inherited = Private_::ArrayBasedContainer<Collection_Array<T>, Collection<T>, false>;
 
     public:
         using value_type = typename inherited::value_type;

@@ -115,12 +115,12 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     private:
         using DataStructureImplType_ = DataStructures::STLContainerWrapper<vector<T>>;
-        using IteratorRep_           = Private::IteratorImplHelper_<T, DataStructureImplType_>;
+        using IteratorRep_           = Private_::IteratorImplHelper_<T, DataStructureImplType_>;
 
     private:
         tuple<INDEXES...>                           fDimensions_;
         DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private::ContainerDebugChangeCounts_ fChangeCounts_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
     };
 
     /*

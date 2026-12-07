@@ -15,7 +15,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      ********************************************************************************
      */
 
-    namespace STROIKA_PRIVATE_ {
+    namespace Private_ {
         // use tuple_cat to put all the args together (but in a tuple) and then apply on the function to expand the args to call f
         template <typename IGNORED_F_RETURN_TYPE>
         inline auto mkArgsTuple_ (const Iterable<VariantValue>& variantValueArgs, const DataExchange::ObjectVariantMapper& objVarMapper,
@@ -47,8 +47,8 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
         using IO::Network::HTTP::ClientErrorException;
         Require (variantValueArgs.size () == sizeof...(ARG_TYPES));
         // exceptions parsing args mean ill-formatted arguments to the webservice, so treat as client errors
-        auto&& args = ClientErrorException::TreatExceptionsAsClientError (
-            [&] () { return STROIKA_PRIVATE_::mkArgsTuple_ (variantValueArgs, objVarMapper, f); });
+        auto&& args =
+            ClientErrorException::TreatExceptionsAsClientError ([&] () { return Private_::mkArgsTuple_ (variantValueArgs, objVarMapper, f); });
         if constexpr (same_as<RETURN_TYPE, void>) {
             apply (f, args);
             return VariantValue{};
@@ -118,7 +118,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      */
     // template <typename RETURN_TYPE, typename... IN_ARGS>
     // void CallFAndWriteConvertedResponse (Response* response, const WebServiceMethodDescription& webServiceDescription, const DataExchange::ObjectVariantMapper& objVarMapper, const function<RETURN_TYPE (IN_ARGS...)>& f, IN_ARGS... inArgs);
-    namespace PRIVATE_ {
+    namespace Private_ {
         template <typename RETURN_TYPE>
         inline void CallFAndWriteConvertedResponse_ (Response* response, const WebServiceMethodDescription& webServiceDescription,
                                                      const DataExchange::ObjectVariantMapper& objVarMapper,
@@ -140,7 +140,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
     CallFAndWriteConvertedResponse (Response* response, const WebServiceMethodDescription& webServiceDescription,
                                     const DataExchange::ObjectVariantMapper& objVarMapper, const function<RETURN_TYPE (IN_ARGS...)>& f, IN_ARGS... inArgs)
     {
-        PRIVATE_::CallFAndWriteConvertedResponse_ (response, webServiceDescription, objVarMapper,
+        Private_::CallFAndWriteConvertedResponse_ (response, webServiceDescription, objVarMapper,
                                                    function<RETURN_TYPE ()>{bind<RETURN_TYPE> (f, forward<IN_ARGS> (inArgs)...)});
     }
 

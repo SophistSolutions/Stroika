@@ -37,9 +37,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *
      */
     template <typename T, typename TRAITS = MultiSetSupport::DefaultTraits<T>>
-    class SortedMultiSet_SkipList : public Private::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true> {
+    class SortedMultiSet_SkipList : public Private_::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true> {
     private:
-        using inherited = Private::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true>;
+        using inherited = Private_::SkipListBasedContainer<SortedMultiSet_SkipList<T, TRAITS>, SortedMultiSet<T, TRAITS>, true>;
 
     public:
         using TraitsType                  = typename inherited::TraitsType;
@@ -100,7 +100,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual SortedMultiSet_SkipList& operator= (const SortedMultiSet_SkipList&)     = default;
 
     private:
-        using IImplRepBase_ = Private::SkipListBasedContainerIRep<typename SortedMultiSet<T, TRAITS>::_IRep>;
+        using IImplRepBase_ = Private_::SkipListBasedContainerIRep<typename SortedMultiSet<T, TRAITS>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<T>) COMPARER>
         class Rep_;
 

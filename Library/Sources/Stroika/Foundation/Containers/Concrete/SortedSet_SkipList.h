@@ -31,9 +31,9 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename T>
-    class SortedSet_SkipList : public Private::SkipListBasedContainer<SortedSet_SkipList<T>, SortedSet<T>, true> {
+    class SortedSet_SkipList : public Private_::SkipListBasedContainer<SortedSet_SkipList<T>, SortedSet<T>, true> {
     private:
-        using inherited = Private::SkipListBasedContainer<SortedSet_SkipList<T>, SortedSet<T>, true>;
+        using inherited = Private_::SkipListBasedContainer<SortedSet_SkipList<T>, SortedSet<T>, true>;
 
     public:
         /**
@@ -95,7 +95,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         nonvirtual SortedSet_SkipList& operator= (const SortedSet_SkipList&)     = default;
 
     private:
-        using IImplRepBase_ = Private::SkipListBasedContainerIRep<typename SortedSet<T>::_IRep>;
+        using IImplRepBase_ = Private_::SkipListBasedContainerIRep<typename SortedSet<T>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IThreeWayComparer<T>) COMPARER>
         class Rep_;
 
