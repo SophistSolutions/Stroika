@@ -495,6 +495,22 @@ namespace {
         constexpr unsigned int m = kFoo_.GetMidpoint ();
         EXPECT_TRUE (m == 6);
     }
+
+    /*
+     *  UnionBounds: the smallest range spanning both - each end closed where either range contains it (#1325)
+     */
+    GTEST_TEST (Foundation_Traversal, Range_UnionBounds_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Range_UnionBounds_"};
+        const Range<int>          u =
+            Range<int>{1, 2, Openness::eClosed, Openness::eClosed}.UnionBounds (Range<int>{3, 4, Openness::eClosed, Openness::eClosed});
+        EXPECT_TRUE (u.Contains (1) and u.Contains (4));
+        EXPECT_EQ (u, (Range<int>{1, 4, Openness::eClosed, Openness::eClosed}));
+        // an end only one range contains is closed; an end neither contains stays open
+        const Range<double> a{1, 2, Openness::eOpen, Openness::eClosed};
+        const Range<double> b{1, 3, Openness::eClosed, Openness::eOpen};
+        EXPECT_EQ (a.UnionBounds (b), (Range<double>{1, 3, Openness::eClosed, Openness::eOpen}));
+    }
 }
 
 namespace {

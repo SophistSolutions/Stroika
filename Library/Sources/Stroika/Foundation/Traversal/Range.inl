@@ -371,11 +371,13 @@ namespace Stroika::Foundation::Traversal {
         T     r = max (GetUpperBound (), rhs.GetUpperBound ());
         Range result;
         if (l <= r) {
-            // lhs/rhs ends are closed iff BOTH lhs/rhs contains that point
-            Openness lhsO = Contains (l) and rhs.Contains (l) ? Openness::eClosed : Openness::eOpen;
-            Openness rhsO = Contains (r) and rhs.Contains (r) ? Openness::eClosed : Openness::eOpen;
+            // each end is closed where either range contains that point
+            Openness lhsO = Contains (l) or rhs.Contains (l) ? Openness::eClosed : Openness::eOpen;
+            Openness rhsO = Contains (r) or rhs.Contains (r) ? Openness::eClosed : Openness::eOpen;
             result        = Range{l, r, lhsO, rhsO};
         }
+        Ensure (result.Contains (l) == (Contains (l) or rhs.Contains (l)));
+        Ensure (result.Contains (r) == (Contains (r) or rhs.Contains (r)));
         Ensure (result.GetLowerBound () <= GetLowerBound ());
         Ensure (result.GetLowerBound () <= GetUpperBound ());
         Ensure (result.GetLowerBound () <= rhs.GetLowerBound ());
