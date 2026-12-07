@@ -134,9 +134,10 @@ namespace {
     /*
      *  badssl.com is unavailable now and then, to any client (curl's command line too), which says nothing of Stroika's HTTP
      *  client: it resets connections, at times many in a row, most often mid-handshake (libcurl's CURLE_SSL_CONNECT_ERROR -
-     *  matched by its code, as libcurl's error_category gives it the condition it gives a refused certificate); it may answer
-     *  503 Service Unavailable; and the network may fail any fetch (IsTransientNetworkError_). Any other failure is Stroika's
-     *  to explain - a refused certificate above all, where a check expects none.
+     *  matched by its code, as libcurl's error_category gives it the condition it gives a refused certificate); it may send
+     *  a response WinHTTP cannot read (ERROR_WINHTTP_INVALID_SERVER_RESPONSE); it may answer 503 Service Unavailable; and
+     *  the network may fail any fetch (IsTransientNetworkError_). Any other failure is Stroika's to explain - a refused
+     *  certificate above all, where a check expects none.
      */
     bool IsBadSSLUnavailable_ (const exception_ptr& e)
     {
@@ -149,6 +150,11 @@ namespace {
         catch (const system_error& systemError) {
 #if qStroika_HasComponent_libcurl
             if (systemError.code () == error_code{CURLE_SSL_CONNECT_ERROR, LibCurl::error_category ()}) {
+                return true;
+            }
+#endif
+#if qStroika_HasComponent_WinHTTP
+            if (Execution::Platform::Windows::IsWin32Error (systemError.code (), ERROR_WINHTTP_INVALID_SERVER_RESPONSE)) {
                 return true;
             }
 #endif
