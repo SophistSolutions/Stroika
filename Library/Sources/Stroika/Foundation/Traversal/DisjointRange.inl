@@ -282,7 +282,7 @@ namespace Stroika::Foundation::Traversal {
                     RangeType newValue{endI->GetLowerBound (), max (rEnd, endI->GetUpperBound ())};
                     if (newValue != *endI) {
                         if (sNoisyDebugTrace_) {
-                            DbgTrace ("Updating RHS of subrange element {} from {}/{} to {}/%{}"_f, fSubRanges_.IndexOf (endI),
+                            DbgTrace ("Updating RHS of subrange element {} from {}/{} to {}/{}"_f, fSubRanges_.IndexOf (endI),
                                       static_cast<double> (endI->GetLowerBound ()), static_cast<double> (endI->GetUpperBound ()),
                                       static_cast<double> (newValue.GetLowerBound ()), static_cast<double> (newValue.GetUpperBound ()));
                         }

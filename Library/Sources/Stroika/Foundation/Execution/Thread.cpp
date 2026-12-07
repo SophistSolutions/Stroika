@@ -365,7 +365,7 @@ void Thread::Ptr::Rep_::ApplyPriority (Priority priority)
                 newPThreadPriority = (priorityMax - priorityMin) * .5 + priorityMin;
         }
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Setting os thread priority for thread %{} to %{}"_f, (long long int)(nh), newPThreadPriority);
+        DbgTrace ("Setting os thread priority for thread {} to {}"_f, (long long int)(nh), newPThreadPriority);
 #endif
         /*
          *  \note Slightly simpler to use POSIX pthread_setschedprio - http://pubs.opengroup.org/onlinepubs/9699919799/functions/pthread_setschedprio.html

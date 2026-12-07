@@ -1,6 +1,9 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
+// Comment this in to turn on aggressive noisy DbgTrace in this module (note the extra long name since its in a header)
+//#define Stroika_Foundation_Streams_InputStream_USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Cast.h"
@@ -8,6 +11,10 @@
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Streams/EOFException.h"
 #include "Stroika/Foundation/Streams/EWouldBlock.h"
+#if Stroika_Foundation_Streams_InputStream_USE_NOISY_TRACE_IN_THIS_MODULE_
+#include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Debug/Trace.h"
+#endif
 
 namespace Stroika::Foundation::Streams::InputStream {
 
@@ -418,7 +425,8 @@ namespace Stroika::Foundation::Streams::InputStream {
     String InputStream::Ptr<ELEMENT_TYPE>::ReadAll (size_t upTo) const
         requires (same_as<ELEMENT_TYPE, Character>)
     {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
+#if Stroika_Foundation_Streams_InputStream_USE_NOISY_TRACE_IN_THIS_MODULE_
+        using namespace Characters::Literals;
         Debug::TraceContextBumper ctx{"InputStream::Ptr<Character>::ReadAll", "upTo: {}"_f, upTo};
 #endif
         Require (upTo >= 1);
@@ -443,7 +451,7 @@ namespace Stroika::Foundation::Streams::InputStream {
                 result.Append (span{s, n});
             }
         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
+#if Stroika_Foundation_Streams_InputStream_USE_NOISY_TRACE_IN_THIS_MODULE_
         DbgTrace ("Returning {} characters"_f, result.size ());
 #endif
         return result;
