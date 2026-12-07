@@ -222,15 +222,15 @@ namespace {
     {
         Require (initialChar == '-' or IsJSONDigit_ (initialChar));
 
-        bool containsDot = false;
+        bool isInteger = true; // no fraction, no exponent
         // ACCUMULATE STRING, and then call builtin number parsing functions...
         // This accumulation is NOT as restrictive as it could be - but should accept all valid numbers
         StringBuilder tmp;
         for (char32_t c = initialChar; c != '\0'; c = in.ReadBlocking ().value_or ('\0').As<char32_t> ()) {
             if (IsJSONDigit_ (c) or c == '.' or c == 'e' or c == 'E' or c == '+' or c == '-') [[likely]] {
                 tmp += c;
-                if (c == '.') [[unlikely]] {
-                    containsDot = true;
+                if (c == '.' or c == 'e' or c == 'E') [[unlikely]] {
+                    isInteger = false;
                 }
             }
             else {
@@ -244,14 +244,23 @@ namespace {
         Assert (not tmp.empty ());
         StackBuffer<char32_t> ignoreBuf;
         span<const char32_t>  tmpData = tmp.GetData (&ignoreBuf);
-        if (containsDot) {
-            return VariantValue{Number::ParseQuietly<long double> (tmpData).value_or (NAN)};
+        if (isInteger) {
+            // unsigned where there is no '-', for its wider range
+            if (initialChar == kDash_) {
+                if (auto i = Number::ParseQuietly<long long int> (tmpData)) [[likely]] {
+                    return VariantValue{*i};
+                }
+            }
+            else if (auto u = Number::ParseQuietly<unsigned long long int> (tmpData)) [[likely]] {
+                return VariantValue{*u};
+            }
+            // past 64 bits (JSON's integers have no limit): read as floating point, as boost's parser does
+            if (auto f = Number::ParseQuietly<long double> (tmpData)) {
+                return VariantValue{*f};
+            }
+            return VariantValue{0};
         }
-        else {
-            // if no - use unsigned since has wider range (if no -)
-            return (initialChar == kDash_) ? VariantValue{Number::ParseQuietly<long long int> (tmpData).value_or (0)}
-                                           : VariantValue{Number::ParseQuietly<unsigned long long int> (tmpData).value_or (0)};
-        }
+        return VariantValue{Number::ParseQuietly<long double> (tmpData).value_or (NAN)};
     }
 
     // NOTE: THIS STARTS SEEKED JUST PAST OPENING '{'

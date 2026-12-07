@@ -882,6 +882,31 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_NumbersByEachParser_)
+    {
+        Debug::TraceContextBumper ctx{"JSON_ONLY_NumbersByEachParser_"};
+        // each parser: a number with an exponent but no fraction (as Writer writes 1e-7) is not an integer, and an integer
+        // past 64 bits is still that number - not 0
+        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
+#if __has_include("boost/json.hpp")
+        algorithms.push_back (Variant::JSON::eBoost);
+#endif
+        for (auto algorithm : algorithms) {
+            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
+            auto                  read = [&] (const String& json) { return reader.Read (json).As<double> (); };
+            EXPECT_TRUE (Math::NearlyEquals (read ("1e-07"sv), 1e-7)) << read ("1e-07"sv);
+            EXPECT_TRUE (Math::NearlyEquals (read ("-1E5"sv), -1e5)) << read ("-1E5"sv);
+            EXPECT_TRUE (Math::NearlyEquals (read ("2e+3"sv), 2e3)) << read ("2e+3"sv);
+            EXPECT_TRUE (Math::NearlyEquals (read ("18446744073709551616"sv), 18446744073709551616.0)) << read ("18446744073709551616"sv); // 2^64
+            EXPECT_TRUE (Math::NearlyEquals (read ("-9223372036854775809"sv), -9223372036854775809.0)) << read ("-9223372036854775809"sv);
+            // and an integer stays one (signed or not: boost's parser reads 42 as signed, Stroika's as unsigned)
+            EXPECT_NE (reader.Read (String{"42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
+            EXPECT_NE (reader.Read (String{"-42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_03_CheckCanReadFromSmallBadSrc_)
     {
         auto VerifyThisStringFailsToParse_ = [] (const string& s) {
