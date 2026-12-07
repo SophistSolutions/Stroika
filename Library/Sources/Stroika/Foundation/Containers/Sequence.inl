@@ -13,6 +13,11 @@
 #include "Stroika/Foundation/Debug/Cast.h"
 #include "Stroika/Foundation/Memory/StackBuffer.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Sequence_stdvector;
+}
 namespace Stroika::Foundation::Containers {
 
     /*

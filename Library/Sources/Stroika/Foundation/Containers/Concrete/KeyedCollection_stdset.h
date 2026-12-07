@@ -16,11 +16,12 @@
 
 namespace Stroika::Foundation::Containers::Concrete {
 
-    template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
+    template <typename T, typename KEY_TYPE, typename TRAITS>
     class SortedKeyedCollection_stdset; // avoid issue with #include deadly embrace
 
     template <typename T, typename KEY_TYPE, typename TRAITS = KeyedCollectionSupport::DefaultTraits<T, KEY_TYPE>>
-    using KeyedCollection_stdset [[deprecated ("Since Stroika v3.0d10 - use SortedKeyedCollection_stdset")]] = SortedKeyedCollection_stdset<T>;
+    using KeyedCollection_stdset [[deprecated ("Since Stroika v3.0d10 - use SortedKeyedCollection_stdset")]] =
+        SortedKeyedCollection_stdset<T, KEY_TYPE, TRAITS>;
 
 }
 

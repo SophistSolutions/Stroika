@@ -3,6 +3,11 @@
  */
 #include "Stroika/Foundation/Containers/Concrete/Queue_DoublyLinkedList.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Queue_DoublyLinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

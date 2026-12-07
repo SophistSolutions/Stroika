@@ -5,6 +5,13 @@
 #include "Stroika/Foundation/Containers/Concrete/Association_LinkedList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedAssociation_stdmultimap.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    class Association_Array;
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    class Association_LinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

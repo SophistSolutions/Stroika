@@ -4,6 +4,11 @@
 #include "Stroika/Foundation/Containers/Concrete/Set_Array.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedSet_stdset.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Set_Array;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

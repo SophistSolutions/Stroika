@@ -19,6 +19,11 @@
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
  */
 
+namespace Stroika::Foundation::Containers {
+    template <typename T>
+    class SortedSet; // declared here too: SortedSet.h includes Set.h - whose factory includes this header - before declaring SortedSet
+}
+
 namespace Stroika::Foundation::Containers::Concrete {
 
     using Common::IInOrderComparer;

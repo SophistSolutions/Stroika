@@ -3,6 +3,11 @@
  */
 #include "Stroika/Foundation/Containers/Concrete/Sequence_Array.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Sequence_Array;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

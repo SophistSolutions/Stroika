@@ -3,6 +3,11 @@
  */
 #include "Stroika/Foundation/Containers/Concrete/Bijection_LinkedList.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename DOMAIN_TYPE, typename RANGE_TYPE>
+    class Bijection_LinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

@@ -3,6 +3,11 @@
  */
 #include "Stroika/Foundation/Containers/Concrete/Stack_LinkedList.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Stack_LinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

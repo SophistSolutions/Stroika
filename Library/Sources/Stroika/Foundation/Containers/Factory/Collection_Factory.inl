@@ -5,6 +5,13 @@
 #include "Stroika/Foundation/Containers/Concrete/Collection_LinkedList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedCollection_stdmultiset.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Collection_Array;
+    template <typename T>
+    class Collection_LinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

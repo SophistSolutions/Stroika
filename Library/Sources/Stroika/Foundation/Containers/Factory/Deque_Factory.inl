@@ -3,6 +3,11 @@
  */
 #include "Stroika/Foundation/Containers/Concrete/Deque_DoublyLinkedList.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T>
+    class Deque_DoublyLinkedList;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*

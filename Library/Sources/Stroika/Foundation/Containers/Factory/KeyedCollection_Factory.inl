@@ -5,6 +5,11 @@
 #include "Stroika/Foundation/Containers/Concrete/KeyedCollection_HashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedKeyedCollection_stdset.h"
 
+namespace Stroika::Foundation::Containers::Concrete {
+    // avoid issue with #include deadly embrace
+    template <typename T, typename KEY_TYPE, typename TRAITS>
+    class KeyedCollection_HashTable;
+}
 namespace Stroika::Foundation::Containers::Factory {
 
     /*
