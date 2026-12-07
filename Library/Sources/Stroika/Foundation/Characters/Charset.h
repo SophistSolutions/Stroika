@@ -49,8 +49,8 @@ namespace Stroika::Foundation::Characters {
         nonvirtual string AsNarrowSDKString () const;
 
     public:
-        nonvirtual strong_ordering operator<=> (const Charset& rhs) const;
-        nonvirtual bool            operator== (const Charset& rhs) const;
+        nonvirtual weak_ordering operator<=> (const Charset& rhs) const; // weak: names compare case-insensitively ("UTF-8", "utf-8")
+        nonvirtual bool          operator== (const Charset& rhs) const;
 
     private:
         struct Rep_;

@@ -1879,6 +1879,8 @@ namespace Stroika::Foundation::Characters {
     };
 
     /**
+     *  \note weak_ordering: its CompareOptions is chosen at run time, and with eCaseInsensitive "Hello" and "HELLO" compare
+     *        equivalent, though they differ. String's own operator<=> (always case-sensitive) is strong_ordering.
      */
     struct String::ThreeWayComparer : Common::ComparisonRelationDeclarationBase<Common::ComparisonRelationType::eThreeWayCompare> {
         /**
@@ -1890,15 +1892,15 @@ namespace Stroika::Foundation::Characters {
          * Extra overloads a slight performance improvement
          */
         template <IConvertibleToString LT, IConvertibleToString RT>
-        nonvirtual strong_ordering operator() (LT&& lhs, RT&& rhs) const;
+        nonvirtual weak_ordering operator() (LT&& lhs, RT&& rhs) const;
 
         CompareOptions fCompareOptions;
 
     private:
         template <Private_::ICanBeTreatedAsSpanOfCharacter_ LT, Private_::ICanBeTreatedAsSpanOfCharacter_ RT>
-        strong_ordering Cmp_ (LT&& lhs, RT&& rhs) const;
+        weak_ordering Cmp_ (LT&& lhs, RT&& rhs) const;
         template <Private_::ICanBeTreatedAsSpanOfCharacter_ LT, Private_::ICanBeTreatedAsSpanOfCharacter_ RT>
-        strong_ordering Cmp_Generic_ (LT&& lhs, RT&& rhs) const;
+        weak_ordering Cmp_Generic_ (LT&& lhs, RT&& rhs) const;
     };
 
     /**

@@ -177,7 +177,7 @@ namespace Stroika::Foundation::IO::Network {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fFragment_ = fragment;
     }
-    inline strong_ordering URI::operator<=> (const URI& rhs) const
+    inline weak_ordering URI::operator<=> (const URI& rhs) const
     {
         return URI::TWC_ (*this, rhs);
     }

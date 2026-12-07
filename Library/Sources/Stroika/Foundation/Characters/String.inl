@@ -1107,15 +1107,22 @@ namespace Stroika::Foundation::Characters {
         size_t to = (count == npos) ? thisLen : (from + min (thisLen, count));
         return SubString_ (accessor, from, to);
     }
+    namespace Private_ {
+        // a case-sensitive compare's result, as the strong_ordering it is: strings it calls equivalent are identical
+        constexpr strong_ordering CaseSensitiveAsStrong_ (weak_ordering r)
+        {
+            return r < 0 ? strong_ordering::less : (r > 0 ? strong_ordering::greater : strong_ordering::equal);
+        }
+    }
     inline strong_ordering String::operator<=> (const String& rhs) const
     {
-        return ThreeWayComparer{}(*this, rhs);
+        return Private_::CaseSensitiveAsStrong_ (ThreeWayComparer{}(*this, rhs));
     }
     template <IConvertibleToString T>
     inline strong_ordering String::operator<=> (T&& rhs) const
         requires (not same_as<remove_cvref_t<T>, String>)
     {
-        return ThreeWayComparer{}(*this, forward<T> (rhs));
+        return Private_::CaseSensitiveAsStrong_ (ThreeWayComparer{}(*this, forward<T> (rhs)));
     }
     inline bool String::operator== (const String& rhs) const
     {
@@ -1243,7 +1250,7 @@ namespace Stroika::Foundation::Characters {
     {
     }
     template <Private_::ICanBeTreatedAsSpanOfCharacter_ LT, Private_::ICanBeTreatedAsSpanOfCharacter_ RT>
-    inline strong_ordering String::ThreeWayComparer::Cmp_ (LT&& lhs, RT&& rhs) const
+    inline weak_ordering String::ThreeWayComparer::Cmp_ (LT&& lhs, RT&& rhs) const
     {
         // optimize very common case of ASCII String vs ASCII String
         if constexpr (same_as<remove_cvref_t<LT>, String> and same_as<remove_cvref_t<RT>, String>) {
@@ -1256,7 +1263,7 @@ namespace Stroika::Foundation::Characters {
         return Cmp_Generic_ (forward<LT> (lhs), forward<RT> (rhs));
     }
     template <Private_::ICanBeTreatedAsSpanOfCharacter_ LT, Private_::ICanBeTreatedAsSpanOfCharacter_ RT>
-    strong_ordering String::ThreeWayComparer::Cmp_Generic_ (LT&& lhs, RT&& rhs) const
+    weak_ordering String::ThreeWayComparer::Cmp_Generic_ (LT&& lhs, RT&& rhs) const
     {
         // separate function - cuz large stackframe and on windows generates chkstk calls, so dont have in
         // same frame where we do optimizations
@@ -1267,7 +1274,7 @@ namespace Stroika::Foundation::Characters {
                                    Private_::AsSpanOfCharacters_ (forward<RT> (rhs), &ignore2), fCompareOptions);
     }
     template <IConvertibleToString LT, IConvertibleToString RT>
-    inline strong_ordering String::ThreeWayComparer::operator() (LT&& lhs, RT&& rhs) const
+    inline weak_ordering String::ThreeWayComparer::operator() (LT&& lhs, RT&& rhs) const
     {
         if constexpr (Private_::ICanBeTreatedAsSpanOfCharacter_<LT> and Private_::ICanBeTreatedAsSpanOfCharacter_<RT>) {
             return Cmp_ (forward<LT> (lhs), forward<RT> (rhs));

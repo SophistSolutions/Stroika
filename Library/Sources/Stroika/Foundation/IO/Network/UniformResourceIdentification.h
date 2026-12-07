@@ -170,7 +170,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const SchemeType& rhs) const;
+        nonvirtual weak_ordering operator<=> (const SchemeType& rhs) const; // weak: schemes compare case-insensitively
 
     public:
         /**
@@ -178,7 +178,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual bool operator== (const SchemeType& rhs) const;
 
     private:
-        static strong_ordering TWC_ (const SchemeType& lhs, const SchemeType& rhs); // utility code share between c++17 and c++20 versions
+        static weak_ordering TWC_ (const SchemeType& lhs, const SchemeType& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         nonvirtual optional<PortType> GetDefaultPort () const;
@@ -284,7 +284,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const Host& rhs) const;
+        nonvirtual weak_ordering operator<=> (const Host& rhs) const; // weak: registered names compare case-insensitively
 
     public:
         /**
@@ -292,7 +292,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual bool operator== (const Host& rhs) const;
 
     private:
-        static strong_ordering TWC_ (const Host& lhs, const Host& rhs); // utility code share between c++17 and c++20 versions
+        static weak_ordering TWC_ (const Host& lhs, const Host& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         /**
@@ -544,7 +544,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const Authority& rhs) const;
+        nonvirtual weak_ordering operator<=> (const Authority& rhs) const; // weak: its host compares case-insensitively
 
     public:
         /**
@@ -552,7 +552,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual bool operator== (const Authority& rhs) const;
 
     private:
-        static strong_ordering TWC_ (const Authority& lhs, const Authority& rhs); // utility code share between c++17 and c++20 versions
+        static weak_ordering TWC_ (const Authority& lhs, const Authority& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         /**

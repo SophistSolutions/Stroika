@@ -158,9 +158,9 @@ weak_ordering ClientConfiguration::operator<=> (const ClientConfiguration& rhs) 
     }
     return SortedSet<String>{fScopes} <=> SortedSet<String>{rhs.fScopes};
 #else
-    strong_ordering tmp = tie (fProvider, fApplicationID, fRedirectURLs, fClientSecret) <=>
-                          std::tie (rhs.fProvider, rhs.fApplicationID, rhs.fRedirectURLs, rhs.fClientSecret);
-    if (tmp == strong_ordering::equal) {
+    weak_ordering tmp = tie (fProvider, fApplicationID, fRedirectURLs, fClientSecret) <=>
+                        std::tie (rhs.fProvider, rhs.fApplicationID, rhs.fRedirectURLs, rhs.fClientSecret);
+    if (tmp == 0) {
         return SortedSet<String>{fScopes} <=> SortedSet<String>{rhs.fScopes};
     }
     return tmp;

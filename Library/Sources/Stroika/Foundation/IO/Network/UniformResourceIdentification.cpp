@@ -90,7 +90,7 @@ optional<PortType> SchemeType::GetDefaultPort () const
     return kPredefined_.Lookup (*this);
 }
 
-strong_ordering SchemeType::TWC_ (const SchemeType& lhs, const SchemeType& rhs)
+weak_ordering SchemeType::TWC_ (const SchemeType& lhs, const SchemeType& rhs)
 {
     using namespace Characters;
     return String::ThreeWayComparer{eCaseInsensitive}(lhs, rhs);

@@ -531,17 +531,20 @@ namespace Stroika::Foundation::Characters {
         /**
          *  utility to compare an array of characters, like strcmp (), except with param saying if case sensitive or insensitive.
          *
+         *  \note weak_ordering, because co may be eCaseInsensitive - then "Hello" and "HELLO" compare equivalent, though they
+         *        differ. With eWithCase, arrays that compare equivalent are identical.
+         *
          *  \todo   Consider if this should be somehow packaged with Character::ThreeWayComparer?
          */
         template <IUNICODECanUnambiguouslyConvertFrom CHAR_T, size_t E1, size_t E2>
-        static constexpr strong_ordering Compare (span<const CHAR_T, E1> lhs, span<const CHAR_T, E2> rhs, CompareOptions co) noexcept;
+        static constexpr weak_ordering Compare (span<const CHAR_T, E1> lhs, span<const CHAR_T, E2> rhs, CompareOptions co) noexcept;
 
     private:
         char32_t fCharacterCode_;
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika 3.0d1, use span based Compare")]] static strong_ordering
+        [[deprecated ("Since Stroika 3.0d1, use span based Compare")]] static weak_ordering
         Compare (const Character* lhsStart, const Character* lhsEnd, const Character* rhsStart, const Character* rhsEnd, CompareOptions co) noexcept
         {
             return Compare (span{lhsStart, lhsEnd}, span{rhsStart, rhsEnd}, co);

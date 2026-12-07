@@ -378,7 +378,7 @@ namespace Stroika::Foundation::IO::Network {
     public:
         /**
          */
-        nonvirtual strong_ordering operator<=> (const URI& rhs) const;
+        nonvirtual weak_ordering operator<=> (const URI& rhs) const; // weak: its scheme and host compare case-insensitively
 
     public:
         /**
@@ -386,7 +386,7 @@ namespace Stroika::Foundation::IO::Network {
         nonvirtual bool operator== (const URI& rhs) const;
 
     private:
-        static strong_ordering TWC_ (const URI& lhs, const URI& rhs); // utility code share between c++17 and c++20 versions
+        static weak_ordering TWC_ (const URI& lhs, const URI& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         /**

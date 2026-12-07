@@ -52,7 +52,7 @@ string Charset::AsNarrowSDKString () const
     return fRep_->fValue.AsNarrowSDKString ();
 }
 
-strong_ordering Charset::operator<=> (const Charset& rhs) const
+weak_ordering Charset::operator<=> (const Charset& rhs) const
 {
     return String ::ThreeWayComparer{eCaseInsensitive}(fRep_->fValue, rhs.fRep_->fValue);
 }

@@ -408,7 +408,7 @@ URI URI::Combine (const URI& overridingURI) const
     return result;
 }
 
-strong_ordering URI::TWC_ (const URI& lhs, const URI& rhs)
+weak_ordering URI::TWC_ (const URI& lhs, const URI& rhs)
 {
     using namespace UniformResourceIdentification;
     if (auto cmp = Common::StdCompat::compare_three_way{}(lhs.GetScheme (), rhs.GetScheme ()); cmp != strong_ordering::equal) {

@@ -25,7 +25,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         : inherited{s}
     {
     }
-    inline strong_ordering SchemeType::operator<=> (const SchemeType& rhs) const
+    inline weak_ordering SchemeType::operator<=> (const SchemeType& rhs) const
     {
         return TWC_ (*this, rhs);
     }
@@ -96,7 +96,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
             return As<String> (pctEncode.value_or (ePCTEncoded)).AsASCII (); // may throw due to non-ascii characters...
         }
     }
-    inline strong_ordering Host::operator<=> (const Host& rhs) const
+    inline weak_ordering Host::operator<=> (const Host& rhs) const
     {
         return TWC_ (*this, rhs);
     }
@@ -104,7 +104,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         return TWC_ (*this, rhs) == 0;
     }
-    inline strong_ordering Host::TWC_ (const Host& lhs, const Host& rhs)
+    inline weak_ordering Host::TWC_ (const Host& lhs, const Host& rhs)
     {
         if (strong_ordering cmp = Common::StdCompat::compare_three_way{}(lhs.AsInternetAddress (), rhs.AsInternetAddress ());
             cmp != strong_ordering::equal) {
@@ -202,7 +202,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         fUserInfo_ = userInfo;
     }
-    inline strong_ordering Authority::operator<=> (const Authority& rhs) const
+    inline weak_ordering Authority::operator<=> (const Authority& rhs) const
     {
         return TWC_ (*this, rhs);
     }
@@ -210,7 +210,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         return TWC_ (*this, rhs) == 0;
     }
-    inline strong_ordering Authority::TWC_ (const Authority& lhs, const Authority& rhs)
+    inline weak_ordering Authority::TWC_ (const Authority& lhs, const Authority& rhs)
     {
         if (auto cmp = Common::StdCompat::compare_three_way{}(lhs.GetHost (), rhs.GetHost ()); cmp != strong_ordering::equal) {
             return cmp;
