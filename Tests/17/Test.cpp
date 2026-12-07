@@ -5,7 +5,10 @@
 //      \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <algorithm>
 #include <iostream>
+#include <random>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/Collection.h"
 
@@ -13,6 +16,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_Array.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_HashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_LinkedList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
@@ -38,6 +42,7 @@ using Test::ArchtypeClasses::OnlyCopyableMoveableAndTotallyOrdered;
 
 using Concrete::Mapping_Array;
 using Concrete::Mapping_HashTable;
+using Concrete::Mapping_InsertionOrderedHashTable;
 using Concrete::Mapping_LinkedList;
 using Concrete::SortedMapping_SkipList;
 using Concrete::SortedMapping_stdmap;
@@ -150,6 +155,307 @@ namespace {
             DbgTrace ("fred.max_load_factor={}"_f, fred.max_load_factor ());
         }
         DoTestForConcreteContainer_<Mapping_HashTable<size_t, size_t>> ();
+    }
+}
+
+namespace {
+    namespace InsertionOrdered_ {
+        // for key types std::hash does not know
+        template <typename T>
+        struct AsIntsHasher {
+            size_t operator() (const T& v) const
+            {
+                return hash<size_t>{}(static_cast<size_t> (v));
+            }
+        };
+        // m's keys, in iteration order
+        template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+        vector<KEY_TYPE> Keys (const Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>& m)
+        {
+            vector<KEY_TYPE> result;
+            for (const auto& kvp : m) {
+                result.push_back (kvp.fKey);
+            }
+            return result;
+        }
+    }
+
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable"};
+        using InsertionOrdered_::AsIntsHasher;
+        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<size_t, size_t>> ();
+        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>> (
+            [] () {
+                return Mapping_InsertionOrderedHashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>{
+                    AsIntsHasher<OnlyCopyableMoveableAndTotallyOrdered>{}, equal_to<OnlyCopyableMoveableAndTotallyOrdered>{}};
+            },
+            equal_to<OnlyCopyableMoveableAndTotallyOrdered>{});
+        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>> (
+            [] () {
+                return Mapping_InsertionOrderedHashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>{
+                    AsIntsHasher<OnlyCopyableMoveable>{}, AsIntsEqualsComparer<OnlyCopyableMoveable>{}};
+            },
+            AsIntsEqualsComparer<OnlyCopyableMoveable>{});
+    }
+
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Order_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Order_"};
+        using Characters::String;
+        using InsertionOrdered_::Keys;
+        using V = vector<String>;
+        Mapping_InsertionOrderedHashTable<String, int> m;
+        m.Add ("zebra", 1);
+        m.Add ("apple", 2);
+        m.Add ("mango", 3);
+        EXPECT_EQ (Keys (m), (V{"zebra", "apple", "mango"})); // the order added: not sorted, nor hashed (#1224)
+
+        // adding a key already present replaces its value in place: it keeps its position
+        EXPECT_FALSE (m.Add ("apple", 20));
+        EXPECT_EQ (Keys (m), (V{"zebra", "apple", "mango"}));
+        EXPECT_EQ (m["apple"], 20);
+        EXPECT_FALSE (m.Add ("zebra", 10, AddReplaceMode::eAddIfMissing));
+        EXPECT_EQ (Keys (m), (V{"zebra", "apple", "mango"}));
+        EXPECT_EQ (m["zebra"], 1);
+
+        // removing leaves the others in their order; added back, a key goes at the end
+        m.Remove ("apple");
+        EXPECT_EQ (Keys (m), (V{"zebra", "mango"}));
+        m.Add ("apple", 2);
+        EXPECT_EQ (Keys (m), (V{"zebra", "mango", "apple"}));
+        m.Remove ("apple"); // the last, so no tombstone is left at the end
+        m.Add ("kiwi", 4);
+        EXPECT_EQ (Keys (m), (V{"zebra", "mango", "kiwi"}));
+
+        // copy on write: each copy keeps the order it had, and changes on its own
+        Mapping_InsertionOrderedHashTable<String, int> m2 = m;
+        m2.Remove ("zebra");
+        m2.Add ("fig", 5);
+        EXPECT_EQ (Keys (m), (V{"zebra", "mango", "kiwi"}));
+        EXPECT_EQ (Keys (m2), (V{"mango", "kiwi", "fig"}));
+        Mapping<String, int> asMapping = m2; // the archetype shares the rep - and its order
+        EXPECT_EQ (Keys (asMapping), (V{"mango", "kiwi", "fig"}));
+
+        // CloneEmpty () keeps the backend: so RemoveAll () then adds, and Where (), keep order
+        asMapping.RemoveAll ();
+        asMapping.Add ("pear", 1);
+        asMapping.Add ("banana", 2);
+        asMapping.Add ("cherry", 3);
+        EXPECT_EQ (Keys (asMapping), (V{"pear", "banana", "cherry"}));
+        EXPECT_EQ (Keys (asMapping.Where ([] (const String& k) { return k != "banana"; })), (V{"pear", "cherry"}));
+        EXPECT_EQ (Keys (m2), (V{"mango", "kiwi", "fig"}));
+
+        // updating through an iterator moves nothing
+        for (Iterator<KeyValuePair<String, int>> i = m.begin (); i != m.end (); ++i) {
+            m.Update (i, i->fValue * 100, &i);
+        }
+        EXPECT_EQ (Keys (m), (V{"zebra", "mango", "kiwi"}));
+        EXPECT_EQ (m["kiwi"], 400);
+
+        // an initializer_list with a key twice: the second value replaces the first, in its place
+        Mapping_InsertionOrderedHashTable<String, int> m3{{"b", 1}, {"a", 2}, {"b", 3}};
+        EXPECT_EQ (Keys (m3), (V{"b", "a"}));
+        EXPECT_EQ (m3["b"], 3);
+
+        // reserve () and shrink_to_fit () move nothing either
+        m3.reserve (100);
+        EXPECT_GE (m3.capacity (), 100u);
+        m3.Add ("c", 4);
+        m3.shrink_to_fit ();
+        EXPECT_EQ (m3.capacity (), 3u);
+        EXPECT_EQ (Keys (m3), (V{"b", "a", "c"}));
+
+        // built directly as the data structure (no virtual call an add), then moved in
+        Mapping_InsertionOrderedHashTable<String, int>::INSERTION_ORDERED_HASHTABLE<> ht;
+        ht.Add ("y", 1);
+        ht.Add ("x", 2);
+        Mapping_InsertionOrderedHashTable<String, int> m4{move (ht)};
+        EXPECT_EQ (Keys (m4), (V{"y", "x"}));
+        EXPECT_EQ (m4["x"], 2);
+        EXPECT_EQ (ht.size (), 0u); // moved from, it is empty - and usable
+        ht.Add ("z", 3);
+        EXPECT_EQ (ht.size (), 1u);
+    }
+
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Large_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Large_"};
+        using InsertionOrdered_::Keys;
+        constexpr int                               kN = 5000;
+        Mapping_InsertionOrderedHashTable<int, int> m;
+        vector<int>                                 order;
+        for (int i = 0; i < kN; ++i) {
+            int key = (i * 7919) % kN; // 7919 is prime: every key in [0, kN) once, scrambled
+            m.Add (key, -key);
+            order.push_back (key);
+        }
+        EXPECT_EQ (Keys (m), order);
+
+        // remove two keys in three while iterating: the iterator passes compaction (once tombstones outnumber elements)
+        EXPECT_EQ (m.RemoveAll ([] (const KeyValuePair<int, int>& kvp) { return kvp.fKey % 3 != 0; }), static_cast<size_t> (kN - (kN + 2) / 3));
+        erase_if (order, [] (int k) { return k % 3 != 0; });
+        EXPECT_EQ (Keys (m), order);
+        for (int k = 0; k < kN; ++k) {
+            EXPECT_EQ (m.LookupValue (k, 1), k % 3 == 0 ? -k : 1);
+        }
+
+        // added back, the removed keys go at the end, in the order added
+        for (int k = 0; k < kN; ++k) {
+            if (k % 3 != 0) {
+                EXPECT_TRUE (m.Add (k, -k));
+                order.push_back (k);
+            }
+        }
+        EXPECT_EQ (Keys (m), order);
+        m.shrink_to_fit ();
+        EXPECT_EQ (m.capacity (), m.size ());
+        EXPECT_EQ (Keys (m), order);
+    }
+
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_AgainstModel_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_AgainstModel_"};
+        // the model: a vector in insertion order, changed as Mapping_InsertionOrderedHashTable promises to change
+        using KVP      = KeyValuePair<int, int>;
+        auto modelFind = [] (vector<KVP>& model, int key) {
+            return find_if (model.begin (), model.end (), [=] (const KVP& kvp) { return kvp.fKey == key; });
+        };
+        constexpr int kKeys = 40; // so the table grows past, and shrinks back below, kMaxUnindexed
+        mt19937       rng{1224};  // fixed, so a failure repeats
+        auto          randomBelow = [&] (size_t n) { return uniform_int_distribution<size_t>{0, n - 1}(rng); };
+        Mapping_InsertionOrderedHashTable<int, int> m;
+        vector<KVP>                                 model;
+        // a copy of m - sharing its rep until one changes - checked against the model as it was, so each change to m copies on write
+        optional<Mapping_InsertionOrderedHashTable<int, int>> snapshot;
+        vector<KVP>                                           snapshotModel;
+        for (int step = 0; step < 4000; ++step) {
+            int key = static_cast<int> (randomBelow (kKeys));
+            switch (randomBelow (12)) {
+                case 0:
+                case 1:
+                case 2: {
+                    int  v     = static_cast<int> (randomBelow (1000));
+                    auto mi    = modelFind (model, key);
+                    bool isNew = mi == model.end ();
+                    EXPECT_EQ (m.Add (key, v), isNew);
+                    if (isNew) {
+                        model.push_back (KVP{key, v});
+                    }
+                    else {
+                        mi->fValue = v;
+                    }
+                } break;
+                case 3: {
+                    int  v     = static_cast<int> (randomBelow (1000));
+                    bool isNew = modelFind (model, key) == model.end ();
+                    EXPECT_EQ (m.Add (key, v, AddReplaceMode::eAddIfMissing), isNew);
+                    if (isNew) {
+                        model.push_back (KVP{key, v});
+                    }
+                } break;
+                case 4:
+                case 5:
+                case 6: {
+                    auto mi = modelFind (model, key);
+                    EXPECT_EQ (m.RemoveIf (key), mi != model.end ());
+                    if (mi != model.end ()) {
+                        model.erase (mi);
+                    }
+                } break;
+                case 7: {
+                    // remove while iterating (Remove (i, &nextI))
+                    int modulus = 2 + static_cast<int> (randomBelow (4));
+                    m.RemoveAll ([=] (const KVP& kvp) { return kvp.fValue % modulus == 0; });
+                    erase_if (model, [=] (const KVP& kvp) { return kvp.fValue % modulus == 0; });
+                } break;
+                case 8: {
+                    if (not model.empty ()) {
+                        size_t        n = randomBelow (model.size ());
+                        Iterator<KVP> i = m.begin ();
+                        for (size_t j = 0; j < n; ++j) {
+                            ++i;
+                        }
+                        int v = static_cast<int> (randomBelow (1000));
+                        m.Update (i, v, &i);
+                        EXPECT_EQ (i->fKey, model[n].fKey); // nextI is at the updated element still
+                        model[n].fValue = v;
+                    }
+                } break;
+                case 9: {
+                    snapshot      = m;
+                    snapshotModel = model;
+                } break;
+                case 10: {
+                    // a copy changes on its own
+                    Mapping_InsertionOrderedHashTable<int, int> aCopy      = m;
+                    vector<KVP>                                 aCopyModel = model;
+                    aCopy.Add (kKeys, step);
+                    aCopyModel.push_back (KVP{kKeys, step});
+                    aCopy.RemoveIf (key);
+                    if (auto mi = modelFind (aCopyModel, key); mi != aCopyModel.end ()) {
+                        aCopyModel.erase (mi);
+                    }
+                    EXPECT_TRUE (aCopy.SequentialEquals (aCopyModel));
+                } break;
+                case 11: {
+                    switch (randomBelow (4)) {
+                        case 0:
+                            m.reserve (m.size () + randomBelow (50));
+                            break;
+                        case 1:
+                            m.shrink_to_fit ();
+                            break;
+                        case 2:
+                            snapshot = nullopt;
+                            break;
+                        case 3:
+                            if (randomBelow (5) == 0) {
+                                m.RemoveAll ();
+                                model.clear ();
+                            }
+                            break;
+                    }
+                } break;
+            }
+            EXPECT_EQ (m.size (), model.size ());
+            EXPECT_TRUE (m.SequentialEquals (model));
+            EXPECT_EQ (m.ContainsKey (key), modelFind (model, key) != model.end ());
+            if (snapshot) {
+                EXPECT_TRUE (snapshot->SequentialEquals (snapshotModel));
+            }
+        }
+    }
+
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Lifetimes_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Lifetimes_"};
+        // each key and value destroyed exactly once: a removed one at once (a tombstone holds none), the rest by compaction,
+        // copy on write, and the destructor
+        using T                 = OnlyCopyableMoveable;
+        const size_t liveBefore = T::GetTotalLiveCount ();
+        {
+            Mapping_InsertionOrderedHashTable<T, T> m{InsertionOrdered_::AsIntsHasher<T>{}, AsIntsEqualsComparer<T>{}};
+            for (size_t i = 0; i < 100; ++i) {
+                m.Add (i, i);
+            }
+            EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 200);
+            for (size_t i = 0; i < 100; i += 2) {
+                m.Remove (i);
+            }
+            EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 100);
+            Mapping_InsertionOrderedHashTable<T, T> aCopy = m;
+            aCopy.Add (1000, 1000); // copies the entries - tombstones too - before adding
+            EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 202);
+            for (size_t i = 1; i < 100; i += 4) {
+                m.Remove (i); // tombstones come to outnumber the elements: compaction
+            }
+            EXPECT_EQ (m.size (), 25u);
+            EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 50 + 102);
+            m.shrink_to_fit ();
+            EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 50 + 102);
+        }
+        EXPECT_EQ (T::GetTotalLiveCount (), liveBefore);
     }
 }
 
@@ -277,6 +583,7 @@ namespace {
         };
         mTest (Mapping<int, int>{});
         mTest (Mapping_HashTable<int, int>{});
+        mTest (Mapping_InsertionOrderedHashTable<int, int>{});
         mTest (Mapping_LinkedList<int, int>{});
         mTest (Mapping_Array<int, int>{});
         mTest (SortedMapping_SkipList<int, int>{});

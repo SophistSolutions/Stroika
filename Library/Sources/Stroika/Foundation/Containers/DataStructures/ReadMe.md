@@ -67,6 +67,9 @@ Overview
   
 - [HashTable\<KEY_TYPE, MAPPED_TYPE, TRAITS>](HashTable.h)
   - hash table implementation (open hashing, or separate chaining)
+
+- [InsertionOrderedHashTable\<KEY_TYPE, MAPPED_TYPE, KEY_HASHER, KEY_EQUALS_COMPARER>](InsertionOrderedHashTable.h)
+  - hash table that iterates in the order its keys were added (an array of entries in that order, plus a hashed index)
   
 - [LinkedList\<T>](LinkedList.h)
   - standard singly linked non-intrusive linked list

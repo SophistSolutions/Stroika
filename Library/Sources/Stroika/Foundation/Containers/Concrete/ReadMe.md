@@ -26,6 +26,7 @@ This folder contains all the Stroika Library Foundation::Containers::Concrete so
   - [KeyedCollection_LinkedList](KeyedCollection_LinkedList.h)
   - [Mapping_Array](Mapping_Array.h)
   - [Mapping_HashTable](Mapping_HashTable.h)
+  - [Mapping_InsertionOrderedHashTable](Mapping_InsertionOrderedHashTable.h)
   - [Mapping_LinkedList](Mapping_LinkedList.h)
   - [MultiSet_Array](MultiSet_Array.h)
   - [MultiSet_LinkedList](MultiSet_LinkedList.h)

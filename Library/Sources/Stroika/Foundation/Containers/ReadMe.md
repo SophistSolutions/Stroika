@@ -120,7 +120,7 @@ For example, a Stack\<T>, or Set\<T>, or Sequence\<T>. Unlike std c++ container 
 - [Mapping\<KEY_TYPE, VALUE_TYPE>](Mapping.h)
   - Allows for the association of two elements: a key and a value. The key UNIQUELY specifies its associated value
   - A collection of elements where each time you add something, the MultiSet tallies the number of times that thing has been entered. This is not a commonly used class, but handy when you want to count things
-  - Supported backends: [Array](Concrete/Mapping_Array_.h), [LinkedList](Concrete/Mapping_LinkedList_.h), [SkipList](Concrete/SortedMapping_SkipList.h),  [SkipList](Concrete/SortedMapping_SkipList.h),  [std::map](Concrete/SortedMapping_stdmap.h)
+  - Supported backends: [Array](Concrete/Mapping_Array.h), [HashTable](Concrete/Mapping_HashTable.h), [InsertionOrderedHashTable](Concrete/Mapping_InsertionOrderedHashTable.h) (iterates in the order its keys were added), [LinkedList](Concrete/Mapping_LinkedList.h), [SkipList](Concrete/SortedMapping_SkipList.h), [std::map](Concrete/SortedMapping_stdmap.h)
 - [PriorityQueue\<T>](PriorityQueue.h)
   - PriorityQueues are a like a Queue that allows retrieval based the priority assigned an item
   - NYI
