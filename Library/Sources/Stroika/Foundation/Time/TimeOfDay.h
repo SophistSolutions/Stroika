@@ -100,9 +100,10 @@ namespace Stroika::Foundation::Time {
     class TimeOfDay {
     public:
         /**
-         * NB: The maximum value in a TimeOfDay struct is one less than kMaxSecondsPerDay
+         *  \brief the seconds in a day, 86400: a TimeOfDay's whole seconds since midnight are fewer (kMax is 23:59:59.999999999)
          */
-        static constexpr uint32_t kMaxSecondsPerDay = 60 * 60 * 24u; // nb: 86400: wont fit in uint16_t
+        static constexpr uint32_t kSecondsPerDay = 60 * 60 * 24u; // too many for a uint16_t
+        [[deprecated ("Since Stroika v3.0d26 - use kSecondsPerDay")]] static constexpr uint32_t kMaxSecondsPerDay = kSecondsPerDay;
 
     public:
         /**
@@ -115,11 +116,14 @@ namespace Stroika::Foundation::Time {
          *          12.1 seconds is stored just below 12.1), a finer integral one truncated.
          *
          *  \pre the time is within one day - unless validationStrategy is eThrow, which throws a FormatException instead:
-         *          o   t < kMaxSecondsPerDay
-         *          o   hour < 24, minute < 60, seconds <= 60 (60 for a leap second, counted into the next minute),
-         *              nanoseconds < 1,000,000,000, and the time they make before midnight (so not 23:59:60)
+         *          o   t < kSecondsPerDay
+         *          o   hour < 24, minute < 60, seconds <= 60 (60, a leap second, is read as 59), nanoseconds < 1,000,000,000
          *          o   0 <= sinceMidnight < 24 hours
          *          o   0 <= hms < 24 hours
+         *
+         *  \note A second of 60 - a leap second, which ISO 8601, a tm and strftime's %S allow - is read as 59, so 23:59:60 is
+         *        23:59:59: a TimeOfDay, like POSIX time and std::chrono's system_clock, counts no leap seconds. Every reader
+         *        does the same - ISO 8601 and RFC 1123 text, the locale's formats, a tm, a Windows SYSTEMTIME.
          */
         constexpr explicit TimeOfDay (uint32_t t);
         explicit TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStrategy); ///< \brief checked as validationStrategy says
@@ -215,6 +219,14 @@ namespace Stroika::Foundation::Time {
         static Common::StdCompat::expected<TimeOfDay, FormatException> ParseQuietly (const String& rep, const String& formatPattern);
         static Common::StdCompat::expected<TimeOfDay, FormatException> ParseQuietly (const String& rep, const locale& l, const String& formatPattern);
 
+    public:
+        /**
+         *  \brief the checked constructor's TimeOfDay - or, if hour, minute, seconds and nanoseconds make no time of day (its
+         *         \pre), the FormatException it would throw: TimeOfDay{h, m, s, ns, eThrow} is ThrowIfFailed (MakeQuietly (h, m, s, ns))
+         */
+        static Common::StdCompat::expected<TimeOfDay, FormatException> MakeQuietly (unsigned int hour, unsigned int minute,
+                                                                                    unsigned int seconds, unsigned int nanoseconds = 0);
+
     private:
         // this requires rep!= ""
         static optional<TimeOfDay> ParseQuietly_ (const wstring& rep, const String& formatPattern);
@@ -249,7 +261,7 @@ namespace Stroika::Foundation::Time {
         /**
          *  \brief whole seconds since midnight - the fraction of the last is GetNanoseconds ()
          *
-         *  \post {return} < kMaxSecondsPerDay
+         *  \post {return} < kSecondsPerDay
          */
         nonvirtual constexpr uint32_t GetAsSecondsCount () const;
 
@@ -352,7 +364,7 @@ namespace Stroika::Foundation::Time {
         friend class DateTime;
 
     private:
-        uint32_t fSeconds_{};     // since midnight: < kMaxSecondsPerDay
+        uint32_t fSeconds_{};     // since midnight: < kSecondsPerDay
         uint32_t fNanoseconds_{}; // the fraction of that second: < 1,000,000,000
     };
 

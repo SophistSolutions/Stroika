@@ -183,19 +183,28 @@ namespace {
 }
 #endif
 
+auto TimeOfDay::MakeQuietly (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds)
+    -> Common::StdCompat::expected<TimeOfDay, FormatException>
+{
+    // checked before the value is made: in a Release build Require is an assumption ([[assume]]), so arguments it rejects must
+    // never reach it. A second of 60 - a leap second - is allowed: the constructor reads it as 59
+    if (hour >= 24 or minute >= 60 or seconds > 60 or nanoseconds >= 1'000'000'000) [[unlikely]] {
+        return Common::StdCompat::unexpected<FormatException>{FormatException::kThe};
+    }
+    return TimeOfDay{hour, minute, seconds, nanoseconds};
+}
+
 TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds, DataExchange::ValidationStrategy validationStrategy)
     : TimeOfDay{0u}
 {
-    // checked before the value is made: in a Release build Require is an assumption ([[assume]]), so arguments it rejects must
-    // never reach it. The last check is 23:59:60 - a leap second, where it would make midnight
-    if (hour >= 24 or minute >= 60 or seconds > 60 or nanoseconds >= 1'000'000'000 or (hour * 60 + minute) * 60 + seconds >= kMaxSecondsPerDay)
-        [[unlikely]] {
+    auto t = MakeQuietly (hour, minute, seconds, nanoseconds);
+    if (not t) [[unlikely]] {
         if (validationStrategy == DataExchange::ValidationStrategy::eThrow) {
-            Execution::Throw (FormatException::kThe);
+            Execution::Throw (t.error ());
         }
         Require (false);
     }
-    *this = TimeOfDay{hour, minute, seconds, nanoseconds};
+    *this = *t;
 }
 TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, DataExchange::ValidationStrategy validationStrategy)
     : TimeOfDay{hour, minute, seconds, 0u, validationStrategy}
@@ -206,15 +215,15 @@ TimeOfDay::TimeOfDay (uint32_t t, DataExchange::ValidationStrategy validationStr
 {
     switch (validationStrategy) {
         case DataExchange::ValidationStrategy::eAssertion:
-            Require (t < kMaxSecondsPerDay);
+            Require (t < kSecondsPerDay);
             break;
         case DataExchange::ValidationStrategy::eThrow:
-            if (not(t < kMaxSecondsPerDay)) {
+            if (not(t < kSecondsPerDay)) {
                 Execution::Throw (FormatException::kThe);
             }
             break;
     }
-    Assert (fSeconds_ < kMaxSecondsPerDay);
+    Assert (fSeconds_ < kSecondsPerDay);
 }
 
 TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l)
@@ -340,7 +349,7 @@ optional<TimeOfDay> TimeOfDay::ParseQuietly_ (const wstring& rep, const time_get
 
     Ensure (0 <= when.tm_hour and when.tm_hour <= 23);
     Ensure (0 <= when.tm_min and when.tm_min <= 59);
-    Ensure (0 <= when.tm_sec and when.tm_sec <= 59);
+    Ensure (0 <= when.tm_sec and when.tm_sec <= 60); // %S reads [00,60]: 60, a leap second, the constructor reads as 59
     auto result = TimeOfDay{static_cast<unsigned> (when.tm_hour), static_cast<unsigned> (when.tm_min), static_cast<unsigned> (when.tm_sec)};
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     DbgTrace ("returning {}"_f, result);
@@ -417,7 +426,7 @@ String TimeOfDay::Format (const locale& l, const String& formatPattern) const
 
 void TimeOfDay::ClearSecondsField ()
 {
-    Assert (fSeconds_ < kMaxSecondsPerDay);
+    Assert (fSeconds_ < kSecondsPerDay);
     int hour    = fSeconds_ / (60 * 60);
     int minutes = (fSeconds_ - hour * 60 * 60) / 60;
     int secs    = fSeconds_ - hour * 60 * 60 - minutes * 60;
@@ -426,5 +435,5 @@ void TimeOfDay::ClearSecondsField ()
     Assert (secs >= 0 and secs < 60);
     fSeconds_ -= secs;
     fNanoseconds_ = 0;
-    Assert (fSeconds_ < kMaxSecondsPerDay);
+    Assert (fSeconds_ < kSecondsPerDay);
 }

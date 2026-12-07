@@ -902,7 +902,7 @@ namespace {
             EXPECT_EQ (t.GetAsSecondsCount (), 1u);
             EXPECT_EQ (t.GetNanoseconds (), 500'000'000u);
             EXPECT_LT (TimeOfDay{1s}, TimeOfDay{1s + 1ns});
-            EXPECT_EQ (TimeOfDay::kMax.GetAsSecondsCount (), TimeOfDay::kMaxSecondsPerDay - 1);
+            EXPECT_EQ (TimeOfDay::kMax.GetAsSecondsCount (), TimeOfDay::kSecondsPerDay - 1);
             EXPECT_EQ (TimeOfDay::kMax.GetNanoseconds (), 999'999'999u);
             EXPECT_EQ (TimeOfDay{Duration{0.25}}.GetNanoseconds (), 250'000'000u);
             // a floating-point duration rounded to the nanosecond: a Duration's 12.1 seconds is stored just below 12.1
@@ -917,7 +917,12 @@ namespace {
             EXPECT_EQ ((TimeOfDay{23, 59, 59, 999'999'999}), TimeOfDay::kMax);
             EXPECT_EQ ((TimeOfDay{14, 30, 15, 250'000'000, DataExchange::ValidationStrategy::eThrow}), (TimeOfDay{14, 30, 15, 250'000'000}));
             EXPECT_THROW ((TimeOfDay{14, 30, 15, 1'000'000'000, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
-            EXPECT_THROW ((TimeOfDay{23, 59, 60, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException); // a leap second, at midnight
+            EXPECT_EQ (TimeOfDay::MakeQuietly (14, 30, 15, 250'000'000).value (), (TimeOfDay{14, 30, 15, 250'000'000}));
+            EXPECT_FALSE (TimeOfDay::MakeQuietly (24, 0, 0));
+            EXPECT_FALSE (TimeOfDay::MakeQuietly (14, 60, 0));
+            EXPECT_FALSE (TimeOfDay::MakeQuietly (14, 30, 61));
+            EXPECT_FALSE (TimeOfDay::MakeQuietly (14, 30, 15, 1'000'000'000));
+            EXPECT_THROW ((TimeOfDay{23, 59, 61, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException); // past a leap second (@see LeapSecond_)
         }
         {
             const chrono::seconds kHMS = 12h + 34min + 56s;
@@ -1577,7 +1582,7 @@ namespace {
             EXPECT_EQ (Duration{3}.As<String> (), "PT3S");
             EXPECT_EQ (Duration{3}.Format (), "3 seconds");
         }
-        const int kSecondsPerDay = TimeOfDay::kMaxSecondsPerDay;
+        const int kSecondsPerDay = TimeOfDay::kSecondsPerDay;
         {
             const Duration k30Days = Duration{"P30D"};
             EXPECT_EQ (k30Days.As<time_t> (), 30 * kSecondsPerDay);
@@ -2244,6 +2249,30 @@ namespace {
         for (string_view s : {"Sun, 06 Foo 1994 08:49:37 GMT"sv, "Sun, 45 Nov 1994 08:49:37 GMT"sv}) {
             notADateTime (s, DateTime::kRFC1123Format);
         }
+    }
+    GTEST_TEST (Foundation_Time, LeapSecond_)
+    {
+        TraceContextBumper ctx{"LeapSecond_"};
+        // a second of 60 - a leap second, as 2016-12-31T23:59:60Z was - is read as 59, by every reader
+        const DateTime kLastSecond = DateTime::Parse ("2016-12-31T23:59:59Z"sv, DateTime::kISO8601Format);
+        EXPECT_EQ ((TimeOfDay{12, 30, 60, DataExchange::ValidationStrategy::eThrow}), (TimeOfDay{12, 30, 59}));
+        EXPECT_EQ (TimeOfDay::Parse ("23:59:60"sv, TimeOfDay::kISO8601Format), (TimeOfDay{23, 59, 59}));
+        EXPECT_THROW ((TimeOfDay{12, 30, 61, DataExchange::ValidationStrategy::eThrow}), TimeOfDay::FormatException);
+        EXPECT_EQ ((TimeOfDay{23, 59, 60, DataExchange::ValidationStrategy::eThrow}), (TimeOfDay{23, 59, 59}));
+        EXPECT_EQ (TimeOfDay::MakeQuietly (23, 59, 60).value (), (TimeOfDay{23, 59, 59}));
+        EXPECT_EQ (DateTime::Parse ("2016-12-31T23:59:60Z"sv, DateTime::kISO8601Format), kLastSecond);
+        EXPECT_EQ (DateTime::Parse ("Sat, 31 Dec 2016 23:59:60 GMT"sv, DateTime::kRFC1123Format), kLastSecond);
+        ::tm leapSecond{};
+        leapSecond.tm_year = 2016 - 1900;
+        leapSecond.tm_mon  = 11;
+        leapSecond.tm_mday = 31;
+        leapSecond.tm_hour = 23;
+        leapSecond.tm_min  = 59;
+        leapSecond.tm_sec  = 60;
+        EXPECT_EQ ((DateTime{leapSecond, Timezone::kUTC}), kLastSecond);
+        // last, as these asserted in a Debug build: the locale's %S reads 60, and the unchecked constructor
+        EXPECT_EQ (TimeOfDay::Parse ("12:30:60"sv, locale::classic (), "%H:%M:%S"sv), (TimeOfDay{12, 30, 59}));
+        EXPECT_EQ ((TimeOfDay{23, 59, 60, 500'000'000}), (TimeOfDay{23, 59, 59, 500'000'000}));
     }
 }
 #endif

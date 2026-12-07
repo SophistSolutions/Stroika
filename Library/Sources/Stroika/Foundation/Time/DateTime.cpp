@@ -340,13 +340,10 @@ namespace {
     }
     optional<TimeOfDay> MakeTimeOfDayQuietly_ (int hour, int minute, int second, uint32_t nanoseconds = 0)
     {
-        // as TimeOfDay's checked constructor: a second may be 60 (a leap second), but not where that makes midnight
-        if (hour < 0 or 24 <= hour or minute < 0 or 60 <= minute or second < 0 or 60 < second or 1'000'000'000 <= nanoseconds or
-            static_cast<int> (TimeOfDay::kMaxSecondsPerDay) <= (hour * 60 + minute) * 60 + second) {
-            return nullopt;
-        }
-        return TimeOfDay{static_cast<unsigned int> (hour), static_cast<unsigned int> (minute), static_cast<unsigned int> (second),
-                         nanoseconds, DataExchange::ValidationStrategy::eThrow};
+        // TimeOfDay checks the fields - a negative one, made unsigned, is far out of range too
+        auto t = TimeOfDay::MakeQuietly (static_cast<unsigned int> (hour), static_cast<unsigned int> (minute),
+                                         static_cast<unsigned int> (second), nanoseconds);
+        return t ? optional<TimeOfDay>{*t} : nullopt;
     }
     optional<Timezone> MakeOffsetQuietly_ (int64_t minutes)
     {
@@ -1164,21 +1161,21 @@ DateTime DateTime::AddSecondsToClockReading_ (int64_t seconds) const
     n += seconds;
     int64_t dayDiff = 0;
     if (n < 0) {
-        dayDiff = int64_t (-(-n + int64_t (TimeOfDay::kMaxSecondsPerDay) - 1) / int64_t (TimeOfDay::kMaxSecondsPerDay));
+        dayDiff = int64_t (-(-n + int64_t (TimeOfDay::kSecondsPerDay) - 1) / int64_t (TimeOfDay::kSecondsPerDay));
         Assert (dayDiff < 0);
     }
-    n -= dayDiff * static_cast<int64_t> (TimeOfDay::kMaxSecondsPerDay);
+    n -= dayDiff * static_cast<int64_t> (TimeOfDay::kSecondsPerDay);
     Assert (n >= 0);
 
     // Now see if we overflowed
-    if (n >= static_cast<int64_t> (TimeOfDay::kMaxSecondsPerDay)) {
+    if (n >= static_cast<int64_t> (TimeOfDay::kSecondsPerDay)) {
         Assert (dayDiff == 0);
-        dayDiff = int64_t (n / int64_t (TimeOfDay::kMaxSecondsPerDay));
-        n -= dayDiff * static_cast<int64_t> (TimeOfDay::kMaxSecondsPerDay);
+        dayDiff = int64_t (n / int64_t (TimeOfDay::kSecondsPerDay));
+        n -= dayDiff * static_cast<int64_t> (TimeOfDay::kSecondsPerDay);
     }
     Assert (n >= 0);
 
-    Ensure (0 <= n and n < static_cast<int64_t> (TimeOfDay::kMaxSecondsPerDay));
+    Ensure (0 <= n and n < static_cast<int64_t> (TimeOfDay::kSecondsPerDay));
     Assert (numeric_limits<int>::lowest () <= dayDiff and dayDiff <= numeric_limits<int>::max ());
     if (n == 0 and not fTimeOfDay_.has_value ()) {
         return DateTime{GetDate ().Add (days{dayDiff}), nullopt, GetTimezone ()}; // whole days added to a date alone: still a date alone

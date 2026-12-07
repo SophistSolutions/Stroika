@@ -41,15 +41,15 @@ namespace Stroika::Foundation::Time {
     inline constexpr TimeOfDay::TimeOfDay (uint32_t t)
         : fSeconds_{t}
     {
-        Require (t < kMaxSecondsPerDay);
-        Assert (fSeconds_ < kMaxSecondsPerDay);
+        Require (t < kSecondsPerDay);
+        Assert (fSeconds_ < kSecondsPerDay);
     }
     inline constexpr TimeOfDay::TimeOfDay (unsigned int hour, unsigned int minute, unsigned int seconds, unsigned int nanoseconds)
-        : fSeconds_{static_cast<uint32_t> (((hour * 60) + minute) * 60 + seconds)}
+        : fSeconds_{static_cast<uint32_t> (((hour * 60) + minute) * 60 + min (seconds, 59u))} // 60, a leap second, read as 59
         , fNanoseconds_{nanoseconds}
     {
         Require (hour < 24 and minute < 60 and seconds <= 60 and nanoseconds < 1'000'000'000);
-        Require (fSeconds_ < kMaxSecondsPerDay); // not 23:59:60
+        Ensure (fSeconds_ < kSecondsPerDay and fNanoseconds_ < 1'000'000'000);
     }
     // its work in the member-initializer list: VS2022 (MSVC 19.44) crashes (C1001) compiling it in this constexpr constructor's body
     template <typename REP, typename PERIOD>
@@ -58,7 +58,7 @@ namespace Stroika::Foundation::Time {
         , fNanoseconds_{static_cast<uint32_t> ((Private_::NanosecondsSinceMidnight_ (sinceMidnight) % chrono::seconds{1}).count ())}
     {
         Require (sinceMidnight.count () >= 0 and sinceMidnight < chrono::hours{24});
-        Ensure (fSeconds_ < kMaxSecondsPerDay and fNanoseconds_ < 1'000'000'000);
+        Ensure (fSeconds_ < kSecondsPerDay and fNanoseconds_ < 1'000'000'000);
     }
     template <typename REP, typename PERIOD>
     TimeOfDay::TimeOfDay (const chrono::duration<REP, PERIOD>& sinceMidnight, DataExchange::ValidationStrategy validationStrategy)
@@ -81,7 +81,7 @@ namespace Stroika::Foundation::Time {
     inline constexpr TimeOfDay    TimeOfDay::kMax{chrono::nanoseconds{chrono::hours{24}} - chrono::nanoseconds{1}};
     inline constexpr unsigned int TimeOfDay::GetAsSecondsCount () const
     {
-        Ensure (fSeconds_ < kMaxSecondsPerDay);
+        Ensure (fSeconds_ < kSecondsPerDay);
         return fSeconds_;
     }
     inline constexpr uint32_t TimeOfDay::GetNanoseconds () const
