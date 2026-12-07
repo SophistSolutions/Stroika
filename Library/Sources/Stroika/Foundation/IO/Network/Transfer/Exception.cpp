@@ -27,8 +27,8 @@ namespace {
         // Try to just grab the first few 'words', and hope it makes some sense in an error message
 
         //static const RegularExpression kBunchaWords_{"([\\w]+)"};
-        static const RegularExpression kBunchaWordsOrTags_{"(<?/?[\\w]+/?>?)"sv};
-        auto                           words = responseBody.FindEachMatch (kBunchaWordsOrTags_);
+        Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kBunchaWordsOrTags_ = *new RegularExpression{"(<?/?[\\w]+/?>?)"sv};
+        auto words = responseBody.FindEachMatch (kBunchaWordsOrTags_);
         if (atEOF) {
             if (words.size () > 2) {
                 words.Remove (words.size () - 1); // last word cut-off, so don't include

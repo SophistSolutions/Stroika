@@ -887,8 +887,7 @@ String DateTime::Format (LocaleIndependentFormat format) const
                 String timeStr = fTimeOfDay_->Format (TimeOfDay::kISO8601Format);
                 r << "T"sv << timeStr;
                 if (fTimezone_ == Timezone::kUTC) {
-                    static const String kZ_{"Z"sv};
-                    r << kZ_;
+                    r << "Z"sv;
                 }
                 else {
                     auto tzBias     = GetBiasFromUTC_ ();
@@ -930,9 +929,9 @@ String DateTime::Format (LocaleIndependentFormat format) const
                 }
                 return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
             }
-            static const String kFMT_  = "%a, %d %b %Y %H:%M:%S"_k;
-            String              result = Format (locale::classic (), {kFMT_});
-            return result + " "sv + Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
+            Stroika_ATTRIBUTE_NEVER_DESTROYED static const String& kFMT_ = *new String{"%a, %d %b %Y %H:%M:%S"_k};
+            return Format (locale::classic (), kFMT_) + " "sv +
+                   Timezone::AsRFC1123_ (static_cast<Timezone::BiasInMinutesFromUTCType> (GetBiasFromUTC_ () / 60));
         } break;
         case LocaleIndependentFormat::eHTTPDate: {
             return AsUTC ().Format (LocaleIndependentFormat::eRFC1123); // IMF-fixdate: RFC 1123's, in GMT
@@ -954,8 +953,8 @@ String DateTime::Format (NonStandardPrintFormat pf) const
             String mungedData = Format (locale{});
             {
                 // FIX Wed Jan 4 03:... to Wed Jan 4 3:
-                static const RegularExpression kZero2StripPattern_{"\\s0\\d"sv}; // space followed zero and a digit
-                size_t                         startAt = 0;
+                Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kZero2StripPattern_ = *new RegularExpression{"\\s0\\d"sv}; // space followed zero and a digit
+                size_t startAt = 0;
                 while (auto o = mungedData.Find (kZero2StripPattern_, startAt)) {
                     Assert (o->first >= startAt);
                     o->first++;  // dont delete space
@@ -965,8 +964,8 @@ String DateTime::Format (NonStandardPrintFormat pf) const
             }
             {
                 // FIX 04/03/01 => 4/3/01
-                static const RegularExpression kZero2StripPattern_{"0\\d/"sv}; // 0 digit slash
-                size_t                         startAt = 0;
+                Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kZero2StripPattern_ = *new RegularExpression{"0\\d/"sv}; // 0 digit slash
+                size_t startAt = 0;
                 while (auto o = mungedData.Find (kZero2StripPattern_, startAt)) {
                     Assert (o->first >= startAt);
                     mungedData = mungedData.RemoveAt (o->first);
@@ -974,8 +973,9 @@ String DateTime::Format (NonStandardPrintFormat pf) const
             }
             {
                 // FIX 3:00 to 3
-                static const RegularExpression kZero2StripPattern_{":00\\s"sv}; // use \s not \b cuz dont do in middle of 3:00:01
-                size_t                         startAt = 0;
+                Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kZero2StripPattern_ =
+                    *new RegularExpression{":00\\s"sv}; // use \s not \b cuz dont do in middle of 3:00:01
+                size_t startAt = 0;
                 while (auto o = mungedData.Find (kZero2StripPattern_, startAt)) {
                     Assert (o->first >= startAt);
                     o->second--; // dont delete space

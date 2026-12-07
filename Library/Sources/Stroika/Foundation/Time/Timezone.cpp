@@ -499,7 +499,7 @@ String Timezone::AsHHMM (const Date& date, const TimeOfDay& tod, bool insertColo
     int          minutes    = GetBiasInMinutesFromUTC (date, tod);
     bool         isNeg      = minutes < 0;
     unsigned int nMinOffset = abs (minutes);
-    return "{}{:02}{}{:02}"_f(isNeg ? L"-" : L"+", nMinOffset / 60, insertColon ? L":" : L"", nMinOffset % 60);
+    return "{}{:02}{}{:02}"_f(isNeg ? "-"sv : "+"sv, nMinOffset / 60, insertColon ? ":"sv : ""sv, nMinOffset % 60);
 }
 
 String Timezone::AsRFC1123 (const Date& date, const TimeOfDay& tod) const
@@ -510,11 +510,11 @@ String Timezone::AsRFC1123 (const Date& date, const TimeOfDay& tod) const
 String Timezone::AsRFC1123_ (BiasInMinutesFromUTCType minutes)
 {
     if (minutes == 0) {
-        static const String kUTC_ = "GMT"sv; // UT or GMT for UTC in  https://tools.ietf.org/html/rfc822#section-5
+        Stroika_ATTRIBUTE_NEVER_DESTROYED static const String& kUTC_ = *new String{"GMT"sv}; // UT or GMT for UTC in  https://tools.ietf.org/html/rfc822#section-5
         return kUTC_;
     }
     unsigned int nMinOffset = abs (minutes);
-    return "{}{:02}{:02}"_f(minutes < 0 ? L"-" : L"+", nMinOffset / 60, nMinOffset % 60); // as AsHHMM, without its colon
+    return "{}{:02}{:02}"_f(minutes < 0 ? "-"sv : "+"sv, nMinOffset / 60, nMinOffset % 60); // as AsHHMM, without its colon
 }
 
 Timezone::BiasInMinutesFromUTCType Timezone::GetBiasInMinutesFromUTC (const Date& date, const TimeOfDay& tod) const
@@ -726,11 +726,9 @@ optional<const Common::StdCompat::time_zone*> Timezone::AsTimeZoneQuietly_ () co
 Characters::String Timezone::ToString () const
 {
     // This format is just comsetic and for information (debugging) purposes, and follows no standards
-    static const String kUTC_{"UTC"sv};
-    static const String kLocaltime_{"localtime"sv};
     switch (fTZ_) {
         case TZ_::eUTC:
-            return kUTC_;
+            return "UTC"sv;
         case TZ_::eFixedOffsetBias: {
             Ensure (kBiasInMinutesFromUTCTypeValidRange.Contains (fBiasOrZone_));
             bool         isNeg      = fBiasOrZone_ < 0;
@@ -738,7 +736,7 @@ Characters::String Timezone::ToString () const
             return "{}{:02}:{:02}"_f(isNeg ? L"-" : L"+", nMinOffset / 60, nMinOffset % 60);
         } break;
         case TZ_::eLocalTime: {
-            return kLocaltime_;
+            return "localtime"sv;
         } break;
         case TZ_::eNamed: {
             return *GetName ();

@@ -83,7 +83,7 @@ optional<InternetMediaType> Response::GetContentType () const
 optional<Charset> Response::GetCharset () const
 {
     if (optional<String> hi = fHeaders_.LookupOne (String::FromStringConstant (HTTP::HeaderName::kContentType))) {
-        static const RegularExpression kLBL_ = ";[ ]*charset="_RegEx;
+        Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kLBL_ = *new RegularExpression{";[ ]*charset="_RegEx};
         if (optional<pair<size_t, size_t>> oi = hi->Find (kLBL_)) {
             return Charset{hi->SubString (oi->second)};
         }

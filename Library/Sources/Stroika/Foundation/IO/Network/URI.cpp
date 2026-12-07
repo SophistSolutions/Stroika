@@ -106,13 +106,14 @@ URI URI::Parse (const String& rawURL)
     Debug::TraceContextBumper{"IO::Network::URI::Parse", "{}"_f, rawURL};
 #endif
     // https://tools.ietf.org/html/rfc3986#appendix-B
-    static const RegularExpression kParseURLRegExp_{"^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?"_RegEx};
-    optional<String>               scheme;
-    optional<String>               authority;
-    optional<String>               path;
-    optional<String>               query;
-    optional<String>               fragment;
-    auto                           emptyStr2Missing = [] (const optional<String>& s) -> optional<String> {
+    Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kParseURLRegExp_ =
+        *new RegularExpression{"^(([^:/?#]+):)?(//([^/?#]*))?([^?#]*)(\\?([^#]*))?(#(.*))?"_RegEx};
+    optional<String> scheme;
+    optional<String> authority;
+    optional<String> path;
+    optional<String> query;
+    optional<String> fragment;
+    auto             emptyStr2Missing = [] (const optional<String>& s) -> optional<String> {
         if (s) {
             if (not s->empty ()) {
                 return s;
@@ -137,13 +138,14 @@ URI URI::ParseRelative (const String& rawRelativeURL)
     Debug::TraceContextBumper{"IO::Network::URI::ParseRelative", "{}"_f, rawRelativeURL};
 #endif
     // https://tools.ietf.org/html/rfc3986#appendix-B
-    static const RegularExpression kParseRelativeURLRegExp_{"([^?#]*)(\\?([^#]*))?(#(.*))?"_RegEx};
-    optional<String>               scheme;
-    optional<String>               authority;
-    optional<String>               path;
-    optional<String>               query;
-    optional<String>               fragment;
-    auto                           emptyStr2Missing = [] (const optional<String>& s) -> optional<String> {
+    Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kParseRelativeURLRegExp_ =
+        *new RegularExpression{"([^?#]*)(\\?([^#]*))?(#(.*))?"_RegEx};
+    optional<String> scheme;
+    optional<String> authority;
+    optional<String> path;
+    optional<String> query;
+    optional<String> fragment;
+    auto             emptyStr2Missing = [] (const optional<String>& s) -> optional<String> {
         if (s) {
             if (not s->empty ()) {
                 return s;
@@ -241,9 +243,9 @@ URI::operator bool () const
 
 String URI::GetAuthorityRelativeResourceDir () const
 {
-    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    static const RegularExpression                   kSelectDir_ = "(.*\\/)[^\\/]*"_RegEx;
-    optional<String>                                 baseDir;
+    AssertExternallySynchronizedChecker::ReadContext                  declareContext{fThisAssertExternallySynchronized_};
+    Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kSelectDir_ = *new RegularExpression{"(.*\\/)[^\\/]*"_RegEx};
+    optional<String>                                                  baseDir;
     (void)fPath_.Matches (kSelectDir_, &baseDir);
     return baseDir.value_or (String{});
 }
@@ -353,8 +355,8 @@ URI URI::Combine (const URI& overridingURI) const
         if (baseURI.GetAuthority () and base.empty ()) {
             return "/"sv + rhs;
         }
-        static const RegularExpression kSelectDir_ = "(.*\\/)[^\\/]*"_RegEx;
-        optional<String>               baseDir;
+        Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kSelectDir_ = *new RegularExpression{"(.*\\/)[^\\/]*"_RegEx};
+        optional<String>                                                  baseDir;
         (void)base.Matches (kSelectDir_, &baseDir);
         return baseDir.value_or (String{}) + rhs;
     };

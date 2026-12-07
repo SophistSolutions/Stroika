@@ -846,6 +846,17 @@ of using the macro nonvirtual as a hint/reminder that the given function
 is NOT virtual (not even implicitly because the base contains a virtual
 with the same signature).
 
+#### Stroika_ATTRIBUTE_NEVER_DESTROYED
+
+```c++
+Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kWS_ = *new RegularExpression{"\\s+"sv};
+```
+
+A static is destroyed at exit, after main returns - but code can still run then (another static's destructor, a trace
+or log line written at exit), and it must not use a static already destroyed. So a static such code may use is made
+with new and never deleted. That looks like a leak, and is not one: the macro, which expands to nothing (as nonvirtual
+does), says so where the static is declared. Nor do leak checkers report it - the static's reference still points to it.
+
 
 ### Range-based for loop (auto)
 

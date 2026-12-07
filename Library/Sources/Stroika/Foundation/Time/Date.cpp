@@ -135,9 +135,8 @@ String Date::Format (NonStandardPrintFormat pf) const
              *  and map
              *      12/05/00 to 12/05, but DON'T map 12/15/2000 to 12/15/2000
              */
-            static const String kZero_ = "0"sv;
-            optional<size_t>    i      = 0;
-            while ((i = tmp.Find (kZero_, *i))) {
+            optional<size_t> i = 0;
+            while ((i = tmp.Find ('0', *i))) {
                 // any 0N (where n a digit) is replaced with a single '0'
                 Assert (tmp[*i] == '0');
                 bool isLeadingZero = false;

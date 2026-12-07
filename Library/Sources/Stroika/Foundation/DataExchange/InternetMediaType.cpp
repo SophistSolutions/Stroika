@@ -34,8 +34,9 @@ InternetMediaType::InternetMediaType (const String& ct)
     //
     // but I'm not sure its really correct (but probably OK)
     // based on https://www.regextester.com/110183 and fiddling with that regexp to add suffix/params
-    static const RegularExpression kTopLevelMatcher_ = "(^[-\\w.]+)/([-\\w.]+)(\\+[a-z]*)?(.*)"_RegEx;
-    Containers::Sequence<String>   matches;
+    Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kTopLevelMatcher_ =
+        *new RegularExpression{"(^[-\\w.]+)/([-\\w.]+)(\\+[a-z]*)?(.*)"_RegEx};
+    Containers::Sequence<String> matches;
     if (ct.Matches (kTopLevelMatcher_, &matches) and matches.length () >= 2) {
         fType_    = matches[0];
         fSubType_ = matches[1];
@@ -45,7 +46,8 @@ InternetMediaType::InternetMediaType (const String& ct)
         if (matches.length () == 4) {
             String moreParameters = matches[3];
             while (not moreParameters.empty ()) {
-                static const RegularExpression kParameterMatcher_ = "\\s*;\\s*([_\\-[:alnum:]]+)\\s*=\\s*(\\S+)(.*)"_RegEx;
+                Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kParameterMatcher_ =
+                    *new RegularExpression{"\\s*;\\s*([_\\-[:alnum:]]+)\\s*=\\s*(\\S+)(.*)"_RegEx};
                 matches.clear ();
                 if (moreParameters.Matches (kParameterMatcher_, &matches)) {
                     String pName  = matches[0];

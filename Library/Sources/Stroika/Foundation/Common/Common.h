@@ -60,6 +60,25 @@ namespace Stroika::Foundation::Common {
      */
 #define nonvirtual
 
+    /**
+     * \brief Stroika_ATTRIBUTE_NEVER_DESTROYED marks a static that is made with new and never deleted - on purpose, not a
+     *        leak: so it is still there while statics are destroyed, after main returns.
+     *
+     *  A static is destroyed at exit, in the reverse order of its making - but code can still run after that: another
+     *  static's destructor, a trace or log line written at exit. A static that such code may use (a cached String, a compiled
+     *  regular expression) is made on the free store and never deleted, so it outlives them all. Leak checkers do not
+     *  report it: LeakSanitizer reports only memory nothing points to, valgrind counts it 'still reachable' (no error), and
+     *  the static's reference points to it.
+     *
+     *  Like nonvirtual (above), it only documents: it expands to nothing, and goes where an attribute goes.
+     *
+     *  \par Example Usage
+     *      \code
+     *         Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kWS_ = *new RegularExpression{"\\s+"sv};
+     *      \endcode
+     */
+#define Stroika_ATTRIBUTE_NEVER_DESTROYED
+
 }
 
 /*

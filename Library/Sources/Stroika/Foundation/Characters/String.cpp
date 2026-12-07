@@ -1444,7 +1444,7 @@ Sequence<String> String::Grep (const RegularExpression& egrepArg) const
 
 optional<String> String::Col (size_t i) const
 {
-    static const RegularExpression kWS_ = "\\s+"_RegEx;
+    Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kWS_ = *new RegularExpression{"\\s+"_RegEx};
     return Col (i, kWS_);
 }
 
