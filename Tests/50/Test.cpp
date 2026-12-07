@@ -1119,7 +1119,7 @@ namespace {
         EXPECT_TRUE ((Traversal::Range<DateTime>{onePMEastern, DateTime{day, TimeOfDay{14, 0, 0}, eastern}}.Contains (tenAMPacific)));
         // without converting: not equal in another time zone; ordered by time of day, though 9AM US/Pacific is the later moment
         EXPECT_FALSE ((DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(onePMEastern, tenAMPacific)));
-        EXPECT_EQ ((DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(nineAMPacific, tenAMEastern)), strong_ordering::less);
+        EXPECT_EQ ((DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(nineAMPacific, tenAMEastern)), weak_ordering::less);
 
         // DateTimes in different time zones order by moment, so Ranges' bounds stay in order - and the union's too
         // (https://github.com/SophistSolutions/Stroika/issues/1324)
@@ -1151,7 +1151,7 @@ namespace {
                 DateTime::ThreeWayComparer compare{style};
                 for (const DateTime& a : samples) {
                     for (const DateTime& b : samples) {
-                        strong_ordering ab = compare (a, b);
+                        weak_ordering ab = compare (a, b);
                         EXPECT_EQ (equal (a, b), ab == 0);
                         EXPECT_TRUE ((ab == (0 <=> compare (b, a))));
                         for (const DateTime& c : samples) {
@@ -1259,7 +1259,7 @@ namespace {
         EXPECT_EQ ((DateTime{nov1, TimeOfDay{1, 30, 0}, *newYork}), first);
         // by members: the same date, time and zone - then which pass
         EXPECT_FALSE (DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(first, later));
-        EXPECT_TRUE (DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(first, later) < 0); // a strong_ordering compares only with a literal 0
+        EXPECT_TRUE (DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(first, later) < 0); // an ordering compares only with a literal 0
     }
 
     /*

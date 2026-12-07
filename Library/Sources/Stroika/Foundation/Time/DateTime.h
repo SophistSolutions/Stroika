@@ -154,6 +154,12 @@ namespace Stroika::Foundation::Time {
      *        o Standard Stroika Comparison support (operator<=>,operator==, etc).
      *        o operator<=> and operator== compare by moment - as if both were converted to UTC - so 1PM US/Eastern equals 10AM
      *          US/Pacific. DateTimeSupport::CompareStyle says how else DateTime's comparers can compare, and when to.
+     *        o The order is weak (weak_ordering): DateTimes that compare equivalent - the same moment - can still differ, in
+     *          their time zones, and so in their dates and times of day.
+     *
+     *  \note Satisfies Concepts:
+     *      o   static_assert (totally_ordered<DateTime>);
+     *      o   static_assert (three_way_comparable<DateTime, weak_ordering> and not three_way_comparable<DateTime, strong_ordering>);
      */
     class DateTime {
     public:
@@ -707,7 +713,7 @@ namespace Stroika::Foundation::Time {
         /**
          *  \brief By moment: ThreeWayComparer{} (it has the details)
          */
-        nonvirtual strong_ordering operator<=> (const DateTime& rhs) const;
+        nonvirtual weak_ordering operator<=> (const DateTime& rhs) const;
 
     public:
         /**
@@ -865,8 +871,9 @@ namespace Stroika::Foundation::Time {
     /**
      *  \brief Orders two DateTimes - by default by moment (DateTimeSupport::CompareStyle says how else)
      *
-     *  By moment (eByMoment, the default, as operator<=> uses), two at the same moment are equal, whatever their time zones:
-     *  strictly a weak order, though the result is a strong_ordering, as Stroika's comparer concepts require.
+     *  By moment (eByMoment, the default, as operator<=> uses), two at the same moment are equivalent, whatever their time
+     *  zones - a weak order. By members (eByMembers) the order is strong, but one result type serves both styles, so it is
+     *  weak_ordering either way.
      *
      *  Either way, two DateTimes in the same time zone compare by date and time of day, as that is the order of their moments -
      *  except for a clock reading that no moment has, in the hour skipped when daylight saving time starts.
@@ -884,7 +891,7 @@ namespace Stroika::Foundation::Time {
         {
         }
 
-        nonvirtual strong_ordering operator() (const DateTime& lhs, const DateTime& rhs) const;
+        nonvirtual weak_ordering operator() (const DateTime& lhs, const DateTime& rhs) const;
 
         DateTimeSupport::CompareStyle fCompareStyle;
     };

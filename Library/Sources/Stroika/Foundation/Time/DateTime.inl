@@ -171,7 +171,7 @@ namespace Stroika::Foundation::Time {
     {
         return fTimezone_;
     }
-    inline strong_ordering DateTime::operator<=> (const DateTime& rhs) const
+    inline weak_ordering DateTime::operator<=> (const DateTime& rhs) const
     {
         return ThreeWayComparer{}(*this, rhs);
     }
@@ -179,6 +179,8 @@ namespace Stroika::Foundation::Time {
     {
         return EqualsComparer{}(*this, rhs);
     }
+    static_assert (totally_ordered<DateTime>);
+    static_assert (three_way_comparable<DateTime, weak_ordering> and not three_way_comparable<DateTime, strong_ordering>);
 
     /*
      ********************************************************************************

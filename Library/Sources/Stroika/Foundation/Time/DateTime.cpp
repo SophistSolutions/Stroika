@@ -1162,7 +1162,7 @@ namespace {
     }
 }
 
-strong_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
+weak_ordering DateTime::ThreeWayComparer::operator() (const DateTime& lhs, const DateTime& rhs) const
 {
     // in one time zone, the order of the moments too (@see ThreeWayComparer) - but not for a reading the clock shows twice: its
     // later pass is after readings in its first
