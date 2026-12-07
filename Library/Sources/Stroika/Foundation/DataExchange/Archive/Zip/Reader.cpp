@@ -26,7 +26,7 @@ using namespace Stroika::Foundation::Streams;
 using std::byte;
 
 #if qStroika_HasComponent_zlib
-using namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_;
+using namespace Stroika::Foundation::DataExchange::Archive::Zip::Private_;
 
 namespace {
     /*

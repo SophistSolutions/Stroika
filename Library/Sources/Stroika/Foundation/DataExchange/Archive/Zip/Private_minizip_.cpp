@@ -19,7 +19,7 @@
 
 #if qStroika_HasComponent_zlib
 using namespace Stroika::Foundation::DataExchange::Archive::Zip;
-using namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_;
+using namespace Stroika::Foundation::DataExchange::Archive::Zip::Private_;
 
 ///// START OF IOAPI.c //////////////////
 /* ioapi.h -- IO base function header for compress/uncompress .zip
@@ -34,7 +34,7 @@ using namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_
 
 */
 
-voidpf PrivateMinizip_::call_zopen64 (const zlib_filefunc64_32_def* pfilefunc, const void* filename, int mode)
+voidpf Private_::call_zopen64 (const zlib_filefunc64_32_def* pfilefunc, const void* filename, int mode)
 {
     if (pfilefunc->zfile_func64.zopen64_file != NULL)
         return (*(pfilefunc->zfile_func64.zopen64_file)) (pfilefunc->zfile_func64.opaque, filename, mode);
@@ -42,7 +42,7 @@ voidpf PrivateMinizip_::call_zopen64 (const zlib_filefunc64_32_def* pfilefunc, c
         return (*(pfilefunc->zopen32_file)) (pfilefunc->zfile_func64.opaque, (const char*)filename, mode);
     }
 }
-long PrivateMinizip_::call_zseek64 (const zlib_filefunc64_32_def* pfilefunc, voidpf filestream, ZPOS64_T offset, int origin)
+long Private_::call_zseek64 (const zlib_filefunc64_32_def* pfilefunc, voidpf filestream, ZPOS64_T offset, int origin)
 {
     if (pfilefunc->zfile_func64.zseek64_file != NULL)
         return (*(pfilefunc->zfile_func64.zseek64_file)) (pfilefunc->zfile_func64.opaque, filestream, offset, origin);
@@ -54,7 +54,7 @@ long PrivateMinizip_::call_zseek64 (const zlib_filefunc64_32_def* pfilefunc, voi
             return (*(pfilefunc->zseek32_file)) (pfilefunc->zfile_func64.opaque, filestream, offsetTruncated, origin);
     }
 }
-ZPOS64_T PrivateMinizip_::call_ztell64 (const zlib_filefunc64_32_def* pfilefunc, voidpf filestream)
+ZPOS64_T Private_::call_ztell64 (const zlib_filefunc64_32_def* pfilefunc, voidpf filestream)
 {
     if (pfilefunc->zfile_func64.zseek64_file != NULL)
         return (*(pfilefunc->zfile_func64.ztell64_file)) (pfilefunc->zfile_func64.opaque, filestream);
@@ -66,7 +66,7 @@ ZPOS64_T PrivateMinizip_::call_ztell64 (const zlib_filefunc64_32_def* pfilefunc,
             return tell_uLong;
     }
 }
-void PrivateMinizip_::fill_zlib_filefunc64_32_def_from_filefunc32 (zlib_filefunc64_32_def* p_filefunc64_32, const zlib_filefunc_def* p_filefunc32)
+void Private_::fill_zlib_filefunc64_32_def_from_filefunc32 (zlib_filefunc64_32_def* p_filefunc64_32, const zlib_filefunc_def* p_filefunc32)
 {
     p_filefunc64_32->zfile_func64.zopen64_file = NULL;
     p_filefunc64_32->zopen32_file              = p_filefunc32->zopen_file;
@@ -342,7 +342,7 @@ namespace {
             (like 1 on Unix, 2 on Windows)
 
     */
-int PrivateMinizip_::unzStringFileNameCompare (const char* fileName1, const char* fileName2, int iCaseSensitivity)
+int Private_::unzStringFileNameCompare (const char* fileName1, const char* fileName2, int iCaseSensitivity)
 {
     if (iCaseSensitivity == 0)
         iCaseSensitivity = CASESENSITIVITYDEFAULTVALUE;
@@ -681,7 +681,7 @@ namespace {
     }
 }
 
-unzFile PrivateMinizip_::unzOpen2_64 (const void* path, zlib_filefunc64_def* pzlib_filefunc_def)
+unzFile Private_::unzOpen2_64 (const void* path, zlib_filefunc64_def* pzlib_filefunc_def)
 {
     if (pzlib_filefunc_def != NULL) {
         zlib_filefunc64_32_def zlib_filefunc64_32_def_fill;
@@ -694,12 +694,12 @@ unzFile PrivateMinizip_::unzOpen2_64 (const void* path, zlib_filefunc64_def* pzl
         return unzOpenInternal (path, NULL, 1);
 }
 
-unzFile PrivateMinizip_::unzOpen (const char* path)
+unzFile Private_::unzOpen (const char* path)
 {
     return unzOpenInternal (path, NULL, 0);
 }
 
-unzFile PrivateMinizip_::unzOpen64 (const void* path)
+unzFile Private_::unzOpen64 (const void* path)
 {
     return unzOpenInternal (path, NULL, 1);
 }
@@ -709,7 +709,7 @@ unzFile PrivateMinizip_::unzOpen64 (const void* path)
       If there is files inside the .Zip opened with unzOpenCurrentFile (see later),
         these files MUST be closed with unzCloseCurrentFile_ before call unzClose.
       return UNZ_OK if there is no problem. */
-int PrivateMinizip_::unzClose (unzFile file)
+int Private_::unzClose (unzFile file)
 {
     unz64_s* s;
     if (file == NULL)
@@ -728,7 +728,7 @@ int PrivateMinizip_::unzClose (unzFile file)
       Write info about the ZipFile in the *pglobal_info structure.
       No preparation of the structure is needed
       return UNZ_OK if there is no problem. */
-int PrivateMinizip_::unzGetGlobalInfo64 (unzFile file, unz_global_info64* pglobal_info)
+int Private_::unzGetGlobalInfo64 (unzFile file, unz_global_info64* pglobal_info)
 {
     unz64_s* s;
     if (file == NULL)
@@ -738,7 +738,7 @@ int PrivateMinizip_::unzGetGlobalInfo64 (unzFile file, unz_global_info64* pgloba
     return UNZ_OK;
 }
 
-int PrivateMinizip_::unzGetGlobalInfo (unzFile file, unz_global_info* pglobal_info32)
+int Private_::unzGetGlobalInfo (unzFile file, unz_global_info* pglobal_info32)
 {
     unz64_s* s;
     if (file == NULL)
@@ -991,15 +991,15 @@ namespace {
       No preparation of the structure is needed
       return UNZ_OK if there is no problem.
     */
-int PrivateMinizip_::unzGetCurrentFileInfo64 (unzFile file, unz_file_info64* pfile_info, char* szFileName, uLong fileNameBufferSize,
-                                              void* extraField, uLong extraFieldBufferSize, char* szComment, uLong commentBufferSize)
+int Private_::unzGetCurrentFileInfo64 (unzFile file, unz_file_info64* pfile_info, char* szFileName, uLong fileNameBufferSize,
+                                       void* extraField, uLong extraFieldBufferSize, char* szComment, uLong commentBufferSize)
 {
     return unz64local_GetCurrentFileInfoInternal_ (file, pfile_info, NULL, szFileName, fileNameBufferSize, extraField, extraFieldBufferSize,
                                                    szComment, commentBufferSize);
 }
 
-int PrivateMinizip_::unzGetCurrentFileInfo (unzFile file, unz_file_info* pfile_info, char* szFileName, uLong fileNameBufferSize,
-                                            void* extraField, uLong extraFieldBufferSize, char* szComment, uLong commentBufferSize)
+int Private_::unzGetCurrentFileInfo (unzFile file, unz_file_info* pfile_info, char* szFileName, uLong fileNameBufferSize, void* extraField,
+                                     uLong extraFieldBufferSize, char* szComment, uLong commentBufferSize)
 {
     int             err;
     unz_file_info64 file_info64;
@@ -1033,7 +1033,7 @@ int PrivateMinizip_::unzGetCurrentFileInfo (unzFile file, unz_file_info* pfile_i
     Set the current file of the zipfile to the first file.
     return UNZ_OK if there is no problem
 */
-int PrivateMinizip_::unzGoToFirstFile (unzFile file)
+int Private_::unzGoToFirstFile (unzFile file)
 {
     int      err = UNZ_OK;
     unz64_s* s;
@@ -1052,7 +1052,7 @@ int PrivateMinizip_::unzGoToFirstFile (unzFile file)
       return UNZ_OK if there is no problem
       return UNZ_END_OF_LIST_OF_FILE if the actual file was the latest.
     */
-int PrivateMinizip_::unzGoToNextFile_ (unzFile file)
+int Private_::unzGoToNextFile_ (unzFile file)
 {
     unz64_s* s;
     int      err;
@@ -1080,7 +1080,7 @@ int PrivateMinizip_::unzGoToNextFile_ (unzFile file)
       UNZ_OK if the file is found. It becomes the current file.
       UNZ_END_OF_LIST_OF_FILE if the file is not found
     */
-int PrivateMinizip_::unzLocateFile_ (unzFile file, const char* szFileName, int iCaseSensitivity)
+int Private_::unzLocateFile_ (unzFile file, const char* szFileName, int iCaseSensitivity)
 {
     unz64_s* s;
     int      err;
@@ -1150,7 +1150,7 @@ namespace {
     } unz_file_pos;
     */
 }
-int PrivateMinizip_::unzGetFilePos64 (unzFile file, unz64_file_pos* file_pos)
+int Private_::unzGetFilePos64 (unzFile file, unz64_file_pos* file_pos)
 {
     unz64_s* s;
 
@@ -1166,7 +1166,7 @@ int PrivateMinizip_::unzGetFilePos64 (unzFile file, unz64_file_pos* file_pos)
     return UNZ_OK;
 }
 
-int PrivateMinizip_::unzGetFilePos (unzFile file, unz_file_pos* file_pos)
+int Private_::unzGetFilePos (unzFile file, unz_file_pos* file_pos)
 {
     unz64_file_pos file_pos64;
     int            err = unzGetFilePos64 (file, &file_pos64);
@@ -1177,7 +1177,7 @@ int PrivateMinizip_::unzGetFilePos (unzFile file, unz_file_pos* file_pos)
     return err;
 }
 
-int PrivateMinizip_::unzGoToFilePos64 (unzFile file, const unz64_file_pos* file_pos)
+int Private_::unzGoToFilePos64 (unzFile file, const unz64_file_pos* file_pos)
 {
     unz64_s* s;
     int      err;
@@ -1197,7 +1197,7 @@ int PrivateMinizip_::unzGoToFilePos64 (unzFile file, const unz64_file_pos* file_
     return err;
 }
 
-int PrivateMinizip_::unzGoToFilePos (unzFile file, unz_file_pos* file_pos)
+int Private_::unzGoToFilePos (unzFile file, unz_file_pos* file_pos)
 {
     unz64_file_pos file_pos64;
     if (file_pos == NULL)
@@ -1301,7 +1301,7 @@ int unz64local_CheckCurrentFileCoherencyHeader (unz64_s* s, uInt* piSizeVar, ZPO
       Open for reading data the current file in the zipfile.
       If there is no error and the file is opened, the return value is UNZ_OK.
     */
-int PrivateMinizip_::unzOpenCurrentFile3_ (unzFile file, int* method, int* level, int raw, const char* password)
+int Private_::unzOpenCurrentFile3_ (unzFile file, int* method, int* level, int raw, const char* password)
 {
     int                        err = UNZ_OK;
     uInt                       iSizeVar;
@@ -1458,24 +1458,24 @@ int PrivateMinizip_::unzOpenCurrentFile3_ (unzFile file, int* method, int* level
     return UNZ_OK;
 }
 
-int PrivateMinizip_::unzOpenCurrentFile (unzFile file)
+int Private_::unzOpenCurrentFile (unzFile file)
 {
     return unzOpenCurrentFile3_ (file, NULL, NULL, 0, NULL);
 }
 
-int PrivateMinizip_::unzOpenCurrentFilePassword (unzFile file, const char* password)
+int Private_::unzOpenCurrentFilePassword (unzFile file, const char* password)
 {
     return unzOpenCurrentFile3_ (file, NULL, NULL, 0, password);
 }
 
-int PrivateMinizip_::unzOpenCurrentFile2 (unzFile file, int* method, int* level, int raw)
+int Private_::unzOpenCurrentFile2 (unzFile file, int* method, int* level, int raw)
 {
     return unzOpenCurrentFile3_ (file, method, level, raw, NULL);
 }
 
 /** Addition for GDAL : START */
 
-ZPOS64_T PrivateMinizip_::unzGetCurrentFileZStreamPos64 (unzFile file)
+ZPOS64_T Private_::unzGetCurrentFileZStreamPos64 (unzFile file)
 {
     unz64_s*                   s;
     file_in_zip64_read_info_s* pfile_in_zip_read_info;
@@ -1500,7 +1500,7 @@ ZPOS64_T PrivateMinizip_::unzGetCurrentFileZStreamPos64 (unzFile file)
       return <0 with error code if there is an error
         (UNZ_ERRNO for IO error, or zLib error for uncompress error)
     */
-int PrivateMinizip_::unzReadCurrentFile_ (unzFile file, voidp buf, unsigned len)
+int Private_::unzReadCurrentFile_ (unzFile file, voidp buf, unsigned len)
 {
     int                        err   = UNZ_OK;
     uInt                       iRead = 0;
@@ -1671,7 +1671,7 @@ int PrivateMinizip_::unzReadCurrentFile_ (unzFile file, voidp buf, unsigned len)
 /*
     Give the current position in uncompressed data
 */
-z_off_t PrivateMinizip_::unztell (unzFile file)
+z_off_t Private_::unztell (unzFile file)
 {
     unz64_s*                   s;
     file_in_zip64_read_info_s* pfile_in_zip_read_info;
@@ -1686,7 +1686,7 @@ z_off_t PrivateMinizip_::unztell (unzFile file)
     return (z_off_t)pfile_in_zip_read_info->stream.total_out;
 }
 
-ZPOS64_T PrivateMinizip_::unztell64 (unzFile file)
+ZPOS64_T Private_::unztell64 (unzFile file)
 {
 
     unz64_s*                   s;
@@ -1705,7 +1705,7 @@ ZPOS64_T PrivateMinizip_::unztell64 (unzFile file)
 /*
       return 1 if the end of file was reached, 0 elsewhere
     */
-int PrivateMinizip_::unzeof (unzFile file)
+int Private_::unzeof (unzFile file)
 {
     unz64_s*                   s;
     file_in_zip64_read_info_s* pfile_in_zip_read_info;
@@ -1735,7 +1735,7 @@ int PrivateMinizip_::unzeof (unzFile file)
       the return value is the number of bytes copied in buf, or (if <0)
         the error code
     */
-int PrivateMinizip_::unzGetLocalExtrafield (unzFile file, voidp buf, unsigned len)
+int Private_::unzGetLocalExtrafield (unzFile file, voidp buf, unsigned len)
 {
     unz64_s*                   s;
     file_in_zip64_read_info_s* pfile_in_zip_read_info;
@@ -1777,7 +1777,7 @@ int PrivateMinizip_::unzGetLocalExtrafield (unzFile file, voidp buf, unsigned le
       Close the file in zip opened with unzOpenCurrentFile
       Return UNZ_CRCERROR if all the file was read but the CRC is not good
     */
-int PrivateMinizip_::unzCloseCurrentFile_ (unzFile file)
+int Private_::unzCloseCurrentFile_ (unzFile file)
 {
     int err = UNZ_OK;
 
@@ -1818,7 +1818,7 @@ int PrivateMinizip_::unzCloseCurrentFile_ (unzFile file)
       uSizeBuf is the size of the szComment buffer.
       return the number of byte copied or an error code <0
     */
-int PrivateMinizip_::unzGetGlobalComment (unzFile file, char* szComment, uLong uSizeBuf)
+int Private_::unzGetGlobalComment (unzFile file, char* szComment, uLong uSizeBuf)
 {
     unz64_s* s;
     uLong    uReadThis;
@@ -1845,7 +1845,7 @@ int PrivateMinizip_::unzGetGlobalComment (unzFile file, char* szComment, uLong u
 }
 
 /* Additions by RX '2004 */
-ZPOS64_T PrivateMinizip_::unzGetOffset64 (unzFile file)
+ZPOS64_T Private_::unzGetOffset64 (unzFile file)
 {
     unz64_s* s;
 
@@ -1860,7 +1860,7 @@ ZPOS64_T PrivateMinizip_::unzGetOffset64 (unzFile file)
     return s->pos_in_central_dir;
 }
 
-uLong PrivateMinizip_::unzGetOffset (unzFile file)
+uLong Private_::unzGetOffset (unzFile file)
 {
     ZPOS64_T offset64;
 
@@ -1870,7 +1870,7 @@ uLong PrivateMinizip_::unzGetOffset (unzFile file)
     return (uLong)offset64;
 }
 
-int PrivateMinizip_::unzSetOffset64 (unzFile file, ZPOS64_T pos)
+int Private_::unzSetOffset64 (unzFile file, ZPOS64_T pos)
 {
     unz64_s* s;
     int      err;
@@ -1886,7 +1886,7 @@ int PrivateMinizip_::unzSetOffset64 (unzFile file, ZPOS64_T pos)
     return err;
 }
 
-int PrivateMinizip_::unzSetOffset (unzFile file, uLong pos)
+int Private_::unzSetOffset (unzFile file, uLong pos)
 {
     return unzSetOffset64 (file, pos);
 }
@@ -2624,7 +2624,7 @@ the global comment)
 }
 
 /************************************************************/
-zipFile PrivateMinizip_::zipOpen3 (const void* pathname, int append, zipcharpc* globalcomment, zlib_filefunc64_32_def* pzlib_filefunc64_32_def)
+zipFile Private_::zipOpen3 (const void* pathname, int append, zipcharpc* globalcomment, zlib_filefunc64_32_def* pzlib_filefunc64_32_def)
 {
     zip64_internal  ziinit;
     zip64_internal* zi;
@@ -2693,7 +2693,7 @@ zipFile PrivateMinizip_::zipOpen3 (const void* pathname, int append, zipcharpc* 
     }
 }
 
-zipFile PrivateMinizip_::zipOpen2 (const char* pathname, int append, zipcharpc* globalcomment, zlib_filefunc_def* pzlib_filefunc32_def)
+zipFile Private_::zipOpen2 (const char* pathname, int append, zipcharpc* globalcomment, zlib_filefunc_def* pzlib_filefunc32_def)
 {
     if (pzlib_filefunc32_def != NULL) {
         zlib_filefunc64_32_def zlib_filefunc64_32_def_fill;
@@ -2704,7 +2704,7 @@ zipFile PrivateMinizip_::zipOpen2 (const char* pathname, int append, zipcharpc* 
         return zipOpen3 (pathname, append, globalcomment, NULL);
 }
 
-zipFile PrivateMinizip_::zipOpen2_64 (const void* pathname, int append, zipcharpc* globalcomment, zlib_filefunc64_def* pzlib_filefunc_def)
+zipFile Private_::zipOpen2_64 (const void* pathname, int append, zipcharpc* globalcomment, zlib_filefunc64_def* pzlib_filefunc_def)
 {
     if (pzlib_filefunc_def != NULL) {
         zlib_filefunc64_32_def zlib_filefunc64_32_def_fill;
@@ -2717,12 +2717,12 @@ zipFile PrivateMinizip_::zipOpen2_64 (const void* pathname, int append, zipcharp
         return zipOpen3 (pathname, append, globalcomment, NULL);
 }
 
-zipFile PrivateMinizip_::zipOpen (const char* pathname, int append)
+zipFile Private_::zipOpen (const char* pathname, int append)
 {
     return zipOpen3 ((const void*)pathname, append, NULL, NULL);
 }
 
-zipFile PrivateMinizip_::zipOpen64 (const void* pathname, int append)
+zipFile Private_::zipOpen64 (const void* pathname, int append)
 {
     return zipOpen3 (pathname, append, NULL, NULL);
 }
@@ -2818,10 +2818,10 @@ namespace {
  It is not done here because then we need to realloc a new buffer since parameters are 'const' and I want to minimize
  unnecessary allocations.
  */
-int PrivateMinizip_::zipOpenNewFileInZip4_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                              uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                              const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
-                                              const char* password, uLong crcForCrypting, uLong versionMadeBy, uLong flagBase, int zip64)
+int Private_::zipOpenNewFileInZip4_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                       uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                       const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
+                                       const char* password, uLong crcForCrypting, uLong versionMadeBy, uLong flagBase, int zip64)
 {
     zip64_internal* zi;
     uInt            size_filename;
@@ -3028,60 +3028,58 @@ int PrivateMinizip_::zipOpenNewFileInZip4_64 (zipFile file, const char* filename
     return err;
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip4 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                           uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                           const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
-                                           const char* password, uLong crcForCrypting, uLong versionMadeBy, uLong flagBase)
+int Private_::zipOpenNewFileInZip4 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                    uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                    const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
+                                    const char* password, uLong crcForCrypting, uLong versionMadeBy, uLong flagBase)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global, comment,
                                     method, level, raw, windowBits, memLevel, strategy, password, crcForCrypting, versionMadeBy, flagBase, 0);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip3 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                           uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                           const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
-                                           const char* password, uLong crcForCrypting)
+int Private_::zipOpenNewFileInZip3 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local, uInt size_extrafield_local,
+                                    const void* extrafield_global, uInt size_extrafield_global, const char* comment, int method, int level,
+                                    int raw, int windowBits, int memLevel, int strategy, const char* password, uLong crcForCrypting)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, raw, windowBits, memLevel, strategy, password, crcForCrypting, VERSIONMADEBY, 0, 0);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip3_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                              uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                              const char* comment, int method, int level, int raw, int windowBits, int memLevel,
-                                              int strategy, const char* password, uLong crcForCrypting, int zip64)
+int Private_::zipOpenNewFileInZip3_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                       uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                       const char* comment, int method, int level, int raw, int windowBits, int memLevel, int strategy,
+                                       const char* password, uLong crcForCrypting, int zip64)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, raw, windowBits, memLevel, strategy, password, crcForCrypting, VERSIONMADEBY, 0, zip64);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip2 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                           uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                           const char* comment, int method, int level, int raw)
+int Private_::zipOpenNewFileInZip2 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                    uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                    const char* comment, int method, int level, int raw)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, raw, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, VERSIONMADEBY, 0, 0);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip2_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                              uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                              const char* comment, int method, int level, int raw, int zip64)
+int Private_::zipOpenNewFileInZip2_64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                       uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                       const char* comment, int method, int level, int raw, int zip64)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, raw, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, VERSIONMADEBY, 0, zip64);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                            uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                            const char* comment, int method, int level, int zip64)
+int Private_::zipOpenNewFileInZip64 (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
+                                     uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
+                                     const char* comment, int method, int level, int zip64)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, VERSIONMADEBY, 0, zip64);
 }
 
-int PrivateMinizip_::zipOpenNewFileInZip (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local,
-                                          uInt size_extrafield_local, const void* extrafield_global, uInt size_extrafield_global,
-                                          const char* comment, int method, int level)
+int Private_::zipOpenNewFileInZip (zipFile file, const char* filename, const zip_fileinfo* zipfi, const void* extrafield_local, uInt size_extrafield_local,
+                                   const void* extrafield_global, uInt size_extrafield_global, const char* comment, int method, int level)
 {
     return zipOpenNewFileInZip4_64 (file, filename, zipfi, extrafield_local, size_extrafield_local, extrafield_global, size_extrafield_global,
                                     comment, method, level, 0, -MAX_WBITS, DEF_MEM_LEVEL, Z_DEFAULT_STRATEGY, NULL, 0, VERSIONMADEBY, 0, 0);
@@ -3128,7 +3126,7 @@ namespace {
     }
 }
 
-int PrivateMinizip_::zipWriteInFileInZip (zipFile file, const void* buf, unsigned int len)
+int Private_::zipWriteInFileInZip (zipFile file, const void* buf, unsigned int len)
 {
     zip64_internal* zi;
     int             err = ZIP_OK;
@@ -3219,12 +3217,12 @@ int PrivateMinizip_::zipWriteInFileInZip (zipFile file, const void* buf, unsigne
     return err;
 }
 
-int PrivateMinizip_::zipCloseFileInZipRaw (zipFile file, uLong uncompressed_size, uLong crc32)
+int Private_::zipCloseFileInZipRaw (zipFile file, uLong uncompressed_size, uLong crc32)
 {
     return zipCloseFileInZipRaw64 (file, uncompressed_size, crc32);
 }
 
-int PrivateMinizip_::zipCloseFileInZipRaw64 (zipFile file, ZPOS64_T uncompressed_size, uLong crc32)
+int Private_::zipCloseFileInZipRaw64 (zipFile file, ZPOS64_T uncompressed_size, uLong crc32)
 {
     zip64_internal* zi;
     ZPOS64_T        compressed_size;
@@ -3438,7 +3436,7 @@ int PrivateMinizip_::zipCloseFileInZipRaw64 (zipFile file, ZPOS64_T uncompressed
     return err;
 }
 
-int PrivateMinizip_::zipCloseFileInZip (zipFile file)
+int Private_::zipCloseFileInZip (zipFile file)
 {
     return zipCloseFileInZipRaw (file, 0, 0);
 }
@@ -3572,7 +3570,7 @@ namespace {
     }
 }
 
-int PrivateMinizip_::zipClose (zipFile file, const char* global_comment)
+int Private_::zipClose (zipFile file, const char* global_comment)
 {
     zip64_internal* zi;
     int             err             = 0;
@@ -3636,7 +3634,7 @@ int PrivateMinizip_::zipClose (zipFile file, const char* global_comment)
     return err;
 }
 
-int PrivateMinizip_::zipRemoveExtraInfoBlock (char* pData, int* dataLen, short sHeader)
+int Private_::zipRemoveExtraInfoBlock (char* pData, int* dataLen, short sHeader)
 {
     char* p    = pData;
     int   size = 0;

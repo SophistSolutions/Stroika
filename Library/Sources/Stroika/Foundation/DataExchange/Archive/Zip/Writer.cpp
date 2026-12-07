@@ -20,7 +20,7 @@ using namespace Stroika::Foundation::Memory;
 using namespace Stroika::Foundation::Streams;
 
 #if qStroika_HasComponent_zlib
-using namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_;
+using namespace Stroika::Foundation::DataExchange::Archive::Zip::Private_;
 
 using Memory::BLOB;
 using std::byte;

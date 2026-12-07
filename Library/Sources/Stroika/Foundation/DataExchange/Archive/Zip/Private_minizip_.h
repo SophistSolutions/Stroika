@@ -18,7 +18,7 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 
 #if qStroika_HasComponent_zlib
-namespace Stroika::Foundation::DataExchange::Archive::Zip::PrivateMinizip_ {
+namespace Stroika::Foundation::DataExchange::Archive::Zip::Private_ {
 
     /*
      *  Part of Stroika IMPLEMENTATION - but not included in any Stroika headers.
