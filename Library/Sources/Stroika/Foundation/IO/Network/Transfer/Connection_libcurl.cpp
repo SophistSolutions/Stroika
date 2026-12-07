@@ -44,8 +44,8 @@ using Stroika::Foundation::IO::Network::Transfer::Response;
 using Stroika::Foundation::IO::Network::Transfer::Connection::IRep;
 using Stroika::Foundation::IO::Network::Transfer::Connection::Options;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 // Uncomment this line to enable libcurl to print diagnostics to stderr
 //#define       USE_LIBCURL_VERBOSE_    1
@@ -292,9 +292,9 @@ namespace {
         }
         virtual void SetSchemeAndAuthority (const URI& schemeAndAuthority) override
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("Connection_LibCurl::Rep_::SetSchemeAndAuthority ('{}')"_f, schemeAndAuthority);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("Connection_LibCurl::Rep_::SetSchemeAndAuthority ('{}')"_f, schemeAndAuthority);
+            }
             fURL_.SetScheme (schemeAndAuthority.GetScheme ());
             fURL_.SetAuthority (schemeAndAuthority.GetAuthority ());
             if (fCurlHandle_ != nullptr) {
@@ -434,18 +434,18 @@ namespace {
             if (fOptions_.fCache != nullptr) {
                 fOptions_.fCache->OnAfterFetch (cacheContext, &result);
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("returning status = {}, dataLen = {}"_f, result.GetStatus (), result.GetData ().size ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("returning status = {}, dataLen = {}"_f, result.GetStatus (), result.GetData ().size ());
+            }
             return result;
         }
 
     private:
         nonvirtual void SetAuthorityRelativeURL_ (const URI& url)
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("Connection_LibCurl::Rep_::SetAuthorityRelativeURL_ ({})"_f, url);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("Connection_LibCurl::Rep_::SetAuthorityRelativeURL_ ({})"_f, url);
+            }
             URI newURL = url; // almost but not quite the same as fURL_.Combine (url)
             newURL.SetScheme (fURL_.GetScheme ());
             newURL.SetAuthority (fURL_.GetAuthority ());
@@ -593,9 +593,9 @@ namespace {
             bytes2Copy        = min (bytes2Copy, bufSize);
             ::memcpy (buffer, Traversal::Iterator2Pointer (begin (fUploadData_)) + fUploadDataCursor_, bytes2Copy);
             fUploadDataCursor_ += bytes2Copy;
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("bufSize = {}, bytes2Copy={}"_f, bufSize, bytes2Copy);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("bufSize = {}, bytes2Copy={}"_f, bufSize, bytes2Copy);
+            }
             return bytes2Copy;
         }
 

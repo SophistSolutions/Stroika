@@ -38,8 +38,8 @@ using namespace Stroika::Frameworks::UPnP;
 using namespace Stroika::Frameworks::UPnP::SSDP;
 using namespace Stroika::Frameworks::UPnP::SSDP::Client;
 
-// Comment this in to turn on tracing in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 class Search::Rep_ final : public enable_shared_from_this<Search::Rep_> {
 public:
@@ -172,9 +172,9 @@ public:
                 requestBuf << "\r\n"sv;
                 request = requestBuf.str ();
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("DETAILS: {}"_f, request);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("DETAILS: {}"_f, request);
+            }
             // out of each interface with an address of this socket's family - so devices on every network hear it (the answers
             // all come back to this one socket)
             const span<const byte>         data{reinterpret_cast<const byte*> (request.c_str ()), request.length ()};

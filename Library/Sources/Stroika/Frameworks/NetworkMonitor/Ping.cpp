@@ -32,8 +32,8 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::NetworkMonitor;
 using namespace Stroika::Frameworks::NetworkMonitor::Ping;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -275,9 +275,9 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
                                                                2 * sizeof (IP::V4::PacketHeader) + ICMP::V6::kIPHeaderSize + kExtraSluff_};
         span<const byte>  packet =
             fSocket_.ReceiveFrom (recv_buf, 0, &fromAddress, v6 ? &packetInfo : nullptr, pingTimeoutAfter - Time::GetTickCount ());
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("got back packet from {}"_f, fromAddress);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("got back packet from {}"_f, fromAddress);
+        }
         // The raw socket gets every ICMP packet this host does, from anyone: one too short for what its headers say is skipped,
         // as is one that answers no request of this pinger's (below) - the wait goes on, to the timeout
         optional<Received_> received = v6 ? ReadV6_ (packet, fromAddress, packetInfo) : ReadV4_ (packet);
@@ -286,9 +286,9 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
             continue;
         }
         if (received->fKind == Received_::eOther) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("ignoring an ICMP packet answering no echo request, from {}"_f, fromAddress);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("ignoring an ICMP packet answering no echo request, from {}"_f, fromAddress);
+            }
             continue;
         }
         if (received->fEchoedID != id) {
@@ -299,9 +299,9 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
         switch (received->fKind) {
             case Received_::eEchoReply: {
                 WeakAssert (received->fHopLimit.has_value ()); // IPv6: the OSes Stroika supports all report it, asked (SetReceivePacketInfo)
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("reply hop limit = {}, nHops = {}"_f, received->fHopLimit, HopCount_ (received->fHopLimit));
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("reply hop limit = {}, nHops = {}"_f, received->fHopLimit, HopCount_ (received->fHopLimit));
+                }
                 return ResultType{Duration{Time::GetTickCount () - sentAt}, HopCount_ (received->fHopLimit)};
             }
             case Received_::eTTLExpired: {

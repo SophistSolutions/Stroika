@@ -24,8 +24,8 @@ using namespace Database::SQL::SQLite;
 using namespace Execution;
 using namespace Time;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using Database::SQL::EngineProperties;
 using Memory::MakeSharedPtr;
@@ -504,11 +504,11 @@ struct Statement::MyRep_ : IRep {
             const char* colTypeUTF8 = ::sqlite3_column_decltype (fStatementObj_, i);
             fColumns_.push_back (ColumnDescription{String::FromUTF8 (::sqlite3_column_name (fStatementObj_, i)),
                                                    (colTypeUTF8 == nullptr) ? optional<String>{} : String::FromUTF8 (colTypeUTF8)});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace (L"sqlite3_column_decltype(i) = %s", ::sqlite3_column_decltype (fStatementObj_, i) == nullptr
-                                                              ? L"{nullptr}"
-                                                              : String::FromUTF8 (::sqlite3_column_decltype (fStatementObj_, i)).c_str ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("sqlite3_column_decltype(i) = {}"_f, ::sqlite3_column_decltype (fStatementObj_, i) == nullptr
+                                                                   ? "{nullptr}"_k
+                                                                   : String::FromUTF8 (::sqlite3_column_decltype (fStatementObj_, i)));
+            }
         }
 
         // Default setting (not documented, but I assume) is null

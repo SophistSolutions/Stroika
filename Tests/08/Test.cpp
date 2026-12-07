@@ -28,8 +28,8 @@ using namespace Stroika::Foundation::Containers::LockFreeDataStructures;
 
 using namespace Stroika::Frameworks;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     double sTimeMultiplier_ =
@@ -105,14 +105,14 @@ namespace {
                         a.push_front (y);
                         std::this_thread::sleep_for (std::chrono::microseconds (rand () % 10));
                         [[maybe_unused]] optional<int> x = a.pop_front ();
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        if (x == y) {
-                            DbgTrace ("y"_f);
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            if (x == y) {
+                                DbgTrace ("y"_f);
+                            }
+                            else {
+                                DbgTrace ("n"_f);
+                            }
                         }
-                        else {
-                            DbgTrace ("n"_f);
-                        }
-#endif
                     }
                 });
             }
@@ -178,14 +178,14 @@ namespace {
                             std::unique_lock<std::mutex> lock{mutex};
                             EXPECT_TRUE (remainingNumbers.erase (*x));
                         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        if (x == y) {
-                            DbgTrace ("y"_f);
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            if (x == y) {
+                                DbgTrace ("y"_f);
+                            }
+                            else {
+                                DbgTrace ("n"_f);
+                            }
                         }
-                        else {
-                            DbgTrace ("n"_f);
-                        }
-#endif
                     }
                 });
             }
@@ -209,9 +209,9 @@ namespace {
             for (int k = 0; k < totalElementCount; k++) {
                 remainingNumbers.insert (k);
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("remainingNumbers filled with #s {} to {}"_f, 0, totalElementCount);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("remainingNumbers filled with #s {} to {}"_f, 0, totalElementCount);
+            }
             for (int i = 0; i < threadCount; i++) {
                 threads.emplace_back ([&, i] () {
                     for (int j = 0; j < perThreadElementCount; j++) {
@@ -226,9 +226,9 @@ namespace {
                     retry:
                         optional<int> x = a.pop_front ();
                         bool          r = x.has_value ();
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("popFront returned %d and value %d", r, x);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("popFront returned {} and value {}"_f, r, x);
+                        }
                         if (not r) {
                             // this loop could have gotten ahead of the other thread/loop and emptied the list, so retry
                             DbgTrace ("waiting for push_front loop"_f);

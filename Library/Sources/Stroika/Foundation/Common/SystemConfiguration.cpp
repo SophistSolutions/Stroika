@@ -60,8 +60,8 @@ using namespace Stroika::Foundation::Time;
 
 using Memory::StackBuffer;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -376,9 +376,9 @@ SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
         for (const String& line :
              BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (kProcCPUInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable))
                  .ReadLines ()) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("in Configuration::GetSystemConfiguration_CPU capture_ line={}"_f, line);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("in Configuration::GetSystemConfiguration_CPU capture_ line={}"_f, line);
+            }
             static const String kOldProcessorLabel_{"Processor"sv};
             static const String kProcessorIDLabel_{"processor"sv};
             static const String kModelNameLabel_{"model name"sv};

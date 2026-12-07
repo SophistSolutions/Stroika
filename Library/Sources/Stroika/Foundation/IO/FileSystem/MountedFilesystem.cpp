@@ -37,8 +37,8 @@ using namespace Stroika::Foundation::Containers;
 using namespace Stroika::Foundation::IO;
 using namespace Stroika::Foundation::IO::FileSystem;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if qStroika_Platform_Linux
 namespace {
@@ -121,9 +121,10 @@ namespace {
         KeyedCollection<MountedFilesystemType, filesystem::path> results{[] (const MountedFilesystemType& e) { return e.fMountedOn; }};
         DataExchange::Variant::CharacterDelimitedLines::Reader   reader{{' ', '\t'}};
         for (Sequence<String> line : reader.ReadMatrix (readStream)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("in IO::FileSystem::{}::ReadMountInfo_MTabLikeFile_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("in IO::FileSystem::{{}}::ReadMountInfo_MTabLikeFile_ linesize={}, line[0]={}"_f, line.size (),
+                          line.empty () ? ""_k : line[0]);
+            }
             //
             // https://www.centos.org/docs/5/html/5.2/Deployment_Guide/s2-proc-mounts.html
             //

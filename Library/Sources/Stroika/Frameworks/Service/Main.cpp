@@ -53,8 +53,8 @@ using namespace Stroika::Foundation::Memory;
 using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::Service;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     // safe to declare here because we cannot start the threads before main...
@@ -511,16 +511,16 @@ pid_t Main::LoggerServiceWrapper::_GetServicePID () const
 Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl ()
     : fOurSignalHandler_{[this] (SignalID signum) { SafeThreadSignalHandler_ (signum); }, SignalHandler::eOnSafeThread}
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl: this={}"_f, static_cast<const void*> (this));
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Main::BasicUNIXServiceImpl::BasicUNIXServiceImpl: this={}"_f, static_cast<const void*> (this));
+    }
 }
 
 Main::BasicUNIXServiceImpl::~BasicUNIXServiceImpl ()
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("Main::BasicUNIXServiceImpl::~BasicUNIXServiceImpl: this={}"_f, static_cast<const void*> (this));
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Main::BasicUNIXServiceImpl::~BasicUNIXServiceImpl: this={}"_f, static_cast<const void*> (this));
+    }
     Require (fAppRep_.load () == nullptr);
 }
 
@@ -558,14 +558,14 @@ Main::State Main::BasicUNIXServiceImpl::_GetState () const
 #endif
     // @todo - maybe not qutie right - but a good approx ... review...
     if (_GetServicePID () > 0) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("State::eRunning");
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("State::eRunning"_f);
+        }
         return State::eRunning;
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("State::eStopped");
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("State::eStopped"_f);
+    }
     return State::eStopped;
 }
 
@@ -686,9 +686,9 @@ void Main::BasicUNIXServiceImpl::_Stop (Time::DurationSeconds timeout)
         Time::TimePointSeconds timeoutAt = Time::GetTickCount () + timeout;
         // Send signal to server to stop
         if (_GetServicePID () > 0) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("Service running - so sending SIGTERM signal");
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("Service running - so sending SIGTERM signal"_f);
+            }
             ThrowPOSIXErrNoIfNegative (::kill (_GetServicePID (), SIGTERM));
 
             Time::DurationSeconds waitFor = 0.001s; // wait just a little at first but then progressively longer (avoid busy wait)
@@ -697,9 +697,9 @@ void Main::BasicUNIXServiceImpl::_Stop (Time::DurationSeconds timeout)
                 if (waitFor < timeout and waitFor < 5s) {
                     waitFor *= 2;
                 }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("still waiting for timeout/completion");
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("still waiting for timeout/completion"_f);
+                }
                 ThrowTimeoutExceptionAfter (timeoutAt);
             }
         }

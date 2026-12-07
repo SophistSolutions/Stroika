@@ -5,8 +5,8 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module (note the extra long name since its in a header)
-//#define Stroika_Foundation_Execution_PIDLoop_USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module (note the extra long name since its in a header)
+#define Stroika_Foundation_Execution_PIDLoop_USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace Stroika::Foundation::Execution {
 
@@ -117,10 +117,10 @@ namespace Stroika::Foundation::Execution {
                 ValueType outputFunctionArgument = fPIDParams_.P * error + fPIDParams_.I * integral + fPIDParams_.D * derivative;
                 fOutputFunction_ (outputFunctionArgument);
                 nextRunAt += fUpdatePeriod_;
-#if Stroika_Foundation_Execution_PIDLoop_USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("Completed PIDLoop update: set-point={}, measuredValue{}, error={}, derivative={}, integral={}, outputFunctionArgument={}, nextRunAt={}"_f,
-                          setPoint, measuredValue, error, derivative, integral, outputFunctionArgument, nextRunAt);
-#endif
+                if constexpr (Stroika_Foundation_Execution_PIDLoop_USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Completed PIDLoop update: set-point={}, measuredValue{}, error={}, derivative={}, integral={}, outputFunctionArgument={}, nextRunAt={}"_f,
+                              setPoint, measuredValue, error, derivative, integral, outputFunctionArgument, nextRunAt);
+                }
             }
             catch (const Thread::AbortException&) {
                 Execution::ReThrow ();

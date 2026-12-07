@@ -18,8 +18,8 @@
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/IO/Network/CIDR.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module (note the extra long name since its in a header)
-//#define Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module (note the extra long name since its in a header)
+#define Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace Stroika::Foundation::DataExchange {
 
@@ -1192,9 +1192,9 @@ namespace Stroika::Foundation::DataExchange {
                 m = options.fBeforeFrom (mapper, fromObjOfTypeT).template As<Mapping<String, VariantValue>> (); // so we can extend
             }
             for (const auto& i : fields) {
-#if Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("fieldname = {}, offset={}"_f, i.fSerializedFieldName_, i.fFieldMetaInfo_);
-#endif
+                if constexpr (Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("fieldname = {}, offset={}"_f, i.fSerializedFieldName_, i.fFieldMetaInfo_);
+                }
                 VariantValue vv = [&] () {
                     const byte* b = i.fFieldMetaInfo_ ? i.fFieldMetaInfo_->GetAddressOfMember (fromObjOfTypeT)
                                                       : reinterpret_cast<const byte*> (fromObjOfTypeT);
@@ -1238,9 +1238,9 @@ namespace Stroika::Foundation::DataExchange {
                 [[maybe_unused]] Execution::DeclareActivity daf{&decodingFieldActivity};
 #endif
                 optional<VariantValue> o = m.Lookup (i.fSerializedFieldName_);
-#if Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("fieldname = {}, offset={}, present={}"_f, i.fSerializedFieldName_, i.fFieldMetaInfo_, o.has_value ());
-#endif
+                if constexpr (Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("fieldname = {}, offset={}, present={}"_f, i.fSerializedFieldName_, i.fFieldMetaInfo_, o.has_value ());
+                }
                 if (o) {
                     byte* b = i.fFieldMetaInfo_ ? i.fFieldMetaInfo_->GetAddressOfMember (intoObjOfTypeT) : reinterpret_cast<byte*> (intoObjOfTypeT);
                     if (i.fOverrideTypeMapper_) {

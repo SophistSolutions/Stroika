@@ -21,8 +21,8 @@ using namespace Stroika::Foundation::DataExchange;
 
 using Memory::MakeSharedPtr;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 // see Satisfies Concepts:
 static_assert (regular<VariantValue>);
@@ -335,9 +335,9 @@ bool VariantValue::AsBool_ () const
             return fUnsignedInteger_ != 0;
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-bool: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-bool: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to bool"sv});
         }
     }
@@ -473,9 +473,9 @@ VariantValue::IntegerType_ VariantValue::AsInteger_ () const
             return Characters::Number::ParseQuietly<IntegerType_> (Shared_<String> ()).value_or (0);
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-int: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-int: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to integer"sv});
         }
     }
@@ -502,9 +502,9 @@ VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
             return Characters::Number::ParseQuietly<UnsignedIntegerType_> (Shared_<String> ()).value_or (0);
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-uint: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-uint: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to unsigned integer"sv});
         }
     }
@@ -530,9 +530,9 @@ VariantValue::FloatType_ VariantValue::AsFloatType_ () const
             return Characters::Number::ParseQuietly<FloatType_> (Shared_<String> ()).value_or (NAN);
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-float: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-float: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to float"sv});
         }
     }
@@ -554,9 +554,9 @@ Date VariantValue::AsDate_ () const
             return Date::Parse (Shared_<String> (), Date::kISO8601Format);
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-date: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-date: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to date"sv});
         }
     }
@@ -578,9 +578,9 @@ DateTime VariantValue::AsDateTime_ () const
             return DateTime::Parse (Shared_<String> (), DateTime::kISO8601Format);
         }
         default: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("failed coerce-to-datetime: type={}, value={}"_f, fType_, *this);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("failed coerce-to-datetime: type={}, value={}"_f, fType_, *this);
+            }
             Execution::Throw (DataExchange::BadFormatException{"Cannot coerce VariantValue to date-time"sv});
         }
     }

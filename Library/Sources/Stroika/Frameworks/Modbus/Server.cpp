@@ -41,8 +41,8 @@ using Memory::MakeSharedPtr;
 using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::Modbus;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  *  From http://www.modbus.org/docs/Modbus_Application_Protocol_V1_1b.pdf page 11
@@ -232,10 +232,10 @@ namespace {
                         size_t               quantityBytes       = (quantity + 7) / 8;
                         StackBuffer<uint8_t> results{quantityBytes};
                         (void)::memset (results.begin (), 0, quantityBytes); // for now - fill zeros for values not returned by backend
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Processing kReadCoils_ (starting0Address: {}, quantity: {}) message with request-header={}",
-                                  startingAddress, quantity, requestHeader);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Processing kReadCoils_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
+                                      startingAddress, quantity, requestHeader);
+                        }
                         for (const auto& i :
                              serviceHandler->ReadCoils (DiscreteRange<uint16_t>{zeroToOneBased (startingAddress), zeroToOneBased (endInclusiveAddress)}
                                                             .Elements ()
@@ -245,10 +245,10 @@ namespace {
                                     Memory::Bit ((oneBasedToZeroBased (i.fKey) - startingAddress) % 8);
                             }
                         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("results bitmask bytes={}", Memory::BLOB{reinterpret_cast<const byte*> (results.begin ()),
-                                                                           reinterpret_cast<const byte*> (results.end ())});
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("results bitmask bytes={}"_f, Memory::BLOB{reinterpret_cast<const byte*> (results.begin ()),
+                                                                                 reinterpret_cast<const byte*> (results.end ())});
+                        }
                         {
                             // Response ready - format, toNetwork, and write
                             uint8_t responseLen = static_cast<uint8_t> (quantityBytes); // OK cuz validated in checkedReadHelperPayload2Shorts (and converted to bytes)
@@ -260,10 +260,10 @@ namespace {
                             out.Write (Memory::AsBytes (ToNetwork_ (responseHeader)));
                             out.Write (Memory::AsBytes (responseLen));
                             out.Write (span{results.begin (), responseLen});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                            DbgTrace ("Sent response: header={}, responseLen={}, responsePayload={}"_f, responseHeader, responseLen,
-                                      Memory::BLOB{results.begin (), results.begin () + responseLen});
-#endif
+                            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                                DbgTrace ("Sent response: header={}, responseLen={}, responsePayload={}"_f, responseHeader, responseLen,
+                                          Memory::BLOB{results.begin (), results.begin () + responseLen});
+                            }
                         }
                     } break;
                     case FunctionCodeType_::kReadDiscreteInputs_: {
@@ -276,10 +276,10 @@ namespace {
                         uint16_t             endInclusiveAddress = startingAddress + quantity - 1u;
                         size_t               quantityBytes       = (quantity + 7) / 8;
                         StackBuffer<uint8_t> results{quantityBytes}; // for now - fill zeros for values not returned by backend
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Processing kReadDiscreteInputs_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
-                                  startingAddress, quantity, requestHeader);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Processing kReadDiscreteInputs_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
+                                      startingAddress, quantity, requestHeader);
+                        }
                         for (const auto& i : serviceHandler->ReadDiscreteInput (
                                  DiscreteRange<uint16_t>{zeroToOneBased (startingAddress), zeroToOneBased (endInclusiveAddress)}
                                      .Elements ()
@@ -302,9 +302,9 @@ namespace {
                             out.Write (Memory::AsBytes (ToNetwork_ (responseHeader)));
                             out.Write (Memory::AsBytes (responseLen));
                             out.Write (span{results.begin (), responseLen});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                            DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
-#endif
+                            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                                DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
+                            }
                         }
                     } break;
                     case FunctionCodeType_::kReadHoldingResisters_: {
@@ -316,10 +316,10 @@ namespace {
                         Assert (quantity >= 1);
                         uint16_t              endInclusiveAddress = startingAddress + quantity - 1u;
                         StackBuffer<uint16_t> results{quantity}; // for now - fill zeros for values not returned by backend
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Processing kReadHoldingResisters_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
-                                  startingAddress, quantity, requestHeader);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Processing kReadHoldingResisters_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
+                                      startingAddress, quantity, requestHeader);
+                        }
                         for (const auto& i : serviceHandler->ReadHoldingRegisters (
                                  DiscreteRange<uint16_t>{zeroToOneBased (startingAddress), zeroToOneBased (endInclusiveAddress)}
                                      .Elements ()
@@ -339,9 +339,9 @@ namespace {
                             out.Write (Memory::AsBytes (ToNetwork_ (responseHeader)));
                             out.Write (Memory::AsBytes (responseLen));
                             out.Write (span{reinterpret_cast<const byte*> (results.begin ()), responseLen});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                            DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
-#endif
+                            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                                DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
+                            }
                         }
                     } break;
                     case FunctionCodeType_::kReadInputRegister_: {
@@ -353,10 +353,10 @@ namespace {
                         Assert (quantity >= 1);
                         uint16_t              endInclusiveAddress = startingAddress + quantity - 1u;
                         StackBuffer<uint16_t> results{quantity}; // for now - fill zeros for values not returned by backend
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Processing kReadInputRegister_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
-                                  startingAddress, quantity, requestHeader);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Processing kReadInputRegister_ (starting0Address: {}, quantity: {}) message with request-header={}"_f,
+                                      startingAddress, quantity, requestHeader);
+                        }
                         for (const auto& i : serviceHandler->ReadInputRegisters (
                                  DiscreteRange<uint16_t>{zeroToOneBased (startingAddress), zeroToOneBased (endInclusiveAddress)}
                                      .Elements ()
@@ -376,9 +376,9 @@ namespace {
                             out.Write (Memory::AsBytes (ToNetwork_ (responseHeader)));
                             out.Write (Memory::AsBytes (responseLen));
                             out.Write (span{reinterpret_cast<const byte*> (results.begin ()), responseLen});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                            DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
-#endif
+                            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                                DbgTrace ("Sent response: header={}, responseLen={}"_f, responseHeader, responseLen);
+                            }
                         }
                     } break;
                     case FunctionCodeType_::kWriteSingleCoil_: {
@@ -387,19 +387,19 @@ namespace {
                          */
                         uint16_t outputAddress = checkedReadHelperPayload2Shorts (requestPayload, 0, 0xff00).first;
                         uint16_t value         = checkedReadHelperPayload2Shorts (requestPayload, 0, 0xff00).second;
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Processing kWriteSingleCoil_ (outputAddress: {}, value: {}) message with request-header={}"_f,
-                                  outputAddress, value, requestHeader);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Processing kWriteSingleCoil_ (outputAddress: {}, value: {}) message with request-header={}"_f,
+                                      outputAddress, value, requestHeader);
+                        }
                         serviceHandler->WriteCoils ({{zeroToOneBased (outputAddress), value == 0 ? false : true}});
                         {
                             // Response ready - format, toNetwork, and write
                             out.Write (Memory::AsBytes (ToNetwork_ (requestHeader)));
                             out.Write (Memory::AsBytes (ToNetwork_ (outputAddress)));
                             out.Write (Memory::AsBytes (ToNetwork_ (value)));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                            DbgTrace ("Sent response: header={}"_f, requestHeader);
-#endif
+                            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                                DbgTrace ("Sent response: header={}"_f, requestHeader);
+                            }
                         }
                     } break;
                     default: {
@@ -414,9 +414,10 @@ namespace {
                         responseHeader.fFunctionCode = static_cast<FunctionCodeType_> (responseHeader.fFunctionCode | 0x80); // set high bit
                         out.Write (Memory::AsBytes (ToNetwork_ (responseHeader)));
                         out.Write (Memory::AsBytes (static_cast<uint8_t> (ExceptionCode::ILLEGAL_FUNCTION)));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("Sent UNREGONIZED_FUNCTION response: header={}, and exceptionCode={}"_f, responseHeader, exceptionCode);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("Sent UNREGONIZED_FUNCTION response: header={}, and exceptionCode={}"_f, responseHeader,
+                                      ExceptionCode::ILLEGAL_FUNCTION);
+                        }
                     }
                 }
                 out.Flush (); // since buffering output, be sure to flush after each response!

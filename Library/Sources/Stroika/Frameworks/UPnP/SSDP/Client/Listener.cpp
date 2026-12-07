@@ -40,8 +40,8 @@ using namespace Stroika::Frameworks::UPnP;
 using namespace Stroika::Frameworks::UPnP::SSDP;
 using namespace Stroika::Frameworks::UPnP::SSDP::Client;
 
-// Comment this in to turn on tracing in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -192,9 +192,9 @@ public:
                 catch (...) {
                     // ignore errors - and keep on trucking
                     // but avoid wasting too much time if we get into an error storm
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("Caught/ignored exception for SSDP advertisement packet: {}"_f, current_exception ());
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("Caught/ignored exception for SSDP advertisement packet: {}"_f, current_exception ());
+                    }
                     Execution::Sleep (1s);
                 }
             }

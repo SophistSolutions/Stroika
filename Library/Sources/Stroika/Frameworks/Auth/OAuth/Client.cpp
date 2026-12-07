@@ -30,8 +30,8 @@ using namespace Stroika::Frameworks::Auth::OAuth;
 
 using Memory::BLOB;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -459,9 +459,9 @@ TokenResponse Fetcher::GetToken (const TokenRequest& tr) const
         }
         fCache_->fAccessToken2UserInfo.Add (r.access_token, uInfo, r.expires_at.As<Time::TimePointSeconds> ());
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning: {}"_f, r);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning: {}"_f, r);
+    }
     return r;
 }
 
@@ -540,9 +540,9 @@ UserInfo Fetcher::GetUserInfo (const String& accessToken) const
         Assert (accessTokenExpiresAt);
         fCache_->fAccessToken2UserInfo.Add (accessToken, userInfo, *accessTokenExpiresAt);
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning: {}"_f, userInfo);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning: {}"_f, userInfo);
+    }
     return userInfo;
 }
 

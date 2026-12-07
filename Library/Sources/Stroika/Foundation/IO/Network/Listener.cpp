@@ -21,8 +21,8 @@
 
 #include "Listener.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters::Literals;
@@ -41,9 +41,9 @@ struct Listener::Rep_ final {
     Rep_ (const Iterable<SocketAddress>& addrs, const ConnectionOrientedMasterSocket::BindFlags& bindFlags, unsigned int backlog,
           const function<void (const ConnectionOrientedStreamSocket::Ptr& newConnection)>& newConnectionAcceptor)
     {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Listener::Rep_::CTOR (address={}, ...)"_f, addrs);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Listener::Rep_::CTOR (address={}, ...)"_f, addrs);
+        }
         // Bind each address to a master socket, and start a listener loop on all of them.
         Sequence<ConnectionOrientedMasterSocket::Ptr> masterSockets;
         for (const auto& addr : addrs) {

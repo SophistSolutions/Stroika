@@ -44,8 +44,8 @@ using PropertyChangedEventResultType = Common::PropertyCommon::PropertyChangedEv
 using Debug::AssertExternallySynchronizedChecker;
 using Memory::BLOB;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -358,9 +358,9 @@ void Response::StateTransition_ (State to)
                     u8string utf8 = "{}: {}\r\n"_f(i.fKey, i.fValue).AsUTF8 ();
                     fUseOutStream_.Write (as_bytes (span{utf8.data (), utf8.length ()}));
                 }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("headers: {}"_f, headers ());
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("headers: {}"_f, headers ());
+                }
             }
             fUseOutStream_.Write (as_bytes (span{kCRLF_, ::strlen (kCRLF_)}));
         }

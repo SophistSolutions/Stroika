@@ -34,8 +34,8 @@ using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Time;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 // The time zone database named zones come from: C++20's - or, where the standard library lacks it (configure's NeedsHinnantDate_),
 // Howard Hinnant's date library, which it was standardized from, with the same names

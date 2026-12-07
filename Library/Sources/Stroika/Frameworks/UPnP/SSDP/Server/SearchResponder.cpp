@@ -37,8 +37,8 @@ using namespace Stroika::Frameworks::UPnP;
 using namespace Stroika::Frameworks::UPnP::SSDP;
 using namespace Stroika::Frameworks::UPnP::SSDP::Server;
 
-// Comment this in to turn on tracing in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
 ********************************************************************************
@@ -218,9 +218,9 @@ namespace {
             }
             optional<URI> url = answering.empty () ? nullopt : LocationFor_ (location, sendTo, arrived, listeningOn);
             if (url) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("sending search responder advertisements..."_f);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("sending search responder advertisements..."_f);
+                }
                 for (Advertisement a : answering) {
                     a.fAlive    = nullopt; // in responder we don't set alive flag
                     a.fLocation = *url;
@@ -230,9 +230,9 @@ namespace {
                         dueAt += SSDP::Private_::RandomDuration (*waitAtMost);
                     }
                     result += Answer_{dueAt, useSocket, sendTo, SSDP::Serialize ("HTTP/1.1 200 OK"sv, SearchOrNotify::SearchResponse, a)};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("(location={},TARGET(ST/NT)={},USN={})"_f, a.fLocation, a.fTarget, a.fUSN);
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("(location={},TARGET(ST/NT)={},USN={})"_f, a.fLocation, a.fTarget, a.fUSN);
+                    }
                 }
             }
         }

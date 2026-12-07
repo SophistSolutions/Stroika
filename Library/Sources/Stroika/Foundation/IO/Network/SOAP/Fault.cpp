@@ -17,6 +17,9 @@ using namespace Stroika::Foundation::IO;
 using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Foundation::IO::Network::SOAP;
 
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
+
 /*
  ********************************************************************************
  ********************** Network::SOAP::Deserialize_Fault ************************
@@ -41,8 +44,10 @@ optional<Fault> SOAP::Deserialize_Fault ([[maybe_unused]] const Streams::InputSt
     try {
         IConsumerDelegateToContext ctx{kSOAPTypeMapper_,
                                        Memory::MakeSharedPtr<ReadDownToReader> (kSOAPTypeMapper_.MakeContextReader (&result), Name{"Fault"sv})};
-#if qStroika_Foundation_DataExchange_StructuredStreamEvents_SupportTracing && USE_NOISY_TRACE_IN_THIS_MODULE_
-        ctx.fContext.fTraceThisReader = true;
+#if qStroika_Foundation_DataExchange_StructuredStreamEvents_SupportTracing
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            ctx.fContext.fTraceThisReader = true;
+        }
 #endif
         XML::SAXParse (from, &ctx);
 

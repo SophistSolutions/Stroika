@@ -18,8 +18,8 @@ using namespace Stroika::Foundation::Database::SQL;
 using namespace Stroika::Foundation::DataExchange;
 using namespace Stroika::Foundation::Debug;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -167,9 +167,9 @@ Mapping<String, VariantValue> ORM::Schema::Table::MapToDB (const Mapping<String,
         // Combine fields into a new variant value (typically json string)
         resultFields.Add (fSpecialCatchAll->fName, fSpecialCatchAll->GetEffectiveRawToCombined () (extraFields));
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning: {}"_f, resultFields);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning: {}"_f, resultFields);
+    }
     return resultFields;
 }
 
@@ -208,9 +208,9 @@ Mapping<String, VariantValue> ORM::Schema::Table::MapFromDB (const Mapping<Strin
     else {
         // @todo maybe check fNamedFields contains all the actual fields??? Maybe OK to not check
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("resultFields={}"_f, resultFields);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("resultFields={}"_f, resultFields);
+    }
     return resultFields;
 }
 

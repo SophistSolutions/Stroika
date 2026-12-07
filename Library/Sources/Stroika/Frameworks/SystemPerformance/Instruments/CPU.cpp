@@ -41,8 +41,8 @@ using namespace Stroika::Frameworks::SystemPerformance;
 using Instruments::CPU::Info;
 using Instruments::CPU::Options;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #ifndef qUseWMICollectionSupport_
 #define qUseWMICollectionSupport_ qStroika_Platform_Windows
@@ -192,9 +192,9 @@ namespace {
             // Note - /procfs files always unseekable
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace (L"in Instruments::CPU::capture_GetSysTimes_ linesize={}, line[0]={}", line.size (), line.empty () ? ""_k : line[0]);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("in Instruments::CPU::capture_GetSysTimes_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
+                }
                 size_t sz = line.size ();
                 if (sz >= 5 and line[0] == "cpu"sv) {
                     result.user   = Number::ParseQuietly<double> (line[1]).value_or (NAN);

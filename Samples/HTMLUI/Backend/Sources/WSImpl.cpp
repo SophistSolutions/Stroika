@@ -33,8 +33,8 @@
 
 #include "WSImpl.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
@@ -116,9 +116,9 @@ namespace {
             using namespace Stroika::Frameworks::Auth::OAuth;
             shared_ptr<Fetcher> f              = GetInternallySynchronizedUserAuthFetcher_ (wsi);
             UserInfo            clientUserInfo = f->GetUserInfo (wsi->fBearerToken.value_or (String{}));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("returning {}"_f, clientUserInfo);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("returning {}"_f, clientUserInfo);
+            }
             return Auth::UserInfo{clientUserInfo};
         }
         return nullopt;

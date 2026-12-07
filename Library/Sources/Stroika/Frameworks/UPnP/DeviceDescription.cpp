@@ -15,8 +15,8 @@
 
 #include "DeviceDescription.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using std::byte;
 
@@ -307,9 +307,9 @@ Memory::BLOB UPnP::Serialize (const DeviceDescription& dd, [[maybe_unused]] cons
 
 DeviceDescription UPnP::DeSerialize (const Memory::BLOB& b, const DeviceDescription::Options& options)
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("xml data: {}"_f, Streams::BinaryToText::Reader::New (b).ReadAll ());
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("xml data: {}"_f, Streams::BinaryToText::Reader::New (b).ReadAll ());
+    }
     // leniently: devices in the field are loose (@see DeviceDescription::Options::fValidateReadAgainst)
     const Variant::XML::Reader reader{
         {.fBinding = Binding_ (), .fXMLOptions = options.fXMLOptions, .fValidateAgainst = options.fValidateReadAgainst, .fLenient = true}};
@@ -329,8 +329,8 @@ DeviceDescription UPnP::DeSerialize (const Memory::BLOB& b, const DeviceDescript
         }
     }
     DeviceDescription deviceDescription = Mapper_ ().ToObject<DeviceDescription> (VariantValue{device});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("deviceDescription: {}"_f, deviceDescription);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("deviceDescription: {}"_f, deviceDescription);
+    }
     return deviceDescription;
 }

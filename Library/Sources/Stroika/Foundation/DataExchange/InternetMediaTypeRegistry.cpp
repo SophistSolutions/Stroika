@@ -32,8 +32,8 @@ using namespace Stroika::Foundation::Execution;
 
 using Memory::MakeSharedPtr;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using FileSuffixType = InternetMediaTypeRegistry::FileSuffixType;
 
@@ -464,10 +464,10 @@ auto InternetMediaTypeRegistry::EtcMimeTypesDefaultBackend () -> shared_ptr<IBac
             }
             // Because on raspberrypi/debian, this comes out with a crazy default for text\plain -- LGP 2020-07-27
             fMediaType2PreferredSuffixMap_.Add (InternetMediaTypes::kText_PLAIN, ".txt"sv);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("succeeded with {} fSuffix2MediaTypeMap entries, and {} fMediaType2PreferredSuffixMap entries"_f,
-                      fSuffix2MediaTypeMap_.size (), fMediaType2PreferredSuffixMap_.size ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("succeeded with {} fSuffix2MediaTypeMap entries, and {} fMediaType2PreferredSuffixMap entries"_f,
+                          fSuffix2MediaTypeMap_.size (), fMediaType2PreferredSuffixMap_.size ());
+            }
         }
         virtual Containers::Set<InternetMediaType> GetMediaTypes (optional<InternetMediaType::AtomType> majorType) const override
         {
@@ -581,10 +581,10 @@ auto InternetMediaTypeRegistry::UsrSharedDefaultBackend () -> shared_ptr<IBacken
                 loadGlobsFromFile (p / "globs");
             }
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("succeeded with {} fSuffix2MediaTypeMap_ entries, and {} fMediaType2PreferredSuffixMap entries"_f,
-                      fSuffix2MediaTypeMap_.size (), fMediaType2PreferredSuffixMap_.size ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("succeeded with {} fSuffix2MediaTypeMap_ entries, and {} fMediaType2PreferredSuffixMap entries"_f,
+                          fSuffix2MediaTypeMap_.size (), fMediaType2PreferredSuffixMap_.size ());
+            }
         }
         virtual Containers::Set<InternetMediaType> GetMediaTypes (optional<InternetMediaType::AtomType> majorType) const override
         {
@@ -678,9 +678,9 @@ auto InternetMediaTypeRegistry::UsrSharedDefaultBackend () -> shared_ptr<IBacken
                 }
             }
             catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("failure ignored"_f);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("failure ignored"_f);
+                }
             }
 #else
             DbgTrace ("/usr/share/mime/ ignored cuz no xml reader - not compiled with libxml2 or Xerces"_f);

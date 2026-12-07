@@ -46,8 +46,8 @@ using IO::Network::HTTP::ClientErrorException;
 using IO::Network::HTTP::Headers;
 using IO::Network::HTTP::KeepAlive;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -321,9 +321,9 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
     , fIdleSince_{fConnectionStartedAt_}
 {
     Require (s != nullptr);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("Created connection for socket {}"_f, s);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Created connection for socket {}"_f, s);
+    }
     if (fTLS_ == nullptr) {
         OpenSocketStream_ ();
     }
@@ -361,9 +361,9 @@ bool Connection::HasInputBuffered () const
 
 Connection::~Connection ()
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("Destroying connection for socket {}, message={}"_f, fSocket_, static_cast<const void*> (fMessage_.get ()));
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Destroying connection for socket {}, message={}"_f, fSocket_, static_cast<const void*> (fMessage_.get ()));
+    }
     AssertExternallySynchronizedChecker::WriteContext declareContext{*this};
 #if qStroika_Frameworks_WebServer_Connection_DetailedMessagingLog
     WriteLogConnectionMsg_ (L"DestroyingConnection");
@@ -639,9 +639,9 @@ bool Connection::ApplyKeepAlive_ ()
 
 void Connection::InvokeInterceptorChain_ ()
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("Handing request {} to interceptor chain"_f, request ().ToString ());
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Handing request {} to interceptor chain"_f, request ().ToString ());
+    }
     SetState_ (State_Flag_::eInterceptorChain_Start);
     [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept { SetState_ (State_Flag_::eInterceptorChain_Complete); });
     LogMsg_ ([this] () -> String { return "Handing request {} to interceptor chain"_f(request ()); });
@@ -649,9 +649,9 @@ void Connection::InvokeInterceptorChain_ ()
         fInterceptorChain_.HandleMessage (*fMessage_);
     }
     catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Interceptor-Chain caught exception handling message: {}"_f, current_exception ());
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Interceptor-Chain caught exception handling message: {}"_f, current_exception ());
+        }
         LogMsg_ ([] () -> String { return "Interceptor-Chain caught exception handling message: {}"_f(current_exception ()); });
     }
 }
@@ -669,9 +669,9 @@ void Connection::DiscardUnreadRequestBody_ ()
      */
     if (request ().headers ().contentLength ()) {
         LogMsg_ ([] () -> String { return "msg is keepalive, and have content length, so making sure we read all of request body"sv; });
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Assuring all data read; REQ={}"_f, request ().ToString ());
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Assuring all data read; REQ={}"_f, request ().ToString ());
+        }
         // @todo - this can be more efficient in the rare case we ignore the body - but that's rare enough to not matter much
         (void)fMessage_->rwRequest ().GetBody ();
     }

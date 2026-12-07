@@ -62,8 +62,8 @@ using Stroika::Foundation::Memory::StackBuffer;
 
 CompileTimeFlagChecker_SOURCE (Stroika::Foundation::IO::Network::Transfer, qStroika_HasComponent_WinHTTP, qStroika_HasComponent_WinHTTP);
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  *  TODO:
@@ -447,9 +447,9 @@ namespace {
         }
         virtual void SetSchemeAndAuthority (const URI& schemeAndAuthority) override
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("Connection_WinHTTP::Rep_::SetSchemeAndAuthority ('{}')"_f, schemeAndAuthority);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("Connection_WinHTTP::Rep_::SetSchemeAndAuthority ('{}')"_f, schemeAndAuthority);
+            }
             URI newURL = fURL_;
             newURL.SetScheme (schemeAndAuthority.GetScheme ());
             newURL.SetAuthority (schemeAndAuthority.GetAuthority ());
@@ -661,9 +661,9 @@ namespace {
                 wstring statusStr = Extract_WinHttpHeader_ (hRequest, WINHTTP_QUERY_STATUS_CODE, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_HEADER_INDEX);
                 wstring statusText = Extract_WinHttpHeader_ (hRequest, WINHTTP_QUERY_STATUS_TEXT, WINHTTP_HEADER_NAME_BY_INDEX, WINHTTP_NO_HEADER_INDEX);
                 status = static_cast<HTTP::Status> (_wtoi (statusStr.c_str ()));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("Status = {}"_f, status);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Status = {}"_f, status);
+                }
             }
 
             if (status == 401 and not got401 and fOptions_.fAuthentication and

@@ -21,8 +21,8 @@
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using std::byte;
 
@@ -38,9 +38,9 @@ namespace {
         Rep_ (Socket::PlatformNativeHandle sd)
             : inherited{sd}
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("Constructed NativeSocketRep_<ConnectionOrientedStreamSocket>::Rep_ with sd={:x}"_f, (int)sd);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("Constructed NativeSocketRep_<ConnectionOrientedStreamSocket>::Rep_ with sd={:x}"_f, (int)sd);
+            }
         }
         Rep_ ()            = delete;
         Rep_ (const Rep_&) = delete;
@@ -75,9 +75,9 @@ namespace {
                     }
                 }
                 catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("timeout closing down socket - not serious - just means client didn't send close ACK quickly enough"_f);
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("timeout closing down socket - not serious - just means client didn't send close ACK quickly enough"_f);
+                    }
                 }
             }
             inherited::Close ();

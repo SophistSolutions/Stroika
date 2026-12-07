@@ -24,8 +24,8 @@ using namespace Stroika::Foundation::Cryptography;
 using namespace Stroika::Foundation::Cryptography::Providers::OpenSSL;
 using namespace Stroika::Foundation::Debug;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if qStroika_HasComponent_OpenSSL
 
@@ -34,16 +34,16 @@ namespace {
     {
         RequireNotNull (ciphers);
         if (ciph != nullptr) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
 #if OPENSSL_VERSION_MAJOR >= 3
-            DbgTrace ("cipher: {} (name: {}), provider: {} (name {})"_f, ciph, CipherAlgorithm{ciph}.name (), ::EVP_CIPHER_get0_provider (ciph),
-                      (::EVP_CIPHER_get0_provider (ciph) == nullptr
-                           ? L"null"
-                           : String::FromNarrowSDKString (::OSSL_PROVIDER_get0_name (::EVP_CIPHER_get0_provider (ciph)))));
+                DbgTrace ("cipher: {} (name: {}), provider: {} (name {})"_f, ciph, CipherAlgorithm{ciph}.name (), ::EVP_CIPHER_get0_provider (ciph),
+                          (::EVP_CIPHER_get0_provider (ciph) == nullptr
+                               ? L"null"
+                               : String::FromNarrowSDKString (::OSSL_PROVIDER_get0_name (::EVP_CIPHER_get0_provider (ciph)))));
 #else
-            DbgTrace ("cipher: {} (name: {})"_f, ciph, CipherAlgorithm{ciph}.name ());
+                DbgTrace ("cipher: {} (name: {})"_f, ciph, CipherAlgorithm{ciph}.name ());
 #endif
-#endif
+            }
             ciphers->Add (CipherAlgorithm{ciph}.name ());
         }
     };
@@ -51,16 +51,16 @@ namespace {
     {
         RequireNotNull (digestNames);
         if (digest != nullptr) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
 #if OPENSSL_VERSION_MAJOR >= 3
-            DbgTrace ("digest: {} (name: {}), provider: {} (name {})"_f, digest, DigestAlgorithm{digest}.name (), ::EVP_MD_get0_provider (digest),
-                      (::EVP_MD_get0_provider (digest) == nullptr
-                           ? "null"_k
-                           : String::FromNarrowSDKString (::OSSL_PROVIDER_get0_name (::EVP_MD_get0_provider (digest)))));
+                DbgTrace ("digest: {} (name: {}), provider: {} (name {})"_f, digest, DigestAlgorithm{digest}.name (), ::EVP_MD_get0_provider (digest),
+                          (::EVP_MD_get0_provider (digest) == nullptr
+                               ? "null"_k
+                               : String::FromNarrowSDKString (::OSSL_PROVIDER_get0_name (::EVP_MD_get0_provider (digest)))));
 #else
-            DbgTrace ("digest: {} (name: {})"_f, digest, DigestAlgorithm{digest}.name ());
+                DbgTrace ("digest: {} (name: {})"_f, digest, DigestAlgorithm{digest}.name ());
 #endif
-#endif
+            }
             digestNames->Add (DigestAlgorithm{digest}.name ());
         }
     };
@@ -97,15 +97,15 @@ LibraryContext::LibraryContext ()
                                         void* arg) { AccumulateIntoSetOfCipherNames_ (ciph, reinterpret_cast<Set<String>*> (arg)); },
                                     &cipherNames);
 #endif
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Found availableCipherAlgorithms-FIRST-PASS (cnt={}): {}"_f, cipherNames.size (), cipherNames);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Found availableCipherAlgorithms-FIRST-PASS (cnt={}): {}"_f, cipherNames.size (), cipherNames);
+        }
 
         Set<CipherAlgorithm> results{cipherNames.Map<Set<CipherAlgorithm>> (
             [] (const String& n) -> optional<CipherAlgorithm> { return OpenSSL::CipherAlgorithm::GetByNameQuietly (n); })};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Found availableCipherAlgorithms (cnt={}): {}"_f, results.size (), results);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Found availableCipherAlgorithms (cnt={}): {}"_f, results.size (), results);
+        }
         return results;
     }}
     , standardCipherAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<CipherAlgorithm> {
@@ -168,15 +168,15 @@ LibraryContext::LibraryContext ()
                                     void* arg) { AccumulateIntoSetOfDigestNames_ (md, reinterpret_cast<Set<String>*> (arg)); },
                                 &digestNames);
 #endif
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Found availableDigestAlgorithms-FIRST-PASS (cnt={}): {}"_f, digestNames.size (), digestNames);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Found availableDigestAlgorithms-FIRST-PASS (cnt={}): {}"_f, digestNames.size (), digestNames);
+        }
 
         Set<DigestAlgorithm> results{digestNames.Map<Set<DigestAlgorithm>> (
             [] (const String& n) -> optional<DigestAlgorithm> { return OpenSSL::DigestAlgorithm::GetByNameQuietly (n); })};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Found availableDigestAlgorithms (cnt={}): {}"_f, results.size (), results);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Found availableDigestAlgorithms (cnt={}): {}"_f, results.size (), results);
+        }
         return results;
     }}
     , standardDigestAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<DigestAlgorithm> {

@@ -42,8 +42,8 @@ using namespace Stroika::Foundation;
 using Containers::Set;
 using Debug::AssertExternallySynchronizedChecker;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Characters;
 using namespace Execution;
@@ -220,9 +220,9 @@ void Thread::Ptr::Rep_::Run_ ()
         throw;
     }
     catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("in Thread::Ptr::Rep_::Run_ () - saving caught exception to repropagate later ({})"_f, current_exception ());
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("in Thread::Ptr::Rep_::Run_ () - saving caught exception to repropagate later ({})"_f, current_exception ());
+        }
         fBookkeeping_.rwget ()->fSavedException = current_exception ();
         throw;
     }
@@ -338,10 +338,10 @@ void Thread::Ptr::Rep_::ApplyPriority (Priority priority)
             Verify (::pthread_getschedparam (nh, &schedulingPolicy, &param) == 0);
             priorityMin = ::sched_get_priority_min (schedulingPolicy);
             priorityMax = ::sched_get_priority_max (schedulingPolicy);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("schedulingPolicy={}, default-priority={}, sPriorityMin_={}, priorityMax={}"_f, schedulingPolicy,
-                      param.sched_priority, priorityMin, priorityMax);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("schedulingPolicy={}, default-priority={}, sPriorityMin_={}, priorityMax={}"_f, schedulingPolicy,
+                          param.sched_priority, priorityMin, priorityMax);
+            }
         }
         int newPThreadPriority{priorityMin};
         switch (priority) {
@@ -364,9 +364,9 @@ void Thread::Ptr::Rep_::ApplyPriority (Priority priority)
                 RequireNotReached ();
                 newPThreadPriority = (priorityMax - priorityMin) * .5 + priorityMin;
         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("Setting os thread priority for thread {} to {}"_f, (long long int)(nh), newPThreadPriority);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("Setting os thread priority for thread {} to {}"_f, (long long int)(nh), newPThreadPriority);
+        }
         /*
          *  \note Slightly simpler to use POSIX pthread_setschedprio - http://pubs.opengroup.org/onlinepubs/9699919799/functions/pthread_setschedprio.html
          *        but alas MacOSX (XCode 10) doesn't support this, so keep more common code, and use about the same process - pthread_setschedparam
@@ -446,9 +446,9 @@ void Thread::Ptr::Rep_::ThreadMain_ (const shared_ptr<Rep_> thisThreadRep) noexc
                 sigemptyset (&mySet);                                      // nb: cannot use :: cuz crapple uses macro --LGP 2016-12-31
                 (void)sigaddset (&mySet, SignalUsedForThreadInterrupt ()); // ""
                 Verify (::pthread_sigmask (SIG_UNBLOCK, &mySet, nullptr) == 0);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("Just set SIG_UNBLOCK for signal {} in this thread"_f, SignalToName (SignalUsedForThreadInterrupt ()));
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Just set SIG_UNBLOCK for signal {} in this thread"_f, SignalToName (SignalUsedForThreadInterrupt ()));
+                }
             }
 #endif
             thisThreadRep->fStartReadyToTransitionToRunningEvent_.Wait ();
@@ -762,9 +762,9 @@ void Thread::Ptr::Abort () const
         // by default - tries to trigger a throw-abort-exception in the right thread using UNIX signals or QueueUserAPC ()
         fRep_->NotifyOfInterruptionFromAnyThread_ ();
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("leaving *this = {}"_f, *this);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("leaving *this = {}"_f, *this);
+    }
 }
 
 void Thread::Ptr::AbortAndWaitForDoneUntil (Time::TimePointSeconds timeoutAt) const

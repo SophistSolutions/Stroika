@@ -38,8 +38,8 @@ using Database::Document::Projection;
 using Database::Document::kID;
 using Database::Document::kOnlyIDs;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using Database::Document::EngineProperties;
 

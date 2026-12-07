@@ -15,8 +15,8 @@ using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Common;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -128,9 +128,9 @@ optional<Characters::String> Common::FindLocaleNameQuietly (const Characters::St
         for (const auto& i2 : part2) {
             for (const auto& i3 : part3) {
                 for (const auto& i4 : part4) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("***trying locale (i1 + i2 + i3 + i4)={}"_f, i1 + i2 + i3 + i4);
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("***trying locale (i1 + i2 + i3 + i4)={}"_f, i1 + i2 + i3 + i4);
+                    }
                     IgnoreExceptionsForCall (return String::FromNarrowSDKString (locale{(i1 + i2 + i3 + i4).AsNarrowSDKString ().c_str ()}.name ()));
                 }
             }

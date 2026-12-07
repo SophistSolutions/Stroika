@@ -68,8 +68,8 @@ using Debug::TraceContextBumper;
 using Memory::MakeSharedPtr;
 using Memory::StackBuffer;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
 #include <fstream>
@@ -839,9 +839,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
      */
     if (not spawn and thisEXEPath_cstr[0] == '/' and ::access (thisEXEPath_cstr, R_OK | X_OK) < 0) {
         errno_t e = errno; // save in case overwritten
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("failed to access exe path so throwing: exe path='{}'"_f, String::FromNarrowSDKString (thisEXEPath_cstr));
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("failed to access exe path so throwing: exe path='{}'"_f, String::FromNarrowSDKString (thisEXEPath_cstr));
+        }
         ThrowPOSIXErrNo (e);
     }
 
@@ -952,9 +952,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     try {
         constexpr size_t kStackBufReadAtATimeSize_ = 10 * 1024;
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("In Parent Fork: child process PID={}"_f, childPID);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("In Parent Fork: child process PID={}"_f, childPID);
+        }
         if (runneeDetails != nullptr) {
             runneeDetails->rwget ()->fRunningPID = childPID;
         }
@@ -1032,9 +1032,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                           String::FromNarrowSDKString (reinterpret_cast<const char*> (buf)));
 #endif
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("from (fd={}) nBytesRead = {}, errno={}"_f, fd, nBytesRead, errno);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("from (fd={}) nBytesRead = {}, errno={}"_f, fd, nBytesRead, errno);
+            }
             if (nBytesRead < 0) {
                 if (errno != EINTR and errno != EAGAIN) {
                     ThrowPOSIXErrNo (errno);
@@ -1417,10 +1417,10 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
                 if (o != nullptr) {
                     o.Write (span{buf, nBytesRead});
                 }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                buf[(nBytesRead == std::size (buf)) ? (std::size (buf) - 1) : nBytesRead] = byte{'\0'};
-                DbgTrace ("read from process (fd={}) nBytesRead = {}: {}"_f, p, nBytesRead, buf);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    buf[(nBytesRead == std::size (buf)) ? (std::size (buf) - 1) : nBytesRead] = byte{'\0'};
+                    DbgTrace ("read from process (fd={}) nBytesRead = {}: {}"_f, p, nBytesRead, buf);
+                }
             }
         };
 
@@ -1547,9 +1547,9 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
                 readAnyAvailableAndCopy2StreamWithoutBlocking (useSTDERR, err);
                 switch (waitResult) {
                     case WAIT_OBJECT_0: {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("external process finished (DONE)"_f);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("external process finished (DONE)"_f);
+                        }
                         //                              timeoutAt = -1.0f;  // force out of loop
                         goto DoneWithProcess;
                     } break;

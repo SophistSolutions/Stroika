@@ -5,14 +5,17 @@
 
 #include <mutex>
 
+#include "Stroika/Foundation/Characters/Format.h"
+
 #include "SignalBlock.h"
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters::Literals;
 using namespace Stroika::Foundation::Execution;
 using namespace Stroika::Foundation::Execution::Platform::POSIX;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -23,9 +26,9 @@ using namespace Stroika::Foundation::Execution::Platform::POSIX;
 ScopedBlockCurrentThreadSignal::ScopedBlockCurrentThreadSignal ()
     : fRestoreMask_{}
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("ScopedBlockCurrentThreadSignal blocking signals all signals"_f);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("ScopedBlockCurrentThreadSignal blocking signals all signals"_f);
+    }
     sigset_t mySet;
     Verify (sigemptyset (&mySet) == 0);         // nb: cannot use :: cuz crapple uses macro --LGP 2016-12-31
     Verify (sigfillset (&mySet) == 0);          // ""
@@ -36,9 +39,9 @@ ScopedBlockCurrentThreadSignal::ScopedBlockCurrentThreadSignal ()
 ScopedBlockCurrentThreadSignal::ScopedBlockCurrentThreadSignal (SignalID signal)
     : fRestoreMask_{}
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("ScopedBlockCurrentThreadSignal blocking signals for {}"_f, SignalToName (signal).);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("ScopedBlockCurrentThreadSignal blocking signals for {}"_f, SignalToName (signal));
+    }
     sigset_t mySet;
     Verify (sigemptyset (&mySet) == 0); // nb: cannot use :: cuz crapple uses macro --LGP 2016-12-31
     Verify (sigaddset (&mySet, signal) == 0);
@@ -48,8 +51,8 @@ ScopedBlockCurrentThreadSignal::ScopedBlockCurrentThreadSignal (SignalID signal)
 
 ScopedBlockCurrentThreadSignal::~ScopedBlockCurrentThreadSignal ()
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("ScopedBlockCurrentThreadSignal restoring signals"_f);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("ScopedBlockCurrentThreadSignal restoring signals"_f);
+    }
     Verify (::pthread_sigmask (SIG_SETMASK, &fRestoreMask_, nullptr) == 0);
 }

@@ -25,8 +25,8 @@ using namespace Stroika::Foundation::Execution::Platform::Windows;
 
 using Memory::MakeSharedPtr;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -194,9 +194,9 @@ Traversal::Iterable<shared_ptr<RegistryKey>> RegistryKey::EnumerateSubKeys () co
         myContext->fCurIndex++;
         Assert (cbName <= achKeyBuf.size ());
         achKeyBuf.resize (cbName);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning next child key: {}"_f, achKeyBuf);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning next child key: {}"_f, achKeyBuf);
+        }
         return MakeSharedPtr<RegistryKey> (myContext->fParentKey, String::FromSDKString (span{achKeyBuf})); // note bufsize right - not NUL terminated
     };
     return Traversal::CreateGenerator<shared_ptr<RegistryKey>> (getNext);

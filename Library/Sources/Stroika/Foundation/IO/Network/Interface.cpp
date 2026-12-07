@@ -83,8 +83,8 @@ using namespace Stroika::Foundation::IO;
 using namespace Stroika::Foundation::IO::FileSystem;
 using namespace Stroika::Foundation::IO::Network;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if defined(_MSC_VER)
 // support use of Iphlpapi - but better to reference here than in lib entry of project file cuz
@@ -675,9 +675,9 @@ namespace {
             edata.cmd      = ETHTOOL_GSET;
             int r          = ioctl (sd, SIOCETHTOOL, &ifreq);
             if (r != 0) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("No speed for interface {}, errno={}"_f, name, errno); // typicall errno=22{EINVAL} on linux
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("No speed for interface {}, errno={}"_f, name, errno); // typicall errno=22{EINVAL} on linux
+                }
                 return nullopt;
             }
             constexpr uint64_t kMegabit_ = 1000 * 1000;
@@ -732,9 +732,9 @@ namespace {
             }
             newInterface.fStatus = status;
         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("GetInterfaces_POSIX_mkInterface_ returns {}"_f, newInterface);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("GetInterfaces_POSIX_mkInterface_ returns {}"_f, newInterface);
+        }
         return newInterface;
     }
 
@@ -766,9 +766,9 @@ namespace {
 #endif
         InterfacesByID results;
         for (const ifaddrs* p = ifa; p != nullptr; p = p->ifa_next) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("interface: ifa_name={}; ifa_addr.sa_family = {}"_f, p->ifa_name, p->ifa_addr == nullptr ? -1 : p->ifa_addr->sa_family);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("interface: ifa_name={}; ifa_addr.sa_family = {}"_f, p->ifa_name, p->ifa_addr == nullptr ? -1 : p->ifa_addr->sa_family);
+            }
             // the interface the entry is for - on Linux, an IPv4 address with a label (eth0:1, from ifconfig or 'ip addr add ...
             // label') comes named by its label, but belongs to its device: eth0 (a device's name cannot contain ':')
             string deviceName{p->ifa_name};
@@ -1331,9 +1331,9 @@ namespace {
                 else {
                     WeakAssert (not wirelessInfo2Merge.ContainsKey (newInterface.fInterfaceID));
                 }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("newInterface={}"_f, newInterface);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("newInterface={}"_f, newInterface);
+                }
                 results.Add (newInterface);
             }
         }
@@ -1348,9 +1348,9 @@ namespace {
             Execution::ThrowSystemErrNo (dwRetVal);
         }
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning {}"_f, results.MappedValues ());
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning {}"_f, results);
+        }
         return results;
     }
 }
@@ -1381,9 +1381,9 @@ InterfacesByID SystemInterfacesMgr::GetAll ()
             results.Add (i);
         }
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning {}"_f, results);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning {}"_f, results);
+    }
     return results;
 }
 
@@ -1401,15 +1401,15 @@ optional<Interface> SystemInterfacesMgr::GetContainingAddress (const InternetAdd
     // @todo - a much more efficent implementation - maybe good enuf to use caller staleness cache with a few seconds staleness
     for (const Interface& i : GetAll ()) {
         if (i.fBindings.fAddressRanges.Any ([&ia] (CIDR c) { return c.GetRange ().Contains (ia); })) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("found interface {}"_f, i.fInterfaceID);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("found interface {}"_f, i.fInterfaceID);
+            }
             return i;
         }
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("no interface contains {}"_f, ia);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("no interface contains {}"_f, ia);
+    }
     return nullopt;
 }
 

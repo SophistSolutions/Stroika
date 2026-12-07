@@ -32,8 +32,8 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::NetworkMonitor;
 using namespace Stroika::Frameworks::NetworkMonitor::Traceroute;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -123,23 +123,23 @@ void NetworkMonitor::Traceroute::Run (const InternetAddress& addr, function<void
             break;
         }
         catch (const ICMP::TTLExpiredException& ttlExpiredException) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("exception {} - ipaddr = {}"_f, ttlExpiredException, ttlExpiredException.GetReachedIP ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("exception {} - ipaddr = {}"_f, ttlExpiredException, ttlExpiredException.GetUnreachedIP ());
+            }
             // totally normal - this is how we find out the hops
             perHopCallback (Hop{Duration{Time::GetTickCount () - startOfPingRequest}, ttlExpiredException.GetUnreachedIP ()});
         }
         catch (const ICMP::DestinationUnreachableException& destinationUnreachableException) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("exception {} - ipaddr = {}"_f, destinationUnreachableException, destinationUnreachableException.GetReachedIP ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("exception {} - ipaddr = {}"_f, destinationUnreachableException, destinationUnreachableException.GetUnreachedIP ());
+            }
             // Not sure how normal this is? @todo - research - maybe abandon ping when this happens... -- LGP 2017-03-27
             perHopCallback (Hop{Duration{Time::GetTickCount () - startOfPingRequest}, destinationUnreachableException.GetUnreachedIP ()});
         }
         catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("exception {}"_f, current_exception ());
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("exception {}"_f, current_exception ());
+            }
             perHopCallback (Hop{});
         }
     }

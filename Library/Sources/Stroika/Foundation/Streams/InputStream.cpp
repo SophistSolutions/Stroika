@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Containers/Support/ReserveTweaks.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
@@ -13,14 +14,15 @@
 using std::byte;
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters::Literals;
 using namespace Stroika::Foundation::Streams;
 
 using Characters::Character;
 using Characters::String;
 using Memory::BLOB;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -38,9 +40,9 @@ Memory::BLOB InputStream::Ptr<byte>::ReadAll (size_t upTo) const
     Require (upTo >= 1);
     Memory::StackBuffer<byte> r;
     for (size_t nEltsLeft = upTo; nEltsLeft != 0;) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("nEltsLeft={}"_f, static_cast<unsigned long long> (nEltsLeft));
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("nEltsLeft={}"_f, static_cast<unsigned long long> (nEltsLeft));
+        }
         Stroika_ATTRIBUTE_INDETERMINATE byte buf[64 * 1024];
         byte*                                s = std::begin (buf);
         byte*                                e = std::end (buf);
@@ -63,9 +65,9 @@ Memory::BLOB InputStream::Ptr<byte>::ReadAll (size_t upTo) const
             r.push_back (span{s, n});
         }
     }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning {} bytes"_f, r.size ());
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning {} bytes"_f, r.size ());
+    }
     return BLOB{r};
 }
 DISABLE_COMPILER_MSC_WARNING_END (6262)

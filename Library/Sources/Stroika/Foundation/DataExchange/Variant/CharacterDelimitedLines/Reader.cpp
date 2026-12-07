@@ -12,6 +12,7 @@
 #include "Reader.h"
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters::Literals;
 using namespace Stroika::Foundation::DataExchange;
 using namespace Stroika::Foundation::DataExchange::Variant;
 using namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines;
@@ -24,8 +25,8 @@ using Containers::Set;
 using Memory::MakeSharedPtr;
 using Traversal::Iterable;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -69,12 +70,12 @@ public:
             if (fTrimTokens_) {
                 tokens = tokens.Map<Sequence<String>> ([] (auto i) { return i.Trim (); });
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("DataExchange::Variant::CharacterDelimitedLines::Reader::ReadMatrix: line={}, tokenCount={}"_f, line, tokens.size ());
-            for (const auto& i : tokens) {
-                DbgTrace ("token='{}'"_f, i);
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("DataExchange::Variant::CharacterDelimitedLines::Reader::ReadMatrix: line={}, tokenCount={}"_f, line, tokens.size ());
+                for (const auto& i : tokens) {
+                    DbgTrace ("token='{}'"_f, i);
+                }
             }
-#endif
             result.Append (tokens);
         }
         return result;

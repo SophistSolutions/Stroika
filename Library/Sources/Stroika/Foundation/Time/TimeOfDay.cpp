@@ -35,8 +35,8 @@ using Containers::Sequence;
 
 using namespace Time;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if qStroika_Platform_Windows
 namespace {
@@ -236,9 +236,9 @@ TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l)
         Execution::Throw (FormatException::kThe);
     }
     auto result = Parse (rep, l, kDefaultParseFormats);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning {}"_f, result);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning {}"_f, result);
+    }
     return result;
 }
 
@@ -255,9 +255,9 @@ TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l, const Traversal:
     const time_get<wchar_t>& tmget = use_facet<time_get<wchar_t>> (l);
     for (const auto& formatPattern : formatPatterns) {
         if (auto o = ParseQuietly_ (wRep, tmget, formatPattern)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("returning {}"_f, *o);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("returning {}"_f, *o);
+            }
             return *o;
         }
     }
@@ -273,9 +273,9 @@ TimeOfDay TimeOfDay::Parse (const String& rep, const String& formatPattern)
         Execution::Throw (FormatException::kThe);
     }
     if (auto o = ParseQuietly_ (rep.As<wstring> (), formatPattern)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning {}"_f, *o);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning {}"_f, *o);
+        }
         return *o;
     }
     Execution::Throw (FormatException::kThe);
@@ -291,9 +291,9 @@ TimeOfDay TimeOfDay::Parse (const String& rep, const locale& l, const String& fo
         Execution::Throw (FormatException::kThe);
     }
     if (auto o = ParseQuietly_ (rep.As<wstring> (), use_facet<time_get<wchar_t>> (l), formatPattern)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning {}"_f, *o);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning {}"_f, *o);
+        }
         return *o;
     }
     Execution::Throw (FormatException::kThe);
@@ -351,9 +351,9 @@ optional<TimeOfDay> TimeOfDay::ParseQuietly_ (const wstring& rep, const time_get
     Ensure (0 <= when.tm_min and when.tm_min <= 59);
     Ensure (0 <= when.tm_sec and when.tm_sec <= 60); // %S reads [00,60]: 60, a leap second, the constructor reads as 59
     auto result = TimeOfDay{static_cast<unsigned> (when.tm_hour), static_cast<unsigned> (when.tm_min), static_cast<unsigned> (when.tm_sec)};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("returning {}"_f, result);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("returning {}"_f, result);
+    }
     return result;
 }
 

@@ -17,8 +17,8 @@
 
 #include "Neighbors.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
@@ -121,9 +121,9 @@ namespace {
             }
 #endif
         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning: {}"_f, result);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning: {}"_f, result);
+        }
         return result;
     }
 }
@@ -149,9 +149,9 @@ namespace {
         // Note - /procfs files always unseekable
         for (const Sequence<String>& line :
              reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("in ProcNetArp_ capture_ line={}"_f, line);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("in ProcNetArp_ capture_ line={}"_f, line);
+            }
             if (not readFirstLine) {
                 readFirstLine = true;
                 continue;
@@ -161,9 +161,9 @@ namespace {
             }
             result += Neighbor{InternetAddress{line[0]}, line[3], line[5]};
         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returning: {}"_f, result);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returning: {}"_f, result);
+        }
         return result;
     }
 }

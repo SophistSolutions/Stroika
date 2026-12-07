@@ -3,16 +3,18 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 
 #include "Process.h"
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters::Literals;
 using namespace Stroika::Foundation::Common;
 using namespace Stroika::Foundation::Execution;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -30,9 +32,9 @@ bool Execution::IsProcessRunning (pid_t pid)
     // http://linux.die.net/man/2/getpgid
     // if not owner, trick of kill (pid, 0) returns error EPERM
     pid_t tmp{::getpgid (pid)};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("getpgid (pid={}) -> {}, with ernno={}"_f, pid, tmp, errno);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("getpgid (pid={}) -> {}, with ernno={}"_f, pid, tmp, errno);
+    }
     return tmp > 0;
 #elif qStroika_Platform_Windows
     HANDLE process = ::OpenProcess (SYNCHRONIZE, FALSE, pid);

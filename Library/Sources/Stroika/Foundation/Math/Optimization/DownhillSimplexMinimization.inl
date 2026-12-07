@@ -7,8 +7,8 @@
 #include "Stroika/Foundation/Math/LinearAlgebra/Matrix.h"
 #include "Stroika/Foundation/Math/LinearAlgebra/Vector.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
 
@@ -64,6 +64,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
                                                      unsigned int no_improv_break = 10, unsigned int max_iter = 0, FLOAT_TYPE alpha = 1,
                                                      FLOAT_TYPE gamma = 2, FLOAT_TYPE rho = -0.5, FLOAT_TYPE sigma = 0.5)
         {
+            using namespace Characters::Literals;
             // init
             size_t       dim       = x_start.GetDimension ();
             FLOAT_TYPE   prev_best = f (x_start.GetItems ());
@@ -94,9 +95,9 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
                 }
                 iters += 1;
 
-#if Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("...best so far (iteration {}): {}"_f, iters, best);
-#endif
+                if constexpr (Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("...best so far (iteration {}): {}"_f, iters, best);
+                }
                 // break after no_improv_break iterations with no improvement
                 if (best < prev_best - no_improve_thr) {
                     no_improv = 0;
@@ -182,6 +183,7 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
     Results<FLOAT_TYPE> Run (const TargetFunction<FLOAT_TYPE>& function2Minimize, const Sequence<FLOAT_TYPE>& initialValues,
                              const Options<FLOAT_TYPE>& options)
     {
+        using namespace Characters::Literals;
 #if Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"Optimization::DownhillSimplexMinimization::Run", "initialValues={}, options={}"_f, initialValues, options};
 #endif
@@ -191,9 +193,9 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
         unsigned int        no_improv_break = 10;
         unsigned int        max_iter        = options.fMaxIterations;
         results = Private_::nelder_mead_by_fchollet<FLOAT_TYPE> (function2Minimize, initialValues, step, no_improve_thr, no_improv_break, max_iter);
-#if Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("returns: {}"_f, results);
-#endif
+        if constexpr (Stroika_Foundation_Math_Optimization_DownhillSimplexMinimization_USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("returns: {}"_f, results);
+        }
         return results;
     }
 

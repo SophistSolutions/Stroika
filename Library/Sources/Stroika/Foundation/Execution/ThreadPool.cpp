@@ -22,8 +22,8 @@ using namespace Stroika::Foundation::Execution;
 
 using Memory::MakeSharedPtr;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     constexpr bool kEmitDbgTraceOnThreadPoolEntryExceptions_ = qStroika_Foundation_Debug_AssertionsChecked;
@@ -214,9 +214,9 @@ auto ThreadPool::AddTask_ (const TaskType& task, const optional<QMax>& qmax, con
         }
     }
     fPendingTasks_.push_back (PendingTaskInfo_{.fID = id, .fTask = task, .fName = name});
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("fPendingTasks.size () now = {}"_f, (int)fPendingTasks_.size ());
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("fPendingTasks.size () now = {}"_f, (int)fPendingTasks_.size ());
+    }
     ++fCollectedTaskStats_.fNumberOfTasksAdded;
     fCriticalSection_.release_and_notify_all (lock); // so an idle pool thread takes it
     return id;

@@ -47,8 +47,8 @@ using namespace Stroika::Foundation::Streams;
 using Memory::MakeSharedPtr;
 using Streams::SeekOffsetType;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
 #if qStroika_Platform_POSIX
@@ -89,9 +89,9 @@ namespace {
             FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_, fileName);
             fCanBlock_ = CanBlock_ (fFD_);
 #endif
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("opened fd: {}"_f, fFD_);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("opened fd: {}"_f, fFD_);
+            }
         }
         Rep_ (FileDescriptorType fd, AdoptFDPolicy adoptFDPolicy, SeekableFlag seekable)
             : fFD_{fd}
@@ -101,9 +101,9 @@ namespace {
 #if qStroika_Platform_POSIX
             fCanBlock_ = CanBlock_ (fFD_);
 #endif
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("attached fd: {}"_f, fFD_);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("attached fd: {}"_f, fFD_);
+            }
         }
         ~Rep_ ()
         {

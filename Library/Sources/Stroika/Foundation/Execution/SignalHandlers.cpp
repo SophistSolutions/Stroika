@@ -35,8 +35,8 @@ using namespace Stroika::Foundation::Memory;
 using Containers::Mapping;
 using Containers::Set;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 // maybe useful while debugging signal code, but VERY unsafe
 // and could easily be the source of bugs/deadlocks!
@@ -127,9 +127,10 @@ public:
                     Debug::TraceContextBumper trcCtx1{"Waiting for next safe signal"};
                     Thread::CheckForInterruption ();
                     WaitForNextSig_ ();
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("fReceivedSig_ wait complete (either arrival or timeout): fLastSignalReceived_ = {}"_f, fLastSignalReceived_.load ());
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("fReceivedSig_ wait complete (either arrival or timeout): fLastSignalReceived_ = {}"_f,
+                                  fLastSignalReceived_.load ());
+                    }
                     if (fLastSignalReceived_ < NSIG) {
                     Again:
                         for (int i = 0; i < NSIG; ++i) {

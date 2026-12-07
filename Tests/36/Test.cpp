@@ -54,8 +54,8 @@ using namespace Stroika::Foundation::Time;
 
 using namespace Stroika::Frameworks;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     /*
@@ -171,9 +171,9 @@ namespace {
                     Statement s{fDB_, "select MAX(ScanId) from Scans where ScanTypeIDRef='{}';"_f((int)scanKind)};
                     DbgTrace ("Statement: {}"_f, Characters::ToString (s));
                     if (optional<Statement::Row> r = s.GetNextRow ()) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("ROW: {}"_f, Characters::ToString (*r));
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("ROW: {}"_f, Characters::ToString (*r));
+                        }
                         return r->Lookup ("MAX(ScanId)")->As<ScanIDType_> ();
                     }
                     return nullopt;
@@ -184,9 +184,9 @@ namespace {
                     s.Bind (":ScanKind", VariantValue{(int)scanKind});
                     DbgTrace ("Statement: {}"_f, Characters::ToString (s));
                     if (optional<Statement::Row> r = s.GetNextRow ()) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("ROW: {}"_f, *r);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("ROW: {}"_f, *r);
+                        }
                         return r->Lookup ("MAX(ScanId)")->As<ScanIDType_> ();
                     }
                     return nullopt;
@@ -296,10 +296,10 @@ namespace {
                     ScanIDType_ sid = db.ScanPersistenceAdd (scanStartTime, scanEndTime, String{"Hi Mom"}, ScanKindType_::Reference, spectrum);
                     Verify (sid == *db.GetLastScan (ScanKindType_::Reference));
                     Verify (sid == nTimesRanBefore * kNRecordsAddedPerTestCall + i + 1);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("ScanPersistenceAdd returned id={}, and laserScan reported={}"_f, (int)sid,
-                              (int)db.GetLastScan (ScanKindType_::Reference).Value (-1));
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("ScanPersistenceAdd returned id={}, and laserScan reported={}"_f, (int)sid,
+                                  (int)db.GetLastScan (ScanKindType_::Reference).value_or (-1));
+                    }
                 }
             };
             {

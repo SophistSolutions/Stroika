@@ -29,8 +29,8 @@ using namespace Stroika::Frameworks::WebServer;
 
 using IO::Network::HTTP::ClientErrorException;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     struct FSRouterRep_ final {
@@ -79,9 +79,9 @@ namespace {
                     InputStream::Ptr<byte> in{FileInputStream::New (fn)};
                     if (optional<InternetMediaType> oMediaType = InternetMediaTypeRegistry::sThe.GetAssociatedContentType (fn.extension ())) {
                         response.contentType = *oMediaType;
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("content-type: {}"_f, *oMediaType);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("content-type: {}"_f, *oMediaType);
+                        }
                     }
                     ApplyCacheControl_ (response, servedRelPath);
                     response.write (in.ReadAll ());

@@ -26,8 +26,8 @@ using namespace Stroika::Frameworks::UPnP;
 using namespace Stroika::Frameworks::UPnP::SSDP;
 using namespace Stroika::Frameworks::UPnP::SSDP::Server;
 
-// Comment this in to turn on tracing in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
     // each set of NOTIFYs - every advertisement, out of every interface - goes out this many times, this far apart, as UDP loses

@@ -28,6 +28,9 @@ using namespace Debug;
 using Database::SQL::EngineProperties;
 using Memory::MakeSharedPtr;
 
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
+
 #if qStroika_HasComponent_ODBC
 
 namespace {

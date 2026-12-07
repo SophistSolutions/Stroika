@@ -51,8 +51,8 @@
 
 #include "Process.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
@@ -409,9 +409,9 @@ namespace {
                 if (isAllNumeric and p.is_directory ()) {
                     pid_t            pid{Number::ParseQuietly<pid_t> (dirFileNameString).value_or (0)};
                     TimePointSeconds now{Time::GetTickCount ()};
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace ("reading for pid = %d", pid);
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("reading for pid = {}"_f, pid);
+                    }
                     if (_fOptions.fRestrictToPIDs) {
                         if (not _fOptions.fRestrictToPIDs->Contains (pid)) {
                             continue;
@@ -524,12 +524,12 @@ namespace {
                          */
                         processDetails.fPrivateBytes = ReadPrivateBytes_ (dir / "smaps");
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("loaded processDetails.fProcessStartedAt={} wuit stats.start_time = {}"_f,
-                                  processDetails.fProcessStartedAt, stats.start_time);
-                        DbgTrace ("loaded processDetails.fTotalCPUTimeEverUsed={} wuit stats.utime = {}, stats.stime = {}"_f,
-                                  processDetails.fTotalCPUTimeEverUsed->count (), stats.utime, stats.stime);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("loaded processDetails.fProcessStartedAt={} wuit stats.start_time = {}"_f,
+                                      processDetails.fProcessStartedAt, stats.start_time);
+                            DbgTrace ("loaded processDetails.fTotalCPUTimeEverUsed={} wuit stats.utime = {}, stats.stime = {}"_f,
+                                      processDetails.fTotalCPUTimeEverUsed->count (), stats.utime, stats.stime);
+                        }
                     }
                     catch (...) {
                     }
@@ -847,9 +847,9 @@ namespace {
             byte   data[10 * 1024];
             size_t nBytes = in.ReadAll (span{data}).size ();
             Assert (nBytes <= std::size (data));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("nBytes read = {}"_f, nBytes);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("nBytes read = {}"_f, nBytes);
+            }
             if (nBytes == std::size (data)) {
                 --nBytes; // ignore trailing byte so we can nul-terminate
             }
@@ -860,13 +860,13 @@ namespace {
                 ///@TODO - FIX - THIS CODE UNSAFE - CAN CRASH! what if S not nul-terminated!
                 S = ::strchr (S, '(') + 1;
                 Assert (S < reinterpret_cast<const char*> (end (data)));
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("S = %x", S);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("S = {}"_f, static_cast<const void*> (S));
+                }
                 const char* tmp = ::strrchr (S, ')');
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("S(tmp) = %x", tmp);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("S(tmp) = {}"_f, static_cast<const void*> (tmp));
+                }
                 S = tmp + 2; // skip ") "
                 Assert (S < reinterpret_cast<const char*> (end (data)));
             }
@@ -946,12 +946,12 @@ namespace {
 
             Assert (num == 22); // if not probably throw away???
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("result.start_time=%lld", result.start_time);
-            DbgTrace ("result.vsize=%ld", result.vsize);
-            DbgTrace ("result.rss=%ld", result.rss);
-            DbgTrace ("result.utime=%lld", result.utime);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("result.start_time={}"_f, result.start_time);
+                DbgTrace ("result.vsize={}"_f, result.vsize);
+                DbgTrace ("result.rss={}"_f, result.rss);
+                DbgTrace ("result.utime={}"_f, result.utime);
+            }
 
             return result;
         }
@@ -967,9 +967,9 @@ namespace {
             Debug::TraceContextBumper ctx{"Stroika::Frameworks::SystemPerformance::Instruments::Process::{}::Readproc_io_data_", "fullPath={}"_f, fullPath};
 #endif
             if (not IO::FileSystem::Default ().Access (fullPath)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("Skipping read cuz no access");
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Skipping read cuz no access"_f);
+                }
                 return nullopt;
             }
             proc_io_data_ result{};
@@ -1007,9 +1007,9 @@ namespace {
 #endif
 
             if (not IO::FileSystem::Default ().Access (fullPath)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace (L"Skipping read cuz no access");
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Skipping read cuz no access"_f);
+                }
                 return nullopt;
             }
             ProcessType::TCPStats stats;
@@ -1046,9 +1046,9 @@ namespace {
 #endif
 
             if (not IO::FileSystem::Default ().Access (fullPath)) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace (L"Skipping read cuz no access");
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("Skipping read cuz no access"_f);
+                }
                 return nullopt;
             }
             MemorySizeType result{};
@@ -1279,11 +1279,11 @@ namespace {
             IgnoreExceptionsForCall (processWMICollectorLock.rwref ().Collect ()); // hack cuz no way to copy
             DurationSeconds timeCollecting{processWMICollectorLock.rwref ().GetTimeOfLastCollection () - timeOfPrevCollection};
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            for (const String& i : processWMICollectorLock.rwref ().GetAvailableInstances ()) {
-                DbgTrace (L"WMI instance name %s", i.c_str ());
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                for (const String& i : processWMICollectorLock.rwref ().GetAvailableInstances ()) {
+                    DbgTrace ("WMI instance name {}"_f, i);
+                }
             }
-#endif
 
             // NOTE THIS IS BUGGY - MUST READ BACK AS INT NOT DOUBLE
             Mapping<pid_t, String> pid2InstanceMap;

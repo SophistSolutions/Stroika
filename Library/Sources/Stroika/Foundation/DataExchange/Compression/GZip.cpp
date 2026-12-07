@@ -23,8 +23,8 @@ using namespace Stroika::Foundation::DataExchange::Compression;
 using namespace Stroika::Foundation::Debug;
 using namespace Stroika::Foundation::Streams;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if !qStroika_HasComponent_zlib
 namespace {

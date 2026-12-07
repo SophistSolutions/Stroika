@@ -13,8 +13,8 @@
 
 #include "URI.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
@@ -103,7 +103,7 @@ namespace {
 URI URI::Parse (const String& rawURL)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper{"IO::Network::URI::Parse", "{}"_f, rawURL};
+    Debug::TraceContextBumper ctx{"IO::Network::URI::Parse", "{}"_f, rawURL};
 #endif
     // https://tools.ietf.org/html/rfc3986#appendix-B
     Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kParseURLRegExp_ =
@@ -135,7 +135,7 @@ URI URI::Parse (const String& rawURL)
 URI URI::ParseRelative (const String& rawRelativeURL)
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-    Debug::TraceContextBumper{"IO::Network::URI::ParseRelative", "{}"_f, rawRelativeURL};
+    Debug::TraceContextBumper ctx{"IO::Network::URI::ParseRelative", "{}"_f, rawRelativeURL};
 #endif
     // https://tools.ietf.org/html/rfc3986#appendix-B
     Stroika_ATTRIBUTE_NEVER_DESTROYED static const RegularExpression& kParseRelativeURLRegExp_ =

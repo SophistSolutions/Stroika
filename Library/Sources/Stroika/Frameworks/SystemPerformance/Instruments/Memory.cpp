@@ -45,8 +45,8 @@ using Containers::Set;
 using Instruments::Memory::Info;
 using Instruments::Memory::Options;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #ifndef qUseWMICollectionSupport_
 #define qUseWMICollectionSupport_ qStroika_Platform_Windows
@@ -162,9 +162,9 @@ namespace {
                     String unit   = line[2];
                     double factor = (unit == L"kB") ? 1024 : 1;
                     *result       = Math::Round<uint64_t> (Characters::Number::ParseQuietly<double> (line[1]).value_or (NAN) * factor);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace (L"Set %s = %ld", n.c_str (), static_cast<long> (**result));
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("Set {} = {}"_f, n, **result);
+                    }
                 }
             };
             /*
@@ -180,9 +180,9 @@ namespace {
             optional<uint64_t> slab; // older kernels don't have slabReclaimable
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcMemInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace (L"***in Instruments::Memory::Info capture_ linesize=%d, line[0]=%s", line.size (), line.empty () ? L"" : line[0].c_str ());
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("***in Instruments::Memory::Info capture_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
+                }
                 static const String kMemTotalLabel_{"MemTotal"sv};
                 static const String kMemFreelLabel_{"MemFree"sv};
                 static const String kMemAvailableLabel_{"MemAvailable"sv};
@@ -231,9 +231,9 @@ namespace {
             auto readVMStatLine = [] (optional<uint64_t>* result, const String& n, const Sequence<String>& line) -> unsigned int {
                 if (line.size () >= 2 and line[0] == n) {
                     *result = Characters::Number::ParseQuietly<uint64_t> (line[1]).value_or (0);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                    DbgTrace (L"Set %s = %ld", n.c_str (), static_cast<long> (**result));
-#endif
+                    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                        DbgTrace ("Set {} = {}"_f, n, **result);
+                    }
                     return 1;
                 }
                 return 0;
@@ -248,9 +248,9 @@ namespace {
                     DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
                     for (const Sequence<String>& line : reader.ReadMatrix (
                              IO::FileSystem::FileInputStream::New (kProcVMStatFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("in Instruments::Memory::Info capture_ linesize={}, line[0]={}", line.size (), line.empty () ? ""_k : line[0]);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("in Instruments::Memory::Info capture_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
+                        }
                         static const String kpgfaultLabel_{"pgfault"sv};
                         static const String kpgpgoutLabel_{"pgpgout"sv};
                         static const String kpgmajfaultLabel_{"pgmajfault"sv};
@@ -308,11 +308,11 @@ namespace {
         InstrumentRep_Windows_ (const Options& options, const shared_ptr<_SynchronizedContext>& context)
             : InstrumentRepBase_<_Context>{options, context}
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            for (const String& i : _fContext->cget ()->fMemoryWMICollector_.GetAvailableCounters ()) {
-                DbgTrace (L"Memory:Countername: %s", i.c_str ());
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                for (const String& i : _fContext->rwget ()->fMemoryWMICollector_.GetAvailableCounters ()) {
+                    DbgTrace ("Memory:Countername: {}"_f, i);
+                }
             }
-#endif
         }
 
         nonvirtual Instruments::Memory::Info _InternalCapture ()

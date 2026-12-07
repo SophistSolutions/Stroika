@@ -36,8 +36,8 @@ using namespace Stroika::Foundation::Execution::Platform::Windows;
 using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Foundation::IO::Network::SystemFirewall;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if qStroika_Platform_Windows
 #pragma comment(lib, "ole32.lib")

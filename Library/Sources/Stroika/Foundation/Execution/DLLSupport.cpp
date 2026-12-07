@@ -15,8 +15,8 @@
 
 #include "DLLSupport.h"
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Characters;
@@ -66,9 +66,9 @@ namespace {
 
 DLLLoader::DLLLoader (const SDKChar* dllName)
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL {}"_f), dllName);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace (SDKSTR ("DLLLoader - loading DLL {}"_f), dllName);
+    }
     RequireNotNull (dllName);
 #if qStroika_Platform_POSIX
     fModule_ = LoadDLL_ (dllName, RTLD_NOW);
@@ -82,9 +82,9 @@ DLLLoader::DLLLoader (const SDKChar* dllName)
 
 DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& searchPath)
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL {} (with searchPath)"_f), dllName);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace (SDKSTR ("DLLLoader - loading DLL {} (with searchPath)"_f), dllName);
+    }
     RequireNotNull (dllName);
 #if qStroika_Platform_POSIX
     fModule_ = LoadDLL_ (dllName, RTLD_NOW);
@@ -112,9 +112,9 @@ DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& se
 #if qStroika_Platform_POSIX
 DLLLoader::DLLLoader (const SDKChar* dllName, int flags)
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace (SDKSTR ("DLLLoader - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
+    }
     RequireNotNull (dllName);
     fModule_ = LoadDLL_ (dllName, RTLD_NOW);
     if (fModule_ == nullptr) {
@@ -124,9 +124,9 @@ DLLLoader::DLLLoader (const SDKChar* dllName, int flags)
 
 DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& searchPath, int flags)
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace (SDKSTR ("DLLLoader/3 - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace (SDKSTR ("DLLLoader/3 - loading DLL {}, flags=0x{:x}"_f), dllName, flags);
+    }
 #if qStroika_Platform_POSIX
     fModule_ = LoadDLL_ (dllName, flags);
 #else
@@ -153,9 +153,9 @@ DLLLoader::DLLLoader (const SDKChar* dllName, const vector<filesystem::path>& se
 
 DLLLoader::~DLLLoader ()
 {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    DbgTrace ("DLLLoader - unloading dll {}"_f, static_cast<const void*> (fModule_));
-#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("DLLLoader - unloading dll {}"_f, static_cast<const void*> (fModule_));
+    }
     AssertNotNull (fModule_);
 #if qStroika_Platform_Windows
     ::FreeLibrary (fModule_);

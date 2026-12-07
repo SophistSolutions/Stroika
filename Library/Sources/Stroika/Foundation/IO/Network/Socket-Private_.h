@@ -73,7 +73,8 @@ namespace Stroika::Foundation::IO::Network {
         void BreakWriteIntoParts_ (span<const T> data, size_t maxSendAtATime, const function<size_t (span<const T>)>& writeFunc)
         {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
-            Debug::TraceContextBumper ctx{Stroika_Foundation_Debug_OptionalizeTraceArgs ("{}::BreakWriteIntoParts_", "n={}"_f, data.size ())};
+            Debug::TraceContextBumper ctx{
+                Stroika_Foundation_Debug_OptionalizeTraceArgs ("IO::Network::Private_::BreakWriteIntoParts_", "n={}"_f, data.size ())};
 #endif
             ptrdiff_t amountToSend          = data.size ();
             ptrdiff_t amountRemainingToSend = amountToSend;

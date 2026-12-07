@@ -65,8 +65,8 @@ using Instruments::Filesystem::MountedFilesystemInfoType;
 using Instruments::Filesystem::MountedFilesystemNameType;
 using Instruments::Filesystem::Options;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -307,9 +307,9 @@ namespace {
                 v->fUsedSizeInBytes      = diskSize - sbuf.f_bsize * sbuf.f_bfree;
             }
             else {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("statvfs ({}) return error: errno={}"_f, mountedOnName, errno);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("statvfs ({}) return error: errno={}"_f, mountedOnName, errno);
+                }
             }
         }
 
@@ -556,10 +556,10 @@ namespace {
             // Note - /procfs files always unseekable
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcMemInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace (L"***in Instruments::Filesystem::ReadProcFS_diskstats_ linesize=%d, line[0]=%s", line.size (),
-                          line.empty () ? L"" : line[0].c_str ());
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("***in Instruments::Filesystem::ReadProcFS_diskstats_ linesize={}, line[0]={}"_f, line.size (),
+                              line.empty () ? ""_k : line[0]);
+                }
                 //
                 // https://www.kernel.org/doc/Documentation/ABI/testing/procfs-diskstats
                 //
@@ -926,14 +926,12 @@ namespace {
                     }
                 }
             }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            {
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 Debug::TraceContextBumper ctx1{"Weighted disk stats"};
                 for (const auto& i : totalWeights) {
                     DbgTrace ("Disk '{}' weight {}"_f, i.fKey.c_str (), i.fValue);
                 }
             }
-#endif
 
             // At this point, for all disks with stats we can attribute back to a filesystem - we have the relative total of bytes xfered per disk
 
@@ -974,14 +972,14 @@ namespace {
                                 }
                             }
                         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        if (computeInuse) {
-                            DbgTrace ("Adjusted fInUsePCT for filesystem '{}' is {}"_f, i.fKey.c_str (), NullCoalesce (cumStats.fInUsePercent));
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            if (computeInuse) {
+                                DbgTrace ("Adjusted fInUsePCT for filesystem '{}' is {}"_f, i.fKey.c_str (), NullCoalesce (cumStats.fInUsePercent));
+                            }
+                            if (computeQLen) {
+                                DbgTrace ("Adjusted fQLength for filesystem '{}' is {}"_f, i.fKey.c_str (), NullCoalesce (cumStats.fQLength));
+                            }
                         }
-                        if (computeQLen) {
-                            DbgTrace ("Adjusted fQLength for filesystem '{}' is {}"_f, i.fKey.c_str (), NullCoalesce (cumStats.fQLength));
-                        }
-#endif
                         mfi.fCombinedIOStats = cumStats;
                     }
                     newFilessytems.Add (i.fKey, mfi);

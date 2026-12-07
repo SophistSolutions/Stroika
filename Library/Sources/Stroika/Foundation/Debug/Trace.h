@@ -55,14 +55,16 @@ namespace Stroika::Foundation::Debug {
      *  or just is 'compiled out' of target programs.
      * 
      *  Note ALSO - many Stroika modules (CPP files) contain a private
-     *    // Comment this in to turn on tracing in this module
-     *    //#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+     *    // Set to 1 to turn on aggressive noisy DbgTrace in this module
+     *    #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
      *    define.
      *
-     *    This is often not enabled by default because it could produce lots of uninteresting noise in logfiles
-     *    (when tracing on).
+     *    It is 0 because it could produce lots of uninteresting noise in logfiles (when tracing on).
      *
-     *    Turn per-module USE_NOISY_TRACE_IN_THIS_MODULE_ flags on selectively just to enable extra detailed logging on a per module basis.
+     *    Set a module's USE_NOISY_TRACE_IN_THIS_MODULE_ to 1 just to enable extra detailed logging in that module. Its traces
+     *    are written 'if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) { DbgTrace (...); }', so they compile in every build, and
+     *    stay correct while off. '#if USE_NOISY_TRACE_IN_THIS_MODULE_' is only for what an if constexpr would scope wrongly - a
+     *    TraceContextBumper, which traces for as long as it lives - and for what is not a statement (an #include).
      */
 #if !defined(qStroika_Foundation_Debug_DefaultTracingOn)
 

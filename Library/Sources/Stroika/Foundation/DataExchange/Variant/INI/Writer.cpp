@@ -21,6 +21,9 @@ using Traversal::Iterator;
 using namespace DataExchange::Variant;
 using Memory::MakeSharedPtr;
 
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
+
 /*
  ********************************************************************************
  *********************** DataExchange::Variant::INI::Writer *********************

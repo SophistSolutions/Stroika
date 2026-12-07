@@ -56,8 +56,8 @@ using Instruments::Network::Info;
 using Instruments::Network::IOStatistics;
 using Instruments::Network::Options;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #ifndef qUseWMICollectionSupport_
 #define qUseWMICollectionSupport_ qStroika_Platform_Windows
@@ -227,9 +227,9 @@ namespace {
             unsigned int n2Skip = 2;
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("in Instruments::Network::Info capture_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("in Instruments::Network::Info capture_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
+                }
                 ++nLine;
                 if (n2Skip > 0) {
                     --n2Skip;
@@ -289,10 +289,10 @@ namespace {
             Mapping<String, size_t> labelMap;
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("in Instruments::Network::Info Read_proc_net_netstat_ linesize={}, line[0]={}"_f, line.size (),
-                          line.empty () ? ""_k : line[0]);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("in Instruments::Network::Info Read_proc_net_netstat_ linesize={}, line[0]={}"_f, line.size (),
+                              line.empty () ? ""_k : line[0]);
+                }
                 if (line.size () >= 2 and line[0].Trim () == "TcpExt:"sv) {
                     if (firstTime) {
                         size_t idx = 0;
@@ -324,9 +324,10 @@ namespace {
             optional<uint64_t>      totalTCPSegments;
             for (const Sequence<String>& line :
                  reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                DbgTrace ("in Instruments::Network::Info Read_proc_net_snmp_ linesize={}, line[0]={}"_f, line.size (), line.empty () ? ""_k : line[0]);
-#endif
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("in Instruments::Network::Info Read_proc_net_snmp_ linesize={}, line[0]={}"_f, line.size (),
+                              line.empty () ? ""_k : line[0]);
+                }
                 if (line.size () >= 2 and line[0].Trim () == "Tcp:"sv) {
                     if (firstTime) {
                         size_t idx = 0;
@@ -382,14 +383,13 @@ namespace {
             : InstrumentRepBase_<_Context>{options, context}
         {
 #if qUseWMICollectionSupport_
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            {
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 Debug::TraceContextBumper ctx{"ALL WMI Network Avialable instances"};
-                for (const String& i : fAvailableInstances_) {
-                    DbgTrace (L"wmiInstanceName='{}'", i);
+                Set<String>               availableInstances = _fContext->cget ()->fAvailableInstances_;
+                for (const String& i : availableInstances) {
+                    DbgTrace ("wmiInstanceName='{}'"_f, i);
                 }
             }
-#endif
 #endif
         }
 
@@ -450,10 +450,10 @@ namespace {
              */
             String wmiInstanceName = NullCoalesce (iFace.fDescription).ReplaceAll ("("sv, "["sv).ReplaceAll (")"sv, "]"sv).ReplaceAll ("#"sv, "_"sv);
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("iFace.fDescription='{}'"_f, iFace.fDescription.Value ());
-            DbgTrace ("wmiInstanceName='{}'"_f, wmiInstanceName);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("iFace.fDescription='{}'"_f, NullCoalesce (iFace.fDescription));
+                DbgTrace ("wmiInstanceName='{}'"_f, wmiInstanceName);
+            }
 
             /*
              *  @todo   this fAvailableInstances_.Contains code all over the place is a horrible kludge prevent WMI crashes. Not sure

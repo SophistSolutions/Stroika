@@ -60,8 +60,8 @@ using Database::Document::Filter;
 using Database::Document::IDType;
 using Database::Document::Projection;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /**
  *  Character set Docx
@@ -557,12 +557,12 @@ namespace {
                         // must be careful if myFilter != nullptr, may not be able to do projection server-side!
                         // cuz data needed client side to do the filtering...
                         auto [mongoProjection, myProjection] = myFilter == nullopt ? Partition_ (projection) : make_tuple (nullopt, projection);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        DbgTrace ("myFilter={}"_f, myFilter);
-                        if (mongoFilter) {
-                            //    DbgTrace ("mongoFilter={}"_f, BSON2VV_ (*mongoFilter));
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                            DbgTrace ("myFilter={}"_f, myFilter);
+                            if (mongoFilter) {
+                                //    DbgTrace ("mongoFilter={}"_f, BSON2VV_ (*mongoFilter));
+                            }
                         }
-#endif
                         Sequence<Document::Document> result;
                         mongocxx::options::find      o;
                         if (mongoProjection) {

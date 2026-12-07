@@ -39,15 +39,15 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Frameworks::WebServer;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_ 1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
 // As name suggests, DANGEROUS because called from threads BESIDES the threadpool ones, and so can easily cause assert failures cuz Connection
 // objects CHECK they are not used un-externally-synrchonized!
 // issue is the DbgTrace functions DEREFERENCE the shared_ptrs (in print function) and they do so to OTHER connections
 // than their own (GetActiveConnections/GetInactiveConnections).
-// #define USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_ 1
+#define USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_ 0
 
 using Options = ConnectionManager::Options;
 
@@ -427,9 +427,9 @@ void ConnectionManager::onConnect_ (const ConnectionOrientedStreamSocket::Ptr& s
     {
         Synchronized<State_>::WriteLock lock{fState_};
         AddInactive_ (lock.rwref (), conn);
-#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
-        DbgTrace ("In onConnect_ (after adding connection {}): active={}, inactive={}"_f, conn, lock.cref ().fActive, lock.cref ().fInactive);
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_) {
+            DbgTrace ("In onConnect_ (after adding connection {}): active={}, inactive={}"_f, conn, lock.cref ().fActive, lock.cref ().fInactive);
+        }
     }
 }
 
@@ -472,14 +472,12 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                 CloseIdleConnection_ (c); // here, on the thread that polls (@see State_::fToClose)
             }
 
-#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
-            {
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_) {
                 // DANGEROUS - OK to print out POINTERS, but Connection is NOT re-entrant and could be in use in threadpool or other thread.
                 // So CAREFUL not to call even CONST methods of those Connection objects here!!!
                 Synchronized<State_>::ReadLock lock{fState_};
                 DbgTrace ("At top of WaitForReadyConnectionLoop_: active={}, inactive={}"_f, lock.cref ().fActive, lock.cref ().fInactive);
             }
-#endif
             for (shared_ptr<Connection> readyConnection : fInactiveSockSetPoller_.WaitQuietlyUntil (nextSweepAt)) {
 
                 auto handleActivatedConnection = [this, readyConnection] () mutable {
@@ -512,15 +510,13 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                         if (keepAlive) {
                             AddInactive_ (state, readyConnection);
                         }
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-                        else {
+                        else if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                             DbgTrace ("Closing connection {}"_f, readyConnection); // cuz it goes out of scope, and is no longer referenced in either list
                         }
-#endif
-#if USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_
-                        DbgTrace ("at end of read&process task (keepAlive={}) for connection {}: active={}, inactive={}"_f, keepAlive,
-                                  readyConnection, state.fActive, state.fInactive);
-#endif
+                        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_DANGEROUS_ASSERT_FAILURY_) {
+                            DbgTrace ("at end of read&process task (keepAlive={}) for connection {}: active={}, inactive={}"_f, keepAlive,
+                                      readyConnection, state.fActive, state.fInactive);
+                        }
                     }
                     catch (...) {
                         AssertNotReached (); // these two lists need to be kept in sync, so really assume updating them cannot fail/break
@@ -649,11 +645,11 @@ void ConnectionManager::AbortConnection (const shared_ptr<Connection>& /*conn*/)
 auto ConnectionManager::ComputeStatistics_ () const -> Statistics
 {
     ConnectionStatsCollection conns = ConnectionStats_ ();
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-    for (const Connection::Stats& s : conns) {
-        DbgTrace ("{} Conn={}"_f, s.fActive ? "Active"_k : "Inactive"_k, s);
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        for (const Connection::Stats& s : conns) {
+            DbgTrace ("{} Conn={}"_f, s.fActive ? "Active"_k : "Inactive"_k, s);
+        }
     }
-#endif
     Statistics::ThreadPool threadPoolStats = [&] () {
         if (fEffectiveOptions_.fCollectStatistics) {
             return Statistics::ThreadPool{{fActiveConnectionThreads_.GetCurrentStatistics ()}, fActiveConnectionThreads_.GetPoolSize ()};

@@ -29,8 +29,8 @@ using namespace Stroika::Foundation::Streams;
 
 using Memory::BLOB;
 
-// Comment this in to turn on aggressive noisy DbgTrace in this module
-//#define   USE_NOISY_TRACE_IN_THIS_MODULE_       1
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 /*
  ********************************************************************************
@@ -219,18 +219,18 @@ optional<VariantValue> OptionsFile::Read ()
     try {
         optional<VariantValue> r = fReader_.Read (MemoryStream::New<byte> (ReadRaw ()));
         if (r.has_value ()) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            DbgTrace ("present: upgrading module {}"_f, fModuleName_);
-#endif
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("present: upgrading module {}"_f, fModuleName_);
+            }
             r = fModuleDataUpgrader_ (fModuleNameToFileVersionMapper_ (fModuleName_), *r);
         }
         fLogger_ (LoggerMessage{LoggerMessage::Msg::eSuccessfullyReadFile, GetReadFilePath_ ()});
         return r;
     }
     catch (...) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace ("exception");
-#endif
+        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+            DbgTrace ("exception"_f);
+        }
         // @todo - check different exception cases and for some - like file not found - just no warning...
         fLogger_ (LoggerMessage{LoggerMessage::Msg::eFailedToReadFile, GetReadFilePath_ (), Characters::ToString (current_exception ())});
         return nullopt;
