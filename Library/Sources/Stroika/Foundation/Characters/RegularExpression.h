@@ -86,26 +86,28 @@ namespace Stroika::Foundation::Characters {
         /**
          *   Predefined regular expression that matches nothing.
          *
-         *   \note Since this is a static object, beware, it cannot be (safely) used before or after main
+         *   \note Never destroyed (Stroika_ATTRIBUTE_NEVER_DESTROYED), so it may be used even while statics are destroyed,
+         *         after main returns
          *   \note Equivalent to
          *       \code
          *           const  RegularExpression   kMatchNone ("(?!)");   // OR
          *           const  RegularExpression   kMatchNoneAlternative{};
          *       \endcode
          */
-        static const RegularExpression kNONE;
+        static const RegularExpression& kNONE;
 
     public:
         /**
          *   Predefined regular expression that matches anything.
          *
-         *   \note Since this is a static object, beware, it cannot be (safely) used before or after main
+         *   \note Never destroyed (Stroika_ATTRIBUTE_NEVER_DESTROYED), so it may be used even while statics are destroyed,
+         *         after main returns
          *   \note Equivalent to
          *       \code
          *           const  RegularExpression   kAny {".*"};
          *       \endcode
          */
-        static const RegularExpression kAny;
+        static const RegularExpression& kAny;
 
     public:
         nonvirtual const wregex& GetCompiled () const;
@@ -121,8 +123,8 @@ namespace Stroika::Foundation::Characters {
         {
         }
     };
-    inline const RegularExpression RegularExpression::kNONE{"(?!)"sv};
-    inline const RegularExpression RegularExpression::kAny{".*"sv};
+    Stroika_ATTRIBUTE_NEVER_DESTROYED inline const RegularExpression& RegularExpression::kNONE = *new RegularExpression{"(?!)"sv};
+    Stroika_ATTRIBUTE_NEVER_DESTROYED inline const RegularExpression& RegularExpression::kAny  = *new RegularExpression{".*"sv};
 
     /**
      *  This class doesn't do anything. It just collects together a match result/response.
