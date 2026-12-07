@@ -58,8 +58,14 @@ STROIKA_CONFIG_PARAMS_COMMON=
 STROIKA_CONFIG_PARAMS_DEBUG=--apply-default-debug-flags
 STROIKA_CONFIG_PARAMS_RELEASE=--apply-default-release-flags
 
+# Stroika fixes ${APP_NAME} carries until a Stroika release has them (ThirdPartyComponents/Stroika/Patches) - applied before
+# Stroika's scripts or sources are used
+.PHONY: apply-stroika-patches
+apply-stroika-patches:
+	@$(MAKE) --directory=ThirdPartyComponents/Stroika --no-print-directory apply-patches MAKE_INDENT_LEVEL=$(MAKE_INDENT_LEVEL)
+
 .PHONY: default-configurations
-default-configurations:
+default-configurations:	apply-stroika-patches
 	@$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) Configuring...
 ifeq ($(DETECTED_HOST_OS), Darwin)
 	@(export MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) && cd $(StroikaSourceRoot) && ./configure Debug --build-by-default $(DETECTED_HOST_OS) --config-tag Unix $(STROIKA_CONFIG_PARAMS_COMMON) $(STROIKA_CONFIG_PARAMS_DEBUG));
@@ -89,13 +95,16 @@ apply-configurations-to-vscode:
 		MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) $(StroikaSourceRoot)Build/Scripts/ApplyConfiguration --only-vscode $$i;\
 	done
 
-list-configurations list-configuration-tags apply-configuration apply-configurations-if-needed reconfigure:
+list-configurations list-configuration-tags:
+	@$(MAKE) --directory $(StroikaSourceRoot) --silent CONFIGURATION_TAGS="$(CONFIGURATION_TAGS)" $@
+
+apply-configuration apply-configurations-if-needed reconfigure:	apply-stroika-patches
 	@$(MAKE) --directory $(StroikaSourceRoot) --silent CONFIGURATION_TAGS="$(CONFIGURATION_TAGS)" $@
 
 # each configuration applied - ${APP_NAME}'s default configurations made first, if there are none: what it implies
 # written - its CMake preset (CMakeUserPresets.json, which Visual Studio's File > Open > Folder lists) and VS Code's
 # settings. Run it before opening an IDE
-apply-configurations:	$(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT
+apply-configurations:	apply-stroika-patches $(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT
 	@$(MAKE) --directory $(StroikaSourceRoot) --silent CONFIGURATION_TAGS="$(CONFIGURATION_TAGS)" $@
 
 # DEPRECATED (Stroika v3.0d26): make apply-configurations
@@ -106,6 +115,8 @@ distclean:
 ifneq ($(CONFIGURATION),)
 	$(error "make distclean applies to all configurations - and deletes all configurations")
 endif
+	@# first: every make here needs the build root, which Stroika's distclean deletes
+	@$(MAKE) --directory=ThirdPartyComponents/Stroika --no-print-directory unapply-patches MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@$(MAKE) --no-print-directory clobber MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	-@$(MAKE) --no-print-directory --directory $(StroikaSourceRoot) --silent $@ MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@# last: the makes above need the build root; ConfigurationFiles/ is where the configurations were before Stroika v3.0d26
@@ -139,6 +150,7 @@ update-submodules:
 
 STROIKA_COMMIT?=v3-Release
 latest-submodules:
+	@$(MAKE) --directory=ThirdPartyComponents/Stroika --no-print-directory unapply-patches MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Checkout Latest Stroika (STROIKA_COMMIT=${STROIKA_COMMIT})"
 	@(cd $(StroikaSourceRoot) && git checkout $(STROIKA_COMMIT) --quiet && git pull --quiet)
 

@@ -31,4 +31,11 @@ Run make apply-configurations first (or build: make all): it makes the default c
 writes each one's CMake preset (CMakeUserPresets.json) - without it Visual Studio lists no configurations. Then Visual
 Studio opens this directory (File > Open > Folder); VS Code has a workspace, in Workspaces/VSCode.
 
+## Fixes to Stroika before a Stroika release has them
 
+A fix this project needs in Stroika before a release has it goes in ThirdPartyComponents/Stroika/Patches/<version>/ (the
+version as ThirdPartyComponents/Stroika/StroikaRoot/STROIKA_VERSION says it), as a .patch file - git diff's output, from
+StroikaRoot. make applies each once, before Stroika's scripts or sources are used: it warns where Stroika's own sources
+have the fix now (delete the patch then), and stops where a patch does not apply. make distclean and make
+latest-submodules take them out again. A directory for another Stroika version is not applied - delete it when
+upgrading Stroika.
