@@ -247,8 +247,8 @@ namespace {
                     }
                     ii.fIOStatistics.fTotalBytesReceived = Characters::Number::ParseQuietly<uint64_t> (line[1]).value_or (0);
                     ii.fIOStatistics.fTotalBytesSent = Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 1]).value_or (0);
-                    ii.fIOStatistics.fTotalPacketsReceived = Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 2]).value_or (0);
-                    ii.fIOStatistics.fTotalPacketsSent = Characters::Number::ParseQuietly<uint64_t> (line[2]).value_or (0);
+                    ii.fIOStatistics.fTotalPacketsReceived = Characters::Number::ParseQuietly<uint64_t> (line[2]).value_or (0);
+                    ii.fIOStatistics.fTotalPacketsSent = Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 2]).value_or (0);
                     ii.fIOStatistics.fTotalErrors      = Characters::Number::ParseQuietly<uint64_t> (line[3]).value_or (0) +
                                                          Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 3]).value_or (0);
                     ii.fIOStatistics.fTotalPacketsDropped = Characters::Number::ParseQuietly<uint64_t> (line[4]).value_or (0) +
@@ -263,8 +263,7 @@ namespace {
                             ii.fIOStatistics.fBytesPerSecondSent = (*ii.fIOStatistics.fTotalBytesSent - o->fTotalBytesSent) / scanTime.count ();
                             ii.fIOStatistics.fPacketsPerSecondReceived =
                                 (*ii.fIOStatistics.fTotalPacketsReceived - o->fTotalPacketsReceived) / scanTime.count ();
-                            ii.fIOStatistics.fPacketsPerSecondSent =
-                                (*ii.fIOStatistics.fTotalPacketsReceived - o->fTotalPacketsReceived) / scanTime.count ();
+                            ii.fIOStatistics.fPacketsPerSecondSent = (*ii.fIOStatistics.fTotalPacketsSent - o->fTotalPacketsSent) / scanTime.count ();
                         }
                     }
                     (*accumSummary) += ii.fIOStatistics;

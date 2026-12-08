@@ -5,7 +5,10 @@
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
 #include <atomic>
+#include <fstream>
 #include <iostream>
+#include <map>
+#include <sstream>
 
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
@@ -14,10 +17,12 @@
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
+#include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
 #include "Stroika/Frameworks/SystemPerformance/Capturer.h"
 #include "Stroika/Frameworks/SystemPerformance/Instruments/CPU.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Network.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
 using namespace Stroika::Foundation;
@@ -220,6 +225,139 @@ namespace {
         unsigned int aThen = a;
         Execution::Sleep (500ms); // five periods
         EXPECT_EQ (a.load (), aThen) << "still capturing a set no longer there";
+    }
+}
+
+namespace {
+    using Instruments::Network::InterfaceInfo;
+    using Instruments::Network::IOStatistics;
+    using NetworkInfo_ = Instruments::Network::Info;
+
+#if qStroika_Platform_Linux
+    // an interface's counters as /proc/net/dev gives them - read here, not as the instrument reads them
+    struct ProcNetDevCounts_ {
+        uint64_t fBytesReceived;
+        uint64_t fPacketsReceived;
+        uint64_t fBytesSent;
+        uint64_t fPacketsSent;
+    };
+    map<string, ProcNetDevCounts_> ReadProcNetDev_ ()
+    {
+        map<string, ProcNetDevCounts_> result;
+        ifstream                       in{"/proc/net/dev"};
+        for (string line; getline (in, line);) {
+            size_t colon = line.find (':'); // none in the two heading lines
+            if (colon == string::npos) {
+                continue;
+            }
+            string name = line.substr (0, colon);
+            name.erase (0, name.find_first_not_of (' '));
+            istringstream fields{line.substr (colon + 1)};
+            uint64_t      f[16]{}; // 8 received counts (bytes, packets, errs, drop, ...), then 8 sent (bytes, packets, ...)
+            for (uint64_t& i : f) {
+                fields >> i;
+            }
+            if (fields) {
+                result[name] = ProcNetDevCounts_{f[0], f[1], f[8], f[9]};
+            }
+        }
+        return result;
+    }
+#endif
+
+    // Packets out, none back - so the interface they leave by sends more than it receives: UDP to the discard port of an address
+    // kept for documentation (RFC 5737), out the default route - where there is one
+    void SendSomePacketsOut_ ()
+    {
+        using namespace IO::Network;
+        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
+        const std::byte           kData[]{std::byte{'x'}};
+        for (int i = 0; i < 200; ++i) {
+            s.SendTo (kData, SocketAddress{InternetAddress{192, 0, 2, 1}, 9});
+        }
+    }
+
+    /*
+     *  An interface's totals are the OS's own - received as received, sent as sent: on Linux, between those /proc/net/dev gives
+     *  just before and just after the capture. Before Stroika v3.0d26 Linux's packet totals were swapped.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_InterfaceTotals_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_InterfaceTotals_"};
+        Instruments::Network::Instrument instrument;
+#if qStroika_Platform_Linux
+        map<string, ProcNetDevCounts_> before = ReadProcNetDev_ ();
+        NetworkInfo_                   info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        map<string, ProcNetDevCounts_> after  = ReadProcNetDev_ ();
+        ASSERT_TRUE (info.fInterfaces);
+        unsigned int nChecked = 0;
+        for (const InterfaceInfo& i : *info.fInterfaces) {
+            string name = i.fInterface.fInterfaceID.AsNarrowSDKString ();
+            if (not before.contains (name) or not after.contains (name)) {
+                continue; // came or went during the capture
+            }
+            const IOStatistics& s       = i.fIOStatistics;
+            auto                between = [&] (const char* what, optional<uint64_t> v, uint64_t ProcNetDevCounts_::* field) {
+                ASSERT_TRUE (v) << name << ": " << what;
+                EXPECT_LE (before.at (name).*field, *v) << name << ": " << what;
+                EXPECT_LE (*v, after.at (name).*field) << name << ": " << what;
+            };
+            between ("bytes received", s.fTotalBytesReceived, &ProcNetDevCounts_::fBytesReceived);
+            between ("packets received", s.fTotalPacketsReceived, &ProcNetDevCounts_::fPacketsReceived);
+            between ("bytes sent", s.fTotalBytesSent, &ProcNetDevCounts_::fBytesSent);
+            between ("packets sent", s.fTotalPacketsSent, &ProcNetDevCounts_::fPacketsSent);
+            ++nChecked;
+        }
+        EXPECT_GE (nChecked, 1u) << "not even the loopback interface";
+#else
+        (void)instrument.CaptureOneMeasurement<NetworkInfo_> ();
+#endif
+    }
+
+    /*
+     *  An interface's rates are its totals' change since the capture before, over the time between them - sent from sent,
+     *  received from received. Before Stroika v3.0d26, on Linux, the received packet rate came from the packets sent.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_RatesFromTotals_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_RatesFromTotals_"};
+        Instruments::Network::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Time::TimePointSeconds           start1 = Time::GetTickCount ();
+        NetworkInfo_                     first  = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        Time::TimePointSeconds           end1   = Time::GetTickCount ();
+        IgnoreExceptionsForCall (SendSomePacketsOut_ ()); // so an interface's sent and received rates differ
+        Execution::Sleep (1200ms);
+        Time::TimePointSeconds start2 = Time::GetTickCount ();
+        NetworkInfo_           second = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        Time::TimePointSeconds end2   = Time::GetTickCount ();
+        // each capture read its totals at some moment while it ran, so the time between them is in [shortest, longest]
+        double shortest = (start2 - end1).count ();
+        double longest  = (end2 - start1).count ();
+        if (not first.fInterfaces or not second.fInterfaces) {
+            return;
+        }
+        Containers::Mapping<Characters::String, IOStatistics> firstByID;
+        for (const InterfaceInfo& i : *first.fInterfaces) {
+            firstByID.Add (i.fInterface.fInterfaceID, i.fIOStatistics);
+        }
+        for (const InterfaceInfo& i : *second.fInterfaces) {
+            optional<IOStatistics> was = firstByID.Lookup (i.fInterface.fInterfaceID);
+            if (not was) {
+                continue;
+            }
+            const IOStatistics& now = i.fIOStatistics;
+            auto agree              = [&] (const char* what, optional<uint64_t> total1, optional<uint64_t> total2, optional<double> rate) {
+                if (total1 and total2 and rate and *total1 <= *total2) {
+                    double change = static_cast<double> (*total2 - *total1);
+                    EXPECT_LE (*rate * shortest, change * 1.000001 + 0.001) << i.fInterface.fInterfaceID << ": " << what;
+                    EXPECT_GE (*rate * longest, change * 0.999999 - 0.001) << i.fInterface.fInterfaceID << ": " << what;
+                }
+            };
+            agree ("bytes received", was->fTotalBytesReceived, now.fTotalBytesReceived, now.fBytesPerSecondReceived);
+            agree ("bytes sent", was->fTotalBytesSent, now.fTotalBytesSent, now.fBytesPerSecondSent);
+            agree ("packets received", was->fTotalPacketsReceived, now.fTotalPacketsReceived, now.fPacketsPerSecondReceived);
+            agree ("packets sent", was->fTotalPacketsSent, now.fTotalPacketsSent, now.fPacketsPerSecondSent);
+        }
     }
 }
 #endif
