@@ -89,6 +89,56 @@ namespace Stroika::Foundation::Math {
 
     /*
      ********************************************************************************
+     ******************************** Percentile ************************************
+     ********************************************************************************
+     */
+
+    template <typename RESULT_TYPE, input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
+    RESULT_TYPE Percentile (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end, double p, PercentileMethod method)
+    {
+        Require (start != end);                                                     // the percentile of no values would be undefined
+        Require (0 <= p and p <= 100);                                              // so not NaN either
+        Memory::StackBuffer<RESULT_TYPE> tmp{start, forward<ITERATOR_OF_T2> (end)}; // copy cuz data modified
+        size_t                           n = tmp.size ();
+        // Each rank below multiplies by p before dividing by 100, so a whole one is exact: 7% of 100 is 7 - not 7 / 100.0 * 100,
+        // 7.000000000000001
+        if (method == PercentileMethod::eNearestRank) {
+            size_t rank = static_cast<size_t> (ceil (p * static_cast<double> (n) / 100)); // counting from 1; 0 only for p 0
+            size_t i    = rank == 0 ? 0 : rank - 1;
+            Assert (i < n);
+            nth_element (tmp.begin (), tmp.begin () + i, tmp.end ());
+            return tmp[i];
+        }
+        Assert (method == PercentileMethod::eLinearInterpolation);
+        double position100 = p * static_cast<double> (n - 1); // the position (counting from 0) times 100
+        size_t lo          = static_cast<size_t> (position100 / 100);
+        double fraction    = (position100 - static_cast<double> (lo) * 100) / 100;
+        Assert (lo < n);
+        nth_element (tmp.begin (), tmp.begin () + lo, tmp.end ());
+        RESULT_TYPE loValue = tmp[lo];
+        if (fraction <= 0) {
+            return loValue;
+        }
+        Assert (lo + 1 < n); // as fraction > 0 only below the last position
+        // nth_element left the values after lo all at least loValue: the next in order is the least of them
+        RESULT_TYPE hiValue = *min_element (tmp.begin () + lo + 1, tmp.end ());
+        return static_cast<RESULT_TYPE> (loValue + (hiValue - loValue) * fraction);
+    }
+    template <input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
+    inline auto Percentile (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end, double p, PercentileMethod method) ->
+        typename iterator_traits<ITERATOR_OF_T>::value_type
+    {
+        return Percentile<typename iterator_traits<ITERATOR_OF_T>::value_type> (start, forward<ITERATOR_OF_T2> (end), p, method);
+    }
+    template <ranges::range CONTAINER_OF_T>
+    inline auto Percentile (const CONTAINER_OF_T& container, double p, PercentileMethod method) -> typename CONTAINER_OF_T::value_type
+    {
+        Require (not container.empty ());
+        return Percentile<typename CONTAINER_OF_T::value_type> (ranges::begin (container), ranges::end (container), p, method);
+    }
+
+    /*
+     ********************************************************************************
      **************************** StandardDeviation *********************************
      ********************************************************************************
      */
@@ -134,10 +184,10 @@ namespace Stroika::Foundation::Math {
     template <typename T, input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
     CommonStatistics<T> ComputeCommonStatistics (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end)
     {
-        CommonStatistics<T> results;
+        CommonStatistics<T> results{.fCount = 0};
         if (start != end) {
             /*
-             *  NB: 'end' is consumed up to four times below, ALL ON THE SAME PATH, so it must not be forwarded -
+             *  NB: 'end' is consumed up to five times below, ALL ON THE SAME PATH, so it must not be forwarded -
              *  that would move out of it and leave the later calls reading a moved-from sentinel.
              *
              *  It cannot simply be passed as an lvalue either: Mean ()/Median ()/StandardDeviation () take
@@ -148,6 +198,7 @@ namespace Stroika::Foundation::Math {
              *  So hand each call its own copy, as a prvalue.
              */
             using EndType_ = remove_cvref_t<ITERATOR_OF_T2>;
+            results.fCount = static_cast<size_t> (ranges::distance (start, EndType_{end}));
             if constexpr (totally_ordered<T>) {
                 auto [minI, maxI] = ranges::minmax_element (start, EndType_{end}); // ranges:: as 'end' may be a sentinel (an Iterable's)
                 results.fMin      = *minI;

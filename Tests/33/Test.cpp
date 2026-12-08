@@ -1020,6 +1020,25 @@ namespace {
     }
 
     /*
+     *  A Math::CommonStatistics, mapped: each field it has, by name - the count among them
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, CommonStatistics_)
+    {
+        Debug::TraceContextBumper ctx{"CommonStatistics_"};
+        using Math::CommonStatistics;
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<CommonStatistics<double>> ();
+        const CommonStatistics<double> s = Math::ComputeCommonStatistics (vector<double>{1, 2, 6});
+        const VariantValue             v = mapper.FromObject (s);
+        EXPECT_EQ ((Set<String>{v.As<Mapping<String, VariantValue>> ().Keys ()}),
+                   (Set<String>{"count"sv, "min"sv, "max"sv, "mean"sv, "median"sv, "stddev"sv}));
+        const CommonStatistics<double> r = mapper.ToObject<CommonStatistics<double>> (v);
+        EXPECT_EQ (r.fCount, 3u);
+        EXPECT_EQ (r.fMax, 6);
+        EXPECT_EQ (r.fMean, 3);
+    }
+
+    /*
      *  A class whose container fields have defaults, as an Options struct writes them: each field read replaces its default - is
      *  not added to it - and a field absent from what is read keeps its default. Reading into a container that already holds
      *  elements replaces them too.

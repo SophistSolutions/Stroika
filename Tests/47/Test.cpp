@@ -202,6 +202,58 @@ namespace {
         {
             CommonStatistics<double> s = ComputeCommonStatistics (vector<double>{});
             EXPECT_FALSE (s.fMin or s.fMax or s.fMean or s.fMedian or s.fStandardDeviation);
+            EXPECT_EQ (s.fCount, 0u);
+        }
+        {
+            CommonStatistics<int> s = ComputeCommonStatistics (Containers::Sequence<int>{3, 1, 2});
+            EXPECT_EQ (s.fCount, 3u);
+            EXPECT_EQ (Characters::ToString (s), "{count: 3, min: 1, max: 3, mean: 2, median: 2, standard-deviation: 1}"sv);
+        }
+    }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_Percentile_)
+    {
+        using Time::Duration;
+        // From Percentile's documentation
+        {
+            vector<double> latencies{12, 15, 11, 40, 13};
+            EXPECT_EQ (Percentile (latencies, 50), 13);
+            EXPECT_EQ (Percentile (latencies, 95), 40);
+            EXPECT_EQ (Percentile (latencies, 95, PercentileMethod::eLinearInterpolation), 35);
+        }
+        // The values 1 to 100, in no order: so the Nth percentile, by nearest rank, is N
+        {
+            vector<int> v;
+            for (int i = 0; i < 100; ++i) {
+                v.push_back ((i * 37) % 100 + 1);
+            }
+            EXPECT_EQ (Percentile (v, 0), 1);
+            EXPECT_EQ (Percentile (v, 1), 1);
+            EXPECT_EQ (Percentile (v, 1.5), 2); // between two values' ranks: the greater
+            EXPECT_EQ (Percentile (v, 7), 7);   // not 8: 7 / 100.0 * 100 is 7.000000000000001
+            EXPECT_EQ (Percentile (v, 50), 50);
+            EXPECT_EQ (Percentile (v, 95), 95);
+            EXPECT_EQ (Percentile (v, 100), 100);
+            // Interpolated: between the values around position p * 99 / 100, counting from 0
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 0, PercentileMethod::eLinearInterpolation), 1);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 50, PercentileMethod::eLinearInterpolation), 50.5);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 95, PercentileMethod::eLinearInterpolation), 95.05);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 100, PercentileMethod::eLinearInterpolation), 100);
+            EXPECT_EQ (Percentile (v, 50, PercentileMethod::eLinearInterpolation), 50); // an int: 50.5, truncated
+        }
+        // The median is the 50th percentile, interpolated
+        for (const vector<double>& v : {vector<double>{5, 3, 19, 1}, vector<double>{5, 3, 19}, vector<double>{2.5}}) {
+            EXPECT_EQ (Percentile (v, 50, PercentileMethod::eLinearInterpolation), Median (v));
+        }
+        // One value: every percentile, by either method
+        for (double p : {0.0, 1.0, 50.0, 99.9, 100.0}) {
+            EXPECT_EQ (Percentile (vector<double>{7}, p), 7);
+            EXPECT_EQ (Percentile (vector<double>{7}, p, PercentileMethod::eLinearInterpolation), 7);
+        }
+        // Durations, from an Iterable (whose end () is a sentinel)
+        {
+            Containers::Sequence<Duration> d{Duration{4}, Duration{1}, Duration{3}, Duration{2}};
+            EXPECT_EQ (Percentile (d, 75), Duration{3});
+            EXPECT_EQ (Percentile (d, 75, PercentileMethod::eLinearInterpolation), Duration{3.25});
         }
     }
 }

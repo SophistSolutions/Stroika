@@ -35,8 +35,6 @@
  *          nth_element(a, a + size / 2, a + size);
  *          median = a[size/2];
  *
- *      @todo   Add 'quartile' or some other such functions.
- *
  *      @todo   Do template specializations that copy to vector<> or some such, when you cannot
  *              do random-access
  *
@@ -74,6 +72,9 @@ namespace Stroika::Foundation::Math {
      * 
      *  \note O(N) time complexity
      * 
+     *  \note The median is the 50th percentile, interpolated: Percentile (c, 50, PercentileMethod::eLinearInterpolation) - for an
+     *        even count of values, the mean of the middle two.
+     *
      *  \par Example Usage:
      *      \code
      *           EXPECT_EQ (Median (vector<int>{1, 3, 5}), 3);
@@ -90,6 +91,60 @@ namespace Stroika::Foundation::Math {
         typename iterator_traits<ITERATOR_OF_T>::value_type;
     template <ranges::range CONTAINER_OF_T, Common::IInOrderComparer<typename CONTAINER_OF_T::value_type> INORDER_COMPARE_FUNCTION = less<typename CONTAINER_OF_T::value_type>>
     auto Median (const CONTAINER_OF_T& container, INORDER_COMPARE_FUNCTION&& compare = {}) -> typename CONTAINER_OF_T::value_type;
+
+    /**
+     *  \brief How Percentile () picks its value, where the percentile falls between two values
+     */
+    enum class PercentileMethod {
+        /**
+         *  The least value with at least p percent of the values at or below it - always one of the values: of the N values
+         *  in order, the one at rank ceil (p * N / 100), counting from 1 (the first, for p 0).
+         *
+         *  The usual one for a service level ("95% of the requests took under 200ms"): it reports only a value seen.
+         */
+        eNearestRank,
+
+        /**
+         *  Between the two values around position p * (N - 1) / 100 of the N values in order (counting from 0), in proportion
+         *  - numpy's default ("linear"), and Excel's PERCENTILE.INC. Its 50th percentile is the Median.
+         *
+         *  Needs T - T, T * double and T + T (Time::Duration has them). For an integer T, the result is truncated.
+         */
+        eLinearInterpolation,
+    };
+
+    /**
+     *  \brief The value p percent of the way through the values, in order: p 0 gives the least, 100 the greatest, 50 the median
+     *
+     *  The method (PercentileMethod) says what is reported where the percentile falls between two values: by default
+     *  eNearestRank - one of the values.
+     *
+     *  First template requires explicit RESULT_TYPE argument (the values are copied to it, and ordered as it is).
+     *  Second and third infer it from the iterator/container arguments.
+     *
+     *  \pre not empty
+     *  \pre 0 <= p and p <= 100
+     *
+     *  \note O(N) time complexity - but it copies the values, as Median does
+     *
+     *  \par Example Usage:
+     *      \code
+     *           vector<double> latencies{12, 15, 11, 40, 13};
+     *           EXPECT_EQ (Percentile (latencies, 50), 13);
+     *           EXPECT_EQ (Percentile (latencies, 95), 40);                                         // ceil (4.75): the 5th
+     *           EXPECT_EQ (Percentile (latencies, 95, PercentileMethod::eLinearInterpolation), 35); // 15 + (40 - 15) * .8
+     *      \endcode
+     *
+     *  \see https://en.wikipedia.org/wiki/Percentile
+     */
+    template <typename RESULT_TYPE, input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
+    RESULT_TYPE Percentile (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end, double p, PercentileMethod method = PercentileMethod::eNearestRank);
+    template <input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
+    auto Percentile (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end, double p, PercentileMethod method = PercentileMethod::eNearestRank)
+        -> typename iterator_traits<ITERATOR_OF_T>::value_type; ///< \brief Percentile, of the iterators' value type
+    template <ranges::range CONTAINER_OF_T>
+    auto Percentile (const CONTAINER_OF_T& container, double p, PercentileMethod method = PercentileMethod::eNearestRank) ->
+        typename CONTAINER_OF_T::value_type; ///< \brief Percentile, of the container's value type
 
     /**
      *  \pre size of container >= 2 - one value has no (sample) standard deviation: it divides by count - 1
@@ -116,21 +171,24 @@ namespace Stroika::Foundation::Math {
      *  Collect together a bunch of common statistical measures of a random variable. Don't store this as its not compact,
      *  and could easily be expanded in future releases of Stroika (quartile, mode, ...)
      *
-     *  Each field is missing (nullopt) for no values, and where T cannot have it - @see ComputeCommonStatistics.
+     *  Each field but fCount is missing (nullopt) for no values, and where T cannot have it - @see ComputeCommonStatistics.
+     *
+     *  For other percentiles (a 95th, quartiles), @see Percentile.
      */
     template <typename T>
     struct CommonStatistics {
-        optional<T> fMin;               ///< \brief needs T totally ordered (Time::Duration is, say)
-        optional<T> fMax;               ///< \brief needs T totally ordered
-        optional<T> fMean;              ///< \brief needs a T added to a T, and divided by a count
-        optional<T> fMedian;            ///< \brief needs what fMean does, and T ordered
-        optional<T> fStandardDeviation; ///< \brief needs a built-in arithmetic T (not Time::Duration), and two values
+        optional<size_t> fCount;             ///< \brief how many values: ComputeCommonStatistics always sets it (0 for none)
+        optional<T>      fMin;               ///< \brief needs T totally ordered (Time::Duration is, say)
+        optional<T>      fMax;               ///< \brief needs T totally ordered
+        optional<T>      fMean;              ///< \brief needs a T added to a T, and divided by a count
+        optional<T>      fMedian;            ///< \brief needs what fMean does, and T ordered
+        optional<T>      fStandardDeviation; ///< \brief needs a built-in arithmetic T (not Time::Duration), and two values
     };
 
     /**
      *  \brief handy aggregation of several common random-variable statistics/measurements.
      *
-     *  Sets each field of CommonStatistics that T allows (each field's comment says what it needs); for no values, none.
+     *  Sets each field of CommonStatistics that T allows (each field's comment says what it needs); for no values, only fCount.
      */
     template <typename T, input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
     CommonStatistics<T> ComputeCommonStatistics (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end);

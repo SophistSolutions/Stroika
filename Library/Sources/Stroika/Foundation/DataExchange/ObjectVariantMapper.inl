@@ -597,6 +597,7 @@ namespace Stroika::Foundation::DataExchange {
     {
         return MakeClassSerializer_<Math::CommonStatistics<T>> (
             {
+                {"count"sv, &Math::CommonStatistics<T>::fCount},
                 {"min"sv, &Math::CommonStatistics<T>::fMin},
                 {"max"sv, &Math::CommonStatistics<T>::fMax},
                 {"mean"sv, &Math::CommonStatistics<T>::fMean},

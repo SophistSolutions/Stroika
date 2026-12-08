@@ -731,23 +731,20 @@ namespace Stroika::Foundation::Characters {
         inline String ToString (const Math::CommonStatistics<T>& t)
         {
             Characters::StringBuilder sb;
-
-            sb << "{"sv;
-            if (t.fMin) {
-                sb << "min: " << *t.fMin;
-            }
-            if (t.fMax) {
-                sb << "max: " << *t.fMax;
-            }
-            if (t.fMean) {
-                sb << "mean: " << *t.fMean;
-            }
-            if (t.fMedian) {
-                sb << "median: " << *t.fMedian;
-            }
-            if (t.fStandardDeviation) {
-                sb << "standard-deviation: " << *t.fStandardDeviation;
+            string_view               separator; // none before the first field written
+            auto                      write = [&] (string_view name, const auto& value) {
+                if (value) {
+                    sb << separator << name << ": "sv << *value;
+                    separator = ", "sv;
+                }
             };
+            sb << "{"sv;
+            write ("count"sv, t.fCount);
+            write ("min"sv, t.fMin);
+            write ("max"sv, t.fMax);
+            write ("mean"sv, t.fMean);
+            write ("median"sv, t.fMedian);
+            write ("standard-deviation"sv, t.fStandardDeviation);
             sb << "}"sv;
             return sb;
         }
