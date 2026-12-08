@@ -15,6 +15,7 @@
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/BufferedInputStream.h"
 #include "Stroika/Foundation/Streams/Copy.h"
+#include "Stroika/Foundation/Streams/IterableToInputStream.h"
 #include "Stroika/Foundation/Streams/LoggingInputOutputStream.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Streams/OutputStream.h"
@@ -420,6 +421,32 @@ namespace {
         EXPECT_EQ (in.ReadAll (), kHelloWorld_);
         in.Seek (0);
         EXPECT_EQ (in.ReadAll (), kHelloWorld_);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Streams, BinaryReaderFromText_InLargePieces_)
+    {
+        Debug::TraceContextBumper ctx{"BinaryReaderFromText_InLargePieces_"};
+        using Characters::Character;
+        using Characters::String;
+        // a read gives as much of the text as surely fits - not one character's bytes, which made a parser of them slow (and,
+        // with boost::json's precise numbers as of boost 1.92, reallocate its number buffer for each byte)
+        const String           kText_ = String{"0123456789"sv}.Repeat (10);
+        InputStream::Ptr<byte> in     = TextToBinary::Reader::New (IterableToInputStream::New<Character> (kText_));
+        byte                   buf[1024];
+        EXPECT_EQ (in.ReadBlocking (span{buf}).size (), kText_.size ());
+        // and each character's bytes come whole and in order, whatever the buffer - smaller than one character's, too
+        const String       kMixed_{U"a\u00e9\u20ac\U0001F600z"sv}; // 1, 2, 3 and 4 bytes in UTF-8
+        const Memory::BLOB kMixedUTF8_{as_bytes (span{u8"a\u00e9\u20ac\U0001F600z"sv})};
+        for (size_t bufSize : {1, 2, 3, 4, 5, 7, 1024}) {
+            InputStream::Ptr<byte> mixedIn = TextToBinary::Reader::New (IterableToInputStream::New<Character> (kMixed_));
+            Memory::BLOB           got;
+            for (span<byte> r; not(r = mixedIn.ReadBlocking (span{buf, bufSize})).empty ();) {
+                got = got + Memory::BLOB{r};
+            }
+            EXPECT_EQ (got, kMixedUTF8_) << bufSize;
+        }
     }
 }
 

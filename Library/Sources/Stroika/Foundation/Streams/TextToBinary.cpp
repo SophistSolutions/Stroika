@@ -44,6 +44,7 @@ namespace {
         }
         virtual void CloseRead () override
         {
+            AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fSrc_ != nullptr) {
                 fSrc_.Close ();
             }
@@ -56,7 +57,12 @@ namespace {
         }
         virtual optional<size_t> AvailableToRead () override
         {
-            // this is easy, because an upstream character always translates into at least one byte, so just check if any upstream characters
+            Require (IsOpenRead ());
+            AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+            // a count of bytes surely available, which is all AvailableToRead promises: each upstream character converts to at
+            // least one byte, so this is exact for ASCII text and an undercount otherwise (as is the buffered bytes' count alone,
+            // not counting upstream's). The exact count would mean converting the characters to see - not worth the cost, as a
+            // caller reads into a buffer of its own size anyway, and what matters is whether any byte is available
             if (fSrcBufferedSpan_.size () > 0) {
                 return fSrcBufferedSpan_.size ();
             }
@@ -72,6 +78,7 @@ namespace {
             // NB: CURRENTLY HARDWIRE CONVERT TO UTF8- but later allow params to specify convert-to
             Require (IsOpenRead ());
             Require (not intoBuffer.empty ());
+            AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             // first see if any partially translated bytes to return
         Again:
             if (not fSrcBufferedSpan_.empty ()) [[unlikely]] {
@@ -81,21 +88,29 @@ namespace {
                 _fOffset += copiedIntoSpan.size ();
                 return intoBuffer.subspan (0, copiedIntoSpan.size ());
             }
-            // more likely - KISS for now - read one character from upstream, patch fSrcBufferedSpan_, and try again
+            // more likely - as many characters as surely fit in intoBuffer once converted, converted straight into it: a reader
+            // of the bytes (a parser) gets the text in large pieces, not one character at a time. A buffer too small for one
+            // character's bytes gets one character, converted into fSrcBufferedRawBytes_, and its bytes as asked (above)
             Assert (fSrcBufferedSpan_.empty ());
-            Character readBuf[1];
-            if (auto o = fSrc_.GetRepRWRef ().Read (span{readBuf}, blockFlag)) {
-                if (size_t nChars = o->size ()) {
-                    Assert (nChars == 1); // for now cuz we have small buffer - could enlarge
-                    fSrcBufferedSpan_ = Memory::SpanBytesCast<span<byte>> (Characters::UTFConvert::kThe.ConvertSpan (
-                        span{readBuf, nChars}, Memory::SpanBytesCast<span<char8_t>> (span{fSrcBufferedRawBytes_})));
-                    Assert (not fSrcBufferedSpan_.empty ()); // cuz at least one character
-                    goto Again;                              // cuz it has data it can pull
-                }
-                else {
+            constexpr size_t kMaxBytesPerCharacter_ = Characters::UTFConvert::ComputeTargetBufferSize<char8_t, Character> (1);
+            Character        readBuf[2 * 1024];
+            const size_t     nCharsToRead = clamp<size_t> (intoBuffer.size () / kMaxBytesPerCharacter_, 1, std::size (readBuf));
+            if (auto o = fSrc_.GetRepRWRef ().Read (span{readBuf, nCharsToRead}, blockFlag)) {
+                if (o->empty ()) {
                     // if we got here (Read worked, but returned zero characters), nothing in our buf, and nothing upstream - EOF
                     return span<byte>{};
                 }
+                if (intoBuffer.size () < kMaxBytesPerCharacter_) {
+                    Assert (o->size () == 1);
+                    fSrcBufferedSpan_ = Memory::SpanBytesCast<span<byte>> (Characters::UTFConvert::kThe.ConvertSpan (
+                        Memory::ConstSpan (*o), Memory::SpanBytesCast<span<char8_t>> (span{fSrcBufferedRawBytes_})));
+                    Assert (not fSrcBufferedSpan_.empty ()); // cuz at least one character
+                    goto Again;                              // cuz it has data it can pull
+                }
+                span<byte> converted = Memory::SpanBytesCast<span<byte>> (
+                    Characters::UTFConvert::kThe.ConvertSpan (Memory::ConstSpan (*o), Memory::SpanBytesCast<span<char8_t>> (intoBuffer)));
+                _fOffset += converted.size ();
+                return converted;
             }
             else {
                 Assert (blockFlag == eDontBlock);

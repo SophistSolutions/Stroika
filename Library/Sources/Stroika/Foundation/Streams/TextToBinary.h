@@ -20,38 +20,15 @@ namespace Stroika::Foundation::Streams {
 namespace Stroika::Foundation::Streams::TextToBinary {
 
     /**
-     *  \brief Take some binary output stream, and make it look like an output stream of (UNICODE) characters (using New - argument - encoding).
+     *  \brief TextToBinary::Writer writes text to a binary output stream, encoded as New says: by a CodeCvt (any encoding it
+     *         supports - a Unicode one, a locale's, a code page), or in a Unicode encoding (by default UTF-8), with or without
+     *         a byte order mark. Given an OutputStream<Character>, it passes the characters through unchanged.
      *
-     *  Obviously todo this, there may be some character set mapping/conversion needed. The object
-     *  takes constructor arguments to decide how this will he handled.
-     *
-     *  TextToBinary::Writer is not seekable. It's possible to implement, but complicated, and performance costly. Very unlikely
-     *  to ever be useful.
+     *  It is not seekable: possible, but complicated and costly, and unlikely ever to be useful.
      *
      *  \note   This API was called TextOutputStreamAdapter
      *
-     *  \note   TextToBinary::Writer aggregates its owned sub-stream, so that a Close () on TextToBinary::Writer
-     *          will Close that sub-stream.
-     *
-     *  Ptr is a copyable smart pointer to a TextToBinary::Writer stream.
-     *
-     *  \par Example Usage
-     *      \code
-     *          Streams::TextToBinary::Writer::Ptr         textOut = Streams::TextToBinary::Writer::New (out, UnicodeExternalEncodings::eUTF8, ByteOrderMark::eDoneInclude);
-     *          textOut.Write ("{}\r\n"_f (headLine));
-     *          ...
-     *      \endcode
-     *
-     *  \par Example Usage
-     *      \code
-     *          Streams::TextToBinary::Writer::Ptr         textOut = Streams::TextToBinary::Writer::New (binOut);
-     *          textOut.Write ("Hello World\n");
-     *      \endcode
-     *
-     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
-     *
-     * If TextToBinary::Writer given an OutStream<Bytes>, it maps the characters according to the given code page info (@todo improve so generic code page support).
-     * If handled an OutputStream<Character> - it just passes through characters.
+     *  \note   Closing a TextToBinary::Writer closes the stream it writes to.
      *
      *  \par Example Usage
      *      \code
@@ -62,57 +39,56 @@ namespace Stroika::Foundation::Streams::TextToBinary {
      *
      *  \par Example Usage
      *      \code
-     *          Streams::TextToBinary::Writer::Ptr         textOut = Streams::TextToBinary::Writer::New (binOut);
+     *          Streams::TextToBinary::Writer::Ptr         textOut = Streams::TextToBinary::Writer::New (binOut);  // UTF-8, no byte order mark
      *          textOut.Write ("Hello World\n");
      *      \endcode
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
      */
     namespace Writer {
 
         /**
-         *  \brief TextToBinary::Writer wrap some sink (typically a binary stream), and produce a text sink you can Write() text to
+         *  \brief A text sink you Write () text to, which it writes on to the stream it wraps (typically a binary one)
          */
         using Ptr = Streams::OutputStream::Ptr<Character>;
 
         /**
-         *  \note Warning: the OutputStream objects returned are not seekable.
+         *  \brief A TextToBinary::Writer, writing to src as char2OutputConverter (or e and bom) encodes; not seekable
          */
         Ptr New (const Streams::OutputStream::Ptr<byte>& src, const Characters::CodeCvt<>& char2OutputConverter);
         Ptr New (const Streams::OutputStream::Ptr<byte>& src, UnicodeExternalEncodings e = UnicodeExternalEncodings::eDEFAULT,
-                 ByteOrderMark bom = ByteOrderMark::eDontInclude);
-        Ptr New (const Streams::OutputStream::Ptr<Character>& src);
+                 ByteOrderMark bom = ByteOrderMark::eDontInclude); ///< \brief The same, encoding in e (by default UTF-8), with a byte order mark if bom says so
+        Ptr New (const Streams::OutputStream::Ptr<Character>& src); ///< \brief Writing the characters on to src unchanged
         template <typename... ARGS>
-        Ptr New (Execution::InternallySynchronized internallySynchronized, ARGS... args);
+        Ptr New (Execution::InternallySynchronized internallySynchronized, ARGS... args); ///< \brief The same, internally synchronized if internallySynchronized says so
 
     }
 
     namespace Reader {
 
         /**
-         *  \brief TextToBinary::Reader wrap some source of text, and produce an binary input stream you can read (converted) bytes from.
+         *  \brief A binary input stream you read text's bytes from: the text a TextToBinary::Reader wraps, as UTF-8
          */
         using Ptr = InputStream::Ptr<byte>;
 
         /**
-         *  \brief Stream wrapper that takes an InputStream<Character> and transforms it into an
-         *         InputStream<byte> (like TextToBinary::Writer does, but pull rather than push based).
-         * 
-         *  Draft implementation (not very performant, but doesn't seem used much and easy to tweak)
-         * 
-         * DOC CONNECTION TO TextToBinary::Writer and maybe share output/format flags?
-         * 
-         * @todo NOTE - this CURRENTLY HARDWIRES converting to UTF-8
-         * 
-         * @todo take optional CodeCvt argument, or things you would pass to CodeCvt (character coding) for what binary rep to create!
-         * 
-         *  WONT change this part of the API - just adding overloads, so OK to release as-is - 2023-07-10
-         * 
-         *  Ptr New (const InputStream::Ptr<Character>& srcStream, optional<SeekableFlag> seekable...) overload:
-         *      if seekable argument seekable, then \ens result.IsSeekable ()
-         *  Ptr New (const Traversal::Iterable<Character>& srcText) overload:
-         *      \ens result.IsSeekable ()
+         *  \brief Reads text - an InputStream<Character>, or any Iterable<Character>, such as a String - as its bytes: what
+         *         TextToBinary::Writer does, but pulled rather than pushed
+         *
+         *  Always UTF-8, with no byte order mark: unlike TextToBinary::Writer, it takes no encoding yet.
+         *
+         *  A Read gives as many characters' bytes as surely fit in its buffer (a character takes at most 4 bytes in UTF-8);
+         *  a buffer too small for one character's bytes gets them across Reads.
+         *
+         *  It is not seekable itself; with seekable eSeekable, New buffers what it reads (BufferedInputStream) so the result is.
+         *
+         *  \ens seekable != SeekableFlag::eSeekable or result.IsSeekable ()
+         *
+         *  @todo take a CodeCvt (or an encoding and ByteOrderMark), as TextToBinary::Writer::New does, to read text as bytes other
+         *        than UTF-8
          */
         Ptr New (const InputStream::Ptr<Character>& srcStream, optional<SeekableFlag> seekable = {});
-        Ptr New (const Traversal::Iterable<Character>& srcText);
+        Ptr New (const Traversal::Iterable<Character>& srcText); ///< \brief The same, of srcText, and always seekable: \ens result.IsSeekable ()
 
     }
 
