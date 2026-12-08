@@ -1164,6 +1164,39 @@ namespace {
                 TestAddNewWithExternalKeysProvided_ (p);
             });
         }
+        GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_GetSpaceConsumed)
+        {
+            TraceContextBumper ctx{"LocalDocumentDB_MemDB_GetSpaceConsumed"};
+            // the estimate for a memory database holding just the one document d
+            auto spaceFor = [] (const Database::Document::Document& d) {
+                Database::Document::Connection::Ptr p =
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}});
+                p->CreateCollection ("c"sv).Add (d);
+                return p.GetSpaceConsumed ();
+            };
+            using VVSeq_ = Sequence<VariantValue>;
+            using VVMap_ = Mapping<String, VariantValue>;
+            // a field of each VariantValue type
+            const DateTime                     kNow_ = DateTime::Now ();
+            const Database::Document::Document kEveryType_{
+                {"null", VariantValue{}},
+                {"bool", true},
+                {"integer", -3},
+                {"unsigned", 3u},
+                {"float", 2.5},
+                {"date", kNow_.GetDate ()},
+                {"datetime", kNow_},
+                {"string", "text"},
+                {"blob", Memory::BLOB{0x1, 0x2, 0x3}},
+                {"array", VariantValue{VVSeq_{1, "two", VariantValue{VVSeq_{3}}}}},
+                {"map", VariantValue{VVMap_{{"k", 1}, {"nested", VariantValue{VVMap_{{"k2", false}}}}}}},
+            };
+            EXPECT_GT (spaceFor (kEveryType_), 0u);
+            // more content estimates larger
+            EXPECT_GT (spaceFor ({{"a", VariantValue{VVSeq_{1, 2, 3}}}}), spaceFor ({{"a", VariantValue{VVSeq_{1}}}}));
+            EXPECT_GT (spaceFor ({{"m", VariantValue{VVMap_{{"k1", 1}, {"k2", 2}}}}}), spaceFor ({{"m", VariantValue{VVMap_{{"k1", 1}}}}}));
+            EXPECT_GT (spaceFor ({{"s", "longer text"}}), spaceFor ({{"s", "text"}}));
+        }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage"};

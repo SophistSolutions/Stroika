@@ -228,20 +228,50 @@ namespace {
         {
             return fOptions_;
         }
+        // A cheap estimate, not an exact count, of the space a value takes: a scalar the size VariantValue holds it in, text or a
+        // BLOB its length, and an array or map the sum of its parts (keys too), each part with a few bytes of overhead.
         static uintmax_t EstimateSize_ (const VariantValue& vv)
         {
             switch (vv.GetType ()) {
+                case VariantValue::Type::eNull:
+                    return 0;
+                case VariantValue::Type::eBoolean:
+                    return sizeof (bool);
+                case VariantValue::Type::eInteger:
+                    return sizeof (VariantValue::IntegerType);
+                case VariantValue::Type::eUnsignedInteger:
+                    return sizeof (VariantValue::UnsignedIntegerType);
+                case VariantValue::Type::eFloat:
+                    return sizeof (VariantValue::FloatType);
+                case VariantValue::Type::eDate:
+                    return sizeof (Date);
+                case VariantValue::Type::eDateTime:
+                    return sizeof (DateTime);
                 case VariantValue::Type::eBLOB:
                     return vv.As<Memory::BLOB> ().size ();
                 case VariantValue::Type::eString:
                     return vv.As<String> ().size ();
-                case VariantValue::Type::eFloat:
-                    return sizeof (VariantValue::FloatType);
-                default:
-                    AssertNotImplemented ();
-                    return 1000; //tmphack
+                case VariantValue::Type::eArray: {
+                    uintmax_t total{};
+                    for (const VariantValue& i : vv.As<Sequence<VariantValue>> ()) {
+                        total += EstimateSize_ (i) + 4;
+                    }
+                    return total;
+                }
+                case VariantValue::Type::eMap:
+                    return EstimateSize_ (vv.As<Mapping<String, VariantValue>> ());
             }
+            AssertNotReached ();
             return 0;
+        }
+        // a map's estimate - or a document's - as above
+        static uintmax_t EstimateSize_ (const Mapping<String, VariantValue>& m)
+        {
+            uintmax_t total{};
+            for (const KeyValuePair<String, VariantValue>& i : m) {
+                total += i.fKey.size () + 3 + EstimateSize_ (i.fValue) + 4;
+            }
+            return total;
         }
         virtual uintmax_t GetSpaceConsumed () const override
         {
@@ -251,10 +281,7 @@ namespace {
                 totalSize += ci.fKey.size () + 3;
                 for (const KeyValuePair<GUID, Document::Document>& di : ci.fValue) {
                     totalSize += 20; // for GUID
-                    for (const KeyValuePair<String, VariantValue>& xi : di.fValue) {
-                        totalSize += xi.fKey.size () + 3;
-                        totalSize += EstimateSize_ (xi.fValue) + 4;
-                    }
+                    totalSize += EstimateSize_ (di.fValue);
                 }
             }
             return totalSize;
