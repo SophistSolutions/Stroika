@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cmath>
+#include <limits>
 #include <system_error>
 
 #include "Stroika/Foundation/Characters/Format.h"
@@ -261,10 +263,83 @@ namespace {
 }
 
 namespace {
+    /*
+     *  The JSON path of a document's field, as an SQL string literal - for json_extract (json, '$.a'). Written into the
+     *  statement's text, not bound as a parameter, so that an index on the same json_extract expression can serve the query
+     *  (SQLite matches an index's expression to a query's by their text). The literal's one escape - a quote doubled - keeps
+     *  any field name inside it.
+     *
+     *  \note a dot in a field name names a nested field (as MongoDB reads one)
+     */
+    String JSONPathLiteral_ (const String& fieldName)
+    {
+        return "'$."sv + fieldName.ReplaceAll ("'"sv, "''"sv) + "'"sv;
+    }
+
+    /*
+     *  What json_extract () gives for a field holding v, as the JSON writer writes it - or nullopt where no SQL value
+     *  compares as VariantValue's == does (null, which json_extract also gives for a missing field; a BLOB, array or map),
+     *  so that the filter must be matched here, not in SQLite. (A float compares exactly in SQLite; VariantValue's == nearly.)
+     */
+    optional<VariantValue> AsSQLValue_ (const VariantValue& v)
+    {
+        switch (v.GetType ()) {
+            case VariantValue::eBoolean:
+                return VariantValue{v.As<bool> () ? 1 : 0}; // json_extract gives true and false as 1 and 0
+            case VariantValue::eInteger:
+            case VariantValue::eString:
+                return v;
+            case VariantValue::eUnsignedInteger:
+                if (v.As<unsigned long long> () <= static_cast<unsigned long long> (numeric_limits<sqlite3_int64>::max ())) {
+                    return VariantValue{v.As<long long> ()};
+                }
+                return nullopt;
+            case VariantValue::eFloat:
+                if (isfinite (v.As<double> ())) {
+                    return v;
+                }
+                return nullopt;
+            case VariantValue::eDate:
+            case VariantValue::eDateTime:
+                return VariantValue{v.As<String> ()}; // the JSON writer writes them as this text
+            default:
+                return nullopt;
+        }
+    }
+
+    /*
+     *  Bind v - an integer, float or string - to the statement's index'th parameter (counting from 1).
+     */
+    void BindParameter_ (::sqlite3* db, ::sqlite3_stmt* statement, int index, const VariantValue& v)
+    {
+        switch (v.GetType ()) {
+            case VariantValue::eInteger:
+                ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_int64 (statement, index, v.As<long long> ()), db);
+                break;
+            case VariantValue::eFloat:
+                ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_double (statement, index, v.As<double> ()), db);
+                break;
+            default: {
+                Require (v.GetType () == VariantValue::eString);
+                string text = v.As<String> ().AsUTF8<string> ();
+                ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (statement, index, text.c_str (), static_cast<int> (text.length ()), SQLITE_TRANSIENT), db);
+            } break;
+        }
+    }
+
+    /*
+     *  A where clause, with a ? for each value it compares with, and those values - bound, never written into the statement,
+     *  so no value can change what the statement does.
+     */
+    struct SQLWhereClause_ {
+        String                 fSQL;
+        Sequence<VariantValue> fParameters;
+    };
+
     /**
      * Break the given Stroika filter into parts that can be remoted to SQLite db, and parts that must be handled locally
      */
-    tuple<optional<String>, optional<Filter>> Partition_ (const optional<Filter>& filter)
+    tuple<optional<SQLWhereClause_>, optional<Filter>> Partition_ (const optional<Filter>& filter)
     {
         if (filter) {
             /*
@@ -275,27 +350,28 @@ namespace {
              */
             Sequence<Document::FilterElements::Operation> clientSideOps;
             StringBuilder                                 whereClause;
+            Sequence<VariantValue>                        parameters;
             for (Document::FilterElements::Operation op : filter->GetConjunctionOperations ()) {
                 bool transferred = false;
                 if (const Document::FilterElements::Equals* eqOp = get_if<Document::FilterElements::Equals> (&op)) {
                     if (const Document::FilterElements::Value* rhsValue = get_if<Document::FilterElements::Value> (&eqOp->fRHS)) {
-                        if (not whereClause.empty ()) {
-                            whereClause << " AND "sv;
-                        }
                         // move to server side
-                        if (eqOp->fLHS == Database::Document::kID) {
-                            whereClause << "{} = '{}'"_f(Database::Document::kID, rhsValue->As<String> ()); // not sure this is right way to compare?
-                        }
-                        else {
-                            // others compared in json part
-                            String vSQL = rhsValue->As<String> ();
-                            if (rhsValue->GetType () == VariantValue::eString or rhsValue->GetType () == VariantValue::eDate or
-                                rhsValue->GetType () == VariantValue::eDateTime) {
-                                vSQL = "'"sv + vSQL + "'"sv;
+                        optional<VariantValue> sqlValue =
+                            eqOp->fLHS == Database::Document::kID ? optional<VariantValue>{rhsValue->As<String> ()} : AsSQLValue_ (*rhsValue);
+                        if (sqlValue) {
+                            if (not whereClause.empty ()) {
+                                whereClause << " AND "sv;
                             }
-                            whereClause << "json_extract(json, '$.{}') = {}"_f(String{eqOp->fLHS}, vSQL); // not sure this is right way to compare?
+                            if (eqOp->fLHS == Database::Document::kID) {
+                                whereClause << "id = ?"sv;
+                            }
+                            else {
+                                // others compared in json part
+                                whereClause << "json_extract(json, "sv << JSONPathLiteral_ (eqOp->fLHS) << ") = ?"sv;
+                            }
+                            parameters += *sqlValue;
+                            transferred = true;
                         }
-                        transferred = true;
                     }
                 }
                 if (not transferred) {
@@ -304,7 +380,8 @@ namespace {
             }
             if (not whereClause.empty ()) {
                 // if we moved any to server side, then return the filterDoc and the client side ops
-                return make_tuple (whereClause, clientSideOps.empty () ? optional<Filter>{} : make_optional (Filter{clientSideOps}));
+                return make_tuple (SQLWhereClause_{.fSQL = whereClause.str (), .fParameters = parameters},
+                                   clientSideOps.empty () ? optional<Filter>{} : make_optional (Filter{clientSideOps}));
             }
             // else no change
             return make_tuple (nullopt, filter);
@@ -330,19 +407,18 @@ namespace {
                 StringBuilder    projectionQuery;
                 Sequence<String> fieldNames;
                 for (String f : get<1> (fields)) {
-                    String mongoFieldName = f;
                     Require (f != Document::kID); // prevented before calling here - handled in caller
                     if (fieldNames.empty ()) {
-                        projectionQuery << "json_extract(json,'"sv;
+                        projectionQuery << "json_extract(json,"sv;
                     }
                     else {
                         projectionQuery << ","sv;
                     }
-                    projectionQuery << "$."sv << mongoFieldName;
-                    fieldNames.push_back (mongoFieldName);
+                    projectionQuery << JSONPathLiteral_ (f); // a path each: json_extract (json, '$.a', '$.b') gives an array of their values
+                    fieldNames.push_back (f);
                 }
                 if (not fieldNames.empty ()) {
-                    projectionQuery << "')"sv;
+                    projectionQuery << ")"sv;
                 }
                 return make_tuple (make_tuple (projectionQuery, fieldNames), nullopt);
             }
@@ -623,9 +699,15 @@ namespace {
                             MyPreparedStatement_ statement{
                                 fConnectionRep_->fDB_,
                                 "select id,{} from \"{}\" {};"_f(sqliteProjection == nullopt ? "json"_k : get<String> (*sqliteProjection), fTableName_,
-                                                                 sqliteWhereClause == nullopt ? "" : ("where "_k + *sqliteWhereClause))};
+                                                                 sqliteWhereClause == nullopt ? "" : ("where "_k + sqliteWhereClause->fSQL))};
 
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
+                            if (sqliteWhereClause) {
+                                int parameterIndex = 1;
+                                for (const VariantValue& v : sqliteWhereClause->fParameters) {
+                                    BindParameter_ (fConnectionRep_->fDB_, statement, parameterIndex++, v);
+                                }
+                            }
                             int rc;
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
                                 String id = ExtractColumnText_ (statement, 0u);

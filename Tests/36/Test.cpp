@@ -1068,6 +1068,36 @@ namespace {
             }
         }
 
+        // A filter's field names and values are data, whatever text they hold - quotes too: each matches only what is equal to it
+        void TestFilterTextIsData_ (Database::Document::Connection::Ptr p)
+        {
+            using DOC_                            = Database::Document::Document;
+            Database::Document::Collection::Ptr c = p->CreateCollection ("filtered"sv);
+            const String                        kQuoted_{"O'Brien"sv};
+            const String                        kInjection_{"' or '1'='1"sv};
+            IDType                              quotedID    = c.Add (DOC_{{"name", kQuoted_}, {"n", VariantValue{}}, {"flag", false}});
+            IDType                              injectionID = c.Add (DOC_{{"name", kInjection_}, {"n", 1}, {"flag", false}});
+            IDType plainID  = c.Add (DOC_{{"name", "plain"}, {"n", 2}, {"flag", true}, {"f", 2.5}, {"it's", 3}});
+            auto   idsWhere = [&] (const FilterElements::FieldName& field, const FilterElements::Value& value) {
+                return c.GetAll (Filter{{FilterElements::Equals{.fLHS = field, .fRHS = value}}}).Map<Set<IDType>> ([] (const DOC_& d) {
+                    return d.LookupValue (kID).As<String> ();
+                });
+            };
+            EXPECT_EQ (idsWhere ("name"sv, FilterElements::Value{kQuoted_}), Set<IDType>{quotedID});
+            EXPECT_EQ (idsWhere ("name"sv, FilterElements::Value{kInjection_}), Set<IDType>{injectionID});
+            EXPECT_EQ (idsWhere (FilterElements::kID, FilterElements::Value{"x"_k + kInjection_}), Set<IDType>{});
+            EXPECT_EQ (idsWhere (FilterElements::kID, FilterElements::Value{injectionID}), Set<IDType>{injectionID});
+            EXPECT_EQ (idsWhere ("name') or 1=1 or ('1"sv, FilterElements::Value{"x"}), Set<IDType>{});
+            // each type of value still matches what equals it
+            EXPECT_EQ (idsWhere ("n"sv, FilterElements::Value{}), Set<IDType>{quotedID});
+            EXPECT_EQ (idsWhere ("n"sv, FilterElements::Value{2}), Set<IDType>{plainID});
+            EXPECT_EQ (idsWhere ("flag"sv, FilterElements::Value{true}), Set<IDType>{plainID});
+            EXPECT_EQ (idsWhere ("f"sv, FilterElements::Value{2.5}), Set<IDType>{plainID});
+            // and so are a projection's field names
+            EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "it's"}}), (DOC_{{kID, plainID}, {"it's", 3}}));
+            EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "name", "n"}}), (DOC_{{kID, plainID}, {"name", "plain"}, {"n", 2}}));
+        }
+
 #if qStroika_HasComponent_mongocxxdriver
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_mongocxxdriver)
         {
@@ -1105,6 +1135,14 @@ namespace {
                         Database::Document::Connection::Ptr p = MongoDBClient::Connection::New (MongoDBClient::Connection::Options{
                             /*.fAddAllowsExternallySpecifiedIDs = true, */ .fConnectionTarget = connectionPool, .fDatabase = kTestDBName_});
                         TestAddNewWithExternalKeysProvided_ (p);
+                    }
+                    {
+                        const String kTestDBName_ = "MyTestDB3"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        TestFilterTextIsData_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
                     }
                 }
             }
@@ -1147,6 +1185,12 @@ namespace {
                     SQLite::Connection::New (SQLite::Connection::Options{/*.fAddAllowsExternallySpecifiedIDs = true, */ .fDBPath = dbFileName});
                 TestAddNewWithExternalKeysProvided_ (p);
             });
+            EXPECT_NO_THROW (TestFilterTextIsData_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fInMemoryDB = ""sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestFilterTextIsData_ (SQLite::Connection::New (options));
+            });
         }
 #endif
 
@@ -1163,6 +1207,8 @@ namespace {
                     .fStorage = LocalDocumentDB::Options::MemoryStorage{/*.fAddAllowsExternallySpecifiedIDs = true, */}});
                 TestAddNewWithExternalKeysProvided_ (p);
             });
+            EXPECT_NO_THROW (
+                TestFilterTextIsData_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
         }
         GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_GetSpaceConsumed)
         {
@@ -1214,6 +1260,12 @@ namespace {
                     /*.fAddAllowsExternallySpecifiedIDs = true, */ .fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}});
                 TestAddNewWithExternalKeysProvided_ (p);
             });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-test3.json";
+                filesystem::remove (f); // try with no file existing so consistent test results
+                TestFilterTextIsData_ (
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}}));
+            });
         }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_DirectoryFileStorage)
         {
@@ -1231,6 +1283,12 @@ namespace {
                 Database::Document::Connection::Ptr p = LocalDocumentDB::New (LocalDocumentDB::Options{
                     /*.fAddAllowsExternallySpecifiedIDs = true, */ .fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}});
                 TestAddNewWithExternalKeysProvided_ (p);
+            });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-dir-test";
+                filesystem::remove_all (f); // try with no dir existing so consistent test results
+                TestFilterTextIsData_ (
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
             });
         }
     }
