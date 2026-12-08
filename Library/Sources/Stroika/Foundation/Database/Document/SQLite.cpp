@@ -905,7 +905,8 @@ namespace {
                 ThrowSQLiteError_ (e, fDB_);
             }
             SetBusyTimeout (options.fBusyTimeout);
-            if (options.fJournalMode) {
+            // a read-only connection keeps the database's journal mode: setting WAL, or leaving it, writes to the database
+            if (options.fJournalMode and (options.fOpenMode == Options::OpenMode::eReadWrite or options.fOpenMode == Options::OpenMode::eReadWriteCreate)) {
                 SetJournalMode (*options.fJournalMode);
             }
             EnsureNotNull (fDB_);

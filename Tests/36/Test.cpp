@@ -1251,6 +1251,63 @@ namespace {
         }
 #endif
 
+#if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_SQLite_ConcurrencyDefaults)
+        {
+            TraceContextBumper ctx{"DocumentDB_SQLite_ConcurrencyDefaults"};
+            using DOC_ = Database::Document::Document;
+            using SQLite::JournalModeType;
+            using OpenMode = SQLite::Connection::Options::OpenMode;
+            {
+                // WAL by default - so a reader's open transaction does not block a writer
+                IO::FileSystem::ScopedTmpFile dbFileName{"ConcurrencyDefaults-TEST-sqlite.db"};
+                SQLite::Connection::Ptr       reader = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName});
+                EXPECT_EQ (reader->GetJournalMode (), JournalModeType::eWAL);
+                Database::Document::Collection::Ptr readerC = reader->CreateCollection ("c"sv);
+                (void)readerC.Add (DOC_{{"x", 1}});
+                SQLite::Connection::Ptr writer = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName, .fBusyTimeout = 0.1s});
+                {
+                    SQLite::Transaction t{reader, SQLite::Transaction::eDeferred};
+                    EXPECT_EQ (readerC.GetAll ().size (), 1u);
+                    EXPECT_NO_THROW ((void)writer.GetCollection ("c"sv).Add (DOC_{{"x", 2}}));
+                    t.Commit ();
+                }
+                EXPECT_EQ (readerC.GetAll ().size (), 2u);
+                // a read-only connection opens it, and keeps its mode
+                EXPECT_NO_THROW (EXPECT_EQ (
+                    SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName, .fOpenMode = OpenMode::eReadOnly})->GetJournalMode (),
+                    JournalModeType::eWAL));
+            }
+            {
+                // a read-only connection to a database in another mode keeps that mode too - it cannot change it
+                IO::FileSystem::ScopedTmpFile dbFileName{"ConcurrencyDefaults-TEST-sqlite-delete.db"};
+                (void)SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName, .fJournalMode = JournalModeType::eDelete})->CreateCollection ("c"sv);
+                EXPECT_NO_THROW (EXPECT_EQ (
+                    SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName, .fOpenMode = OpenMode::eReadOnly})->GetJournalMode (),
+                    JournalModeType::eDelete));
+            }
+            {
+                // a transaction (IMMEDIATE by default) that reads, and then writes, commits though another connection
+                // tries to write in between: that write waits for the transaction to end - here, with its short busy
+                // timeout, giving up
+                IO::FileSystem::ScopedTmpFile dbFileName{"ConcurrencyDefaults-TEST-sqlite-immediate.db"};
+                SQLite::Connection::Ptr       conn =
+                    SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName, .fJournalMode = JournalModeType::eWAL});
+                Database::Document::Collection::Ptr c     = conn->CreateCollection ("c"sv);
+                SQLite::Connection::Ptr             other = SQLite::Connection::New (
+                    SQLite::Connection::Options{.fDBPath = dbFileName, .fBusyTimeout = 0.1s, .fJournalMode = JournalModeType::eWAL});
+                {
+                    SQLite::Transaction t{conn};
+                    EXPECT_EQ (c.GetAll ().size (), 0u);
+                    EXPECT_ANY_THROW ((void)other.GetCollection ("c"sv).Add (DOC_{{"by", "other"}}));
+                    EXPECT_NO_THROW ((void)c.Add (DOC_{{"by", "transaction"}}));
+                    EXPECT_NO_THROW (t.Commit ());
+                }
+                EXPECT_EQ (c.GetAll ().size (), 1u);
+            }
+        }
+#endif
+
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_MemDB)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_MemDB"};

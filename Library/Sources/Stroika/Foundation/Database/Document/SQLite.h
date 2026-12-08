@@ -257,18 +257,16 @@ namespace Stroika::Foundation::Database::Document::SQLite {
             optional<String> fVFS;
 
             /**
-             *  This is only useful if the database can be opened by multiple threads of control (multiple threads with connections
-             *  within the same app, or multiple applications).
-             * 
+             *  How long a statement waits for a lock another connection holds - in this process or another - before failing
+             *  with SQLITE_BUSY (thrown as errc::device_or_resource_busy). It matters only when the database has more than one
+             *  connection. SQLite's own default is 0s (fail at once); in tests, that gave sporadic busy errors.
+             *
              *  @see also https://www.sqlite.org/c3ref/busy_timeout.html
-             * 
-             *  This seems black magic. I try different values at random, and get inscrutable results when used (or not used).
-             *  Example in SQLite docs says 100ms. It turns out, in my limited testing, that appears to work best. But what makes
-             *  no sense, is that I generally get MORE busy timeout errors if I use a much larger value (like 500ms, or 5000ms).
-             *  Its ALMOST as if the database was holding a lock (one connection) while retrying?
-             * 
-             *  SQLITE appears to default this value to 0s, but that causes sporadic busy_timeouts in many tests. I think (empirically) - 1s, or maybe 10s
-             *  maybe better. Still early to say. Specify your own if you care.
+             *
+             *  \note SQLite does not wait where waiting could deadlock: a transaction that has read, and then writes while
+             *        another connection writes, fails at once with SQLITE_BUSY however long this is - and the longer the other
+             *        connection waits, the more such failures. So Transaction begins IMMEDIATE by default (taking the write
+             *        lock at its start, waiting for it here); a DEFERRED transaction that reads and then writes can still fail so.
              */
             Duration fBusyTimeout{kBusyTimeout_Default};
 
@@ -277,9 +275,21 @@ namespace Stroika::Foundation::Database::Document::SQLite {
             static constexpr inline chrono::seconds kBusyTimeout_Default = 10s;
 
             /**
+             *  The journal mode the connection sets as it opens; nullopt leaves the database's own (for a new database,
+             *  SQLite's rollback journal, eDelete).
+             *
+             *  WAL by default: readers do not block a writer, nor a writer readers (https://sqlite.org/wal.html), so connections
+             *  - threads, or other programs - share the database with fewer busy waits. A WAL database has two more files
+             *  beside it while it is open, its -wal and -shm; and WAL does not work on a network file system. The mode is
+             *  kept in the database file, so once WAL it stays WAL, whatever later connections ask.
+             *
+             *  Not set where it cannot be: an in-memory or temporary database keeps its own (SQLite allows no WAL there), and
+             *  a connection opened read-only (eReadOnly, eImmutable) keeps the database's - setting WAL, or leaving it, writes
+             *  to the database.
+             *
              *  \note - see JournalModeType and Connection::Ptr::journalMode
              */
-            optional<JournalModeType> fJournalMode;
+            optional<JournalModeType> fJournalMode{JournalModeType::eWAL};
         };
 
         /**
@@ -426,13 +436,16 @@ namespace Stroika::Foundation::Database::Document::SQLite {
     public:
         enum Flag {
             /**
-             *  Don't really start the transaction until the command to read/update the database
+             *  Don't really start the transaction until the command to read/update the database.
+             *
+             *  \note a deferred transaction that reads, and then writes while another connection writes, fails at once with
+             *        SQLITE_BUSY - it does not wait out the busy timeout (@see Connection::Options::fBusyTimeout).
              */
             eDeferred,
 
             /**
-             *  Start writing to the DB immediately (as of the transaction start); note this affects when you might
-             *  get SQL_BUSY errors.
+             *  Take the database's write lock as the transaction begins - waiting for it, up to the busy timeout, if another
+             *  connection holds it. Other connections' writes then wait for this transaction to end; readers do not (in WAL mode).
              */
             eImmediate,
 
@@ -442,7 +455,11 @@ namespace Stroika::Foundation::Database::Document::SQLite {
              */
             eExclusive,
 
-            eDEFAULT = eDeferred
+            /**
+             *  eImmediate: this layer's transactions are for grouping writes, and an immediate one that reads, then writes,
+             *  cannot fail at the write because another connection wrote in between.
+             */
+            eDEFAULT = eImmediate
         };
 
     public:
