@@ -558,7 +558,8 @@ still compile". Say which one you did.
   include-order nightmare - so prefer a forward declaration (Debug/Trace.h declares FormatString rather than including
   Characters/Format.h, and FormatString checks its CHAR_T with a static_assert, not a constraint, so that declaration need
   not include Common/Concepts.h). Common/StdCompat.h includes nothing of Stroika's: a thin layer over std, usable wherever
-  std is.
+  std is. Each header includes, or declares, what it uses, so it compiles as a source's first #include
+  (Build/Scripts/CheckSelfContainedHeaders checks).
 - **String literals**: narrow where one initializes a `String` (`"..."sv` in library code), and a format literal too:
   `"..."_f` and `L"..."_f` compile to the same thing (since Stroika v3.0d25, each widened at compile time), so `L"..."_f`
   only where the text is not ASCII, or a test exercises the wide form on purpose (Tests/02). Leave `\u`/`\x` escapes, and

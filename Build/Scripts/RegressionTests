@@ -332,6 +332,34 @@ echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 echo "</Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
 
 
+# Does each header compile as a source's first #include? With the first configuration only: whether one does depends on the
+# compiler and its standard library, not on the configuration. Not on Windows: the script takes no MSVC configuration.
+echo >>$TEST_OUT_FILE 2>&1
+echo >>$TEST_OUT_FILE 2>&1
+echo "<CheckSelfContainedHeaders>" >>$TEST_OUT_FILE 2>&1
+if Build/Scripts/HostOSMatches Windows ; then
+	echo "CheckSelfContainedHeaders...SKIPPED (no MSVC configuration)"
+	echo "$PREFIX_OUT_LABEL" "CheckSelfContainedHeaders...SKIPPED (no MSVC configuration)" >>$TEST_OUT_FILE 2>&1
+else
+	STAGE_STARTAT_INT=$(date +%s)
+	CHECK_HEADERS_CONFIGURATION_=$(Build/Scripts/GetConfigurations --quiet --all-default | tr -s ' \t' '\n' | grep -v '^$' | head -1)
+	echo -n "CheckSelfContainedHeaders ($CHECK_HEADERS_CONFIGURATION_)..."
+	echo "$PREFIX_OUT_LABEL" "Build/Scripts/CheckSelfContainedHeaders --configuration $CHECK_HEADERS_CONFIGURATION_ --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-5}" >>$TEST_OUT_FILE 2>&1
+	# its WARNINGS lines are left out (the summary would count each as a warning): a header that warns alone warns in the
+	# build too - and ModuleInit.h's own deprecated classes always do
+	Build/Scripts/CheckSelfContainedHeaders --configuration "$CHECK_HEADERS_CONFIGURATION_" --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-5} 2>&1 | grep -v '^WARNINGS: ' >>$TEST_OUT_FILE
+	if [ ${PIPESTATUS[0]} -ne 0 ]; then
+		# counted in the summary as a sample app's failure is - the lines above say which header, and why
+		echo -n "**FAILED** "
+		echo "**FAILED**" >>$TEST_OUT_FILE
+	fi
+	STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
+	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
+	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+fi
+echo "</CheckSelfContainedHeaders>" >>$TEST_OUT_FILE 2>&1
+
+
 
 echo >>$TEST_OUT_FILE 2>&1
 echo >>$TEST_OUT_FILE 2>&1
