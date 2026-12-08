@@ -1055,6 +1055,17 @@ namespace {
                 DOC_ roundTripped = conn.GetOrThrow (id);
                 EXPECT_EQ (roundTripped, kOneTestDocWithID_);
             }
+            {
+                // Replace is remove, then add newV using id - so an id not in the collection is added
+                auto       id       = Common::GUID::GenerateNew ().As<String> ();
+                const DOC_ kNewDoc_ = Mapping<String, VariantValue>{{"x", 9}};
+                conn.Replace (id, kNewDoc_);
+                DOC_ expected = Mapping<String, VariantValue>{{"x", 9}, {kID, id}};
+                EXPECT_EQ (conn.Get (id), expected);
+                // and replacing a document with what it already holds changes nothing, and is no error
+                conn.Replace (id, kNewDoc_);
+                EXPECT_EQ (conn.Get (id), expected);
+            }
         }
 
 #if qStroika_HasComponent_mongocxxdriver

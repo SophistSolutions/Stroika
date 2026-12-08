@@ -417,7 +417,7 @@ namespace {
             MyPreparedStatement_ fAddStatement_{};
             MyPreparedStatement_ fGetOneStatement_{};
             MyPreparedStatement_ fRemoveStatement_{};
-            MyPreparedStatement_ fUpdateStatement_{};
+            MyPreparedStatement_ fUpsertStatement_{};
 
             CollectionRep_ (const shared_ptr<ConnectionRep_>& connectionRep, const String& collectionName)
                 : fConnectionRep_{connectionRep}
@@ -668,19 +668,22 @@ namespace {
                         }
                         d2Update.RemoveIf (Document::kID); // never write this to the JSON
 
-                        if (fUpdateStatement_ == nullptr) [[unlikely]] {
-                            fUpdateStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "update \"{}\" SET json=? where id=?;"_f(fTableName_)};
+                        // the row with this id gets this json - inserted, if there is none: a Replace of an id not in the collection adds it
+                        if (fUpsertStatement_ == nullptr) [[unlikely]] {
+                            fUpsertStatement_ = MyPreparedStatement_{
+                                fConnectionRep_->fDB_,
+                                "insert into \"{}\" (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableName_)};
                         }
                         static const auto kJSONWriter_ = Variant::JSON::Writer{};
                         string            r            = kJSONWriter_.WriteAsString (VariantValue{d2Update}).AsUTF8<string> ();
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpdateStatement_), fConnectionRep_->fDB_);
+                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpsertStatement_), fConnectionRep_->fDB_);
                         string idText = id.AsUTF8<string> ();
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpdateStatement_, 1, r.c_str (), static_cast<int> (r.length ()), SQLITE_TRANSIENT),
-                                                  fConnectionRep_->fDB_);
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpdateStatement_, 2, idText.c_str (),
+                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 1, idText.c_str (),
                                                                        static_cast<int> (idText.length ()), SQLITE_TRANSIENT),
                                                   fConnectionRep_->fDB_);
-                        int rc = ::sqlite3_step (fUpdateStatement_);
+                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 2, r.c_str (), static_cast<int> (r.length ()), SQLITE_TRANSIENT),
+                                                  fConnectionRep_->fDB_);
+                        int rc = ::sqlite3_step (fUpsertStatement_);
                         if (rc != SQLITE_DONE) {
                             ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
                         }

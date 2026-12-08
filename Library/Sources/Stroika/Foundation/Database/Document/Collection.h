@@ -129,13 +129,13 @@ namespace Stroika::Foundation::Database::Document::Collection {
 
     public:
         /**
-         *  \brief except for issues of timing, equivalent to remove, and then add newV using id
+         *  \brief except for issues of timing, equivalent to remove, and then add newV using id - so an id not in the collection is added
          * 
          *  \pre for /1 overload, newV.ContainsKey (kID)
          *  \see also Update
          */
         nonvirtual void Replace (const Document& newV) const;
-        nonvirtual void Replace (const IDType& id, const Document& newV) const;
+        nonvirtual void Replace (const IDType& id, const Document& newV) const; ///< \brief the same, the id given apart from newV (any kID in newV is ignored)
 
     public:
         /**
@@ -227,7 +227,7 @@ namespace Stroika::Foundation::Database::Document::Collection {
 
     public:
         /**
-         *  if onlyTheseFields ==nullopt does a Replace (existing document entirely replaced with newV), and if present, does 'Retain()' on newV for the argument fields and only updates those fields (if missing in newV they are removed from database)
+         *  if onlyTheseFields ==nullopt does a Replace (existing document entirely replaced with newV - or newV added, if no document has this id), and if present, does 'Retain()' on newV for the argument fields and only updates those fields (if missing in newV they are removed from database)
          * 
          *  \note newV may or may not contain an 'id' field. It will be automatically implicitly added/replaced with the explicit
          *        argument 'id'

@@ -617,14 +617,10 @@ namespace {
                                 }
                             }
                             else {
-                                if (auto o = fCollection_.replace_one (make_document (kvp ("_id", ToBSONId_ (id.AsUTF8<string> ()))),
-                                                                       bsonDoc.view ())) {
-                                    if (o->modified_count () == 0) {
-                                        static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to replace doc - not modified"sv};
-                                        Throw (kExcept_);
-                                    }
-                                }
-                                else {
+                                // upsert: a Replace of an id not in the collection adds it. Its modified_count () says nothing of success: it
+                                // is 0 when newV is what the document already holds
+                                if (not fCollection_.replace_one (make_document (kvp ("_id", ToBSONId_ (id.AsUTF8<string> ()))),
+                                                                  bsonDoc.view (), mongocxx::options::replace{}.upsert (true))) {
                                     static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to replace doc"sv};
                                     Throw (kExcept_);
                                 }
