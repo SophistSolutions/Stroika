@@ -1177,6 +1177,58 @@ namespace {
             EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "name", "n"}}), (DOC_{{kID, plainID}, {"name", "plain"}, {"n", 2}}));
         }
 
+        // An Update naming fields changes just those - each to newV's value, or removed where newV has none - leaving the
+        // document's other fields, and newV's fields not named, as they were; of a document not in the collection, it throws
+        void TestPartialUpdate_ (Database::Document::Connection::Ptr p)
+        {
+            using DOC_                             = Database::Document::Document;
+            using VVSeq_                           = Sequence<VariantValue>;
+            using VVMap_                           = Mapping<String, VariantValue>;
+            Database::Document::Collection::Ptr c  = p->CreateCollection ("partial"sv);
+            IDType                              id = c.Add (DOC_{{"keep", 1}, {"set", 2}, {"remove", 3}, {"notNamed", 4}});
+            c.Update (id, DOC_{{"set", "two"}, {"added", 5}, {"notNamed", 40}}, Set<String>{"set", "added", "remove"});
+            const DOC_ kUpdated_{{"keep", 1}, {"set", "two"}, {"added", 5}, {"notNamed", 4}};
+            EXPECT_EQ (c.GetOrThrow (id, kOmitIDs), kUpdated_);
+            // naming no field changes nothing
+            c.Update (id, DOC_{{"keep", 99}}, Set<String>{});
+            EXPECT_EQ (c.GetOrThrow (id, kOmitIDs), kUpdated_);
+            // the ID is no field: Update (newV) names each of newV's keys, the ID among them, and writes just the others
+            c.Update (DOC_{{kID, id}, {"keep", 10}});
+            EXPECT_EQ (c.GetOrThrow (id, kOmitIDs), (DOC_{{"keep", 10}, {"set", "two"}, {"added", 5}, {"notNamed", 4}}));
+            // a name names a top-level field, whatever it holds - a dot, quotes, a backslash
+            const String kOddName_{"a.b 'c' \"d\" \\e"sv};
+            c.Update (id, DOC_{{kOddName_, 1}, {"a", 2}}, Set<String>{kOddName_, "a"});
+            EXPECT_EQ (c.GetOrThrow (id, kOmitIDs), (DOC_{{"keep", 10}, {"set", "two"}, {"added", 5}, {"notNamed", 4}, {kOddName_, 1}, {"a", 2}}));
+            c.Update (id, DOC_{}, Set<String>{kOddName_, "a"});
+            EXPECT_EQ (c.GetOrThrow (id, kOmitIDs), (DOC_{{"keep", 10}, {"set", "two"}, {"added", 5}, {"notNamed", 4}}));
+            // a value of each type reads back as it does written with the whole document
+            const DateTime kNow_ = DateTime::Now ();
+            const DOC_     kEveryType_{
+                {"null", VariantValue{}},
+                {"bool", true},
+                {"integer", -3},
+                {"unsigned", 3u},
+                {"float", 0.1 + 0.2},
+                {"date", kNow_.GetDate ()},
+                {"datetime", kNow_},
+                {"string", "text"},
+                {"blob", Memory::BLOB{0x1, 0x2, 0x3}},
+                {"array", VariantValue{VVSeq_{1, "two", VariantValue{VVSeq_{3}}}}},
+                {"map", VariantValue{VVMap_{{"k", 1}, {"null", VariantValue{}}, {"nested", VariantValue{VVMap_{{"k2", false}}}}}}},
+            };
+            IDType wholeID = c.Add (DOC_{{"keep", 1}});
+            IDType partID  = c.Add (DOC_{{"keep", 1}});
+            DOC_   whole   = kEveryType_;
+            whole.Add ("keep"sv, 1);
+            c.Replace (wholeID, whole);
+            c.Update (partID, kEveryType_, Set<String>{kEveryType_.Keys ()});
+            EXPECT_EQ (c.GetOrThrow (partID, kOmitIDs), c.GetOrThrow (wholeID, kOmitIDs));
+            // of a document not in the collection, an Update throws, adding nothing
+            c.Remove (id);
+            EXPECT_ANY_THROW (c.Update (id, DOC_{{"keep", 1}}, Set<String>{"keep"}));
+            EXPECT_EQ (c.Get (id), nullopt);
+        }
+
 #if qStroika_HasComponent_mongocxxdriver
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_mongocxxdriver)
         {
@@ -1270,6 +1322,12 @@ namespace {
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
                 TestFilterTextIsData_ (SQLite::Connection::New (options));
             });
+            EXPECT_NO_THROW (TestPartialUpdate_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fInMemoryDB = ""sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestPartialUpdate_ (SQLite::Connection::New (options));
+            });
         }
 #endif
 
@@ -1294,6 +1352,35 @@ namespace {
             Database::Document::Collection::Ptr c = SQLite::Connection::New (options).GetCollection ("c"sv);
             EXPECT_NO_THROW (c.AddOrUpdate (DOC_{{kID, id}, {"by", "this"}}));
             EXPECT_EQ (c.GetAll (), (Sequence<DOC_>{DOC_{{kID, id}, {"by", "this"}}}));
+        }
+        GTEST_TEST (Foundation_Database, DocumentDB_PartialUpdate_OneStep_sqlite)
+        {
+            // An Update naming fields writes them in one step: another connection removing the document right after any lookup
+            // the Update makes (from the operation callback) - else right after the Update - leaves it removed, not re-created
+            // from what the lookup read
+            TraceContextBumper ctx{"DocumentDB_PartialUpdate_OneStep_sqlite"};
+            using DOC_ = Database::Document::Document;
+            IO::FileSystem::ScopedTmpFile dbFileName{"PartialUpdate-TEST-sqlite.db"};
+            SQLite::Connection::Ptr       other = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName});
+            const IDType                  id    = other->CreateCollection ("c"sv).Add (DOC_{{"x", 1}, {"y", 1}});
+            bool                          removed{false};
+            SQLite::Connection::Options   options{.fDBPath = dbFileName};
+            options.fOperationLoggingCallback = [&] (Database::Document::Connection::Operation op, const Database::Document::Connection::Ptr&,
+                                                     const optional<String>& collectionName, const exception_ptr&) {
+                if (op == Database::Document::Connection::Operation::eCompletedRead and collectionName == "c"_k and not removed) {
+                    removed = true;
+                    IgnoreExceptionsForCall (other.GetCollection ("c"sv).Remove (id));
+                }
+            };
+            Database::Document::Collection::Ptr c = SQLite::Connection::New (options).GetCollection ("c"sv);
+            IgnoreExceptionsForCall (c.Update (id, DOC_{{"x", 2}}, Set<String>{"x"}));
+            if (not removed) {
+                other.GetCollection ("c"sv).Remove (id);
+            }
+            EXPECT_EQ (other.GetCollection ("c"sv).Get (id), nullopt);
+            // and an Update naming fields of the removed document throws, adding nothing
+            EXPECT_ANY_THROW (c.Update (id, DOC_{{"x", 3}}, Set<String>{"x"}));
+            EXPECT_EQ (other.GetCollection ("c"sv).Get (id), nullopt);
         }
         GTEST_TEST (Foundation_Database, DocumentDB_AddOrUpdate_TwoThreads_sqlite)
         {
@@ -1423,6 +1510,8 @@ namespace {
             });
             EXPECT_NO_THROW (
                 TestFilterTextIsData_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
+            EXPECT_NO_THROW (
+                TestPartialUpdate_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
         }
         GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_GetSpaceConsumed)
         {
@@ -1480,6 +1569,12 @@ namespace {
                 TestFilterTextIsData_ (
                     LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}}));
             });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-test4.json";
+                filesystem::remove (f); // try with no file existing so consistent test results
+                TestPartialUpdate_ (
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}}));
+            });
         }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_DirectoryFileStorage)
         {
@@ -1502,6 +1597,12 @@ namespace {
                 filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-dir-test";
                 filesystem::remove_all (f); // try with no dir existing so consistent test results
                 TestFilterTextIsData_ (
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
+            });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-dir-test";
+                filesystem::remove_all (f); // try with no dir existing so consistent test results
+                TestPartialUpdate_ (
                     LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
             });
         }

@@ -277,6 +277,15 @@ namespace {
     }
 
     /*
+     *  The JSON path of the document's top-level field named key, as JSONPathLiteral_ gives one: the key quoted in the path - a
+     *  dot in it is then part of the name - with JSON's escape for a quote or backslash in it (which SQLite 3.54 reads)
+     */
+    String JSONKeyPathLiteral_ (const String& key)
+    {
+        return JSONPathLiteral_ ("\""sv + key.ReplaceAll ("\\"sv, "\\\\"sv).ReplaceAll ("\""sv, "\\\""sv) + "\""sv);
+    }
+
+    /*
      *  What json_extract () gives for a field holding v, as the JSON writer writes it - or nullopt where no SQL value
      *  compares as VariantValue's == does (null, which json_extract also gives for a missing field; a BLOB, array or map),
      *  so that the filter must be matched here, not in SQLite. (A float compares exactly in SQLite; VariantValue's == nearly.)
@@ -735,39 +744,72 @@ namespace {
                 scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        Document::Document uploadDoc = newV;
-                        if (onlyTheseFields) {
-                            uploadDoc.RetainAll (*onlyTheseFields);
-                        }
-                        // POOR IMPLEMENTATION - should use sql update - but tricky for this case, so KISS, and get functionally working so
-                        // I can integrate this code in regtests
-                        Document::Document d2Update = onlyTheseFields ? Memory::ValueOfOrThrow (Get (id, nullopt)) : uploadDoc;
-                        // any fields listed in onlyTheseFields, but not present in newV need to be removed
-                        if (onlyTheseFields) {
-                            d2Update.AddAll (uploadDoc);
-                            Set<String> removeMe = *onlyTheseFields - newV.Keys ();
-                            d2Update.RemoveAll (removeMe);
-                        }
-                        d2Update.RemoveIf (Document::kID); // never write this to the JSON
-
-                        // the row with this id gets this json - inserted, if there is none: a Replace of an id not in the collection adds it
-                        if (fUpsertStatement_ == nullptr) [[unlikely]] {
-                            fUpsertStatement_ = MyPreparedStatement_{
-                                fConnectionRep_->fDB_,
-                                "insert into \"{}\" (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableName_)};
-                        }
                         static const auto kJSONWriter_ = Variant::JSON::Writer{};
-                        string            r            = kJSONWriter_.WriteAsString (VariantValue{d2Update}).AsUTF8<string> ();
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpsertStatement_), fConnectionRep_->fDB_);
-                        string idText = id.AsUTF8<string> ();
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 1, idText.c_str (),
-                                                                       static_cast<int> (idText.length ()), SQLITE_TRANSIENT),
-                                                  fConnectionRep_->fDB_);
-                        ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 2, r.c_str (), static_cast<int> (r.length ()), SQLITE_TRANSIENT),
-                                                  fConnectionRep_->fDB_);
-                        int rc = ::sqlite3_step (fUpsertStatement_);
-                        if (rc != SQLITE_DONE) {
-                            ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
+                        if (onlyTheseFields) {
+                            /*
+                             *  One statement, so no other writer's change can come between reading the document and writing it back
+                             *  (and be lost), and a document removed meanwhile is not re-created: json_remove drops each field named
+                             *  that newV lacks, json_set writes the others. Each value is bound as the JSON text the whole document's
+                             *  write gives it, which json () reads as JSON - so it reads back as it would written whole.
+                             */
+                            StringBuilder          removedPaths;
+                            StringBuilder          setPathsAndValues;
+                            Sequence<VariantValue> parameters; // each value set, as JSON text; then the id
+                            for (const String& field : *onlyTheseFields) {
+                                if (field == Document::kID) {
+                                    continue; // never written to the JSON
+                                }
+                                if (optional<VariantValue> v = newV.Lookup (field)) {
+                                    setPathsAndValues << ", "sv << JSONKeyPathLiteral_ (field) << ", json(?)"sv;
+                                    parameters += VariantValue{kJSONWriter_.WriteAsString (*v)};
+                                }
+                                else {
+                                    removedPaths << ", "sv << JSONKeyPathLiteral_ (field);
+                                }
+                            }
+                            String newJSON = "json"sv;
+                            if (not removedPaths.empty ()) {
+                                newJSON = "json_remove({}{})"_f(newJSON, removedPaths.str ());
+                            }
+                            if (not setPathsAndValues.empty ()) {
+                                newJSON = "json_set({}{})"_f(newJSON, setPathsAndValues.str ());
+                            }
+                            parameters += VariantValue{id};
+                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "update \"{}\" set json={} where id=?;"_f(fTableName_, newJSON)};
+                            int parameterIndex = 1;
+                            for (const VariantValue& p : parameters) {
+                                BindParameter_ (fConnectionRep_->fDB_, statement, parameterIndex++, p);
+                            }
+                            int rc = ::sqlite3_step (statement);
+                            if (rc != SQLITE_DONE) {
+                                ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
+                            }
+                            if (::sqlite3_changes (fConnectionRep_->fDB_) == 0) {
+                                static const bad_optional_access kNoSuchDocument_; // no document has this id
+                                Throw (kNoSuchDocument_);
+                            }
+                        }
+                        else {
+                            // the row with this id gets this json - inserted, if there is none: a Replace of an id not in the collection adds it
+                            Document::Document d2Update = newV;
+                            d2Update.RemoveIf (Document::kID); // never write this to the JSON
+                            if (fUpsertStatement_ == nullptr) [[unlikely]] {
+                                fUpsertStatement_ = MyPreparedStatement_{
+                                    fConnectionRep_->fDB_,
+                                    "insert into \"{}\" (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableName_)};
+                            }
+                            string r = kJSONWriter_.WriteAsString (VariantValue{d2Update}).AsUTF8<string> ();
+                            ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpsertStatement_), fConnectionRep_->fDB_);
+                            string idText = id.AsUTF8<string> ();
+                            ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 1, idText.c_str (),
+                                                                           static_cast<int> (idText.length ()), SQLITE_TRANSIENT),
+                                                      fConnectionRep_->fDB_);
+                            ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 2, r.c_str (), static_cast<int> (r.length ()), SQLITE_TRANSIENT),
+                                                      fConnectionRep_->fDB_);
+                            int rc = ::sqlite3_step (fUpsertStatement_);
+                            if (rc != SQLITE_DONE) {
+                                ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
+                            }
                         }
                     },
                     fTableName_, true);

@@ -141,15 +141,17 @@ namespace Stroika::Foundation::Database::Document::Collection {
         /**
          *  \brief Update the document named by 'id' - just updating fields in newV (all or ones given in argument onlyTheseFields)
          * 
-         *  This does NOT modify other fields of the object.
-         * 
+         *  This does NOT modify other fields of the object. A field in onlyTheseFields that newV lacks is removed.
+         *
+         *  Unlike Replace, it adds no document: if none has this id, it throws.
+         *
          *  \pre for overloads without 'id' argument, newV.ContainsKey (kID)
          *  \see also Replace to replace the entire object
          */
         nonvirtual void Update (const Document& newV) const;
-        nonvirtual void Update (const Document& newV, const Set<String>& onlyTheseFields) const;
-        nonvirtual void Update (const IDType& id, const Document& newV) const;
-        nonvirtual void Update (const IDType& id, const Document& newV, const Set<String>& onlyTheseFields) const;
+        nonvirtual void Update (const Document& newV, const Set<String>& onlyTheseFields) const; ///< \brief Just the fields named, from newV (its kID names the document)
+        nonvirtual void Update (const IDType& id, const Document& newV) const; ///< \brief Each of newV's fields, in the document named by id
+        nonvirtual void Update (const IDType& id, const Document& newV, const Set<String>& onlyTheseFields) const; ///< \brief Just the fields named, from newV, in the document named by id
 
     public:
         /**
