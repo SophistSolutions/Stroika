@@ -731,6 +731,9 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      *  This is very similar to RepeatedElementReader (and uses it internally) - except that this starts
      *  one level higher in teh Structured Element Stream (xml).
      *
+     *  The first list read replaces the container's elements (a class field's default, say): the container is emptied
+     *  as that list starts. A ReadDownToReader can hand one reader several lists: each after the first adds its elements.
+     *
      *  @see RepeatedElementReader
      */
     template <typename CONTAINER_OF_T>
@@ -756,6 +759,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
 
     private:
         CONTAINER_OF_T* fValuePtr_{};
+        bool            fEmptiedTarget_{};
         Context*        fActiveContext_{};
         optional<Name>  fMemberElementName_;
         bool            fThrowOnUnrecongizedelts_{false};

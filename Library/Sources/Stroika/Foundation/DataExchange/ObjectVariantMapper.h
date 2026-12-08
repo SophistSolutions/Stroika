@@ -290,7 +290,12 @@ namespace Stroika::Foundation::DataExchange {
     public:
         /**
          *  ToObjectMapperType<T> defines how to map from a VariantValue to the given type;
-         * 
+         *
+         *  A ToObjectMapperType overwrites *into - assignment semantics: *into may already hold anything, and afterwards holds
+         *  just what d says (a container, just the elements read). A class's reader relies on this: it reads each field into
+         *  the T{} it starts from, so a field arrives holding its default. So a ToObjectMapperType of your own must not require
+         *  *into to be empty, nor add to what it holds.
+         *
          *  @see ToGenericObjectMapperType
          *  @see FromObjectMapperType
          * 
@@ -777,6 +782,8 @@ namespace Stroika::Foundation::DataExchange {
          *
          *  The overloads that takes 'toObjectMapper' are just an optimization, and need not be used, but if used, the value
          *  passed in MUST the the same as that returned by ToObjectMapper ().
+         *
+         *  The overloads taking 'into' overwrite *into: what it held before does not matter (@see ToObjectMapperType).
          * 
          *  \note The most simple overloads of ToObject () require the type argument T to satisfy IDefaultConstructForRead.
          *        This is normally just amounts to being default initializable, and is not a problem. But if it is, either
@@ -984,7 +991,9 @@ namespace Stroika::Foundation::DataExchange {
 
     public:
         /**
-         *  Can be used with any container class which you append with Containers::Adapters::Adder
+         *  Can be used with any container class which you append with Containers::Adapters::Adder (and can clear ()).
+         *
+         *  Reading replaces the container's elements: it empties the container, then adds each element read.
          */
         template <Containers::Adapters::IAddableTo ACTUAL_CONTAINER_TYPE>
         static TypeMappingDetails MakeCommonSerializer_WithAdder ();

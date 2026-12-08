@@ -1282,6 +1282,38 @@ namespace {
         EXPECT_FALSE (values.fFalse);
         EXPECT_FALSE (values.fZero);
     }
+
+    GTEST_TEST (Foundation_DataExchange_XML, SAXObjectReader_ListFieldsWithDefaults_)
+    {
+        // a list read replaces its field's default - is not added to it - and a field absent from what is read keeps its default
+        struct Options_ {
+            Sequence<int> fPorts{80, 8080};
+            vector<int>   fCounts{1};
+            Sequence<int> fUnread{7};
+        };
+        auto mkdata_ = [] () {
+            wstring      newDocXML = L"<Options><Ports><Item>443</Item></Ports><Counts><Item>3</Item><Item>4</Item></Counts></Options>";
+            stringstream tmpStrm;
+            WriteTextStream_ (newDocXML, tmpStrm);
+            return InputStreamFromStdIStream::New<byte> (tmpStrm).ReadAll ();
+        };
+        ObjectReader::Registry registry;
+        registry.AddCommonType<int> ();
+        registry.AddCommonType<Sequence<int>> (Name{"Item"});
+        registry.AddCommonType<vector<int>> (Name{"Item"});
+        registry.AddCommonReader_Class<Options_> ({
+            {Name{"Ports"}, &Options_::fPorts},
+            {Name{"Counts"}, &Options_::fCounts},
+            {Name{"Unread"}, &Options_::fUnread},
+        });
+        Options_                                 options{};
+        ObjectReader::IConsumerDelegateToContext ctx{
+            registry, make_shared<ObjectReader::ReadDownToReader> (registry.MakeContextReader (&options), Name{"Options"})};
+        XML::SAXParse (mkdata_ (), &ctx);
+        EXPECT_EQ (options.fPorts, (Sequence<int>{443}));
+        EXPECT_EQ (options.fCounts, (vector<int>{3, 4}));
+        EXPECT_EQ (options.fUnread, (Sequence<int>{7}));
+    }
 }
 
 namespace {

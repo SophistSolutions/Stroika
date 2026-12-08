@@ -9,6 +9,7 @@
 #include "Stroika/Foundation/Common/Enumeration.h"
 #include "Stroika/Foundation/Common/Locale.h"
 #include "Stroika/Foundation/Containers/Bijection.h"
+#include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Containers/SortedMultiSet.h"
@@ -24,6 +25,7 @@
 #include "Stroika/Foundation/IO/FileSystem/FileOutputStream.h"
 #include "Stroika/Foundation/IO/FileSystem/WellKnownLocations.h"
 #include "Stroika/Foundation/IO/Network/CIDR.h"
+#include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/URI.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
@@ -1015,6 +1017,48 @@ namespace {
         EXPECT_EQ (mapper.ToObject<OptionallyZonedDateTime> (mapper.FromObject (zoned)), zoned);
         EXPECT_EQ (mapper.ToObject<OptionallyZonedDateTime> (mapper.FromObject (notZoned)), notZoned);
         EXPECT_EQ (mapper.ToObject<ZoneNeutralDateTime> (mapper.FromObject (nine)), nine);
+    }
+
+    /*
+     *  A class whose container fields have defaults, as an Options struct writes them: each field read replaces its default - is
+     *  not added to it - and a field absent from what is read keeps its default. Reading into a container that already holds
+     *  elements replaces them too.
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, ContainerFieldsWithDefaults_)
+    {
+        Debug::TraceContextBumper ctx{"ContainerFieldsWithDefaults_"};
+        using IO::Network::InternetAddress;
+        struct Options_ {
+            Sequence<InternetAddress> fHosts{InternetAddress{1, 1, 1, 1}};
+            vector<int>               fPorts{80, 8080};
+            Set<String>               fTags{"default"_k};
+            Mapping<String, int>      fLimits{{"default"_k, 1}};
+            Sequence<int>             fUnread{7};
+        };
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<Sequence<InternetAddress>> ();
+        mapper.AddCommonType<vector<int>> ();
+        mapper.AddCommonType<Set<String>> ();
+        mapper.AddCommonType<Mapping<String, int>> ();
+        mapper.AddCommonType<Sequence<int>> ();
+        mapper.AddClass<Options_> ({
+            {"hosts"sv, &Options_::fHosts},
+            {"ports"sv, &Options_::fPorts},
+            {"tags"sv, &Options_::fTags},
+            {"limits"sv, &Options_::fLimits},
+            {"unread"sv, &Options_::fUnread},
+        });
+        const Options_ o = mapper.ToObject<Options_> (
+            Variant::JSON::Reader{}.Read (R"({"hosts": ["8.8.8.8"], "ports": [443], "tags": ["read"], "limits": {"read": 2}})"_k));
+        EXPECT_EQ (o.fHosts, (Sequence<InternetAddress>{InternetAddress{8, 8, 8, 8}}));
+        EXPECT_EQ (o.fPorts, (vector<int>{443}));
+        EXPECT_EQ (o.fTags, (Set<String>{"read"_k}));
+        EXPECT_EQ (o.fLimits, (Mapping<String, int>{{"read"_k, 2}}));
+        EXPECT_EQ (o.fUnread, (Sequence<int>{7}));
+
+        Sequence<int> s{1, 2, 3};
+        mapper.ToObject (mapper.FromObject (Sequence<int>{4}), &s);
+        EXPECT_EQ (s, (Sequence<int>{4}));
     }
 }
 

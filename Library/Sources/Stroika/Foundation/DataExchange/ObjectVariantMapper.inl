@@ -552,13 +552,13 @@ namespace Stroika::Foundation::DataExchange {
         ToObjectMapperType<ACTUAL_CONTAINER_TYPE> toObjectMapper = [] (const ObjectVariantMapper& mapper, const VariantValue& d,
                                                                        ACTUAL_CONTAINER_TYPE* intoObjOfTypeT) -> void {
             RequireNotNull (intoObjOfTypeT);
-            Require (intoObjOfTypeT->empty ());
 #if qStroika_Foundation_DataExchange_ObjectVariantMapper_Activities
             auto decodingClassActivity = Execution::LazyEvalActivity{
                 [&] () -> String { return "Decoding {:.100} into class {}"_f(d, type_index{typeid (ACTUAL_CONTAINER_TYPE)}); }};
             Execution::DeclareActivity da{&decodingClassActivity};
 #endif
             Sequence<VariantValue> s = d.As<Sequence<VariantValue>> ();
+            intoObjOfTypeT->clear (); // the elements read replace any already there - a class field's default, say
             if (not s.empty ()) {
                 ToObjectMapperType<T> valueMapper{mapper.ToObjectMapper<T> ()};
                 for (const auto& i : s) {

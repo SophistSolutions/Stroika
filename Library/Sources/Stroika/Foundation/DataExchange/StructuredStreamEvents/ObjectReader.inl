@@ -320,6 +320,10 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     {
         Require (fActiveContext_ == nullptr);
         fActiveContext_ = &r;
+        if (not fEmptiedTarget_) {
+            fValuePtr_->clear (); // only for the first list read - see the class's doc
+            fEmptiedTarget_ = true;
+        }
     }
     template <typename CONTAINER_OF_T>
     shared_ptr<IElementConsumer> ListOfObjectsReader<CONTAINER_OF_T>::HandleChildStart (const StructuredStreamEvents::Name& name)
