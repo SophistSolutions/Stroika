@@ -6,7 +6,10 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <utility>
+
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/TypeHints.h"
 
 /*
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>

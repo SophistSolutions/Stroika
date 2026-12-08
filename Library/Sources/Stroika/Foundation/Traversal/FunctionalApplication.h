@@ -6,10 +6,12 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <functional>
 #include <limits>
 #include <optional>
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Traversal/Iterable.h"
 #include "Stroika/Foundation/Traversal/Iterator.h"
 
 /**

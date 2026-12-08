@@ -7,7 +7,8 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
-
+#include <functional>
+#include <optional>
 #include <type_traits>
 
 /**

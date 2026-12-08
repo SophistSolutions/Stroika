@@ -6,7 +6,13 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <functional>
+#include <iterator>
+#include <optional>
+#include <ranges>
+
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Compare.h"
 
 /**
  *  \file

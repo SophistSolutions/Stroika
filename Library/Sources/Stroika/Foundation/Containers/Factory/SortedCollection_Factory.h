@@ -7,6 +7,10 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
+#include <functional>
+#include <optional>
+
+#include "Stroika/Foundation/Common/Compare.h"
 
 /**
  *  \file

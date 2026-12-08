@@ -11,6 +11,7 @@
 #endif
 
 #include <filesystem>
+#include <span>
 
 #include "Stroika/Foundation/IO/FileSystem/Common.h"
 

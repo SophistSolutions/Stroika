@@ -7,6 +7,10 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
+#include <functional>
+#include <optional>
+
+#include "Stroika/Foundation/Common/Compare.h"
 
 /**
  *  \file
@@ -18,6 +22,8 @@ namespace Stroika::Foundation::Containers {
 }
 
 namespace Stroika::Foundation::Containers::Factory {
+
+    using Common::IEqualsComparer;
 
     /**
      *  \brief   Singleton factory object - Used to create the default backend implementation of a MultiSet<> container; typically not called directly

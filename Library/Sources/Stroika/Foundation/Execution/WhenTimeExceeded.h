@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
 /**

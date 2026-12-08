@@ -7,6 +7,9 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
+#include <optional>
+
+#include "Stroika/Foundation/Common/TypeHints.h"
 
 /**
  *  \file

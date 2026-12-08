@@ -11,6 +11,7 @@
 #include "Stroika/Foundation/Execution/Logger.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/ThreadPool.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedMasterSocket.h"
 #include "Stroika/Foundation/IO/Network/Socket.h"
 
 #include "Stroika/Frameworks/Modbus/IModbusService.h"

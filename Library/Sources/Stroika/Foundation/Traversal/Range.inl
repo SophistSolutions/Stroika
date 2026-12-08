@@ -8,6 +8,9 @@
 
 namespace Stroika::Foundation::Traversal {
 
+    template <IRangeable T, IRange RANGE_TYPE>
+    class DisjointRange; // declared here too: DisjointRange.h includes Range.h, so entered there, this is read before DisjointRange is declared
+
     /*
      ********************************************************************************
      **** RangeSupport::ExplicitOpennessAndDifferenceType<T, OPENNESS, DIFF_TYPE> ***

@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <concepts>
 #include <type_traits>
 
 #include "Stroika/Foundation/Common/Common.h"

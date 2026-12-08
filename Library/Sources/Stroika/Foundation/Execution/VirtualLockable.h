@@ -10,6 +10,7 @@
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/StdCompat.h"
+#include "Stroika/Foundation/Debug/Assertions.h"
 
 /*
  *

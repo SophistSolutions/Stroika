@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <compare>
 #include <functional>
 #include <memory>

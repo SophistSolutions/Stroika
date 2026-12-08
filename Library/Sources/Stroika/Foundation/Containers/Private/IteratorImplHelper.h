@@ -30,6 +30,8 @@
 
 namespace Stroika::Foundation::Containers::Private_ {
 
+    using Traversal::Iterator;
+
     /**
      */
     struct ContainerDebugChangeCounts_ {

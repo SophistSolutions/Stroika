@@ -8,6 +8,7 @@
 
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Traversal/Iterable.h"
+#include "Stroika/Foundation/Traversal/Range.h"
 
 /**
  *  \file

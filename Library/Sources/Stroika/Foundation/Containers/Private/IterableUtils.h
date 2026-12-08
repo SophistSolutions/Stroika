@@ -10,8 +10,9 @@
 #include <optional>
 
 #include "Stroika/Foundation/Common/Common.h"
-
+#include "Stroika/Foundation/Common/TypeHints.h"
 #include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/Traversal/Iterable.h"
 
 /**
  *  Private utilities to support building subtypes of Containers::Iterable<T>
@@ -23,6 +24,9 @@
  */
 
 namespace Stroika::Foundation::Containers::Private_ {
+
+    using Common::ArgByValueType;
+    using Traversal::Iterable;
 
     template <typename T, typename ELEMENT_COMPARE_EQUALS_TYPE>
     optional<size_t> IndexOf_ (const Iterable<T>& c, ArgByValueType<T> item, const ELEMENT_COMPARE_EQUALS_TYPE& equalsComparer = {});

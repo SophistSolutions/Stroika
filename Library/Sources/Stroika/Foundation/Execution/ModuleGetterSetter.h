@@ -6,9 +6,11 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <functional>
 #include <optional>
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Memory/Common.h"
 
 /**

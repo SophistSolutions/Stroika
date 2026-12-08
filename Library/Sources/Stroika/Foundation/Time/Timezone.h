@@ -24,6 +24,8 @@
 
 namespace Stroika::Foundation::Time {
 
+    using Characters::String;
+
     class Date;
     class DateTime;
     class TimeOfDay;

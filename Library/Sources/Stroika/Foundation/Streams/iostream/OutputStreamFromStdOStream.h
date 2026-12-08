@@ -9,6 +9,7 @@
 #include <ostream>
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Streams/OutputStream.h"
 
 /**
