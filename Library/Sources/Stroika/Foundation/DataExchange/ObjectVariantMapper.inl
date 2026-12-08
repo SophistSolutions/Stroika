@@ -1000,7 +1000,9 @@ namespace Stroika::Foundation::DataExchange {
             RequireNotNull (fromObjOfTypeT);
             Assert (sizeof (SerializeAsType) == sizeof (ENUM_TYPE));
             Assert (static_cast<ENUM_TYPE> (static_cast<SerializeAsType> (*fromObjOfTypeT)) == *fromObjOfTypeT); // no round-trip loss
-            return VariantValue{*nameMap.Lookup (*fromObjOfTypeT)};
+            optional<String> name = nameMap.Lookup (*fromObjOfTypeT);
+            Require (name.has_value ()); // nameMap names each value written
+            return VariantValue{*name};
         };
         ToObjectMapperType<ENUM_TYPE> toObjectMapper = [nameMap] ([[maybe_unused]] const ObjectVariantMapper& mapper, const VariantValue& d,
                                                                   ENUM_TYPE* intoObjOfTypeT) -> void {

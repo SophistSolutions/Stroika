@@ -941,11 +941,15 @@ namespace Stroika::Foundation::DataExchange {
 
     public:
         /**
+         *  \brief Each enum value written as its name in nameMap, and each name read back as its value - a name not in nameMap
+         *         throws BadFormatException
+         *
+         *  \pre nameMap names each value written (FromObject)
          */
         template <typename ENUM_TYPE>
         static TypeMappingDetails MakeCommonSerializer_NamedEnumerations (const Containers::Bijection<ENUM_TYPE, String>& nameMap);
         template <typename ENUM_TYPE>
-        static TypeMappingDetails MakeCommonSerializer_NamedEnumerations (const Common::EnumNames<ENUM_TYPE>& nameMap = Common::kDefaultNames<ENUM_TYPE>);
+        static TypeMappingDetails MakeCommonSerializer_NamedEnumerations (const Common::EnumNames<ENUM_TYPE>& nameMap = Common::kDefaultNames<ENUM_TYPE>); ///< \brief The same, from an enum's EnumNames - by default, its kDefaultNames
 
     public:
         /**
