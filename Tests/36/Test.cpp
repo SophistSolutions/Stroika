@@ -1066,6 +1066,17 @@ namespace {
                 conn.Replace (id, kNewDoc_);
                 EXPECT_EQ (conn.Get (id), expected);
             }
+            {
+                // AddOrUpdate of an ID not in the collection adds that document; of one in it, replaces it
+                auto id = Common::GUID::GenerateNew ().As<String> ();
+                EXPECT_EQ (conn.AddOrUpdate (DOC_{{kID, id}, {"x", 1}, {"y", 1}}), id);
+                EXPECT_EQ (conn.Get (id), (DOC_{{kID, id}, {"x", 1}, {"y", 1}}));
+                EXPECT_EQ (conn.AddOrUpdate (DOC_{{kID, id}, {"x", 2}}), id);
+                EXPECT_EQ (conn.Get (id), (DOC_{{kID, id}, {"x", 2}}));
+                // and of a document with no ID, adds it
+                IDType newID = conn.AddOrUpdate (DOC_{{"x", 3}});
+                EXPECT_EQ (conn.Get (newID), (DOC_{{kID, newID}, {"x", 3}}));
+            }
         }
 
         // A filter's field names and values are data, whatever text they hold - quotes too: each matches only what is equal to it
@@ -1191,6 +1202,52 @@ namespace {
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
                 TestFilterTextIsData_ (SQLite::Connection::New (options));
             });
+        }
+#endif
+
+#if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_AddOrUpdate_OneStep_sqlite)
+        {
+            // AddOrUpdate of an ID writes it in one step: another connection adding that ID right after any lookup AddOrUpdate
+            // makes (from the operation callback) does not make it fail, and the document ends as AddOrUpdate wrote it
+            TraceContextBumper ctx{"DocumentDB_AddOrUpdate_OneStep_sqlite"};
+            using DOC_ = Database::Document::Document;
+            IO::FileSystem::ScopedTmpFile dbFileName{"AddOrUpdate-TEST-sqlite.db"};
+            SQLite::Connection::Ptr       other = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName});
+            (void)other->CreateCollection ("c"sv);
+            const IDType                id = Common::GUID::GenerateNew ().As<String> ();
+            SQLite::Connection::Options options{.fDBPath = dbFileName};
+            options.fOperationLoggingCallback = [&] (Database::Document::Connection::Operation op, const Database::Document::Connection::Ptr&,
+                                                     const optional<String>& collectionName, const exception_ptr&) {
+                if (op == Database::Document::Connection::Operation::eCompletedRead and collectionName == "c"_k) {
+                    IgnoreExceptionsForCall ((void)other.GetCollection ("c"sv).Add (DOC_{{kID, id}, {"by", "other"}}));
+                }
+            };
+            Database::Document::Collection::Ptr c = SQLite::Connection::New (options).GetCollection ("c"sv);
+            EXPECT_NO_THROW (c.AddOrUpdate (DOC_{{kID, id}, {"by", "this"}}));
+            EXPECT_EQ (c.GetAll (), (Sequence<DOC_>{DOC_{{kID, id}, {"by", "this"}}}));
+        }
+        GTEST_TEST (Foundation_Database, DocumentDB_AddOrUpdate_TwoThreads_sqlite)
+        {
+            // two threads AddOrUpdate the same new IDs at once, on one internally synchronized connection: neither fails,
+            // and each ID is one document
+            TraceContextBumper ctx{"DocumentDB_AddOrUpdate_TwoThreads_sqlite"};
+            using DOC_ = Database::Document::Document;
+            SQLite::Connection::Options options{.fInternallySynchronizedLetter = Execution::eInternallySynchronized, .fInMemoryDB = ""sv};
+            Database::Document::Collection::Ptr c = SQLite::Connection::New (options)->CreateCollection ("c"sv);
+            Sequence<IDType>                    ids;
+            for (int i = 0; i < 200; ++i) {
+                ids += Common::GUID::GenerateNew ().As<String> ();
+            }
+            auto writeAll = [&] (const String& by) {
+                for (const IDType& id : ids) {
+                    (void)c.AddOrUpdate (DOC_{{kID, id}, {"by", by}});
+                }
+            };
+            Thread::Ptr t = Thread::New ([&] () { writeAll ("t"sv); }, Thread::eAutoStart);
+            EXPECT_NO_THROW (writeAll ("main"sv));
+            EXPECT_NO_THROW (t.Join ());
+            EXPECT_EQ (c.GetAll ().size (), ids.size ());
         }
 #endif
 

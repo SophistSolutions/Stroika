@@ -140,10 +140,9 @@ namespace Stroika::Foundation::Database::Document::Collection {
     inline IDType Ptr::AddOrUpdate (const Document& v) const
     {
         if (auto oid = v.Lookup (kID)) {
-            if (Get (oid->As<String> ())) {
-                Replace (v);
-                return oid->As<String> ();
-            }
+            IDType id = oid->As<String> ();
+            Replace (id, v); // adds the document if no document has this id - one step on each engine, with no lookup first
+            return id;
         }
         return Add (v);
     }

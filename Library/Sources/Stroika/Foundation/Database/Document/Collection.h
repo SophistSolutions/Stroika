@@ -159,7 +159,11 @@ namespace Stroika::Foundation::Database::Document::Collection {
 
     public:
         /**
-         * @brief if v contains and ID, look it up, and if found, Replace. If not found, then synonym for Add ()
+         *  \brief If v contains an ID, Replace the document with that ID - adding v if there is none; else Add (v). Returns
+         *         the document's ID.
+         *
+         *  A document with an ID is written in one step on every engine (SQLite's upsert, MongoDB's replace_one with upsert),
+         *  with no lookup first - so another writer of that ID cannot come between a lookup and the write.
          */
         nonvirtual IDType AddOrUpdate (const Document& v) const;
 
