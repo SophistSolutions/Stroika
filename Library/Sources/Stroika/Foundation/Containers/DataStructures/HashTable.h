@@ -282,7 +282,9 @@ namespace Stroika::Foundation::Containers::DataStructures {
         /**
          *  TBD...  NOT same as https://en.cppreference.com/w/cpp/container/unordered_set/rehash
          * 
-         *  Use ROUGHLY the argument number of hash buckets. Call bucket_count() to find number actually used.
+         *  Use ROUGHLY the argument number of hash buckets. Call bucket_count() to find number actually used: the first prime
+         *  at least that big (and at least the layout's kBufferedBuckets), so keys whose hashes share a factor still spread
+         *  over every bucket.
          * 
          *  bucket_count never goes below 1, but if you request a number too low, just goes to lowest allowed.
          * so ReHash(0) can be used to 'compact' as much as possible.

@@ -205,12 +205,12 @@ namespace Stroika::Foundation::Containers::DataStructures {
         size_t useBucketCount = Math::AtLeast (Math::PrimeAtLeastThisBig (newBucketCount), kBufferedBuckets_);
         if (useBucketCount != fBuckets_.size ()) {
             if (this->empty ()) {
-                fBuckets_.resize (newBucketCount);
+                fBuckets_.resize (useBucketCount);
             }
             else {
                 //Debug::TraceContextBumper ctx{"ReHash - rehashing"};
                 // fill in new by iterating, so basically cost of a whole new copy of all the data
-                HashTable n{newBucketCount, fHasher_, fKeyComparer_};
+                HashTable n{useBucketCount, fHasher_, fKeyComparer_};
                 for (auto i : *this) {
                     n.Add (i);
                 }

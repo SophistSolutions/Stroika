@@ -11,6 +11,7 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Math/Common.h"
 
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -44,6 +45,30 @@ namespace {
 
     GTEST_TEST (Foundation_Containers_DataStructures_HashTable, Test2)
     {
+    }
+
+    GTEST_TEST (Foundation_Containers_DataStructures_HashTable, BucketCountIsPrime)
+    {
+        // a prime bucket count spreads keys whose hashes share a factor (here 16) over every bucket
+        DataStructures::HashTable<int> ht;
+        size_t                         nonPrimeBucketCounts{};
+        for (int i = 0; i < 1000; ++i) {
+            ht.Add (16 * i);
+            if (not Math::IsPrime (ht.bucket_count ())) {
+                ++nonPrimeBucketCounts;
+            }
+        }
+        EXPECT_EQ (nonPrimeBucketCounts, 0u) << "last bucket_count () = " << ht.bucket_count ();
+        // ReHash (0) asks for as few buckets as the elements allow: still a prime count, and every element still found
+        ht.ReHash (0);
+        EXPECT_TRUE (Math::IsPrime (ht.bucket_count ()));
+        EXPECT_EQ (ht.size (), 1000u);
+        EXPECT_EQ (ht.Lookup (16 * 999), 16 * 999);
+        // and so does asking for no buckets at construction
+        DataStructures::HashTable<int> fromZero{size_t{0}};
+        EXPECT_TRUE (Math::IsPrime (fromZero.bucket_count ()));
+        fromZero.Add (1);
+        EXPECT_EQ (fromZero.Lookup (1), 1);
     }
 }
 

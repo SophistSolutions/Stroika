@@ -80,7 +80,10 @@ namespace {
 namespace {
     GTEST_TEST (Foundation_Math, Test4_OddEvenPrime_)
     {
+        EXPECT_FALSE (IsPrime (0));
+        EXPECT_FALSE (IsPrime (1));
         EXPECT_TRUE (IsPrime (2));
+        EXPECT_EQ (PrimeAtLeastThisBig (0), 2);
         EXPECT_TRUE (IsOdd (3));
         EXPECT_TRUE (IsEven (4));
         EXPECT_TRUE (IsPrime (5));

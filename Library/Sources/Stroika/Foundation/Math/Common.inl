@@ -337,8 +337,8 @@ namespace Stroika::Foundation::Math {
         Require (v >= 0); // no negative numbers
         // @todo - redo this as http://en.wikipedia.org/wiki/Sieve_of_Eratosthenes but this is simpler and
         // has no memory requirements and is good enuf for me to test...
-        if (v == 1) {
-            return false;
+        if (v < 2) {
+            return false; // 0 and 1 are not prime
         }
         if (v == 2) {
             return true; // special case
