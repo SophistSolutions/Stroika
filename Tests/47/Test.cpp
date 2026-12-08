@@ -256,6 +256,110 @@ namespace {
             EXPECT_EQ (Percentile (d, 75, PercentileMethod::eLinearInterpolation), Duration{3.25});
         }
     }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_RunningStatistics_)
+    {
+        using Time::Duration;
+        auto nearlyEquals = [] (const optional<double>& l, const optional<double>& r) {
+            return l and r and NearlyEquals (*l, *r, 1e-12 * max (1.0, abs (*r)));
+        };
+        // An hour of probes, kept as twelve 5 minute summaries: combined in any grouping, they are the summary of all 60 values
+        {
+            vector<double> values;
+            for (int i = 0; i < 60; ++i) {
+                values.push_back (20 + 15 * sin (i * 0.7) + (i % 7)); // latencies, say
+            }
+            const RunningStatistics<double>   all{values};
+            vector<RunningStatistics<double>> rows;
+            for (size_t i = 0; i < 12; ++i) {
+                rows.push_back (RunningStatistics<double>{span{values}.subspan (i * 5, 5)});
+            }
+            RunningStatistics<double> inOrder;
+            for (const RunningStatistics<double>& r : rows) {
+                inOrder += r;
+            }
+            RunningStatistics<double> backwards;
+            for (auto i = rows.rbegin (); i != rows.rend (); ++i) {
+                backwards += *i;
+            }
+            RunningStatistics<double> tree = ((rows[0] + rows[1]) + (rows[2] + rows[3])) + ((rows[4] + rows[5]) + (rows[6] + rows[7])) +
+                                             ((rows[8] + rows[9]) + (rows[10] + rows[11]));
+            RunningStatistics<double> withEmpties = RunningStatistics<double>{} + inOrder + RunningStatistics<double>{};
+            for (const RunningStatistics<double>& s : {inOrder, backwards, tree, withEmpties}) {
+                EXPECT_EQ (s.GetCount (), 60u);
+                EXPECT_EQ (s.GetMin (), all.GetMin ());
+                EXPECT_EQ (s.GetMax (), all.GetMax ());
+                EXPECT_TRUE (nearlyEquals (s.GetMean (), all.GetMean ()));
+                EXPECT_TRUE (nearlyEquals (s.GetSampleStandardDeviation (), all.GetSampleStandardDeviation ()));
+                EXPECT_TRUE (nearlyEquals (s.GetPopulationStandardDeviation (), all.GetPopulationStandardDeviation ()));
+            }
+            // and agree with what sees every value at once
+            EXPECT_EQ (all.GetMin (), *ranges::min_element (values));
+            EXPECT_EQ (all.GetMax (), *ranges::max_element (values));
+            EXPECT_TRUE (nearlyEquals (all.GetMean (), Mean (values)));
+            EXPECT_TRUE (nearlyEquals (all.GetSampleStandardDeviation (), StandardDeviation (values)));
+        }
+        // None, one, and a summary added to itself
+        {
+            RunningStatistics<double> none;
+            EXPECT_EQ (none.GetCount (), 0u);
+            EXPECT_FALSE (none.GetMin () or none.GetMax () or none.GetMean () or none.GetSampleStandardDeviation () or
+                          none.GetPopulationStandardDeviation ());
+            RunningStatistics<double> one;
+            one += 5;
+            EXPECT_EQ (one.GetMin (), 5);
+            EXPECT_EQ (one.GetMean (), 5);
+            EXPECT_EQ (one.GetPopulationStandardDeviation (), 0);
+            EXPECT_FALSE (one.GetSampleStandardDeviation ()); // needs two
+            RunningStatistics<double> twice = one;
+            twice += twice;
+            EXPECT_EQ (twice.GetCount (), 2u);
+            EXPECT_EQ (twice.GetMean (), 5);
+            EXPECT_EQ (twice.GetSampleStandardDeviation (), 0);
+            RunningStatistics<double> two{vector<double>{1, 3}};
+            two += two;
+            EXPECT_EQ (two.GetCount (), 4u);
+            EXPECT_EQ (two.GetMean (), 2);
+            EXPECT_EQ (two.GetPopulationStandardDeviation (), 1);
+        }
+        // Values large and close together keep their spread (sample variance 30, as of 4, 7, 13, 16): 1e12, so large that even
+        // x87's 64-bit significand loses the sum of squares
+        {
+            constexpr double                kLarge = 1e12;
+            const vector<double>            values{kLarge + 4, kLarge + 7, kLarge + 13, kLarge + 16};
+            const RunningStatistics<double> s{values};
+            EXPECT_TRUE (NearlyEquals (*s.GetSampleStandardDeviation (), sqrt (30.0), 1e-6));
+            const RunningStatistics<double> halves =
+                RunningStatistics<double>{span{values}.first (2)} + RunningStatistics<double>{span{values}.last (2)};
+            EXPECT_TRUE (NearlyEquals (*halves.GetSampleStandardDeviation (), sqrt (30.0), 1e-6));
+            EXPECT_EQ (s.GetMean (), kLarge + 10);
+            // A sum of squares loses it: the mean of the squares less the square of the mean subtracts two numbers near 1e24
+            double sum{};
+            double sumOfSquares{};
+            for (double v : values) {
+                sum += v;
+                sumOfSquares += v * v;
+            }
+            double sumOfSquaresVariance = (sumOfSquares - sum * sum / 4) / 3;
+            EXPECT_FALSE (NearlyEquals (sumOfSquaresVariance, 30.0, 1.0)) << sumOfSquaresVariance;
+        }
+        // Durations: the mean and standard deviations of Durations are Durations
+        {
+            const RunningStatistics<Duration> s = RunningStatistics<Duration>{vector<Duration>{Duration{1}, Duration{2}}} +
+                                                  RunningStatistics<Duration>{vector<Duration>{Duration{3}, Duration{4}}};
+            EXPECT_EQ (s.GetMin (), Duration{1});
+            EXPECT_EQ (s.GetMax (), Duration{4});
+            EXPECT_EQ (s.GetMean (), Duration{2.5});
+            EXPECT_TRUE (NearlyEquals (s.GetSampleStandardDeviation ()->count (), sqrt (5.0 / 3)));
+            EXPECT_TRUE (NearlyEquals (s.GetPopulationStandardDeviation ()->count (), sqrt (1.25)));
+        }
+        // An integer T, or a duration with an integer count: the mean truncated
+        {
+            EXPECT_EQ ((RunningStatistics<int>{vector<int>{1, 2}}.GetMean ()), 1);
+            const RunningStatistics<chrono::milliseconds> s{vector<chrono::milliseconds>{chrono::milliseconds{1}, chrono::milliseconds{2}}};
+            EXPECT_EQ (s.GetMean (), chrono::milliseconds{1});
+            EXPECT_EQ (s.GetMax (), chrono::milliseconds{2});
+        }
+    }
 }
 
 namespace {

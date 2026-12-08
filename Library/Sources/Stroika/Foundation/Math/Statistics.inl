@@ -220,4 +220,126 @@ namespace Stroika::Foundation::Math {
         return ComputeCommonStatistics<typename CONTAINER_OF_T::value_type> (ranges::begin (container), ranges::end (container));
     }
 
+    /*
+     ********************************************************************************
+     ****************************** RunningStatistics *******************************
+     ********************************************************************************
+     */
+
+    template <typename T>
+    template <ranges::range CONTAINER_OF_T>
+    RunningStatistics<T>::RunningStatistics (const CONTAINER_OF_T& values)
+    {
+        for (const auto& v : values) {
+            *this += v;
+        }
+    }
+    template <typename T>
+    auto RunningStatistics<T>::operator+= (const T& value) -> RunningStatistics&
+    {
+        // Welford's: the change in M2 is the value's difference from the old mean times its difference from the new
+        double x     = ToDouble_ (value);
+        fMin_        = fCount_ == 0 ? value : min (fMin_, value);
+        fMax_        = fCount_ == 0 ? value : max (fMax_, value);
+        double delta = x - fMean_;
+        ++fCount_;
+        fMean_ += delta / static_cast<double> (fCount_);
+        fM2_ += delta * (x - fMean_);
+        return *this;
+    }
+    template <typename T>
+    auto RunningStatistics<T>::operator+= (const RunningStatistics& rhs) -> RunningStatistics&
+    {
+        if (rhs.fCount_ == 0) {
+            return *this;
+        }
+        if (fCount_ == 0) {
+            *this = rhs;
+            return *this;
+        }
+        // Chan et al.'s: M2 is both M2s plus what the gap between the two means adds. Each field of rhs is read before the
+        // same field here is changed - fCount_ last - so this works when rhs is *this.
+        double nA    = static_cast<double> (fCount_);
+        double nB    = static_cast<double> (rhs.fCount_);
+        double n     = nA + nB;
+        double delta = rhs.fMean_ - fMean_;
+        fMin_        = min (fMin_, rhs.fMin_);
+        fMax_        = max (fMax_, rhs.fMax_);
+        fMean_ += delta * nB / n;
+        fM2_ += rhs.fM2_ + delta * delta * nA * nB / n;
+        fCount_ += rhs.fCount_;
+        return *this;
+    }
+    template <typename T>
+    inline size_t RunningStatistics<T>::GetCount () const
+    {
+        return fCount_;
+    }
+    template <typename T>
+    inline auto RunningStatistics<T>::GetMin () const -> optional<T>
+    {
+        return fCount_ == 0 ? nullopt : optional<T>{fMin_};
+    }
+    template <typename T>
+    inline auto RunningStatistics<T>::GetMax () const -> optional<T>
+    {
+        return fCount_ == 0 ? nullopt : optional<T>{fMax_};
+    }
+    template <typename T>
+    inline auto RunningStatistics<T>::GetMean () const -> optional<T>
+    {
+        return fCount_ == 0 ? nullopt : optional<T>{FromDouble_ (fMean_)};
+    }
+    template <typename T>
+    auto RunningStatistics<T>::GetSampleStandardDeviation () const -> optional<T>
+    {
+        // max: rounding might leave M2 a hair below zero, for values all (nearly) equal
+        return fCount_ < 2 ? nullopt : optional<T>{FromDouble_ (sqrt (max (fM2_, 0.0) / static_cast<double> (fCount_ - 1)))};
+    }
+    template <typename T>
+    auto RunningStatistics<T>::GetPopulationStandardDeviation () const -> optional<T>
+    {
+        return fCount_ == 0 ? nullopt : optional<T>{FromDouble_ (sqrt (max (fM2_, 0.0) / static_cast<double> (fCount_)))};
+    }
+    template <typename T>
+    inline double RunningStatistics<T>::ToDouble_ (const T& v)
+    {
+        if constexpr (Private_::IChronoDuration_<T>) {
+            return chrono::duration<double, typename T::period>{v}.count ();
+        }
+        else {
+            return static_cast<double> (v);
+        }
+    }
+    template <typename T>
+    inline T RunningStatistics<T>::FromDouble_ (double d)
+    {
+        if constexpr (Private_::IChronoDuration_<T>) {
+            chrono::duration<double, typename T::period> asDouble{d};
+            if constexpr (chrono::treat_as_floating_point_v<typename T::rep>) {
+                return T{asDouble};
+            }
+            else {
+                return chrono::duration_cast<T> (asDouble); // truncated, as static_cast does an integer T
+            }
+        }
+        else {
+            return static_cast<T> (d);
+        }
+    }
+
+    /*
+     ********************************************************************************
+     ************************ RunningStatistics operators ***************************
+     ********************************************************************************
+     */
+
+    template <typename T>
+    inline RunningStatistics<T> operator+ (const RunningStatistics<T>& lhs, const RunningStatistics<T>& rhs)
+    {
+        RunningStatistics<T> result = lhs;
+        result += rhs;
+        return result;
+    }
+
 }

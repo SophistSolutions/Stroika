@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <chrono>
 #include <functional>
 #include <iterator>
 #include <optional>
@@ -13,6 +14,7 @@
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
+#include "Stroika/Foundation/Common/Concepts.h"
 
 /**
  *  \file
@@ -173,7 +175,8 @@ namespace Stroika::Foundation::Math {
      *
      *  Each field but fCount is missing (nullopt) for no values, and where T cannot have it - @see ComputeCommonStatistics.
      *
-     *  For other percentiles (a 95th, quartiles), @see Percentile.
+     *  For other percentiles (a 95th, quartiles), @see Percentile. Two CommonStatistics cannot be combined (the medians of two
+     *  parts do not give the median of both): for a summary that can, @see RunningStatistics.
      */
     template <typename T>
     struct CommonStatistics {
@@ -194,6 +197,131 @@ namespace Stroika::Foundation::Math {
     CommonStatistics<T> ComputeCommonStatistics (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end);
     template <ranges::range CONTAINER_OF_T>
     auto ComputeCommonStatistics (const CONTAINER_OF_T& container) -> CommonStatistics<typename CONTAINER_OF_T::value_type>;
+
+    namespace Private_ {
+        /*
+         *  A chrono::duration, or a class derived from one (Time::Duration)
+         */
+        template <typename T>
+        concept IChronoDuration_ = requires {
+            typename T::rep;
+            typename T::period;
+        } and derived_from<T, chrono::duration<typename T::rep, typename T::period>>;
+    }
+
+    /**
+     *  \brief A summary of values - their count, min, max, mean and standard deviation - that adds a value at a time, or another
+     *         summary: so the summaries of the parts of a series combine into that of the whole, as if made from all its values
+     *
+     *  It keeps no values - just a few numbers - so it can summarize an endless stream; and summaries kept apart (one per five
+     *  minutes of measurements, say) combine later (twelve of them into an hour's) - a CommonStatistics cannot, as the medians of
+     *  two parts do not give the median of both.
+     *
+     *  T is a built-in arithmetic type, or a chrono::duration (Time::Duration among them). The mean and spread are kept as double
+     *  - a duration's as a count of its period (seconds, for Time::Duration) - and given back as T: so the mean of Durations is a
+     *  Duration, and of an integer T it is truncated (summarize such values as double, to keep the fraction).
+     *
+     *  The spread is kept as Welford's running sum of squared differences from the mean, and two are combined by Chan et al.'s
+     *  formula. Not as a sum of squares: its variance - the mean of the squares less the square of the mean - subtracts two large,
+     *  nearly equal numbers, so for values large and close together (1e9 plus a few) it loses every significant digit, and can
+     *  come out negative.
+     *
+     *  \par Example Usage:
+     *      \code
+     *          RunningStatistics<Duration> fiveMinutes;
+     *          for (Duration latency : probeLatencies) {
+     *              fiveMinutes += latency;
+     *          }
+     *          ...
+     *          RunningStatistics<Duration> hour;
+     *          for (const RunningStatistics<Duration>& r : twelveFiveMinuteRows) {
+     *              hour += r;
+     *          }
+     *          optional<Duration> hourlyMean = hour.GetMean ();
+     *      \endcode
+     *
+     *  \see https://en.wikipedia.org/wiki/Algorithms_for_calculating_variance
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     */
+    template <typename T>
+    class RunningStatistics {
+        static_assert (Common::IBuiltinArithmetic<T> or Private_::IChronoDuration_<T>,
+                       "RunningStatistics<T> keeps its mean as double: T is a built-in arithmetic type, or a chrono::duration");
+
+    public:
+        using value_type = T;
+
+    public:
+        /**
+         *  \brief No values; or the values given, as if each were added (operator+=)
+         */
+        constexpr RunningStatistics () = default;
+        template <ranges::range CONTAINER_OF_T>
+        explicit RunningStatistics (const CONTAINER_OF_T& values); ///< \brief The values given, as if each were added (operator+=)
+
+    public:
+        /**
+         *  \brief Add a value; or every value another summary has, as if each were added here (summarizing itself too)
+         */
+        nonvirtual RunningStatistics& operator+= (const T& value);
+        nonvirtual RunningStatistics& operator+= (const RunningStatistics& rhs); ///< \brief Add every value rhs has (itself too)
+
+    public:
+        /**
+         *  \brief How many values
+         */
+        nonvirtual size_t GetCount () const;
+
+    public:
+        /**
+         *  \brief The least value; missing for none
+         */
+        nonvirtual optional<T> GetMin () const;
+
+    public:
+        /**
+         *  \brief The greatest value; missing for none
+         */
+        nonvirtual optional<T> GetMax () const;
+
+    public:
+        /**
+         *  \brief The mean (average) value; missing for none
+         */
+        nonvirtual optional<T> GetMean () const;
+
+    public:
+        /**
+         *  \brief The standard deviation with Bessel's correction (divided by count - 1, as Math::StandardDeviation and
+         *         CommonStatistics::fStandardDeviation): the estimate, from these values, of a larger population's they are a sample
+         *         of. Missing for fewer than two values.
+         */
+        nonvirtual optional<T> GetSampleStandardDeviation () const;
+
+    public:
+        /**
+         *  \brief The standard deviation of just these values (divided by count); missing for none
+         */
+        nonvirtual optional<T> GetPopulationStandardDeviation () const;
+
+    private:
+        static double ToDouble_ (const T& v);
+        static T      FromDouble_ (double d);
+
+    private:
+        size_t fCount_{};
+        T      fMin_{};  // meaningful only once fCount_ > 0
+        T      fMax_{};  // meaningful only once fCount_ > 0
+        double fMean_{}; // of the values, each as ToDouble_ gives it
+        double fM2_{};   // the sum of the squares of the values' differences from fMean_ (Welford's M2)
+    };
+
+    /**
+     *  \brief The summary of both lhs's values and rhs's (@see RunningStatistics::operator+=)
+     */
+    template <typename T>
+    RunningStatistics<T> operator+ (const RunningStatistics<T>& lhs, const RunningStatistics<T>& rhs);
 
 }
 
