@@ -1039,6 +1039,45 @@ namespace {
     }
 
     /*
+     *  A Math::RunningStatistics, mapped - and stored, as JSON text: read back, it equals what was written, and so combines as
+     *  that did - for a double, an int and a Duration, and for no values
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, RunningStatistics_)
+    {
+        Debug::TraceContextBumper ctx{"RunningStatistics_"};
+        using Math::RunningStatistics;
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<RunningStatistics<double>> ();
+        mapper.AddCommonType<RunningStatistics<int>> ();
+        mapper.AddCommonType<RunningStatistics<Duration>> ();
+        auto readBack = [&]<typename T> (const RunningStatistics<T>& s) {
+            String json = Variant::JSON::Writer{}.WriteAsString (mapper.FromObject (s));
+            return mapper.ToObject<RunningStatistics<T>> (Variant::JSON::Reader{}.Read (json));
+        };
+        auto check = [&]<typename T> (const vector<T>& values, const vector<T>& otherValues) {
+            const RunningStatistics<T> s{values};
+            const RunningStatistics<T> other{otherValues};
+            EXPECT_EQ (readBack (s), s);
+            EXPECT_EQ (readBack (s) + other, s + other);
+            EXPECT_EQ (readBack (s) + readBack (other), s + other);
+        };
+        check (vector<double>{0.1, 0.2, 1.0 / 3, 1e9 + 0.7}, vector<double>{2.5, -7});
+        check (vector<int>{1, 2, 6}, vector<int>{-4});
+        check (vector<Duration>{Duration{0.1}, Duration{1.0 / 3}, Duration{90061.123456789}}, vector<Duration>{Duration{2.5}});
+        check (vector<double>{}, vector<double>{3});
+        check (vector<Duration>{}, vector<Duration>{});
+        // each part by name; none but the count, mean and spread for no values
+        auto names = [&] (const RunningStatistics<int>& s) {
+            return Set<String>{mapper.FromObject (s).As<Mapping<String, VariantValue>> ().Keys ()};
+        };
+        EXPECT_EQ (names (RunningStatistics<int>{vector<int>{1, 2, 6}}),
+                   (Set<String>{"count"sv, "min"sv, "max"sv, "mean"sv, "sumOfSquaredDeviations"sv}));
+        EXPECT_EQ (names (RunningStatistics<int>{}), (Set<String>{"count"sv, "mean"sv, "sumOfSquaredDeviations"sv}));
+        // a min without a count is no RunningStatistics
+        EXPECT_THROW (mapper.ToObject<RunningStatistics<int>> (VariantValue{Mapping<String, VariantValue>{{"count", 0}, {"min", 1}}}), BadFormatException);
+    }
+
+    /*
      *  A class whose container fields have defaults, as an Options struct writes them: each field read replaces its default - is
      *  not added to it - and a field absent from what is read keeps its default. Reading into a container that already holds
      *  elements replaces them too.

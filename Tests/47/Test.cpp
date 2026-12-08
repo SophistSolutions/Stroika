@@ -359,6 +359,14 @@ namespace {
             EXPECT_EQ (s.GetMean (), chrono::milliseconds{1});
             EXPECT_EQ (s.GetMax (), chrono::milliseconds{2});
         }
+        // Rebuilt from its State, a summary equals the original - an empty one too
+        {
+            const RunningStatistics<double> s{vector<double>{1, 2, 6}};
+            EXPECT_EQ ((RunningStatistics<double>{s.GetState ()}), s);
+            EXPECT_EQ ((RunningStatistics<double>{RunningStatistics<double>{}.GetState ()}), RunningStatistics<double>{});
+            EXPECT_EQ (s.GetState ().fMin, 1);
+            EXPECT_EQ (s.GetState ().fSumOfSquaredDeviations, 14);
+        }
     }
 }
 

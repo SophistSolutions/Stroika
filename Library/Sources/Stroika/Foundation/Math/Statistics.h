@@ -254,11 +254,33 @@ namespace Stroika::Foundation::Math {
 
     public:
         /**
-         *  \brief No values; or the values given, as if each were added (operator+=)
+         *  \brief All a RunningStatistics holds - so it can be stored, and rebuilt (@see RunningStatistics (const State&), GetState)
+         *
+         *  ObjectVariantMapper's AddCommonType<RunningStatistics<T>> () maps a RunningStatistics as these fields, named "count",
+         *  "min", "max", "mean" and "sumOfSquaredDeviations": min and max as the mapper writes a T (a Time::Duration exactly - with
+         *  the shortest seconds that read back as the same Duration); the others as numbers (a Duration's mean in seconds, its
+         *  sumOfSquaredDeviations in seconds squared). So one read back equals what was written, and combines as it did.
+         */
+        struct State {
+            size_t      fCount{};
+            optional<T> fMin; ///< \brief missing just for no values (fCount 0)
+            optional<T> fMax; ///< \brief missing just for no values (fCount 0)
+            double fMean{}; ///< \brief of the values, each as a double: a duration's as a count of its period (seconds, for Time::Duration)
+            double fSumOfSquaredDeviations{}; ///< \brief of the values from fMean, in fMean's unit squared (Welford's M2)
+
+            bool operator== (const State&) const = default;
+        };
+
+    public:
+        /**
+         *  \brief No values; or the values given, as if each were added (operator+=); or what GetState () gave
+         *
+         *  \pre for the State overload: state.fMin and state.fMax are present unless state.fCount is 0
          */
         constexpr RunningStatistics () = default;
         template <ranges::range CONTAINER_OF_T>
         explicit RunningStatistics (const CONTAINER_OF_T& values); ///< \brief The values given, as if each were added (operator+=)
+        explicit RunningStatistics (const State& state);           ///< \brief Equal to the RunningStatistics whose GetState () gave state
 
     public:
         /**
@@ -304,6 +326,18 @@ namespace Stroika::Foundation::Math {
          *  \brief The standard deviation of just these values (divided by count); missing for none
          */
         nonvirtual optional<T> GetPopulationStandardDeviation () const;
+
+    public:
+        /**
+         *  \brief All it holds: RunningStatistics (GetState ()) equals *this
+         */
+        nonvirtual State GetState () const;
+
+    public:
+        /**
+         *  \brief Equal: each holds the same (GetState ()) - so each combines with others alike
+         */
+        bool operator== (const RunningStatistics&) const = default;
 
     private:
         static double ToDouble_ (const T& v);

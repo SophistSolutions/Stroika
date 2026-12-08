@@ -235,6 +235,17 @@ namespace Stroika::Foundation::Math {
         }
     }
     template <typename T>
+    RunningStatistics<T>::RunningStatistics (const State& state)
+        : fCount_{state.fCount}
+        , fMin_{state.fMin.value_or (T{})}
+        , fMax_{state.fMax.value_or (T{})}
+        , fMean_{state.fMean}
+        , fM2_{state.fSumOfSquaredDeviations}
+    {
+        Require (state.fMin.has_value () == (state.fCount != 0));
+        Require (state.fMax.has_value () == (state.fCount != 0));
+    }
+    template <typename T>
     auto RunningStatistics<T>::operator+= (const T& value) -> RunningStatistics&
     {
         // Welford's: the change in M2 is the value's difference from the old mean times its difference from the new
@@ -300,6 +311,11 @@ namespace Stroika::Foundation::Math {
     auto RunningStatistics<T>::GetPopulationStandardDeviation () const -> optional<T>
     {
         return fCount_ == 0 ? nullopt : optional<T>{FromDouble_ (sqrt (max (fM2_, 0.0) / static_cast<double> (fCount_)))};
+    }
+    template <typename T>
+    inline auto RunningStatistics<T>::GetState () const -> State
+    {
+        return State{.fCount = fCount_, .fMin = GetMin (), .fMax = GetMax (), .fMean = fMean_, .fSumOfSquaredDeviations = fM2_};
     }
     template <typename T>
     inline double RunningStatistics<T>::ToDouble_ (const T& v)

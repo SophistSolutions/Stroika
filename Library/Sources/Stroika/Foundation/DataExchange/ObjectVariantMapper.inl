@@ -606,6 +606,46 @@ namespace Stroika::Foundation::DataExchange {
             },
             ClassMapperOptions<Math::CommonStatistics<T>>{}, nullptr);
     }
+    template <typename T>
+    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Math::RunningStatistics<T>*)
+    {
+        using RunningStatistics = Math::RunningStatistics<T>;
+        using State             = typename RunningStatistics::State;
+        // as the mapper writes a T - but a Duration with the shortest seconds that read back as the same Duration, so exactly
+        optional<TypeMappingDetails> minMaxMapper;
+        if constexpr (same_as<T, Time::Duration>) {
+            minMaxMapper = MakeCommonSerializer<optional<Time::Duration>> (OptionalSerializerOptions{
+                .fTMapper = MakeCommonSerializer<Time::Duration> (Characters::Number::Precision::ShortestRoundTrip ())});
+        }
+        TypeMappingDetails stateMapper = MakeClassSerializer_<State> (
+            {
+                {"count"sv, &State::fCount},
+                {"min"sv, &State::fMin, minMaxMapper},
+                {"max"sv, &State::fMax, minMaxMapper},
+                {"mean"sv, &State::fMean},
+                {"sumOfSquaredDeviations"sv, &State::fSumOfSquaredDeviations},
+            },
+            ClassMapperOptions<State>{}, nullptr);
+        FromObjectMapperType<RunningStatistics> fromObjectMapper =
+            [fromState = stateMapper.FromObjectMapper<State> ()] (const ObjectVariantMapper& mapper, const RunningStatistics* fromObjOfTypeT) -> VariantValue {
+            RequireNotNull (fromObjOfTypeT);
+            State s = fromObjOfTypeT->GetState ();
+            return fromState (mapper, &s);
+        };
+        ToObjectMapperType<RunningStatistics> toObjectMapper =
+            [toState = stateMapper.ToObjectMapper<State> ()] (const ObjectVariantMapper& mapper, const VariantValue& d,
+                                                              RunningStatistics* intoObjOfTypeT) -> void {
+            RequireNotNull (intoObjOfTypeT);
+            State s;
+            toState (mapper, d, &s);
+            if (s.fMin.has_value () != (s.fCount != 0) or s.fMax.has_value () != (s.fCount != 0)) [[unlikely]] {
+                static const auto kException_ = BadFormatException{"RunningStatistics: min and max are given just when count is not 0"sv};
+                Execution::Throw (kException_);
+            }
+            *intoObjOfTypeT = RunningStatistics{s};
+        };
+        return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (RunningStatistics)};
+    }
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Containers::Bijection<DOMAIN_TYPE, RANGE_TYPE>*)
     {

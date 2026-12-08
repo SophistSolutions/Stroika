@@ -1051,6 +1051,8 @@ namespace Stroika::Foundation::DataExchange {
     private:
         template <typename T>
         static TypeMappingDetails MakeCommonSerializer_ (const Math::CommonStatistics<T>*);
+        template <typename T>
+        static TypeMappingDetails MakeCommonSerializer_ (const Math::RunningStatistics<T>*);
         template <typename DOMAIN_TYPE, typename RANGE_TYPE>
         static TypeMappingDetails MakeCommonSerializer_ (const Containers::Bijection<DOMAIN_TYPE, RANGE_TYPE>*);
         template <typename T>
