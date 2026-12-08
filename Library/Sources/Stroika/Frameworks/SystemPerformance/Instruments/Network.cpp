@@ -6,6 +6,8 @@
 #if qStroika_Platform_Windows
 #include <WinSock2.h>
 
+#include <WS2tcpip.h> // before Iphlpapi.h: its netioapi.h declares MIB_IF_ROW2 only after ws2ipdef.h
+
 #include <Iphlpapi.h>
 #endif
 
@@ -28,10 +30,6 @@
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Frameworks/SystemPerformance/Support/InstrumentHelpers.h"
 
-#if qStroika_Platform_Windows
-#include "Stroika/Foundation/Execution/Platform/Windows/Exception.h"
-#endif
-
 #include "Network.h"
 
 using namespace Stroika::Foundation;
@@ -53,35 +51,15 @@ using Time::DurationSeconds;
 using Time::TimePointSeconds;
 
 using Instruments::Network::Info;
+using Instruments::Network::InterfaceInfo;
 using Instruments::Network::IOStatistics;
 using Instruments::Network::Options;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
-#ifndef qUseWMICollectionSupport_
-#define qUseWMICollectionSupport_ qStroika_Platform_Windows
-#endif
-
 #ifndef qSupportProcNet_
 #define qSupportProcNet_ qStroika_Platform_Linux
-#endif
-
-#if qUseWMICollectionSupport_
-#include "Stroika/Frameworks/SystemPerformance/Support/WMICollector.h"
-
-using SystemPerformance::Support::WMICollector;
-#endif
-
-#if qUseWMICollectionSupport_
-namespace {
-    const String kBytesReceivedPerSecond_{"Bytes Received/sec"sv};
-    const String kBytesSentPerSecond_{"Bytes Sent/sec"sv};
-    const String kPacketsReceivedPerSecond_{"Packets Received/sec"sv};
-    const String kPacketsSentPerSecond_{"Packets Sent/sec"sv};
-    const String kTCPSegmentsPerSecond_{"Segments/sec"sv};
-    const String kSegmentsRetransmittedPerSecond_{"Segments Retransmitted/sec"sv};
-}
 #endif
 
 #if qStroika_Platform_Windows
@@ -149,76 +127,70 @@ String Instruments::Network::InterfaceInfo::ToString () const
 namespace {
     template <typename CONTEXT>
     using InstrumentRepBase_ = SystemPerformance::Support::InstrumentRep_COMMON<Options, CONTEXT>;
+
+    struct _Context : SystemPerformance::Support::Context {
+        // The totals as of the capture before - each interface's, and the host's TCP ones: the rates are averaged from them
+        struct Totals {
+            Mapping<String, IOStatistics> fInterfaces; // by fInterfaceID
+            IOStatistics                  fHostTCP;
+            TimePointSeconds              fAt;
+        };
+        optional<Totals> fLast;
+    };
+
+    // The rate a total grew at, from was to now; none if either is missing, or it went back (the OS's counter was reset - as an
+    // adapter's is when it is disabled and enabled again)
+    optional<double> Rate_ (optional<uint64_t> was, optional<uint64_t> now, DurationSeconds over)
+    {
+        if (was and now and *was <= *now) {
+            return static_cast<double> (*now - *was) / over.count ();
+        }
+        return nullopt;
+    }
+
+    // Each rate in stats, from its total's change since was - over the time between them
+    void SetRates_ (const IOStatistics& was, DurationSeconds over, IOStatistics* stats)
+    {
+        RequireNotNull (stats);
+        stats->fBytesPerSecondReceived            = Rate_ (was.fTotalBytesReceived, stats->fTotalBytesReceived, over);
+        stats->fBytesPerSecondSent                = Rate_ (was.fTotalBytesSent, stats->fTotalBytesSent, over);
+        stats->fPacketsPerSecondReceived          = Rate_ (was.fTotalPacketsReceived, stats->fTotalPacketsReceived, over);
+        stats->fPacketsPerSecondSent              = Rate_ (was.fTotalPacketsSent, stats->fTotalPacketsSent, over);
+        stats->fTCPSegmentsPerSecond              = Rate_ (was.fTotalTCPSegments, stats->fTotalTCPSegments, over);
+        stats->fTCPRetransmittedSegmentsPerSecond = Rate_ (was.fTotalTCPRetransmittedSegments, stats->fTotalTCPRetransmittedSegments, over);
+    }
 }
 
 #if qStroika_Platform_POSIX
 namespace {
-    struct Last {
-        uint64_t         fTotalBytesReceived;
-        uint64_t         fTotalBytesSent;
-        uint64_t         fTotalPacketsReceived;
-        uint64_t         fTotalPacketsSent;
-        TimePointSeconds fAt;
-    };
-    struct LastSum {
-        uint64_t         fTotalTCPSegments;
-        uint64_t         fTotalTCPRetransmittedSegments;
-        TimePointSeconds fAt;
-    };
-
-    struct _Context : SystemPerformance::Support::Context {
-        Mapping<String, Last> fLast;
-        optional<LastSum>     fLastSum;
-    };
-
     struct InstrumentRep_POSIX_ : InstrumentRepBase_<_Context> {
 
         using InstrumentRepBase_<_Context>::InstrumentRepBase_;
 
-        Instruments::Network::Info _InternalCapture ()
+        // Each interface, with its totals
+        Collection<InterfaceInfo> _ReadInterfaces ()
         {
-            using Instruments::Network::Info;
-            using Instruments::Network::InterfaceInfo;
-
-            Collection<InterfaceInfo> interfaceResults;
-            IOStatistics              accumSummary;
+            Collection<InterfaceInfo> result;
 #if qSupportProcNet_
             // Some Linux builds may not have all (any) of the /proc stuff mounted (e.g. WSL 1)
-            IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_dev_ (&interfaceResults, &accumSummary));
-            IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_snmp_ (&accumSummary));
+            IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_dev_ (&result));
 #endif
-
-            TimePointSeconds                  now         = Time::GetTickCount ();
-            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
-            _Context*                         context     = &contextLock.rwref ();
-            if (context->fLastSum and accumSummary.fTotalTCPSegments) {
-                Time::DurationSeconds timespan{now - context->fLastSum->fAt};
-                if (timespan >= _fOptions.fMinimumAveragingInterval) {
-                    accumSummary.fTCPSegmentsPerSecond =
-                        (NullCoalesce (accumSummary.fTotalTCPSegments) - context->fLastSum->fTotalTCPSegments) / timespan.count ();
-                }
-            }
-            if (context->fLastSum and accumSummary.fTotalTCPRetransmittedSegments) {
-                Time::DurationSeconds timespan{now - context->fLastSum->fAt};
-                if (timespan >= _fOptions.fMinimumAveragingInterval) {
-                    accumSummary.fTCPRetransmittedSegmentsPerSecond =
-                        (NullCoalesce (accumSummary.fTotalTCPRetransmittedSegments) - context->fLastSum->fTotalTCPRetransmittedSegments) /
-                        timespan.count ();
-                }
-            }
-            if (accumSummary.fTotalTCPSegments and accumSummary.fTotalTCPRetransmittedSegments) {
-                context->fLastSum = LastSum{*accumSummary.fTotalTCPSegments, *accumSummary.fTotalTCPRetransmittedSegments, now};
-            }
-            _NoteCompletedCapture (*context);
-            return Info{interfaceResults, accumSummary};
+            return result;
+        }
+        // The host's TCP totals
+        IOStatistics _ReadHostTCP ()
+        {
+            IOStatistics result;
+#if qSupportProcNet_
+            IgnoreExceptionsExceptThreadAbortForCall (Read_proc_net_snmp_ (&result));
+#endif
+            return result;
         }
 #if qSupportProcNet_
-        void Read_proc_net_dev_ (Collection<Instruments::Network::InterfaceInfo>* interfaceResults, IOStatistics* accumSummary)
+        void Read_proc_net_dev_ (Collection<InterfaceInfo>* interfaceResults)
         {
             SystemInterfacesMgr systemInterfacesMgr;
-            using Instruments::Network::InterfaceInfo;
             RequireNotNull (interfaceResults);
-            RequireNotNull (accumSummary);
             DataExchange::Variant::CharacterDelimitedLines::Reader reader{{':', ' ', '\t'}};
             static const filesystem::path                          kProcFileName_{"/proc/net/dev"};
             //static    const String kProcFileName_ { L"c:\\Sandbox\\VMSharedFolder\\proc-net-dev"sv };
@@ -253,24 +225,7 @@ namespace {
                                                          Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 3]).value_or (0);
                     ii.fIOStatistics.fTotalPacketsDropped = Characters::Number::ParseQuietly<uint64_t> (line[4]).value_or (0) +
                                                             Characters::Number::ParseQuietly<uint64_t> (line[kOffset2XMit_ + 4]).value_or (0);
-
-                    TimePointSeconds now = Time::GetTickCount ();
-                    if (auto o = _fContext->cget ()->fLast.Lookup (ii.fInterface.fInterfaceID)) {
-                        DurationSeconds scanTime = now - o->fAt;
-                        if (scanTime > _fOptions.fMinimumAveragingInterval) {
-                            ii.fIOStatistics.fBytesPerSecondReceived =
-                                (*ii.fIOStatistics.fTotalBytesReceived - o->fTotalBytesReceived) / scanTime.count ();
-                            ii.fIOStatistics.fBytesPerSecondSent = (*ii.fIOStatistics.fTotalBytesSent - o->fTotalBytesSent) / scanTime.count ();
-                            ii.fIOStatistics.fPacketsPerSecondReceived =
-                                (*ii.fIOStatistics.fTotalPacketsReceived - o->fTotalPacketsReceived) / scanTime.count ();
-                            ii.fIOStatistics.fPacketsPerSecondSent = (*ii.fIOStatistics.fTotalPacketsSent - o->fTotalPacketsSent) / scanTime.count ();
-                        }
-                    }
-                    (*accumSummary) += ii.fIOStatistics;
                     interfaceResults->Add (ii);
-                    _fContext->rwget ()->fLast.Add (ii.fInterface.fInterfaceID,
-                                                    Last{*ii.fIOStatistics.fTotalBytesReceived, *ii.fIOStatistics.fTotalBytesSent,
-                                                         *ii.fIOStatistics.fTotalPacketsReceived, *ii.fIOStatistics.fTotalPacketsSent, now});
                 }
                 else {
                     DbgTrace ("Line {} bad in file {}"_f, nLine, kProcFileName_);
@@ -366,137 +321,46 @@ namespace {
 
 #if qStroika_Platform_Windows
 namespace {
-    struct _Context : SystemPerformance::Support::Context {
-#if qUseWMICollectionSupport_
-        WMICollector fNetworkWMICollector_{
-            "Network Interface"sv, {}, {kBytesReceivedPerSecond_, kBytesSentPerSecond_, kPacketsReceivedPerSecond_, kPacketsSentPerSecond_}};
-        WMICollector fTCPv4WMICollector_{"TCPv4"sv, {}, {kTCPSegmentsPerSecond_, kSegmentsRetransmittedPerSecond_}};
-        WMICollector fTCPv6WMICollector_{"TCPv6"sv, {}, {kTCPSegmentsPerSecond_, kSegmentsRetransmittedPerSecond_}};
-        Set<String>  fAvailableInstances_{fNetworkWMICollector_.GetAvailableInstances ()};
-#endif
-    };
-
     struct InstrumentRep_Windows_ : InstrumentRepBase_<_Context> {
 
-        InstrumentRep_Windows_ (const Options& options, const shared_ptr<_SynchronizedContext>& context)
-            : InstrumentRepBase_<_Context>{options, context}
-        {
-#if qUseWMICollectionSupport_
-            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-                Debug::TraceContextBumper ctx{"ALL WMI Network Avialable instances"};
-                Set<String>               availableInstances = _fContext->cget ()->fAvailableInstances_;
-                for (const String& i : availableInstances) {
-                    DbgTrace ("wmiInstanceName='{}'"_f, i);
-                }
-            }
-#endif
-        }
+        using InstrumentRepBase_<_Context>::InstrumentRepBase_;
 
-        Instruments::Network::Info _InternalCapture ()
+        // Each interface, with its totals: GetIfEntry2's (MIB_IF_ROW2)
+        Collection<InterfaceInfo> _ReadInterfaces ()
         {
-            using Instruments::Network::Info;
-            using Instruments::Network::InterfaceInfo;
-            using IO::Network::Interface;
-
-            Info                      result;
-            Collection<InterfaceInfo> interfaceResults;
-            IOStatistics              accumSummary;
-            SystemInterfacesMgr       systemInterfacesMgr;
-            Iterable<Interface>       networkInterfacs{systemInterfacesMgr.GetAll ()};
-#if qUseWMICollectionSupport_
-            _fContext->rwget ()->fNetworkWMICollector_.Collect ();
-            _fContext->rwget ()->fTCPv4WMICollector_.Collect ();
-            _fContext->rwget ()->fTCPv6WMICollector_.Collect ();
-#endif
-            {
-                for (const IO::Network::Interface& networkInterface : networkInterfacs) {
-                    InterfaceInfo ii;
-#if 0
-                    ii.fInterfaceID = networkInterface.fInterfaceID;
-                    ii.fDisplayName = networkInterface.fFriendlyName;
-                    ii.fInterfaceType = networkInterface.fType;
-                    ii.fInterfaceStatus = networkInterface.fStatus;
-#endif
-                    ii.fInterface = networkInterface;
-#if qUseWMICollectionSupport_
-                    Read_WMI_ (networkInterface, &ii);
-#endif
-                    accumSummary += ii.fIOStatistics;
-                    interfaceResults.Add (move (ii));
+            Collection<InterfaceInfo> result;
+            for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+                InterfaceInfo ii{.fInterface = i};
+                if (i.fIndex) {
+                    MIB_IF_ROW2 row{};
+                    row.InterfaceIndex = *i.fIndex; // read just now, with the interface (@see Interface::fIndex's RACE note)
+                    if (::GetIfEntry2 (&row) == NO_ERROR) {
+                        IOStatistics& s         = ii.fIOStatistics;
+                        s.fTotalBytesReceived   = row.InOctets;
+                        s.fTotalBytesSent       = row.OutOctets;
+                        s.fTotalPacketsReceived = row.InUcastPkts + row.InNUcastPkts;
+                        s.fTotalPacketsSent     = row.OutUcastPkts + row.OutNUcastPkts;
+                        s.fTotalErrors          = row.InErrors + row.OutErrors;
+                        s.fTotalPacketsDropped  = row.InDiscards + row.OutDiscards;
+                    }
                 }
+                result.Add (ii);
             }
-            result.fInterfaces = interfaceResults;
-            {
-                MIB_IPSTATS stats{}; // maybe more useful stats we could pull out of this?
-                Execution::Platform::Windows::ThrowIfNot_NO_ERROR (::GetIpStatistics (&stats));
-                accumSummary.fTotalPacketsReceived = stats.dwInReceives;
-                accumSummary.fTotalPacketsSent     = stats.dwOutRequests;
-            }
-            result.fSummaryIOStatistics = accumSummary;
-            _NoteCompletedCapture ();
             return result;
         }
-#if qUseWMICollectionSupport_
-        void Read_WMI_ (const IO::Network::Interface& iFace, Instruments::Network::InterfaceInfo* updateResult)
+        // The host's TCP totals - IPv4's and IPv6's
+        IOStatistics _ReadHostTCP ()
         {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            Debug::TraceContextBumper ctx{"Instruments::Network::....Read_WMI_"};
-#endif
-            /*
-             *  @todo - this mapping of descriptions to WMI instance names is an INCREDIBLE KLUDGE. Not sure how to do this properly.
-             *          a research question.
-             *          --LGP 2015-04-16
-             */
-            String wmiInstanceName = NullCoalesce (iFace.fDescription).ReplaceAll ("("sv, "["sv).ReplaceAll (")"sv, "]"sv).ReplaceAll ("#"sv, "_"sv);
-
-            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-                DbgTrace ("iFace.fDescription='{}'"_f, NullCoalesce (iFace.fDescription));
-                DbgTrace ("wmiInstanceName='{}'"_f, wmiInstanceName);
+            IOStatistics result;
+            for (ULONG family : {AF_INET, AF_INET6}) {
+                MIB_TCPSTATS2 stats{};
+                if (::GetTcpStatisticsEx2 (&stats, family) == NO_ERROR) { // not for IPv6 where it is not installed
+                    Memory::AccumulateIf (&result.fTotalTCPSegments, stats.dw64InSegs + stats.dw64OutSegs);
+                    Memory::AccumulateIf (&result.fTotalTCPRetransmittedSegments, uint64_t{stats.dwRetransSegs});
+                }
             }
-
-            /*
-             *  @todo   this fAvailableInstances_.Contains code all over the place is a horrible kludge prevent WMI crashes. Not sure
-             *          what the best solution is. COULD just pre-add all interfaces. BUt that might monitor/collect too much?
-             *
-             *          And it might miss if new interfaces are added dynamically.
-             *          --LGP 2015-04-16
-             */
-            if (_fContext->cget ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
-                _Context*                         context     = &contextLock.rwref ();
-                context->fNetworkWMICollector_.AddInstancesIf (wmiInstanceName);
-                context->fTCPv4WMICollector_.AddInstancesIf (wmiInstanceName);
-                context->fTCPv6WMICollector_.AddInstancesIf (wmiInstanceName);
-            }
-
-            if (_fContext->cget ()->fAvailableInstances_.Contains (wmiInstanceName)) {
-                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
-                _Context*                         context     = &contextLock.rwref ();
-                /*
-                 *  Note because WMI maintains these per/second numbers, its not clear there is a need for me to strip them out if
-                 *  lastCapture time since now < = _fOptions.fMinimumAveragingInterval
-                 */
-                Memory::CopyToIf (&updateResult->fIOStatistics.fBytesPerSecondReceived,
-                                  context->fNetworkWMICollector_.PeekCurrentValue (wmiInstanceName, kBytesReceivedPerSecond_));
-                Memory::CopyToIf (&updateResult->fIOStatistics.fBytesPerSecondSent,
-                                  context->fNetworkWMICollector_.PeekCurrentValue (wmiInstanceName, kBytesSentPerSecond_));
-                Memory::CopyToIf (&updateResult->fIOStatistics.fPacketsPerSecondReceived,
-                                  context->fNetworkWMICollector_.PeekCurrentValue (wmiInstanceName, kPacketsReceivedPerSecond_));
-                Memory::CopyToIf (&updateResult->fIOStatistics.fPacketsPerSecondSent,
-                                  context->fNetworkWMICollector_.PeekCurrentValue (wmiInstanceName, kPacketsSentPerSecond_));
-
-                Memory::AccumulateIf (&updateResult->fIOStatistics.fTCPSegmentsPerSecond,
-                                      context->fTCPv4WMICollector_.PeekCurrentValue (wmiInstanceName, kTCPSegmentsPerSecond_));
-                Memory::AccumulateIf (&updateResult->fIOStatistics.fTCPSegmentsPerSecond,
-                                      context->fTCPv6WMICollector_.PeekCurrentValue (wmiInstanceName, kTCPSegmentsPerSecond_));
-
-                Memory::AccumulateIf (&updateResult->fIOStatistics.fTCPRetransmittedSegmentsPerSecond,
-                                      context->fTCPv4WMICollector_.PeekCurrentValue (wmiInstanceName, kSegmentsRetransmittedPerSecond_));
-                Memory::AccumulateIf (&updateResult->fIOStatistics.fTCPRetransmittedSegmentsPerSecond,
-                                      context->fTCPv6WMICollector_.PeekCurrentValue (wmiInstanceName, kSegmentsRetransmittedPerSecond_));
-            }
+            return result;
         }
-#endif
     };
 }
 #endif
@@ -512,7 +376,7 @@ namespace {
 #elif qStroika_Platform_Windows
         : InstrumentRep_Windows_
 #else
-        : InstrumentRepBase_<SystemPerformance::Support::Context>
+        : InstrumentRepBase_<_Context>
 #endif
     {
 #if qStroika_Platform_POSIX
@@ -520,7 +384,7 @@ namespace {
 #elif qStroika_Platform_Windows
         using inherited = InstrumentRep_Windows_;
 #else
-        using inherited = InstrumentRepBase_<SystemPerformance::Support::Context>;
+        using inherited = InstrumentRepBase_<_Context>;
 #endif
         NetworkInstrumentRep_ (const Options& options, const shared_ptr<_SynchronizedContext>& context = MakeSharedPtr<_SynchronizedContext> ())
             : inherited{options, context}
@@ -556,7 +420,34 @@ namespace {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             Debug::TraceContextBumper ctx{"Instruments::Network::capture_"};
 #endif
-            return inherited::_InternalCapture ();
+            Collection<InterfaceInfo> interfaces = inherited::_ReadInterfaces ();
+            IOStatistics              hostTCP    = inherited::_ReadHostTCP ();
+            TimePointSeconds          now        = Time::GetTickCount ();
+
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+            _Context&                         context     = contextLock.rwref ();
+            // the rates are averaged since the capture before - if that was at least fMinimumAveragingInterval ago
+            const _Context::Totals* was = context.fLast and now - context.fLast->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fLast : nullptr;
+            Collection<InterfaceInfo>     results;
+            Mapping<String, IOStatistics> totals;
+            IOStatistics                  summary;
+            for (InterfaceInfo ii : interfaces) {
+                if (was != nullptr) {
+                    if (optional<IOStatistics> o = was->fInterfaces.Lookup (ii.fInterface.fInterfaceID)) {
+                        SetRates_ (*o, now - was->fAt, &ii.fIOStatistics);
+                    }
+                }
+                totals.Add (ii.fInterface.fInterfaceID, ii.fIOStatistics);
+                summary += ii.fIOStatistics;
+                results.Add (ii);
+            }
+            if (was != nullptr) {
+                SetRates_ (was->fHostTCP, now - was->fAt, &hostTCP);
+            }
+            summary += hostTCP; // the TCP counts are the host's, not any interface's (@see IOStatistics::fTotalTCPSegments)
+            context.fLast = _Context::Totals{totals, hostTCP, now};
+            _NoteCompletedCapture (context, now);
+            return Info{results, summary};
         }
     };
 }

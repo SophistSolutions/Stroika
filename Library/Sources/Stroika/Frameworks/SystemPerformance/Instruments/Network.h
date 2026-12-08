@@ -32,6 +32,13 @@ namespace Stroika::Frameworks::SystemPerformance::Instruments::Network {
     /**
      *  Note that the total values are 'total ever' while the OS has been running, and the rate values are
      *  averaged over the collection interval.
+     *
+     *  Each rate is its total's change since the capture before, over the time between them (at least
+     *  Options::fMinimumAveragingInterval) - so an instrument's first capture has none, nor has a total that went back (the OS
+     *  reset its counter, as it does an adapter's when it is disabled and enabled again).
+     *
+     *  Linux and Windows give each interface's bytes, packets, errors and dropped packets, and the host's TCP segments; other
+     *  platforms (macOS), none yet.
      */
     struct IOStatistics {
         /**
@@ -48,13 +55,19 @@ namespace Stroika::Frameworks::SystemPerformance::Instruments::Network {
         optional<double> fBytesPerSecondReceived;
 
         /**
-         *  @todo TBD
+         *  TCP segments received and sent - MIB-II's tcpInSegs + tcpOutSegs, IPv4's and IPv6's together.
+         *
+         *  \note Host-wide: the OS counts TCP segments for the whole host, not per interface - so only Info::fSummaryIOStatistics
+         *        has them, and an InterfaceInfo's are always missing (before Stroika v3.0d26, on Windows, each interface held the
+         *        host's rates, and the summary their sum).
          */
         optional<uint64_t> fTotalTCPSegments;
         optional<double>   fTCPSegmentsPerSecond;
 
         /**
-         *  @todo TBD
+         *  TCP segments retransmitted - MIB-II's tcpRetransSegs, IPv4's and IPv6's together.
+         *
+         *  \note Host-wide, as fTotalTCPSegments: only Info::fSummaryIOStatistics has them.
          */
         optional<uint64_t> fTotalTCPRetransmittedSegments;
         optional<double>   fTCPRetransmittedSegmentsPerSecond;
@@ -129,8 +142,8 @@ namespace Stroika::Frameworks::SystemPerformance::Instruments::Network {
         optional<Collection<InterfaceInfo>> fInterfaces;
 
         /**
-         *  Conceptually fSummaryIOStatistics is just the sum of the stats for each fInterfaces member, but
-         *  it maybe fetched via a different OS API, and may differ.
+         *  The sum of fInterfaces' statistics, and the host's TCP counts - which no interface has (@see
+         *  IOStatistics::fTotalTCPSegments).
          */
         optional<IOStatistics> fSummaryIOStatistics;
 

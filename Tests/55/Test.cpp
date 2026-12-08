@@ -5,11 +5,23 @@
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
 #include <atomic>
+#include <bit>
 #include <fstream>
 #include <iostream>
+#include <iterator>
 #include <map>
 #include <sstream>
+#include <vector>
 
+#if qStroika_Platform_Windows
+#include <WinSock2.h>
+
+#include <WS2tcpip.h> // before iphlpapi.h: its netioapi.h declares MIB_IF_ROW2 only after ws2ipdef.h
+
+#include <iphlpapi.h>
+#endif
+
+#include "Stroika/Foundation/Common/GUID.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -233,18 +245,23 @@ namespace {
     using Instruments::Network::IOStatistics;
     using NetworkInfo_ = Instruments::Network::Info;
 
-#if qStroika_Platform_Linux
-    // an interface's counters as /proc/net/dev gives them - read here, not as the instrument reads them
-    struct ProcNetDevCounts_ {
+    // An interface's counters, and the host's TCP ones - read here, as the OS gives them, not as the instrument reads them
+    struct InterfaceCounts_ {
         uint64_t fBytesReceived;
         uint64_t fPacketsReceived;
         uint64_t fBytesSent;
         uint64_t fPacketsSent;
     };
-    map<string, ProcNetDevCounts_> ReadProcNetDev_ ()
+    struct TCPCounts_ {
+        uint64_t fSegments; // received and sent
+        uint64_t fRetransmitted;
+    };
+#if qStroika_Platform_Linux
+    // by interface name - its fInterfaceID
+    map<string, InterfaceCounts_> ReadInterfaceCounts_ ()
     {
-        map<string, ProcNetDevCounts_> result;
-        ifstream                       in{"/proc/net/dev"};
+        map<string, InterfaceCounts_> result;
+        ifstream                      in{"/proc/net/dev"};
         for (string line; getline (in, line);) {
             size_t colon = line.find (':'); // none in the two heading lines
             if (colon == string::npos) {
@@ -258,7 +275,53 @@ namespace {
                 fields >> i;
             }
             if (fields) {
-                result[name] = ProcNetDevCounts_{f[0], f[1], f[8], f[9]};
+                result[name] = InterfaceCounts_{f[0], f[1], f[8], f[9]};
+            }
+        }
+        return result;
+    }
+    optional<TCPCounts_> ReadTCPCounts_ ()
+    {
+        ifstream       in{"/proc/net/snmp"};
+        vector<string> names; // the first "Tcp:" line names the second's values
+        for (string line; getline (in, line);) {
+            if (not line.starts_with ("Tcp:")) {
+                continue;
+            }
+            istringstream  words{line};
+            vector<string> w{istream_iterator<string>{words}, istream_iterator<string>{}};
+            if (names.empty ()) {
+                names = w;
+                continue;
+            }
+            auto value = [&] (const char* name) { return stoull (w.at (find (names.begin (), names.end (), name) - names.begin ())); };
+            return TCPCounts_{value ("InSegs") + value ("OutSegs"), value ("RetransSegs")};
+        }
+        return nullopt;
+    }
+#elif qStroika_Platform_Windows
+    // by fInterfaceID - its GUID, which names it to GetIfEntry2 (the instrument looks it up by its index)
+    map<string, InterfaceCounts_> ReadInterfaceCounts_ ()
+    {
+        map<string, InterfaceCounts_> result;
+        for (const IO::Network::Interface& i : IO::Network::SystemInterfacesMgr{}.GetAll ()) {
+            ::GUID      guid = bit_cast<::GUID> (Common::GUID{i.fInterfaceID});
+            MIB_IF_ROW2 row{};
+            if (::ConvertInterfaceGuidToLuid (&guid, &row.InterfaceLuid) == NO_ERROR and ::GetIfEntry2 (&row) == NO_ERROR) {
+                result[i.fInterfaceID.AsNarrowSDKString ()] =
+                    InterfaceCounts_{row.InOctets, row.InUcastPkts + row.InNUcastPkts, row.OutOctets, row.OutUcastPkts + row.OutNUcastPkts};
+            }
+        }
+        return result;
+    }
+    optional<TCPCounts_> ReadTCPCounts_ ()
+    {
+        optional<TCPCounts_> result;
+        for (ULONG family : {AF_INET, AF_INET6}) {
+            MIB_TCPSTATS2 stats{};
+            if (::GetTcpStatisticsEx2 (&stats, family) == NO_ERROR) {
+                TCPCounts_ r = result.value_or (TCPCounts_{});
+                result       = TCPCounts_{r.fSegments + stats.dw64InSegs + stats.dw64OutSegs, r.fRetransmitted + stats.dwRetransSegs};
             }
         }
         return result;
@@ -278,17 +341,17 @@ namespace {
     }
 
     /*
-     *  An interface's totals are the OS's own - received as received, sent as sent: on Linux, between those /proc/net/dev gives
-     *  just before and just after the capture. Before Stroika v3.0d26 Linux's packet totals were swapped.
+     *  An interface's totals are the OS's own - received as received, sent as sent: between those it gives just before and
+     *  just after the capture. Before Stroika v3.0d26 Linux's packet totals were swapped, and Windows gave no totals.
      */
     GTEST_TEST (Frameworks_SystemPerformance, Network_InterfaceTotals_)
     {
         Debug::TraceContextBumper        ctx{"Network_InterfaceTotals_"};
         Instruments::Network::Instrument instrument;
-#if qStroika_Platform_Linux
-        map<string, ProcNetDevCounts_> before = ReadProcNetDev_ ();
-        NetworkInfo_                   info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
-        map<string, ProcNetDevCounts_> after  = ReadProcNetDev_ ();
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        map<string, InterfaceCounts_> before = ReadInterfaceCounts_ ();
+        NetworkInfo_                  info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        map<string, InterfaceCounts_> after  = ReadInterfaceCounts_ ();
         ASSERT_TRUE (info.fInterfaces);
         unsigned int nChecked = 0;
         for (const InterfaceInfo& i : *info.fInterfaces) {
@@ -297,15 +360,17 @@ namespace {
                 continue; // came or went during the capture
             }
             const IOStatistics& s       = i.fIOStatistics;
-            auto                between = [&] (const char* what, optional<uint64_t> v, uint64_t ProcNetDevCounts_::* field) {
+            auto                between = [&] (const char* what, optional<uint64_t> v, uint64_t InterfaceCounts_::* field) {
                 ASSERT_TRUE (v) << name << ": " << what;
                 EXPECT_LE (before.at (name).*field, *v) << name << ": " << what;
                 EXPECT_LE (*v, after.at (name).*field) << name << ": " << what;
             };
-            between ("bytes received", s.fTotalBytesReceived, &ProcNetDevCounts_::fBytesReceived);
-            between ("packets received", s.fTotalPacketsReceived, &ProcNetDevCounts_::fPacketsReceived);
-            between ("bytes sent", s.fTotalBytesSent, &ProcNetDevCounts_::fBytesSent);
-            between ("packets sent", s.fTotalPacketsSent, &ProcNetDevCounts_::fPacketsSent);
+            between ("bytes received", s.fTotalBytesReceived, &InterfaceCounts_::fBytesReceived);
+            between ("packets received", s.fTotalPacketsReceived, &InterfaceCounts_::fPacketsReceived);
+            between ("bytes sent", s.fTotalBytesSent, &InterfaceCounts_::fBytesSent);
+            between ("packets sent", s.fTotalPacketsSent, &InterfaceCounts_::fPacketsSent);
+            EXPECT_TRUE (s.fTotalErrors) << name;
+            EXPECT_TRUE (s.fTotalPacketsDropped) << name;
             ++nChecked;
         }
         EXPECT_GE (nChecked, 1u) << "not even the loopback interface";
@@ -315,8 +380,45 @@ namespace {
     }
 
     /*
-     *  An interface's rates are its totals' change since the capture before, over the time between them - sent from sent,
-     *  received from received. Before Stroika v3.0d26, on Linux, the received packet rate came from the packets sent.
+     *  The TCP counts are the host's: only the summary has them, and its totals are the OS's. Before Stroika v3.0d26, on
+     *  Windows, each interface held the host's TCP rates, and the summary their sum - the host's times the number of interfaces.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_TCPIsHostWide_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_TCPIsHostWide_"};
+        Instruments::Network::Instrument instrument;
+        (void)instrument.CaptureOneMeasurement<NetworkInfo_> (); // so the capture below has rates
+        Execution::Sleep (1100ms);
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        optional<TCPCounts_> before = ReadTCPCounts_ ();
+        NetworkInfo_         info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        optional<TCPCounts_> after  = ReadTCPCounts_ ();
+#else
+        NetworkInfo_ info = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+#endif
+        if (info.fInterfaces) {
+            for (const InterfaceInfo& i : *info.fInterfaces) {
+                const IOStatistics& s = i.fIOStatistics;
+                EXPECT_FALSE (s.fTotalTCPSegments or s.fTCPSegmentsPerSecond) << i.fInterface.fInterfaceID;
+                EXPECT_FALSE (s.fTotalTCPRetransmittedSegments or s.fTCPRetransmittedSegmentsPerSecond) << i.fInterface.fInterfaceID;
+            }
+        }
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        ASSERT_TRUE (before and after);
+        ASSERT_TRUE (info.fSummaryIOStatistics);
+        const IOStatistics& s = *info.fSummaryIOStatistics;
+        ASSERT_TRUE (s.fTotalTCPSegments and s.fTotalTCPRetransmittedSegments);
+        EXPECT_LE (before->fSegments, *s.fTotalTCPSegments);
+        EXPECT_LE (*s.fTotalTCPSegments, after->fSegments);
+        EXPECT_LE (before->fRetransmitted, *s.fTotalTCPRetransmittedSegments);
+        EXPECT_LE (*s.fTotalTCPRetransmittedSegments, after->fRetransmitted);
+        EXPECT_TRUE (s.fTCPSegmentsPerSecond and s.fTCPRetransmittedSegmentsPerSecond);
+#endif
+    }
+
+    /*
+     *  A rate is its total's change since the capture before, over the time between them - sent from sent, received from
+     *  received. Before Stroika v3.0d26, on Linux, an interface's received packet rate came from the packets sent.
      */
     GTEST_TEST (Frameworks_SystemPerformance, Network_RatesFromTotals_)
     {
@@ -333,30 +435,35 @@ namespace {
         // each capture read its totals at some moment while it ran, so the time between them is in [shortest, longest]
         double shortest = (start2 - end1).count ();
         double longest  = (end2 - start1).count ();
-        if (not first.fInterfaces or not second.fInterfaces) {
-            return;
-        }
-        Containers::Mapping<Characters::String, IOStatistics> firstByID;
-        for (const InterfaceInfo& i : *first.fInterfaces) {
-            firstByID.Add (i.fInterface.fInterfaceID, i.fIOStatistics);
-        }
-        for (const InterfaceInfo& i : *second.fInterfaces) {
-            optional<IOStatistics> was = firstByID.Lookup (i.fInterface.fInterfaceID);
-            if (not was) {
-                continue;
+        auto agree = [&] (const Characters::String& whose, const char* what, optional<uint64_t> total1, optional<uint64_t> total2, optional<double> rate) {
+            if (total1 and total2 and rate and *total1 <= *total2) {
+                double change = static_cast<double> (*total2 - *total1);
+                EXPECT_LE (*rate * shortest, change * 1.000001 + 0.001) << whose << ": " << what;
+                EXPECT_GE (*rate * longest, change * 0.999999 - 0.001) << whose << ": " << what;
             }
-            const IOStatistics& now = i.fIOStatistics;
-            auto agree              = [&] (const char* what, optional<uint64_t> total1, optional<uint64_t> total2, optional<double> rate) {
-                if (total1 and total2 and rate and *total1 <= *total2) {
-                    double change = static_cast<double> (*total2 - *total1);
-                    EXPECT_LE (*rate * shortest, change * 1.000001 + 0.001) << i.fInterface.fInterfaceID << ": " << what;
-                    EXPECT_GE (*rate * longest, change * 0.999999 - 0.001) << i.fInterface.fInterfaceID << ": " << what;
+        };
+        if (first.fInterfaces and second.fInterfaces) {
+            Containers::Mapping<Characters::String, IOStatistics> firstByID;
+            for (const InterfaceInfo& i : *first.fInterfaces) {
+                firstByID.Add (i.fInterface.fInterfaceID, i.fIOStatistics);
+            }
+            for (const InterfaceInfo& i : *second.fInterfaces) {
+                if (optional<IOStatistics> was = firstByID.Lookup (i.fInterface.fInterfaceID)) {
+                    const IOStatistics&       now = i.fIOStatistics;
+                    const Characters::String& id  = i.fInterface.fInterfaceID;
+                    agree (id, "bytes received", was->fTotalBytesReceived, now.fTotalBytesReceived, now.fBytesPerSecondReceived);
+                    agree (id, "bytes sent", was->fTotalBytesSent, now.fTotalBytesSent, now.fBytesPerSecondSent);
+                    agree (id, "packets received", was->fTotalPacketsReceived, now.fTotalPacketsReceived, now.fPacketsPerSecondReceived);
+                    agree (id, "packets sent", was->fTotalPacketsSent, now.fTotalPacketsSent, now.fPacketsPerSecondSent);
                 }
-            };
-            agree ("bytes received", was->fTotalBytesReceived, now.fTotalBytesReceived, now.fBytesPerSecondReceived);
-            agree ("bytes sent", was->fTotalBytesSent, now.fTotalBytesSent, now.fBytesPerSecondSent);
-            agree ("packets received", was->fTotalPacketsReceived, now.fTotalPacketsReceived, now.fPacketsPerSecondReceived);
-            agree ("packets sent", was->fTotalPacketsSent, now.fTotalPacketsSent, now.fPacketsPerSecondSent);
+            }
+        }
+        if (first.fSummaryIOStatistics and second.fSummaryIOStatistics) {
+            const IOStatistics& was = *first.fSummaryIOStatistics;
+            const IOStatistics& now = *second.fSummaryIOStatistics;
+            agree ("summary"sv, "TCP segments", was.fTotalTCPSegments, now.fTotalTCPSegments, now.fTCPSegmentsPerSecond);
+            agree ("summary"sv, "TCP segments retransmitted", was.fTotalTCPRetransmittedSegments, now.fTotalTCPRetransmittedSegments,
+                   now.fTCPRetransmittedSegmentsPerSecond);
         }
     }
 }
