@@ -867,6 +867,74 @@ namespace {
         }
     }
 
+    namespace SQLite_ConcurrencyDefaults_ {
+        using namespace Database::SQL::SQLite;
+        GTEST_TEST (Foundation_Database, SQL_SQLite_ConcurrencyDefaults)
+        {
+            TraceContextBumper ctx{"SQL_SQLite_ConcurrencyDefaults"};
+            using OpenMode = Connection::Options::OpenMode;
+            // the values in table t, in order
+            auto valuesIn = [] (Connection::Ptr c) {
+                vector<int> r;
+                for (const VariantValue& v : c.mkStatement ("SELECT x FROM t ORDER BY x;"sv).GetAllRows (0)) {
+                    r.push_back (v.As<int> ());
+                }
+                return r;
+            };
+            {
+                // WAL by default - so a reader's open transaction does not block a writer
+                IO::FileSystem::ScopedTmpFile dbFileName{"SQLConcurrencyDefaults-TEST-sqlite.db"};
+                Connection::Ptr               reader = Connection::New (Connection::Options{.fDBPath = dbFileName});
+                EXPECT_EQ (reader->GetJournalMode (), JournalModeType::eWAL);
+                reader.Exec ("CREATE TABLE t (x INTEGER); INSERT INTO t (x) VALUES (1);"sv);
+                Connection::Ptr writer = Connection::New (Connection::Options{.fDBPath = dbFileName, .fBusyTimeout = 0.1s});
+                {
+                    Transaction t{reader, Transaction::eDeferred};
+                    EXPECT_EQ (valuesIn (reader), (vector<int>{1}));
+                    EXPECT_NO_THROW (writer.Exec ("INSERT INTO t (x) VALUES (2);"sv));
+                    t.Commit ();
+                }
+                EXPECT_EQ (valuesIn (reader), (vector<int>{1, 2}));
+                // a read-only connection opens it, and keeps its mode; its transaction (IMMEDIATE by default) only reads
+                EXPECT_NO_THROW ({
+                    Connection::Ptr readOnly = Connection::New (Connection::Options{.fDBPath = dbFileName, .fOpenMode = OpenMode::eReadOnly});
+                    EXPECT_EQ (readOnly->GetJournalMode (), JournalModeType::eWAL);
+                    Transaction t{readOnly};
+                    EXPECT_EQ (valuesIn (readOnly), (vector<int>{1, 2}));
+                    t.Commit ();
+                });
+            }
+            {
+                // a read-only connection to a database in another mode keeps that mode too - it cannot change it
+                IO::FileSystem::ScopedTmpFile dbFileName{"SQLConcurrencyDefaults-TEST-sqlite-delete.db"};
+                Connection::New (Connection::Options{.fDBPath = dbFileName, .fJournalMode = JournalModeType::eDelete}).Exec ("CREATE TABLE t (x INTEGER);"sv);
+                EXPECT_NO_THROW (EXPECT_EQ (Connection::New (Connection::Options{.fDBPath = dbFileName, .fOpenMode = OpenMode::eReadOnly})->GetJournalMode (),
+                                            JournalModeType::eDelete));
+            }
+            // an in-memory or temporary database keeps its own mode: SQLite allows no WAL there
+            EXPECT_EQ (Connection::New (Connection::Options{.fInMemoryDB = ""sv})->GetJournalMode (), JournalModeType::eMemory);
+            EXPECT_EQ (Connection::New (Connection::Options{.fTemporaryDB = "t"sv})->GetJournalMode (), JournalModeType::eDelete);
+            {
+                // a transaction (IMMEDIATE by default) that reads, and then writes, commits though another connection
+                // tries to write in between: that write waits for the transaction to end - here, with its short busy
+                // timeout, giving up
+                IO::FileSystem::ScopedTmpFile dbFileName{"SQLConcurrencyDefaults-TEST-sqlite-immediate.db"};
+                Connection::Ptr conn = Connection::New (Connection::Options{.fDBPath = dbFileName, .fJournalMode = JournalModeType::eWAL});
+                conn.Exec ("CREATE TABLE t (x INTEGER);"sv);
+                Connection::Ptr other =
+                    Connection::New (Connection::Options{.fDBPath = dbFileName, .fBusyTimeout = 0.1s, .fJournalMode = JournalModeType::eWAL});
+                {
+                    Transaction t{conn};
+                    EXPECT_EQ (valuesIn (conn), (vector<int>{}));
+                    EXPECT_ANY_THROW (other.Exec ("INSERT INTO t (x) VALUES (2);"sv));
+                    EXPECT_NO_THROW (conn.Exec ("INSERT INTO t (x) VALUES (1);"sv));
+                    EXPECT_NO_THROW (t.Commit ());
+                }
+                EXPECT_EQ (valuesIn (conn), (vector<int>{1}));
+            }
+        }
+    }
+
     namespace SQLite_ConnectionHeldInStatic_ {
         // Left open, so each closes during static destruction - in no particular order relative to Stroika's own statics. What
         // this tests is that the program then exits cleanly (#1276: sqlite was shut down first, and a Windows Debug build
