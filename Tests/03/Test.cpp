@@ -929,6 +929,35 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Common, KeyValuePairNoexcept_)
+    {
+        Debug::TraceContextBumper ctx{"KeyValuePairNoexcept_"};
+        // A KeyValuePair copies, and moves, without throwing exactly when both its members do - so a vector of them moves its
+        // elements as it grows, rather than copying them.
+        static_assert (is_nothrow_move_constructible_v<KeyValuePair<Characters::String, DataExchange::VariantValue>>);
+        static_assert (is_nothrow_copy_constructible_v<KeyValuePair<int, int>>);
+        struct ThrowingCopy_ {
+            ThrowingCopy_ () = default;
+            ThrowingCopy_ (const ThrowingCopy_&) noexcept (false)
+            {
+            }
+            ThrowingCopy_ (ThrowingCopy_&&) noexcept = default;
+        };
+        static_assert (not is_nothrow_copy_constructible_v<KeyValuePair<int, ThrowingCopy_>>);
+        static_assert (not is_nothrow_constructible_v<KeyValuePair<int, ThrowingCopy_>, const int&, const ThrowingCopy_&>);
+        static_assert (is_nothrow_move_constructible_v<KeyValuePair<int, ThrowingCopy_>>);
+        struct ThrowingMove_ {
+            ThrowingMove_ ()                     = default;
+            ThrowingMove_ (const ThrowingMove_&) = default;
+            ThrowingMove_ (ThrowingMove_&&) noexcept (false)
+            {
+            }
+        };
+        static_assert (not is_nothrow_move_constructible_v<KeyValuePair<int, ThrowingMove_>>);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Common, StdCompatExpected_)
     {
         Debug::TraceContextBumper ctx{"StdCompatExpected_"};
