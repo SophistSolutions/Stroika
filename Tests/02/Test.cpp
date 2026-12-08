@@ -4,6 +4,30 @@
 //  TEST    Foundation::Characters
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+// first: before Characters/ToString.h, which defines Stroika's std::formatter, and every header below that includes it
+#include "Stroika/Foundation/Containers/Sequence.h"
+
+namespace FormatterWithoutToString_ {
+    /*
+     *  A translation unit with a container, but not ToString.h, has Stroika's std::formatter for it - declared, not defined, so
+     *  formatting one there does not compile - never the formatting library's own, which would format it otherwise than every
+     *  translation unit with ToString.h does (C++23's range formatter, say). Asked of a Sequence of a type nothing else in this
+     *  file formats: the answer must not change below, where ToString.h defines the formatter.
+     */
+    struct Element_ {};
+    using Stroika::Foundation::Containers::Sequence;
+    template <typename T>
+    concept IComplete_ = requires { sizeof (T); };
+    static_assert (not IComplete_<qStroika_Foundation_Characters_FMT_PREFIX_::formatter<Sequence<Element_>, wchar_t>>);
+    static_assert (not IComplete_<qStroika_Foundation_Characters_FMT_PREFIX_::formatter<Sequence<Element_>, char>>);
+#if defined(__cpp_lib_format_ranges)
+    static_assert (std::format_kind<Sequence<Element_>> == std::range_format::disabled);
+#endif
+#if qStroika_HasComponent_fmtlib and FMT_VERSION >= 110000
+    static_assert (fmt::range_format_kind<Sequence<Element_>, char>::value == fmt::range_format::disabled);
+#endif
+}
+
 #include <atomic>
 #include <bit>
 #include <charconv>

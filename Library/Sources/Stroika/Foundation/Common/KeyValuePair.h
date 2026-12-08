@@ -11,6 +11,7 @@
 #include <type_traits>
 #include <utility>
 
+#include "Stroika/Foundation/Characters/StdFormatter.h"
 #include "Stroika/Foundation/Common/Common.h"
 
 /**

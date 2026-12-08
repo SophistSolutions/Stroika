@@ -13,6 +13,7 @@
 #include <span>
 #include <vector>
 
+#include "Stroika/Foundation/Characters/StdFormatter.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
 #include "Stroika/Foundation/Common/Concepts.h"

@@ -9,6 +9,7 @@
 #include <compare>
 #include <utility>
 
+#include "Stroika/Foundation/Characters/StdFormatter.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Concepts.h"
 #include "Stroika/Foundation/Common/TypeHints.h"

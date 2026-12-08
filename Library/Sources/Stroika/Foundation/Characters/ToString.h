@@ -17,11 +17,9 @@
 #include <typeindex>
 #include <typeinfo>
 #include <utility>
-#if defined(__cpp_lib_format_ranges)
-#include <format> // std::format_kind, which Stroika specializes for its own ranges
-#endif
 
 #include "Stroika/Foundation/Characters/SensitiveData.h"
+#include "Stroika/Foundation/Characters/StdFormatter.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Concepts.h"
 #include "Stroika/Foundation/Common/CountedValue.h"
@@ -172,71 +170,16 @@ namespace Stroika::Foundation::Characters {
 
 }
 
-namespace Stroika::Foundation::Traversal {
-    template <typename T>
-    class Iterable;
-}
-
-namespace Stroika::Foundation::Characters::Private_ {
-
-    template <typename ELT>
-    void IsIterable_ (const Traversal::Iterable<ELT>*); // declared only: what it accepts is the question
-
-    /**
-     *  \brief one of Stroika's containers, or a class derived from one: anything derived from a Traversal::Iterable
-     *
-     *  \note Not with a lambda in the requires-expression: clang 15 to 18 then take the formatter partial specialization below as
-     *        matching every type - "ambiguous partial specializations of 'formatter<int, wchar_t>'".
-     */
-    template <typename T>
-    concept IStroikaIterable_ = requires (const T* t) { IsIterable_ (t); };
-
-    /**
-     *  \brief a type Stroika registers its ToString-based std::formatter for: Stroika's own types, and an application's with a
-     *         ToString () method - never a standard library type
-     *
-     *  The standard allows specializing its templates only for program-defined types ([namespace.std]), and formats its own types
-     *  itself. Every other type Characters::ToString can print, Stroika's own formatting (_f, Format, DbgTrace) still formats - as
-     *  its ToString (@see Characters::IFormattable).
-     */
-    template <typename T>
-    concept IUseToStringFormatterForFormatter_ = requires (const T& t) {
-        { t.ToString () } -> convertible_to<String>;
-    } or Common::IKeyValuePair<remove_cvref_t<T>> or Common::ICountedValue<remove_cvref_t<T>> or IStroikaIterable_<T>;
-
-}
-
 /**
  *  ToStringFormatter as the std::formatter (fmtlib's, where Stroika formats with fmtlib) of each IUseToStringFormatterForFormatter_
- *  type - so std::format itself formats them, as their Characters::ToString.
+ *  type - so std::format itself formats them, as their Characters::ToString. Declared with those types (Characters/StdFormatter.h).
  */
-template <Stroika::Foundation::Characters::Private_::IUseToStringFormatterForFormatter_ T>
-struct qStroika_Foundation_Characters_FMT_PREFIX_::formatter<T, wchar_t> : Stroika::Foundation::Characters::ToStringFormatter<T> {};
-template <Stroika::Foundation::Characters::Private_::IUseToStringFormatterForFormatter_ T>
-struct qStroika_Foundation_Characters_FMT_PREFIX_::formatter<T, char> : Stroika::Foundation::Characters::ToStringFormatterASCII<T> {};
-
-#if defined(__cpp_lib_format_ranges)
-namespace std {
-    /**
-     *  Those that are ranges (Stroika's containers, Memory::BLOB ...) are formatted the same in every standard - as their ToString,
-     *  not by the standard's range formatter (C++23), which would match them too.
-     */
-    template <ranges::input_range R>
-        requires (same_as<R, remove_cvref_t<R>> and Stroika::Foundation::Characters::Private_::IUseToStringFormatterForFormatter_<R>)
-    constexpr range_format format_kind<R> = range_format::disabled;
+namespace qStroika_Foundation_Characters_FMT_PREFIX_ {
+    template <Stroika::Foundation::Characters::Private_::IUseToStringFormatterForFormatter_ T>
+    struct formatter<T, wchar_t> : Stroika::Foundation::Characters::ToStringFormatter<T> {};
+    template <Stroika::Foundation::Characters::Private_::IUseToStringFormatterForFormatter_ T>
+    struct formatter<T, char> : Stroika::Foundation::Characters::ToStringFormatterASCII<T> {};
 }
-#endif
-#if qStroika_HasComponent_fmtlib and FMT_VERSION >= 110000
-/**
- *  Where Stroika formats with fmtlib (no usable <format>), fmtlib formats no range itself - as before fmtlib 11, whose fmt/xchar.h
- *  includes fmt/ranges.h. Its range formatter would match Stroika's ranges too, and takes any range with a mapped_type for a map,
- *  needing elements that are tuples. A range is formatted as its Characters::ToString, as everywhere without range formatting (C++20).
- *  Strings aside: fmtlib's own headers have used this for theirs already, and it is disabled for a string anyway.
- */
-template <typename R, typename CHAR_T>
-    requires (not std::convertible_to<R, fmt::basic_string_view<CHAR_T>>)
-struct fmt::range_format_kind<R, CHAR_T, void> : std::integral_constant<fmt::range_format, fmt::range_format::disabled> {};
-#endif
 
 /*
  ********************************************************************************
