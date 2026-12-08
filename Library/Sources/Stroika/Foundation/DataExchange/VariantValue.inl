@@ -38,6 +38,12 @@ namespace Stroika::Foundation::DataExchange {
         , fBoolean_{val}
     {
     }
+    template <floating_point FLOAT_T>
+    inline VariantValue::VariantValue (FLOAT_T val)
+        : fType_{Type::eFloat}
+        , fFloat_{static_cast<FloatType> (val)}
+    {
+    }
     inline VariantValue::VariantValue (const VariantValue& src)
     {
         CopyFrom_ (src);
@@ -82,7 +88,7 @@ namespace Stroika::Foundation::DataExchange {
     {
         constexpr auto bit     = [] (Type t) { return 1u << static_cast<unsigned int> (t); };
         constexpr auto kShared = bit (Type::eBLOB) | bit (Type::eString) | bit (Type::eDateTime) | bit (Type::eArray) | bit (Type::eMap);
-        static_assert (sizeof (bool) <= kInlineSize_ and sizeof (UnsignedIntegerType_) <= kInlineSize_ and sizeof (Date) <= kInlineSize_);
+        static_assert (sizeof (bool) <= kInlineSize_ and sizeof (UnsignedIntegerType) <= kInlineSize_ and sizeof (Date) <= kInlineSize_);
         static_assert (is_trivially_copyable_v<Date> and is_trivially_destructible_v<Date>); // so copied as bytes, and never destroyed
         return (kShared & bit (t)) != 0;
     }

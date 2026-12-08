@@ -75,8 +75,8 @@ else. Anything else is a convention the mapper keeps - usually a string.
 - **It is a tree, built whole.** A conversion holds the entire document as a VariantValue. That is the simple and flexible
   choice - and what lookahead, patching and upgrades need - but not the fastest for very large data: an optional streaming
   path, as Rust's serde has, is [#1227](https://github.com/SophistSolutions/Stroika/issues/1227).
-- **Numbers**: a float is held as a `long double`, so its text differs by platform, and the JSON writer defaults to six
-  significant digits ([#1223](https://github.com/SophistSolutions/Stroika/issues/1223)); and there is no exact decimal - SQL's
+- **Numbers**: a float is a `double` (binary64, as JSON's parsers hold one), so a `long double` passes through at double
+  precision ([#1223](https://github.com/SophistSolutions/Stroika/issues/1223)); and there is no exact decimal - SQL's
   `DECIMAL`, money ([#1225](https://github.com/SophistSolutions/Stroika/issues/1225)).
 - **A map keeps no order**: members come back in hash order ([#1224](https://github.com/SophistSolutions/Stroika/issues/1224)).
 - **A DateTime holds whole seconds** ([#1228](https://github.com/SophistSolutions/Stroika/issues/1228)).

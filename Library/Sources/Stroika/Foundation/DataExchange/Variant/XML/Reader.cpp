@@ -103,21 +103,22 @@ namespace {
                 }
                 break;
             case VariantValue::eInteger:
-                if (optional<long long> i = ParseInteger_<long long> (trimmed)) {
+                if (optional<VariantValue::IntegerType> i = ParseInteger_<VariantValue::IntegerType> (trimmed)) {
                     return VariantValue{*i};
                 }
                 break;
             case VariantValue::eUnsignedInteger:
-                if (optional<unsigned long long> i = ParseInteger_<unsigned long long> (trimmed)) {
+                if (optional<VariantValue::UnsignedIntegerType> i = ParseInteger_<VariantValue::UnsignedIntegerType> (trimmed)) {
                     return VariantValue{*i};
                 }
                 break;
-            case VariantValue::eFloat: {
-                long double d = Number::ParseQuietly<long double> (trimmed).value_or (NAN); // nan where it is not a number at all
-                if (not isnan (d) or trimmed.ToLowerCase ().Find ("nan"sv)) {
-                    return VariantValue{d};
+            case VariantValue::eFloat:
+                // as the JSON Reader reads a number: the nearest double, 0 where it is too small for one - but no Float where it is
+                // too large for one (nan, inf and infinity, as the Writer writes them, read as such)
+                if (auto d = Number::ParseQuietly<VariantValue::FloatType> (trimmed, {.fUnderflowToZero = true})) {
+                    return VariantValue{*d};
                 }
-            } break;
+                break;
             case VariantValue::eDate:
                 return VariantValue{Time::Date::Parse (trimmed, Time::Date::kISO8601Format)};
             case VariantValue::eDateTime:

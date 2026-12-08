@@ -236,7 +236,7 @@ namespace {
                 case VariantValue::Type::eString:
                     return vv.As<String> ().size ();
                 case VariantValue::Type::eFloat:
-                    return sizeof (long double);
+                    return sizeof (VariantValue::FloatType);
                 default:
                     AssertNotImplemented ();
                     return 1000; //tmphack

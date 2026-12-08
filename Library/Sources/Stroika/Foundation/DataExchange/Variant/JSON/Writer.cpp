@@ -82,20 +82,22 @@ namespace {
             out.Write ("false"sv);
         }
     }
-    void PrettyPrint_ (const OptionValues_& /*options*/, long long int v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::IntegerType v, const OutputStream::Ptr<Character>& out)
     {
+        static_assert (same_as<VariantValue::IntegerType, long long int>, "the format below is %lld");
         wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%lld", v);
         out.Write (buf);
     }
-    void PrettyPrint_ (const OptionValues_& /*options*/, unsigned long long int v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::UnsignedIntegerType v, const OutputStream::Ptr<Character>& out)
     {
+        static_assert (same_as<VariantValue::UnsignedIntegerType, unsigned long long int>, "the format below is %llu");
         wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%llu", v);
         out.Write (buf);
     }
     void PrettyPrint_ (const OptionValues_& options, const String& v, const OutputStream::Ptr<Character>& out);
-    void PrettyPrint_ (const OptionValues_& options, long double v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& options, VariantValue::FloatType v, const OutputStream::Ptr<Character>& out)
     {
         String tmp{Characters::ToString (v, options.fFloatOptions)};
         if (isnan (v) or isinf (v)) {
@@ -223,13 +225,13 @@ namespace {
                 PrettyPrint_ (options, v.As<bool> (), out);
                 break;
             case VariantValue::eInteger:
-                PrettyPrint_ (options, v.As<long long int> (), out);
+                PrettyPrint_ (options, v.As<VariantValue::IntegerType> (), out);
                 break;
             case VariantValue::eUnsignedInteger:
-                PrettyPrint_ (options, v.As<unsigned long long int> (), out);
+                PrettyPrint_ (options, v.As<VariantValue::UnsignedIntegerType> (), out);
                 break;
             case VariantValue::eFloat:
-                PrettyPrint_ (options, v.As<long double> (), out);
+                PrettyPrint_ (options, v.As<VariantValue::FloatType> (), out);
                 break;
             case VariantValue::eMap:
                 PrettyPrint_ (options, v.As<Mapping<String, VariantValue>> (), out, indentLevel);

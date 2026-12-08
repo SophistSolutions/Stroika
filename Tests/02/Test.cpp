@@ -2999,6 +2999,19 @@ namespace {
             EXPECT_EQ (Number::ParseQuietly<double> ("4.9406564584124654e-324").value_or (-1), numeric_limits<double>::denorm_min ());
             EXPECT_EQ (Number::ParseQuietly<float> ("1.40129846e-45").value_or (-1), numeric_limits<float>::denorm_min ());
             EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e-400")).Contains ("is out of range"sv));
+            // ... but 0, with its sign, with fUnderflowToZero - too small by its digits and exponent together, whatever the exponent
+            // alone says; and one too large is out of range either way
+            const Number::FloatParseOptions kUnderflowToZero{.fUnderflowToZero = true};
+            EXPECT_EQ (Number::ParseQuietly<double> ("1e-400", kUnderflowToZero).value_or (-1), 0.0);
+            EXPECT_TRUE (signbit (Number::ParseQuietly<double> ("-1e-400", kUnderflowToZero).value_or (1)));
+            EXPECT_EQ (Number::ParseQuietly<float> ("1e-50", kUnderflowToZero).value_or (-1), 0.0f);
+            EXPECT_EQ (Number::ParseQuietly<double> ("0." + string (400, '0') + "1e60", kUnderflowToZero).value_or (-1), 0.0); // 1e-341
+            EXPECT_EQ (Number::ParseQuietly<double> ("1e-99999999999999999999", kUnderflowToZero).value_or (-1), 0.0);
+            EXPECT_EQ (Number::ParseQuietly<double> ("4.9406564584124654e-324", kUnderflowToZero).value_or (-1), numeric_limits<double>::denorm_min ());
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e400", kUnderflowToZero)).Contains ("is out of range"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1" + string (400, '0') + "e-80", kUnderflowToZero)).Contains ("is out of range"sv)); // 1e320
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e99999999999999999999", kUnderflowToZero)).Contains ("is out of range"sv));
+            EXPECT_TRUE (errorText (Number::ParseQuietly<double> ("1e-400x", kUnderflowToZero)).Contains ("is not a number"sv));
         }
         {
             // a digit separator with no group size - only between two digits (or a radix's letters), and only when asked for

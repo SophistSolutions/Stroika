@@ -528,6 +528,13 @@ namespace Stroika::Foundation::Characters::Number {
          *  Ignore whitespace before and after the number.
          */
         bool fIgnoreSurroundingWhitespace{false};
+
+        /**
+         *  A number too small for T - so small it would be 0 - reads as 0, with its sign: the nearest T, as JSON's parsers read it
+         *  (RFC 8259 has a parser approximate a number within the precision it has). Not an error, as it is by default. A number
+         *  too large for T is an error either way: no T is near it.
+         */
+        bool fUnderflowToZero{false};
     };
 
     /**
@@ -547,8 +554,8 @@ namespace Stroika::Foundation::Characters::Number {
      *  stream in the "C" locale).
      *
      *  The error, as for an integer: "is not a number" or "is out of range" - too large for T, or so small it would be 0 (a
-     *  subnormal number is in range). Parse throws it; ParseQuietly returns it - ParseQuietly (s).value_or (NAN) gives ToFloat's
-     *  lenient behavior for text that is not a number.
+     *  subnormal number is in range; options.fUnderflowToZero reads one too small as 0). Parse throws it; ParseQuietly returns it -
+     *  ParseQuietly (s).value_or (NAN) gives ToFloat's lenient behavior for text that is not a number.
      *
      *  The overload with a remainder reads the number at the start of s (after any whitespace), in the "C" locale's format, and puts
      *  what follows it in *remainder - for a number within longer text; its error is that s "does not start with a number". s may be

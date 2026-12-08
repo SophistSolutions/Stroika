@@ -345,8 +345,8 @@ namespace Stroika::Foundation::Characters::Number {
             return r;
         }
         // the number at the start of s, in the "C" locale's format - whatever the global locale: its length (0 if s does not start with
-        // one), its value in *result, and *outOfRange if it is too large for T. nan, inf and infinity - in any case, with an optional
-        // sign - are read here, as whole words (from_chars would also take nan(chars))
+        // one), its value in *result, and *outOfRange if it is out of T's range - too large for T, or so small it would be 0. nan, inf
+        // and infinity - in any case, with an optional sign - are read here, as whole words (from_chars would also take nan(chars))
         template <floating_point T>
         size_t ParseFloatPrefix_ (string_view s, T* result, bool* outOfRange)
         {
@@ -437,6 +437,34 @@ namespace Stroika::Foundation::Characters::Number {
                 *result = -*result;
             }
             return i + used;
+        }
+        // number - text ParseFloatPrefix_ read whole, and found out of a type's range: whether it is too small for that type (below 1
+        // in magnitude), not too large - so whether the power of 10 its first significant digit stands for is negative
+        inline bool TooSmall_ (string_view number)
+        {
+            size_t      exponentAt = number.find_first_of ("eE"sv);
+            string_view mantissa   = number.substr (0, exponentAt);
+            if (mantissa.starts_with ('+') or mantissa.starts_with ('-')) {
+                mantissa.remove_prefix (1);
+            }
+            size_t point = min (mantissa.find ('.'), mantissa.size ());
+            size_t first = mantissa.find_first_not_of ("0."sv); // there is one: 0 is never out of range
+            Assert (first != string_view::npos);
+            long long power =
+                first < point ? static_cast<long long> (point - first) - 1 : static_cast<long long> (point) - static_cast<long long> (first);
+            if (exponentAt != string_view::npos) {
+                string_view exponent = number.substr (exponentAt + 1);
+                bool        negative = exponent.starts_with ('-');
+                if (exponent.starts_with ('+') or negative) {
+                    exponent.remove_prefix (1);
+                }
+                long long e = 0;
+                for (char c : exponent) {
+                    e = min (e * 10 + (c - '0'), 1'000'000'000LL); // past any power the digits before it could make up
+                }
+                power += negative ? -e : e;
+            }
+            return power < 0;
         }
     }
 
@@ -663,6 +691,9 @@ namespace Stroika::Foundation::Characters::Number {
             return error (" is not a number"sv);
         }
         if (outOfRange) {
+            if (options.fUnderflowToZero and Private_::TooSmall_ (text)) {
+                return text.starts_with ('-') ? -T{0} : T{0};
+            }
             return error (" is out of range"sv);
         }
         return r;

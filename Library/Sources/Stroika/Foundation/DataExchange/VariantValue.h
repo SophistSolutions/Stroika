@@ -18,6 +18,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Enumeration.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
@@ -57,6 +58,10 @@ namespace Stroika::Foundation::DataExchange {
      *  So each format reads and writes VariantValue once (Variant::JSON, Variant::XML, ...), and each C++ type is mapped to and
      *  from it once (ObjectVariantMapper) - N formats and M types take N + M pieces of code, not N x M. Why this design, which
      *  types and why, and its limits: DataExchange/ReadMe.md, "Why VariantValue".
+     *
+     *  A floating point number is held as JavaScript, Python and most JSON parsers hold one - an IEEE 754 double (FloatType) - and
+     *  an integer in 64 bits (IntegerType, UnsignedIntegerType): so a value is the same on every platform, a float at exactly
+     *  JavaScript's precision, and Variant::JSON::Writer writes a float as text that reads back as that same number.
      *
      *  These objects have copy by value semantics (since they are never modifiable), and copy cheaply: a scalar (bool,
      *  number, Date) is held inline; a String, BLOB, DateTime, array or map is shared.
@@ -171,23 +176,27 @@ namespace Stroika::Foundation::DataExchange {
      *              warrant a careful review
      */
     class VariantValue {
-    private:
+    public:
         /**
-         *  Internal format for storing floating point data in a VariantValue.
+         *  \brief How a VariantValue holds a floating point number: IEEE 754 binary64, as JSON's parsers, JavaScript, SQL's REAL,
+         *         CBOR and BSON hold a number - so a value, and its text, is the same on every platform (not long double, which
+         *         is 80 bits with g++ on x86, 64 with MSVC). A reader making a VariantValue of text reads a number as this type.
          */
-        using FloatType_ = long double;
+        using FloatType = Common::StdCompat::float64_t;
 
-    private:
+    public:
         /**
-         *  Internal format for storing int data in a VariantValue.
+         *  \brief How a VariantValue holds a signed integer - 64 bits on every platform. A reader making a VariantValue of text
+         *         reads a signed integer as this type.
          */
-        using IntegerType_ = long long int;
+        using IntegerType = long long int;
 
-    private:
+    public:
         /**
-         *  Internal format for storing unsigned int data in a VariantValue.
+         *  \brief How a VariantValue holds an unsigned integer - 64 bits on every platform. A reader making a VariantValue of text
+         *         reads an unsigned integer as this type.
          */
-        using UnsignedIntegerType_ = unsigned long long int;
+        using UnsignedIntegerType = unsigned long long int;
 
     public:
         /**
@@ -257,7 +266,9 @@ namespace Stroika::Foundation::DataExchange {
          *          (as with https://github.com/SophistSolutions/Stroika/issues/873 (STK-739)) - Iterable<VariantValue> or Set<VariantValue> etc...
          *          Roughly, explicit types can be used directly, and composite (aggregating) types are explicit.
          * 
-         *  \todo Can shorten this a bit using templates and concepts (integral, floating_point etc - like I did for "StringIsh").
+         *  \note A floating point number of any type - float, long double, C++23's std::float16_t ... - is held as FloatType, a
+         *        double (binary64): a wider one passes through at double precision, and one out of double's range becomes infinity
+         *        or 0 (with its sign), as static_cast<double> makes it. Before Stroika v3.0d26 it was held as a long double.
          */
         VariantValue () noexcept;
         VariantValue (nullopt_t);
@@ -275,9 +286,8 @@ namespace Stroika::Foundation::DataExchange {
         VariantValue (unsigned int val);
         VariantValue (unsigned long int val);
         VariantValue (unsigned long long int val);
-        VariantValue (float val);
-        VariantValue (double val);
-        VariantValue (long double val);
+        template <floating_point FLOAT_T>
+        VariantValue (FLOAT_T val);
         VariantValue (const Date& val);
         VariantValue (const DateTime& val);
         template <Characters::IConvertibleToString STRINGISH_T>
@@ -377,6 +387,9 @@ namespace Stroika::Foundation::DataExchange {
          *          This converts strings and integer and floating point types. 'empty' - or the null type - is converted to nan().
          *          Similarly, if the string cannot be converted, a nan will be returned. Other types (like Mapping) generate
          *          an exception.
+         *          Each converts a double: the float held, or an integer or string read as one - a string as the JSON Reader reads
+         *          a number (Number::ParseQuietly<double> with fUnderflowToZero: 0 where it is too small for a double, nan where it
+         *          is too large). So As<long double> () has a double's precision.
          * 
          *  \todo   Try to find a neater way to express the IAnyOf OPTIONAL case - shouldn't need to repeat everything. Tried using
          *          template <typename OF_T> nonvirtual optional<OF_T> As () const requires (requires (OF_T v) { VariantValue{}.As<OF_T> (); });
@@ -440,14 +453,14 @@ namespace Stroika::Foundation::DataExchange {
         nonvirtual VariantValue Normalize () const;
 
     private:
-        nonvirtual bool                 AsBool_ () const;
-        nonvirtual Date                 AsDate_ () const;
-        nonvirtual DateTime             AsDateTime_ () const;
-        nonvirtual BLOB                 AsBLOB_ () const;
-        nonvirtual IntegerType_         AsInteger_ () const;
-        nonvirtual UnsignedIntegerType_ AsUnsignedInteger_ () const;
-        nonvirtual FloatType_           AsFloatType_ () const;
-        nonvirtual String               AsString_ () const;
+        nonvirtual bool                AsBool_ () const;
+        nonvirtual Date                AsDate_ () const;
+        nonvirtual DateTime            AsDateTime_ () const;
+        nonvirtual BLOB                AsBLOB_ () const;
+        nonvirtual IntegerType         AsInteger_ () const;
+        nonvirtual UnsignedIntegerType AsUnsignedInteger_ () const;
+        nonvirtual FloatType           AsFloatType_ () const;
+        nonvirtual String              AsString_ () const;
         nonvirtual Mapping<String, VariantValue> AsMapping_ () const;
         nonvirtual Sequence<VariantValue> AsSequence_ () const;
 #if qStroika_HasComponent_boost
@@ -487,20 +500,16 @@ namespace Stroika::Foundation::DataExchange {
         // map, as its type cannot be a member while VariantValue is still incomplete; a String, DateTime or BLOB, as one held here
         // would make every VariantValue bigger, or its copy dearer.
         Type                    fType_{Type::eNull};
-        static constexpr size_t kInlineSize_ = max (sizeof (FloatType_), sizeof (IntegerType_)); // a bool or Date fits too
+        static constexpr size_t kInlineSize_ = max (sizeof (FloatType), sizeof (IntegerType)); // a bool or Date fits too
         union {
-            bool                 fBoolean_;
-            IntegerType_         fInteger_;
-            UnsignedIntegerType_ fUnsignedInteger_;
-            Date                 fDate_;
-            Stroika_ATTRIBUTE_INDETERMINATE_MEMBER byte fInlineBytes_[kInlineSize_]; // an inline value, as bytes - eFloat's only so (Float_)
-            shared_ptr<IRep_> fRep_;                                                 // eBLOB, eString, eDateTime, eArray, eMap
+            bool                                        fBoolean_;
+            IntegerType                                 fInteger_;
+            UnsignedIntegerType                         fUnsignedInteger_;
+            FloatType                                   fFloat_;
+            Date                                        fDate_;
+            Stroika_ATTRIBUTE_INDETERMINATE_MEMBER byte fInlineBytes_[kInlineSize_]; // an inline value, as bytes: how one is copied
+            shared_ptr<IRep_>                           fRep_;                       // eBLOB, eString, eDateTime, eArray, eMap
         };
-
-    private:
-        // eFloat's value, held only as fInlineBytes_ - unaligned: a FloatType_ member would align the union to it, and long
-        // double's alignment (16, with g++ on x86_64) would make every VariantValue 8 bytes bigger
-        nonvirtual FloatType_ Float_ () const;
 
     private:
         // whether a value of type t is behind fRep_ - else held inline

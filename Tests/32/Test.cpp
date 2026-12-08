@@ -902,6 +902,25 @@ namespace {
             // and an integer stays one (signed or not: boost's parser reads 42 as signed, Stroika's as unsigned)
             EXPECT_NE (reader.Read (String{"42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
             EXPECT_NE (reader.Read (String{"-42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
+            // a number is the nearest double - exactly, so a double's shortest text reads back as that double (boost's default,
+            // imprecise, parsing misreads the second by an ulp)
+            EXPECT_EQ (read ("0.30000000000000004"sv), 0.1 + 0.2) << Characters::ToString (algorithm);
+            EXPECT_EQ (read ("2.6901157951307542e-99"sv), 2.6901157951307542e-99) << Characters::ToString (algorithm);
+            EXPECT_EQ (read ("1.7976931348623157e308"sv), numeric_limits<double>::max ()) << Characters::ToString (algorithm);
+            EXPECT_EQ (read ("4.9406564584124654e-324"sv), numeric_limits<double>::denorm_min ()) << Characters::ToString (algorithm);
+            EXPECT_EQ (read ("3.141592653589793238462643383279"sv), numbers::pi) << Characters::ToString (algorithm);
+            // ... 0 where it is too small for a double, with its sign, as JSON's parsers read it
+            EXPECT_EQ (read ("1e-400"sv), 0.0) << Characters::ToString (algorithm);
+            EXPECT_TRUE (signbit (read ("-1e-400"sv))) << Characters::ToString (algorithm);
+            // ... and an error where it is too large for a double, or is not a number at all - never infinity or NaN, which JSON
+            // cannot write as numbers: so whatever is read, a Writer that allows neither can write
+            const string kHuge = "[1"s + string (400, '0') + "]"s;
+            for (const string& bad : {"[1e400]"s, "[-1e400]"s, kHuge, "[1.2.3]"s, "[1e]"s, "[-]"s, "[1-2]"s}) {
+                EXPECT_THROW (reader.Read (String{bad}), DataExchange::BadFormatException) << bad << " " << Characters::ToString (algorithm);
+            }
+            const VariantValue edges = reader.Read (String{"[1.7976931348623157e308, -1e-400, 5e-324]"sv});
+            EXPECT_EQ (Variant::JSON::Reader{}.Read (Variant::JSON::Writer{{.fAllowNANInf = false}}.WriteAsString (edges)).GetType (),
+                       VariantValue::eArray);
         }
     }
 }
@@ -1201,22 +1220,6 @@ namespace {
             {
                 stringstream tmp;
                 tmp << encodedRep;
-                if (Debug::IsRunningUnderValgrind ()) {
-                    // valgrind holds long double in 64 bits, so isinf (long double) misses an infinity (it compares with LDBL_MAX,
-                    // infinite there): the writer writes it unquoted, as a number - which the reader may refuse ("-inf"), or read back
-                    // as another value
-                    optional<VariantValue> vOut;
-                    try {
-                        vOut = DataExchange::Variant::JSON::Reader{}.Read (tmp);
-                    }
-                    catch (...) {
-                        // vOut stays empty
-                    }
-                    if (vOut != v) {
-                        SkipTestPart ("NaN and infinity round trip not checked under valgrind (it holds a long double in 64 bits)");
-                    }
-                    return;
-                }
                 EXPECT_EQ (DataExchange::Variant::JSON::Reader{}.Read (tmp), v);
             }
         };
@@ -1739,20 +1742,6 @@ namespace {
 namespace {
     using DataExchange::Variant::XML::Binding;
 
-    // a Float anywhere in it - under valgrind, which holds long double in 64 bits, such a value need not survive text and back
-    bool HasFloat_ (const Binding& b)
-    {
-        if (b.fType == VariantValue::eFloat) {
-            return true;
-        }
-        for (const Binding::Member& m : b.fMembers) {
-            if (m.fBinding != nullptr and HasFloat_ (*m.fBinding)) {
-                return true;
-            }
-        }
-        return (b.fItems != nullptr and HasFloat_ (*b.fItems)) or (b.fDefaultArrayItems != nullptr and HasFloat_ (*b.fDefaultArrayItems));
-    }
-
     // equal, and of the same type all the way down - VariantValue's == calls 3 and 3.0 equal (it compares them Normalize ()d,
     // each number as a float)
     bool SameTyped_ (const VariantValue& a, const VariantValue& b)
@@ -1889,13 +1878,13 @@ namespace {
                 case VariantValue::eUnsignedInteger:
                     return VariantValue{uniform_int_distribution<unsigned long long>{0, numeric_limits<unsigned long long>::max ()}(fRandom)};
                 case VariantValue::eFloat: {
-                    static const long double kSome_[] = {0.0L,
-                                                         -1.5L,
-                                                         1e300L,
-                                                         numeric_limits<long double>::max (),
-                                                         numeric_limits<long double>::denorm_min (),
-                                                         numeric_limits<long double>::infinity ()};
-                    return VariantValue{Pick (2) == 0 ? kSome_[Pick (size (kSome_))] : uniform_real_distribution<long double>{-1e10L, 1e10L}(fRandom)};
+                    static const double kSome_[] = {0.0,
+                                                    -1.5,
+                                                    1e300,
+                                                    numeric_limits<double>::max (),
+                                                    numeric_limits<double>::denorm_min (),
+                                                    numeric_limits<double>::infinity ()};
+                    return VariantValue{Pick (2) == 0 ? kSome_[Pick (size (kSome_))] : uniform_real_distribution<double>{-1e10, 1e10}(fRandom)};
                 }
                 case VariantValue::eDate:
                     return VariantValue{Time::Date{chrono::year{static_cast<int> (1900 + Pick (300))}, chrono::month{1 + Pick (12)},
@@ -2214,10 +2203,25 @@ namespace {
                 (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv, attrInNS}}, .fNamespacePrefixes = {{kNS, "p"sv}}}.IsComplete ()));
         }
         {
+            // a Float reads as the JSON Reader reads a number: the nearest double - 0 where too small for one, with its sign - and
+            // none at all where too large for one; nan and inf, as the Writer writes them, as such
+            const Binding floatMember{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"f"sv, leaf (VariantValue::eFloat)}}};
+            auto          read = [&] (const string& text) {
+                return Reader{floatMember}.Read (String{"<a><f>"s + text + "</f></a>"s}).As<VVMap> ()["f"sv].As<double> ();
+            };
+            EXPECT_EQ (read ("0.1"), 0.1);
+            EXPECT_EQ (read ("1.7976931348623157e308"), numeric_limits<double>::max ());
+            EXPECT_EQ (read ("1e-400"), 0.0);
+            EXPECT_TRUE (signbit (read ("-1e-400")));
+            EXPECT_EQ (read ("-inf"), -numeric_limits<double>::infinity ());
+            EXPECT_TRUE (isnan (read ("nan")));
+            EXPECT_THROW (read ("1e400"), BadFormatException);
+            EXPECT_THROW (read ("x"), BadFormatException);
+        }
+        {
             // the claim itself - every value of a complete Binding's type reads back exactly - over random complete Bindings, and
             // random values of each
             CompleteBindings_ g{20261015};
-            unsigned int      floatsNotCheckedUnderValgrind = 0;
             for (unsigned int i = 0; i < 300; ++i) {
                 Binding b = g.Make (3, false);
                 b.fName   = "root"sv;
@@ -2227,15 +2231,11 @@ namespace {
                     String       xml = Writer{{.fBinding = b}}.WriteAsString (v);
                     try {
                         VariantValue back = Reader{b}.Read (xml);
-                        const bool   same = SameTyped_ (back, CompleteBindings_::Expected (v, b));
-                        if (not same and Debug::IsRunningUnderValgrind () and HasFloat_ (b)) {
-                            ++floatsNotCheckedUnderValgrind; // as JSONONLY_Test_09_ReadWriteNANShouldNotFail_: long double held in 64 bits
-                            continue;
-                        }
-                        EXPECT_TRUE (same) << "Binding: " << b.ToString ().AsUTF8<string> () << endl
-                                           << "value:   " << Characters::ToString (v).AsUTF8<string> () << endl
-                                           << "read:    " << Characters::ToString (back).AsUTF8<string> () << endl
-                                           << "xml:     " << xml.AsUTF8<string> ();
+                        EXPECT_TRUE (SameTyped_ (back, CompleteBindings_::Expected (v, b)))
+                            << "Binding: " << b.ToString ().AsUTF8<string> () << endl
+                            << "value:   " << Characters::ToString (v).AsUTF8<string> () << endl
+                            << "read:    " << Characters::ToString (back).AsUTF8<string> () << endl
+                            << "xml:     " << xml.AsUTF8<string> ();
                     }
                     catch (const std::exception& e) {
                         ADD_FAILURE () << "read threw " << e.what () << endl
@@ -2243,9 +2243,6 @@ namespace {
                                        << "xml:     " << xml.AsUTF8<string> ();
                     }
                 }
-            }
-            if (floatsNotCheckedUnderValgrind != 0) {
-                SkipTestPart ("round trips with a Float not checked under valgrind (it holds a long double in 64 bits)");
             }
         }
     }
@@ -2408,12 +2405,7 @@ namespace {
             VariantValue v   = numeric_limits<T>::lowest ();
             VariantValue vs  = v.As<String> ();
             VariantValue vrt = vs.As<T> ();
-            if (Debug::IsRunningUnderValgrind () and v != vrt) {
-                SkipTestPart ("lowest () round trip not checked under valgrind (it holds a long double in 64 bits)");
-            }
-            else {
-                EXPECT_EQ (v, vrt);
-            }
+            EXPECT_EQ (v, vrt);
         }
         {
             VariantValue v   = numeric_limits<T>::min ();
@@ -2425,12 +2417,7 @@ namespace {
             VariantValue v   = numeric_limits<T>::max ();
             VariantValue vs  = v.As<String> ();
             VariantValue vrt = vs.As<T> ();
-            if (Debug::IsRunningUnderValgrind () and v != vrt) {
-                SkipTestPart ("max () round trip not checked under valgrind (it holds a long double in 64 bits)");
-            }
-            else {
-                EXPECT_EQ (v, vrt);
-            }
+            EXPECT_EQ (v, vrt);
         }
     }
     GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test3_VariantValue)

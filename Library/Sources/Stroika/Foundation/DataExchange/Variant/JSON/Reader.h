@@ -80,6 +80,11 @@ namespace Stroika::Foundation::DataExchange::Variant::JSON {
      *
      *  \note   Any JSON object can be represented as as VariantValue object, and unambiguously mapped back to the same JSON.
      *
+     *  \note   A number reads as an integer where it is one that fits 64 bits, else as the nearest double - 0 where it is too small
+     *          for one, as JSON's parsers read it (RFC 8259 has a parser approximate a number within the precision it has). One too
+     *          large for a double is a BadFormatException, as is a malformed one: never infinity or NaN, which JSON cannot write as
+     *          numbers - so a Writer can write whatever is read. Each parser (ReaderOptions::Algorithm) reads them so.
+     *
      *  \note   Aliases: JSONReader, JSON Reader, JSON-Reader.
      *
      *  \note   If the inputStream which is 'Read' is seekable, it will automatically be positioned to the end

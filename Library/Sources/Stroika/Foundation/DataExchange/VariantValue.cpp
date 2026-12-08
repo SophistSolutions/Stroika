@@ -27,13 +27,6 @@ using Memory::MakeSharedPtr;
 // see Satisfies Concepts:
 static_assert (regular<VariantValue>);
 
-namespace {
-    // Mimic private class values - but cannot reference directly cuz private and this isn't part of the class
-    using IntegerType_         = long long int;
-    using UnsignedIntegerType_ = unsigned long long int;
-    using FloatType_           = long double;
-}
-
 template <typename T>
 struct VariantValue::TIRep_ final : VariantValue::IRep_, public Memory::UseBlockAllocationIfAppropriate<TIRep_<T>> {
     template <typename FWD>
@@ -138,31 +131,6 @@ VariantValue::VariantValue (unsigned long long int val)
     : fType_{Type::eUnsignedInteger}
     , fUnsignedInteger_{val}
 {
-}
-
-VariantValue::VariantValue (float val)
-    : VariantValue{static_cast<FloatType_> (val)}
-{
-}
-
-VariantValue::VariantValue (double val)
-    : VariantValue{static_cast<FloatType_> (val)}
-{
-}
-
-VariantValue::VariantValue (long double val)
-    : fType_{Type::eFloat}
-{
-    const FloatType_ f = val;
-    memcpy (fInlineBytes_, &f, sizeof (f));
-}
-
-VariantValue::FloatType_ VariantValue::Float_ () const
-{
-    Require (fType_ == Type::eFloat);
-    FloatType_ f;
-    memcpy (&f, fInlineBytes_, sizeof (f));
-    return f;
 }
 
 VariantValue::VariantValue (const Date& val)
@@ -288,7 +256,7 @@ bool VariantValue::empty () const
             return Shared_<Memory::BLOB> ().empty ();
         }
         case Type::eFloat: {
-            return isnan (Float_ ());
+            return isnan (fFloat_);
         }
         case Type::eDate: {
             return false; // cannot be empty (a change since Stroika v2.1d11 - used to be v->fVal.empty ())
@@ -377,7 +345,7 @@ VariantValue VariantValue::ConvertTo (Type to) const
         case Type::eUnsignedInteger:
             return As<unsigned int> ();
         case Type::eFloat:
-            return As<FloatType_> ();
+            return As<FloatType> ();
         case Type::eDate:
             return As<Time::Date> ();
         case Type::eDateTime:
@@ -410,7 +378,7 @@ VariantValue VariantValue::Normalize () const
         case Type::eFloat: {
             // tricky case - nans and infs must be converted to strings, because they cannot be emitted in JSON as 'numbers'
             // and so when are read back, they are read back as strings.
-            FloatType_ f = As<FloatType_> ();
+            FloatType f = As<FloatType> ();
             if (std::isnan (f) or std::isinf (f)) {
                 return Characters::ToString (f);
             }
@@ -451,7 +419,7 @@ Memory::BLOB VariantValue::AsBLOB_ () const
     }
 }
 
-VariantValue::IntegerType_ VariantValue::AsInteger_ () const
+VariantValue::IntegerType VariantValue::AsInteger_ () const
 {
     switch (fType_) {
         case Type::eNull: {
@@ -461,7 +429,7 @@ VariantValue::IntegerType_ VariantValue::AsInteger_ () const
             return fBoolean_;
         }
         case Type::eFloat: {
-            return Math::Round<VariantValue::IntegerType_> (Float_ ());
+            return Math::Round<VariantValue::IntegerType> (fFloat_);
         }
         case Type::eInteger: {
             return fInteger_;
@@ -470,7 +438,7 @@ VariantValue::IntegerType_ VariantValue::AsInteger_ () const
             return fUnsignedInteger_;
         }
         case Type::eString: {
-            return Characters::Number::ParseQuietly<IntegerType_> (Shared_<String> ()).value_or (0);
+            return Characters::Number::ParseQuietly<IntegerType> (Shared_<String> ()).value_or (0);
         }
         default: {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
@@ -481,14 +449,14 @@ VariantValue::IntegerType_ VariantValue::AsInteger_ () const
     }
 }
 
-VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
+VariantValue::UnsignedIntegerType VariantValue::AsUnsignedInteger_ () const
 {
     switch (fType_) {
         case Type::eNull: {
             return 0;
         }
         case Type::eFloat: {
-            return Math::Round<VariantValue::UnsignedIntegerType_> (Float_ ());
+            return Math::Round<VariantValue::UnsignedIntegerType> (fFloat_);
         }
         case Type::eInteger: {
             return fInteger_;
@@ -499,7 +467,7 @@ VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
         case Type::eString: {
             // not sure this is right for high order bit set for unsigned long long?
             // --LGP 2013-08-25
-            return Characters::Number::ParseQuietly<UnsignedIntegerType_> (Shared_<String> ()).value_or (0);
+            return Characters::Number::ParseQuietly<UnsignedIntegerType> (Shared_<String> ()).value_or (0);
         }
         default: {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
@@ -510,24 +478,25 @@ VariantValue::UnsignedIntegerType_ VariantValue::AsUnsignedInteger_ () const
     }
 }
 
-VariantValue::FloatType_ VariantValue::AsFloatType_ () const
+VariantValue::FloatType VariantValue::AsFloatType_ () const
 {
     switch (fType_) {
         case Type::eNull: {
-            return Math::nan<FloatType_> ();
+            return Math::nan<FloatType> ();
         }
         case Type::eInteger: {
-            return static_cast<FloatType_> (fInteger_);
+            return static_cast<FloatType> (fInteger_);
         }
         case Type::eUnsignedInteger: {
-            return static_cast<FloatType_> (fUnsignedInteger_);
+            return static_cast<FloatType> (fUnsignedInteger_);
         }
         case Type::eFloat: {
-            return Float_ ();
+            return fFloat_;
         }
         case Type::eString: {
-            // NB. this may return NAN if string not a well-formed number (including empty string case)
-            return Characters::Number::ParseQuietly<FloatType_> (Shared_<String> ()).value_or (NAN);
+            // as the readers read a number: 0 where it is too small for a FloatType; NAN where it is too large, or not a number
+            // at all (the empty string too)
+            return Characters::Number::ParseQuietly<FloatType> (Shared_<String> (), {.fUnderflowToZero = true}).value_or (NAN);
         }
         default: {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
@@ -608,7 +577,7 @@ boost::json::value VariantValue::AsBoostJSONValue_ () const
             return fUnsignedInteger_;
         }
         case Type::eFloat: {
-            return static_cast<double> (Float_ ());
+            return fFloat_;
         }
         case Type::eBLOB:
         case Type::eDate:
@@ -662,7 +631,7 @@ String VariantValue::AsString_ () const
         }
         case Type::eFloat: {
             using namespace Characters;
-            return Characters::ToString (Float_ (), Number::FloatToStringOptions::kRoundTrip);
+            return Characters::ToString (fFloat_, Number::FloatToStringOptions::kRoundTrip);
         }
         case Type::eDate: {
             return fDate_.Format (Date::kISO8601Format);
@@ -757,7 +726,7 @@ bool Stroika::Foundation::DataExchange::VariantValue::EqualsComparer::operator()
         case VariantValue::eBoolean:
             return ln.As<bool> () == rn.As<bool> ();
         case VariantValue::eFloat:
-            return Math::NearlyEquals (ln.As<FloatType_> (), rn.As<FloatType_> ());
+            return Math::NearlyEquals (ln.As<FloatType> (), rn.As<FloatType> ());
         case VariantValue::eString:
             return ln.As<String> () == rn.As<String> ();
         case VariantValue::eArray: {
@@ -802,8 +771,8 @@ weak_ordering VariantValue::ThreeWayComparer::operator() (const VariantValue& lh
             return ln.As<bool> () <=> rn.As<bool> ();
         case VariantValue::eFloat: {
             // explicit test so we can do NearlyEquals()
-            FloatType_ l = ln.As<FloatType_> ();
-            FloatType_ r = rn.As<FloatType_> ();
+            FloatType l = ln.As<FloatType> ();
+            FloatType r = rn.As<FloatType> ();
             if (Math::NearlyEquals (l, r)) {
                 return weak_ordering::equivalent;
             }

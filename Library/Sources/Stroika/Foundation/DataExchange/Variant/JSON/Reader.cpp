@@ -247,20 +247,18 @@ namespace {
         if (isInteger) {
             // unsigned where there is no '-', for its wider range
             if (initialChar == kDash_) {
-                if (auto i = Number::ParseQuietly<long long int> (tmpData)) [[likely]] {
+                if (auto i = Number::ParseQuietly<VariantValue::IntegerType> (tmpData)) [[likely]] {
                     return VariantValue{*i};
                 }
             }
-            else if (auto u = Number::ParseQuietly<unsigned long long int> (tmpData)) [[likely]] {
+            else if (auto u = Number::ParseQuietly<VariantValue::UnsignedIntegerType> (tmpData)) [[likely]] {
                 return VariantValue{*u};
             }
             // past 64 bits (JSON's integers have no limit): read as floating point, as boost's parser does
-            if (auto f = Number::ParseQuietly<long double> (tmpData)) {
-                return VariantValue{*f};
-            }
-            return VariantValue{0};
         }
-        return VariantValue{Number::ParseQuietly<long double> (tmpData).value_or (NAN)};
+        // the nearest double - 0 where the number is too small for one, as JSON's parsers read it; an error where it is too large
+        // for one, or is not a number at all: never infinity or NaN, which JSON cannot write as numbers
+        return VariantValue{Number::Parse<VariantValue::FloatType> (tmpData, {.fUnderflowToZero = true})};
     }
 
     // NOTE: THIS STARTS SEEKED JUST PAST OPENING '{'
@@ -617,8 +615,14 @@ namespace {
             AddCompleteValue_ (VariantValue{u});
             return true;
         }
-        bool on_double (double d, [[maybe_unused]] string_view s, [[maybe_unused]] error_code& ec)
+        bool on_double (double d, [[maybe_unused]] string_view s, error_code& ec)
         {
+            static_assert (same_as<VariantValue::FloatType, double>, "boost::json gives each number as a double");
+            if (isinf (d)) [[unlikely]] {
+                // a number too large for a double, which boost reads as infinity: an error, as Stroika's own parser has it
+                ec = boost::json::error::number_too_large;
+                return false;
+            }
             AddCompleteValue_ (VariantValue{d});
             return true;
         }
@@ -793,7 +797,9 @@ public:
         constexpr bool kUseSAX_ = true; // experimentally, on windows, sax about 10% faster than stream_parser/convert way
         try {
             if constexpr (kUseSAX_) {
-                json::basic_parser<BoostSAXHandler_> p{json::parse_options{}};
+                // precise: each number the nearest double, as Stroika's own parser reads it - boost's default (imprecise) misreads
+                // many doubles' shortest text by an ulp or more, so a double written exactly would not read back (boost 1.92)
+                json::basic_parser<BoostSAXHandler_> p{json::parse_options{.numbers = json::number_precision::precise}};
                 const size_t                         targetChunkSize = std::size (buf);
                 size_t                               actualChunkSize;
                 boost::system::error_code            ec;

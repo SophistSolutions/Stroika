@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <bit>
+#include <cfloat>
 #include <chrono>
 #include <cmath>
 #include <compare>
@@ -18,6 +19,9 @@
 #include <type_traits>
 #include <utility>
 
+#if not(DBL_MANT_DIG == 53 and FLT_RADIX == 2) and defined(__STDCPP_FLOAT64_T__)
+#include <stdfloat>
+#endif
 #if __cpp_lib_expected >= 202211L
 #include <expected>
 #else
@@ -86,6 +90,22 @@ namespace Stroika::Foundation::Common::StdCompat {
     using zoned_time = TZDB::zoned_time<DURATION>;
     template <typename DURATION>
     using local_time = TZDB::local_time<DURATION>;
+
+    /**
+     *  \brief IEEE 754 binary64 - what C++23's std::float64_t names: double wherever double is binary64 (every platform Stroika
+     *         supports), else std::float64_t.
+     *
+     *  Not std::float64_t itself where a compiler has both (g++ since 13): there std::float64_t is a type distinct from double,
+     *  which templates written for the standard floating point types (Characters::Number, Math) do not take.
+     */
+#if DBL_MANT_DIG == 53 and FLT_RADIX == 2
+    using float64_t = double;
+#elif defined(__STDCPP_FLOAT64_T__)
+    using float64_t = std::float64_t;
+#else
+    static_assert (false, "Stroika needs an IEEE 754 binary64 type: double is not one here, and there is no std::float64_t");
+#endif
+    static_assert (numeric_limits<float64_t>::is_iec559 and numeric_limits<float64_t>::digits == 53);
 
     /**
      * \brief Logically the C++ standard BasicLockable named requirement, but that was not included in std c++ library

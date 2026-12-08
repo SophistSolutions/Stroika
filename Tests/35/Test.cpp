@@ -180,6 +180,33 @@ namespace {
             EXPECT_NE (VariantValue{8}, VariantValue{9}); // FAILED: Ensure; EqualsComparer{}(*this, rhs) == (ThreeWayComparer{}(*this, rhs) == 0);
         }
         {
+            // a float is a double (binary64) on every platform, whatever long double is there: a long double passes through at
+            // double precision, As<long double> () widens the double, and text is read as a double too
+            const long double third = 1.0L / 3;
+            EXPECT_EQ (VariantValue{third}.As<String> (), "0.3333333333333333"sv);
+            EXPECT_EQ (VariantValue{third}.As<long double> (), static_cast<long double> (1.0 / 3));
+            EXPECT_EQ (VariantValue{0.1L}.As<long double> (), static_cast<long double> (0.1));
+            EXPECT_EQ (VariantValue{"0.1"sv}.As<long double> (), static_cast<long double> (0.1));
+            EXPECT_EQ (VariantValue{third}, VariantValue{1.0 / 3});
+            // so a value's text is the same everywhere - the shortest that reads back - and reads back as exactly that double
+            EXPECT_EQ (VariantValue{0.1 + 0.2}.As<String> (), "0.30000000000000004"sv);
+            for (double d : {0.1, 1.0 / 3, 0.1 + 0.2, -2.5, 1e300, numeric_limits<double>::max (), numeric_limits<double>::min (),
+                             numeric_limits<double>::denorm_min ()}) {
+                const String text = VariantValue{d}.As<String> ();
+                EXPECT_EQ (VariantValue{text}.As<double> (), d) << text.AsUTF8<string> ();
+            }
+            // a long double out of double's range is infinity or 0 as a double, as static_cast<double> makes it
+            if constexpr (numeric_limits<long double>::max_exponent > numeric_limits<double>::max_exponent) {
+                EXPECT_EQ (VariantValue{numeric_limits<long double>::max ()}.As<double> (), numeric_limits<double>::infinity ());
+                EXPECT_EQ (VariantValue{numeric_limits<long double>::denorm_min ()}.As<double> (), 0.0);
+            }
+            // text out of double's range, as the readers read a number: 0 where too small for a double, with its sign; not a
+            // double - nan - where too large
+            EXPECT_EQ (VariantValue{"1e-400"sv}.As<double> (), 0.0);
+            EXPECT_TRUE (signbit (VariantValue{"-1e-400"sv}.As<double> ()));
+            EXPECT_TRUE (isnan (VariantValue{"1e400"sv}.As<double> ()));
+        }
+        {
             // VariantValue (bool) takes exactly a bool: any pointer converts to bool, but must not quietly become VariantValue{true}
             EXPECT_TRUE ((convertible_to<bool, VariantValue>));
             EXPECT_EQ (VariantValue{true}.GetType (), VariantValue::eBoolean);
