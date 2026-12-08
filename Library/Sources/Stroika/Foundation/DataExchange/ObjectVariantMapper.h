@@ -715,6 +715,10 @@ namespace Stroika::Foundation::DataExchange {
          * 
          *  \note furtherDerivedClass operations to type performed AFTER the argument ones here, so that they can change values
          *        (either map to or from object) done in the base 'class' or set of properties being extended.
+         *
+         *  \note FromObject gives the fields in the order fieldDescriptions lists them (a Mapping_InsertionOrderedHashTable), so JSON
+         *        written from a struct follows its declaration, where fieldDescriptions does; AddSubClass's come after its base
+         *        class's. Where ClassMapperOptions::fBeforeFrom gives the map, they are added to that map, in whatever order it keeps.
          */
         template <typename CLASS>
         nonvirtual void AddClass (const Traversal::Iterable<StructFieldInfo>& fieldDescriptions, const ClassMapperOptions<CLASS>& mapperOptions = {});

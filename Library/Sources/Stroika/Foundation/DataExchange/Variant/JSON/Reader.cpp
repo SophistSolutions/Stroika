@@ -15,7 +15,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_HashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Support/ReserveTweaks.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -35,13 +35,20 @@ using namespace Stroika::Foundation::Memory;
 using namespace Stroika::Foundation::Streams;
 using namespace Stroika::Foundation::Traversal;
 
-using Containers::Concrete::Mapping_HashTable;
+using Containers::Concrete::Mapping_InsertionOrderedHashTable;
 using Memory::MakeSharedPtr;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
+
+    /*
+     *  An object's members, as each parser reads them: in the order the document gives them, so a document read and written back
+     *  keeps its order (a key given twice is its last value, in its first place). Built directly - an Add with no virtual call -
+     *  then moved into a Mapping_InsertionOrderedHashTable
+     */
+    using ObjectMembers_ = Mapping_InsertionOrderedHashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<>;
 
     /*
      * Parse strategy:
@@ -264,7 +271,7 @@ namespace {
     // NOTE: THIS STARTS SEEKED JUST PAST OPENING '{'
     VariantValue Reader_Object_ (MyBufferedStreamReader_& in)
     {
-        Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<> result; // slight tweak using stl map, and move-construct Stroika map at the end
+        ObjectMembers_ result;
 
         // accumulate elements, and check for close-array
         enum LookingFor {
@@ -291,7 +298,7 @@ namespace {
                     Assert (curName == nullopt);
                     if (nextChar == '}') {
                         in.AdvanceOne (); // finished object
-                        return VariantValue{Mapping_HashTable<String, VariantValue>{move (result)}};
+                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (result)}};
                     }
                     else if (nextChar == '\"') [[likely]] {
                         curName = Reader_String_ (in); // starting a new data member (with a string)
@@ -307,7 +314,7 @@ namespace {
                     Assert (curName == nullopt);
                     if (nextChar == '}') {
                         in.AdvanceOne (); // finished object
-                        return VariantValue{Mapping_HashTable<String, VariantValue>{move (result)}};
+                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (result)}};
                     }
                     else if (nextChar == ',') [[likely]] {
                         in.AdvanceOne (); // consume it, and look for name next (start of next object member)
@@ -332,7 +339,7 @@ namespace {
                 case eValue: {
                     Assert (curName);
                     // dont care what the character is, read a new value
-                    result.insert ({ValueOf (curName), Reader_value_ (in)});
+                    result.Add (ValueOf (curName), Reader_value_ (in));
                     curName = nullopt;
                     lf      = eComma; // and look for another field/data member
                 } break;
@@ -552,7 +559,7 @@ namespace {
         bool on_object_end ([[maybe_unused]] std::size_t n, [[maybe_unused]] error_code& ec)
         {
             Assert (fStack_.top ().GetContextType () == Context_::eMap);
-            Assert (fStack_.top ().PeekAccumObj_ ().size () == n);
+            Assert (fStack_.top ().PeekAccumObj_ ().size () <= n); // n counts the members parsed: a key given twice, twice
             PopContext_ ();
             return true;
         }
@@ -674,7 +681,7 @@ namespace {
                     t.PeekAccumVector_ ().push_back (v);
                     break;
                 case Context_::eMap:
-                    t.PeekAccumObj_ ().insert ({t.fKey, v});
+                    t.PeekAccumObj_ ().Add (t.fKey, v);
                     break;
                 case Context_::eSimple:
                     t.PeekSimpleValue_ () = v;
@@ -693,7 +700,7 @@ namespace {
                     case Context_::eArray:
                         return VariantValue{move (t.PeekAccumVector_ ())};
                     case Context_::eMap:
-                        return VariantValue{Mapping_HashTable<String, VariantValue>{move (t.PeekAccumObj_ ())}};
+                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (t.PeekAccumObj_ ())}};
                     case Context_::eSimple:
                         return t.PeekSimpleValue_ ();
                     default:
@@ -733,7 +740,7 @@ namespace {
                         fVV_ = vector<VariantValue>{};
                         break;
                     case eMap:
-                        fVV_ = Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<>{};
+                        fVV_ = ObjectMembers_{};
                         break;
                 }
                 Ensure (ct == GetContextType ()); // ensure ContextType_ enum in same order as variant<> arguments
@@ -752,10 +759,10 @@ namespace {
                 Require (GetContextType () == eArray);
                 return get<vector<VariantValue>> (fVV_);
             }
-            Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<>& PeekAccumObj_ ()
+            ObjectMembers_& PeekAccumObj_ ()
             {
                 Require (GetContextType () == eMap);
-                return get<Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<>> (fVV_);
+                return get<ObjectMembers_> (fVV_);
             }
             VariantValue& PeekSimpleValue_ ()
             {
@@ -764,7 +771,7 @@ namespace {
             }
 
             // use variant to save construct/destruct of unneeded parts
-            variant<VariantValue, vector<VariantValue>, Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<>> fVV_;
+            variant<VariantValue, vector<VariantValue>, ObjectMembers_> fVV_;
 
             String fKey; // only allowed of context type = eMap (so COULD embed in above variant, but KISS) - also could use optional<String> which would help some things and make others worse...
         };

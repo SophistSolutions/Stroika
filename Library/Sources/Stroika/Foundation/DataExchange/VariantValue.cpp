@@ -6,7 +6,7 @@
 
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_HashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Cryptography/Encoding/Algorithm/Base64.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Debug/Cast.h"
@@ -222,12 +222,15 @@ namespace {
                 return VariantValue{Containers::Concrete::Sequence_stdvector<VariantValue>{std::move (r)}};
             } break;
             case json::kind::object: {
+                // a boost::json::object keeps its members in the order they were added - as parsed, the document's - and so does
+                // this: built directly (an Add with no virtual call), then moved into a Mapping_InsertionOrderedHashTable
                 const auto& o = val.as_object ();
-                Containers::Concrete::Mapping_HashTable<String, VariantValue>::DEFAULT_HASHTABLE<> r; // performance tweak, add in STL, avoiding virtual calls for each add, and then move to Stroika mapping
+                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<> r;
+                r.reserve (o.size ());
                 for (const auto& i : o) {
-                    r.insert ({String::FromUTF8 (span{i.key ()}), mk_ (i.value ())});
+                    r.Add (String::FromUTF8 (span{i.key ()}), mk_ (i.value ()));
                 }
-                return VariantValue{Containers::Concrete::Mapping_HashTable<String, VariantValue>{std::move (r)}};
+                return VariantValue{Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue>{std::move (r)}};
             } break;
             default:
                 AssertNotReached ();

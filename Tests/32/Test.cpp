@@ -8,9 +8,14 @@
 #include <random>
 #include <sstream>
 
+#if qStroika_HasComponent_boost
+#include <boost/json/parse.hpp>
+#endif
+
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/LineEndings.h"
 #include "Stroika/Foundation/Characters/RegularExpression.h"
+#include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Common/Locale.h"
 #include "Stroika/Foundation/Containers/Association.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
@@ -922,6 +927,48 @@ namespace {
             EXPECT_EQ (Variant::JSON::Reader{}.Read (Variant::JSON::Writer{{.fAllowNANInf = false}}.WriteAsString (edges)).GetType (),
                        VariantValue::eArray);
         }
+    }
+}
+
+namespace {
+    /*
+     *  Each parser reads an object's members in the order the document gives them, so JSON read and written back keeps its
+     *  order - as JavaScript objects and Python dicts do. A key given twice reads as its last value, in its first place.
+     */
+    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_MemberOrderByEachParser_)
+    {
+        Debug::TraceContextBumper                       ctx{"JSON_ONLY_MemberOrderByEachParser_"};
+        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
+#if __has_include("boost/json.hpp")
+        algorithms.push_back (Variant::JSON::eBoost);
+#endif
+        // each document as this Writer writes it, so reading and writing it back gives the same text
+        const Variant::JSON::Writer writer{{.fPrettyPrint = false}};
+        // more members than a table holds with no index (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
+        Characters::StringBuilder many{"{"sv};
+        for (int i = 20; i > 0; --i) {
+            many << "\"k{}\" : {}{}"_f(i, i, i > 1 ? ","sv : ""sv);
+        }
+        many << "}"sv;
+        const vector<String> documents{
+            R"({"zebra" : 1,"apple" : 2,"mango" : 3})"sv,
+            R"({"z" : {"b" : true,"a" : null},"y" : [{"d" : "x","c" : 2.5}],"x" : []})"sv,
+            many.str (),
+        };
+        for (auto algorithm : algorithms) {
+            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
+            for (const String& document : documents) {
+                EXPECT_EQ (writer.WriteAsString (reader.Read (document)), document) << Characters::ToString (algorithm);
+            }
+            EXPECT_EQ (writer.WriteAsString (reader.Read (String{R"({"zebra" : 1,"apple" : 2,"zebra" : 3})"sv})), R"({"zebra" : 3,"apple" : 2})"sv)
+                << Characters::ToString (algorithm);
+        }
+#if qStroika_HasComponent_boost
+        // ... and a boost::json::value, whose objects keep their members' order too, converts to a VariantValue in that order
+        for (const String& document : documents) {
+            EXPECT_EQ (writer.WriteAsString (VariantValue{boost::json::parse (document.AsUTF8<string> ())}), document);
+        }
+#endif
     }
 }
 
@@ -2392,6 +2439,23 @@ namespace {
         }
         // ... and the Reader throws on mixed content there too, as with no text member
         EXPECT_THROW (Reader{kTextAndElement}.Read (String{"<a>x<e>y</e></a>"sv}), BadFormatException);
+    }
+
+    /*
+     *  Read with no Binding, an element's members are in the order the document gives them - so a document read and written
+     *  back keeps its order
+     */
+    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_MemberOrder_)
+    {
+        using DataExchange::Variant::XML::Reader;
+        using DataExchange::Variant::XML::Writer;
+        Characters::StringBuilder xml{"<doc>\n    <zebra>1</zebra>\n    <apple>\n        <b>x</b>\n        <a>y</a>\n    </apple>\n    <mango>3</mango>\n"sv};
+        // more members than a table holds with no index (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
+        for (int i = 12; i > 0; --i) {
+            xml << "    <k{}>{}</k{}>\n"_f(i, i, i);
+        }
+        xml << "</doc>\n"sv;
+        EXPECT_EQ (Writer{}.WriteAsString (Reader{}.Read (xml.str ())), xml.str ());
     }
 }
 #endif

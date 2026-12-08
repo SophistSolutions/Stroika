@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/StdCompat.h"
 #include "Stroika/Foundation/Containers/Adapters/Adder.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
@@ -1105,13 +1106,14 @@ namespace Stroika::Foundation::DataExchange {
         String upperBoundLabel = options.fUpperBoundFieldName;
         FromObjectMapperType<RANGE_TYPE> fromObjectMapper = [=] (const ObjectVariantMapper& mapper, const RANGE_TYPE* fromObjOfTypeT) -> VariantValue {
             RequireNotNull (fromObjOfTypeT);
-            Mapping<String, VariantValue> m;
             if (fromObjOfTypeT->empty ()) {
                 return VariantValue{};
             }
             else {
                 using value_type = typename RANGE_TYPE::value_type;
                 FromObjectMapperType<value_type> valueMapper{mapper.FromObjectMapper<value_type> ()};
+                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> m; // lower bound, then upper - as a class's fields are
+                m.reserve (2);
                 m.Add (lowerBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetLowerBound ()));
                 m.Add (upperBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetUpperBound ()));
                 return VariantValue{m};
@@ -1189,10 +1191,16 @@ namespace Stroika::Foundation::DataExchange {
                 Execution::LazyEvalActivity{[&] () -> String { return "Encoding {:.50}"_f(type_index{typeid (CLASS)}); }};
             Execution::DeclareActivity da{&decodingClassActivity};
 #endif
-            Mapping<String, VariantValue> m;
-            if (options.fBeforeFrom) [[unlikely]] {
-                m = options.fBeforeFrom (mapper, fromObjOfTypeT).template As<Mapping<String, VariantValue>> (); // so we can extend
-            }
+            // the fields in the order given - so JSON written from a struct follows its declaration - added to fBeforeFrom's map (a
+            // base class's, for AddSubClass) where there is one, so after its members, in whatever order that map keeps
+            Mapping<String, VariantValue> m = [&] () -> Mapping<String, VariantValue> {
+                if (options.fBeforeFrom) [[unlikely]] {
+                    return options.fBeforeFrom (mapper, fromObjOfTypeT).template As<Mapping<String, VariantValue>> ();
+                }
+                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> r;
+                r.reserve (fields.size ());
+                return r;
+            }();
             for (const auto& i : fields) {
                 if constexpr (Stroika_Foundation_DataExchange_ObjectVariantMapper_USE_NOISY_TRACE_IN_THIS_MODULE_) {
                     DbgTrace ("fieldname = {}, offset={}"_f, i.fSerializedFieldName_, i.fFieldMetaInfo_);

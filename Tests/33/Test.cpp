@@ -1060,6 +1060,52 @@ namespace {
         mapper.ToObject (mapper.FromObject (Sequence<int>{4}), &s);
         EXPECT_EQ (s, (Sequence<int>{4}));
     }
+
+    /*
+     *  A class's fields are written in the order AddClass lists them, a subclass's after its base class's - so JSON written from
+     *  a struct follows its declaration - and a Range's bounds lower, then upper
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, FieldOrder_)
+    {
+        Debug::TraceContextBumper ctx{"FieldOrder_"};
+        using Traversal::Range;
+        struct Base_ {
+            int fZebra{1};
+            int fApple{2};
+            int fMango{3};
+            int fKiwi{4};
+            int fBanana{5};
+            int fLime{6};
+        };
+        // more fields than a table holds with no index (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
+        struct Derived_ : Base_ {
+            int fYam{7};
+            int fFig{8};
+            int fDate{9};
+            int fCherry{10};
+        };
+        ObjectVariantMapper mapper;
+        mapper.AddClass<Base_> ({
+            {"zebra"sv, &Base_::fZebra},
+            {"apple"sv, &Base_::fApple},
+            {"mango"sv, &Base_::fMango},
+            {"kiwi"sv, &Base_::fKiwi},
+            {"banana"sv, &Base_::fBanana},
+            {"lime"sv, &Base_::fLime},
+        });
+        mapper.AddSubClass<Derived_, Base_> ({
+            {"yam"sv, &Derived_::fYam},
+            {"fig"sv, &Derived_::fFig},
+            {"date"sv, &Derived_::fDate},
+            {"cherry"sv, &Derived_::fCherry},
+        });
+        mapper.AddCommonType<Range<int>> ();
+        const Variant::JSON::Writer writer{{.fPrettyPrint = false}};
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Base_{})), R"({"zebra" : 1,"apple" : 2,"mango" : 3,"kiwi" : 4,"banana" : 5,"lime" : 6})"sv);
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Derived_{})),
+                   R"({"zebra" : 1,"apple" : 2,"mango" : 3,"kiwi" : 4,"banana" : 5,"lime" : 6,"yam" : 7,"fig" : 8,"date" : 9,"cherry" : 10})"sv);
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Range<int>{1, 10})), R"({"LowerBound" : 1,"UpperBound" : 10})"sv);
+    }
 }
 
 namespace {

@@ -31,6 +31,10 @@ namespace Stroika::Foundation::DataExchange::Variant::XML {
      *  silently. A Binding says the rest: which members are attributes, what they are named, which are arrays however few
      *  elements a document has - and (Binding::fType) what type each value is.
      *
+     *  An object's members are in the order the document gives them (a Mapping_InsertionOrderedHashTable) - its attributes
+     *  first, in no particular order (XML gives them none), then its child elements - so a document read with no Binding and
+     *  written back keeps its order.
+     *
      *  **Whether the Binding declares a value's type changes how it reads, a great deal** (Binding::fType's table):
      *      - **No type declared** - the default - XML says nothing of one, so this guesses: **a leaf reads back as a String**
      *        (3 as "3", true as "true" - VariantValue::As, so ObjectVariantMapper's ToObject, coerces), an empty element as ""
