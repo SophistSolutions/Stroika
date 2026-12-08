@@ -3,10 +3,23 @@
  */
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
+#if qStroika_Platform_Windows
+#include <WinSock2.h>
+
+#include <Iphlpapi.h>
+
+#include <IcmpAPI.h>
+#endif
+
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Collection.h"
+#include "Stroika/Foundation/Execution/Finally.h"
+#if qStroika_Platform_Windows
+#include "Stroika/Foundation/Execution/Platform/Windows/WaitSupport.h"
+#endif
 #include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Timeout.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/ICMP.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/IP.h"
@@ -34,6 +47,10 @@ using namespace Stroika::Frameworks::NetworkMonitor::Ping;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
+
+#if defined(_MSC_VER)
+#pragma comment(lib, "Iphlpapi.lib") // IcmpCreateFile (), IcmpSendEcho2 () ...
+#endif
 
 /*
  ********************************************************************************
@@ -81,6 +98,7 @@ namespace {
         return IsV6_ (destination) ? sizeof (ICMP::V6::PacketHeader) : sizeof (ICMP::V4::PacketHeader);
     }
 
+#if not qStroika_Platform_Windows
     // An ICMP message a ping's socket received, as far as Pinger cares - read from IPv4's raw packet or an ICMPv6 message
     struct Received_ {
         enum Kind_ {
@@ -181,6 +199,7 @@ namespace {
         }
         return result;
     }
+#endif
 
     // How many hops an echo reply crossed, from the hop limit it arrived with: what its sender set, less one per hop. Which
     // starting value the sender used is a guess - the usual ones are 64, 128 and 255 - the nearest above. 0 if unknown.
@@ -197,6 +216,60 @@ namespace {
         }
         return 65 - *hopLimit;
     }
+
+#if qStroika_Platform_Windows
+    // The code (ICMP's, or ICMPv6's - RFC 4443) of the destination unreachable message whose status (IP_STATUS) Windows' ICMP
+    // API reports - nullopt for any other status, IP_DEST_UNREACHABLE too: a destination unreachable message whose code it
+    // does not say
+    optional<uint8_t> DestinationUnreachableCode_ (bool v6, IP_STATUS status)
+    {
+        if (v6) {
+            switch (status) {
+                case IP_DEST_NO_ROUTE:
+                    return 0;
+                case IP_DEST_PROHIBITED:
+                    return 1;
+                case IP_DEST_SCOPE_MISMATCH:
+                    return 2;
+                case IP_DEST_ADDR_UNREACHABLE:
+                    return 3;
+                case IP_DEST_PORT_UNREACHABLE:
+                    return 4;
+            }
+        }
+        else {
+            switch (status) {
+                case IP_DEST_NET_UNREACHABLE:
+                    return 0;
+                case IP_DEST_HOST_UNREACHABLE:
+                    return 1;
+                case IP_DEST_PROT_UNREACHABLE:
+                    return 2;
+                case IP_DEST_PORT_UNREACHABLE:
+                    return 3;
+            }
+        }
+        return nullopt;
+    }
+
+    // Throws the error Windows' ICMP API reports (by GetLastError): a Win32 error, or an IP_STATUS (IcmpAPI.h, IPExport.h) - whose
+    // numbers some Win32 errors' share (IP_BUF_TOO_SMALL is WSAHOST_NOT_FOUND), so its text comes from GetIpErrorString
+    [[noreturn]] void ThrowICMPAPIError_ (DWORD error)
+    {
+        if (error == IP_REQ_TIMED_OUT) {
+            ThrowError (errc::timed_out);
+        }
+        if (IP_STATUS_BASE < error and error <= MAX_IP_STATUS) {
+            wchar_t message[256]{};
+            DWORD   messageSize = static_cast<DWORD> (std::size (message) - 1);
+            if (::GetIpErrorString (error, message, &messageSize) != NO_ERROR) {
+                message[0] = '\0';
+            }
+            Execution::Throw (Execution::Exception{"ICMP request failed: {} (IP_STATUS {})"_f(String{message}.Trim (), error)});
+        }
+        ThrowSystemErrNo (error);
+    }
+#endif
 }
 
 /*
@@ -210,21 +283,38 @@ Pinger::Pinger (const InternetAddress& addr, const Options& options)
     , fOptions_{options}
     , fICMPPacketSize_{Options::kAllowedICMPPayloadSizeRange.Clamp (options.fPacketPayloadSize) + EchoHeaderSize_ (addr)}
     , fSendPacket_{fICMPPacketSize_}
+#if qStroika_Platform_Windows
+    , fICMPHandle_{IsV6_ (addr) ? ::Icmp6CreateFile () : ::IcmpCreateFile ()}
+#else
     , fSocket_{IsV6_ (addr) ? IO::Network::ConnectionlessSocket::New (SocketAddress::INET6, Socket::RAW, IPPROTO_ICMPV6)
                             : IO::Network::ConnectionlessSocket::New (SocketAddress::INET, Socket::RAW, IPPROTO_ICMP)}
     , fNextSequenceNumber_{static_cast<uint16_t> (fAllUInt16Distribution_ (fRng_))}
+#endif
     , fPingTimeout_{options.fTimeout}
 {
     Debug::TraceContextBumper ctx{"Frameworks::NetworkMonitor::Ping::Pinger::CTOR", "addr={}, options={}"_f, fDestination_, fOptions_};
     Require (addr.GetAddressFamily () == InternetAddress::AddressFamily::V4 or IsV6_ (addr));
+#if qStroika_Platform_Windows
+    if (fICMPHandle_ == INVALID_HANDLE_VALUE) {
+        ThrowSystemErrNo ();
+    }
+#else
     if (IsV6_ (addr)) {
         fSocket_.SetReceivePacketInfo (true); // for a reply's hop limit - the IPv6 header with it does not come
     }
+#endif
     // use random data as a payload
     for (byte* p = (byte*)fSendPacket_.begin () + EchoHeaderSize_ (addr); p < fSendPacket_.end (); ++p) {
         uniform_int_distribution<mt19937::result_type> anyByteDistribution (0, numeric_limits<uint8_t>::max ());
         *p = static_cast<byte> (anyByteDistribution (fRng_));
     }
+}
+
+Pinger::~Pinger ()
+{
+#if qStroika_Platform_Windows
+    Verify (::IcmpCloseHandle (fICMPHandle_));
+#endif
 }
 
 Pinger::ResultType Pinger::RunOnce (const optional<unsigned int>& ttl)
@@ -233,6 +323,103 @@ Pinger::ResultType Pinger::RunOnce (const optional<unsigned int>& ttl)
     return RunOnce_ICMP_ (ttl.value_or (fOptions_.fMaxHops));
 }
 
+#if qStroika_Platform_Windows
+/*
+ *  Windows Firewall, at its defaults, passes a raw socket no ICMPv4 time exceeded message, nor most destination unreachable
+ *  ones: its "Core Networking" rules allow ICMPv6's, and of ICMPv4's only "Destination Unreachable Fragmentation Needed". So a
+ *  ping from a raw socket with a TTL short of its target got no answer, and Traceroute no hop (Windows 11 26300, elevated or
+ *  not). Windows' own ICMP API, which tracert uses, gets those answers - so on Windows, Pinger sends through that, with no raw
+ *  socket.
+ */
+Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
+{
+    Debug::TraceContextBumper ctx{
+        Stroika_Foundation_Debug_OptionalizeTraceArgs ("Frameworks::NetworkMonitor::Ping::Pinger::RunOnce_ICMP_", "ttl={}"_f, ttl)};
+    Thread::CheckForInterruption ();
+    const bool v6 = IsV6_ (fDestination_);
+    // Windows writes the echo request's header itself: it gets just the payload
+    span<const byte>      payload = span<const byte>{fSendPacket_.data (), fSendPacket_.size ()}.subspan (EchoHeaderSize_ (fDestination_));
+    IP_OPTION_INFORMATION requestOptions{.Ttl = static_cast<UCHAR> (min (ttl, 255u))}; // max # of hops - what IP's TTL field holds
+    // the answer: its reply struct, then its data - as much as was sent, or an error message's 8 bytes - then an IO_STATUS_BLOCK
+    // (winternl.h: 2 pointers), which Windows keeps there too (IcmpSendEcho2's documentation)
+    StackBuffer<byte> replyBuffer{Memory::eUninitialized,
+                                  (v6 ? sizeof (ICMPV6_ECHO_REPLY) : sizeof (ICMP_ECHO_REPLY)) + payload.size () + 8 + 2 * sizeof (void*)};
+    HANDLE            answered = ::CreateEvent (nullptr, true, false, nullptr);
+    if (answered == nullptr) {
+        ThrowSystemErrNo ();
+    }
+    [[maybe_unused]] auto&& closeEvent = Finally ([&] () noexcept { Verify (::CloseHandle (answered)); });
+
+    // timed here, not from the reply's RoundTripTime: whole milliseconds are too coarse
+    Time::TimePointSeconds sentAt    = Time::GetTickCount ();
+    DWORD                  timeoutMS = Execution::Platform::Windows::Duration2Milliseconds (fPingTimeout_);
+    if (v6) {
+        sockaddr_in6 from{}; // any: Windows picks the source address
+        from.sin6_family = AF_INET6;
+        sockaddr_in6 to  = SocketAddress{fDestination_}.As<sockaddr_in6> ();
+        (void)::Icmp6SendEcho2 (fICMPHandle_, answered, nullptr, nullptr, &from, &to, const_cast<byte*> (payload.data ()),
+                                static_cast<WORD> (payload.size ()), &requestOptions, replyBuffer.data (),
+                                static_cast<DWORD> (replyBuffer.size ()), timeoutMS);
+    }
+    else {
+        (void)::IcmpSendEcho2 (fICMPHandle_, answered, nullptr, nullptr, fDestination_.As<in_addr> ().s_addr,
+                               const_cast<byte*> (payload.data ()), static_cast<WORD> (payload.size ()), &requestOptions,
+                               replyBuffer.data (), static_cast<DWORD> (replyBuffer.size ()), timeoutMS);
+    }
+    // given an event, the request runs on after the call (ERROR_IO_PENDING), and sets the event as it ends
+    if (DWORD error = ::GetLastError (); error != ERROR_IO_PENDING) {
+        ThrowICMPAPIError_ (error);
+    }
+    // Windows' ICMP API cannot cancel a request (CancelIoEx fails on its handle - Windows 11 26300), which writes its answer into
+    // replyBuffer as it ends, by its timeout at the latest: so even when an abort ends the wait below, RunOnce waits for that
+    [[maybe_unused]] auto&& waitForEnd = Finally ([&] () noexcept { (void)::WaitForSingleObject (answered, INFINITE); });
+    DWORD                   waitResult;
+    while ((waitResult = ::WaitForSingleObjectEx (answered, INFINITE, true)) == WAIT_IO_COMPLETION) {
+        Thread::CheckForInterruption (); // alertable, so an abort (an APC) ends the wait (@see Thread::Ptr::Abort)
+    }
+    Verify (waitResult == WAIT_OBJECT_0);
+    Time::DurationSeconds pingTime = Time::GetTickCount () - sentAt;
+
+    if ((v6 ? ::Icmp6ParseReplies (replyBuffer.data (), static_cast<DWORD> (replyBuffer.size ()))
+            : ::IcmpParseReplies (replyBuffer.data (), static_cast<DWORD> (replyBuffer.size ()))) == 0) {
+        ThrowICMPAPIError_ (::GetLastError ()); // no answer: IP_REQ_TIMED_OUT, say
+    }
+    IP_STATUS         status;
+    InternetAddress   from;
+    optional<uint8_t> hopLimit; // what the answer arrived with - IPv4's TTL; Windows' ICMPv6 reply does not say
+    if (v6) {
+        const ICMPV6_ECHO_REPLY* reply = reinterpret_cast<const ICMPV6_ECHO_REPLY*> (replyBuffer.data ());
+        in6_addr                 fromAddress;
+        static_assert (sizeof (reply->Address.sin6_addr) == sizeof (fromAddress));
+        (void)::memcpy (&fromAddress, reply->Address.sin6_addr, sizeof (fromAddress));
+        status = reply->Status;
+        from   = InternetAddress{fromAddress};
+    }
+    else {
+        const ICMP_ECHO_REPLY* reply = reinterpret_cast<const ICMP_ECHO_REPLY*> (replyBuffer.data ());
+        status                       = reply->Status;
+        from                         = InternetAddress{static_cast<in_addr_t> (reply->Address)};
+        hopLimit                     = reply->Options.Ttl;
+    }
+    switch (status) {
+        case IP_SUCCESS: {
+            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                DbgTrace ("reply hop limit = {}, nHops = {}"_f, hopLimit, HopCount_ (hopLimit));
+            }
+            return ResultType{Duration{pingTime}, HopCount_ (hopLimit)};
+        }
+        case IP_TTL_EXPIRED_TRANSIT: // IPv6's IP_HOP_LIMIT_EXCEEDED
+        case IP_TTL_EXPIRED_REASSEM: // IPv6's IP_REASSEMBLY_TIME_EXCEEDED
+        case IP_TIME_EXCEEDED: {
+            Execution::Throw (ICMP::TTLExpiredException{from});
+        }
+    }
+    if (optional<uint8_t> code = DestinationUnreachableCode_ (v6, status)) {
+        Execution::Throw (ICMP::DestinationUnreachableException{*code, from});
+    }
+    ThrowICMPAPIError_ (status);
+}
+#else
 Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
 {
     Debug::TraceContextBumper ctx{
@@ -318,6 +505,7 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
     AssertNotReached ();
     return ResultType{};
 }
+#endif
 
 /*
  ********************************************************************************

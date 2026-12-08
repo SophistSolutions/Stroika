@@ -10,6 +10,10 @@
 #include <optional>
 #include <random>
 
+#if qStroika_Platform_Windows
+#include <Windows.h>
+#endif
+
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
@@ -82,8 +86,9 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
     };
 
     /**
-     *  Pings addr - IPv4 (ICMP) or IPv6 (ICMPv6) - with echo requests, from a raw socket: so it needs the rights one takes
-     *  (Windows: an administrator; Linux: CAP_NET_RAW).
+     *  Pings addr - IPv4 (ICMP) or IPv6 (ICMPv6) - with echo requests: on Windows through its ICMP API (IcmpSendEcho2,
+     *  Icmp6SendEcho2 - as tracert does), which needs no special rights; elsewhere from a raw socket, so it needs the rights
+     *  one takes (Linux: CAP_NET_RAW).
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
@@ -92,6 +97,7 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
         Pinger ()              = delete;
         Pinger (const Pinger&) = delete;
         Pinger (const InternetAddress& addr, const Options& options = {}); ///< \pre addr is IPv4 or IPv6
+        ~Pinger ();
 
     public:
         struct ResultType;
@@ -109,6 +115,13 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
          *      InternetProtocol::ICMP::DestinationUnreachableException
          *      InternetProtocol::ICMP::TTLExpiredException
          *      others...
+         *
+         *  \warning On Windows, an abort (Thread::Ptr::Abort) does not end RunOnce at once: it ends RunOnce when the echo request
+         *           in flight ends - its reply arriving, or Options::fTimeout passing - so up to one fTimeout late (3 seconds by
+         *           default; Traceroute's probes, 1). Windows' ICMP API (IcmpSendEcho2) cannot cancel a request, and writes its
+         *           reply into RunOnce's buffer when it ends, so RunOnce cannot return before that. A sequence of pings - a
+         *           traceroute, repeated samples - still stops at the abort, at most one probe late. Where a prompt abort
+         *           matters, keep fTimeout short. Other platforms end RunOnce at the abort.
          */
         nonvirtual ResultType RunOnce (const optional<unsigned int>& ttl = {});
 
@@ -116,15 +129,19 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
         nonvirtual ResultType RunOnce_ICMP_ (unsigned int ttl);
 
     private:
+        std::mt19937               fRng_{std::random_device{}()};
+        InternetAddress            fDestination_;
+        Options                    fOptions_;
+        size_t                     fICMPPacketSize_;
+        Memory::InlineBuffer<byte> fSendPacket_;
+#if qStroika_Platform_Windows
+        HANDLE fICMPHandle_; // Windows' ICMP API's (IcmpCreateFile, Icmp6CreateFile): no raw socket there (@see RunOnce_ICMP_)
+#else
         std::uniform_int_distribution<std::mt19937::result_type> fAllUInt16Distribution_{0, numeric_limits<uint16_t>::max ()};
-        std::mt19937                                             fRng_{std::random_device{}()};
-        InternetAddress                                          fDestination_;
-        Options                                                  fOptions_;
-        size_t                                                   fICMPPacketSize_;
-        Memory::InlineBuffer<byte>                               fSendPacket_;
         IO::Network::ConnectionlessSocket::Ptr                   fSocket_;
         uint16_t                                                 fNextSequenceNumber_;
-        Time::DurationSeconds                                    fPingTimeout_;
+#endif
+        Time::DurationSeconds fPingTimeout_;
     };
 
     /**
@@ -134,7 +151,7 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
 
         /**
          *  How many hops the reply crossed - a guess, from the hop limit it arrived with (IPv4's TTL, IPv6's hop limit) and the
-         *  usual starting values (64, 128, 255). 0 if the OS did not say.
+         *  usual starting values (64, 128, 255). 0 if the OS did not say (Windows does not, for IPv6).
          */
         unsigned int fHopCount{};
 
