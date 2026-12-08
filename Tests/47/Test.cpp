@@ -8,6 +8,7 @@
 
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -18,6 +19,7 @@
 #include "Stroika/Foundation/Math/Optimization/DownhillSimplexMinimization.h"
 #include "Stroika/Foundation/Math/ReBin.h"
 #include "Stroika/Foundation/Math/Statistics.h"
+#include "Stroika/Foundation/Time/Duration.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
@@ -160,6 +162,47 @@ namespace {
         EXPECT_EQ (Math::Median (vector<int>{5, 3, 19, 1}), 4);
         EXPECT_EQ (Math::Mean (vector<double> ({5, 3, 19, 1})), 7);
         EXPECT_TRUE (Math::NearlyEquals (Math::StandardDeviation (vector<double>{5, 3, 19, 1}), 8.164966, .0001));
+    }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_ComputeCommonStatistics_)
+    {
+        using Time::Duration;
+        {
+            CommonStatistics<double> s = ComputeCommonStatistics (vector<double>{5, 3, 19, 1});
+            EXPECT_EQ (s.fMin, 1);
+            EXPECT_EQ (s.fMax, 19);
+            EXPECT_EQ (s.fMean, 7);
+            EXPECT_EQ (s.fMedian, 4);
+            EXPECT_TRUE (s.fStandardDeviation and NearlyEquals (*s.fStandardDeviation, 8.164966, .0001));
+            const vector<double> v{5, 3, 19, 1};
+            EXPECT_TRUE (NearlyEquals (StandardDeviation (v.begin (), v.end ()), 8.164966, .0001)); // as ComputeCommonStatistics calls it
+        }
+        {
+            // Duration is ordered, though not a built-in arithmetic type: so it gets a min and max (but no standard deviation)
+            static_assert (totally_ordered<Duration>);
+            CommonStatistics<Duration> s = ComputeCommonStatistics (vector<Duration>{Duration{3}, Duration{1}, Duration{2}});
+            EXPECT_EQ (s.fMin, Duration{1});
+            EXPECT_EQ (s.fMax, Duration{3});
+            EXPECT_EQ (s.fMean, Duration{2});
+            EXPECT_EQ (s.fMedian, Duration{2});
+            EXPECT_FALSE (s.fStandardDeviation.has_value ());
+        }
+        {
+            // As WebServer::ConnectionManager computes them: from an Iterable, whose end () is a sentinel
+            CommonStatistics<Duration> s = ComputeCommonStatistics (Containers::Sequence<Duration>{Duration{3}, Duration{1}, Duration{2}});
+            EXPECT_EQ (s.fMin, Duration{1});
+            EXPECT_EQ (s.fMax, Duration{3});
+        }
+        {
+            // One value: no standard deviation, which divides by count - 1 (for an int, a division by zero)
+            CommonStatistics<int> s = ComputeCommonStatistics (vector<int>{5});
+            EXPECT_EQ (s.fMin, 5);
+            EXPECT_EQ (s.fMean, 5);
+            EXPECT_FALSE (s.fStandardDeviation.has_value ());
+        }
+        {
+            CommonStatistics<double> s = ComputeCommonStatistics (vector<double>{});
+            EXPECT_FALSE (s.fMin or s.fMax or s.fMean or s.fMedian or s.fStandardDeviation);
+        }
     }
 }
 

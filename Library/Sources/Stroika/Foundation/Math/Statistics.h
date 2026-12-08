@@ -92,7 +92,7 @@ namespace Stroika::Foundation::Math {
     auto Median (const CONTAINER_OF_T& container, INORDER_COMPARE_FUNCTION&& compare = {}) -> typename CONTAINER_OF_T::value_type;
 
     /**
-     *  \pre size of container >= 1
+     *  \pre size of container >= 2 - one value has no (sample) standard deviation: it divides by count - 1
      *
      *  \brief Alias: sd, standard-deviation, stddev
      * 
@@ -115,18 +115,22 @@ namespace Stroika::Foundation::Math {
     /**
      *  Collect together a bunch of common statistical measures of a random variable. Don't store this as its not compact,
      *  and could easily be expanded in future releases of Stroika (quartile, mode, ...)
+     *
+     *  Each field is missing (nullopt) for no values, and where T cannot have it - @see ComputeCommonStatistics.
      */
     template <typename T>
     struct CommonStatistics {
-        optional<T> fMin;
-        optional<T> fMax;
-        optional<T> fMean;
-        optional<T> fMedian;
-        optional<T> fStandardDeviation;
+        optional<T> fMin;               ///< \brief needs T totally ordered (Time::Duration is, say)
+        optional<T> fMax;               ///< \brief needs T totally ordered
+        optional<T> fMean;              ///< \brief needs a T added to a T, and divided by a count
+        optional<T> fMedian;            ///< \brief needs what fMean does, and T ordered
+        optional<T> fStandardDeviation; ///< \brief needs a built-in arithmetic T (not Time::Duration), and two values
     };
 
     /**
      *  \brief handy aggregation of several common random-variable statistics/measurements.
+     *
+     *  Sets each field of CommonStatistics that T allows (each field's comment says what it needs); for no values, none.
      */
     template <typename T, input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
     CommonStatistics<T> ComputeCommonStatistics (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end);

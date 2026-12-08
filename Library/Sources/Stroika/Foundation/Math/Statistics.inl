@@ -107,12 +107,13 @@ namespace Stroika::Foundation::Math {
             ++n;
             accum += (*i - mean) * (*i - mean);
         }
-        Require (n >= 1); // the std-deviation of no values would be undefined
-        return sqrt (accum / (n - 1));
+        Require (n >= 2); // dividing by n - 1: the std-deviation of one value would be undefined
+        // divided, and its root taken, in floating point (at least double) - so an integral RESULT_TYPE is truncated only at the end
+        using FloatType = common_type_t<RESULT_TYPE, double>;
+        return static_cast<RESULT_TYPE> (sqrt (static_cast<FloatType> (accum) / static_cast<FloatType> (n - 1)));
     }
     template <input_iterator ITERATOR_OF_T, sentinel_for<ITERATOR_OF_T> ITERATOR_OF_T2>
-    inline auto StandardDeviation (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end) ->
-        typename iterator_traits<remove_cvref_t<ITERATOR_OF_T>>::value_type
+    inline auto StandardDeviation (const ITERATOR_OF_T& start, ITERATOR_OF_T2&& end) -> typename iterator_traits<ITERATOR_OF_T>::value_type
     {
         Require (start != end); // the std-deviation of no values would be undefined - compare only, so no forward
         return StandardDeviation<typename iterator_traits<ITERATOR_OF_T>::value_type> (start, forward<ITERATOR_OF_T2> (end)); // last use
@@ -136,7 +137,7 @@ namespace Stroika::Foundation::Math {
         CommonStatistics<T> results;
         if (start != end) {
             /*
-             *  NB: 'end' is consumed up to five times below, ALL ON THE SAME PATH, so it must not be forwarded -
+             *  NB: 'end' is consumed up to four times below, ALL ON THE SAME PATH, so it must not be forwarded -
              *  that would move out of it and leave the later calls reading a moved-from sentinel.
              *
              *  It cannot simply be passed as an lvalue either: Mean ()/Median ()/StandardDeviation () take
@@ -147,14 +148,17 @@ namespace Stroika::Foundation::Math {
              *  So hand each call its own copy, as a prvalue.
              */
             using EndType_ = remove_cvref_t<ITERATOR_OF_T2>;
-            if constexpr (Common::IBuiltinArithmetic<T>) {
-                results.fMin = *min_element (start, EndType_{end});
-                results.fMax = *max_element (start, EndType_{end});
+            if constexpr (totally_ordered<T>) {
+                auto [minI, maxI] = ranges::minmax_element (start, EndType_{end}); // ranges:: as 'end' may be a sentinel (an Iterable's)
+                results.fMin      = *minI;
+                results.fMax      = *maxI;
             }
             results.fMean   = Mean (start, EndType_{end});
             results.fMedian = Median (start, EndType_{end});
             if constexpr (Common::IBuiltinArithmetic<T>) {
-                results.fStandardDeviation = StandardDeviation (start, EndType_{end});
+                if (ranges::next (start) != end) { // StandardDeviation requires two values
+                    results.fStandardDeviation = StandardDeviation (start, EndType_{end});
+                }
             }
         }
         return results;
