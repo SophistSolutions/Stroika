@@ -426,6 +426,12 @@ namespace Stroika::Foundation::Database::Document::SQLite {
      *        using transactions, SQLite creates mini transactions automatically for each statement.
      *
      *  \note Nested transactions not supported
+     *
+     *  \note A transaction is its connection's (SQLite's transactions are per connection), so another thread's statement on
+     *        that connection, between its start and its Commit or Rollback, would be part of it. So on an internally
+     *        synchronized connection (Connection::Options::fInternallySynchronizedLetter) a transaction holds the
+     *        connection's lock from start to end - other threads' calls wait for it - and must end on the thread that
+     *        started it. On one that is not, the caller's synchronization must likewise cover the whole transaction.
      * 
      *  \todo Consider supporting SQLITE SAVEPOINT (like nested transaction)
      */

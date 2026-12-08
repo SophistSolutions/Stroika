@@ -1308,6 +1308,38 @@ namespace {
         }
 #endif
 
+#if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_SQLite_TransactionHoldsConnection)
+        {
+            // On an internally synchronized connection, another thread's write during a transaction waits for it to end, so
+            // is not part of it: rolling the transaction back keeps that write
+            TraceContextBumper ctx{"DocumentDB_SQLite_TransactionHoldsConnection"};
+            using DOC_ = Database::Document::Document;
+            IO::FileSystem::ScopedTmpFile dbFileName{"TransactionHoldsConnection-TEST-sqlite.db"};
+            SQLite::Connection::Ptr       conn = SQLite::Connection::New (
+                SQLite::Connection::Options{.fInternallySynchronizedLetter = Execution::eInternallySynchronized, .fDBPath = dbFileName});
+            Database::Document::Collection::Ptr c = conn->CreateCollection ("c"sv);
+            atomic<bool>                        otherWriting{false};
+            Thread::Ptr                         other = Thread::New ([&] () {
+                otherWriting = true;
+                (void)c.Add (DOC_{{"by", "other"}});
+            });
+            {
+                SQLite::Transaction t{conn};
+                (void)c.Add (DOC_{{"by", "transaction"}});
+                other.Start ();
+                while (not otherWriting) {
+                    Execution::Sleep (1ms);
+                }
+                Execution::Sleep (200ms); // ample time for its Add to finish, were it not waiting for the transaction
+                t.Rollback ();
+            }
+            other.Join ();
+            EXPECT_EQ (c.GetAll ().Map<Sequence<String>> ([] (const DOC_& d) { return d.LookupValue ("by"sv).As<String> (); }),
+                       Sequence<String>{"other"});
+        }
+#endif
+
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_MemDB)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_MemDB"};

@@ -954,6 +954,7 @@ namespace {
         }
         virtual Set<String> GetCollections () override
         {
+            scoped_lock declareContext{fMaybeLock_};
             // treat named all tables as collections (maybe just count those with two columns id/json?).
             return WrapExecute_ (
                 [&] () {
@@ -1041,6 +1042,7 @@ namespace {
         }
         virtual JournalModeType GetJournalMode () const override
         {
+            scoped_lock      declareContext{fMaybeLock_};
             optional<string> d;
             auto             callback = SQLiteCallback_{[&] ([[maybe_unused]] int argc, char** argv, [[maybe_unused]] char** azColName) {
                 Assert (argc == 1);
@@ -1184,6 +1186,9 @@ struct Transaction::MyRep_ : public Database::Document::Transaction::IRep {
     MyRep_ (const Connection::Ptr& db, Flag f)
         : fConnectionPtr_{db}
     {
+        if (auto rep = dynamic_cast<ConnectionRep_<Execution::eInternallySynchronized>*> (db.operator->())) {
+            fConnectionLock_ = unique_lock{rep->fMaybeLock_};
+        }
         switch (f) {
             case Flag::eDeferred:
                 db->Exec ("BEGIN DEFERRED TRANSACTION;"sv);
@@ -1203,12 +1208,14 @@ struct Transaction::MyRep_ : public Database::Document::Transaction::IRep {
         Require (not fCompleted_);
         fCompleted_ = true;
         fConnectionPtr_->Exec ("COMMIT TRANSACTION;"sv);
+        fConnectionLock_ = {}; // releases the connection, if held
     }
     virtual void Rollback () override
     {
         Require (not fCompleted_);
         fCompleted_ = true;
         fConnectionPtr_->Exec ("ROLLBACK TRANSACTION;"sv);
+        fConnectionLock_ = {}; // releases the connection, if held
     }
     virtual Disposition GetDisposition () const override
     {
@@ -1216,7 +1223,13 @@ struct Transaction::MyRep_ : public Database::Document::Transaction::IRep {
         return fCompleted_ ? Disposition::eCompleted : Disposition::eNone;
     }
     Connection::Ptr fConnectionPtr_;
-    bool            fCompleted_{false};
+    /*
+     *  An internally synchronized connection's lock, held from BEGIN to COMMIT or ROLLBACK: SQLite's transaction is the
+     *  connection's, so without it another thread's statements in between would become part of this transaction - and be
+     *  undone by its rollback. They wait for it to end instead. (Recursive: this thread's own statements take it too.)
+     */
+    unique_lock<recursive_mutex> fConnectionLock_;
+    bool                         fCompleted_{false};
 };
 Transaction::Transaction (const Connection::Ptr& db, Flag f)
     : inherited{make_unique<MyRep_> (db, f)}
