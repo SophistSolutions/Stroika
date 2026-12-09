@@ -120,6 +120,32 @@ namespace {
         optional<uint64_t> fTransmitSpeedBaud;
         optional<uint64_t> fReceiveLinkSpeedBaud;
     };
+
+    /*
+     *  Runs query, which asks the OS for some of an interface's optional details (what: the API it calls, for the trace), and
+     *  returns whether it succeeded. A failure goes to options.fOnDetailFailure, with interfaceID - nullopt where it concerns every
+     *  interface - or, without one, is traced. A thread abort is thrown on, as is anything fOnDetailFailure throws.
+     */
+    template <invocable QUERY>
+    bool QueryDetails_ (const SystemInterfacesMgr::Options& options, const optional<Interface::SystemIDType>& interfaceID, const char* what, QUERY&& query)
+    {
+        try {
+            forward<QUERY> (query) ();
+            return true;
+        }
+        catch (const Execution::Thread::AbortException&) {
+            Execution::ReThrow ();
+        }
+        catch (...) {
+            if (options.fOnDetailFailure) {
+                options.fOnDetailFailure (interfaceID, current_exception ());
+            }
+            else {
+                DbgTrace ("{} failed - details left out of {}: {}"_f, what, interfaceID ? *interfaceID : "every interface"_k, current_exception ());
+            }
+            return false;
+        }
+    }
 #endif
 
 #if qStroika_Platform_Linux or qStroika_Platform_Windows
@@ -650,177 +676,169 @@ namespace {
     constexpr uint16_t kRateInfoEHTMCS_ = 19;
 
     /*
-     *  A Wi-Fi interface's WirelessInfo, from nl80211 - nullopt where nl80211 cannot be asked, or does not know the interface (no
-     *  cfg80211 driver):
+     *  A Wi-Fi interface's WirelessInfo, from nl80211 - nullopt where nl80211 cannot be asked about it. Each failure to ask (ENODEV,
+     *  say, for an interface with no cfg80211 driver) goes to options (@see QueryDetails_), with interfaceID, and leaves out what that
+     *  request would have given: all of it, or the access point's details.
      *      o   NL80211_CMD_GET_INTERFACE: its mode, and while it is on a network, the SSID.
      *      o   NL80211_CMD_GET_STATION, a dump: in client mode the access point is a station - and so is any peer reached directly
      *          (by TDLS), not counted. The station's MAC address, its signal, the rates of the frames last sent to it and received
      *          from it (with their encoding, which says the PHY), and how far its connection has got.
      */
-    optional<WirelessInfoPlus_> GetInterfaces_Linux_WirelessInfo_ (unsigned int ifIndex)
+    optional<WirelessInfoPlus_> GetInterfaces_Linux_WirelessInfo_ (const SystemInterfacesMgr::Options& options,
+                                                                   const Interface::SystemIDType& interfaceID, unsigned int ifIndex)
     {
         using WirelessInfo           = Interface::WirelessInfo;
         using PhysicalConnectionType = WirelessInfo::PhysicalConnectionType;
-        try {
-            ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (static_cast<SocketAddress::FamilyType> (PF_NETLINK), Socket::RAW, NETLINK_GENERIC);
 
-            // nl80211's family number: generic netlink numbers each family as it registers
-            static constexpr char kFamilyName_[] = NL80211_GENL_NAME; // with its NUL, as the kernel wants it
-            uint16_t              family         = 0;
-            GenericNetlinkRequest_ (s, GENL_ID_CTRL, CTRL_CMD_GETFAMILY, 0, CTRL_ATTR_FAMILY_NAME, as_bytes (span{kFamilyName_}),
-                                    [&] (span<const byte> reply) {
-                                        ForEachNetlinkAttribute_ (reply, [&] (uint16_t type, span<const byte> payload) {
-                                            if (type == CTRL_ATTR_FAMILY_ID) {
-                                                family = NetlinkPayloadAs_<uint16_t> (payload).value_or (0);
-                                            }
+        const uint32_t                      index          = ifIndex;
+        const span<const byte>              indexAttribute = as_bytes (span{&index, 1});
+        optional<ConnectionlessSocket::Ptr> s;
+        uint16_t                            family = 0; // nl80211's number: generic netlink numbers each family as it registers
+        WirelessInfoPlus_                   result;
+        optional<nl80211_iftype>            mode;
+        if (not QueryDetails_ (options, interfaceID, "nl80211", [&] () {
+                s = ConnectionlessSocket::New (static_cast<SocketAddress::FamilyType> (PF_NETLINK), Socket::RAW, NETLINK_GENERIC);
+                static constexpr char kFamilyName_[] = NL80211_GENL_NAME; // with its NUL, as the kernel wants it
+                GenericNetlinkRequest_ (*s, GENL_ID_CTRL, CTRL_CMD_GETFAMILY, 0, CTRL_ATTR_FAMILY_NAME, as_bytes (span{kFamilyName_}),
+                                        [&] (span<const byte> reply) {
+                                            ForEachNetlinkAttribute_ (reply, [&] (uint16_t type, span<const byte> payload) {
+                                                if (type == CTRL_ATTR_FAMILY_ID) {
+                                                    family = NetlinkPayloadAs_<uint16_t> (payload).value_or (0);
+                                                }
+                                            });
                                         });
-                                    });
-            if (family == 0) {
-                return nullopt; // never seen: the kernel replies with an error where it has no such family
-            }
-            const uint32_t         index          = ifIndex;
-            const span<const byte> indexAttribute = as_bytes (span{&index, 1});
-
-            WirelessInfoPlus_        result;
-            optional<nl80211_iftype> mode;
-            GenericNetlinkRequest_ (s, family, NL80211_CMD_GET_INTERFACE, 0, NL80211_ATTR_IFINDEX, indexAttribute, [&] (span<const byte> reply) {
-                ForEachNetlinkAttribute_ (reply, [&] (uint16_t type, span<const byte> payload) {
-                    if (type == NL80211_ATTR_IFTYPE) {
-                        if (optional<uint32_t> m = NetlinkPayloadAs_<uint32_t> (payload)) {
-                            mode = static_cast<nl80211_iftype> (*m);
-                        }
-                    }
-                    else if (type == NL80211_ATTR_SSID and not payload.empty ()) {
-                        result.fSSID = SSIDToString_ (span{reinterpret_cast<const char*> (payload.data ()), payload.size ()});
-                    }
-                });
-            });
-            if (mode == NL80211_IFTYPE_ADHOC) {
-                result.fBSSType = WirelessInfo::BSSType::eIndependent;
-            }
-            if (mode != NL80211_IFTYPE_STATION and mode != NL80211_IFTYPE_P2P_CLIENT) {
-                return result; // not a client of an access point: its SSID, if it has one (an access point's own, say)
-            }
-            result.fBSSType = WirelessInfo::BSSType::eInfrastructure;
-
-            struct Rate_ {
-                optional<uint64_t>               fBitsPerSecond;
-                optional<PhysicalConnectionType> fPHY; // as the rate's encoding says
-            };
-            auto readRate = [] (span<const byte> rateInfo) {
-                Rate_ r;
-                ForEachNetlinkAttribute_ (rateInfo, [&] (uint16_t type, span<const byte> payload) {
-                    switch (type) {
-                        case NL80211_RATE_INFO_BITRATE32:
-                            if (optional<uint32_t> rate = NetlinkPayloadAs_<uint32_t> (payload)) {
-                                r.fBitsPerSecond = *rate * uint64_t{100'000}; // in units of 100 kbit/s
-                            }
-                            break;
-                        case NL80211_RATE_INFO_MCS:
-                            r.fPHY = PhysicalConnectionType::e80211n;
-                            break;
-                        case NL80211_RATE_INFO_VHT_MCS:
-                            r.fPHY = PhysicalConnectionType::e80211ac;
-                            break;
-                        case NL80211_RATE_INFO_HE_MCS:
-                            r.fPHY = PhysicalConnectionType::e80211ax;
-                            break;
-                        case kRateInfoEHTMCS_:
-                            r.fPHY = PhysicalConnectionType::e80211be;
-                            break;
-                    }
-                });
-                return r;
-            };
-            struct Station_ {
-                optional<String>        fMACAddress;
-                optional<int8_t>        fSignal; // dBm
-                Rate_                   fTransmit;
-                Rate_                   fReceive;
-                nl80211_sta_flag_update fFlags{}; // a flag means something only where its bit is set in fFlags.mask
-            };
-            // one of a station's flags (NL80211_STA_FLAG_*) - nullopt where the driver does not say
-            auto flag = [] (const Station_& station, unsigned int f) -> optional<bool> {
-                if (not(station.fFlags.mask & (1u << f))) {
-                    return nullopt;
+                if (family == 0) {
+                    return;
                 }
-                return (station.fFlags.set & (1u << f)) != 0;
-            };
-            optional<Station_> accessPoint;
-            try {
-                GenericNetlinkRequest_ (s, family, NL80211_CMD_GET_STATION, NLM_F_DUMP, NL80211_ATTR_IFINDEX, indexAttribute, [&] (span<const byte> reply) {
-                    Station_ station;
+                GenericNetlinkRequest_ (*s, family, NL80211_CMD_GET_INTERFACE, 0, NL80211_ATTR_IFINDEX, indexAttribute, [&] (span<const byte> reply) {
                     ForEachNetlinkAttribute_ (reply, [&] (uint16_t type, span<const byte> payload) {
-                        if (type == NL80211_ATTR_MAC and payload.size () == 6) {
-                            const uint8_t* mac  = reinterpret_cast<const uint8_t*> (payload.data ());
-                            station.fMACAddress = PrintMacAddr_ (mac, mac + 6);
+                        if (type == NL80211_ATTR_IFTYPE) {
+                            if (optional<uint32_t> m = NetlinkPayloadAs_<uint32_t> (payload)) {
+                                mode = static_cast<nl80211_iftype> (*m);
+                            }
                         }
-                        else if (type == NL80211_ATTR_STA_INFO) {
-                            ForEachNetlinkAttribute_ (payload, [&] (uint16_t infoType, span<const byte> info) {
-                                switch (infoType) {
-                                    case NL80211_STA_INFO_SIGNAL:
-                                        station.fSignal = NetlinkPayloadAs_<int8_t> (info);
-                                        break;
-                                    case NL80211_STA_INFO_TX_BITRATE:
-                                        station.fTransmit = readRate (info);
-                                        break;
-                                    case NL80211_STA_INFO_RX_BITRATE:
-                                        station.fReceive = readRate (info);
-                                        break;
-                                    case NL80211_STA_INFO_STA_FLAGS:
-                                        station.fFlags = NetlinkPayloadAs_<nl80211_sta_flag_update> (info).value_or (nl80211_sta_flag_update{});
-                                        break;
-                                }
-                            });
+                        else if (type == NL80211_ATTR_SSID and not payload.empty ()) {
+                            result.fSSID = SSIDToString_ (span{reinterpret_cast<const char*> (payload.data ()), payload.size ()});
                         }
                     });
-                    if (not accessPoint and flag (station, NL80211_STA_FLAG_TDLS_PEER) != true) {
-                        accessPoint = station;
-                    }
                 });
-            }
-            catch (const Execution::Thread::AbortException&) {
-                Execution::ReThrow ();
-            }
-            catch (...) {
-                // a driver that cannot list its stations: the access point unknown
-                DbgTrace ("nl80211: interface {}'s stations: {}"_f, ifIndex, current_exception ());
-            }
-            if (accessPoint) {
-                result.fMACAddress = accessPoint->fMACAddress;
-                if (accessPoint->fSignal) {
-                    result.fSignalStrength = *accessPoint->fSignal;
-                    result.fSignalQuality  = SignalQuality_ (*accessPoint->fSignal);
-                }
-                result.fTransmitSpeedBaud              = accessPoint->fTransmit.fBitsPerSecond;
-                result.fReceiveLinkSpeedBaud           = accessPoint->fReceive.fBitsPerSecond;
-                optional<PhysicalConnectionType> txPHY = accessPoint->fTransmit.fPHY;
-                optional<PhysicalConnectionType> rxPHY = accessPoint->fReceive.fPHY;
-                result.fPhysicalConnectionType         = txPHY and rxPHY ? optional{max (*txPHY, *rxPHY)} : NullCoalesce (txPHY, rxPHY);
-                // associated, where the driver does not say, once cfg80211 knows its network
-                if (not flag (*accessPoint, NL80211_STA_FLAG_ASSOCIATED).value_or (result.fSSID.has_value ())) {
-                    result.fState = WirelessInfo::State::eAssociating;
-                }
-                else if (flag (*accessPoint, NL80211_STA_FLAG_AUTHORIZED) == false) {
-                    result.fState = WirelessInfo::State::eAuthenticating;
-                }
-                else {
-                    result.fState = WirelessInfo::State::eConnected;
-                }
-            }
-            else {
-                // not on a network - or on one (cfg80211 knows it) through a driver that cannot list its stations
-                result.fState = result.fSSID ? WirelessInfo::State::eConnected : WirelessInfo::State::eDisconnected;
-            }
-            return result;
-        }
-        catch (const Execution::Thread::AbortException&) {
-            Execution::ReThrow ();
-        }
-        catch (...) {
-            DbgTrace ("nl80211: no Wi-Fi details for interface {}: {}"_f, ifIndex, current_exception ());
+            })) {
             return nullopt;
         }
+        if (family == 0) {
+            return nullopt; // never seen: the kernel replies with an error where it has no such family
+        }
+        if (mode == NL80211_IFTYPE_ADHOC) {
+            result.fBSSType = WirelessInfo::BSSType::eIndependent;
+        }
+        if (mode != NL80211_IFTYPE_STATION and mode != NL80211_IFTYPE_P2P_CLIENT) {
+            return result; // not a client of an access point: its SSID, if it has one (an access point's own, say)
+        }
+        result.fBSSType = WirelessInfo::BSSType::eInfrastructure;
+
+        struct Rate_ {
+            optional<uint64_t>               fBitsPerSecond;
+            optional<PhysicalConnectionType> fPHY; // as the rate's encoding says
+        };
+        auto readRate = [] (span<const byte> rateInfo) {
+            Rate_ r;
+            ForEachNetlinkAttribute_ (rateInfo, [&] (uint16_t type, span<const byte> payload) {
+                switch (type) {
+                    case NL80211_RATE_INFO_BITRATE32:
+                        if (optional<uint32_t> rate = NetlinkPayloadAs_<uint32_t> (payload)) {
+                            r.fBitsPerSecond = *rate * uint64_t{100'000}; // in units of 100 kbit/s
+                        }
+                        break;
+                    case NL80211_RATE_INFO_MCS:
+                        r.fPHY = PhysicalConnectionType::e80211n;
+                        break;
+                    case NL80211_RATE_INFO_VHT_MCS:
+                        r.fPHY = PhysicalConnectionType::e80211ac;
+                        break;
+                    case NL80211_RATE_INFO_HE_MCS:
+                        r.fPHY = PhysicalConnectionType::e80211ax;
+                        break;
+                    case kRateInfoEHTMCS_:
+                        r.fPHY = PhysicalConnectionType::e80211be;
+                        break;
+                }
+            });
+            return r;
+        };
+        struct Station_ {
+            optional<String>        fMACAddress;
+            optional<int8_t>        fSignal; // dBm
+            Rate_                   fTransmit;
+            Rate_                   fReceive;
+            nl80211_sta_flag_update fFlags{}; // a flag means something only where its bit is set in fFlags.mask
+        };
+        // one of a station's flags (NL80211_STA_FLAG_*) - nullopt where the driver does not say
+        auto flag = [] (const Station_& station, unsigned int f) -> optional<bool> {
+            if (not(station.fFlags.mask & (1u << f))) {
+                return nullopt;
+            }
+            return (station.fFlags.set & (1u << f)) != 0;
+        };
+        optional<Station_> accessPoint;
+        (void)QueryDetails_ (options, interfaceID, "nl80211's stations", [&] () {
+            GenericNetlinkRequest_ (*s, family, NL80211_CMD_GET_STATION, NLM_F_DUMP, NL80211_ATTR_IFINDEX, indexAttribute, [&] (span<const byte> reply) {
+                Station_ station;
+                ForEachNetlinkAttribute_ (reply, [&] (uint16_t type, span<const byte> payload) {
+                    if (type == NL80211_ATTR_MAC and payload.size () == 6) {
+                        const uint8_t* mac  = reinterpret_cast<const uint8_t*> (payload.data ());
+                        station.fMACAddress = PrintMacAddr_ (mac, mac + 6);
+                    }
+                    else if (type == NL80211_ATTR_STA_INFO) {
+                        ForEachNetlinkAttribute_ (payload, [&] (uint16_t infoType, span<const byte> info) {
+                            switch (infoType) {
+                                case NL80211_STA_INFO_SIGNAL:
+                                    station.fSignal = NetlinkPayloadAs_<int8_t> (info);
+                                    break;
+                                case NL80211_STA_INFO_TX_BITRATE:
+                                    station.fTransmit = readRate (info);
+                                    break;
+                                case NL80211_STA_INFO_RX_BITRATE:
+                                    station.fReceive = readRate (info);
+                                    break;
+                                case NL80211_STA_INFO_STA_FLAGS:
+                                    station.fFlags = NetlinkPayloadAs_<nl80211_sta_flag_update> (info).value_or (nl80211_sta_flag_update{});
+                                    break;
+                            }
+                        });
+                    }
+                });
+                if (not accessPoint and flag (station, NL80211_STA_FLAG_TDLS_PEER) != true) {
+                    accessPoint = station;
+                }
+            });
+        });
+        if (accessPoint) {
+            result.fMACAddress = accessPoint->fMACAddress;
+            if (accessPoint->fSignal) {
+                result.fSignalStrength = *accessPoint->fSignal;
+                result.fSignalQuality  = SignalQuality_ (*accessPoint->fSignal);
+            }
+            result.fTransmitSpeedBaud              = accessPoint->fTransmit.fBitsPerSecond;
+            result.fReceiveLinkSpeedBaud           = accessPoint->fReceive.fBitsPerSecond;
+            optional<PhysicalConnectionType> txPHY = accessPoint->fTransmit.fPHY;
+            optional<PhysicalConnectionType> rxPHY = accessPoint->fReceive.fPHY;
+            result.fPhysicalConnectionType         = txPHY and rxPHY ? optional{max (*txPHY, *rxPHY)} : NullCoalesce (txPHY, rxPHY);
+            // associated, where the driver does not say, once cfg80211 knows its network
+            if (not flag (*accessPoint, NL80211_STA_FLAG_ASSOCIATED).value_or (result.fSSID.has_value ())) {
+                result.fState = WirelessInfo::State::eAssociating;
+            }
+            else if (flag (*accessPoint, NL80211_STA_FLAG_AUTHORIZED) == false) {
+                result.fState = WirelessInfo::State::eAuthenticating;
+            }
+            else {
+                result.fState = WirelessInfo::State::eConnected;
+            }
+        }
+        else {
+            // not on a network - or on one (cfg80211 knows it) whose stations could not be listed
+            result.fState = result.fSSID ? WirelessInfo::State::eConnected : WirelessInfo::State::eDisconnected;
+        }
+        return result;
     }
 #elif qStroika_Platform_MacOS
     // what the SIOCGIFVLAN ioctl fills in - xnu's struct vlanreq, from <net/if_vlan_var.h>, which the macOS SDK does not ship (as
@@ -947,7 +965,7 @@ namespace {
 
     /*
      *  A Wi-Fi interface's WirelessInfo, from CoreWLAN - nullopt for one CoreWLAN does not list as its own (awdl0, Apple's
-     *  peer-to-peer Wi-Fi), or where CoreWLAN cannot be loaded.
+     *  peer-to-peer Wi-Fi). Throws where CoreWLAN cannot be loaded (never seen).
      */
     optional<WirelessInfoPlus_> GetInterfaces_MacOS_WirelessInfo_ (const char* name)
     {
@@ -963,7 +981,7 @@ namespace {
             return ::objc_getClass ("CWWiFiClient");
         }();
         if (sClientClass == nullptr) {
-            return nullopt;
+            Execution::Throw (Execution::Exception{"CoreWLAN could not be loaded"sv});
         }
         // what CoreWLAN returns is autoreleased: released here, so none builds up on a thread that lives on
         const void* pool = ObjCSend_<const void*> (ObjCSend_<const void*> (::objc_getClass ("NSAutoreleasePool"), "alloc"), "init");
@@ -1097,7 +1115,8 @@ namespace {
 #endif
 
     Interface GetInterfaces_POSIX_mkInterface_ (int sd, const char* name, unsigned int flags,
-                                                [[maybe_unused]] const Containers::Mapping<String, InternetAddress>& defaultGateways)
+                                                [[maybe_unused]] const Containers::Mapping<String, InternetAddress>& defaultGateways,
+                                                [[maybe_unused]] const SystemInterfacesMgr::Options&                 options)
     {
         Interface newInterface;
         newInterface.fInterfaceID  = String::FromSDKString (name);
@@ -1176,7 +1195,7 @@ namespace {
         newInterface.fTransmitSpeedBaud    = getSpeed (sd, name);
         newInterface.fReceiveLinkSpeedBaud = newInterface.fTransmitSpeedBaud;
         if (newInterface.fType == Interface::Type::eWiFi and newInterface.fIndex) {
-            if (optional<WirelessInfoPlus_> wifi = GetInterfaces_Linux_WirelessInfo_ (*newInterface.fIndex)) {
+            if (optional<WirelessInfoPlus_> wifi = GetInterfaces_Linux_WirelessInfo_ (options, newInterface.fInterfaceID, *newInterface.fIndex)) {
                 newInterface.fWirelessInfo = *wifi;
                 // its link rates are the Wi-Fi API's (ethtool has none for Wi-Fi)
                 newInterface.fTransmitSpeedBaud    = NullCoalesce (wifi->fTransmitSpeedBaud, newInterface.fTransmitSpeedBaud);
@@ -1185,7 +1204,8 @@ namespace {
         }
 #elif qStroika_Platform_MacOS
         if (newInterface.fType == Interface::Type::eWiFi) {
-            if (optional<WirelessInfoPlus_> wifi = GetInterfaces_MacOS_WirelessInfo_ (name)) {
+            optional<WirelessInfoPlus_> wifi;
+            if (QueryDetails_ (options, newInterface.fInterfaceID, "CoreWLAN", [&] () { wifi = GetInterfaces_MacOS_WirelessInfo_ (name); }) and wifi) {
                 newInterface.fWirelessInfo      = *wifi;
                 newInterface.fTransmitSpeedBaud = wifi->fTransmitSpeedBaud;
             }
@@ -1230,7 +1250,7 @@ namespace {
         return newInterface;
     }
 
-    InterfacesByID GetInterfaces_POSIX_ ()
+    InterfacesByID GetInterfaces_POSIX_ (const SystemInterfacesMgr::Options& options)
     {
         ifaddrs* ifa = nullptr;
         if (::getifaddrs (&ifa) != 0) {
@@ -1271,7 +1291,7 @@ namespace {
 #endif
             String              interfaceName = String::FromSDKString (deviceName);
             optional<Interface> prev          = results.Lookup (interfaceName);
-            Interface newInterface = prev ? *prev : GetInterfaces_POSIX_mkInterface_ (sd, deviceName.c_str (), p->ifa_flags, defaultGateways);
+            Interface newInterface = prev ? *prev : GetInterfaces_POSIX_mkInterface_ (sd, deviceName.c_str (), p->ifa_flags, defaultGateways, options);
             if (optional<InternetAddress> ia = GetInternetAddress_ (p->ifa_addr)) {
                 newInterface.fBindings.fAddressRanges.Add (CIDR{*ia, GetPrefixLength_ (p->ifa_netmask, p->ifa_addr->sa_family)});
                 newInterface.fBindings.fAddresses.Add (*ia);
@@ -1345,7 +1365,14 @@ namespace {
         (_In_ HANDLE hClientHandle, _In_ CONST ::GUID* pInterfaceGuid, _In_opt_ CONST PDOT11_SSID pDot11Ssid, _In_ DOT11_BSS_TYPE dot11BssType,
          _In_ BOOL bSecurityEnabled, _Reserved_ PVOID pReserved, _Outptr_ PWLAN_BSS_LIST* ppWlanBssList) = nullptr;
     };
-    Mapping<Common::GUID, WirelessInfoPlus_> GetInterfaces_Windows_WirelessInfo_ ()
+
+    /*
+     *  Each Wi-Fi interface's WirelessInfo, by its GUID, from the WLAN API - none where there is no WLAN API to ask: no wlanapi.dll
+     *  (as in a Windows Server Core docker image), or the WLAN service (WLAN AutoConfig) not running. Each failure to ask it goes to
+     *  options (@see QueryDetails_) - with the interface's ID, or nullopt where the WLAN API cannot list its interfaces - and leaves
+     *  out what it would have given.
+     */
+    Mapping<Common::GUID, WirelessInfoPlus_> GetInterfaces_Windows_WirelessInfo_ (const SystemInterfacesMgr::Options& options)
     {
         using WirelessInfo = Interface::WirelessInfo;
         Mapping<Common::GUID, WirelessInfoPlus_> results;
@@ -1355,24 +1382,30 @@ namespace {
         call_once (sOnceFlag_, [&] () { IgnoreExceptionsForCall (sWlanAPI_ = make_unique<WLANAPI_> ()) });
 
         if (sWlanAPI_) {
-            HANDLE hClient = nullptr;
-            {
-                DWORD dwCurVersion = 0;
-                Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (sWlanAPI_->fWlanOpenHandle (2, NULL, &dwCurVersion, &hClient));
-            }
-            [[maybe_unused]] auto&& cleanup1 = Execution::Finally ([&] () noexcept {
+            HANDLE                  hClient      = nullptr;
+            DWORD                   dwCurVersion = 0;
+            DWORD                   opened       = sWlanAPI_->fWlanOpenHandle (2, nullptr, &dwCurVersion, &hClient);
+            [[maybe_unused]] auto&& cleanup1     = Execution::Finally ([&] () noexcept {
                 if (hClient != nullptr) {
                     sWlanAPI_->fWlanCloseHandle (hClient, nullptr);
                 }
             });
+            if (opened == ERROR_SERVICE_NOT_ACTIVE) {
+                return results; // the WLAN service is not running (normal on a server): no WLAN API to ask
+            }
 
-            PWLAN_INTERFACE_INFO_LIST pIfList = nullptr;
-            Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (sWlanAPI_->fWlanEnumInterfaces (hClient, nullptr, &pIfList));
-            [[maybe_unused]] auto&& cleanup2 = Execution::Finally ([&] () noexcept {
+            PWLAN_INTERFACE_INFO_LIST pIfList  = nullptr;
+            [[maybe_unused]] auto&&   cleanup2 = Execution::Finally ([&] () noexcept {
                 if (pIfList != nullptr) {
                     sWlanAPI_->fWlanFreeMemory (pIfList);
                 }
             });
+            if (not QueryDetails_ (options, nullopt, "WlanOpenHandle or WlanEnumInterfaces", [&] () {
+                    Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (opened);
+                    Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (sWlanAPI_->fWlanEnumInterfaces (hClient, nullptr, &pIfList));
+                })) {
+                return results;
+            }
 
             //
             // pConnectInfo lives outside the loop, as in the example in
@@ -1391,6 +1424,8 @@ namespace {
                 PWLAN_INTERFACE_INFO pIfInfo = (WLAN_INTERFACE_INFO*)&pIfList->InterfaceInfo[i];
                 WirelessInfoPlus_    wInfo;
                 Common::GUID         interfaceGUID{pIfInfo->InterfaceGuid};
+                // as the listing names the interface: Interface::fInterfaceID is its AdapterName - the GUID, upper case, in braces
+                const Interface::SystemIDType interfaceID = "{"sv + interfaceGUID.As<String> ().ToUpperCase () + "}"sv;
 
                 auto mapState = [] (WLAN_INTERFACE_STATE s) -> WirelessInfo::State {
                     switch (s) {
@@ -1418,10 +1453,9 @@ namespace {
 
                 wInfo.fState = mapState (pIfInfo->isState);
 
-                // If interface state is connected, call WlanQueryInterface
-                // to get current connection attributes
-                if (pIfInfo->isState == wlan_interface_state_connected) {
-                    {
+                // If interface state is connected, call WlanQueryInterface to get current connection attributes - which since
+                // Windows 11 24H2 it gives only an app with location access
+                if (pIfInfo->isState == wlan_interface_state_connected and QueryDetails_ (options, interfaceID, "WlanQueryInterface", [&] () {
                         if (pConnectInfo != nullptr) {
                             sWlanAPI_->fWlanFreeMemory (pConnectInfo);
                             pConnectInfo = nullptr;
@@ -1431,8 +1465,7 @@ namespace {
                         Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (
                             sWlanAPI_->fWlanQueryInterface (hClient, &pIfInfo->InterfaceGuid, wlan_intf_opcode_current_connection, nullptr,
                                                             &connectInfoSize, (PVOID*)&pConnectInfo, &opCode));
-                    }
-
+                    })) {
                     if (pConnectInfo->isState != pIfInfo->isState) {
                         DbgTrace ("Not sure how these can differ (except for race condition) - but if they do, maybe worth looking into"_f);
                     }
@@ -1483,15 +1516,21 @@ namespace {
                     wInfo.fMACAddress = PrintMacAddr_ (std::begin (pConnectInfo->wlanAssociationAttributes.dot11Bssid),
                                                        std::end (pConnectInfo->wlanAssociationAttributes.dot11Bssid));
 
-                    // the access point's signal strength: its BSSID's entry in the interface's list of the network's access points
-                    // - where that list can be had
-                    PWLAN_BSS_LIST bssList = nullptr;
-                    if (sWlanAPI_->fWlanGetNetworkBssList != nullptr and
-                        sWlanAPI_->fWlanGetNetworkBssList (hClient, &pIfInfo->InterfaceGuid, &pConnectInfo->wlanAssociationAttributes.dot11Ssid,
-                                                           pConnectInfo->wlanAssociationAttributes.dot11BssType,
-                                                           pConnectInfo->wlanSecurityAttributes.bSecurityEnabled, nullptr, &bssList) == ERROR_SUCCESS) {
-                        [[maybe_unused]] auto&& cleanup4 = Execution::Finally ([&] () noexcept { sWlanAPI_->fWlanFreeMemory (bssList); });
-                        const WLAN_BSS_ENTRY*   entries  = bssList->wlanBssEntries; // dwNumberOfItems of them
+                    // the access point's signal strength: its BSSID's entry in the interface's list of the network's access points -
+                    // which, like the connection, needs location access
+                    PWLAN_BSS_LIST          bssList  = nullptr;
+                    [[maybe_unused]] auto&& cleanup4 = Execution::Finally ([&] () noexcept {
+                        if (bssList != nullptr) {
+                            sWlanAPI_->fWlanFreeMemory (bssList);
+                        }
+                    });
+                    if (sWlanAPI_->fWlanGetNetworkBssList != nullptr and QueryDetails_ (options, interfaceID, "WlanGetNetworkBssList", [&] () {
+                            Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (sWlanAPI_->fWlanGetNetworkBssList (
+                                hClient, &pIfInfo->InterfaceGuid, &pConnectInfo->wlanAssociationAttributes.dot11Ssid,
+                                pConnectInfo->wlanAssociationAttributes.dot11BssType, pConnectInfo->wlanSecurityAttributes.bSecurityEnabled,
+                                nullptr, &bssList));
+                        })) {
+                        const WLAN_BSS_ENTRY* entries = bssList->wlanBssEntries; // dwNumberOfItems of them
                         for (DWORD b = 0; b < bssList->dwNumberOfItems; ++b) {
                             if (::memcmp (entries[b].dot11Bssid, pConnectInfo->wlanAssociationAttributes.dot11Bssid, sizeof (DOT11_MAC_ADDRESS)) == 0) {
                                 wInfo.fSignalStrength = entries[b].lRssi;
@@ -1670,22 +1709,11 @@ namespace {
         return results;
     }
 
-    InterfacesByID GetInterfaces_Windows_ ()
+    InterfacesByID GetInterfaces_Windows_ (const SystemInterfacesMgr::Options& options)
     {
-        const Mapping<Common::GUID, uint16_t>    vlanIDs = GetInterfaces_Windows_VLANIDs_ ();
-        Mapping<Common::GUID, WirelessInfoPlus_> wirelessInfo2Merge;
-        try {
-            wirelessInfo2Merge = GetInterfaces_Windows_WirelessInfo_ ();
-        }
-        catch (const std::system_error& e) {
-            if (Execution::Platform::Windows::IsWin32Error (e.code (), ERROR_SERVICE_NOT_ACTIVE)) {
-                // this just means no wireless services active, so leave wirelessInfo2Merge empty
-            }
-            else {
-                // but other errors it makes sense to propagate
-                Execution::ReThrow ();
-            }
-        }
+        const Mapping<Common::GUID, uint16_t>          vlanIDs            = GetInterfaces_Windows_VLANIDs_ ();
+        const Mapping<Common::GUID, WirelessInfoPlus_> wirelessInfo2Merge = GetInterfaces_Windows_WirelessInfo_ (options);
+
         InterfacesByID            results;
         ULONG                     flags  = GAA_FLAG_INCLUDE_PREFIX | GAA_FLAG_INCLUDE_GATEWAYS;
         ULONG                     family = AF_UNSPEC; // Both IPv4 and IPv6 addresses
@@ -1882,9 +1910,9 @@ InterfacesByID SystemInterfacesMgr::GetAll ()
     Debug::TraceContextBumper ctx{"SystemInterfacesMgr::GetAll"};
 #endif
 #if qStroika_Platform_POSIX
-    InterfacesByID results = GetInterfaces_POSIX_ ();
+    InterfacesByID results = GetInterfaces_POSIX_ (fOptions_);
 #elif qStroika_Platform_Windows
-    InterfacesByID results = GetInterfaces_Windows_ ();
+    InterfacesByID results = GetInterfaces_Windows_ (fOptions_);
 #else
     AssertNotImplemented ();
 #endif

@@ -759,13 +759,22 @@ GTEST_TEST (Foundation_IO_Network, Test3_WirelessInfo_)
 {
     Debug::TraceContextBumper trcCtx{"Test3_WirelessInfo_"};
     // what Interface::WirelessInfo promises, for each Wi-Fi interface this machine has (none: nothing checked) - each one's
-    // connection printed, as what else it should say depends on the network
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+    // connection printed, as what else it should say depends on the network. The interfaces whose details could not be had
+    // (@see Test3_InterfaceDetailFailures_) are noted.
+    Containers::Set<Characters::String> detailsFailed;
+    SystemInterfacesMgr mgr{SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>& interfaceID, const exception_ptr&) {
+        if (interfaceID) {
+            detailsFailed += *interfaceID;
+        }
+    }}};
+    for (const Interface& i : mgr.GetAll ()) {
         const auto id = i.fInterfaceID.AsNarrowSDKString ();
 #if qStroika_Platform_Linux
-        // nl80211 knows each Wi-Fi interface with a cfg80211 driver: one with a phy80211 link in sysfs
-        if (i.fType == Interface::Type::eWiFi and filesystem::exists (filesystem::path{"/sys/class/net"} / id / "phy80211")) {
-            EXPECT_TRUE (i.fWirelessInfo.has_value ()) << id << ": a cfg80211 Wi-Fi interface, with no WirelessInfo";
+        // nl80211 knows each Wi-Fi interface with a cfg80211 driver (one with a phy80211 link in sysfs) - so each has a
+        // WirelessInfo, unless asking nl80211 about it failed
+        if (i.fType == Interface::Type::eWiFi and filesystem::exists (filesystem::path{"/sys/class/net"} / id / "phy80211") and
+            not detailsFailed.Contains (i.fInterfaceID)) {
+            EXPECT_TRUE (i.fWirelessInfo.has_value ()) << id << ": a cfg80211 Wi-Fi interface, with no WirelessInfo, and no failure reported";
         }
 #endif
         if (not i.fWirelessInfo) {
@@ -791,6 +800,49 @@ GTEST_TEST (Foundation_IO_Network, Test3_WirelessInfo_)
             EXPECT_EQ (w.fSignalQuality, clamp ((*w.fSignalStrength + 100) * 2, 0.0, 100.0)) << id;
         }
 #endif
+    }
+}
+
+GTEST_TEST (Foundation_IO_Network, Test3_InterfaceDetailFailures_)
+{
+    Debug::TraceContextBumper trcCtx{"Test3_InterfaceDetailFailures_"};
+    // a failure to get an interface's optional details (its Wi-Fi details) does not fail the listing: it goes to
+    // Options::fOnDetailFailure, with the interface's ID as the listing gives it (none where it concerns them all) - and a
+    // callback that rethrows fails the listing. Whether anything fails depends on the machine (from Windows 11 24H2: has this
+    // program location access?), so each failure is printed - and where none does, there is nothing more to check.
+    using Report = pair<optional<Interface::SystemIDType>, exception_ptr>;
+    Containers::Sequence<Report> reports;
+    const InterfacesByID         interfaces = SystemInterfacesMgr{
+        SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>& interfaceID, const exception_ptr& failure) {
+            reports += Report{interfaceID, failure};
+        }}}.GetAll ();
+    for (const Report& r : reports) {
+        const string id = r.first ? r.first->AsNarrowSDKString () : string{"every interface"};
+        cout << "\tdetails of " << id << " left out: " << Characters::ToString (r.second).AsUTF8<string> () << endl;
+        EXPECT_TRUE (r.second != nullptr) << id;
+        if (r.first) {
+            optional<Interface> i = interfaces.Lookup (*r.first);
+            EXPECT_TRUE (i and i->fType == Interface::Type::eWiFi) << id << ": not a Wi-Fi interface of the listing";
+        }
+    }
+
+    // a callback that rethrows fails the listing, with the failure it was told of - where it is told of one
+    optional<Characters::String> reported;
+    optional<Characters::String> thrown;
+    try {
+        (void)SystemInterfacesMgr{SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>&, const exception_ptr& failure) {
+            reported = Characters::ToString (failure);
+            rethrow_exception (failure);
+        }}}.GetAll ();
+    }
+    catch (...) {
+        thrown = Characters::ToString (current_exception ());
+        cout << "\twith a callback that rethrows, GetAll threw: " << thrown->AsUTF8<string> () << endl;
+    }
+    EXPECT_EQ (thrown, reported);
+    if (reports.empty () == reported.has_value ()) {
+        Stroika::Frameworks::Test::WarnTestIssue (
+            "Test3_InterfaceDetailFailures_: {} failure(s) in one listing, {} in the next"_f(reports.size (), reported ? "some" : "none"));
     }
 }
 

@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <exception>
+#include <functional>
 #include <optional>
 
 #include "Stroika/Foundation/Characters/String.h"
@@ -207,14 +209,17 @@ namespace Stroika::Foundation::IO::Network {
         /**
          *  A Wi-Fi interface's connection: the network it is on (or joining), and the access point it reaches - as each OS's Wi-Fi
          *  API reports them:
-         *      o   Windows:    the WLAN API (WlanQueryInterface's current connection).
+         *      o   Windows:    the WLAN API (WlanQueryInterface's current connection). Since Windows 11 24H2 it gives the connection
+         *                      (and the signal strength) only to an app with location access - which a service cannot prompt the
+         *                      user for: without it, an app gets fState alone, the failure reported to
+         *                      SystemInterfacesMgr::Options::fOnDetailFailure.
          *      o   Linux:      nl80211, the kernel's Wi-Fi API, which any user may ask: the interface's mode and SSID, and in client
          *                      mode its access point - the one station it has (a peer reached directly, by TDLS, aside) - with that
          *                      station's signal, and the rates of the frames last sent to it and received from it. Not who set
          *                      up the connection, nor its security: wpa_supplicant, or NetworkManager, keeps that.
          *      o   macOS:      CoreWLAN. Since macOS 14, fSSID and fMACAddress are missing unless the process has Location
          *                      Services permission - which a launchd daemon cannot ask for: a service gets the signal and the rate,
-         *                      not the names.
+         *                      not the names. CoreWLAN gives no error for that, so none is reported.
          *
          *  \note intentionally omitted fields 'Description' because included in parent object, connectionInfo state (cuz same as wireless adapater info state),
          *        and....
@@ -223,6 +228,9 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  The network's name. Linux: its bytes read as UTF-8, or where they are not UTF-8, each byte as one character (an SSID
              *  is up to 32 bytes, of any value).
+             *
+             *  \note macOS 14 and later: missing, even while connected, unless the process has Location Services permission - with
+             *        no failure reported (@see WirelessInfo).
              */
             optional<String> fSSID;
 
@@ -293,6 +301,9 @@ namespace Stroika::Foundation::IO::Network {
              *  Linux: for a Wi-Fi 7 multi-link (MLO) connection, the access point's MLD address - one address for it, across the
              *  links it is reached on, which each have a BSSID of their own - as nl80211 names the station. So it stays the same
              *  when the connection moves from one band to another.
+             *
+             *  \note macOS 14 and later: missing, even while connected, unless the process has Location Services permission - with
+             *        no failure reported (@see WirelessInfo).
              */
             optional<String> fMACAddress;
 
@@ -380,6 +391,14 @@ namespace Stroika::Foundation::IO::Network {
          *  A Wi-Fi interface's connection (so only where fType is eWiFi): present for each one the OS's Wi-Fi API knows - not, say,
          *  a Windows Wi-Fi Direct adapter, or macOS's AWDL interface. Linux: each with a cfg80211 driver (every Wi-Fi driver the
          *  kernel has now). Other POSIX systems: none.
+         *
+         *  Where asking the Wi-Fi API fails (each failure reported to SystemInterfacesMgr::Options::fOnDetailFailure), what it
+         *  would have given is left out:
+         *      o   Windows:    the WLAN API cannot list its interfaces (WlanOpenHandle, WlanEnumInterfaces) - no WirelessInfo, for any
+         *                      interface; WlanQueryInterface - all but fState; WlanGetNetworkBssList - fSignalStrength.
+         *      o   Linux:      nl80211 - no WirelessInfo; its list of stations - the access point's details (fMACAddress, the signal,
+         *                      the PHY, the link rates), and fState then says only whether there is a network.
+         *      o   macOS:      CoreWLAN - no WirelessInfo.
          */
         optional<WirelessInfo> fWirelessInfo;
 
@@ -509,6 +528,12 @@ namespace Stroika::Foundation::IO::Network {
         Containers::KeyedCollection<Interface, Interface::SystemIDType, Containers::KeyedCollectionSupport::DefaultTraits<Interface, Interface::SystemIDType, Interface::IDExtractor>>;
 
     /**
+     *  The interfaces the operating system has, and their status.
+     *
+     *  Its methods throw only where they cannot list the interfaces at all - where the OS's own list of its interfaces cannot be
+     *  had. An interface's optional details come from other OS APIs (its Wi-Fi details, Interface::fWirelessInfo): a failure to
+     *  get them leaves them out of the listing, and goes to Options::fOnDetailFailure.
+     *
      *  \todo   @todo https://github.com/SophistSolutions/Stroika/issues/844 (STK-710)
      *          add some level of caching to this object, possible with arguments to CTOR saying
      *          allowed latency for fetch from OS
@@ -519,7 +544,45 @@ namespace Stroika::Foundation::IO::Network {
     class SystemInterfacesMgr {
     public:
         /**
+         *  How it lists the interfaces.
+         */
+        struct Options {
+            /**
+             *  Told of each failure to get an interface's optional details - today its Wi-Fi details (Interface::fWirelessInfo says
+             *  what each failure leaves out) - with that interface's ID, as the listing gives it (Interface::fInterfaceID), or
+             *  nullopt where the failure concerns them all (on Windows, the WLAN API cannot list its interfaces). The listing then
+             *  goes on without those details. Called during the listing, on its thread: whatever it throws, the listing (GetAll,
+             *  GetById, GetContainingAddress) throws. Missing (the default): each failure is DbgTraced.
+             *
+             *  Such a failure can be normal, and lasting: since Windows 11 24H2, Windows gives a Wi-Fi interface's connection only
+             *  to an app with location access - which a service cannot prompt the user for. Never reported, as not failures: that
+             *  there is no Wi-Fi API to ask (Windows: no WLAN service, as on a server), or that it does not know an interface. Nor
+             *  is a thread abort: that is thrown.
+             *
+             *  \note Before Stroika v3.0d26, GetAll threw such a failure on Windows (Linux and macOS dropped it). To fail the listing
+             *        so, rethrow it:
+             *        \code
+             *            SystemInterfacesMgr mgr{SystemInterfacesMgr::Options{
+             *                .fOnDetailFailure = [] (const optional<Interface::SystemIDType>&, const exception_ptr& failure) { rethrow_exception (failure); }}};
+             *        \endcode
+             */
+            function<void (const optional<Interface::SystemIDType>& interfaceID, const exception_ptr& failure)> fOnDetailFailure;
+        };
+
+    public:
+#if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
+        SystemInterfacesMgr ();
+        SystemInterfacesMgr (const Options& options); ///< \brief Listing the interfaces as options says
+#else
+        SystemInterfacesMgr (const Options& options = {}); ///< \brief Listing the interfaces as options says
+#endif
+
+    public:
+        /**
          *  Collect all the interfaces (and their status) from the operating system - keyed by their fInterfaceID.
+         *
+         *  Throws only where it cannot list the interfaces at all: a failure to get an interface's optional details goes to
+         *  Options::fOnDetailFailure.
          *
          *  \note An Interface's position in this list means nothing - its index is Interface::fIndex (@see its RACE note).
          */
@@ -527,7 +590,8 @@ namespace Stroika::Foundation::IO::Network {
 
     public:
         /**
-         *  Find the interface object with the given ID.
+         *  Find the interface object with the given ID - in a listing, as GetAll's: it throws, and reports to
+         *  Options::fOnDetailFailure, as GetAll does.
          *
          *  @see Interface::fInterfaceID
          */
@@ -540,6 +604,9 @@ namespace Stroika::Foundation::IO::Network {
          *  actually associated with the interface
          */
         nonvirtual optional<Interface> GetContainingAddress (const InternetAddress& ia);
+
+    private:
+        Options fOptions_;
     };
 
     /**

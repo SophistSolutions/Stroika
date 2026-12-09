@@ -21,6 +21,23 @@ namespace Stroika::Foundation::IO::Network {
     }
 #endif
 
+    /*
+     ********************************************************************************
+     ****************************** SystemInterfacesMgr *****************************
+     ********************************************************************************
+     */
+
+#if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
+    inline SystemInterfacesMgr::SystemInterfacesMgr ()
+        : SystemInterfacesMgr{Options{}}
+    {
+    }
+#endif
+    inline SystemInterfacesMgr::SystemInterfacesMgr (const Options& options)
+        : fOptions_{options}
+    {
+    }
+
 }
 namespace Stroika::Foundation::IO::Network {
     Common::StroikaNaming          EnumNamingRule (Interface::WirelessInfo::State);
