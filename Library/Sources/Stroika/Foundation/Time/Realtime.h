@@ -10,7 +10,6 @@
 
 #include "Stroika/Foundation/Common/TypeHints.h"
 #include "Stroika/Foundation/Time/Clock.h"
-#include "Stroika/Foundation/Traversal/Common.h"
 
 /**
  *  \file
@@ -108,73 +107,6 @@ namespace Stroika::Foundation::Time {
      *      \endcode
      */
     using DisplayedRealtimeClock = AppStartZeroedClock<RealtimeClock, DurationSeconds>;
-
-}
-
-namespace Stroika::Foundation::Traversal::RangeSupport {
-
-    /*
-     *  Cannot #include Traversal/Range (easily) due to mutual include nightmare. So just forward declare template, and still
-     *  define it anyhow (only need to #include enuf for Openness enum).
-     * 
-     *  Then we can easily construct Ranges of DurationSeconds, and TimePointSeconds (time ranges).
-     */
-    template <typename T>
-    struct DefaultTraits;
-
-    template <>
-    struct DefaultTraits<Time::DurationSeconds> {
-        using value_type             = Time::DurationSeconds;
-        using SignedDifferenceType   = Time::DurationSeconds;
-        using UnsignedDifferenceType = Time::DurationSeconds;
-
-        static constexpr inline Openness kLowerBoundOpenness{Openness::eClosed};
-        static constexpr inline Openness kUpperBoundOpenness{Openness::eClosed};
-
-        static constexpr inline value_type kLowerBound{Time::DurationSeconds::min ()};
-        static constexpr inline value_type kUpperBound{Time::DurationSeconds::max ()};
-
-        static value_type GetNext (value_type i);
-        static value_type GetPrevious (value_type i);
-
-        static constexpr SignedDifferenceType Difference (Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs);
-    };
-
-    template <>
-    struct DefaultTraits<Time::TimePointSeconds> {
-        using value_type             = Time::TimePointSeconds;
-        using SignedDifferenceType   = Time::DurationSeconds;
-        using UnsignedDifferenceType = Time::DurationSeconds;
-
-        static constexpr inline Openness kLowerBoundOpenness{Openness::eClosed};
-        static constexpr inline Openness kUpperBoundOpenness{Openness::eClosed};
-
-        static constexpr inline value_type kLowerBound{value_type{Time::DurationSeconds::min ()}};
-        static constexpr inline value_type kUpperBound{value_type{Time::DurationSeconds::max ()}};
-
-        static value_type GetNext (value_type i);
-        static value_type GetPrevious (value_type i);
-
-        static constexpr SignedDifferenceType Difference (Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs);
-    };
-
-    template <>
-    struct DefaultTraits<chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>> {
-        using value_type             = chrono::time_point<Time::DisplayedRealtimeClock, Time::DurationSeconds>;
-        using SignedDifferenceType   = Time::DurationSeconds;
-        using UnsignedDifferenceType = Time::DurationSeconds;
-
-        static constexpr inline Openness kLowerBoundOpenness{Openness::eClosed};
-        static constexpr inline Openness kUpperBoundOpenness{Openness::eClosed};
-
-        static constexpr inline value_type kLowerBound{value_type{Time::DurationSeconds::min ()}};
-        static constexpr inline value_type kUpperBound{value_type{Time::DurationSeconds::max ()}};
-
-        static value_type GetNext (value_type i);
-        static value_type GetPrevious (value_type i);
-
-        static constexpr SignedDifferenceType Difference (Common::ArgByValueType<value_type> lhs, Common::ArgByValueType<value_type> rhs);
-    };
 
 }
 

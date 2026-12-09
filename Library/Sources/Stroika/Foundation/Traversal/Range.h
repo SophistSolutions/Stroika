@@ -90,6 +90,19 @@ namespace Stroika::Foundation::Traversal {
         struct DefaultOpenness
             : conditional_t<is_floating_point_v<T>, ExplicitOpenness<Openness::eClosed, Openness::eOpen>, ExplicitOpenness<Openness::eClosed, Openness::eClosed>> {
         };
+        /**
+         *  A std::chrono::duration's default openness is half-open, whatever its rep, so ranges of durations can partition - e.g.
+         *  latency buckets [0, 10ms), [10ms, 100ms), each duration in exactly one (Time::Duration, a class of its own, is closed)
+         */
+        template <Common::IDuration T>
+        struct DefaultOpenness<T> : ExplicitOpenness<Openness::eClosed, Openness::eOpen> {};
+        /**
+         *  A std::chrono::time_point's default openness is half-open, as its duration's, so back-to-back time windows - [t0, t1),
+         *  [t1, t2) - partition time: each moment in exactly one. Time intervals are usually so: Joda-Time's Interval, PostgreSQL's
+         *  range types (their default '[)'), and C++'s own [begin, end) iterator ranges.
+         */
+        template <Common::ITimePoint T>
+        struct DefaultOpenness<T> : DefaultOpenness<typename T::duration> {};
 
         /**
          *  \note really just used to construct ExplicitTraits<>
@@ -124,6 +137,14 @@ namespace Stroika::Foundation::Traversal {
          *  default-constructed duration - zero.
          */
         template <Common::IDuration T>
+        struct DefaultBounds<T> {
+            static constexpr T kLowerBound{T::min ()};
+            static constexpr T kUpperBound{T::max ()};
+        };
+        /**
+         *  A std::chrono::time_point's bounds are its own min () and max (), as a std::chrono::duration's are
+         */
+        template <Common::ITimePoint T>
         struct DefaultBounds<T> {
             static constexpr T kLowerBound{T::min ()};
             static constexpr T kUpperBound{T::max ()};
@@ -189,6 +210,8 @@ namespace Stroika::Foundation::Traversal {
                 requires (is_floating_point_v<T>);
             static value_type GetNext (value_type i)
                 requires (Common::IDuration<T>); ///< \brief One tick on; for a floating point rep, the next value it holds
+            static value_type GetNext (value_type i)
+                requires (Common::ITimePoint<T>); ///< \brief One tick of its duration on, as for a std::chrono::duration
 
             /**
              *  Return the Previous possible value.
@@ -203,6 +226,8 @@ namespace Stroika::Foundation::Traversal {
                 requires (is_floating_point_v<T>);
             static value_type GetPrevious (value_type i)
                 requires (Common::IDuration<T>); ///< \brief One tick back; for a floating point rep, the previous value it holds
+            static value_type GetPrevious (value_type i)
+                requires (Common::ITimePoint<T>); ///< \brief One tick of its duration back, as for a std::chrono::duration
         };
 
         /**
@@ -238,7 +263,8 @@ namespace Stroika::Foundation::Traversal {
          *  But you may find it handy to define your own Range 'traits' object.
          *
          * \note The default OPENNESS for Default varies by TYPE T. Integer and enums are both
-         *       fully closed by default, and other arithmetic types (floats) are half open [)
+         *       fully closed by default, and other arithmetic types (floats) are half open [) - as are a std::chrono::duration
+         *       and a std::chrono::time_point
          *
          * \note Would be nice to use using syntax and not introduce a new type, but apparently
          *       using declarations cannot be specialized in C++17 (@todo add reference)
@@ -248,6 +274,18 @@ namespace Stroika::Foundation::Traversal {
             : conditional_t<is_enum_v<T>, Common::LazyType_t<Default_Enum, T>,
                             conditional_t<is_integral_v<T>, Common::LazyType_t<Default_Integral, T>,
                                           conditional_t<is_arithmetic_v<T> or true, Common::LazyType_t<Default_Arithmetic, T>, void>>> {};
+        /**
+         *  A std::chrono::duration's (Time::DurationSeconds among them): half-open (DefaultOpenness), bounded by its own min ()
+         *  and max (), stepping a tick
+         */
+        template <Common::IDuration T>
+        struct DefaultTraits<T> : ExplicitTraits<T> {};
+        /**
+         *  A std::chrono::time_point's (Time::TimePointSeconds among them): as a std::chrono::duration's - half-open, bounded by
+         *  its own min () and max (), stepping a tick
+         */
+        template <Common::ITimePoint T>
+        struct DefaultTraits<T> : ExplicitTraits<T> {};
 
         /**
          *  Legal TRAITS object for Range template.

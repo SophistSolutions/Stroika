@@ -77,6 +77,32 @@ namespace Stroika::Foundation::Traversal {
         return nextafter (i, kLowerBound);
     }
     template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
+    inline T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetNext (value_type i)
+        requires (Common::ITimePoint<T>)
+    {
+        Require (i != kUpperBound);
+        using D = typename T::duration;
+        if constexpr (chrono::treat_as_floating_point_v<typename D::rep>) {
+            return T{D{nextafter (i.time_since_epoch ().count (), kUpperBound.time_since_epoch ().count ())}};
+        }
+        else {
+            return T{D{i.time_since_epoch ().count () + 1}};
+        }
+    }
+    template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
+    inline T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetPrevious (value_type i)
+        requires (Common::ITimePoint<T>)
+    {
+        Require (i != kLowerBound);
+        using D = typename T::duration;
+        if constexpr (chrono::treat_as_floating_point_v<typename D::rep>) {
+            return T{D{nextafter (i.time_since_epoch ().count (), kLowerBound.time_since_epoch ().count ())}};
+        }
+        else {
+            return T{D{i.time_since_epoch ().count () - 1}};
+        }
+    }
+    template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
     inline T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetPrevious (value_type i)
         requires (Common::IDuration<T>)
     {

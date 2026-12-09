@@ -24,6 +24,7 @@
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Time/Realtime.h"
 #include "Stroika/Foundation/Traversal/DiscreteRange.h"
 #include "Stroika/Foundation/Traversal/DisjointDiscreteRange.h"
 #include "Stroika/Foundation/Traversal/DisjointRange.h"
@@ -978,8 +979,8 @@ namespace {
             using chrono::milliseconds;
             EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetLowerBound () == milliseconds::min ()));
             EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetUpperBound () == milliseconds::max ()));
-            // half-open by default, as Range<double> (Range<int> and Range<Time::Duration> are closed): so Clamp gives the last
-            // value it holds, a tick (a millisecond) short of its end
+            // half-open by default, whatever the rep (Range<Time::Duration> is closed): so Clamp gives the last value it holds -
+            // a tick (a millisecond) short of its end
             Range<milliseconds> r{milliseconds{5}, milliseconds{20}};
             EXPECT_TRUE (r.Contains (milliseconds{10}));
             EXPECT_FALSE (r.Contains (milliseconds{20}));
@@ -987,7 +988,32 @@ namespace {
             Range<milliseconds> closed{milliseconds{5}, milliseconds{20}, Openness::eClosed, Openness::eClosed};
             EXPECT_TRUE (closed.Clamp (milliseconds{50}) == milliseconds{20});
             Range<chrono::duration<double>> rD{chrono::duration<double>{1}, chrono::duration<double>{2}};
+            EXPECT_FALSE (rD.Contains (chrono::duration<double>{2}));
             EXPECT_TRUE (rD.Contains (rD.Clamp (chrono::duration<double>{5})));
+        }
+        {
+            // a floating point duration steps toward its lowest value - down, below zero too: a half-open range ending at a
+            // negative duration clamps to just under its end
+            Range<Duration> neg{Duration{-5.0}, Duration{-1.0}, Openness::eClosed, Openness::eOpen};
+            Duration        clamped = neg.Clamp (Duration{0.0});
+            EXPECT_TRUE (clamped < Duration{-1.0} and neg.Contains (clamped));
+            Range<chrono::duration<double>> negD{chrono::duration<double>{-5.0}, chrono::duration<double>{-1.0}, Openness::eClosed, Openness::eOpen};
+            chrono::duration<double> clampedD = negD.Clamp (chrono::duration<double>{0.0});
+            EXPECT_TRUE (clampedD < chrono::duration<double>{-1.0} and negD.Contains (clampedD));
+        }
+        {
+            // a std::chrono::time_point as its duration: half-open by default - so back-to-back windows share no moment - and
+            // bounded by its own min () and max ()
+            using Time::DurationSeconds;
+            using Time::TimePointSeconds;
+            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange ().GetLowerBound () == TimePointSeconds::min ()));
+            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange ().GetUpperBound () == TimePointSeconds::max ()));
+            const TimePointSeconds  t0{DurationSeconds{100.0}};
+            Range<TimePointSeconds> first{t0, t0 + DurationSeconds{5.0}};
+            Range<TimePointSeconds> second{t0 + DurationSeconds{5.0}, t0 + DurationSeconds{10.0}};
+            EXPECT_FALSE (first.Contains (t0 + DurationSeconds{5.0}));
+            EXPECT_TRUE (second.Contains (t0 + DurationSeconds{5.0}));
+            EXPECT_TRUE (first.Contains (first.Clamp (t0 + DurationSeconds{60.0})));
         }
     }
 }

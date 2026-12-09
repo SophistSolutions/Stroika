@@ -462,7 +462,7 @@ namespace Stroika::Foundation::Traversal::RangeSupport {
     inline Time::Duration DefaultTraits<Time::Duration>::GetPrevious (Time::Duration i)
     {
         using Time::Duration;
-        return Duration{::nextafter (i.As<Duration::rep> (), numeric_limits<Duration::rep>::min ())};
+        return Duration{::nextafter (i.As<Duration::rep> (), numeric_limits<Duration::rep>::lowest ())};
     }
 
 }
