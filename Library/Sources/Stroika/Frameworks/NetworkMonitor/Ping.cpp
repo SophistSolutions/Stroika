@@ -304,27 +304,27 @@ namespace {
         if (v6) {
             switch (status) {
                 case IP_DEST_NO_ROUTE:
-                    return 0;
+                    return uint8_t{0};
                 case IP_DEST_PROHIBITED:
-                    return 1;
+                    return uint8_t{1};
                 case IP_DEST_SCOPE_MISMATCH:
-                    return 2;
+                    return uint8_t{2};
                 case IP_DEST_ADDR_UNREACHABLE:
-                    return 3;
+                    return uint8_t{3};
                 case IP_DEST_PORT_UNREACHABLE:
-                    return 4;
+                    return uint8_t{4};
             }
         }
         else {
             switch (status) {
                 case IP_DEST_NET_UNREACHABLE:
-                    return 0;
+                    return uint8_t{0};
                 case IP_DEST_HOST_UNREACHABLE:
-                    return 1;
+                    return uint8_t{1};
                 case IP_DEST_PROT_UNREACHABLE:
-                    return 2;
+                    return uint8_t{2};
                 case IP_DEST_PORT_UNREACHABLE:
-                    return 3;
+                    return uint8_t{3};
             }
         }
         return nullopt;
