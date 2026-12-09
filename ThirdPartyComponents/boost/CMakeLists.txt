@@ -83,6 +83,15 @@ else ()
     set (build_ "${CMAKE_COMMAND}" -E rm -rf bin.v2 COMMAND ./b2 ${b2Args_} -j${STROIKA_BOOST_JOBS} install)
     set (pc_ boost.pc)
 endif ()
+# boost 1.92's json sbo_buffer::grow doubles its capacity on every append, whether or not it has room, and precise number
+# parsing appends at each number split between two write_some calls. So reading a document of a few megabytes in chunks, as
+# Variant::JSON::Reader does, asked for a buffer of up to 2 GB, which a 32-bit program cannot get (bad_alloc). The patch is
+# boost's own fix (boostorg/json 5779b03b18), first released in boost 1.93.
+set (patch_)
+if (versionWithDots_ VERSION_LESS 1.93)
+    set (patch_ "${STROIKA_PATCH}" -p0 <SOURCE_DIR>/boost/json/detail/sbo_buffer.hpp "${CMAKE_CURRENT_SOURCE_DIR}/Patches/sbo_buffer-grow.patch")
+endif ()
+
 # Stroika's boost.pc, and BOOST_AUTO_LINK_SYSTEM in boost/config/user.hpp: it is built with --layout=system
 set (afterInstall_ "${CMAKE_COMMAND}" "-DBUILDS_DIR=${STROIKA_BUILDS_DIR}" "-DPC=${CMAKE_CURRENT_SOURCE_DIR}/${pc_}"
     -P "${CMAKE_CURRENT_SOURCE_DIR}/AfterInstall.cmake")
@@ -92,6 +101,7 @@ StroikaThirdPartyComponent (boost
     URLS https://archives.boost.io/release/${versionWithDots_}/source/boost_${version_}.tar.gz
          https://sourceforge.net/projects/boost/files/boost/${versionWithDots_}/boost_${version_}.tar.gz/download
     BUILD_IN_SOURCE
+    PATCH_COMMAND ${patch_}
     CONFIGURE_COMMAND ${configure_}
     BUILD_COMMAND ${build_}
     INSTALL_COMMAND ${afterInstall_}

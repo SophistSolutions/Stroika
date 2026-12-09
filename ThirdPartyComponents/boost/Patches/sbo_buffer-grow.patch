@@ -1,0 +1,21 @@
+--- boost/json/detail/sbo_buffer.hpp
++++ boost/json/detail/sbo_buffer.hpp
+@@ -141,9 +141,6 @@
+     void
+     grow( std::size_t size )
+     {
+-        if( !size )
+-            return;
+-
+         if( max_size() - size_ < size )
+         {
+             BOOST_STATIC_CONSTEXPR source_location loc = BOOST_CURRENT_LOCATION;
+@@ -152,6 +149,8 @@
+ 
+         std::size_t const old_capacity = this->capacity();
+         std::size_t new_capacity = size_ + size;
++        if( new_capacity <= old_capacity )
++            return;
+ 
+         // growth factor 2
+         if( old_capacity <= max_size() - old_capacity ) // check for overflow
