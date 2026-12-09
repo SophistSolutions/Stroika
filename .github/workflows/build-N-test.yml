@@ -580,12 +580,13 @@ jobs:
           docker exec --workdir c:/Stroika buildContainer cat IntermediateFiles/ConfigurationFiles/${{ matrix.config_name }}.xml
       #   Each step's timeout-minutes ends a hung step (no output, make never returns) well before the job's: 2x the longest
       #   legitimate step (59 min, Build Library and Tools - Oct/Nov 2026, ~800 jobs).
-      - name: Build Library and Tools
+      # The third-party components in a step of their own, as on Linux and macOS: with Conan's cache restored, it takes a minute
+      - name: Build third-party-components
         shell: "bash"
         timeout-minutes: 120
         run: |
-          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make libraries tools
-      # as for Linux: the packages this run used (the third-party components were built with the libraries)
+          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make third-party-components
+      # as for Linux: the packages this run used
       - name: Conan's cache, to save
         shell: "bash"
         run: |
@@ -598,6 +599,11 @@ jobs:
         with:
           path: .conan-home
           key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
+      - name: Build Library and Tools
+        shell: "bash"
+        timeout-minutes: 120
+        run: |
+          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make libraries tools
       - name: Build Samples
         shell: "bash"
         timeout-minutes: 120
