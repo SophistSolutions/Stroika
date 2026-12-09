@@ -5,6 +5,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <random>
 
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
@@ -16,6 +17,7 @@
 #include "Stroika/Foundation/Math/Angle.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Math/LinearAlgebra/Matrix.h"
+#include "Stroika/Foundation/Math/LogHistogram.h"
 #include "Stroika/Foundation/Math/Optimization/DownhillSimplexMinimization.h"
 #include "Stroika/Foundation/Math/ReBin.h"
 #include "Stroika/Foundation/Math/Statistics.h"
@@ -372,6 +374,210 @@ namespace {
         // own text - that it died of that, and not of something else
         EXPECT_DEATH_IF_SUPPORTED ({ RunningStatistics<double>{} += numeric_limits<double>::quiet_NaN (); }, "isnan");
 #endif
+    }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_LogHistogram_)
+    {
+        using Common::CountedValue;
+        using Time::Duration;
+        using Traversal::Range;
+        constexpr double kRelativeError = 0.01; // the default Options'
+        // within the relative error of the exact value - and a hair, for rounding in the logs that place values in buckets
+        auto within = [] (double got, double exact, double relativeError) {
+            return abs (got - exact) <= relativeError * abs (exact) * (1 + 1e-9);
+        };
+        // An hour of probe latencies, in seconds - a median of 5ms, and a long tail - as twelve 5-minute rows of 300
+        mt19937                  rng{1332};
+        lognormal_distribution<> latency{log (0.005), 1.5};
+        vector<double>           values;
+        for (int i = 0; i < 12 * 300; ++i) {
+            values.push_back (latency (rng));
+        }
+        const LogHistogram<double> all{values};
+        EXPECT_EQ (all.GetOptions ().GetBucketCount (), 1101u); // 1% from a microsecond to an hour
+        EXPECT_EQ (all.GetCount (), values.size ());
+        // Each percentile within the relative error of Math::Percentile's, from all the values; the 0th and 100th exactly
+        for (double p : {0.0, 0.1, 1.0, 5.0, 25.0, 50.0, 75.0, 90.0, 95.0, 99.0, 99.9, 100.0}) {
+            EXPECT_TRUE (within (*all.GetPercentile (p), Percentile (values, p), kRelativeError)) << p;
+        }
+        EXPECT_EQ (all.GetPercentile (0), *min_element (values.begin (), values.end ()));
+        EXPECT_EQ (all.GetPercentile (100), *max_element (values.begin (), values.end ()));
+        // The rows, added up in any grouping, are the hour's histogram - bucket for bucket
+        {
+            vector<LogHistogram<double>> rows;
+            for (size_t i = 0; i < 12; ++i) {
+                rows.push_back (LogHistogram<double>{span{values}.subspan (i * 300, 300)});
+            }
+            LogHistogram<double> inOrder;
+            for (const LogHistogram<double>& r : rows) {
+                inOrder += r;
+            }
+            LogHistogram<double> tree = ((rows[0] + rows[1]) + (rows[2] + rows[3])) + ((rows[4] + rows[5]) + (rows[6] + rows[7])) +
+                                        ((rows[8] + rows[9]) + (rows[10] + rows[11]));
+            EXPECT_EQ (inOrder, all);
+            EXPECT_EQ (tree, all);
+            EXPECT_EQ (LogHistogram<double>{} + all + LogHistogram<double>{}, all);
+            // and one added to itself has each of its values twice
+            vector<double> twiceValues{values.begin (), values.begin () + 300};
+            twiceValues.insert (twiceValues.end (), values.begin (), values.begin () + 300);
+            LogHistogram<double> twice = rows[0];
+            twice += twice;
+            EXPECT_EQ (twice, LogHistogram<double>{twiceValues});
+        }
+        // Its buckets are contiguous, each counting the values in its range - and ReBin spreads them over display bins
+        {
+            Containers::Sequence<CountedValue<Range<double>, uint64_t>> buckets = all.GetBuckets ();
+            uint64_t                                                    total{};
+            optional<double>                                            previousUpperBound;
+            for (const CountedValue<Range<double>, uint64_t>& b : buckets) {
+                if (previousUpperBound) {
+                    EXPECT_EQ (b.fValue.GetLowerBound (), *previousUpperBound);
+                }
+                previousUpperBound = b.fValue.GetUpperBound ();
+                EXPECT_EQ (static_cast<uint64_t> (count_if (values.begin (), values.end (), [&] (double v) { return b.fValue.Contains (v); })), b.fCount);
+                total += b.fCount;
+            }
+            EXPECT_EQ (total, all.GetCount ()); // none below or above the range
+            struct Buckets : ReBin::DataDescriptorBase<double, double> {
+                Containers::Sequence<CountedValue<Range<double>, uint64_t>> fBuckets;
+                size_t                                                      GetBucketCount () const
+                {
+                    return fBuckets.size ();
+                }
+                Range<double> GetBucketRange (size_t i) const
+                {
+                    return fBuckets[i].fValue;
+                }
+                double GetValue (size_t i) const
+                {
+                    return static_cast<double> (fBuckets[i].fCount);
+                }
+            };
+            Buckets source;
+            source.fBuckets = buckets;
+            double                                         bins[10]{}; // 0 to 1 second, by 100ms
+            ReBin::UpdatableDataDescriptor<double, double> display{begin (bins), end (bins), 0, 1};
+            ReBin::ReBin (source, &display);
+            // as many as the values below a second - but for the part of the bucket across 1 second that is above it
+            double inBins = 0;
+            for (double b : bins) {
+                inBins += b;
+            }
+            double acrossOneSecond = 0;
+            for (const CountedValue<Range<double>, uint64_t>& b : buckets) {
+                if (b.fValue.Contains (1.0)) {
+                    acrossOneSecond = static_cast<double> (b.fCount);
+                }
+            }
+            EXPECT_LE (abs (inBins - static_cast<double> (count_if (values.begin (), values.end (), [] (double v) { return v < 1; }))),
+                       acrossOneSecond + 1e-6);
+        }
+        // Rebuilt from its State, a histogram equals the original; the State holds just the buckets holding values
+        {
+            EXPECT_EQ (LogHistogram<double>{all.GetState ()}, all);
+            size_t notEmpty = 0;
+            for (const CountedValue<Range<double>, uint64_t>& b : all.GetBuckets ()) {
+                notEmpty += b.fCount != 0;
+            }
+            EXPECT_EQ (all.GetState ().fBuckets.size (), notEmpty);
+        }
+        // Values below the range - zero and negative ones too - and above it: in the underflow and overflow buckets
+        {
+            const LogHistogram<double> h{vector<double>{-5, 0, 0.5, 50, 1000, 2000, 100}, LogHistogram<double>::Options{.fMin = 1, .fMax = 100}};
+            EXPECT_EQ (h.GetUnderflowCount (), 3u);
+            EXPECT_EQ (h.GetOverflowCount (), 2u);
+            EXPECT_EQ (h.GetCount (), 7u);
+            EXPECT_EQ (h.GetMin (), -5);
+            EXPECT_EQ (h.GetMax (), 2000);
+            EXPECT_EQ (h.GetPercentile (0), -5);
+            EXPECT_EQ (h.GetPercentile (40), -5); // the 3rd: in the underflow bucket, which gives the least value
+            EXPECT_TRUE (within (*h.GetPercentile (50), 50, kRelativeError));  // the 4th
+            EXPECT_TRUE (within (*h.GetPercentile (60), 100, kRelativeError)); // the 5th: fMax, in the last bucket
+            EXPECT_EQ (h.GetPercentile (80), 2000); // the 6th, 1000: in the overflow bucket, which gives the greatest value
+            EXPECT_EQ (h.GetPercentile (100), 2000);
+            Containers::Sequence<CountedValue<Range<double>, uint64_t>> buckets = h.GetBuckets ();
+            ASSERT_GE (buckets.size (), 1u);
+            EXPECT_TRUE (buckets[0].fValue.Contains (50));
+            EXPECT_TRUE (buckets[buckets.size () - 1].fValue.Contains (100)); // the last bucket's range ends at fMax, closed
+            EXPECT_EQ (buckets[buckets.size () - 1].fValue.GetUpperBound (), 100);
+        }
+        // An integer T: values below 1 / (2 * 1%), 50, come back exactly; others within the relative error and half a unit
+        {
+            vector<int> smallValues;
+            for (int i = 0; i < 200; ++i) {
+                smallValues.push_back ((i * 37) % 49 + 1);
+            }
+            const LogHistogram<int> h{smallValues};
+            for (double p = 0; p <= 100; p += 0.5) {
+                EXPECT_EQ (h.GetPercentile (p), Percentile (smallValues, p)) << p;
+            }
+            // each bucket's range holds integers, and counts those of them in the values
+            for (const CountedValue<Range<int>, uint64_t>& b : h.GetBuckets ()) {
+                EXPECT_EQ (
+                    static_cast<uint64_t> (count_if (smallValues.begin (), smallValues.end (), [&] (int v) { return b.fValue.Contains (v); })), b.fCount);
+            }
+            uniform_int_distribution<int> anInt{1, 1'000'000};
+            vector<int>                   largeValues;
+            for (int i = 0; i < 2000; ++i) {
+                largeValues.push_back (anInt (rng));
+            }
+            const LogHistogram<int> hl{largeValues};
+            for (double p : {1.0, 25.0, 50.0, 95.0, 99.0}) {
+                double exact = Percentile (largeValues, p);
+                EXPECT_LE (abs (*hl.GetPercentile (p) - exact), kRelativeError * exact + 0.5) << p;
+            }
+            EXPECT_EQ (hl.GetOptions ().fMax, numeric_limits<int>::max ());
+        }
+        // Durations: a percentile of Durations is a Duration
+        {
+            vector<Duration> durations;
+            for (double v : values) {
+                durations.push_back (Duration{v});
+            }
+            const LogHistogram<Duration> d{durations};
+            EXPECT_EQ (d.GetOptions ().fMin, Duration{1e-6});
+            EXPECT_EQ (d.GetOptions ().fMax, Duration{3600});
+            for (double p : {0.0, 1.0, 50.0, 95.0, 99.0, 100.0}) {
+                optional<Duration> got = d.GetPercentile (p);
+                EXPECT_TRUE (got and within (got->count (), Percentile (durations, p).count (), kRelativeError)) << p;
+            }
+            EXPECT_EQ (d.GetPercentile (100), *max_element (durations.begin (), durations.end ()));
+            EXPECT_EQ (d.GetBuckets ().size (), all.GetBuckets ().size ());
+        }
+        // A duration counting whole milliseconds: from 1ms, as near a microsecond as it counts; percentiles to the nearest
+        {
+            using chrono::milliseconds;
+            const LogHistogram<milliseconds> h{vector<milliseconds>{milliseconds{1}, milliseconds{2}, milliseconds{2}, milliseconds{900}}};
+            EXPECT_EQ (h.GetOptions ().fMin, milliseconds{1});
+            EXPECT_EQ (h.GetOptions ().fMax, chrono::hours{1});
+            EXPECT_EQ (h.GetPercentile (50), milliseconds{2});
+            EXPECT_EQ (h.GetPercentile (100), milliseconds{900});
+            // and its buckets are whole milliseconds, as for an integer T: none of the values is lost in a bucket narrower than one
+            uint64_t inBuckets = 0;
+            for (const CountedValue<Range<milliseconds>, uint64_t>& b : h.GetBuckets ()) {
+                EXPECT_TRUE (b.fValue.GetLowerBound () < b.fValue.GetUpperBound ());
+                inBuckets += b.fCount;
+            }
+            EXPECT_EQ (inBuckets, 4u);
+        }
+        // None
+        {
+            const LogHistogram<double> none;
+            EXPECT_EQ (none.GetCount (), 0u);
+            EXPECT_FALSE (none.GetPercentile (50) or none.GetMin () or none.GetMax ());
+            EXPECT_TRUE (none.GetBuckets ().empty ());
+            EXPECT_EQ (none + none, none);
+            EXPECT_EQ (LogHistogram<double>{none.GetState ()}, none);
+        }
+        // Options that lay out no buckets
+        {
+            using Options = LogHistogram<double>::Options;
+            EXPECT_FALSE ((Options{.fRelativeError = 0}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fRelativeError = 1}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fMin = 0}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fMin = 5, .fMax = 5}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fRelativeError = 1e-9}.GetBucketCount ())); // 11 billion
+            EXPECT_EQ ((Options{.fRelativeError = 0.05, .fMin = 1, .fMax = 100}.GetBucketCount ()), 47u);
+        }
     }
 }
 

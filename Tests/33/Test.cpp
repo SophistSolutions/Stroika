@@ -28,6 +28,7 @@
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/URI.h"
 #include "Stroika/Foundation/Math/Common.h"
+#include "Stroika/Foundation/Math/LogHistogram.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
@@ -1075,6 +1076,71 @@ namespace {
         EXPECT_EQ (names (RunningStatistics<int>{}), (Set<String>{"count"sv, "mean"sv, "sumOfSquaredDeviations"sv}));
         // a min without a count is no RunningStatistics
         EXPECT_THROW (mapper.ToObject<RunningStatistics<int>> (VariantValue{Mapping<String, VariantValue>{{"count", 0}, {"min", 1}}}), BadFormatException);
+    }
+
+    /*
+     *  A Math::LogHistogram, mapped - and stored, as JSON text: read back, it equals what was written, and so combines as that
+     *  did - for a double, an int and a Duration, for no values, and with Options of its own. Stored, it keeps just the buckets
+     *  holding values; and what is no LogHistogram's reads as a BadFormatException.
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, LogHistogram_)
+    {
+        Debug::TraceContextBumper ctx{"LogHistogram_"};
+        using Math::LogHistogram;
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<LogHistogram<double>> ();
+        mapper.AddCommonType<LogHistogram<int>> ();
+        mapper.AddCommonType<LogHistogram<Duration>> ();
+        auto readBack = [&]<typename T> (const LogHistogram<T>& h) {
+            String json = Variant::JSON::Writer{}.WriteAsString (mapper.FromObject (h));
+            return mapper.ToObject<LogHistogram<T>> (Variant::JSON::Reader{}.Read (json));
+        };
+        auto check = [&]<typename T> (const LogHistogram<T>& h, const LogHistogram<T>& other) {
+            EXPECT_EQ (readBack (h), h);
+            EXPECT_EQ (readBack (h) + other, h + other);
+            EXPECT_EQ (readBack (h) + readBack (other), h + other);
+        };
+        check (LogHistogram<double>{vector<double>{0.0001, 0.0002, 1.0 / 3, 2.5, 7200, -1, 0}}, LogHistogram<double>{vector<double>{0.003, 0.0031}});
+        check (LogHistogram<int>{vector<int>{1, 2, 6, 1'000'000, -4}}, LogHistogram<int>{vector<int>{7}});
+        check (LogHistogram<Duration>{vector<Duration>{Duration{0.0001}, Duration{1.0 / 3}, Duration{90061.123456789}}},
+               LogHistogram<Duration>{vector<Duration>{Duration{2.5}}});
+        check (LogHistogram<double>{}, LogHistogram<double>{vector<double>{3}});
+        {
+            const LogHistogram<Duration>::Options o{.fRelativeError = 0.02, .fMin = Duration{1.0 / 3}, .fMax = Duration{60}};
+            check (LogHistogram<Duration>{vector<Duration>{Duration{0.5}, Duration{1.0 / 7}}, o},
+                   LogHistogram<Duration>{vector<Duration>{Duration{30}}, o});
+        }
+        // Stored: the layout, the least and greatest values, and each bucket holding values, as [index, count]
+        {
+            const LogHistogram<double>    h{vector<double>{0.001, 0.001, 0.002, 5}};
+            Mapping<String, VariantValue> m = mapper.FromObject (h).As<Mapping<String, VariantValue>> ();
+            EXPECT_EQ (Set<String>{m.Keys ()}, (Set<String>{"options"sv, "min"sv, "max"sv, "underflowCount"sv, "overflowCount"sv, "buckets"sv}));
+            Sequence<VariantValue> buckets = m.LookupValue ("buckets"sv).As<Sequence<VariantValue>> ();
+            EXPECT_EQ (buckets.size (), 3u);
+            EXPECT_EQ (buckets[0].As<Sequence<VariantValue>> ()[1].As<int> (), 2); // the two values 0.001
+            EXPECT_EQ ((Set<String>{mapper.FromObject (LogHistogram<double>{}).As<Mapping<String, VariantValue>> ().Keys ()}),
+                       (Set<String>{"options"sv, "underflowCount"sv, "overflowCount"sv, "buckets"sv}));
+        }
+        // Read from JSON text: 2, in buckets within 5% from 1 to 100 - the 7th of them, index 6, from 1.105^6 = 1.82 to 2.01
+        auto read = [&] (const String& json) { return mapper.ToObject<LogHistogram<double>> (Variant::JSON::Reader{}.Read (json)); };
+        EXPECT_EQ (read (R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 2, "max": 2, "buckets": [[6, 1]]})"sv),
+                   (LogHistogram<double>{vector<double>{2}, {.fRelativeError = 0.05, .fMin = 1, .fMax = 100}}));
+        // What is no LogHistogram's: options that lay out no buckets, an index past them, a min and max not just where it counts
+        // values, a min above its max, a bucket not [index, count]
+        for (const String& json : initializer_list<String>{
+                 R"({"options": {"relativeError": 0, "min": 1, "max": 100}})"sv,
+                 R"({"options": {"relativeError": 1, "min": 1, "max": 100}})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 0, "max": 100}})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 100, "max": 1}})"sv,
+                 R"({"options": {"relativeError": 1e-12, "min": 1, "max": 100}})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 99, "max": 99, "buckets": [[47, 1]]})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 2, "buckets": [[6, 1]]})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 2, "max": 2})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 3, "max": 2, "buckets": [[6, 2]]})"sv,
+                 R"({"options": {"relativeError": 0.05, "min": 1, "max": 100}, "min": 2, "max": 2, "buckets": [[6]]})"sv,
+             }) {
+            EXPECT_THROW (read (json), BadFormatException) << json.AsNarrowSDKString ();
+        }
     }
 
     /*

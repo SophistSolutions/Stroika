@@ -487,11 +487,12 @@ namespace Stroika::Foundation::DataExchange {
             (void)Lookup_ (typeid (T2)); // just for side-effect of assert check
         }
     }
-    template <typename T>
-    inline void ObjectVariantMapper::AssertDependentTypesAlreadyInRegistry_ (const Common::CountedValue<T>*)
+    template <typename T, typename COUNTER_TYPE>
+    inline void ObjectVariantMapper::AssertDependentTypesAlreadyInRegistry_ (const Common::CountedValue<T, COUNTER_TYPE>*)
     {
 #if qStroika_Foundation_Debug_AssertionsChecked
-        (void)Lookup_ (typeid (T)); // just for side-effect of assert check
+        (void)Lookup_ (typeid (T));            // just for side-effect of assert check
+        (void)Lookup_ (typeid (COUNTER_TYPE)); // just for side-effect of assert check
 #endif
     }
     template <typename T1, typename T2>
@@ -645,6 +646,96 @@ namespace Stroika::Foundation::DataExchange {
             *intoObjOfTypeT = RunningStatistics{s};
         };
         return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (RunningStatistics)};
+    }
+    template <typename T>
+    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Math::LogHistogram<T>*)
+    {
+        using LogHistogram = Math::LogHistogram<T>;
+        using Options      = typename LogHistogram::Options;
+        using State        = typename LogHistogram::State;
+        using Bucket       = Common::CountedValue<size_t, uint64_t>;
+        // T as the mapper writes it - but a Duration with the shortest seconds that read back as the same Duration, so exactly
+        optional<TypeMappingDetails> tMapper;
+        optional<TypeMappingDetails> optionalTMapper;
+        if constexpr (same_as<T, Time::Duration>) {
+            tMapper         = MakeCommonSerializer<Time::Duration> (Characters::Number::Precision::ShortestRoundTrip ());
+            optionalTMapper = MakeCommonSerializer<optional<Time::Duration>> (OptionalSerializerOptions{.fTMapper = tMapper});
+        }
+        TypeMappingDetails optionsMapper = MakeClassSerializer_<Options> (
+            {
+                {"relativeError"sv, &Options::fRelativeError},
+                {"min"sv, &Options::fMin, tMapper},
+                {"max"sv, &Options::fMax, tMapper},
+            },
+            ClassMapperOptions<Options>{}, nullptr);
+        // each bucket holding values as an array of two numbers, its index and its count - as a CountedValue is mapped
+        TypeMappingDetails bucketMapper = MakeCommonSerializer<Bucket> ();
+        TypeMappingDetails bucketsMapper{
+            FromObjectMapperType<vector<Bucket>>{[fromBucket = bucketMapper.FromObjectMapper<Bucket> ()] (
+                                                     const ObjectVariantMapper& mapper, const vector<Bucket>* fromObj) -> VariantValue {
+                RequireNotNull (fromObj);
+                Sequence<VariantValue> s;
+                for (const Bucket& b : *fromObj) {
+                    s.Append (fromBucket (mapper, &b));
+                }
+                return VariantValue{s};
+            }},
+            ToObjectMapperType<vector<Bucket>>{[toBucket = bucketMapper.ToObjectMapper<Bucket> ()] (
+                                                   const ObjectVariantMapper& mapper, const VariantValue& d, vector<Bucket>* intoObj) -> void {
+                RequireNotNull (intoObj);
+                intoObj->clear ();
+                for (const VariantValue& i : d.As<Sequence<VariantValue>> ()) {
+                    Bucket b;
+                    toBucket (mapper, i, &b);
+                    intoObj->push_back (b);
+                }
+            }},
+            typeid (vector<Bucket>)};
+        TypeMappingDetails stateMapper = MakeClassSerializer_<State> (
+            {
+                {"options"sv, &State::fOptions, optionsMapper},
+                {"min"sv, &State::fMin, optionalTMapper},
+                {"max"sv, &State::fMax, optionalTMapper},
+                {"underflowCount"sv, &State::fUnderflowCount},
+                {"overflowCount"sv, &State::fOverflowCount},
+                {"buckets"sv, &State::fBuckets, bucketsMapper},
+            },
+            ClassMapperOptions<State>{}, nullptr);
+        FromObjectMapperType<LogHistogram> fromObjectMapper =
+            [fromState = stateMapper.FromObjectMapper<State> ()] (const ObjectVariantMapper& mapper, const LogHistogram* fromObjOfTypeT) -> VariantValue {
+            RequireNotNull (fromObjOfTypeT);
+            State s = fromObjOfTypeT->GetState ();
+            return fromState (mapper, &s);
+        };
+        // what LogHistogram (const State&) requires, checked: so what is no LogHistogram's reads as a BadFormatException
+        ToObjectMapperType<LogHistogram> toObjectMapper = [toState = stateMapper.ToObjectMapper<State> ()] (const ObjectVariantMapper& mapper,
+                                                                                                            const VariantValue& d,
+                                                                                                            LogHistogram* intoObjOfTypeT) -> void {
+            RequireNotNull (intoObjOfTypeT);
+            State s;
+            toState (mapper, d, &s);
+            optional<size_t> bucketCount = s.fOptions.GetBucketCount ();
+            if (not bucketCount) [[unlikely]] {
+                static const auto kException_ =
+                    BadFormatException{"LogHistogram: its options lay out no buckets (relativeError between 0 and 1, 0 < min < max)"sv};
+                Execution::Throw (kException_);
+            }
+            uint64_t count = s.fUnderflowCount + s.fOverflowCount;
+            for (const Bucket& b : s.fBuckets) {
+                if (b.fValue >= *bucketCount) [[unlikely]] {
+                    static const auto kException_ = BadFormatException{"LogHistogram: a bucket's index is past its options' buckets"sv};
+                    Execution::Throw (kException_);
+                }
+                count += b.fCount;
+            }
+            if (s.fMin.has_value () != (count != 0) or s.fMax.has_value () != (count != 0) or (count != 0 and not(*s.fMin <= *s.fMax))) [[unlikely]] {
+                static const auto kException_ =
+                    BadFormatException{"LogHistogram: min and max are given just when it counts values, and min is not above max"sv};
+                Execution::Throw (kException_);
+            }
+            *intoObjOfTypeT = LogHistogram{s};
+        };
+        return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (LogHistogram)};
     }
     template <typename DOMAIN_TYPE, typename RANGE_TYPE>
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Containers::Bijection<DOMAIN_TYPE, RANGE_TYPE>*)
@@ -809,11 +900,11 @@ namespace Stroika::Foundation::DataExchange {
             }},
             typeid (pair<T1, T2>)};
     }
-    template <typename T>
-    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Common::CountedValue<T>*)
+    template <typename T, typename COUNTER_TYPE>
+    ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Common::CountedValue<T, COUNTER_TYPE>*)
     {
         // render as array of two elements
-        using CountedValue = typename Common::CountedValue<T>;
+        using CountedValue = typename Common::CountedValue<T, COUNTER_TYPE>;
         using CounterType  = typename CountedValue::CounterType;
         return TypeMappingDetails{
             FromObjectMapperType<CountedValue>{[] (const ObjectVariantMapper& mapper, const CountedValue* fromObj) -> VariantValue {

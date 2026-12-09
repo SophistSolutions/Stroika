@@ -33,6 +33,7 @@
 #include "Stroika/Foundation/Containers/SortedSet.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
+#include "Stroika/Foundation/Math/LogHistogram.h"
 #include "Stroika/Foundation/Math/Statistics.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Memory/Optional.h"
@@ -1035,8 +1036,8 @@ namespace Stroika::Foundation::DataExchange {
         nonvirtual void AssertDependentTypesAlreadyInRegistry_ (const vector<T>*);
         template <typename T1, typename T2>
         nonvirtual void AssertDependentTypesAlreadyInRegistry_ (const pair<T1, T2>*);
-        template <typename T>
-        nonvirtual void AssertDependentTypesAlreadyInRegistry_ (const Common::CountedValue<T>*);
+        template <typename T, typename COUNTER_TYPE>
+        nonvirtual void AssertDependentTypesAlreadyInRegistry_ (const Common::CountedValue<T, COUNTER_TYPE>*);
         template <typename T1, typename T2>
         nonvirtual void AssertDependentTypesAlreadyInRegistry_ (const Common::KeyValuePair<T1, T2>*);
         template <typename T1>
@@ -1053,6 +1054,8 @@ namespace Stroika::Foundation::DataExchange {
         static TypeMappingDetails MakeCommonSerializer_ (const Math::CommonStatistics<T>*);
         template <typename T>
         static TypeMappingDetails MakeCommonSerializer_ (const Math::RunningStatistics<T>*);
+        template <typename T>
+        static TypeMappingDetails MakeCommonSerializer_ (const Math::LogHistogram<T>*);
         template <typename DOMAIN_TYPE, typename RANGE_TYPE>
         static TypeMappingDetails MakeCommonSerializer_ (const Containers::Bijection<DOMAIN_TYPE, RANGE_TYPE>*);
         template <typename T>
@@ -1101,8 +1104,8 @@ namespace Stroika::Foundation::DataExchange {
         static TypeMappingDetails MakeCommonSerializer_ (const vector<T>*);
         template <typename T1, typename T2>
         static TypeMappingDetails MakeCommonSerializer_ (const pair<T1, T2>*);
-        template <typename T>
-        static TypeMappingDetails MakeCommonSerializer_ (const Common::CountedValue<T>*);
+        template <typename T, typename COUNTER_TYPE>
+        static TypeMappingDetails MakeCommonSerializer_ (const Common::CountedValue<T, COUNTER_TYPE>*);
         template <typename T1, typename T2>
         static TypeMappingDetails MakeCommonSerializer_ (const Common::KeyValuePair<T1, T2>*);
         template <typename T1>

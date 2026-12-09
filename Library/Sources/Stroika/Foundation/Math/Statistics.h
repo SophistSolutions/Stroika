@@ -176,7 +176,8 @@ namespace Stroika::Foundation::Math {
      *  Each field but fCount is missing (nullopt) for no values, and where T cannot have it - @see ComputeCommonStatistics.
      *
      *  For other percentiles (a 95th, quartiles), @see Percentile. Two CommonStatistics cannot be combined (the medians of two
-     *  parts do not give the median of both): for a summary that can, @see RunningStatistics.
+     *  parts do not give the median of both): for a summary that can, @see RunningStatistics; for percentiles that can, @see
+     *  LogHistogram.
      */
     template <typename T>
     struct CommonStatistics {
@@ -215,7 +216,7 @@ namespace Stroika::Foundation::Math {
      *
      *  It keeps no values - just a few numbers - so it can summarize an endless stream; and summaries kept apart (one per five
      *  minutes of measurements, say) combine later (twelve of them into an hour's) - a CommonStatistics cannot, as the medians of
-     *  two parts do not give the median of both.
+     *  two parts do not give the median of both. For percentiles that combine so, @see LogHistogram.
      *
      *  T is a built-in arithmetic type, or a chrono::duration (Time::Duration among them). The mean and spread are kept as double
      *  - a duration's as a count of its period (seconds, for Time::Duration) - and given back as T: so the mean of Durations is a
