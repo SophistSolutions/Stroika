@@ -1166,7 +1166,7 @@ namespace {
             EXPECT_EQ (idsWhere ("name"sv, FilterElements::Value{kInjection_}), Set<IDType>{injectionID});
             EXPECT_EQ (idsWhere (FilterElements::kID, FilterElements::Value{"x"_k + kInjection_}), Set<IDType>{});
             EXPECT_EQ (idsWhere (FilterElements::kID, FilterElements::Value{injectionID}), Set<IDType>{injectionID});
-            EXPECT_EQ (idsWhere ("name') or 1=1 or ('1"sv, FilterElements::Value{"x"}), Set<IDType>{});
+            EXPECT_EQ (idsWhere ("name') or 1=1 or ('1"sv, FilterElements::Value{"x"_k}), Set<IDType>{});
             // each type of value still matches what equals it
             EXPECT_EQ (idsWhere ("n"sv, FilterElements::Value{}), Set<IDType>{quotedID});
             EXPECT_EQ (idsWhere ("n"sv, FilterElements::Value{2}), Set<IDType>{plainID});
