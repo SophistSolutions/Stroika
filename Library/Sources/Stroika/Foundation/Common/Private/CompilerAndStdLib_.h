@@ -2324,6 +2324,25 @@ C:\Sandbox\Stroika\DevRoot\Tests\48\Test.cpp(735): error C2094: use of undefined
 #endif
 
 /*
+ * qCompilerAndStdLib_CTAD_without_initializer_in_lambda_Buggy: inside a lambda, two variables whose class template arguments
+ * are deduced and that have no initializer - StringBuilder a; StringBuilder b; - fail to compile in a function that also
+ * deduces a class template's arguments from an initializer (scoped_lock l{m};): the compiler takes all three for one
+ * declarator-list, which must deduce one type. One such variable compiles, as do StringBuilder<> a; and StringBuilder a{};.
+ *
+C:\stroika\Library\Sources\Stroika\Foundation\Database\Document\SQLite.cpp(755): error C3538: in a declarator-list 'Stroika::Foundation::Characters::StringBuilder' must always deduce to the same type
+ */
+#ifndef qCompilerAndStdLib_CTAD_without_initializer_in_lambda_Buggy
+#if defined(_MSC_VER)
+// verified broken in _MSC_VER_2k22_17Pt14_
+// verified broken in _MSC_VER_v145_1952_
+#define qCompilerAndStdLib_CTAD_without_initializer_in_lambda_Buggy                                                                        \
+    CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_MSC_VER <= _MSC_VER_v145_1952_)
+#else
+#define qCompilerAndStdLib_CTAD_without_initializer_in_lambda_Buggy 0
+#endif
+#endif
+
+/*
  * qCompilerAndStdLib_stacktrace_ends_with_empty_entry_Buggy: std::stacktrace::current () ends with one entry past the
  * outermost frame (_start) - an empty stacktrace_entry (operator bool false; native_handle () 0xffffffffffffffff, where the
  * unwinder stopped) - which nothing can describe: Debug::BackTrace printed it as a bare ";"

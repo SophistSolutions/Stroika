@@ -752,9 +752,14 @@ namespace {
                              *  that newV lacks, json_set writes the others. Each value is bound as the JSON text the whole document's
                              *  write gives it, which json () reads as JSON - so it reads back as it would written whole.
                              */
-                            StringBuilder          removedPaths;
-                            StringBuilder          setPathsAndValues;
                             Sequence<VariantValue> parameters; // each value set, as JSON text; then the id
+#if qCompilerAndStdLib_CTAD_without_initializer_in_lambda_Buggy
+                            StringBuilder<> removedPaths;
+                            StringBuilder<> setPathsAndValues;
+#else
+                            StringBuilder removedPaths;
+                            StringBuilder setPathsAndValues;
+#endif
                             for (const String& field : *onlyTheseFields) {
                                 if (field == Document::kID) {
                                     continue; // never written to the JSON
