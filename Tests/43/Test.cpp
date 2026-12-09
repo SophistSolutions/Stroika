@@ -5,6 +5,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstring>
+#include <filesystem>
 #include <iostream>
 
 #if qStroika_Platform_POSIX
@@ -751,6 +752,45 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
             EXPECT_LE (i.fVLANInfo->fID, 4094) << id;
             EXPECT_TRUE (i.fVLANInfo->fParentInterfaceID != i.fInterfaceID) << id << ": tagged on itself";
         }
+    }
+}
+
+GTEST_TEST (Foundation_IO_Network, Test3_WirelessInfo_)
+{
+    Debug::TraceContextBumper trcCtx{"Test3_WirelessInfo_"};
+    // what Interface::WirelessInfo promises, for each Wi-Fi interface this machine has (none: nothing checked) - each one's
+    // connection printed, as what else it should say depends on the network
+    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+        const auto id = i.fInterfaceID.AsNarrowSDKString ();
+#if qStroika_Platform_Linux
+        // nl80211 knows each Wi-Fi interface with a cfg80211 driver: one with a phy80211 link in sysfs
+        if (i.fType == Interface::Type::eWiFi and filesystem::exists (filesystem::path{"/sys/class/net"} / id / "phy80211")) {
+            EXPECT_TRUE (i.fWirelessInfo.has_value ()) << id << ": a cfg80211 Wi-Fi interface, with no WirelessInfo";
+        }
+#endif
+        if (not i.fWirelessInfo) {
+            continue;
+        }
+        const Interface::WirelessInfo& w = *i.fWirelessInfo;
+        cout << "\tWi-Fi " << id << ": " << Characters::ToString (w).AsUTF8<string> () << ", transmit "
+             << Characters::ToString (i.fTransmitSpeedBaud).AsUTF8<string> () << " and receive "
+             << Characters::ToString (i.fReceiveLinkSpeedBaud).AsUTF8<string> () << " bits/second" << endl;
+        // a client of an access point says how far its connection has got
+        if (w.fBSSType == Interface::WirelessInfo::BSSType::eInfrastructure) {
+            EXPECT_TRUE (w.fState.has_value ()) << id;
+        }
+        if (w.fSignalStrength) {
+            EXPECT_TRUE (-120 <= *w.fSignalStrength and *w.fSignalStrength <= 0) << id << ": " << *w.fSignalStrength << " dBm";
+        }
+        if (w.fSignalQuality) {
+            EXPECT_TRUE (0 <= *w.fSignalQuality and *w.fSignalQuality <= 100) << id << ": " << *w.fSignalQuality;
+        }
+#if qStroika_Platform_Linux
+        // the quality is the strength's, on Windows' line: -100 dBm is 0, -50 dBm 100
+        if (w.fSignalStrength) {
+            EXPECT_EQ (w.fSignalQuality, clamp ((*w.fSignalStrength + 100) * 2, 0.0, 100.0)) << id;
+        }
+#endif
     }
 }
 

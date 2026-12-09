@@ -44,6 +44,8 @@ namespace Stroika::Foundation::IO::Network {
                 return "802.11ad";
             case Interface::WirelessInfo::PhysicalConnectionType::e80211ax:
                 return "802.11ax";
+            case Interface::WirelessInfo::PhysicalConnectionType::e80211be:
+                return "802.11be";
             default:
                 return byRule;
         }

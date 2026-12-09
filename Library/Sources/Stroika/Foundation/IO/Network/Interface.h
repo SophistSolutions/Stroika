@@ -193,20 +193,33 @@ namespace Stroika::Foundation::IO::Network {
         optional<String> fHardwareAddress;
 
         /**
-         *  bits per second
+         *  bits per second - for a Wi-Fi interface, the rate of the frames last sent (@see WirelessInfo), which changes from moment
+         *  to moment
          */
         optional<uint64_t> fTransmitSpeedBaud;
 
         /**
-         *  bits per second
+         *  bits per second - for a Wi-Fi interface, the rate of the frames last received (@see WirelessInfo)
          */
         optional<uint64_t> fReceiveLinkSpeedBaud;
 
         /**
+         *  A Wi-Fi interface's connection: the network it is on (or joining), and the access point it reaches - as each OS's Wi-Fi
+         *  API reports them:
+         *      o   Windows:    the WLAN API (WlanQueryInterface's current connection).
+         *      o   Linux:      nl80211, the kernel's Wi-Fi API, which any user may ask: the interface's mode and SSID, and in client
+         *                      mode its access point - the one station it has (a peer reached directly, by TDLS, aside) - with that
+         *                      station's signal, and the rates of the frames last sent to it and received from it. Not who set
+         *                      up the connection, nor its security: wpa_supplicant, or NetworkManager, keeps that.
+         *
          *  \note intentionally omitted fields 'Description' because included in parent object, connectionInfo state (cuz same as wireless adapater info state),
          *        and....
          */
         struct WirelessInfo {
+            /**
+             *  The network's name. Linux: its bytes read as UTF-8, or where they are not UTF-8, each byte as one character (an SSID
+             *  is up to 32 bytes, of any value).
+             */
             optional<String> fSSID;
 
             enum class State {
@@ -224,6 +237,19 @@ namespace Stroika::Foundation::IO::Network {
             {
                 return {State::eNotReady, State::eUnknown};
             }
+
+            /**
+             *  How far the interface's connection to an access point has got - present where it is, or can be, an access point's
+             *  client.
+             *      o   Windows:    as the WLAN API says.
+             *      o   Linux:      eConnected once associated with the access point, and authorized (its keys agreed: the WPA
+             *                      handshake, or 802.1X, done); eAuthenticating while associated but not yet authorized;
+             *                      eAssociating while it has the access point as a station, not yet associated; else eDisconnected.
+             *                      Missing in any other mode (an access point itself, a monitor).
+             *
+             *  The other fields describing the connection - fMACAddress, the signal, the PHY - are present only while it is
+             *  connected (Linux: also while associating and authenticating).
+             */
             optional<State> fState;
 
             enum class ConnectionMode {
@@ -256,6 +282,13 @@ namespace Stroika::Foundation::IO::Network {
             }
             optional<BSSType> fBSSType;
 
+            /**
+             *  The access point's MAC address - its BSSID.
+             *
+             *  Linux: for a Wi-Fi 7 multi-link (MLO) connection, the access point's MLD address - one address for it, across the
+             *  links it is reached on, which each have a BSSID of their own - as nl80211 names the station. So it stays the same
+             *  when the connection moves from one band to another.
+             */
             optional<String> fMACAddress;
 
             enum class PhysicalConnectionType {
@@ -269,23 +302,41 @@ namespace Stroika::Foundation::IO::Network {
                 e80211ac,    // DOT11_PHY_TYPE::dot11_phy_type_vht = 8,                     // 11ac
                 e80211ad,    // DOT11_PHY_TYPE::dot11_phy_type_dmg = 9,                     // 11ad
                 e80211ax,    // DOT11_PHY_TYPE::dot11_phy_type_he = 10,                     // 11ax
+                e80211be,    // DOT11_PHY_TYPE::dot11_phy_type_eht = 11,                    // 11be
                 eUnknown,    // DOT11_PHY_TYPE::dot11_phy_type_unknown = 0,
             };
             friend constexpr Common::EnumBounds<PhysicalConnectionType> EnumBoundsOf (PhysicalConnectionType)
             {
                 return {PhysicalConnectionType::eFHSS, PhysicalConnectionType::eUnknown};
             }
+
+            /**
+             *  The connection's PHY - which 802.11 generation it speaks.
+             *      o   Windows:    as the WLAN API says.
+             *      o   Linux:      the newer of the encodings of the rates last sent and received (HT, VHT, HE, EHT: 802.11n, ac, ax,
+             *                      be). Missing where neither has one: a legacy (802.11a, b, g) rate, or a driver that gives the
+             *                      bitrate alone (brcmfmac, a Raspberry Pi's, as of Linux 5.10).
+             */
             optional<PhysicalConnectionType> fPhysicalConnectionType;
 
             /**
-             * A percentage value that represents the signal quality of the network. 
+             * A percentage value that represents the signal quality of the network.
              * This member contains a value between 0 and 100. A value of 0 implies an actual RSSI signal strength of -100 dbm.
-             * A value of 100 implies an actual RSSI signal strength of -50 dbm. You can calculate the RSSI signal 
+             * A value of 100 implies an actual RSSI signal strength of -50 dbm. You can calculate the RSSI signal
              * strength value for wlanSignalQuality values between 1 and 99 using linear interpolation.
              *
              * https://stackoverflow.com/questions/15797920/how-to-convert-wifi-signal-strength-from-quality-percent-to-rssi-dbm
+             *
+             *  Linux: from fSignalStrength, on that line (clamped to 0 to 100).
              */
             optional<double> fSignalQuality;
+
+            /**
+             *  The access point's signal, as received here, in dBm: -30 is very strong, -67 enough for most uses, -90 hardly usable.
+             *      o   Windows:    WlanGetNetworkBssList's lRssi, for the access point's BSSID.
+             *      o   Linux:      the station's signal (NL80211_STA_INFO_SIGNAL: of the frames last received from it).
+             */
+            optional<double> fSignalStrength;
 
             optional<bool> fSecurityEnabled; // any wireless security enabled (versus open)  // NOT SURE HOW DIFFERS FROM _DOT11_AUTH_ALGORITHM::DOT11_AUTH_ALGO_80211_OPEN
             optional<bool> f8021XEnabled; // 802.1X
@@ -319,7 +370,9 @@ namespace Stroika::Foundation::IO::Network {
         };
 
         /**
-         *  A Wi-Fi interface's connection (so only where fType is eWiFi) - so far only on Windows.
+         *  A Wi-Fi interface's connection (so only where fType is eWiFi): present for each one the OS's Wi-Fi API knows - not, say,
+         *  a Windows Wi-Fi Direct adapter. Linux: each with a cfg80211 driver (every Wi-Fi driver the kernel has now). Other POSIX
+         *  systems: none.
          */
         optional<WirelessInfo> fWirelessInfo;
 
