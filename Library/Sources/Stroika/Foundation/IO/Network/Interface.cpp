@@ -122,6 +122,20 @@ namespace {
     };
 #endif
 
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+    // An SSID is up to 32 bytes in no declared encoding (IEEE 802.11): nearly always UTF-8 today; otherwise each byte as Latin-1,
+    // so none is lost
+    String SSIDToString_ (span<const char> ssid)
+    {
+        try {
+            return String::FromUTF8 (ssid);
+        }
+        catch (...) {
+            return String::FromLatin1 (ssid);
+        }
+    }
+#endif
+
 #if qStroika_Platform_Linux or qStroika_Platform_MacOS
     // WirelessInfo::fSignalQuality as Windows gives it, from a signal strength in dBm: linear from -100 dBm (0) to -50 dBm (100)
     constexpr double SignalQuality_ (double dBm)
@@ -677,13 +691,7 @@ namespace {
                         }
                     }
                     else if (type == NL80211_ATTR_SSID and not payload.empty ()) {
-                        span<const char> ssid{reinterpret_cast<const char*> (payload.data ()), payload.size ()};
-                        try {
-                            result.fSSID = String::FromUTF8 (ssid);
-                        }
-                        catch (...) {
-                            result.fSSID = String::FromLatin1 (ssid);
-                        }
+                        result.fSSID = SSIDToString_ (span{reinterpret_cast<const char*> (payload.data ()), payload.size ()});
                     }
                 });
             });
@@ -1367,13 +1375,10 @@ namespace {
             });
 
             //
-            // makes more sense for pConnectionInfo to be scoped inside loop, but the example docs in:
+            // pConnectInfo lives outside the loop, as in the example in
             //      https://docs.microsoft.com/en-us/windows/win32/api/wlanapi/nf-wlanapi-wlanqueryinterface
-            // keep it out here (so gets re-used in each QueryInterface call) and just deleted once
-            // at the end.
-            //
-            // Scoped inside the loop, we get ASAN errors under windows, so presume the docs / example was right
-            // any my intuitions wrong.
+            // (scoped inside the loop, ASAN reported errors on Windows). Each WlanQueryInterface call allocates a new buffer
+            // into it, so the last one is freed before each call, and the final one at the end.
             //
             PWLAN_CONNECTION_ATTRIBUTES pConnectInfo{};
             [[maybe_unused]] auto&&     cleanup3 = Execution::Finally ([&] () noexcept {
@@ -1417,6 +1422,10 @@ namespace {
                 // to get current connection attributes
                 if (pIfInfo->isState == wlan_interface_state_connected) {
                     {
+                        if (pConnectInfo != nullptr) {
+                            sWlanAPI_->fWlanFreeMemory (pConnectInfo);
+                            pConnectInfo = nullptr;
+                        }
                         DWORD                  connectInfoSize = sizeof (WLAN_CONNECTION_ATTRIBUTES);
                         WLAN_OPCODE_VALUE_TYPE opCode          = wlan_opcode_value_type_invalid;
                         Execution::Platform::Windows::ThrowIfNotERROR_SUCCESS (
@@ -1452,9 +1461,8 @@ namespace {
 
                     //Association Attributes for this connection
                     if (pConnectInfo->wlanAssociationAttributes.dot11Ssid.uSSIDLength != 0) {
-                        wInfo.fSSID = String::FromNarrowSDKString (
-                            span{reinterpret_cast<const char*> (pConnectInfo->wlanAssociationAttributes.dot11Ssid.ucSSID),
-                                 pConnectInfo->wlanAssociationAttributes.dot11Ssid.uSSIDLength});
+                        wInfo.fSSID = SSIDToString_ (span{reinterpret_cast<const char*> (pConnectInfo->wlanAssociationAttributes.dot11Ssid.ucSSID),
+                                                          pConnectInfo->wlanAssociationAttributes.dot11Ssid.uSSIDLength});
                     }
 
                     auto mapBSSType = [] (DOT11_BSS_TYPE s) -> WirelessInfo::BSSType {
