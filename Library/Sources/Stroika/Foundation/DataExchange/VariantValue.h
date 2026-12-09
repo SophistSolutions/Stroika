@@ -430,9 +430,9 @@ namespace Stroika::Foundation::DataExchange {
         [[deprecated ("Since Stroika v3.0d26 use not IsNull () - operator bool was not As<bool> ()")]]
         nonvirtual explicit operator bool () const;
         template <typename T>
-            requires (requires (T) { As<T> (); })
         [[deprecated ("Since Stroika v3.0d26 use As<T> ()")]]
         explicit operator T () const
+            requires (requires (T) { As<T> (); }) // trailing: there, unlike before the declaration, As<T> () has an object
         {
             return As<T> ();
         }
