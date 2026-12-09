@@ -315,30 +315,66 @@ namespace {
     };
 
     /*
-     *  SQL doing what Equals{lhs, value}.Matches does - or nullopt where SQL cannot, so Matches must. Beside SQL's =,
-     *  json_type keeps out a field of another kind, which = would let through: json_extract gives true as 1, and an array or
-     *  map as its JSON text. textIDs: the id column is TEXT, not an INTEGER rowid.
+     *  The SQL for a document's field, in a filter - the one place a field becomes an SQL expression, as an index on one
+     *  (CREATE INDEX) will take it from here too: SQLite uses an index on an expression only for that same expression. kID
+     *  is the id column - as its text, where that is an INTEGER rowid, so it compares as a document's ID does.
      */
-    optional<SQLWhereClause_> EqualsSQL_ (const Document::FilterElements::FieldName& lhs, const VariantValue& value, bool textIDs)
+    String FieldSQL_ (const String& fieldName, bool textIDs)
     {
+        if (fieldName == Database::Document::kID) {
+            return textIDs ? "id"_k : "CAST (id AS TEXT)"_k;
+        }
+        return "json_extract (json, {})"_f(JSONKeyPathLiteral_ (fieldName));
+    }
+
+    /*
+     *  SQL doing what Comparison<relation>{lhs, value}.Matches does - or nullopt where SQL cannot, so Matches must. Beside
+     *  the comparison, json_type keeps out a field of another kind, which SQL's own rules let through: json_extract gives
+     *  true as 1, an array or map as its JSON text, and any number is less than any text. textIDs: the id column is TEXT,
+     *  not an INTEGER rowid.
+     */
+    optional<SQLWhereClause_> ComparisonSQL_ (Document::FilterElements::Relation relation, const Document::FilterElements::FieldName& lhs,
+                                              const VariantValue& value, bool textIDs)
+    {
+        using Document::FilterElements::Relation;
+        String op;
+        switch (relation) {
+            case Relation::eEquals:
+                op = "="_k;
+                break;
+            case Relation::eLess:
+                op = "<"_k;
+                break;
+            case Relation::eLessOrEqual:
+                op = "<="_k;
+                break;
+            case Relation::eGreater:
+                op = ">"_k;
+                break;
+            case Relation::eGreaterOrEqual:
+                op = ">="_k;
+                break;
+        }
+        String field = FieldSQL_ (lhs, textIDs);
         if (lhs == Database::Document::kID) {
             String id = value.As<String> ();
-            if (textIDs) {
-                return SQLWhereClause_{.fSQL = "id = ?"_k, .fParameters = {id}};
+            if (relation == Relation::eEquals and not textIDs) {
+                // an INTEGER rowid: id = ? finds the row by its rowid (SQL converts the text bound to an integer) - and would
+                // match "010" too, which comparing the ID as text, as Matches does, keeps out
+                return SQLWhereClause_{.fSQL = "id = ? and {} = ?"_f(field), .fParameters = {id, id}};
             }
-            // an INTEGER rowid: SQL converts the text bound to an integer, so id = ? finds the row by its rowid - and would
-            // match "010" too, which comparing the ID as text, as Matches does, keeps out
-            return SQLWhereClause_{.fSQL = "id = ? and CAST (id AS TEXT) = ?"_k, .fParameters = {id, id}};
+            return SQLWhereClause_{.fSQL = "{} {} ?"_f(field, op), .fParameters = {id}}; // a TEXT id: one walk of the primary key
         }
         String path    = JSONKeyPathLiteral_ (lhs);
         auto   compare = [&] (const VariantValue& sqlValue, const String& jsonTypes) {
-            return SQLWhereClause_{.fSQL        = "json_extract (json, {}) = ? and json_type (json, {}) in ({})"_f(path, path, jsonTypes),
-                                   .fParameters = {sqlValue}};
+            return SQLWhereClause_{.fSQL = "{} {} ? and json_type (json, {}) in ({})"_f(field, op, path, jsonTypes), .fParameters = {sqlValue}};
         };
         switch (value.GetType ()) {
             case VariantValue::eNull:
+                Assert (relation == Relation::eEquals); // Comparison's \pre, checked as the Filter was made
                 return SQLWhereClause_{.fSQL = "ifnull (json_type (json, {}), 'null') = 'null'"_f(path)}; // a null, or no such field
             case VariantValue::eBoolean:
+                Assert (relation == Relation::eEquals);
                 return SQLWhereClause_{.fSQL = "json_type (json, {}) = '{}'"_f(path, value.As<bool> () ? "true"sv : "false"sv)};
             case VariantValue::eInteger:
                 return compare (value, "'integer', 'real'"_k);
@@ -368,19 +404,21 @@ namespace {
     {
         if (filter) {
             /*
-             *  The top level conjunction's Equals of a field with a value go to SQLite; the rest - a comparison of two fields,
-             *  a range, or a value SQL cannot compare as Matches does - stay for Matches, on the rows SQLite returns.
+             *  The top level conjunction's comparisons of a field with a value go to SQLite; the rest - a comparison of two
+             *  fields, or of a value SQL cannot compare as Matches does - stay for Matches, on the rows SQLite returns.
              */
             Sequence<Document::FilterElements::Operation> clientSideOps;
             StringBuilder                                 whereClause;
             Sequence<VariantValue>                        parameters;
             for (Document::FilterElements::Operation op : filter->GetConjunctionOperations ()) {
-                optional<SQLWhereClause_> sql;
-                if (const Document::FilterElements::Equals* eqOp = get_if<Document::FilterElements::Equals> (&op)) {
-                    if (const Document::FilterElements::Value* rhsValue = get_if<Document::FilterElements::Value> (&eqOp->fRHS)) {
-                        sql = EqualsSQL_ (eqOp->fLHS, *rhsValue, textIDs);
-                    }
-                }
+                optional<SQLWhereClause_> sql = visit (
+                    [&] (const auto& comparison) -> optional<SQLWhereClause_> {
+                        if (const Document::FilterElements::Value* rhsValue = get_if<Document::FilterElements::Value> (&comparison.fRHS)) {
+                            return ComparisonSQL_ (comparison.kRelation, comparison.fLHS, *rhsValue, textIDs);
+                        }
+                        return nullopt;
+                    },
+                    op);
                 if (sql) {
                     if (not whereClause.empty ()) {
                         whereClause << " and "sv;
