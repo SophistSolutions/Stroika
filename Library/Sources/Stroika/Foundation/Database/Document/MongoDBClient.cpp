@@ -21,6 +21,7 @@ DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-l
 #include <mongocxx/exception/exception.hpp>
 #include <mongocxx/exception/operation_exception.hpp>
 #include <mongocxx/instance.hpp>
+#include <mongocxx/pipeline.hpp>
 #include <mongocxx/pool.hpp>
 #include <mongocxx/uri.hpp>
 #if defined(__clang_major__) and (16 < __clang_major__ && __clang_major__ < 21)
@@ -597,32 +598,61 @@ namespace {
                 scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        // incomplete... - not sure how to handle partial update vs full update - must read mongo docs more carefully
-                        Document::Document uploadDoc = newV;
-                        if (onlyTheseFields) {
-                            uploadDoc.RetainAll (*onlyTheseFields);
-                        }
-                        uploadDoc.RemoveIf (Database::Document::kID);
                         try {
-                            bsoncxx::document::value bsonDoc = ToBSON_ (uploadDoc);
+                            bsoncxx::document::value idFilter = make_document (kvp ("_id", ToBSONId_ (id.AsUTF8<string> ())));
                             if (onlyTheseFields) {
-                                if (auto o = fCollection_.update_one (make_document (kvp ("_id", ToBSONId_ (id.AsUTF8<string> ()))),
-                                                                      make_document (kvp ("$set", bsonDoc.view ())))) {
-                                    if (o->modified_count () == 0) {
-                                        static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to update doc - not modified"sv};
-                                        Throw (kExcept_);
+                                /*
+                                 *  One update, so no other writer's change can come between reading the document and writing it back: each
+                                 *  field named gets newV's value, or is removed where newV has none. By its name - $setField and $unsetField
+                                 *  (MongoDB 5.0) in an update pipeline - where $set and $unset would read a '.' in a name as a path into a
+                                 *  sub-document, and a leading '$' as an operator; $literal keeps each name and value as given.
+                                 */
+                                mongocxx::pipeline update;
+                                bool               anyField = false;
+                                for (const String& field : *onlyTheseFields) {
+                                    if (field == Database::Document::kID) {
+                                        continue; // never written to the document
+                                    }
+                                    anyField                      = true;
+                                    bsoncxx::document::value name = make_document (kvp ("$literal", field.AsUTF8<string> ()));
+                                    if (optional<VariantValue> v = newV.Lookup (field)) {
+                                        update.append_stage (make_document (kvp (
+                                            "$replaceWith",
+                                            make_document (kvp (
+                                                "$setField", make_document (kvp ("field", name.view ()), kvp ("input", "$$ROOT"),
+                                                                            kvp ("value", make_document (kvp ("$literal", VV2BSONV_ (*v))))))))));
+                                    }
+                                    else {
+                                        update.append_stage (make_document (kvp (
+                                            "$replaceWith", make_document (kvp ("$unsetField", make_document (kvp ("field", name.view ()),
+                                                                                                              kvp ("input", "$$ROOT")))))));
                                     }
                                 }
+                                // a document with this id is updated; with none, nothing is added, and it throws
+                                bool found = false;
+                                if (anyField) {
+                                    auto r = fCollection_.update_one (idFilter.view (), update);
+                                    if (not r) {
+                                        static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to update doc"sv};
+                                        Throw (kExcept_);
+                                    }
+                                    found = r->matched_count () != 0; // not modified_count (): 0 when the fields already held these values
+                                }
                                 else {
-                                    static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to update doc"sv};
-                                    Throw (kExcept_);
+                                    found = fCollection_.count_documents (idFilter.view (), mongocxx::options::count{}.limit (1)) != 0;
+                                }
+                                if (not found) {
+                                    static const auto kNoSuchIDException_ = Execution::Exception<runtime_error>{"no such id"sv};
+                                    Throw (kNoSuchIDException_);
                                 }
                             }
                             else {
+                                Document::Document uploadDoc = newV;
+                                uploadDoc.RemoveIf (Database::Document::kID);
+                                bsoncxx::document::value bsonDoc = ToBSON_ (uploadDoc);
                                 // upsert: a Replace of an id not in the collection adds it. Its modified_count () says nothing of success: it
                                 // is 0 when newV is what the document already holds
-                                if (not fCollection_.replace_one (make_document (kvp ("_id", ToBSONId_ (id.AsUTF8<string> ()))),
-                                                                  bsonDoc.view (), mongocxx::options::replace{}.upsert (true))) {
+                                if (not fCollection_.replace_one (idFilter.view (), bsonDoc.view (), mongocxx::options::replace{}.upsert (true))) {
                                     static const auto kExcept_ = Execution::Exception<runtime_error>{"failed to replace doc"sv};
                                     Throw (kExcept_);
                                 }

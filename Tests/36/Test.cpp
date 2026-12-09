@@ -1275,6 +1275,14 @@ namespace {
                         TestFilterTextIsData_ (MongoDBClient::Connection::New (
                             MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
                     }
+                    {
+                        const String kTestDBName_ = "MyTestDB4"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        EXPECT_NO_THROW (TestPartialUpdate_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_})));
+                    }
                 }
             }
             else {
