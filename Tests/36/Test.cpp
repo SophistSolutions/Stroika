@@ -1245,6 +1245,116 @@ namespace {
             EXPECT_EQ (c.Get (id), nullopt);
         }
 
+        // A filter matches the same documents on every engine, whether the database runs its comparisons or Matches does
+        // (FilterElements::Comparison says what each means): one table of documents, filters, and the documents each matches
+        void TestFilterTable_ (Database::Document::Connection::Ptr p)
+        {
+            namespace FE = FilterElements;
+            using DOC_   = Database::Document::Document;
+            using FN_    = FE::FieldName;
+            using V_     = FE::Value;
+            const Date     kDay_{Year{2026}, December, day{7}};
+            const DateTime kAfternoon_{kDay_, TimeOfDay{16, 0, 0}, Timezone::kUTC};
+            const DateTime kMidnight_{kDay_, TimeOfDay{0, 0, 0}, Timezone::kUTC};
+            const DateTime kNextMidnight_{Date{Year{2026}, December, day{8}}, TimeOfDay{0, 0, 0}, Timezone::kUTC};
+            // each named by its "name"; added in this order, so their IDs are in this order too, as text - given here where the
+            // engine allows, else generated (1, 2, ... 9)
+            const Sequence<DOC_> kDocs_{
+                DOC_{{"name", "a"}, {"n", 1}, {"m", 1}, {"s", "apple"}, {"b", true}},
+                DOC_{{"name", "b"}, {"n", 2.5}, {"m", 3}, {"s", "banana"}, {"b", false}},
+                DOC_{{"name", "c"}, {"n", 10u}, {"s", "Cherry"}},
+                DOC_{{"name", "d"}, {"n", "5"}, {"s", 5}},
+                DOC_{{"name", "e"}, {"n", true}, {"s", VariantValue{}}},
+                DOC_{{"name", "f"}, {"n", VariantValue{}}, {"s", kDay_}},
+                DOC_{{"name", "g"}, {"s", kAfternoon_}},
+                DOC_{{"name", "h"}, {"n", -3}, {"s", "app"}, {"arr", VariantValue{Sequence<VariantValue>{1, 9}}}},
+                DOC_{{"name", "i"}, {"n", 9'007'199'254'740'993LL}}, // 2^53 + 1: no double holds it
+            };
+            const FN_ kN_{"n"};
+            const FN_ kM_{"m"};
+            const FN_ kS_{"s"};
+            const FN_ kB_{"b"};
+            const FN_ kArr_{"arr"};
+            struct Row_ {
+                Sequence<FE::Operation> fConjunction; // a kID comparison's value names a document: the test puts its ID there
+                Set<String>             fMatches;     // the names of the documents the filter matches
+            };
+            const Sequence<Row_> kTable_{
+                // numbers: exactly, integers and floats alike - and nothing else
+                {{FE::Equals{kN_, V_{1}}}, {"a"}},
+                {{FE::Equals{kN_, V_{1.0}}}, {"a"}},
+                {{FE::Equals{kN_, V_{10}}}, {"c"}},
+                {{FE::Less{kN_, V_{2.5}}}, {"a", "h"}},
+                {{FE::LessOrEqual{kN_, V_{2.5}}}, {"a", "b", "h"}},
+                {{FE::Greater{kN_, V_{2}}}, {"b", "c", "i"}},
+                {{FE::GreaterOrEqual{kN_, V_{10u}}}, {"c", "i"}},
+                {{FE::GreaterOrEqual{kN_, V_{1}}, FE::Less{kN_, V_{10}}}, {"a", "b"}},
+                {{FE::Greater{kN_, V_{9'007'199'254'740'992.0}}}, {"i"}},
+                {{FE::Equals{kN_, V_{9'007'199'254'740'992.0}}}, {}},
+                // text: by code point, case-sensitive - a Date or DateTime as its ISO 8601 text
+                {{FE::Equals{kS_, V_{"apple"_k}}}, {"a"}},
+                {{FE::Less{kS_, V_{"apple"_k}}}, {"c", "f", "g", "h"}},
+                {{FE::GreaterOrEqual{kS_, V_{"b"_k}}}, {"b"}},
+                {{FE::Equals{kS_, V_{kDay_}}}, {"f"}},
+                {{FE::GreaterOrEqual{kS_, V_{kMidnight_}}, FE::Less{kS_, V_{kNextMidnight_}}}, {"g"}},
+                // a field of another kind never matches: a number is not text, a bool or null no number - nor is an array, here
+                // (Comparison leaves an array unspecified: MongoDB, running a range itself, matches one if any element does)
+                {{FE::Equals{kN_, V_{"5"_k}}}, {"d"}},
+                {{FE::Less{kN_, V_{"6"_k}}}, {"d"}},
+                {{FE::Less{kS_, V_{6}}}, {"d"}},
+                {{FE::Greater{kArr_, V_{5}}}, {}},
+                {{FE::Less{kArr_, V_{5}}}, {}},
+                // Equals null: a null, or no such field; Equals a bool: that bool
+                {{FE::Equals{kN_, V_{}}}, {"f", "g"}},
+                {{FE::Equals{kS_, V_{}}}, {"e", "i"}},
+                {{FE::Equals{kN_, V_{true}}}, {"e"}},
+                {{FE::Equals{kB_, V_{true}}}, {"a"}},
+                {{FE::Equals{kB_, V_{false}}}, {"b"}},
+                // a field compared with another
+                {{FE::Equals{kN_, kM_}}, {"a"}},
+                {{FE::Less{kN_, kM_}}, {"b"}},
+                // the ID, as text
+                {{FE::Equals{FE::kID, V_{"c"_k}}}, {"c"}},
+                {{FE::GreaterOrEqual{FE::kID, V_{"b"_k}}, FE::Less{FE::kID, V_{"d"_k}}}, {"b", "c"}},
+                {{FE::Greater{FE::kID, V_{"h"_k}}}, {"i"}},
+                {{FE::LessOrEqual{FE::kID, V_{"a"_k}}}, {"a"}},
+                {{FE::GreaterOrEqual{FE::kID, V_{"a"_k}}, FE::Less{FE::kID, V_{"e"_k}}, FE::Greater{kN_, V_{2}}}, {"b", "c"}},
+            };
+
+            Database::Document::Collection::Ptr c = p->CreateCollection ("table"sv);
+            Mapping<String, IDType>             idOf; // each document's ID, by its name
+            unsigned int                        n = 0;
+            for (DOC_ d : kDocs_) {
+                if (p.GetOptions ().fAddAllowsExternallySpecifiedIDs) {
+                    d.Add (kID, "00000000-0000-0000-0000-{:012}"_f(++n)); // a GUID: every engine takes one
+                }
+                idOf.Add (d.LookupValue ("name"sv).As<String> (), c.Add (d));
+            }
+            auto withIDs = [&] (const FE::Operation& op) {
+                return visit (
+                    [&] (auto comparison) -> FE::Operation {
+                        if (comparison.fLHS == FE::kID) {
+                            comparison.fRHS = V_{idOf[get<V_> (comparison.fRHS).template As<String> ()]};
+                        }
+                        return comparison;
+                    },
+                    op);
+            };
+            auto namesOf = [] (const Iterable<DOC_>& docs) {
+                return docs.Map<Set<String>> ([] (const DOC_& d) { return d.LookupValue ("name"sv).As<String> (); });
+            };
+            Sequence<DOC_> all = c.GetAll ();
+            for (const Row_& row : kTable_) {
+                Filter filter{row.fConjunction.Map<Sequence<FE::Operation>> (withIDs)};
+                EXPECT_EQ (namesOf (c.GetAll (filter)), row.fMatches) << Characters::ToString (filter);
+                // and the same documents' IDs, as a projection gets them
+                EXPECT_EQ (Set<IDType> (c.GetAllIDs (filter)), row.fMatches.Map<Set<IDType>> ([&] (const String& name) { return idOf[name]; }))
+                    << Characters::ToString (filter);
+                // and Matches, given each document, says the same
+                EXPECT_EQ (namesOf (all.Where ([&] (const DOC_& d) { return filter.Matches (d); })), row.fMatches) << Characters::ToString (filter);
+            }
+        }
+
 #if qStroika_HasComponent_mongocxxdriver
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_mongocxxdriver)
         {
@@ -1299,6 +1409,14 @@ namespace {
                         EXPECT_NO_THROW (TestPartialUpdate_ (MongoDBClient::Connection::New (
                             MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_})));
                     }
+                    {
+                        const String kTestDBName_ = "MyTestDB5"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        EXPECT_NO_THROW (TestFilterTable_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_})));
+                    }
                 }
             }
             else {
@@ -1351,6 +1469,12 @@ namespace {
                 SQLite::Connection::Options options{.fInMemoryDB = ""sv};
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
                 TestPartialUpdate_ (SQLite::Connection::New (options));
+            });
+            EXPECT_NO_THROW (TestFilterTable_ (SQLite::Connection::New (SQLite::Connection::Options{.fTemporaryDB = "table"sv})));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fTemporaryDB = "table-integer-ids"sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestFilterTable_ (SQLite::Connection::New (options));
             });
         }
 #endif
@@ -1536,6 +1660,7 @@ namespace {
                 TestFilterTextIsData_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
             EXPECT_NO_THROW (
                 TestPartialUpdate_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
+            EXPECT_NO_THROW (TestFilterTable_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
         }
         GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_GetSpaceConsumed)
         {
@@ -1599,6 +1724,11 @@ namespace {
                 TestPartialUpdate_ (
                     LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}}));
             });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-test5.json";
+                filesystem::remove (f); // try with no file existing so consistent test results
+                TestFilterTable_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::SingleFileStorage{.fFile = f}}));
+            });
         }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_DirectoryFileStorage)
         {
@@ -1627,6 +1757,12 @@ namespace {
                 filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-dir-test";
                 filesystem::remove_all (f); // try with no dir existing so consistent test results
                 TestPartialUpdate_ (
+                    LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
+            });
+            EXPECT_NO_THROW ({
+                filesystem::path f = IO::FileSystem::WellKnownLocations::GetTemporary () / "trivialdb-dir-test";
+                filesystem::remove_all (f); // try with no dir existing so consistent test results
+                TestFilterTable_ (
                     LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
             });
         }

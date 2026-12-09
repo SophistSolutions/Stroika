@@ -286,37 +286,6 @@ namespace {
     }
 
     /*
-     *  What json_extract () gives for a field holding v, as the JSON writer writes it - or nullopt where no SQL value
-     *  compares as VariantValue's == does (null, which json_extract also gives for a missing field; a BLOB, array or map),
-     *  so that the filter must be matched here, not in SQLite. (A float compares exactly in SQLite; VariantValue's == nearly.)
-     */
-    optional<VariantValue> AsSQLValue_ (const VariantValue& v)
-    {
-        switch (v.GetType ()) {
-            case VariantValue::eBoolean:
-                return VariantValue{v.As<bool> () ? 1 : 0}; // json_extract gives true and false as 1 and 0
-            case VariantValue::eInteger:
-            case VariantValue::eString:
-                return v;
-            case VariantValue::eUnsignedInteger:
-                if (v.As<unsigned long long> () <= static_cast<unsigned long long> (numeric_limits<sqlite3_int64>::max ())) {
-                    return VariantValue{v.As<long long> ()};
-                }
-                return nullopt;
-            case VariantValue::eFloat:
-                if (isfinite (v.As<double> ())) {
-                    return v;
-                }
-                return nullopt;
-            case VariantValue::eDate:
-            case VariantValue::eDateTime:
-                return VariantValue{v.As<String> ()}; // the JSON writer writes them as this text
-            default:
-                return nullopt;
-        }
-    }
-
-    /*
      *  Bind v - an integer, float or string - to the statement's index'th parameter (counting from 1).
      */
     void BindParameter_ (::sqlite3* db, ::sqlite3_stmt* statement, int index, const VariantValue& v)
@@ -345,45 +314,81 @@ namespace {
         Sequence<VariantValue> fParameters;
     };
 
+    /*
+     *  SQL doing what Equals{lhs, value}.Matches does - or nullopt where SQL cannot, so Matches must. Beside SQL's =,
+     *  json_type keeps out a field of another kind, which = would let through: json_extract gives true as 1, and an array or
+     *  map as its JSON text. textIDs: the id column is TEXT, not an INTEGER rowid.
+     */
+    optional<SQLWhereClause_> EqualsSQL_ (const Document::FilterElements::FieldName& lhs, const VariantValue& value, bool textIDs)
+    {
+        if (lhs == Database::Document::kID) {
+            String id = value.As<String> ();
+            if (textIDs) {
+                return SQLWhereClause_{.fSQL = "id = ?"_k, .fParameters = {id}};
+            }
+            // an INTEGER rowid: SQL converts the text bound to an integer, so id = ? finds the row by its rowid - and would
+            // match "010" too, which comparing the ID as text, as Matches does, keeps out
+            return SQLWhereClause_{.fSQL = "id = ? and CAST (id AS TEXT) = ?"_k, .fParameters = {id, id}};
+        }
+        String path    = JSONKeyPathLiteral_ (lhs);
+        auto   compare = [&] (const VariantValue& sqlValue, const String& jsonTypes) {
+            return SQLWhereClause_{.fSQL        = "json_extract (json, {}) = ? and json_type (json, {}) in ({})"_f(path, path, jsonTypes),
+                                   .fParameters = {sqlValue}};
+        };
+        switch (value.GetType ()) {
+            case VariantValue::eNull:
+                return SQLWhereClause_{.fSQL = "ifnull (json_type (json, {}), 'null') = 'null'"_f(path)}; // a null, or no such field
+            case VariantValue::eBoolean:
+                return SQLWhereClause_{.fSQL = "json_type (json, {}) = '{}'"_f(path, value.As<bool> () ? "true"sv : "false"sv)};
+            case VariantValue::eInteger:
+                return compare (value, "'integer', 'real'"_k);
+            case VariantValue::eUnsignedInteger:
+                if (value.As<unsigned long long> () <= static_cast<unsigned long long> (numeric_limits<sqlite3_int64>::max ())) {
+                    return compare (VariantValue{value.As<long long> ()}, "'integer', 'real'"_k);
+                }
+                return nullopt; // past SQLite's integers
+            case VariantValue::eFloat:
+                if (isfinite (value.As<double> ())) {
+                    return compare (value, "'integer', 'real'"_k);
+                }
+                return nullopt;
+            case VariantValue::eString:
+            case VariantValue::eDate:
+            case VariantValue::eDateTime:
+                return compare (VariantValue{value.As<String> ()}, "'text'"_k); // a Date or DateTime as the text the JSON writer writes
+            default:
+                return nullopt;
+        }
+    }
+
     /**
      * Break the given Stroika filter into parts that can be remoted to SQLite db, and parts that must be handled locally
      */
-    tuple<optional<SQLWhereClause_>, optional<Filter>> Partition_ (const optional<Filter>& filter)
+    tuple<optional<SQLWhereClause_>, optional<Filter>> Partition_ (const optional<Filter>& filter, bool textIDs)
     {
         if (filter) {
             /*
-             *  For now just look for FIELD EQUALS VALUE expressions in the top level conjunction. These can be done
-             *  server or client side transparently, and moving them server side is more efficient.
-             *
-             *  Much more could be done, but this is a good cost/benefit start.
+             *  The top level conjunction's Equals of a field with a value go to SQLite; the rest - a comparison of two fields,
+             *  a range, or a value SQL cannot compare as Matches does - stay for Matches, on the rows SQLite returns.
              */
             Sequence<Document::FilterElements::Operation> clientSideOps;
             StringBuilder                                 whereClause;
             Sequence<VariantValue>                        parameters;
             for (Document::FilterElements::Operation op : filter->GetConjunctionOperations ()) {
-                bool transferred = false;
+                optional<SQLWhereClause_> sql;
                 if (const Document::FilterElements::Equals* eqOp = get_if<Document::FilterElements::Equals> (&op)) {
                     if (const Document::FilterElements::Value* rhsValue = get_if<Document::FilterElements::Value> (&eqOp->fRHS)) {
-                        // move to server side
-                        optional<VariantValue> sqlValue =
-                            eqOp->fLHS == Database::Document::kID ? optional<VariantValue>{rhsValue->As<String> ()} : AsSQLValue_ (*rhsValue);
-                        if (sqlValue) {
-                            if (not whereClause.empty ()) {
-                                whereClause << " AND "sv;
-                            }
-                            if (eqOp->fLHS == Database::Document::kID) {
-                                whereClause << "id = ?"sv;
-                            }
-                            else {
-                                // others compared in json part
-                                whereClause << "json_extract(json, "sv << JSONPathLiteral_ (eqOp->fLHS) << ") = ?"sv;
-                            }
-                            parameters += *sqlValue;
-                            transferred = true;
-                        }
+                        sql = EqualsSQL_ (eqOp->fLHS, *rhsValue, textIDs);
                     }
                 }
-                if (not transferred) {
+                if (sql) {
+                    if (not whereClause.empty ()) {
+                        whereClause << " and "sv;
+                    }
+                    whereClause << sql->fSQL;
+                    parameters += sql->fParameters;
+                }
+                else {
                     clientSideOps += op; // keep for client side
                 }
             }
@@ -700,7 +705,7 @@ namespace {
                         }
                         else {
                             // general case
-                            auto [sqliteWhereClause, remainingFilter] = Partition_ (filter);
+                            auto [sqliteWhereClause, remainingFilter] = Partition_ (filter, fConnectionRep_->fAllowUserDefinedRowID_);
 
                             //DbgTrace ("sqliteWhereClause={}"_f, sqliteWhereClause);
                             //DbgTrace ("remainingFilter={}"_f, remainingFilter);

@@ -24,12 +24,25 @@ namespace Stroika::Foundation::Database::Document {
     namespace FilterElements {
 
         /**
-         * String like object, but explicitly different type
+         *  \brief The name of a document's top-level field, or kID (String like object, but explicitly different type)
+         *
+         *  \pre IsTopLevelFieldName (*this) - checked where a Filter is made, and where a comparison is matched
          */
         struct FieldName : String {
             using String::String;
             bool operator== (const FieldName&) const = default;
         };
+
+        /**
+         *  \brief True if name can name a top-level field on every engine: no '.' or '"', and no leading '$' (MongoDB and
+         *         SQLite read a path, or an operator, in those)
+         *
+         *  A filter takes only top-level field names for now, so a name means the same on every engine: "a.b" would be the
+         *  field b of the map in field a to MongoDB and SQLite, but a field named "a.b" to the local engines. Paths to nested
+         *  fields may come later (a future extension) - meaning the same on every engine; until then this rule keeps a
+         *  dotted name from matching differently, and silently, on different engines.
+         */
+        bool IsTopLevelFieldName (const String& name);
 
         /**
          * \note this special value kID is used to identify the ID field in a document. Its value is "_id" (in mongodb, but in this API, its "id")
@@ -46,41 +59,109 @@ namespace Stroika::Foundation::Database::Document {
             bool operator== (const Value&) const = default;
         };
 
-        struct Equals { // equals operator
+        /**
+         *  \brief How a Comparison relates a field to a value
+         */
+        enum class Relation {
+            eEquals,
+            eLess,
+            eLessOrEqual,
+            eGreater,
+            eGreaterOrEqual
+        };
+
+        /**
+         *  \brief fLHS RELATION fRHS: a document's field compared with a value - or with another of its fields
+         *
+         *  A comparison means the same on every engine - whether the database runs it, or Matches runs it on the documents
+         *  the database returns. A field matches only if it holds the same kind of value as fRHS:
+         *      o   a number (integer, unsigned or float): a field holding a number; compared exactly - integers as integers,
+         *          an integer with a float with no rounding (as SQLite and MongoDB compare them)
+         *      o   text - a String, Date or DateTime: a field holding text (a Date or DateTime as its ISO 8601 text, as the
+         *          JSON writer writes it); compared by code point, case-sensitive (String's <=>)
+         *      o   null (Equals only): a field holding null - or no such field
+         *      o   a bool (Equals only): a field holding that bool
+         *  So a missing field never matches a range, and nor does a field of another kind: a number is never "less than" a
+         *  String, and a bool or null is no number.
+         *
+         *  Compared with another field (fRHS holds a FieldName), both fields must be present, of the same kind as above;
+         *  Matches does this on every engine, after the database.
+         *
+         *  Unspecified: a field holding an array (MongoDB matches if any element does), a map or a BLOB, and a float NaN or
+         *  infinity. A Date or DateTime compares as text, so in time order only if all are UTC, with the same sub-second
+         *  digits: for a range of times, store them in UTC, to the whole second - or as a number.
+         *
+         *  \pre IsTopLevelFieldName (fLHS) - and (fRHS), where it holds a FieldName
+         *  \pre a Value fRHS holds a number, String, Date or DateTime - or, for Equals, also null or a bool
+         *  \pre fLHS == kID => a Value fRHS holds a String (an ID is text)
+         *
+         *  \par Example Usage
+         *      \code
+         *          using namespace Database::Document::FilterElements;
+         *          // the documents whose field "sequence" (a number) is above lastSeen
+         *          auto newer = c.GetAll (Filter{{Greater{.fLHS = FieldName{"sequence"}, .fRHS = Value{lastSeen}}}});
+         *          // a range of IDs - where the IDs sort in the order wanted, e.g. "<series>/<UTC start time>": one series' week
+         *          auto week = c.GetAll (Filter{{GreaterOrEqual{.fLHS = kID, .fRHS = Value{"cpu/2026-12-07"_k}},
+         *                                        Less{.fLHS = kID, .fRHS = Value{"cpu/2026-12-14"_k}}}});
+         *      \endcode
+         */
+        template <Relation RELATION>
+        struct Comparison {
+            /**
+             *  \brief RELATION - so code given any Comparison (a visit over an Operation) can tell which it is
+             */
+            static constexpr Relation kRelation = RELATION;
+
             FieldName                 fLHS;
             variant<FieldName, Value> fRHS;
-            bool                      Matches (const Database::Document::Document& doc) const;
 
-            bool operator== (const Equals&) const = default;
+            /**
+             *  \brief Does doc's field fLHS relate to fRHS (a value, or doc's field fRHS) as RELATION says - by the rules
+             *         above?
+             */
+            nonvirtual bool Matches (const Database::Document::Document& doc) const;
 
             /**
              *  @see Characters::ToString ()
              */
-            String ToString () const;
+            nonvirtual String ToString () const;
+
+            bool operator== (const Comparison&) const = default;
         };
+        using Equals         = Comparison<Relation::eEquals>;         ///< \brief field == value
+        using Less           = Comparison<Relation::eLess>;           ///< \brief field < value
+        using LessOrEqual    = Comparison<Relation::eLessOrEqual>;    ///< \brief field <= value
+        using Greater        = Comparison<Relation::eGreater>;        ///< \brief field > value
+        using GreaterOrEqual = Comparison<Relation::eGreaterOrEqual>; ///< \brief field >= value
 
         /**
-         *  \todo support a bunch more operators, like Less, and maybe arbitrary function (which obviously runs client side)
+         *  \brief One of a Filter's conjuncts
          */
-        using Operation = variant<Equals>;
+        using Operation = variant<Equals, Less, LessOrEqual, Greater, GreaterOrEqual>;
 
         /**
          *  Call the .Matches() method of the appropriate variant.
          */
         bool Matches (const Operation& op, const Database::Document::Document& doc);
 
+        namespace Private_ {
+            bool Matches (Relation relation, const FieldName& lhs, const variant<FieldName, Value>& rhs, const Database::Document::Document& doc);
+            String ToString (Relation relation, const FieldName& lhs, const variant<FieldName, Value>& rhs);
+        }
+
     }
 
     /**
-     * VERY INCOMPLETE
-     * 
-     * But basic idea is conjunctive normal form.
-     * 
-     * And elements are the data needed to compute filter value.
-     * 
-     *  And KEY ones - are ones that can be identified at query time and MAPPED to mongodb query operators, like equal {fieldname, value} - that
-     *  would be mapped to a mongo filter, and the remainder computed client side if needed.
-     * 
+     *  \brief A conjunction (AND) of comparisons - FilterElements::Operation - each of a document's field with a value, or
+     *         with another of its fields
+     *
+     *  Each engine runs in the database the comparisons it can, and the rest (Matches) on the documents the database
+     *  returns - with the same result either way (@see FilterElements::Comparison).
+     *
+     *  The design is conjunctive normal form: any query - of ANDs, ORs and NOTs - can be written as an AND of terms, each an
+     *  OR of comparisons (or their negations). So a Filter is an AND at the top, with one level of ORs under it. Today each
+     *  term is a single comparison: ORs (and negations) are a future extension.
+     *
      *  \par Example Usage
      *      \code
      *          auto filter = Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{kID}, .fRHS = FilterElements::Value{id}}}};
@@ -91,6 +172,9 @@ namespace Stroika::Foundation::Database::Document {
     class Filter {
     public:
         /**
+         *  \brief A document matches the filter if it matches every one of the conjunction's comparisons (an AND)
+         *
+         *  \pre each comparison's preconditions (FilterElements::Comparison)
          */
         Filter (const Sequence<FilterElements::Operation>& conjunction);
 

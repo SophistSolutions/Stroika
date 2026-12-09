@@ -318,7 +318,10 @@ namespace {
         if (filter) {
             /*
              *  For now just look for FIELD EQUALS VALUE expressions in the top level conjunction. These can be done
-             *  server or client side transparently, and moving them server side is more efficient.
+             *  server or client side transparently, and moving them server side is more efficient: MongoDB's equality
+             *  is FilterElements::Comparison's - numbers by value, null matching a missing field too, a bool only a bool
+             *  (but for a field holding an array, which it matches if any element does: unspecified by Comparison). The
+             *  other comparisons - ranges, and a field with a field - stay for Matches.
              * 
              *  Much more could be done, but this is a good cost/benefit start.
              */
