@@ -51,6 +51,18 @@ namespace Stroika::Foundation::Traversal {
         return nextafter (i, kUpperBound);
     }
     template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
+    inline T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetNext (value_type i)
+        requires (Common::IDuration<T>)
+    {
+        Require (i != kUpperBound);
+        if constexpr (chrono::treat_as_floating_point_v<typename T::rep>) {
+            return T{nextafter (i.count (), kUpperBound.count ())};
+        }
+        else {
+            return T{i.count () + 1};
+        }
+    }
+    template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
     constexpr T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetPrevious (value_type i)
         requires (is_integral_v<T> or is_enum_v<T>)
     {
@@ -63,6 +75,18 @@ namespace Stroika::Foundation::Traversal {
     {
         Require (i != kLowerBound);
         return nextafter (i, kLowerBound);
+    }
+    template <typename T, typename OPENNESS, typename BOUNDS, typename DIFF_TYPE>
+    inline T RangeSupport::ExplicitTraits<T, OPENNESS, BOUNDS, DIFF_TYPE>::GetPrevious (value_type i)
+        requires (Common::IDuration<T>)
+    {
+        Require (i != kLowerBound);
+        if constexpr (chrono::treat_as_floating_point_v<typename T::rep>) {
+            return T{nextafter (i.count (), kLowerBound.count ())};
+        }
+        else {
+            return T{i.count () - 1};
+        }
     }
 
     /*

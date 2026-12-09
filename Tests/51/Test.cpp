@@ -973,6 +973,22 @@ namespace {
             EXPECT_EQ (a.Clamp (Duration{"PT5M"}), Duration{"PT2M"});
             EXPECT_EQ (a.Clamp (Duration{"PT10S"}), Duration{"PT10S"});
         }
+        {
+            // any chrono::duration: its Range spans the duration's min () to its max (), and steps by a tick
+            using chrono::milliseconds;
+            EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetLowerBound () == milliseconds::min ()));
+            EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetUpperBound () == milliseconds::max ()));
+            // half-open by default, as Range<double> (Range<int> and Range<Time::Duration> are closed): so Clamp gives the last
+            // value it holds, a tick (a millisecond) short of its end
+            Range<milliseconds> r{milliseconds{5}, milliseconds{20}};
+            EXPECT_TRUE (r.Contains (milliseconds{10}));
+            EXPECT_FALSE (r.Contains (milliseconds{20}));
+            EXPECT_TRUE (r.Clamp (milliseconds{50}) == milliseconds{19});
+            Range<milliseconds> closed{milliseconds{5}, milliseconds{20}, Openness::eClosed, Openness::eClosed};
+            EXPECT_TRUE (closed.Clamp (milliseconds{50}) == milliseconds{20});
+            Range<chrono::duration<double>> rD{chrono::duration<double>{1}, chrono::duration<double>{2}};
+            EXPECT_TRUE (rD.Contains (rD.Clamp (chrono::duration<double>{5})));
+        }
     }
 }
 

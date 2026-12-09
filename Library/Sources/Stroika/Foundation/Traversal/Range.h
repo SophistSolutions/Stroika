@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Concepts.h"
 #include "Stroika/Foundation/Common/TemplateUtilities.h"
 #include "Stroika/Foundation/Traversal/Common.h"
 
@@ -117,6 +118,16 @@ namespace Stroika::Foundation::Traversal {
             static constexpr T kLowerBound{numeric_limits<T>::lowest ()};
             static constexpr T kUpperBound{numeric_limits<T>::max ()};
         };
+        /**
+         *  A std::chrono::duration's bounds (Common::IDuration - Time::Duration has its own traits, in Duration.h) are its own
+         *  min () and max (): numeric_limits is not specialized for durations, so its lowest () and max () are both a
+         *  default-constructed duration - zero.
+         */
+        template <Common::IDuration T>
+        struct DefaultBounds<T> {
+            static constexpr T kLowerBound{T::min ()};
+            static constexpr T kUpperBound{T::max ()};
+        };
 
         /**
          *  The ONLY reason this exists (as opposed to just ExplicitTraits<> is because we cannot create templates taking arguments
@@ -176,6 +187,8 @@ namespace Stroika::Foundation::Traversal {
                 requires (is_integral_v<T> or is_enum_v<T>);
             static value_type GetNext (value_type i)
                 requires (is_floating_point_v<T>);
+            static value_type GetNext (value_type i)
+                requires (Common::IDuration<T>); ///< \brief One tick on; for a floating point rep, the next value it holds
 
             /**
              *  Return the Previous possible value.
@@ -188,6 +201,8 @@ namespace Stroika::Foundation::Traversal {
                 requires (is_integral_v<T> or is_enum_v<T>);
             static value_type GetPrevious (value_type i)
                 requires (is_floating_point_v<T>);
+            static value_type GetPrevious (value_type i)
+                requires (Common::IDuration<T>); ///< \brief One tick back; for a floating point rep, the previous value it holds
         };
 
         /**
