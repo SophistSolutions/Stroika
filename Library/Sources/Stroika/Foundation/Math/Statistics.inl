@@ -2,6 +2,7 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 #include <algorithm>
+#include <cmath>
 #include <ranges>
 
 #include "Stroika/Foundation/Debug/Assertions.h"
@@ -265,7 +266,8 @@ namespace Stroika::Foundation::Math {
     auto RunningStatistics<T>::operator+= (const T& value) -> RunningStatistics&
     {
         // Welford's: the change in M2 is the value's difference from the old mean times its difference from the new
-        double x     = ToDouble_ (value);
+        double x = ToDouble_ (value);
+        Require (not isnan (x));
         fMin_        = fCount_ == 0 ? value : min (fMin_, value);
         fMax_        = fCount_ == 0 ? value : max (fMax_, value);
         double delta = x - fMean_;

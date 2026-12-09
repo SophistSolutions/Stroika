@@ -285,6 +285,8 @@ namespace Stroika::Foundation::Math {
     public:
         /**
          *  \brief Add a value; or every value another summary has, as if each were added here (summarizing itself too)
+         *
+         *  \pre for a value: not a NaN (which has no place in the order, and would make the mean a NaN)
          */
         nonvirtual RunningStatistics& operator+= (const T& value);
         nonvirtual RunningStatistics& operator+= (const RunningStatistics& rhs); ///< \brief Add every value rhs has (itself too)

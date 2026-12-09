@@ -367,6 +367,11 @@ namespace {
             EXPECT_EQ (s.GetState ().fMin, 1);
             EXPECT_EQ (s.GetState ().fSumOfSquaredDeviations, 14);
         }
+#if qStroika_Foundation_Debug_AssertionsChecked
+        // adding a NaN fails a Require: Test::Setup's assertion handler prints each failure to wcerr, so match the Require's
+        // own text - that it died of that, and not of something else
+        EXPECT_DEATH_IF_SUPPORTED ({ RunningStatistics<double>{} += numeric_limits<double>::quiet_NaN (); }, "isnan");
+#endif
     }
 }
 
