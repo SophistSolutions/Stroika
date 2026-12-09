@@ -198,16 +198,32 @@ namespace Stroika::Foundation::Math {
              *  So hand each call its own copy, as a prvalue.
              */
             using EndType_ = remove_cvref_t<ITERATOR_OF_T2>;
+#if qCompilerAndStdLib_stdlib_ranges_pretty_broken_Buggy
+            size_t count = 0;
+            for (ITERATOR_OF_T i = start; i != end; ++i) {
+                ++count;
+                if constexpr (totally_ordered<T>) {
+                    if (not results.fMin or *i < *results.fMin) {
+                        results.fMin = *i;
+                    }
+                    if (not results.fMax or not(*i < *results.fMax)) { // the last of the largest, as minmax_element gives
+                        results.fMax = *i;
+                    }
+                }
+            }
+            results.fCount = count;
+#else
             results.fCount = static_cast<size_t> (ranges::distance (start, EndType_{end}));
             if constexpr (totally_ordered<T>) {
                 auto [minI, maxI] = ranges::minmax_element (start, EndType_{end}); // ranges:: as 'end' may be a sentinel (an Iterable's)
                 results.fMin      = *minI;
                 results.fMax      = *maxI;
             }
+#endif
             results.fMean   = Mean (start, EndType_{end});
             results.fMedian = Median (start, EndType_{end});
             if constexpr (Common::IBuiltinArithmetic<T>) {
-                if (ranges::next (start) != end) { // StandardDeviation requires two values
+                if (*results.fCount >= 2) { // StandardDeviation requires two values
                     results.fStandardDeviation = StandardDeviation (start, EndType_{end});
                 }
             }

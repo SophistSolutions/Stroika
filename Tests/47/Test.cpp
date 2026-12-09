@@ -293,8 +293,8 @@ namespace {
                 EXPECT_TRUE (nearlyEquals (s.GetPopulationStandardDeviation (), all.GetPopulationStandardDeviation ()));
             }
             // and agree with what sees every value at once
-            EXPECT_EQ (all.GetMin (), *ranges::min_element (values));
-            EXPECT_EQ (all.GetMax (), *ranges::max_element (values));
+            EXPECT_EQ (all.GetMin (), *min_element (values.begin (), values.end ()));
+            EXPECT_EQ (all.GetMax (), *max_element (values.begin (), values.end ()));
             EXPECT_TRUE (nearlyEquals (all.GetMean (), Mean (values)));
             EXPECT_TRUE (nearlyEquals (all.GetSampleStandardDeviation (), StandardDeviation (values)));
         }
