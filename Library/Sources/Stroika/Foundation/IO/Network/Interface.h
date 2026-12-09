@@ -199,7 +199,8 @@ namespace Stroika::Foundation::IO::Network {
         optional<uint64_t> fTransmitSpeedBaud;
 
         /**
-         *  bits per second - for a Wi-Fi interface, the rate of the frames last received (@see WirelessInfo)
+         *  bits per second - for a Wi-Fi interface, the rate of the frames last received (@see WirelessInfo): not on macOS, whose
+         *  Wi-Fi API does not say
          */
         optional<uint64_t> fReceiveLinkSpeedBaud;
 
@@ -211,6 +212,9 @@ namespace Stroika::Foundation::IO::Network {
          *                      mode its access point - the one station it has (a peer reached directly, by TDLS, aside) - with that
          *                      station's signal, and the rates of the frames last sent to it and received from it. Not who set
          *                      up the connection, nor its security: wpa_supplicant, or NetworkManager, keeps that.
+         *      o   macOS:      CoreWLAN. Since macOS 14, fSSID and fMACAddress are missing unless the process has Location
+         *                      Services permission - which a launchd daemon cannot ask for: a service gets the signal and the rate,
+         *                      not the names.
          *
          *  \note intentionally omitted fields 'Description' because included in parent object, connectionInfo state (cuz same as wireless adapater info state),
          *        and....
@@ -246,6 +250,7 @@ namespace Stroika::Foundation::IO::Network {
              *                      handshake, or 802.1X, done); eAuthenticating while associated but not yet authorized;
              *                      eAssociating while it has the access point as a station, not yet associated; else eDisconnected.
              *                      Missing in any other mode (an access point itself, a monitor).
+             *      o   macOS:      eConnected or eDisconnected: CoreWLAN shows no step between.
              *
              *  The other fields describing the connection - fMACAddress, the signal, the PHY - are present only while it is
              *  connected (Linux: also while associating and authenticating).
@@ -316,6 +321,7 @@ namespace Stroika::Foundation::IO::Network {
              *      o   Linux:      the newer of the encodings of the rates last sent and received (HT, VHT, HE, EHT: 802.11n, ac, ax,
              *                      be). Missing where neither has one: a legacy (802.11a, b, g) rate, or a driver that gives the
              *                      bitrate alone (brcmfmac, a Raspberry Pi's, as of Linux 5.10).
+             *      o   macOS:      CoreWLAN's activePHYMode.
              */
             optional<PhysicalConnectionType> fPhysicalConnectionType;
 
@@ -327,7 +333,7 @@ namespace Stroika::Foundation::IO::Network {
              *
              * https://stackoverflow.com/questions/15797920/how-to-convert-wifi-signal-strength-from-quality-percent-to-rssi-dbm
              *
-             *  Linux: from fSignalStrength, on that line (clamped to 0 to 100).
+             *  Linux and macOS: from fSignalStrength, on that line (clamped to 0 to 100).
              */
             optional<double> fSignalQuality;
 
@@ -335,6 +341,7 @@ namespace Stroika::Foundation::IO::Network {
              *  The access point's signal, as received here, in dBm: -30 is very strong, -67 enough for most uses, -90 hardly usable.
              *      o   Windows:    WlanGetNetworkBssList's lRssi, for the access point's BSSID.
              *      o   Linux:      the station's signal (NL80211_STA_INFO_SIGNAL: of the frames last received from it).
+             *      o   macOS:      CoreWLAN's rssiValue.
              */
             optional<double> fSignalStrength;
 
@@ -371,8 +378,8 @@ namespace Stroika::Foundation::IO::Network {
 
         /**
          *  A Wi-Fi interface's connection (so only where fType is eWiFi): present for each one the OS's Wi-Fi API knows - not, say,
-         *  a Windows Wi-Fi Direct adapter. Linux: each with a cfg80211 driver (every Wi-Fi driver the kernel has now). Other POSIX
-         *  systems: none.
+         *  a Windows Wi-Fi Direct adapter, or macOS's AWDL interface. Linux: each with a cfg80211 driver (every Wi-Fi driver the
+         *  kernel has now). Other POSIX systems: none.
          */
         optional<WirelessInfo> fWirelessInfo;
 

@@ -785,7 +785,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_WirelessInfo_)
         if (w.fSignalQuality) {
             EXPECT_TRUE (0 <= *w.fSignalQuality and *w.fSignalQuality <= 100) << id << ": " << *w.fSignalQuality;
         }
-#if qStroika_Platform_Linux
+#if qStroika_Platform_Linux or qStroika_Platform_MacOS
         // the quality is the strength's, on Windows' line: -100 dBm is 0, -50 dBm 100
         if (w.fSignalStrength) {
             EXPECT_EQ (w.fSignalQuality, clamp ((*w.fSignalStrength + 100) * 2, 0.0, 100.0)) << id;

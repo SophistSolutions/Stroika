@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cmath>
 #include <cstddef>
 #include <cstdio>
 #include <cstring>
@@ -34,10 +35,14 @@
 #elif qStroika_Platform_MacOS
 #include <CoreFoundation/CoreFoundation.h>
 #include <IOKit/IOKitLib.h>
+#include <dlfcn.h>
 #include <net/if_dl.h>
 #include <net/if_mib.h>
 #include <net/if_types.h>
 #include <net/route.h>
+#include <objc/NSObjCRuntime.h>
+#include <objc/message.h>
+#include <objc/runtime.h>
 #include <sys/sockio.h>
 #include <sys/sysctl.h>
 #endif
@@ -109,7 +114,7 @@ namespace {
         return String{buf};
     };
 
-#if qStroika_Platform_Linux or qStroika_Platform_Windows
+#if qStroika_Platform_Linux or qStroika_Platform_MacOS or qStroika_Platform_Windows
     // a Wi-Fi interface's WirelessInfo, with the link rates the OS reports with it - which go in its Interface
     struct WirelessInfoPlus_ : Interface::WirelessInfo {
         optional<uint64_t> fTransmitSpeedBaud;
@@ -117,7 +122,7 @@ namespace {
     };
 #endif
 
-#if qStroika_Platform_Linux
+#if qStroika_Platform_Linux or qStroika_Platform_MacOS
     // WirelessInfo::fSignalQuality as Windows gives it, from a signal strength in dBm: linear from -100 dBm (0) to -50 dBm (100)
     constexpr double SignalQuality_ (double dBm)
     {
@@ -916,6 +921,171 @@ namespace {
         }
         return {Interface::Type::eEthernet, not hasHardware};
     }
+
+    /*
+     *  Wi-Fi details come from CoreWLAN, which is Objective-C: called here through the Objective-C runtime, so Stroika's builds
+     *  compile no Objective-C. Its constants by number, as its headers (Objective-C) cannot be included here. It is loaded the
+     *  first time it is needed, not linked: a program that never asks for Wi-Fi details never loads it, and one that asks gets
+     *  them however it was linked - Stroika is a static library, so each application's own link line would have to name it.
+     */
+
+    // receiver's method selector, called: objc_msgSend cast to the method's own type - its result, and its arguments after the
+    // receiver and the selector - as the runtime requires
+    template <typename RESULT, typename... ARGS>
+    RESULT ObjCSend_ (const void* receiver, const char* selector, ARGS... args)
+    {
+        return reinterpret_cast<RESULT (*) (const void*, SEL, ARGS...)> (::objc_msgSend) (receiver, ::sel_registerName (selector), args...);
+    }
+
+    /*
+     *  A Wi-Fi interface's WirelessInfo, from CoreWLAN - nullopt for one CoreWLAN does not list as its own (awdl0, Apple's
+     *  peer-to-peer Wi-Fi), or where CoreWLAN cannot be loaded.
+     */
+    optional<WirelessInfoPlus_> GetInterfaces_MacOS_WirelessInfo_ (const char* name)
+    {
+        using WirelessInfo           = Interface::WirelessInfo;
+        using PhysicalConnectionType = WirelessInfo::PhysicalConnectionType;
+        using AuthAlgorithm          = WirelessInfo::AuthAlgorithm;
+        // CoreWLAN loaded once, and kept: a system framework, which since macOS 11 is only in the dyld shared cache - where
+        // dlopen still finds it by this path
+        static const void* const sClientClass = [] () -> const void* {
+            if (::dlopen ("/System/Library/Frameworks/CoreWLAN.framework/CoreWLAN", RTLD_LAZY | RTLD_LOCAL) == nullptr) {
+                return nullptr;
+            }
+            return ::objc_getClass ("CWWiFiClient");
+        }();
+        if (sClientClass == nullptr) {
+            return nullopt;
+        }
+        // what CoreWLAN returns is autoreleased: released here, so none builds up on a thread that lives on
+        const void* pool = ObjCSend_<const void*> (ObjCSend_<const void*> (::objc_getClass ("NSAutoreleasePool"), "alloc"), "init");
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([pool] () noexcept { ObjCSend_<void> (pool, "drain"); });
+        CFStringRef             cfName  = ::CFStringCreateWithCString (nullptr, name, kCFStringEncodingUTF8);
+        if (cfName == nullptr) {
+            return nullopt;
+        }
+        [[maybe_unused]] auto&& cleanupName = Execution::Finally ([cfName] () noexcept { ::CFRelease (cfName); });
+        const void*             client      = ObjCSend_<const void*> (sClientClass, "sharedWiFiClient");
+        const void*             names       = ObjCSend_<const void*> (client, "interfaceNames");
+        if (names == nullptr or not ObjCSend_<BOOL> (names, "containsObject:", cfName)) {
+            return nullopt;
+        }
+        const void* wifi = ObjCSend_<const void*> (client, "interfaceWithName:", cfName);
+        if (wifi == nullptr) {
+            return nullopt;
+        }
+        // an NSString - which is a CFString ("toll-free bridged") - as a String; nullopt for nil
+        auto asString = [] (const void* nsString) -> optional<String> {
+            if (nsString == nullptr) {
+                return nullopt;
+            }
+            CFStringRef s    = static_cast<CFStringRef> (nsString);
+            CFIndex     size = ::CFStringGetMaximumSizeForEncoding (::CFStringGetLength (s), kCFStringEncodingUTF8) + 1;
+            string      buf (static_cast<size_t> (size), '\0');
+            if (not ::CFStringGetCString (s, buf.data (), size, kCFStringEncodingUTF8)) {
+                return nullopt;
+            }
+            return String::FromUTF8 (buf.c_str ());
+        };
+
+        WirelessInfoPlus_ result;
+        // CWPHYMode: kCWPHYModeNone (0) while not on a network; 802.11a, b, g, n, ac, ax, be (1 to 7)
+        const NSInteger phyMode = ObjCSend_<NSInteger> (wifi, "activePHYMode");
+        if (phyMode == 0) {
+            result.fState = WirelessInfo::State::eDisconnected;
+            return result;
+        }
+        result.fState = WirelessInfo::State::eConnected;
+        switch (phyMode) {
+            case 1:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211a;
+                break;
+            case 2:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211b;
+                break;
+            case 3:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211g;
+                break;
+            case 4:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211n;
+                break;
+            case 5:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211ac;
+                break;
+            case 6:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211ax;
+                break;
+            case 7:
+                result.fPhysicalConnectionType = PhysicalConnectionType::e80211be;
+                break;
+            default:
+                result.fPhysicalConnectionType = PhysicalConnectionType::eUnknown;
+                break;
+        }
+        // CWInterfaceMode: kCWInterfaceModeStation (1), kCWInterfaceModeIBSS (2)
+        switch (ObjCSend_<NSInteger> (wifi, "interfaceMode")) {
+            case 1:
+                result.fBSSType = WirelessInfo::BSSType::eInfrastructure;
+                break;
+            case 2:
+                result.fBSSType = WirelessInfo::BSSType::eIndependent;
+                break;
+        }
+        result.fSSID = asString (ObjCSend_<const void*> (wifi, "ssid"));
+        if (optional<String> bssid = asString (ObjCSend_<const void*> (wifi, "bssid"))) {
+            // as the other systems write it: two hex digits each
+            unsigned int b[6]{};
+            if (::sscanf (bssid->AsUTF8<string> ().c_str (), "%x:%x:%x:%x:%x:%x", &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6) {
+                const uint8_t mac[6]{static_cast<uint8_t> (b[0]), static_cast<uint8_t> (b[1]), static_cast<uint8_t> (b[2]),
+                                     static_cast<uint8_t> (b[3]), static_cast<uint8_t> (b[4]), static_cast<uint8_t> (b[5])};
+                result.fMACAddress = PrintMacAddr_ (std::begin (mac), std::end (mac));
+            }
+        }
+        if (NSInteger rssi = ObjCSend_<NSInteger> (wifi, "rssiValue"); rssi != 0) {
+            result.fSignalStrength = static_cast<double> (rssi);
+            result.fSignalQuality  = SignalQuality_ (static_cast<double> (rssi));
+        }
+        if (double rate = ObjCSend_<double> (wifi, "transmitRate"); rate > 0) {
+            result.fTransmitSpeedBaud = static_cast<uint64_t> (llround (rate * 1'000'000)); // in Mbit/s
+        }
+        /*
+         *  CWSecurity: kCWSecurityNone (0), WEP (1), WPAPersonal (2), WPAPersonalMixed (3), WPA2Personal (4), Personal (5), DynamicWEP
+         *  (6), WPAEnterprise (7), WPAEnterpriseMixed (8), WPA2Enterprise (9), Enterprise (10), WPA3Personal (11), WPA3Enterprise (12),
+         *  WPA3Transition (13), OWE (14), OWETransition (15); kCWSecurityUnknown (NSIntegerMax). An authentication algorithm only
+         *  where it says one.
+         */
+        if (NSInteger security = ObjCSend_<NSInteger> (wifi, "security"); 0 <= security and security <= 15) {
+            result.fSecurityEnabled = security != 0;
+            result.f8021XEnabled    = (6 <= security and security <= 10) or security == 12;
+            switch (security) {
+                case 0:
+                    result.fAuthAlgorithm = AuthAlgorithm::eOpen;
+                    break;
+                case 2:
+                    result.fAuthAlgorithm = AuthAlgorithm::eWPA_PSK;
+                    break;
+                case 4:
+                    result.fAuthAlgorithm = AuthAlgorithm::eRSNA_PSK;
+                    break;
+                case 7:
+                    result.fAuthAlgorithm = AuthAlgorithm::eWPA;
+                    break;
+                case 9:
+                    result.fAuthAlgorithm = AuthAlgorithm::eRSNA;
+                    break;
+                case 11:
+                    result.fAuthAlgorithm = AuthAlgorithm::eWPA3_SAE;
+                    break;
+                case 12:
+                    result.fAuthAlgorithm = AuthAlgorithm::eWPA3_ENT;
+                    break;
+                case 14:
+                    result.fAuthAlgorithm = AuthAlgorithm::eOWE;
+                    break;
+            }
+        }
+        return result;
+    }
 #endif
 
     Interface GetInterfaces_POSIX_mkInterface_ (int sd, const char* name, unsigned int flags,
@@ -1003,6 +1173,13 @@ namespace {
                 // its link rates are the Wi-Fi API's (ethtool has none for Wi-Fi)
                 newInterface.fTransmitSpeedBaud    = NullCoalesce (wifi->fTransmitSpeedBaud, newInterface.fTransmitSpeedBaud);
                 newInterface.fReceiveLinkSpeedBaud = NullCoalesce (wifi->fReceiveLinkSpeedBaud, newInterface.fReceiveLinkSpeedBaud);
+            }
+        }
+#elif qStroika_Platform_MacOS
+        if (newInterface.fType == Interface::Type::eWiFi) {
+            if (optional<WirelessInfoPlus_> wifi = GetInterfaces_MacOS_WirelessInfo_ (name)) {
+                newInterface.fWirelessInfo      = *wifi;
+                newInterface.fTransmitSpeedBaud = wifi->fTransmitSpeedBaud;
             }
         }
 #endif
