@@ -151,15 +151,22 @@ namespace {
         {
             optional<String> x1;
             optional<Date>   x2;
-            String           representAs1 = VariantValue{x1}.As<String> ();
-            String           representAs2 = VariantValue{x2}.As<String> ();
+            String           representAs1 = VariantValue::FromOptional (x1).As<String> ();
+            String           representAs2 = VariantValue::FromOptional (x2).As<String> ();
             x1                            = VariantValue{representAs1}.As<optional<String>> ();
             x2                            = VariantValue{representAs2}.As<optional<Date>> ();
         }
         {
             auto roundTrip = [] (auto tValue) {
-                using T               = remove_cvref_t<decltype (tValue)>;
-                String representation = VariantValue{tValue}.As<String> ();
+                using T = remove_cvref_t<decltype (tValue)>;
+                VariantValue vv;
+                if constexpr (Common::IOptional<T>) {
+                    vv = VariantValue::FromOptional (tValue);
+                }
+                else {
+                    vv = VariantValue{tValue};
+                }
+                String representation = vv.As<String> ();
                 return VariantValue{representation}.As<T> ();
             };
             EXPECT_EQ (roundTrip ("v"_k), "v");
@@ -219,6 +226,21 @@ namespace {
             s.Insert (0, VariantValue{"x"sv});
             EXPECT_EQ (s.size (), 2u);
             EXPECT_EQ (s[1], VariantValue{3});
+        }
+        {
+            // no VariantValue constructor takes an optional, so std::optional converts an optional<T> to an
+            // optional<VariantValue> - an empty one stays empty - rather than wrapping it, empty or not, into one VariantValue
+            EXPECT_FALSE ((constructible_from<VariantValue, optional<String>>));
+            EXPECT_FALSE ((optional<VariantValue>{optional<String>{}}.has_value ()));
+            optional<VariantValue> fromEmptyInt = optional<int>{};
+            EXPECT_FALSE (fromEmptyInt.has_value ());
+            EXPECT_TRUE ((optional<VariantValue>{optional<int>{3}} == VariantValue{3}));
+            EXPECT_TRUE (VariantValue::FromOptional (optional<String>{}).IsNull ());
+            EXPECT_EQ (VariantValue::FromOptional (optional<int>{3}), VariantValue{3});
+            // null is neither empty () nor As<bool> () == false
+            EXPECT_TRUE (VariantValue{nullopt}.IsNull ());
+            EXPECT_FALSE (VariantValue{false}.IsNull ());
+            EXPECT_FALSE (VariantValue{String{}}.IsNull ());
         }
     }
 }

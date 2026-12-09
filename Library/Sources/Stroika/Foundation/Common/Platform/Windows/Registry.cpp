@@ -63,7 +63,7 @@ HKEY RegistryKey::OpenPath_ (HKEY parentKey, const String& path, REGSAM samDesir
 namespace {
     // missingReturnsEmpty flag because I happen to have defined the semantics for Lookup () that way, and its reasonable
     // so lets not change now... --LGP 2020-07-05
-    VariantValue ExtractValue_ (HKEY key, const TCHAR* path, bool missingReturnsEmpty)
+    optional<VariantValue> ExtractValue_ (HKEY key, const TCHAR* path, bool missingReturnsNullopt)
     {
         DWORD dwType         = 0;
         DWORD dwCountInBytes = 0;
@@ -96,8 +96,8 @@ namespace {
             }
         }
         // Just treat this as an error and revisit later if we get issues and maybe change / document behavior for Lookup()
-        else if (lResult == ERROR_FILE_NOT_FOUND and missingReturnsEmpty) {
-            return VariantValue{}; // @todo reconsider if we should throw here or not??? -- LGP 2020-07-04
+        else if (lResult == ERROR_FILE_NOT_FOUND and missingReturnsNullopt) {
+            return nullopt; // @todo reconsider if we should throw here or not??? -- LGP 2020-07-04
         }
         else {
             Execution::Throw (Execution::SystemErrorException{lResult, Execution::Platform::Windows::Win32_error_category ()});
@@ -142,7 +142,7 @@ String RegistryKey::GetFullPathOfKey () const
     return keyPath;
 }
 
-VariantValue RegistryKey::Lookup (const String& valuePath) const
+optional<VariantValue> RegistryKey::Lookup (const String& valuePath) const
 {
     Require (fKey_ != INVALID_HANDLE_VALUE);
     {
@@ -158,7 +158,7 @@ VariantValue RegistryKey::Lookup (const String& valuePath) const
             catch (const system_error& e) {
                 // catch/translate because the part not found could be in the PATH and then RegistryKey would throw
                 if (Execution::IsA (e, errc::no_such_file_or_directory)) { // windows error ERROR_FILE_NOT_FOUND
-                    return VariantValue{};
+                    return nullopt;
                 }
                 Execution::ReThrow ();
             }
@@ -218,7 +218,8 @@ Containers::Mapping<Characters::String, DataExchange::VariantValue> RegistryKey:
             goto retry;
         }
         ThrowIfNotERROR_SUCCESS (retCode);
-        result.Add (String::FromSDKString (AdjustNulTerminatedStringSpan (span{achKeyBuf})), ExtractValue_ (fKey_, achKeyBuf.begin (), false));
+        // missingReturnsNullopt false: a missing value throws, so there is always one
+        result.Add (String::FromSDKString (AdjustNulTerminatedStringSpan (span{achKeyBuf})), *ExtractValue_ (fKey_, achKeyBuf.begin (), false));
     }
     return result;
 }

@@ -67,7 +67,7 @@ namespace {
         if (auto om = get_if<MapElt> (&cur)) {
             Mapping<String, VariantValue> r = om->fOrigValue;
             if (leafToUse) {
-                r.Add (om->fEltName, leafToUse);
+                r.Add (om->fEltName, *leafToUse);
             }
             return PopOneAtAtATPopOneAtAtATime_ (stack, VariantValue{r});
         }

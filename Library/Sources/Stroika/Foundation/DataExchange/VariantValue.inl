@@ -28,23 +28,78 @@ namespace Stroika::Foundation::DataExchange {
         : VariantValue{}
     {
     }
-    inline VariantValue::VariantValue (nullopt_t)
+    inline VariantValue::VariantValue (nullopt_t) noexcept
         : VariantValue{}
     {
     }
     template <same_as<bool> BOOL_T>
-    inline VariantValue::VariantValue (BOOL_T val)
+    inline VariantValue::VariantValue (BOOL_T val) noexcept
         : fType_{Type::eBoolean}
         , fBoolean_{val}
     {
     }
     template <floating_point FLOAT_T>
-    inline VariantValue::VariantValue (FLOAT_T val)
+    inline VariantValue::VariantValue (FLOAT_T val) noexcept
         : fType_{Type::eFloat}
         , fFloat_{static_cast<FloatType> (val)}
     {
     }
-    inline VariantValue::VariantValue (const VariantValue& src)
+    inline VariantValue::VariantValue (signed char val) noexcept
+        : fType_{Type::eInteger}
+        , fInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (short int val) noexcept
+        : fType_{Type::eInteger}
+        , fInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (int val) noexcept
+        : fType_{Type::eInteger}
+        , fInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (long int val) noexcept
+        : fType_{Type::eInteger}
+        , fInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (long long int val) noexcept
+        : fType_{Type::eInteger}
+        , fInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (unsigned char val) noexcept
+        : fType_{Type::eUnsignedInteger}
+        , fUnsignedInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (unsigned short int val) noexcept
+        : fType_{Type::eUnsignedInteger}
+        , fUnsignedInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (unsigned int val) noexcept
+        : fType_{Type::eUnsignedInteger}
+        , fUnsignedInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (unsigned long int val) noexcept
+        : fType_{Type::eUnsignedInteger}
+        , fUnsignedInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (unsigned long long int val) noexcept
+        : fType_{Type::eUnsignedInteger}
+        , fUnsignedInteger_{val}
+    {
+    }
+    inline VariantValue::VariantValue (const Date& val) noexcept
+        : fType_{Type::eDate}
+        , fDate_{val}
+    {
+    }
+    inline VariantValue::VariantValue (const VariantValue& src) noexcept
     {
         CopyFrom_ (src);
     }
@@ -64,7 +119,7 @@ namespace Stroika::Foundation::DataExchange {
         }
         return *this;
     }
-    inline VariantValue& VariantValue::operator= (const VariantValue& rhs)
+    inline VariantValue& VariantValue::operator= (const VariantValue& rhs) noexcept
     {
         if (this != &rhs) [[likely]] {
             // rhs's value taken before Destroy_, which may let go of what holds rhs (an element of this's array or map)
@@ -92,7 +147,7 @@ namespace Stroika::Foundation::DataExchange {
         static_assert (is_trivially_copyable_v<Date> and is_trivially_destructible_v<Date>); // so copied as bytes, and never destroyed
         return (kShared & bit (t)) != 0;
     }
-    inline void VariantValue::CopyFrom_ (const VariantValue& src)
+    inline void VariantValue::CopyFrom_ (const VariantValue& src) noexcept
     {
         Require (fType_ == Type::eNull);
         if (IsShared_ (src.fType_)) {
@@ -134,10 +189,10 @@ namespace Stroika::Foundation::DataExchange {
     {
     }
     template <typename T>
-    inline VariantValue::VariantValue (const optional<T>& val)
-        requires (is_convertible_v<T, VariantValue>)
-        : VariantValue{val.has_value () ? VariantValue{*val} : VariantValue{}}
+    inline VariantValue VariantValue::FromOptional (const optional<T>& o)
+        requires (constructible_from<VariantValue, const T&>)
     {
+        return o.has_value () ? VariantValue{*o} : VariantValue{};
     }
     template <typename T>
     inline VariantValue& VariantValue::operator= (T&& val)
@@ -149,6 +204,10 @@ namespace Stroika::Foundation::DataExchange {
     inline VariantValue::Type VariantValue::GetType () const
     {
         return fType_;
+    }
+    inline bool VariantValue::IsNull () const
+    {
+        return fType_ == Type::eNull;
     }
     inline VariantValue::operator bool () const
     {

@@ -768,7 +768,7 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
                     if (auto o = sk->Lookup ("Content Type"sv)) {
                         InternetMediaType imt;
                         try {
-                            imt = InternetMediaType{o.As<String> ()};
+                            imt = InternetMediaType{o->As<String> ()};
                         }
                         catch (...) {
                             // ignore bad format - such as .sqlproj has Content-Type "string" which my read of the RFC says is illegal
@@ -790,7 +790,7 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
         {
             return fContentType2FileSuffixCache_.LookupValue (ct, [] (const InternetMediaType& ct) -> optional<FileSuffixType> {
                 if (auto fs = Common::Platform::Windows::RegistryKey{HKEY_CLASSES_ROOT}.Lookup ("MIME\\Database\\Content Type\\{}\\Extension"_f(ct))) {
-                    return fs.As<String> ();
+                    return fs->As<String> ();
                 }
                 return nullopt;
             });
@@ -808,7 +808,7 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
                         if (auto o = sk->Lookup ("Content Type"sv)) {
                             InternetMediaType imt;
                             try {
-                                imt = InternetMediaType{o.As<String> ()};
+                                imt = InternetMediaType{o->As<String> ()};
                             }
                             catch (...) {
                                 // ignore bad format - such as .sqlproj has Content-Type "string" which my read of the RFC says is illegal
@@ -829,8 +829,8 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
             if (optional<FileSuffixType> fileSuffix = GetPreferredAssociatedFileSuffix (ct)) {
                 return fFileSuffix2PrettyNameCache_.LookupValue (*fileSuffix, [] (const String& suffix) -> optional<String> {
                     if (auto fileTypeID = Common::Platform::Windows::RegistryKey{HKEY_CLASSES_ROOT}.Lookup (suffix + "\\"_k)) {
-                        if (auto prettyName = Common::Platform::Windows::RegistryKey{HKEY_CLASSES_ROOT}.Lookup (fileTypeID.As<String> () + "\\"_k)) {
-                            return prettyName.As<String> ();
+                        if (auto prettyName = Common::Platform::Windows::RegistryKey{HKEY_CLASSES_ROOT}.Lookup (fileTypeID->As<String> () + "\\"_k)) {
+                            return prettyName->As<String> ();
                         }
                     }
                     return nullopt;
@@ -845,7 +845,7 @@ auto InternetMediaTypeRegistry::WindowsRegistryDefaultBackend () -> shared_ptr<I
                 using Common::Platform::Windows::RegistryKey;
                 // only do registry lookup if needed, since (probably) more costly than local map lookup
                 if (auto oct = RegistryKey{HKEY_CLASSES_ROOT}.Lookup ("{}\\Content Type"_f(fileSuffix))) {
-                    InternetMediaType mediaType{oct.As<String> ()};
+                    InternetMediaType mediaType{oct->As<String> ()};
                     return mediaType;
                 }
                 return nullopt;

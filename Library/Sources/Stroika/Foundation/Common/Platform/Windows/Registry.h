@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <optional>
+
 #if qStroika_Platform_Windows
 #include <Windows.h>
 #else
@@ -27,7 +29,7 @@ namespace Stroika::Foundation::Common::Platform::Windows {
      *  \par Example Usage
      *      \code
      *          if (auto tmp = RegistryKey{HKEY_CLASSES_ROOT}.Lookup (Format ("MIME\\Database\\Content Type\\{}\\Extension", ct))) {
-     *              return tmp.As<String> ();
+     *              return tmp->As<String> ();
      *          }
      *      \endcode
      *
@@ -76,14 +78,16 @@ namespace Stroika::Foundation::Common::Platform::Windows {
 
     public:
         /**
-         *  Returns empty object (null) if missing. Can also return String type, or numeric for DWORDs.
+         *  The value: a String, or a number for a DWORD; missing (nullopt) where there is none.
          *
-         *  \note @todo - should return empty VariantValue if detectably missing, but for permissions issues, raise exception
+         *  \note @todo - should return nullopt if detectably missing, but for permissions issues, raise exception
          *
          *  \note Unlike the underlying Windows registry APIs, you can pass in a prefName with backslashes, and it will be
          *        interpreted as lookup relative to 'this' registry key
+         *
+         *  \note Before Stroika v3.0d26 it returned a VariantValue, null where missing.
          */
-        nonvirtual DataExchange::VariantValue Lookup (const Characters::String& valuePath) const;
+        nonvirtual optional<DataExchange::VariantValue> Lookup (const Characters::String& valuePath) const;
 
     public:
         /**

@@ -269,26 +269,28 @@ namespace Stroika::Foundation::DataExchange {
          *  \note A floating point number of any type - float, long double, C++23's std::float16_t ... - is held as FloatType, a
          *        double (binary64): a wider one passes through at double precision, and one out of double's range becomes infinity
          *        or 0 (with its sign), as static_cast<double> makes it. Before Stroika v3.0d26 it was held as a long double.
+         *
+         *  \note No constructor takes an optional: FromOptional () makes a VariantValue from one.
          */
         VariantValue () noexcept;
-        VariantValue (nullopt_t);
+        VariantValue (nullopt_t) noexcept;
         VariantValue (nullptr_t) noexcept;
         template <same_as<bool> BOOL_T>
-        VariantValue (BOOL_T val); ///< exactly bool: a pointer converts to bool, but is not a VariantValue
+        VariantValue (BOOL_T val) noexcept; ///< exactly bool: a pointer converts to bool, but is not a VariantValue
         VariantValue (const BLOB& val);
-        VariantValue (signed char val);
-        VariantValue (short int val);
-        VariantValue (int val);
-        VariantValue (long int val);
-        VariantValue (long long int val);
-        VariantValue (unsigned char val);
-        VariantValue (unsigned short int val);
-        VariantValue (unsigned int val);
-        VariantValue (unsigned long int val);
-        VariantValue (unsigned long long int val);
+        VariantValue (signed char val) noexcept;
+        VariantValue (short int val) noexcept;
+        VariantValue (int val) noexcept;
+        VariantValue (long int val) noexcept;
+        VariantValue (long long int val) noexcept;
+        VariantValue (unsigned char val) noexcept;
+        VariantValue (unsigned short int val) noexcept;
+        VariantValue (unsigned int val) noexcept;
+        VariantValue (unsigned long int val) noexcept;
+        VariantValue (unsigned long long int val) noexcept;
         template <floating_point FLOAT_T>
-        VariantValue (FLOAT_T val);
-        VariantValue (const Date& val);
+        VariantValue (FLOAT_T val) noexcept;
+        VariantValue (const Date& val) noexcept;
         VariantValue (const DateTime& val);
         template <Characters::IConvertibleToString STRINGISH_T>
         VariantValue (STRINGISH_T&& val)
@@ -301,14 +303,31 @@ namespace Stroika::Foundation::DataExchange {
         explicit VariantValue (Sequence<VariantValue>&& val);
         explicit VariantValue (const Sequence<VariantValue>& val);
         explicit VariantValue (const Traversal::Iterable<VariantValue>& val);
-        VariantValue (const VariantValue& src);
+        VariantValue (const VariantValue& src) noexcept;
         VariantValue (VariantValue&& src) noexcept; ///< leaves src null
-        template <typename T>
-        VariantValue (const optional<T>& val)
-            requires (is_convertible_v<T, VariantValue>); // @todo redo with constraint/typename syntax (I think converitble_to<VariantValue>)
 #if qStroika_HasComponent_boost
         VariantValue (const boost::json::value& val);
 #endif
+
+    public:
+        /**
+         *  \brief null where o is empty, else VariantValue{*o}
+         *
+         *  \note A named function, not a constructor: were VariantValue constructible from an optional<T>, std::optional
+         *        would make an optional<VariantValue> from an optional<T> by wrapping the whole optional, empty or not, into
+         *        ONE VariantValue - so optional<VariantValue>{optional<String>{}} would hold a null, not be empty. Before
+         *        Stroika v3.0d26 this was a constructor.
+         *
+         *  \par Example Usage
+         *      \code
+         *          optional<DateTime> lastSeen;
+         *          Mapping<String, VariantValue> m;
+         *          m.Add ("lastSeen"sv, VariantValue::FromOptional (lastSeen));    // null
+         *      \endcode
+         */
+        template <typename T>
+        static VariantValue FromOptional (const optional<T>& o)
+            requires (constructible_from<VariantValue, const T&>);
 
     public:
         ~VariantValue ();
@@ -318,7 +337,7 @@ namespace Stroika::Foundation::DataExchange {
          *  Assign anything to a VariantValue you can construct a VariantValue with.
          */
         nonvirtual VariantValue& operator= (VariantValue&& rhs) noexcept; ///< leaves rhs null
-        nonvirtual VariantValue& operator= (const VariantValue& rhs);
+        nonvirtual VariantValue& operator= (const VariantValue& rhs) noexcept;
         template <typename T>
         nonvirtual VariantValue& operator= (T&& val)
             requires (requires (T x) { VariantValue{x}; }); // @todo redo with constraint/typename syntax (I think converitble_to<VariantValue>)
@@ -327,6 +346,15 @@ namespace Stroika::Foundation::DataExchange {
         /**
          */
         nonvirtual Type GetType () const;
+
+    public:
+        /**
+         *  \brief GetType () == eNull
+         *
+         *  \note Not the same as empty (): an empty String, Sequence or Mapping is not null. Nor as As<bool> (): false is
+         *        not null either.
+         */
+        nonvirtual bool IsNull () const;
 
     public:
         /**
@@ -355,12 +383,10 @@ namespace Stroika::Foundation::DataExchange {
          *
          *  For the optional<OF_T> specialization, if this is empty (nullopt counts as empty) - then return nullopt, and only otherwise attempt to coerce (As<the optional type>).
          *
-         *  \note   Why As<T> () instead of conversion operator / static_cast support?
-         *          1) - not sure - maybe a mistake
-         *          2) without explicit, can cause confusion with construction conversions etc. With explicit, maybe
-         *             still causes confusion with unform initialization.
-         *          3) At least for the case of bool - operator bool and As<bool> can return different results (maybe also a mistake?).
-         * 
+         *  \note   Why As<T> () and no conversion operator (static_cast<T>)? Even an explicit one is used by direct
+         *          initialization: optional<String>{v} would hold a String - "" - where v is null, though
+         *          v.As<optional<String>> () gives nullopt.
+         *
          *  \note   About As<String> () and As<wstring> ()
          *          Conversion to these types is ALWAYS supported, no matter what the source type.
          *          Coercion of Date/DateTime values uses ISO8601 format.
@@ -401,23 +427,12 @@ namespace Stroika::Foundation::DataExchange {
                       (Common::IOptional<RETURNTYPE> and Private_::IVariantValueAsBasic_<Common::ExtractValueType_t<RETURNTYPE>>));
 
     public:
-        /**
-         *  \brief return true iff value GetType () != null;
-         *
-         *  \note - this is NOT the same as not empty ()!
-         *  \note this is NOT the same same as As<bool> ()
-         * 
-         *  And because of that - at least partly - we avoided support explicit operator (for each type in the basic variant like explicit operator String).
-         *  \see As<T>
-         */
+        [[deprecated ("Since Stroika v3.0d26 use not IsNull () - operator bool was not As<bool> ()")]]
         nonvirtual explicit operator bool () const;
-
-        // Consider if explicit operator T a suitable replacement for As() pattern? Just more standard c++ syntax for the same idea? Experimenting in VariantValue
-        // maybe allow BOTH - cuz As<> sytnax often better/more functional a then b then c - not having to put the type conversion before thing its operating on...
-        //CONSIDER FIXING issue with diff for operator bool and As<bool> () - confusing special case...
         template <typename T>
-        explicit operator T () const
             requires (requires (T) { As<T> (); })
+        [[deprecated ("Since Stroika v3.0d26 use As<T> ()")]]
+        explicit operator T () const
         {
             return As<T> ();
         }
@@ -523,7 +538,7 @@ namespace Stroika::Foundation::DataExchange {
     private:
         // CopyFrom_ and MoveFrom_ give this - holding no value: null, or just Destroy_ed - src's value (MoveFrom_ leaves src
         // null); Destroy_ ends the life of the union member holding this's value, leaving this null
-        nonvirtual void CopyFrom_ (const VariantValue& src);
+        nonvirtual void CopyFrom_ (const VariantValue& src) noexcept;
         nonvirtual void MoveFrom_ (VariantValue&& src) noexcept;
         nonvirtual void Destroy_ () noexcept;
     };

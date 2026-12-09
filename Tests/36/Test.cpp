@@ -1614,6 +1614,17 @@ namespace {
                     LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::DirectoryFileStorage{.fRoot = f}}));
             });
         }
+        GTEST_TEST (Foundation_Database, DocumentDB_Filter_FieldEqualsField)
+        {
+            // Equals of a field with another field compares the two fields' values (Matches - what a database leaves to it)
+            const Database::Document::Document doc         = Mapping<String, VariantValue>{{"x", 8}, {"y", 8}, {"z", 9}};
+            auto                               fieldEquals = [&] (const String& lhs, const String& rhs) {
+                return FilterElements::Equals{.fLHS = FilterElements::FieldName{lhs}, .fRHS = FilterElements::FieldName{rhs}}.Matches (doc);
+            };
+            EXPECT_TRUE (fieldEquals ("x", "y"));
+            EXPECT_FALSE (fieldEquals ("x", "z"));
+            EXPECT_FALSE (fieldEquals ("x", "missing"));
+        }
     }
 }
 

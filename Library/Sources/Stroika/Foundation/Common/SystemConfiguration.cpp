@@ -726,17 +726,17 @@ SystemConfiguration::OperatingSystem Common::GetSystemConfiguration_ActualOperat
         try {
             const Common::Platform::Windows::RegistryKey kWinVersionInfo_{HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"sv};
             if (auto o = kWinVersionInfo_.Lookup ("ReleaseId"sv)) {
-                platformVersion = o.As<String> ();
+                platformVersion = o->As<String> ();
             }
             if (auto o = kWinVersionInfo_.Lookup ("ProductName"sv)) {
-                productName = o.As<String> ();
+                productName = o->As<String> ();
             }
             // try to get current version from CurrentMajorVersionNumber/CurrentMinorVersionNumber which appears
             // to be the new way
             try {
                 if (auto oMajor = kWinVersionInfo_.Lookup ("CurrentMajorVersionNumber"sv)) {
                     if (auto oMinor = kWinVersionInfo_.Lookup ("CurrentMinorVersionNumber"sv)) {
-                        currentVersion = oMajor.As<String> () + "." + oMinor.As<String> ();
+                        currentVersion = oMajor->As<String> () + "." + oMinor->As<String> ();
                     }
                 }
             }
@@ -745,7 +745,7 @@ SystemConfiguration::OperatingSystem Common::GetSystemConfiguration_ActualOperat
             }
             if (not currentVersion) {
                 if (auto o = kWinVersionInfo_.Lookup ("CurrentVersion"sv)) {
-                    currentVersion = o.As<String> ();
+                    currentVersion = o->As<String> ();
                 }
             }
         }
@@ -967,7 +967,7 @@ optional<Common::GUID> Common::GetSystemConfiguration_MachineID ()
         // from the registry's 64-bit view: a 32-bit process's own (WOW64) view has no MachineGuid
         const Platform::Windows::RegistryKey key{HKEY_LOCAL_MACHINE, L"SOFTWARE\\Microsoft\\Cryptography"sv, KEY_READ | KEY_WOW64_64KEY};
         if (auto o = key.Lookup ("MachineGuid"sv)) {
-            return Common::GUID{o.As<String> ()}; // its usual text: 8-4-4-4-12 hex digits
+            return Common::GUID{o->As<String> ()}; // its usual text: 8-4-4-4-12 hex digits
         }
 #endif
     }

@@ -56,13 +56,14 @@ VariantValue JSON::Patch::OperationItemType::Apply (const VariantValue& v) const
                 //DbgTrace ("c={}"_f, c);
                 //DbgTrace ("vv={}"_f, vv);
                 //DbgTrace ("value2add={}"_f, this->value);
+                // a value of JSON null reads as nullopt (kMapper's optional<VariantValue>), and adds a null
                 if (auto mo = get_if<MapElt> (&stackTop)) {
-                    mo->fOrigValue.Add (mo->fEltName, this->value);
-                    result = c.ConstructNewFrom (VariantValue{mo->fOrigValue});
+                    mo->fOrigValue.Add (mo->fEltName, VariantValue::FromOptional (this->value));
+                    result = Memory::ValueOf (c.ConstructNewFrom (VariantValue{mo->fOrigValue}));
                 }
                 else if (auto so = get_if<SeqElt> (&stackTop)) {
-                    so->fOrigValue.Insert (so->fIndex, this->value);
-                    result = c.ConstructNewFrom (VariantValue{so->fOrigValue});
+                    so->fOrigValue.Insert (so->fIndex, VariantValue::FromOptional (this->value));
+                    result = Memory::ValueOf (c.ConstructNewFrom (VariantValue{so->fOrigValue}));
                 }
                 else {
                     AssertNotReached (); // cuz must be one of those two types in variant
