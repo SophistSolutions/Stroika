@@ -1082,19 +1082,33 @@ namespace {
                     }
 #endif
 
-#if 0
-                // Test with filter and projection
-                {
-                    Sequence<DOC_> rrs = blah.GetAll (
-                        Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{8}}}}, kOnlyIDs);
-                    EXPECT_EQ (rrs, (Sequence<DOC_>{DOC_{{kID, id}}}));
-                }
-                {
-                    Sequence<DOC_> rrs = blah.GetAll (
-                        Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{9}}}}, kOnlyIDs);
-                    EXPECT_EQ (rrs, Sequence<DOC_>{});
-                }
-#endif
+                    // Test with filter and projection
+                    {
+                        // a filter the database runs none of, or part of, leaving the rest to Matches - which needs the fields
+                        // the projection drops
+                        EXPECT_EQ (blah.GetAllIDs (Filter{
+                                       {FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::FieldName{"x"}}}}),
+                                   Sequence<IDType>{id});
+                        // and one it runs all of
+                        Sequence<DOC_> rrs = blah.GetAll (
+                            Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{8}}}}, kOnlyIDs);
+                        EXPECT_EQ (rrs, (Sequence<DOC_>{DOC_{{kID, id}}}));
+                        EXPECT_EQ (blah.GetAllIDs (Filter{
+                                       {FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{8}}}}),
+                                   Sequence<IDType>{id});
+                    }
+                    {
+                        Sequence<DOC_> rrs = blah.GetAll (
+                            Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{9}}}}, kOnlyIDs);
+                        EXPECT_EQ (rrs, Sequence<DOC_>{});
+                    }
+                    {
+                        Sequence<DOC_> rrs =
+                            blah.GetAll (Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{8}}}},
+                                         Projection{Projection::eInclude, {kID, "z"}});
+                        EXPECT_EQ (rrs, (Sequence<DOC_>{DOC_{{kID, id}, {"z", "z"}}}));
+                        EXPECT_EQ (blah.Get (id, Projection{Projection::eInclude, {kID, "z"}}), (DOC_{{kID, id}, {"z", "z"}}));
+                    }
                 }
             }
         };
@@ -1174,6 +1188,8 @@ namespace {
             EXPECT_EQ (idsWhere ("f"sv, FilterElements::Value{2.5}), Set<IDType>{plainID});
             // and so are a projection's field names
             EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "it's"}}), (DOC_{{kID, plainID}, {"it's", 3}}));
+            EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "name"}}), (DOC_{{kID, plainID}, {"name", "plain"}}));
+            EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "flag"}}), (DOC_{{kID, plainID}, {"flag", true}}));
             EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "name", "n"}}), (DOC_{{kID, plainID}, {"name", "plain"}, {"n", 2}}));
         }
 

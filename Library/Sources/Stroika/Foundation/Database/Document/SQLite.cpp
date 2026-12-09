@@ -401,8 +401,9 @@ namespace {
 
 namespace {
     /**
-     * Break the given Stroika filter into parts that can be handled in SQLite, and parts that must be handled locally
-     * Also return array showing names cuz SQLite returns array (for > 1) and these are the names in this order of the fields/objects:
+     * Break the given Stroika projection into parts that can be handled in SQLite, and parts that must be handled locally.
+     * The SQLite part is what to select - a JSON array of the fields' values, or "" for none (a projection of just the ID,
+     * which the id column holds) - and the names of the fields, in the array's order.
      */
     tuple<optional<tuple<String, Sequence<String>>>, optional<Projection>> Partition_ (const optional<Projection>& p)
     {
@@ -416,7 +417,9 @@ namespace {
                 StringBuilder    projectionQuery;
                 Sequence<String> fieldNames;
                 for (String f : get<1> (fields)) {
-                    Require (f != Document::kID); // prevented before calling here - handled in caller
+                    if (f == Document::kID) {
+                        continue; // not in the JSON: the id column, selected with every row, holds it
+                    }
                     if (fieldNames.empty ()) {
                         projectionQuery << "json_extract(json,"sv;
                     }
@@ -425,6 +428,11 @@ namespace {
                     }
                     projectionQuery << JSONPathLiteral_ (f); // a path each: json_extract (json, '$.a', '$.b') gives an array of their values
                     fieldNames.push_back (f);
+                }
+                if (fieldNames.size () == 1) {
+                    // json_extract gives JSON - that array - only for two or more paths; for one, an SQL value (a String
+                    // unquoted, true as 1): so one path is given twice
+                    projectionQuery << ","sv << JSONPathLiteral_ (fieldNames[0]);
                 }
                 if (not fieldNames.empty ()) {
                     projectionQuery << ")"sv;
@@ -456,20 +464,16 @@ namespace {
         }
         else {
             auto arrayOfFieldNames = get<Sequence<String>> (*sqliteProjection);
-            if (arrayOfFieldNames.size () == 1) {
-                dr = Mapping<String, VariantValue>{{arrayOfFieldNames[0], valueReadBackFromDB}};
-            }
-            else {
+            if (not arrayOfFieldNames.empty ()) { // else a projection of just the ID: nothing selected from the JSON
                 Assert (valueReadBackFromDB.GetType () == VariantValue::eArray);
-                Assert (valueReadBackFromDB.As<Sequence<VariantValue>> ().size () == arrayOfFieldNames.size ());
-                Iterator<String> nameI = arrayOfFieldNames.begin ();
-                dr                     = valueReadBackFromDB.As<Sequence<VariantValue>> ().Map<Document::Document> (
-                    [&nameI] (const VariantValue& vv) mutable { return KeyValuePair{*nameI++, vv}; });
-                Assert (nameI == arrayOfFieldNames.end ());
+                Sequence<VariantValue> values = valueReadBackFromDB.As<Sequence<VariantValue>> ();
+                Assert (values.size () == max<size_t> (arrayOfFieldNames.size (), 2)); // one field's path is given twice
+                for (size_t i = 0; i < arrayOfFieldNames.size (); ++i) {
+                    dr.Add (arrayOfFieldNames[i], values[i]);
+                }
             }
         }
-        if ((sqliteProjection and get<Sequence<String>> (*sqliteProjection).Contains (Document::kID)) or remainingProjection == nullopt or
-            remainingProjection->Includes (Document::kID)) {
+        if (remainingProjection == nullopt or remainingProjection->Includes (Document::kID)) {
             dr.Add (Document::kID, id);
         }
         if (remainingProjection) {
@@ -704,10 +708,14 @@ namespace {
                             // so the filter can access those fields. REALLY - we could do a little better than this in general, but this is a good first attempt
                             auto [sqliteProjection, remainingAfterProjection] =
                                 remainingFilter ? make_tuple (nullopt, projection) : Partition_ (projection);
+                            String selected = sqliteProjection == nullopt ? "json"_k : get<String> (*sqliteProjection);
+                            if (selected.empty ()) {
+                                selected = "NULL"_k; // a projection of just the ID: the id column holds it
+                            }
 
                             MyPreparedStatement_ statement{
                                 fConnectionRep_->fDB_,
-                                "select id,{} from \"{}\" {};"_f(sqliteProjection == nullopt ? "json"_k : get<String> (*sqliteProjection), fTableName_,
+                                "select id,{} from \"{}\" {};"_f(selected, fTableName_,
                                                                  sqliteWhereClause == nullopt ? "" : ("where "_k + sqliteWhereClause->fSQL))};
 
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
@@ -720,7 +728,8 @@ namespace {
                             int rc;
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
                                 String id = ExtractColumnText_ (statement, 0u);
-                                Document::Document vDoc = ExtractRowValueAfterStep_ (statement, 1u, id, sqliteProjection, remainingAfterProjection);
+                                // the projection left is applied below, after the filter left, which may compare fields it drops
+                                Document::Document vDoc = ExtractRowValueAfterStep_ (statement, 1u, id, sqliteProjection, nullopt);
                                 if (remainingFilter == nullopt or remainingFilter->Matches (vDoc)) {
                                     if (remainingAfterProjection) {
                                         vDoc = remainingAfterProjection->Apply (vDoc); // some attributes need to be projected after filter cuz maybe used in filtering

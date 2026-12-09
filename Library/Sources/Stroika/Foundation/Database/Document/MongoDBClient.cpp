@@ -575,10 +575,10 @@ namespace {
                             auto cursor = fCollection_.find (mongoFilter ? mongoFilter->view () : bsoncxx::builder::basic::document{}.view (), o);
                             for (auto&& doc : cursor) {
                                 auto rr = FromBSON_ (doc);
-                                if (myProjection) {
-                                    rr = myProjection->Apply (rr);
-                                }
-                                if (not myFilter or myFilter->Matches (rr)) {
+                                if (not myFilter or myFilter->Matches (rr)) { // before the projection, which may drop fields it compares
+                                    if (myProjection) {
+                                        rr = myProjection->Apply (rr);
+                                    }
                                     result += rr;
                                 }
                             }
