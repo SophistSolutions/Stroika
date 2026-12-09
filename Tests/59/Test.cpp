@@ -8,6 +8,8 @@
 
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/IO/Network/Interface.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/ICMP.h"
 
@@ -39,6 +41,32 @@ namespace {
             Stroika::Frameworks::Test::WarnTestIssue ("cannot ping {} here (no rights to?): {}"_f(address, current_exception ()));
             return nullopt;
         }
+    }
+
+    // why pinging address with options got no answer, trying up to tries times (a ping can be lost) - nullptr if one was answered
+    exception_ptr PingFailure_ (const InternetAddress& address, const Ping::Options& options, unsigned int tries = 3)
+    {
+        exception_ptr failure;
+        for (unsigned int i = 0; i < tries; ++i) {
+            try {
+                Ping::Pinger::ResultType r = Ping::Pinger{address, options}.RunOnce ();
+                DbgTrace ("ping {} with {}: {}"_f, address, options, r);
+                return nullptr;
+            }
+            catch (...) {
+                failure = current_exception ();
+            }
+        }
+        DbgTrace ("ping {} with {} failed: {}"_f, address, options, failure);
+        return failure;
+    }
+
+    // this host's loopback interface - the one holding 127.0.0.1 - if listed
+    optional<Interface> LoopbackInterface_ ()
+    {
+        return SystemInterfacesMgr{}.GetAll ().First ([] (const Interface& i) {
+            return i.fType == Interface::Type::eLoopback and i.fIndex and i.fBindings.fAddresses.Contains (V4::kLocalhost);
+        });
     }
 }
 
@@ -99,6 +127,130 @@ GTEST_TEST (Frameworks_NetworkMonitor, Traceroute_)
     EXPECT_LE (hops.size (), kMaxHops);
     if (not hops.Any ([] (const Traceroute::Hop& h) { return not h.fAddress.empty () and h.fAddress != kFarAddress_; })) {
         Stroika::Frameworks::Test::WarnTestIssue ("traceroute {} found no router (no network, or none answering): {}"_f(kFarAddress_, hops));
+    }
+}
+
+GTEST_TEST (Frameworks_NetworkMonitor, PingThroughLoopback_)
+{
+    Debug::TraceContextBumper ctx{"PingThroughLoopback_"};
+    // 127.0.0.1 through the loopback interface - named by its index, by the address 127.0.0.1, or both - answers wherever a ping
+    // of it with no interface chosen does (#1337)
+    if (not MakePinger_ (V4::kLocalhost)) {
+        GTEST_SKIP () << "cannot ping here";
+    }
+    if (exception_ptr e = PingFailure_ (V4::kLocalhost, {})) {
+        Stroika::Frameworks::Test::WarnTestIssue ("ping {} got no answer: {}"_f(V4::kLocalhost, e));
+        GTEST_SKIP () << "no answer from 127.0.0.1";
+    }
+    optional<Interface> loopback = LoopbackInterface_ ();
+    if (not loopback) {
+        Stroika::Frameworks::Test::WarnTestIssue ("no loopback interface listed, holding 127.0.0.1");
+        GTEST_SKIP () << "no loopback interface listed";
+    }
+    for (const Ping::Options& o : {Ping::Options{.fInterfaceIndex = *loopback->fIndex}, Ping::Options{.fSourceAddress = V4::kLocalhost},
+                                   Ping::Options{.fInterfaceIndex = *loopback->fIndex, .fSourceAddress = V4::kLocalhost}}) {
+        if (exception_ptr e = PingFailure_ (V4::kLocalhost, o)) {
+            ADD_FAILURE () << "ping {} with {} got no answer: {}"_f(V4::kLocalhost, o, e).AsNarrowSDKString ();
+        }
+    }
+}
+
+GTEST_TEST (Frameworks_NetworkMonitor, PingThroughMissingInterface_)
+{
+    Debug::TraceContextBumper ctx{"PingThroughMissingInterface_"};
+    // A Pinger through an interface there is not - an index none has, an address not this host's, or one not of the interface
+    // named - fails as it is made, saying why (#1337)
+    if (not MakePinger_ (V4::kLocalhost)) {
+        GTEST_SKIP () << "cannot ping here";
+    }
+    auto makeFailure = [] (const Ping::Options& o) -> exception_ptr {
+        try {
+            Ping::Pinger pinger{V4::kLocalhost, o};
+            return nullptr;
+        }
+        catch (...) {
+            DbgTrace ("Pinger with {}: {}"_f, o, current_exception ());
+            return current_exception ();
+        }
+    };
+    static constexpr unsigned int kUnusedIndex_ = 999'999'999;
+    EXPECT_FALSE (SystemInterfacesMgr{}.GetAll ().Any ([] (const Interface& i) { return i.fIndex == kUnusedIndex_; }));
+    exception_ptr e = makeFailure (Ping::Options{.fInterfaceIndex = kUnusedIndex_});
+    EXPECT_TRUE (Execution::IsA (e, errc::no_such_device)) << "{}"_f(e).AsNarrowSDKString ();
+    const InternetAddress kNoHostsAddress_{"192.0.2.1"sv}; // in TEST-NET-1 (RFC 5737), for documentation only
+    e = makeFailure (Ping::Options{.fSourceAddress = kNoHostsAddress_});
+    EXPECT_TRUE (Execution::IsA (e, errc::address_not_available)) << "{}"_f(e).AsNarrowSDKString ();
+    // an address of this host's, but not of the loopback interface
+    optional<Interface>       loopback   = LoopbackInterface_ ();
+    optional<InternetAddress> lanAddress = GetLocalAddressToReach (SocketAddress{kFarAddress_});
+    if (loopback and lanAddress and not loopback->fBindings.fAddresses.Contains (*lanAddress)) {
+        e = makeFailure (Ping::Options{.fInterfaceIndex = *loopback->fIndex, .fSourceAddress = *lanAddress});
+        EXPECT_TRUE (Execution::IsA (e, errc::address_not_available)) << "{}"_f(e).AsNarrowSDKString ();
+    }
+}
+
+GTEST_TEST (Frameworks_NetworkMonitor, PingThroughEachInterface_)
+{
+    Debug::TraceContextBumper ctx{"PingThroughEachInterface_"};
+    // 8.8.8.8 through each interface with an IPv4 address and a route out (a gateway) - named by its index, and by that address
+    // - answers: so a host with two links to one network (wired and Wi-Fi) can measure each (#1337). Through the interface
+    // the OS routes 8.8.8.8 by, it answers wherever a ping with no interface chosen does; through another, whose gateway may
+    // lead elsewhere (a VPN's), no answer only warns. No network, or no answer at all, only warns.
+    if (not MakePinger_ (kFarAddress_)) {
+        GTEST_SKIP () << "cannot ping here";
+    }
+    const Ping::Options kOptions_{.fTimeout = 2.0s};
+    if (exception_ptr e = PingFailure_ (kFarAddress_, kOptions_)) {
+        Stroika::Frameworks::Test::WarnTestIssue ("ping {} got no answer (no network?): {}"_f(kFarAddress_, e));
+        GTEST_SKIP () << "no answer from 8.8.8.8";
+    }
+    optional<InternetAddress> routedFrom = GetLocalAddressToReach (SocketAddress{kFarAddress_});
+    auto                      isV4 = [] (const InternetAddress& a) { return a.GetAddressFamily () == InternetAddress::AddressFamily::V4; };
+    unsigned int              linksOut = 0;
+    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+        if (i.fType == Interface::Type::eLoopback or not i.fIndex or not i.fGateways or not i.fGateways->Any (isV4) or
+            (i.fStatus and not i.fStatus->Contains (Interface::Status::eRunning))) {
+            continue;
+        }
+        bool                      routedHere = routedFrom and i.fBindings.fAddresses.Contains (*routedFrom);
+        optional<InternetAddress> address    = routedHere ? routedFrom : i.fBindings.fAddresses.First (isV4);
+        if (not address) {
+            continue;
+        }
+        ++linksOut;
+        Ping::Options byIndex    = kOptions_;
+        byIndex.fInterfaceIndex  = *i.fIndex;
+        Ping::Options byAddress  = kOptions_;
+        byAddress.fSourceAddress = *address;
+        for (const Ping::Options& o : {byIndex, byAddress}) {
+            if (exception_ptr e = PingFailure_ (kFarAddress_, o)) {
+                String problem = "ping {} through {} ({}) with {} got no answer: {}"_f(kFarAddress_, i.fFriendlyName, *i.fIndex, o, e);
+                if (routedHere) {
+                    ADD_FAILURE () << problem.AsNarrowSDKString ();
+                }
+                else {
+                    Stroika::Frameworks::Test::WarnTestIssue (problem);
+                }
+            }
+        }
+    }
+    if (linksOut < 2) {
+        Stroika::Frameworks::Test::WarnTestIssue ("{} interface(s) with an IPv4 route out: no two links to measure side by side"_f(linksOut));
+    }
+    // Through the loopback interface - by its index, or from 127.0.0.1 - 8.8.8.8 is out of reach: no answer shows the interface
+    // chosen is the one used
+    if (optional<Interface> loopback = LoopbackInterface_ ()) {
+        Ping::Options byIndex    = kOptions_;
+        byIndex.fTimeout         = 1.0s;
+        byIndex.fInterfaceIndex  = *loopback->fIndex;
+        Ping::Options byAddress  = kOptions_;
+        byAddress.fTimeout       = 1.0s;
+        byAddress.fSourceAddress = V4::kLocalhost;
+        for (const Ping::Options& o : {byIndex, byAddress}) {
+            exception_ptr e = PingFailure_ (kFarAddress_, o, 1);
+            EXPECT_TRUE (e != nullptr) << "ping {} with {} got an answer, through the loopback interface"_f(kFarAddress_, o).AsNarrowSDKString ();
+            DbgTrace ("ping {} with {}: {}"_f, kFarAddress_, o, e);
+        }
     }
 }
 #endif

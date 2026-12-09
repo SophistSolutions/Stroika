@@ -3,8 +3,14 @@
  */
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
-#if qStroika_Platform_Windows
+#include <array>
+
+#if qStroika_Platform_POSIX
+#include <net/if.h>
+#elif qStroika_Platform_Windows
 #include <WinSock2.h>
+
+#include <WS2tcpip.h> // before Iphlpapi.h, so it declares netioapi.h's GetBestRoute2 (), if_indextoname (), IF_NAMESIZE
 
 #include <Iphlpapi.h>
 
@@ -49,7 +55,7 @@ using namespace Stroika::Frameworks::NetworkMonitor::Ping;
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if defined(_MSC_VER)
-#pragma comment(lib, "Iphlpapi.lib") // IcmpCreateFile (), IcmpSendEcho2 () ...
+#pragma comment(lib, "Iphlpapi.lib") // IcmpCreateFile (), IcmpSendEcho2Ex (), GetBestRoute2 (), if_indextoname () ...
 #endif
 
 /*
@@ -65,6 +71,12 @@ String Ping::Options::ToString () const
     sb << "maxHops: "sv << fMaxHops;
     sb << ", timeout: "sv << fTimeout;
     sb << ", packetPayloadSize: "sv << fPacketPayloadSize;
+    if (fInterfaceIndex != Interface::kAnyIndex) {
+        sb << ", interfaceIndex: "sv << fInterfaceIndex;
+    }
+    if (fSourceAddress) {
+        sb << ", sourceAddress: "sv << *fSourceAddress;
+    }
     sb << "}"sv;
     return sb;
 }
@@ -217,6 +229,72 @@ namespace {
         return 65 - *hopLimit;
     }
 
+    // The name the OS gives the interface with this index (if_indextoname - POSIX's, and Windows' too), now -
+    // errc::no_such_device if none has it
+    array<char, IF_NAMESIZE> InterfaceName_ (unsigned int index)
+    {
+        array<char, IF_NAMESIZE> name{};
+        if (::if_indextoname (index, name.data ()) == nullptr) {
+            Execution::Throw (SystemErrorException{make_error_code (errc::no_such_device), "no network interface has index {}"_f(index)});
+        }
+        return name;
+    }
+
+    // The index of the interface options choose - Interface::kAnyIndex if none - having checked that it exists, and holds
+    // fSourceAddress (@see Ping::Options::fInterfaceIndex, Ping::Options::fSourceAddress)
+    unsigned int ChosenInterfaceIndex_ (const Ping::Options& options)
+    {
+        if (options.fInterfaceIndex != Interface::kAnyIndex) {
+            (void)InterfaceName_ (options.fInterfaceIndex); // throws if there is no such interface
+        }
+        if (not options.fSourceAddress) {
+            return options.fInterfaceIndex;
+        }
+        for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
+            if (i.fIndex and (options.fInterfaceIndex == Interface::kAnyIndex or *i.fIndex == options.fInterfaceIndex) and
+                i.fBindings.fAddresses.Contains (*options.fSourceAddress)) {
+                return *i.fIndex;
+            }
+        }
+        Execution::Throw (SystemErrorException{make_error_code (errc::address_not_available),
+                                               options.fInterfaceIndex == Interface::kAnyIndex
+                                                   ? "{} is not an address of this host"_f(*options.fSourceAddress)
+                                                   : "{} is not an address of network interface {}"_f(*options.fSourceAddress, options.fInterfaceIndex)});
+    }
+
+    // address, as a socket address to send from: with the index of its interface as its scope, where it needs one (an IPv6
+    // link-local address)
+    SocketAddress SourceSocketAddress_ (const InternetAddress& address, unsigned int interfaceIndex)
+    {
+        SocketAddress result{address};
+        if (IsV6_ (address) and address.IsLinkLocalAddress ()) {
+            sockaddr_in6 withScope  = result.As<sockaddr_in6> ();
+            withScope.sin6_scope_id = interfaceIndex;
+            result                  = SocketAddress{withScope};
+        }
+        return result;
+    }
+
+#if not qStroika_Platform_Windows
+    // What socket sends then goes out the interface with this index (an existing one), whatever the route to its destination
+    void BindToInterface_ (ConnectionlessSocket::Ptr& socket, unsigned int interfaceIndex, [[maybe_unused]] bool v6)
+    {
+#if qStroika_Platform_Linux
+        // by its name (SO_BINDTOIFINDEX, taking its index, needs Linux 5.0); and the socket then receives only what arrives there
+        socket.setsockopt (SOL_SOCKET, SO_BINDTODEVICE, InterfaceName_ (interfaceIndex));
+#elif qStroika_Platform_MacOS
+        if (v6) {
+            socket.setsockopt<int> (IPPROTO_IPV6, IPV6_BOUND_IF, static_cast<int> (interfaceIndex));
+        }
+        else {
+            socket.setsockopt<int> (IPPROTO_IP, IP_BOUND_IF, static_cast<int> (interfaceIndex));
+        }
+#else
+        AssertNotImplemented ();
+#endif
+    }
+#endif
+
 #if qStroika_Platform_Windows
     // The code (ICMP's, or ICMPv6's - RFC 4443) of the destination unreachable message whose status (IP_STATUS) Windows' ICMP
     // API reports - nullopt for any other status, IP_DEST_UNREACHABLE too: a destination unreachable message whose code it
@@ -269,6 +347,30 @@ namespace {
         }
         ThrowSystemErrNo (error);
     }
+
+    // The address Windows' routing table picks to reach destination through the interface with this index - looked up for each
+    // ping, so it follows the interface's address as that changes. errc::network_unreachable if that interface has no route
+    // to destination - as Windows' ICMP API reports, sending from an address of such an interface (ERROR_NETWORK_UNREACHABLE).
+    SocketAddress SourceAddressThrough_ (unsigned int interfaceIndex, const InternetAddress& destination)
+    {
+        SOCKADDR_INET to{};
+        if (IsV6_ (destination)) {
+            to.Ipv6 = SocketAddress{destination}.As<sockaddr_in6> ();
+        }
+        else {
+            to.Ipv4 = SocketAddress{destination}.As<sockaddr_in> ();
+        }
+        MIB_IPFORWARD_ROW2 route{};
+        SOCKADDR_INET      bestSource{};
+        if (DWORD error = ::GetBestRoute2 (nullptr, interfaceIndex, nullptr, &to, 0, &route, &bestSource); error != NO_ERROR) {
+            if (error == ERROR_NETWORK_UNREACHABLE) {
+                Execution::Throw (SystemErrorException{make_error_code (errc::network_unreachable),
+                                                       "no route to {} through network interface {}"_f(destination, interfaceIndex)});
+            }
+            ThrowSystemErrNo (error);
+        }
+        return IsV6_ (destination) ? SocketAddress{bestSource.Ipv6} : SocketAddress{bestSource.Ipv4};
+    }
 #endif
 }
 
@@ -284,6 +386,7 @@ Pinger::Pinger (const InternetAddress& addr, const Options& options)
     , fICMPPacketSize_{Options::kAllowedICMPPayloadSizeRange.Clamp (options.fPacketPayloadSize) + EchoHeaderSize_ (addr)}
     , fSendPacket_{fICMPPacketSize_}
 #if qStroika_Platform_Windows
+    , fInterfaceIndex_{ChosenInterfaceIndex_ (options)} // before fICMPHandle_, so a throw here leaks no handle
     , fICMPHandle_{IsV6_ (addr) ? ::Icmp6CreateFile () : ::IcmpCreateFile ()}
 #else
     , fSocket_{IsV6_ (addr) ? IO::Network::ConnectionlessSocket::New (SocketAddress::INET6, Socket::RAW, IPPROTO_ICMPV6)
@@ -294,6 +397,7 @@ Pinger::Pinger (const InternetAddress& addr, const Options& options)
 {
     Debug::TraceContextBumper ctx{"Frameworks::NetworkMonitor::Ping::Pinger::CTOR", "addr={}, options={}"_f, fDestination_, fOptions_};
     Require (addr.GetAddressFamily () == InternetAddress::AddressFamily::V4 or IsV6_ (addr));
+    Require (not options.fSourceAddress or options.fSourceAddress->GetAddressFamily () == addr.GetAddressFamily ());
 #if qStroika_Platform_Windows
     if (fICMPHandle_ == INVALID_HANDLE_VALUE) {
         ThrowSystemErrNo ();
@@ -301,6 +405,12 @@ Pinger::Pinger (const InternetAddress& addr, const Options& options)
 #else
     if (IsV6_ (addr)) {
         fSocket_.SetReceivePacketInfo (true); // for a reply's hop limit - the IPv6 header with it does not come
+    }
+    if (unsigned int interfaceIndex = ChosenInterfaceIndex_ (options); interfaceIndex != Interface::kAnyIndex) {
+        BindToInterface_ (fSocket_, interfaceIndex, IsV6_ (addr));
+        if (options.fSourceAddress) {
+            fSocket_.Bind (SourceSocketAddress_ (*options.fSourceAddress, interfaceIndex)); // the source address of what it sends
+        }
     }
 #endif
     // use random data as a payload
@@ -337,6 +447,15 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
         Stroika_Foundation_Debug_OptionalizeTraceArgs ("Frameworks::NetworkMonitor::Ping::Pinger::RunOnce_ICMP_", "ttl={}"_f, ttl)};
     Thread::CheckForInterruption ();
     const bool v6 = IsV6_ (fDestination_);
+    // the address to send from: any - Windows picks - unless the Options chose an interface: then one of its addresses, which is
+    // how Windows is told the interface (@see Options::fInterfaceIndex)
+    SocketAddress sendFrom{v6 ? V6::kAddrAny : V4::kAddrAny};
+    if (fOptions_.fSourceAddress) {
+        sendFrom = SourceSocketAddress_ (*fOptions_.fSourceAddress, fInterfaceIndex_);
+    }
+    else if (fInterfaceIndex_ != Interface::kAnyIndex) {
+        sendFrom = SourceAddressThrough_ (fInterfaceIndex_, fDestination_);
+    }
     // Windows writes the echo request's header itself: it gets just the payload
     span<const byte>      payload = span<const byte>{fSendPacket_.data (), fSendPacket_.size ()}.subspan (EchoHeaderSize_ (fDestination_));
     IP_OPTION_INFORMATION requestOptions{.Ttl = static_cast<UCHAR> (min (ttl, 255u))}; // max # of hops - what IP's TTL field holds
@@ -354,17 +473,16 @@ Pinger::ResultType Pinger::RunOnce_ICMP_ (unsigned int ttl)
     Time::TimePointSeconds sentAt    = Time::GetTickCount ();
     DWORD                  timeoutMS = Execution::Platform::Windows::Duration2Milliseconds (fPingTimeout_);
     if (v6) {
-        sockaddr_in6 from{}; // any: Windows picks the source address
-        from.sin6_family = AF_INET6;
-        sockaddr_in6 to  = SocketAddress{fDestination_}.As<sockaddr_in6> ();
-        (void)::Icmp6SendEcho2 (fICMPHandle_, answered, nullptr, nullptr, &from, &to, const_cast<byte*> (payload.data ()),
+        sockaddr_in6 sendFromAddress = sendFrom.As<sockaddr_in6> ();
+        sockaddr_in6 to              = SocketAddress{fDestination_}.As<sockaddr_in6> ();
+        (void)::Icmp6SendEcho2 (fICMPHandle_, answered, nullptr, nullptr, &sendFromAddress, &to, const_cast<byte*> (payload.data ()),
                                 static_cast<WORD> (payload.size ()), &requestOptions, replyBuffer.data (),
                                 static_cast<DWORD> (replyBuffer.size ()), timeoutMS);
     }
     else {
-        (void)::IcmpSendEcho2 (fICMPHandle_, answered, nullptr, nullptr, fDestination_.As<in_addr> ().s_addr,
-                               const_cast<byte*> (payload.data ()), static_cast<WORD> (payload.size ()), &requestOptions,
-                               replyBuffer.data (), static_cast<DWORD> (replyBuffer.size ()), timeoutMS);
+        (void)::IcmpSendEcho2Ex (fICMPHandle_, answered, nullptr, nullptr, sendFrom.As<sockaddr_in> ().sin_addr.s_addr,
+                                 fDestination_.As<in_addr> ().s_addr, const_cast<byte*> (payload.data ()), static_cast<WORD> (payload.size ()),
+                                 &requestOptions, replyBuffer.data (), static_cast<DWORD> (replyBuffer.size ()), timeoutMS);
     }
     // given an event, the request runs on after the call (ERROR_IO_PENDING), and sets the event as it ends
     if (DWORD error = ::GetLastError (); error != ERROR_IO_PENDING) {

@@ -64,6 +64,12 @@ String Traceroute::Options::ToString () const
     sb << "maxHops: "sv << fMaxHops;
     sb << ", timeout: "sv << fTimeout;
     sb << ", packetPayloadSize: "sv << fPacketPayloadSize;
+    if (fInterfaceIndex != Interface::kAnyIndex) {
+        sb << ", interfaceIndex: "sv << fInterfaceIndex;
+    }
+    if (fSourceAddress) {
+        sb << ", sourceAddress: "sv << *fSourceAddress;
+    }
     if (fSampleInfo) {
         sb << ", sample: "sv << *fSampleInfo;
     }
@@ -108,6 +114,8 @@ void NetworkMonitor::Traceroute::Run (const InternetAddress& addr, function<void
     Ping::Options pingOptions{};
     pingOptions.fTimeout           = options.fTimeout;
     pingOptions.fPacketPayloadSize = options.fPacketPayloadSize;
+    pingOptions.fInterfaceIndex    = options.fInterfaceIndex;
+    pingOptions.fSourceAddress     = options.fSourceAddress;
     Ping::Pinger pinger{addr, pingOptions};
 
     for (unsigned int ttl = 1; ttl <= maxTTL; ++ttl) {

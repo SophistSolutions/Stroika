@@ -38,10 +38,12 @@ int main (int argc, const char* argv[])
             eTraceroute,
         };
         MajorOp                              majorOp = MajorOp::eTraceroute;
-        unsigned int                         maxHops{};                   // from --maxHops
-        unsigned int                         sampleCount{};               // from --sampleCount
-        static const Duration                kInterSampleTime_{"PT0.1S"}; // aka 1.5s
-        size_t                               packetSize{};                // from --packetSize
+        unsigned int                         maxHops{};                            // from --maxHops
+        unsigned int                         sampleCount{};                        // from --sampleCount
+        static const Duration                kInterSampleTime_{"PT0.1S"};          // a tenth of a second
+        size_t                               packetSize{};                         // from --packetSize
+        unsigned int                         interfaceIndex{Interface::kAnyIndex}; // from --interfaceIndex
+        optional<InternetAddress>            sourceAddress;                        // from --sourceAddress
         const Execution::CommandLine::Option kPingO_{.fLongName = "ping"sv, .fHelpOptionText = "Ping the target address"sv};
         const Execution::CommandLine::Option kTraceRtO_{.fLongName = "traceroute"sv, .fHelpOptionText = "Trace the route to the target address"sv};
         const Execution::CommandLine::Option kPacketSizeO_{
@@ -62,12 +64,21 @@ int main (int argc, const char* argv[])
             .fDefaultArgument  = "3"sv,
             .fHelpArgName      = "N"sv,
             .fHelpOptionText   = "If sampleCount is 1, exception details shown, otherwise just summary of number of exceptions"sv};
+        const Execution::CommandLine::Option kInterfaceIndexO_{
+            .fLongName         = "interfaceIndex"sv,
+            .fSupportsArgument = true,
+            .fHelpArgName      = "N"sv,
+            .fHelpOptionText = "Send through the network interface with this index (as ip link, ifconfig -v or Get-NetIPInterface show it)"sv};
+        const Execution::CommandLine::Option kSourceAddressO_{.fLongName         = "sourceAddress"sv,
+                                                              .fSupportsArgument = true,
+                                                              .fHelpArgName      = "address"sv,
+                                                              .fHelpOptionText = "Send from this address of this host's - so through the interface holding it"sv};
         const Execution::CommandLine::Option kTargetAddress_{.fSupportsArgument = true, .fRequired = true, .fHelpArgName = "target-address"sv};
 
         using namespace Execution::StandardCommandLineOptions;
 
-        const initializer_list<Execution::CommandLine::Option> kAllOptions_{kHelp,      kPingO_,      kTraceRtO_,     kPacketSizeO_,
-                                                                            kMaxHopsO_, kSampleCntO_, kTargetAddress_};
+        const initializer_list<Execution::CommandLine::Option> kAllOptions_{
+            kHelp, kPingO_, kTraceRtO_, kPacketSizeO_, kMaxHopsO_, kSampleCntO_, kInterfaceIndexO_, kSourceAddressO_, kTargetAddress_};
 
         auto usage = [&] (const optional<String>& extraArg = {}) {
             if (extraArg) {
@@ -88,9 +99,13 @@ int main (int argc, const char* argv[])
             if (args.Has (kTraceRtO_)) {
                 majorOp = MajorOp::eTraceroute;
             }
-            packetSize    = args.GetArgumentValue<size_t> (kPacketSizeO_);
-            maxHops       = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
-            sampleCount   = args.GetArgumentValue<unsigned int> (kSampleCntO_);
+            packetSize     = args.GetArgumentValue<size_t> (kPacketSizeO_);
+            maxHops        = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
+            sampleCount    = args.GetArgumentValue<unsigned int> (kSampleCntO_);
+            interfaceIndex = args.GetArgument<unsigned int> (kInterfaceIndexO_).value_or (Interface::kAnyIndex);
+            if (optional<String> a = args.GetArgument (kSourceAddressO_)) {
+                sourceAddress = InternetAddress{*a};
+            }
             targetAddress = args.GetArgumentValue (kTargetAddress_); // fRequired, and no kHelp
         }
         catch (const Execution::InvalidCommandLineArgument& e) {
@@ -102,13 +117,19 @@ int main (int argc, const char* argv[])
         if (addrList.empty ()) {
             Execution::Throw (Execution::Exception{"whoops no addrs"sv});
         }
-        InternetAddress addr = addrList.Nth (0);
+        // one of the source address's family, where one is given
+        auto ofSourceFamily = [&] (const InternetAddress& a) {
+            return not sourceAddress or a.GetAddressFamily () == sourceAddress->GetAddressFamily ();
+        };
+        InternetAddress addr = addrList.First (ofSourceFamily).value_or (addrList.Nth (0));
 
         switch (majorOp) {
             case MajorOp::ePing: {
                 Ping::Options options{};
                 options.fPacketPayloadSize = Ping::Options::kAllowedICMPPayloadSizeRange.Clamp (packetSize - sizeof (ICMP::V4::PacketHeader));
-                options.fMaxHops = maxHops;
+                options.fMaxHops        = maxHops;
+                options.fInterfaceIndex = interfaceIndex;
+                options.fSourceAddress  = sourceAddress;
                 //   options.fSampleInfo                   = Ping::Options::SampleInfo{kInterSampleTime_, sampleCount};
                 NetworkMonitor::Ping::SampleResults t =
                     NetworkMonitor::Ping::Sample (addr, Ping::SampleOptions{kInterSampleTime_, sampleCount}, options);
@@ -117,7 +138,9 @@ int main (int argc, const char* argv[])
             case MajorOp::eTraceroute: {
                 Traceroute::Options options{};
                 options.fPacketPayloadSize = Traceroute::Options::kAllowedICMPPayloadSizeRange.Clamp (packetSize - sizeof (ICMP::V4::PacketHeader));
-                options.fMaxHops = maxHops;
+                options.fMaxHops        = maxHops;
+                options.fInterfaceIndex = interfaceIndex;
+                options.fSourceAddress  = sourceAddress;
 
                 cout << "Tracing Route to " << targetAddress << " [" << Characters::ToString (addr) << "] over a maximum of " << maxHops
                      << " hops." << endl;
