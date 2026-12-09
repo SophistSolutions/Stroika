@@ -273,8 +273,8 @@ namespace Stroika::Foundation::Time {
                   Common::ITimePoint<T>)
     {
         if constexpr (integral<T> or floating_point<T>) {
-            if (this->count () < numeric_limits<T>::min ()) [[unlikely]] {
-                return numeric_limits<T>::min ();
+            if (this->count () < numeric_limits<T>::lowest ()) [[unlikely]] { // lowest, not min: a floating point T's min is its least positive value
+                return numeric_limits<T>::lowest ();
             }
             else if (this->count () > numeric_limits<T>::max ()) [[unlikely]] {
                 return numeric_limits<T>::max ();

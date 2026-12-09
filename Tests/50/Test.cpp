@@ -1762,6 +1762,12 @@ namespace {
             EXPECT_EQ (Duration{1e30}.AsSaturated<int> (), numeric_limits<int>::max ());
             EXPECT_EQ (Duration{-1e30}.AsSaturated<int> (), numeric_limits<int>::min ());
             EXPECT_EQ (Duration{30}.AsSaturated<int> (), 30);
+            // a floating point T saturates only past its lowest and greatest values: zero and negative values come back as they are
+            EXPECT_EQ (Duration{0}.AsSaturated<double> (), 0.0);
+            EXPECT_EQ (Duration{-5}.AsSaturated<double> (), -5.0);
+            EXPECT_EQ (Duration{-5}.AsSaturated<float> (), -5.0f);
+            EXPECT_EQ (Duration{1e300}.AsSaturated<float> (), numeric_limits<float>::max ());
+            EXPECT_EQ (Duration{-1e300}.AsSaturated<float> (), numeric_limits<float>::lowest ());
         }
         {
             // a Duration plus or minus another, or a chrono::duration either way round, is a Duration; a Duration times a Duration
