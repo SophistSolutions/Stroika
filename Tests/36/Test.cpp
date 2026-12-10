@@ -1257,24 +1257,31 @@ namespace {
             const DateTime kAfternoon_{kDay_, TimeOfDay{16, 0, 0}, Timezone::kUTC};
             const DateTime kMidnight_{kDay_, TimeOfDay{0, 0, 0}, Timezone::kUTC};
             const DateTime kNextMidnight_{Date{Year{2026}, December, day{8}}, TimeOfDay{0, 0, 0}, Timezone::kUTC};
+
+            // arrays, for the field "arr" (not supported: a field holding one never matches)
+            const VariantValue kNumbers_{Sequence<VariantValue>{1, 9}};
+            const VariantValue kNullTrueRed_{Sequence<VariantValue>{VariantValue{}, true, "red"_k}};
+
             // each named by its "name"; added in this order, so their IDs are in this order too, as text - given here where the
             // engine allows, else generated (1, 2, ... 9)
             const Sequence<DOC_> kDocs_{
-                DOC_{{"name", "a"}, {"n", 1}, {"m", 1}, {"s", "apple"}, {"b", true}},
+                DOC_{{"name", "a"}, {"n", 1}, {"m", 1}, {"s", "apple"}, {"b", true}, {"arr", 1}},
                 DOC_{{"name", "b"}, {"n", 2.5}, {"m", 3}, {"s", "banana"}, {"b", false}},
                 DOC_{{"name", "c"}, {"n", 10u}, {"s", "Cherry"}},
                 DOC_{{"name", "d"}, {"n", "5"}, {"s", 5}},
                 DOC_{{"name", "e"}, {"n", true}, {"s", VariantValue{}}},
                 DOC_{{"name", "f"}, {"n", VariantValue{}}, {"s", kDay_}},
-                DOC_{{"name", "g"}, {"s", kAfternoon_}},
-                DOC_{{"name", "h"}, {"n", -3}, {"s", "app"}, {"arr", VariantValue{Sequence<VariantValue>{1, 9}}}},
-                DOC_{{"name", "i"}, {"n", 9'007'199'254'740'993LL}}, // 2^53 + 1: no double holds it
+                DOC_{{"name", "g"}, {"s", kAfternoon_}, {"u", -9'223'372'036'854'775'803LL}}, // 2^63 + 5 - 2^64: kHuge_ cast to an int64
+                DOC_{{"name", "h"}, {"n", -3}, {"s", "app"}, {"arr", kNumbers_}},
+                DOC_{{"name", "i"}, {"n", 9'007'199'254'740'993LL}, {"arr", kNullTrueRed_}}, // n: 2^53 + 1, which no double holds
             };
-            const FN_ kN_{"n"};
-            const FN_ kM_{"m"};
-            const FN_ kS_{"s"};
-            const FN_ kB_{"b"};
-            const FN_ kArr_{"arr"};
+            const unsigned long long kHuge_ = 9'223'372'036'854'775'813ULL; // 2^63 + 5: an unsigned past every int64
+            const FN_                kN_{"n"};
+            const FN_                kM_{"m"};
+            const FN_                kS_{"s"};
+            const FN_                kB_{"b"};
+            const FN_                kU_{"u"};
+            const FN_                kArr_{"arr"};
             struct Row_ {
                 Sequence<FE::Operation> fConjunction; // a kID comparison's value names a document: the test puts its ID there
                 Set<String>             fMatches;     // the names of the documents the filter matches
@@ -1291,19 +1298,33 @@ namespace {
                 {{FE::GreaterOrEqual{kN_, V_{1}}, FE::Less{kN_, V_{10}}}, {"a", "b"}},
                 {{FE::Greater{kN_, V_{9'007'199'254'740'992.0}}}, {"i"}},
                 {{FE::Equals{kN_, V_{9'007'199'254'740'992.0}}}, {}},
+                {{FE::Equals{kU_, V_{kHuge_}}}, {}},
+                {{FE::Less{kU_, V_{kHuge_}}}, {"g"}},
+                {{FE::GreaterOrEqual{kU_, V_{kHuge_}}}, {}},
+                // several comparisons of one field: each holds
+                {{FE::Equals{kN_, V_{1}}, FE::Equals{kN_, V_{1}}}, {"a"}},
+                {{FE::Equals{kN_, V_{1}}, FE::Equals{kN_, V_{2.5}}}, {}},
+                {{FE::GreaterOrEqual{kN_, V_{1}}, FE::Less{kN_, V_{10}}, FE::Greater{kN_, V_{1}}}, {"b"}},
                 // text: by code point, case-sensitive - a Date or DateTime as its ISO 8601 text
                 {{FE::Equals{kS_, V_{"apple"_k}}}, {"a"}},
                 {{FE::Less{kS_, V_{"apple"_k}}}, {"c", "f", "g", "h"}},
                 {{FE::GreaterOrEqual{kS_, V_{"b"_k}}}, {"b"}},
+                {{FE::Greater{kS_, V_{""_k}}}, {"a", "b", "c", "f", "g", "h"}},
+                {{FE::Equals{kS_, V_{""_k}}}, {}},
                 {{FE::Equals{kS_, V_{kDay_}}}, {"f"}},
                 {{FE::GreaterOrEqual{kS_, V_{kMidnight_}}, FE::Less{kS_, V_{kNextMidnight_}}}, {"g"}},
-                // a field of another kind never matches: a number is not text, a bool or null no number - nor is an array, here
-                // (Comparison leaves an array unspecified: MongoDB, running a range itself, matches one if any element does)
+                // a field of another kind never matches: a number is not text, a bool or null no number
                 {{FE::Equals{kN_, V_{"5"_k}}}, {"d"}},
                 {{FE::Less{kN_, V_{"6"_k}}}, {"d"}},
                 {{FE::Less{kS_, V_{6}}}, {"d"}},
-                {{FE::Greater{kArr_, V_{5}}}, {}},
-                {{FE::Less{kArr_, V_{5}}}, {}},
+                // not supported: a field holding an array never matches - where MongoDB alone would match it if any element did
+                {{FE::Equals{kArr_, V_{1}}}, {"a"}},
+                {{FE::Greater{kArr_, V_{3}}, FE::Less{kArr_, V_{5}}}, {}},
+                {{FE::Less{kArr_, V_{10}}}, {"a"}},
+                {{FE::Equals{kArr_, V_{}}}, {"b", "c", "d", "e", "f", "g"}},
+                {{FE::Equals{kArr_, V_{true}}}, {}},
+                {{FE::Equals{kArr_, V_{"red"_k}}}, {}},
+                {{FE::Equals{kArr_, kN_}}, {"a"}},
                 // Equals null: a null, or no such field; Equals a bool: that bool
                 {{FE::Equals{kN_, V_{}}}, {"f", "g"}},
                 {{FE::Equals{kS_, V_{}}}, {"e", "i"}},
@@ -1315,6 +1336,8 @@ namespace {
                 {{FE::Less{kN_, kM_}}, {"b"}},
                 // the ID, as text
                 {{FE::Equals{FE::kID, V_{"c"_k}}}, {"c"}},
+                {{FE::Equals{FE::kID, V_{"c"_k}}, FE::Equals{FE::kID, V_{"c"_k}}}, {"c"}},
+                {{FE::Equals{FE::kID, V_{"c"_k}}, FE::Equals{FE::kID, V_{"d"_k}}}, {}},
                 {{FE::GreaterOrEqual{FE::kID, V_{"b"_k}}, FE::Less{FE::kID, V_{"d"_k}}}, {"b", "c"}},
                 {{FE::Greater{FE::kID, V_{"h"_k}}}, {"i"}},
                 {{FE::LessOrEqual{FE::kID, V_{"a"_k}}}, {"a"}},
@@ -1353,6 +1376,63 @@ namespace {
                 // and Matches, given each document, says the same
                 EXPECT_EQ (namesOf (all.Where ([&] (const DOC_& d) { return filter.Matches (d); })), row.fMatches) << Characters::ToString (filter);
             }
+        }
+
+        // A comparison of the ID compares its text, however the database keeps it - MongoDB keeps an ID of 24 hex digits, as the
+        // IDs it makes are, as an ObjectId, and others as strings: each matches the IDs Matches does (so not run on
+        // LocalDocumentDB, which takes only GUIDs as IDs, and leaves every comparison to Matches)
+        void TestIDComparisons_ (Database::Document::Connection::Ptr p)
+        {
+            namespace FE                          = FilterElements;
+            using DOC_                            = Database::Document::Document;
+            Database::Document::Collection::Ptr c = p->CreateCollection ("ids"sv);
+            for (int i = 0; i < 3; ++i) {
+                c.Add (DOC_{{"n", i}}); // an ID the engine makes
+            }
+            if (p.GetOptions ().fAddAllowsExternallySpecifiedIDs) {
+                // 24 hex digits, and texts beside them
+                for (const String& id : {"000000000000000000000000"_k, "0123456789abcdef01234567"_k, "0fffffffffffffffffffffff"_k,
+                                         "100000000000000000000000"_k, "ffffffffffffffffffffffff"_k, "0123456789abcdef0123456"_k,
+                                         "0123456789abcdef012345678"_k, "0"_k, "0f"_k, "0g"_k, "1"_k, "/"_k, "A"_k, "g"_k}) {
+                    c.Add (DOC_{{kID, id}});
+                }
+            }
+            const Sequence<IDType> kIDs_ = c.GetAllIDs ();
+            const Sequence<DOC_>   kAll_ = c.GetAll ();
+            auto                   idsOf = [] (const Iterable<DOC_>& docs) {
+                return docs.Map<Set<IDType>> ([] (const DOC_& d) { return d.LookupValue (kID).As<String> (); });
+            };
+            auto check = [&] (const Filter& filter) {
+                EXPECT_EQ (Set<IDType> (c.GetAllIDs (filter)), idsOf (kAll_.Where ([&] (const DOC_& d) { return filter.Matches (d); })))
+                    << Characters::ToString (filter);
+            };
+            // compared with each ID, and with texts beside it: longer, in upper case, its first 10 characters, and those followed
+            // by a character below the hex digits, between them, or above them - and a 24 character text of no hex digits, last
+            Sequence<String> values{""_k, "/"_k, "0g"_k, "fg"_k, "g"_k, "ffffffffffffffffffffffffx"_k};
+            for (const IDType& id : kIDs_) {
+                String prefix = id.SubString (0, min<size_t> (id.size (), 10));
+                for (const String& v : {id, id + "x"_k, id.ToUpperCase (), prefix, prefix + "-"_k, prefix + "G"_k, prefix + "g"_k}) {
+                    values += v;
+                }
+            }
+            values += "cpu/2026-12-07T00:00:00Z"_k;
+            for (const String& v : values) {
+                check (Filter{{FE::Equals{FE::kID, FE::Value{v}}}});
+                check (Filter{{FE::Less{FE::kID, FE::Value{v}}}});
+                check (Filter{{FE::LessOrEqual{FE::kID, FE::Value{v}}}});
+                check (Filter{{FE::Greater{FE::kID, FE::Value{v}}}});
+                check (Filter{{FE::GreaterOrEqual{FE::kID, FE::Value{v}}}});
+            }
+            // and ranges, from each ID to each
+            for (const IDType& low : kIDs_) {
+                for (const IDType& high : kIDs_) {
+                    check (Filter{{FE::GreaterOrEqual{FE::kID, FE::Value{low}}, FE::Less{FE::kID, FE::Value{high}}}});
+                    check (Filter{{FE::Greater{FE::kID, FE::Value{low + "x"_k}}, FE::LessOrEqual{FE::kID, FE::Value{high.ToUpperCase ()}}}});
+                }
+            }
+            // from "0", before "1": the IDs starting with "0"
+            EXPECT_EQ (Set<IDType> (c.GetAllIDs (Filter{{FE::GreaterOrEqual{FE::kID, FE::Value{"0"_k}}, FE::Less{FE::kID, FE::Value{"1"_k}}}})),
+                       Set<IDType> (kIDs_.Where ([] (const IDType& id) { return id.StartsWith ("0"_k); })));
         }
 
 #if qStroika_HasComponent_mongocxxdriver
@@ -1417,6 +1497,14 @@ namespace {
                         EXPECT_NO_THROW (TestFilterTable_ (MongoDBClient::Connection::New (
                             MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_})));
                     }
+                    {
+                        const String kTestDBName_ = "MyTestDB6"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        EXPECT_NO_THROW (TestIDComparisons_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_})));
+                    }
                 }
             }
             else {
@@ -1475,6 +1563,12 @@ namespace {
                 SQLite::Connection::Options options{.fTemporaryDB = "table-integer-ids"sv};
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
                 TestFilterTable_ (SQLite::Connection::New (options));
+            });
+            EXPECT_NO_THROW (TestIDComparisons_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fInMemoryDB = ""sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestIDComparisons_ (SQLite::Connection::New (options));
             });
         }
 #endif

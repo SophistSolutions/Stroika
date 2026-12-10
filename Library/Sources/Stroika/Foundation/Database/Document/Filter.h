@@ -87,13 +87,16 @@ namespace Stroika::Foundation::Database::Document {
          *  Compared with another field (fRHS holds a FieldName), both fields must be present, of the same kind as above;
          *  Matches does this on every engine, after the database.
          *
-         *  Unspecified: a field holding an array (MongoDB matches if any element does), a map or a BLOB, and a float NaN or
-         *  infinity. A Date or DateTime compares as text, so in time order only if all are UTC, with the same sub-second
-         *  digits: for a range of times, store them in UTC, to the whole second - or as a number.
+         *  Not supported: a field holding an array, a map or a BLOB. Today such a field never matches, on every engine; a later
+         *  version may compare one.
+         *
+         *  Unspecified: a float NaN or infinity, and a DateTime not in UTC (MongoDB stores and compares one as its UTC text). A
+         *  Date or DateTime compares as text, so in time order only if all are UTC, with the same sub-second digits: for a range
+         *  of times, store them in UTC, to the whole second - or as a number.
          *
          *  \pre IsTopLevelFieldName (fLHS) - and (fRHS), where it holds a FieldName
          *  \pre a Value fRHS holds a number, String, Date or DateTime - or, for Equals, also null or a bool
-         *  \pre fLHS == kID => a Value fRHS holds a String (an ID is text)
+         *  \pre (fLHS == kID) => a Value fRHS holds a String (an ID is text)
          *
          *  \par Example Usage
          *      \code

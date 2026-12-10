@@ -3,6 +3,10 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
 #if qStroika_HasComponent_mongocxxdriver
 DISABLE_COMPILER_MSC_WARNING_START (4166) // avoid warning of buggy usage cdecl on CTOR/DTOR- only shows up on x86 MSVC compilers
 #if defined(__clang_major__) and (16 < __clang_major__ && __clang_major__ < 21)
@@ -307,51 +311,210 @@ namespace {
 }
 
 namespace {
+    using Document::FilterElements::Relation;
+
+    // MongoDB's query operator for relation
+    bsoncxx::stdx::string_view OperatorName_ (Relation relation)
+    {
+        switch (relation) {
+            case Relation::eEquals:
+                return "$eq";
+            case Relation::eLess:
+                return "$lt";
+            case Relation::eLessOrEqual:
+                return "$lte";
+            case Relation::eGreater:
+                return "$gt";
+            case Relation::eGreaterOrEqual:
+                return "$gte";
+        }
+        AssertNotReached ();
+        return "$eq";
+    }
+
+    /*
+     *  A filter's condition on field, for Comparison{field, value}.Matches - or nullopt where MongoDB cannot compare as Matches
+     *  does, so Matches must. MongoDB's type bracketing keeps out a field of another kind, as Matches does: a number compares
+     *  only with numbers (exactly, an int64 with a double too), text only with strings (by code point), and $eq null matches a
+     *  missing field too. Left for Matches: an unsigned above int64's max (BSON has no such integer), and a NaN - which
+     *  MongoDB orders below every number, and equal to itself, where Matches finds it unordered - and an infinity with it, as
+     *  SQLite leaves them.
+     *
+     *  A field holding an array never matches, as on every engine (Comparison: not supported) - where MongoDB alone would match
+     *  it if any element did: so each condition also requires that the field not be an array. A Date or DateTime compares as
+     *  MongoDB stores one (VV2BSONV_) - a DateTime as its UTC text.
+     *
+     *  Text is a b_string: a bson_value::value holding "" appends a null (mongo-cxx-driver 4.6.1).
+     */
+    optional<bsoncxx::document::value> ComparisonBSON_ (Relation relation, const String& field, const VariantValue& value)
+    {
+        auto on = [&] (const auto& v) {
+            return make_document (kvp (field.AsUTF8<string> (), make_document (kvp (OperatorName_ (relation), v),
+                                                                               kvp ("$not", make_document (kvp ("$type", "array"))))));
+        };
+        switch (value.GetType ()) {
+            case VariantValue::eNull:
+            case VariantValue::eBoolean: // Equals only (Comparison's \pre)
+            case VariantValue::eInteger:
+                return on (VV2BSONV_ (value));
+            case VariantValue::eUnsignedInteger:
+                if (value.As<unsigned long long> () <= static_cast<unsigned long long> (numeric_limits<int64_t>::max ())) {
+                    return on (VV2BSONV_ (value));
+                }
+                return nullopt;
+            case VariantValue::eFloat:
+                if (isfinite (value.As<double> ())) {
+                    return on (VV2BSONV_ (value));
+                }
+                return nullopt;
+            case VariantValue::eString: {
+                string text = value.As<String> ().AsUTF8<string> ();
+                return on (bsoncxx::types::b_string{text});
+            }
+            case VariantValue::eDate:
+            case VariantValue::eDateTime:
+                return on (VV2BSONV_ (value)); // as stored - never "", so no null (above)
+            default:
+                return nullopt;
+        }
+    }
+
+    /*
+     *  An ObjectId's text - a document's ID, as Matches compares it - is its 12 bytes as 24 lowercase hex digits, which sort as
+     *  the bytes do, as MongoDB compares ObjectIds.
+     */
+    constexpr size_t kObjectIDTextLength_ = 24;
+
+    /*
+     *  The least ObjectId text not below text (UTF-8, which sorts as its code points do) - so an ObjectId's text is below
+     *  text exactly when it is below this - or nullopt where every ObjectId's text is below text.
+     */
+    optional<string> LeastObjectIDTextNotBelow_ (const string& text)
+    {
+        constexpr string_view kDigits_ = "0123456789abcdef"sv; // in order
+        size_t                n        = 0;                    // text's leading digits, up to 24
+        while (n < text.size () and n < kObjectIDTextLength_ and kDigits_.find (text[n]) != string_view::npos) {
+            ++n;
+        }
+        string result = text.substr (0, n);
+        if (n == text.size ()) {
+            // all digits: the least ObjectId text beginning with them - text itself, at 24 digits
+            result.append (kObjectIDTextLength_ - n, '0');
+            return result;
+        }
+        if (n < kObjectIDTextLength_) {
+            // text[n] is no digit: the least digit above it, if any, then 0s
+            auto above = find_if (kDigits_.begin (), kDigits_.end (),
+                                  [&] (char d) { return static_cast<unsigned char> (d) > static_cast<unsigned char> (text[n]); });
+            if (above != kDigits_.end ()) {
+                result += *above;
+                result.append (kObjectIDTextLength_ - result.size (), '0');
+                return result;
+            }
+        }
+        // every ObjectId text beginning with result is below text: the least beginning with result's successor, if any
+        while (not result.empty () and result.back () == 'f') {
+            result.pop_back ();
+        }
+        if (result.empty ()) {
+            return nullopt;
+        }
+        result.back () = result.back () == '9' ? 'a' : static_cast<char> (result.back () + 1);
+        result.append (kObjectIDTextLength_ - result.size (), '0');
+        return result;
+    }
+
+    /*
+     *  Conditions on _id for Comparison{kID, id}.Matches, which compares the ID's text: one for the string _ids, and one for
+     *  the ObjectId _ids - or nullopt where no ObjectId's text matches. Type bracketing keeps each to its own kind of _id:
+     *  a string compares only with strings (by code point, as Matches compares text), an ObjectId only with ObjectIds.
+     */
+    tuple<bsoncxx::document::value, optional<bsoncxx::document::value>> IDComparisonBSON_ (Relation relation, const String& id)
+    {
+        auto onID = [] (bsoncxx::stdx::string_view op, const auto& v) {
+            return make_document (kvp (kMongoID_.AsUTF8<string> (), make_document (kvp (op, v))));
+        };
+        auto onObjectIDs = [&] (bsoncxx::stdx::string_view op, const string& objectIDText) {
+            return onID (op, bsoncxx::types::b_oid{bsoncxx::oid{objectIDText}});
+        };
+        string           text      = id.AsUTF8<string> ();
+        auto             stringIDs = onID (OperatorName_ (relation), bsoncxx::types::b_string{text}); // a b_string, as ComparisonBSON_ says
+        optional<string> least     = LeastObjectIDTextNotBelow_ (text);
+        if (least == text) {
+            return make_tuple (stringIDs, onObjectIDs (OperatorName_ (relation), text)); // an ObjectId's text: compare with it
+        }
+        // text is no ObjectId's: an ObjectId's text is below it where below least, and above it where not
+        switch (relation) {
+            case Relation::eLess:
+            case Relation::eLessOrEqual:
+                return make_tuple (stringIDs,
+                                   least ? onObjectIDs ("$lt", *least)
+                                         : make_document (kvp (kMongoID_.AsUTF8<string> (), make_document (kvp ("$type", "objectId")))));
+            case Relation::eGreater:
+            case Relation::eGreaterOrEqual:
+                return make_tuple (stringIDs, least ? make_optional (onObjectIDs ("$gte", *least)) : nullopt);
+            case Relation::eEquals:
+                break;
+        }
+        return make_tuple (stringIDs, nullopt);
+    }
+
     /**
      * Break the given Stroika filter into parts that can be remoted to MongoDB, and parts that must be handled locally
-     * 
-     * @param filter 
-     * @return tuple<bsoncxx::document,Filter> 
      */
     tuple<optional<bsoncxx::document::value>, optional<Filter>> Partition_ (const optional<Filter>& filter)
     {
         if (filter) {
             /*
-             *  For now just look for FIELD EQUALS VALUE expressions in the top level conjunction. These can be done
-             *  server or client side transparently, and moving them server side is more efficient: MongoDB's equality
-             *  is FilterElements::Comparison's - numbers by value, null matching a missing field too, a bool only a bool
-             *  (but for a field holding an array, which it matches if any element does: unspecified by Comparison). The
-             *  other comparisons - ranges, and a field with a field - stay for Matches.
-             * 
-             *  Much more could be done, but this is a good cost/benefit start.
+             *  The top level conjunction's comparisons of a field with a value go to MongoDB, each a condition of its own in an
+             *  $and - so several on one field all hold; the rest - a comparison of two fields, or with a value MongoDB cannot
+             *  compare as Matches does (ComparisonBSON_) - stay for Matches, on the documents MongoDB returns.
+             *
+             *  An _id is a string or an ObjectId: the ID's comparisons go in an $or of two $ands - of the string _ids, and of the
+             *  ObjectId _ids (IDComparisonBSON_) - so a range of IDs is a walk of the _id index for each.
              */
             Sequence<Document::FilterElements::Operation> clientSideOps;
-            bsoncxx::builder::basic::document             filterDoc;
-            bool                                          anyTransfers = false;
-            for (Document::FilterElements::Operation op : filter->GetConjunctionOperations ()) {
-                bool transferred = false;
-                if (const Document::FilterElements::Equals* eqOp = get_if<Document::FilterElements::Equals> (&op)) {
-                    String useFieldName = eqOp->fLHS == Database::Document::kID ? kMongoID_ : eqOp->fLHS;
-                    if (const Document::FilterElements::Value* rhsValue = get_if<Document::FilterElements::Value> (&eqOp->fRHS)) {
-                        // move to server side
-                        if (useFieldName == kMongoID_) {
-                            // @todo find cleaner way todo this cuz other thinks could be of this type?
-                            filterDoc.append (kvp ("_id", ToBSONId_ (rhsValue->As<String> ().AsUTF8<string> ()))); //kMongoID
-                        }
-                        else {
-                            filterDoc.append (kvp (useFieldName.AsUTF8<string> (), VV2BSONV_ (*rhsValue)));
-                        }
-                        transferred  = true;
-                        anyTransfers = true;
+            bsoncxx::builder::basic::array                conditions;
+            bsoncxx::builder::basic::array                stringIDConditions;
+            bsoncxx::builder::basic::array                objectIDConditions;
+            bool                                          anyConditions     = false;
+            bool                                          anyIDConditions   = false;
+            bool                                          objectIDsCanMatch = true;
+            for (const Document::FilterElements::Operation& op : filter->GetConjunctionOperations ()) {
+                auto [relation, lhs, rhs] = visit ([] (const auto& c) { return make_tuple (c.kRelation, c.fLHS, c.fRHS); }, op);
+                const Document::FilterElements::Value* value = get_if<Document::FilterElements::Value> (&rhs);
+                if (value != nullptr and lhs == Database::Document::kID) {
+                    auto [stringIDs, objectIDs] = IDComparisonBSON_ (relation, value->As<String> ());
+                    stringIDConditions.append (stringIDs.view ());
+                    if (objectIDs) {
+                        objectIDConditions.append (objectIDs->view ());
                     }
+                    else {
+                        objectIDsCanMatch = false;
+                    }
+                    anyIDConditions = true;
                 }
-                if (not transferred) {
+                else if (optional<bsoncxx::document::value> condition = value == nullptr ? nullopt : ComparisonBSON_ (relation, lhs, *value)) {
+                    conditions.append (condition->view ());
+                    anyConditions = true;
+                }
+                else {
                     clientSideOps += op; // keep for client side
                 }
             }
-            if (anyTransfers) {
-                // if we moved any to server side, then return the filterDoc and the client side ops
-                return make_tuple (filterDoc.extract (), clientSideOps.empty () ? optional<Filter>{} : make_optional (Filter{clientSideOps}));
+            if (anyIDConditions) {
+                bsoncxx::builder::basic::array idKinds;
+                idKinds.append (make_document (kvp ("$and", stringIDConditions.view ())));
+                if (objectIDsCanMatch) {
+                    idKinds.append (make_document (kvp ("$and", objectIDConditions.view ())));
+                }
+                conditions.append (make_document (kvp ("$or", idKinds.view ())));
+                anyConditions = true;
+            }
+            if (anyConditions) {
+                // if we moved any to server side, then return the filter document and the client side ops
+                return make_tuple (make_document (kvp ("$and", conditions.view ())),
+                                   clientSideOps.empty () ? optional<Filter>{} : make_optional (Filter{clientSideOps}));
             }
             // else no change
             return make_tuple (nullopt, filter);
