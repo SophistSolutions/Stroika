@@ -64,6 +64,7 @@ using Database::Document::EngineProperties;
 using Database::Document::Filter;
 using Database::Document::IDType;
 using Database::Document::Projection;
+using Database::Document::Private_::AsStored;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
@@ -243,16 +244,15 @@ namespace {
                 //      if (Date dt = vv.As<Date> (); dt > Date{1970y / January / 1d}) {
                 //          return bsoncxx::types::bson_value::value{bsoncxx::types::b_date{dt.As<std::chrono::system_clock::time_point> ()}};
                 //      }
-                return vv.As<Date> ().Format (Date::kISO8601Format).AsUTF8<string> ();
+                return AsStored (vv).As<String> ().AsUTF8<string> (); // as every engine stores one (@see Document)
             case VariantValue::Type::eDateTime:
                 // MongoDB doesn't support dates before 1970, so store as string
-                // only makes sense to store UTC dates in database (so convert to UTC before ISO8601)
                 // Also, because mongocxx api uses system_clock, which is neither a steady_clock nor monotonic_clock, its really not suitable for roundtripping.
                 // So just store dates as strings in the database (and our read code will convert them back to DateTime as appropriate - really VariantValue)
                 //      if (DateTime dt = vv.As<DateTime> ().AsUTC (); dt.GetDate () > Date{1970y / January / 1d}) {
                 //          return bsoncxx::types::bson_value::value{bsoncxx::types::b_date{dt.As<std::chrono::system_clock::time_point> ()}};
                 //      }
-                return vv.As<DateTime> ().AsUTC ().Format (DateTime::kISO8601Format).AsUTF8<string> ();
+                return AsStored (vv).As<String> ().AsUTF8<string> (); // as every engine stores one (@see Document): its UTC text
             case VariantValue::Type::eString:
                 return bsoncxx::types::bson_value::value{vv.As<String> ().AsUTF8<string> ()};
             case VariantValue::Type::eArray: {
@@ -342,7 +342,7 @@ namespace {
      *
      *  A field holding an array never matches, as on every engine (Comparison: not supported) - where MongoDB alone would match
      *  it if any element did: so each condition also requires that the field not be an array. A Date or DateTime compares as
-     *  MongoDB stores one (VV2BSONV_) - a DateTime as its UTC text.
+     *  it is stored (@see Document), which VV2BSONV_ writes.
      *
      *  Text is a b_string: a bson_value::value holding "" appends a null (mongo-cxx-driver 4.6.1).
      */

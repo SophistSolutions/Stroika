@@ -36,6 +36,7 @@ using Database::Document::EngineProperties;
 using Database::Document::Filter;
 using Database::Document::IDType;
 using Database::Document::Projection;
+using Database::Document::Private_::AsStored;
 
 using Database::Document::kID;
 using Database::Document::kOnlyIDs;
@@ -391,7 +392,7 @@ namespace {
             case VariantValue::eString:
             case VariantValue::eDate:
             case VariantValue::eDateTime:
-                return compare (VariantValue{value.As<String> ()}, "'text'"_k); // a Date or DateTime as the text the JSON writer writes
+                return compare (AsStored (value), "'text'"_k); // a Date or DateTime as stored
             default:
                 return nullopt;
         }
@@ -571,7 +572,7 @@ namespace {
 
                 return fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        Document::Document jsonValue2Write = v;
+                        Document::Document jsonValue2Write = AsStored (v);
 
                         // Extract (or produce new) ID in fAllowUserDefinedRowID_ mode to use as top level ID
                         // but on NO case allow for ID in JSON
@@ -818,7 +819,7 @@ namespace {
                                 }
                                 if (optional<VariantValue> v = newV.Lookup (field)) {
                                     setPathsAndValues << ", "sv << JSONKeyPathLiteral_ (field) << ", json(?)"sv;
-                                    parameters += VariantValue{kJSONWriter_.WriteAsString (*v)};
+                                    parameters += VariantValue{kJSONWriter_.WriteAsString (AsStored (*v))};
                                 }
                                 else {
                                     removedPaths << ", "sv << JSONKeyPathLiteral_ (field);
@@ -848,7 +849,7 @@ namespace {
                         }
                         else {
                             // the row with this id gets this json - inserted, if there is none: a Replace of an id not in the collection adds it
-                            Document::Document d2Update = newV;
+                            Document::Document d2Update = AsStored (newV);
                             d2Update.RemoveIf (Document::kID); // never write this to the JSON
                             if (fUpsertStatement_ == nullptr) [[unlikely]] {
                                 fUpsertStatement_ = MyPreparedStatement_{

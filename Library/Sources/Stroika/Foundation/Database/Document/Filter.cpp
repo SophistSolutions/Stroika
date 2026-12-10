@@ -20,6 +20,8 @@ using namespace Database;
 using namespace Database::Document;
 using namespace Database::Document::FilterElements;
 
+using Database::Document::Private_::AsStored;
+
 namespace {
     // The kinds of value a comparison tells apart: a field matches only a value of its own kind
     enum class Kind_ {
@@ -117,7 +119,7 @@ namespace {
                 c = CompareNumbers_ (field, value);
                 break;
             case Kind_::eText:
-                c = field.As<String> () <=> value.As<String> (); // a Date or DateTime as its ISO 8601 text
+                c = AsStored (field).As<String> () <=> AsStored (value).As<String> (); // a Date or DateTime as stored
                 break;
             case Kind_::eNull:
                 return relation == Relation::eEquals;
@@ -249,7 +251,16 @@ bool FilterElements::Matches (const Operation& op, const Database::Document::Doc
  */
 
 Filter::Filter (const Sequence<FilterElements::Operation>& conjunction)
-    : fConjunction_{conjunction}
+    : fConjunction_{conjunction.Map<Sequence<FilterElements::Operation>> ([] (FilterElements::Operation op) {
+        visit (
+            [] (auto& c) {
+                if (Value* v = get_if<Value> (&c.fRHS); v and (v->GetType () == VariantValue::eDate or v->GetType () == VariantValue::eDateTime)) {
+                    *v = Value{AsStored (*v).As<String> ()};
+                }
+            },
+            op);
+        return op;
+    })}
 {
     Require (conjunction.All ([] (const FilterElements::Operation& op) {
         return visit ([] (const auto& c) { return PreconditionsHold_ (c.kRelation, c.fLHS, c.fRHS); }, op);

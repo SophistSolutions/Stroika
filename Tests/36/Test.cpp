@@ -1258,6 +1258,13 @@ namespace {
             const DateTime kMidnight_{kDay_, TimeOfDay{0, 0, 0}, Timezone::kUTC};
             const DateTime kNextMidnight_{Date{Year{2026}, December, day{8}}, TimeOfDay{0, 0, 0}, Timezone::kUTC};
 
+            // times, for the field "t": stored in UTC, to the nanosecond - so in time order, whatever their zones
+            const DateTime kNoon_{kDay_, TimeOfDay{12h}, Timezone::kUTC};
+            const DateTime kJustAfterNoon_{kDay_, TimeOfDay{12h + 500ms}, Timezone::kUTC};
+            const DateTime kHalfPastNoon_{kDay_, TimeOfDay{12h + 30min}, Timezone::kUTC};
+            const DateTime kHalfPastNoonInNewYork_{kDay_, TimeOfDay{7h + 30min}, Timezone{-5 * 60}}; // the same moment
+            const DateTime kOne_{kDay_, TimeOfDay{13h}, Timezone::kUTC};
+
             // arrays, for the field "arr" (not supported: a field holding one never matches)
             const VariantValue kNumbers_{Sequence<VariantValue>{1, 9}};
             const VariantValue kNullTrueRed_{Sequence<VariantValue>{VariantValue{}, true, "red"_k}};
@@ -1265,9 +1272,9 @@ namespace {
             // each named by its "name"; added in this order, so their IDs are in this order too, as text - given here where the
             // engine allows, else generated (1, 2, ... 9)
             const Sequence<DOC_> kDocs_{
-                DOC_{{"name", "a"}, {"n", 1}, {"m", 1}, {"s", "apple"}, {"b", true}, {"arr", 1}},
-                DOC_{{"name", "b"}, {"n", 2.5}, {"m", 3}, {"s", "banana"}, {"b", false}},
-                DOC_{{"name", "c"}, {"n", 10u}, {"s", "Cherry"}},
+                DOC_{{"name", "a"}, {"n", 1}, {"m", 1}, {"s", "apple"}, {"b", true}, {"arr", 1}, {"t", kNoon_}},
+                DOC_{{"name", "b"}, {"n", 2.5}, {"m", 3}, {"s", "banana"}, {"b", false}, {"t", kJustAfterNoon_}},
+                DOC_{{"name", "c"}, {"n", 10u}, {"s", "Cherry"}, {"t", kHalfPastNoonInNewYork_}},
                 DOC_{{"name", "d"}, {"n", "5"}, {"s", 5}},
                 DOC_{{"name", "e"}, {"n", true}, {"s", VariantValue{}}},
                 DOC_{{"name", "f"}, {"n", VariantValue{}}, {"s", kDay_}},
@@ -1282,6 +1289,7 @@ namespace {
             const FN_                kB_{"b"};
             const FN_                kU_{"u"};
             const FN_                kArr_{"arr"};
+            const FN_                kT_{"t"};
             struct Row_ {
                 Sequence<FE::Operation> fConjunction; // a kID comparison's value names a document: the test puts its ID there
                 Set<String>             fMatches;     // the names of the documents the filter matches
@@ -1313,6 +1321,12 @@ namespace {
                 {{FE::Equals{kS_, V_{""_k}}}, {}},
                 {{FE::Equals{kS_, V_{kDay_}}}, {"f"}},
                 {{FE::GreaterOrEqual{kS_, V_{kMidnight_}}, FE::Less{kS_, V_{kNextMidnight_}}}, {"g"}},
+                // a DateTime: in time order, to the nanosecond, whatever the zone it was written or compared in
+                {{FE::Less{kT_, V_{kJustAfterNoon_}}}, {"a"}},
+                {{FE::Greater{kT_, V_{kNoon_}}}, {"b", "c"}},
+                {{FE::Equals{kT_, V_{kHalfPastNoon_}}}, {"c"}},
+                {{FE::Equals{kT_, V_{kHalfPastNoonInNewYork_}}}, {"c"}},
+                {{FE::GreaterOrEqual{kT_, V_{kJustAfterNoon_}}, FE::Less{kT_, V_{kOne_}}}, {"b", "c"}},
                 // a field of another kind never matches: a number is not text, a bool or null no number
                 {{FE::Equals{kN_, V_{"5"_k}}}, {"d"}},
                 {{FE::Less{kN_, V_{"6"_k}}}, {"d"}},
@@ -1376,6 +1390,8 @@ namespace {
                 // and Matches, given each document, says the same
                 EXPECT_EQ (namesOf (all.Where ([&] (const DOC_& d) { return filter.Matches (d); })), row.fMatches) << Characters::ToString (filter);
             }
+            // a DateTime reads back as it is stored: its moment in UTC, with all 9 digits of its fraction of a second
+            EXPECT_EQ (c.GetOrThrow (idOf["c"]).LookupValue ("t"sv), VariantValue{"2026-12-07T12:30:00.000000000Z"_k});
         }
 
         // A comparison of the ID compares its text, however the database keeps it - MongoDB keeps an ID of 24 hex digits, as the

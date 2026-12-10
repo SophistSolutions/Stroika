@@ -13,6 +13,7 @@ vpath %cpp $(SrcDir)
 Objs	:=	\
 	$(ObjDir)Collection${OBJ_SUFFIX}\
 	$(ObjDir)Connection${OBJ_SUFFIX}\
+	$(ObjDir)Document${OBJ_SUFFIX}\
 	$(ObjDir)Filter${OBJ_SUFFIX}\
 	$(ObjDir)MongoDBClient${OBJ_SUFFIX}\
 	$(ObjDir)Projection${OBJ_SUFFIX}\

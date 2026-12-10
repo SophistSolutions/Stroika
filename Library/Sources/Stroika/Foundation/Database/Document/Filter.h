@@ -77,8 +77,9 @@ namespace Stroika::Foundation::Database::Document {
          *  the database returns. A field matches only if it holds the same kind of value as fRHS:
          *      o   a number (integer, unsigned or float): a field holding a number; compared exactly - integers as integers,
          *          an integer with a float with no rounding (as SQLite and MongoDB compare them)
-         *      o   text - a String, Date or DateTime: a field holding text (a Date or DateTime as its ISO 8601 text, as the
-         *          JSON writer writes it); compared by code point, case-sensitive (String's <=>)
+         *      o   text - a String, Date or DateTime: a field holding text; compared by code point, case-sensitive (String's
+         *          <=>) - a Date or DateTime as it is stored (@see Document): so a DateTime in time order with any the
+         *          database holds, whatever zone each was written in
          *      o   null (Equals only): a field holding null - or no such field
          *      o   a bool (Equals only): a field holding that bool
          *  So a missing field never matches a range, and nor does a field of another kind: a number is never "less than" a
@@ -90,9 +91,7 @@ namespace Stroika::Foundation::Database::Document {
          *  Not supported: a field holding an array, a map or a BLOB. Today such a field never matches, on every engine; a later
          *  version may compare one.
          *
-         *  Unspecified: a float NaN or infinity, and a DateTime not in UTC (MongoDB stores and compares one as its UTC text). A
-         *  Date or DateTime compares as text, so in time order only if all are UTC, with the same sub-second digits: for a range
-         *  of times, store them in UTC, to the whole second - or as a number.
+         *  Unspecified: a float NaN or infinity.
          *
          *  \pre IsTopLevelFieldName (fLHS) - and (fRHS), where it holds a FieldName
          *  \pre a Value fRHS holds a number, String, Date or DateTime - or, for Equals, also null or a bool
@@ -101,11 +100,22 @@ namespace Stroika::Foundation::Database::Document {
          *  \par Example Usage
          *      \code
          *          using namespace Database::Document::FilterElements;
-         *          // the documents whose field "sequence" (a number) is above lastSeen
-         *          auto newer = c.GetAll (Filter{{Greater{.fLHS = FieldName{"sequence"}, .fRHS = Value{lastSeen}}}});
-         *          // a range of IDs - where the IDs sort in the order wanted, e.g. "<series>/<UTC start time>": one series' week
-         *          auto week = c.GetAll (Filter{{GreaterOrEqual{.fLHS = kID, .fRHS = Value{"cpu/2026-12-07"_k}},
-         *                                        Less{.fLHS = kID, .fRHS = Value{"cpu/2026-12-14"_k}}}});
+         *
+         *          // the documents whose field "sequence" (a number) is above the highest one already read
+         *          int64_t lastSeen = 1234;
+         *          auto    newer    = c.GetAll (Filter{{Greater{.fLHS = FieldName{"sequence"}, .fRHS = Value{lastSeen}}}});
+         *
+         *          // the documents whose field "start" (a DateTime) is in one week
+         *          DateTime weekStart{Date{Year{2026}, December, day{7}}, TimeOfDay{0h}, Timezone::kUTC};
+         *          auto     week = c.GetAll (Filter{{GreaterOrEqual{.fLHS = FieldName{"start"}, .fRHS = Value{weekStart}},
+         *                                            Less{.fLHS = FieldName{"start"}, .fRHS = Value{weekStart.AddDays (7)}}}});
+         *
+         *          // a range of IDs. An ID is text - a GUID's, unless the application gives each document its own (with
+         *          // fAddAllowsExternallySpecifiedIDs; SQLite and MongoDB take any text). They index the ID, so a range of
+         *          // IDs reads only the documents in it, where a range of another field reads every document. Here each ID
+         *          // is "<series>/<UTC start time>", e.g. "cpu/2026-12-08T14:00:00Z", so one series' week is one range:
+         *          auto cpuWeek = c.GetAll (Filter{{GreaterOrEqual{.fLHS = kID, .fRHS = Value{"cpu/2026-12-07"_k}},
+         *                                           Less{.fLHS = kID, .fRHS = Value{"cpu/2026-12-14"_k}}}});
          *      \endcode
          */
         template <Relation RELATION>
@@ -176,6 +186,9 @@ namespace Stroika::Foundation::Database::Document {
     public:
         /**
          *  \brief A document matches the filter if it matches every one of the conjunction's comparisons (an AND)
+         *
+         *  A Date or DateTime value is kept as it is stored (@see Document) - the text it compares as - so it is converted
+         *  once, not for each document: GetConjunctionOperations () gives it back as that String.
          *
          *  \pre each comparison's preconditions (FilterElements::Comparison)
          */

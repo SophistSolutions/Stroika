@@ -34,6 +34,7 @@ using Database::Document::EngineProperties;
 using Database::Document::Filter;
 using Database::Document::IDType;
 using Database::Document::Projection;
+using Database::Document::Private_::AsStored;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
@@ -88,7 +89,7 @@ namespace {
                         Require (not vID.has_value () or fConnectionRep_->fOptions_.fAddAllowsExternallySpecifiedIDs);
                         GUID               id         = vID.has_value () ? GUID{vID->As<String> ()} : GUID::GenerateNew ();
                         CollectionRep_     collection = fConnectionRep_->fCollections_.LookupValue (fTableName_);
-                        Document::Document doc2Add    = v;
+                        Document::Document doc2Add    = AsStored (v);
                         if (vID) {
                             doc2Add.Remove (Document::kID); // already in parent KEY so don't store redundantly
                         }
@@ -151,7 +152,7 @@ namespace {
                 scoped_lock critSec{fConnectionRep_->fMaybeLock_};
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        Document::Document uploadDoc = newV;
+                        Document::Document uploadDoc = AsStored (newV);
                         if (onlyTheseFields) {
                             uploadDoc.RetainAll (*onlyTheseFields);
                         }
@@ -650,7 +651,7 @@ namespace {
                 GUID id = vID.has_value () ? GUID{vID->As<String> ()} : GUID::GenerateNew ();
                 fDBRep_->WrapExecute_ (
                     [&] () {
-                        Document::Document doc2Add = v;
+                        Document::Document doc2Add = AsStored (v);
                         if (vID) {
                             doc2Add.Remove (Document::kID); // already in parent KEY so don't store redundantly
                         }
@@ -713,8 +714,9 @@ namespace {
                 fDBRep_->WrapExecute_ (
                     [&] () {
                         Document::Document updatedDoc =
-                            onlyTheseFields ? Memory::ValueOfOrThrow (DoReadFromFS_ (id), Execution::Exception<runtime_error>{"no such id"sv}) : newV;
-                        Document::Document updateWithDoc = newV;
+                            onlyTheseFields ? Memory::ValueOfOrThrow (DoReadFromFS_ (id), Execution::Exception<runtime_error>{"no such id"sv})
+                                            : AsStored (newV);
+                        Document::Document updateWithDoc = AsStored (newV);
                         if (onlyTheseFields) {
                             updateWithDoc.RetainAll (*onlyTheseFields);
                         }
