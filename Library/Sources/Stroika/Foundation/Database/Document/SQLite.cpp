@@ -307,6 +307,15 @@ namespace {
     }
 
     /*
+     *  name as an SQL identifier: quoted, with SQL's escape for a quote in it (doubled) - so any text, a quote or SQL in
+     *  it too, is the name, never read as SQL
+     */
+    String SQLIdentifier_ (const String& name)
+    {
+        return "\""sv + name.ReplaceAll ("\""sv, "\"\""sv) + "\""sv;
+    }
+
+    /*
      *  Bind v - an integer, float or string - to the statement's index'th parameter (counting from 1).
      */
     void BindParameter_ (::sqlite3* db, ::sqlite3_stmt* statement, int index, const VariantValue& v)
@@ -564,6 +573,7 @@ namespace {
         struct CollectionRep_ final : Stroika::Foundation::Database::Document::Collection::IRep {
             shared_ptr<ConnectionRep_> fConnectionRep_; // save to bump reference count
             const String               fTableName_;
+            const String               fTableNameSQL_; // fTableName_ as an SQL identifier (@see SQLIdentifier_)
 
             MyPreparedStatement_ fAddStatement_{};
             MyPreparedStatement_ fGetOneStatement_{};
@@ -573,6 +583,7 @@ namespace {
             CollectionRep_ (const shared_ptr<ConnectionRep_>& connectionRep, const String& collectionName)
                 : fConnectionRep_{connectionRep}
                 , fTableName_{collectionName}
+                , fTableNameSQL_{SQLIdentifier_ (collectionName)}
             {
             }
             virtual ~CollectionRep_ () = default;
@@ -617,10 +628,10 @@ namespace {
                         if (fAddStatement_ == nullptr) [[unlikely]] {
                             if (fConnectionRep_->fAllowUserDefinedRowID_) {
                                 fAddStatement_ =
-                                    MyPreparedStatement_{fConnectionRep_->fDB_, "insert into \"{}\" (id, json) values(?,?);"_f(fTableName_)};
+                                    MyPreparedStatement_{fConnectionRep_->fDB_, "insert into {} (id, json) values(?,?);"_f(fTableNameSQL_)};
                             }
                             else {
-                                fAddStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "insert into \"{}\" (json) values(?);"_f(fTableName_)};
+                                fAddStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "insert into {} (json) values(?);"_f(fTableNameSQL_)};
                             }
                         }
                         // compact: indenting would make each row several times larger, to store, write and read
@@ -680,16 +691,16 @@ namespace {
                         if (sqliteProjection) {
                             // DbgTrace ("sqliteProjectionStatement:=  select {} from {} where id=?;"_f, get<String> (*sqliteProjection), fTableName_);
                             if (get<String> (*sqliteProjection).empty ()) {
-                                sqliteProjectionStatement.emplace (fConnectionRep_->fDB_, "select NULL from \"{}\" where id=?;"_f(fTableName_));
+                                sqliteProjectionStatement.emplace (fConnectionRep_->fDB_, "select NULL from {} where id=?;"_f(fTableNameSQL_));
                                 ignoreResult = true;
                             }
                             else {
                                 sqliteProjectionStatement.emplace (
-                                    fConnectionRep_->fDB_, "select {} from \"{}\" where id=?;"_f(get<String> (*sqliteProjection), fTableName_));
+                                    fConnectionRep_->fDB_, "select {} from {} where id=?;"_f(get<String> (*sqliteProjection), fTableNameSQL_));
                             }
                         }
                         else if (fGetOneStatement_ == nullptr) [[unlikely]] {
-                            fGetOneStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "select json from \"{}\" where id=?;"_f(fTableName_)};
+                            fGetOneStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "select json from {} where id=?;"_f(fTableNameSQL_)};
                         }
                         ::sqlite3_stmt* useStatment = sqliteProjectionStatement.has_value () ? *sqliteProjectionStatement : fGetOneStatement_;
                         AssertNotNull (useStatment);
@@ -732,7 +743,7 @@ namespace {
                         // Optimize some important special cases
                         Sequence<Document::Document> result;
                         if (filter == nullopt and projection == nullopt) {
-                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "select id,json from \"{}\";"_f(fTableName_)};
+                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "select id,json from {};"_f(fTableNameSQL_)};
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
                             int rc;
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
@@ -746,7 +757,7 @@ namespace {
                             }
                         }
                         else if (filter == nullopt and projection == kOnlyIDs) {
-                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "select id from \"{}\";"_f(fTableName_)};
+                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "select id from {};"_f(fTableNameSQL_)};
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
                             int rc;
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
@@ -776,8 +787,8 @@ namespace {
 
                             MyPreparedStatement_ statement{
                                 fConnectionRep_->fDB_,
-                                "select id,{} from \"{}\" {};"_f(selected, fTableName_,
-                                                                 sqliteWhereClause == nullopt ? "" : ("where "_k + sqliteWhereClause->fSQL))};
+                                "select id,{} from {} {};"_f(selected, fTableNameSQL_,
+                                                             sqliteWhereClause == nullopt ? "" : ("where "_k + sqliteWhereClause->fSQL))};
 
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
                             if (sqliteWhereClause) {
@@ -851,7 +862,7 @@ namespace {
                                 newJSON = "json_set({}{})"_f(newJSON, setPathsAndValues.str ());
                             }
                             parameters += VariantValue{id};
-                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "update \"{}\" set json={} where id=?;"_f(fTableName_, newJSON)};
+                            MyPreparedStatement_ statement{fConnectionRep_->fDB_, "update {} set json={} where id=?;"_f(fTableNameSQL_, newJSON)};
                             int parameterIndex = 1;
                             for (const VariantValue& p : parameters) {
                                 BindParameter_ (fConnectionRep_->fDB_, statement, parameterIndex++, p);
@@ -872,7 +883,7 @@ namespace {
                             if (fUpsertStatement_ == nullptr) [[unlikely]] {
                                 fUpsertStatement_ = MyPreparedStatement_{
                                     fConnectionRep_->fDB_,
-                                    "insert into \"{}\" (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableName_)};
+                                    "insert into {} (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableNameSQL_)};
                             }
                             string r = kJSONWriter_.WriteAsString (VariantValue{d2Update}).AsUTF8<string> ();
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpsertStatement_), fConnectionRep_->fDB_);
@@ -897,7 +908,7 @@ namespace {
 #endif
                 scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
                 if (fRemoveStatement_ == nullptr) [[unlikely]] {
-                    fRemoveStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "delete from \"{}\" where id=?;"_f(fTableName_)};
+                    fRemoveStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "delete from {} where id=?;"_f(fTableNameSQL_)};
                 }
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
@@ -1097,10 +1108,10 @@ namespace {
                 [&] () {
                     // NOTE - the ID is stored OUTSIDE of the json, and never INSIDE the json object
                     if (fAllowUserDefinedRowID_) {
-                        Exec ("create table if not exists \"{}\" (id TEXT PRIMARY KEY, json NOT NULL) WITHOUT ROWID;"_f(name));
+                        Exec ("create table if not exists {} (id TEXT PRIMARY KEY, json NOT NULL) WITHOUT ROWID;"_f(SQLIdentifier_ (name)));
                     }
                     else {
-                        Exec ("create table if not exists \"{}\" (id INTEGER PRIMARY KEY, json NOT NULL);"_f(name));
+                        Exec ("create table if not exists {} (id INTEGER PRIMARY KEY, json NOT NULL);"_f(SQLIdentifier_ (name)));
                     }
                     return Document::Collection::Ptr{
                         Memory::MakeSharedPtr<CollectionRep_> (Debug::UncheckedDynamicPointerCast<ConnectionRep_> (shared_from_this ()), name)};
@@ -1109,7 +1120,7 @@ namespace {
         }
         virtual void DropCollection (const String& name) override
         {
-            WrapExecute_ ([&] () { Exec ("drop table \"{}\";"_f(name)); }, name, true);
+            WrapExecute_ ([&] () { Exec ("drop table {};"_f(SQLIdentifier_ (name))); }, name, true);
         }
         virtual Document::Collection::Ptr GetCollection (const String& name) override
         {

@@ -1837,6 +1837,37 @@ namespace {
         }
 #endif
 
+#if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_SQLite_CollectionNameIsData)
+        {
+            // A collection's name may hold any text: a quote, or SQL, in it is part of the name, never read as SQL
+            TraceContextBumper ctx{"DocumentDB_SQLite_CollectionNameIsData"};
+            using DOC_                                  = Database::Document::Document;
+            SQLite::Connection::Ptr             conn    = SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv});
+            Database::Document::Collection::Ptr other   = conn->CreateCollection ("other"sv);
+            const IDType                        otherID = other.Add (DOC_{{"x", 1}});
+            for (const String& name : {"a\"b"_k, "c\" (id INTEGER PRIMARY KEY, json NOT NULL); DROP TABLE \"other\"; --"_k}) {
+                Database::Document::Collection::Ptr c  = conn->CreateCollection (name);
+                IDType                              id = c.Add (DOC_{{"x", 2}});
+                EXPECT_EQ (c.Get (id), (DOC_{{kID, id}, {"x", 2}}));
+                EXPECT_EQ (c.Get (id, Projection{Projection::eInclude, {kID, "x"}}), (DOC_{{kID, id}, {"x", 2}}));
+                c.Replace (id, DOC_{{"x", 3}});
+                c.Update (id, DOC_{{"y", 4}}, Set<String>{"y"});
+                EXPECT_EQ (c.GetAll (), (Sequence<DOC_>{DOC_{{kID, id}, {"x", 3}, {"y", 4}}}));
+                EXPECT_EQ (
+                    c.GetAll (Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{3}}}}).size (), 1u);
+                EXPECT_EQ (c.GetAllIDs (), Sequence<IDType>{id});
+                c.Remove (id);
+                EXPECT_EQ (c.GetAll ().size (), 0u);
+                EXPECT_TRUE (conn.GetCollections ().Contains (name));
+                conn.DropCollection (name);
+                EXPECT_FALSE (conn.GetCollections ().Contains (name));
+            }
+            EXPECT_EQ (conn.GetCollections (), Set<String>{"other"});
+            EXPECT_EQ (other.Get (otherID), (DOC_{{kID, otherID}, {"x", 1}}));
+        }
+#endif
+
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_MemDB)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_MemDB"};
