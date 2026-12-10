@@ -2632,6 +2632,40 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONWriterLargeDocument_)
+    {
+        // A document many times the size of the pieces the Writer writes in: the same text to a byte stream as to a Character
+        // stream - each non-ASCII character whole, wherever a piece ends. And each parser reads it back: written again, the
+        // same text
+        Debug::TraceContextBumper ctx{"JSONWriterLargeDocument_"};
+        Sequence<VariantValue>    items;
+        for (int i = 0; i < 2000; ++i) {
+            items += VariantValue{Mapping<String, VariantValue>{{"n", i}, {"text", String{u"\u00e9\u6c34"}.Repeat (i % 5) + "\"{}\""_f(i)}}};
+        }
+        const VariantValue                              document{items};
+        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
+#if __has_include("boost/json.hpp")
+        algorithms.push_back (Variant::JSON::eBoost);
+#endif
+        for (bool pretty : {true, false}) {
+            const Variant::JSON::Writer::Options options{.fPrettyPrint = pretty};
+            const Variant::JSON::Writer          writer{options};
+            String                               asString = writer.WriteAsString (document);
+            Memory::BLOB                         asBLOB   = writer.WriteAsBLOB (document);
+            EXPECT_GT (asBLOB.size (), 64'000u);
+            // a byte stream's document ends with a line end, when pretty
+            EXPECT_EQ (String::FromUTF8 (Memory::SpanBytesCast<span<const char8_t>> (asBLOB.As<span<const byte>> ())),
+                       pretty ? asString + options.fLineTermination : asString);
+            for (auto algorithm : algorithms) {
+                Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
+                EXPECT_EQ (writer.WriteAsString (reader.Read (asBLOB)), asString);
+                EXPECT_EQ (writer.WriteAsString (reader.Read (asString)), asString);
+            }
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, ReadAsBLOBVsReadAsString_)
     {
         using namespace Characters::Literals;

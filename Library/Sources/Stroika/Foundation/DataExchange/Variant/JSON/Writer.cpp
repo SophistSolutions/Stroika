@@ -7,7 +7,6 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/SortedMapping.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
-#include "Stroika/Foundation/Streams/TextToBinary.h"
 
 #include "Writer.h"
 
@@ -44,6 +43,42 @@ namespace {
     };
 }
 
+namespace {
+    /*
+     *  The JSON text, gathered and handed to the output stream in large pieces: each Write to a stream has a cost of its own (a
+     *  virtual call, and in Debug builds checks of its own), too much to pay for each bracket, comma, line end and indent of a
+     *  large document. Handed on each time kWriteAt_ is reached, so a huge document needs little more memory than that.
+     */
+    class TextOut_ {
+    public:
+        TextOut_ (const function<void (span<const char8_t>)>& writeTo)
+            : fWriteTo_{writeTo}
+        {
+        }
+        TextOut_ (const TextOut_&) = delete;
+        template <typename TEXT>
+        void Write (const TEXT& text)
+        {
+            fText_.Append (text);
+            if (fText_.data ().size () >= kWriteAt_) [[unlikely]] {
+                Flush ();
+            }
+        }
+        // hands on all gathered so far - so call it once the whole document is written
+        void Flush ()
+        {
+            fWriteTo_ (fText_.data ());
+            fText_.clear ();
+        }
+
+    private:
+        static constexpr size_t kWriteAt_{16 * 1024}; // UTF-8 code units
+
+        function<void (span<const char8_t>)> fWriteTo_;
+        StringBuilder<>                      fText_; // UTF-8, so for a byte stream already the bytes to write
+    };
+}
+
 /*
  ********************************************************************************
  ********************* DataExchange::JSON::PrettyPrint **************************
@@ -51,7 +86,7 @@ namespace {
  */
 
 namespace {
-    void Indent_ (const OptionValues_& options, const OutputStream::Ptr<Character>& out, int indentLevel)
+    void Indent_ (const OptionValues_& options, TextOut_& out, int indentLevel)
     {
         // if test not needed, but speed tweak (especially since incorporates options.fPrettyPrint check
         if (options.fSpacesPerIndent != 0) {
@@ -68,12 +103,12 @@ namespace {
     }
 }
 namespace {
-    void PrettyPrint_ (const OptionValues_& options, const VariantValue& v, const OutputStream::Ptr<Character>& out, int indentLevel);
-    void PrettyPrint_Null_ (const OptionValues_& /*options*/, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& options, const VariantValue& v, TextOut_& out, int indentLevel);
+    void PrettyPrint_Null_ (const OptionValues_& /*options*/, TextOut_& out)
     {
         out.Write ("null"sv);
     }
-    void PrettyPrint_ (const OptionValues_& /*options*/, bool v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, bool v, TextOut_& out)
     {
         if (v) {
             out.Write ("true"sv);
@@ -82,22 +117,22 @@ namespace {
             out.Write ("false"sv);
         }
     }
-    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::IntegerType v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::IntegerType v, TextOut_& out)
     {
         static_assert (same_as<VariantValue::IntegerType, long long int>, "the format below is %lld");
         wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%lld", v);
         out.Write (buf);
     }
-    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::UnsignedIntegerType v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::UnsignedIntegerType v, TextOut_& out)
     {
         static_assert (same_as<VariantValue::UnsignedIntegerType, unsigned long long int>, "the format below is %llu");
         wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%llu", v);
         out.Write (buf);
     }
-    void PrettyPrint_ (const OptionValues_& options, const String& v, const OutputStream::Ptr<Character>& out);
-    void PrettyPrint_ (const OptionValues_& options, VariantValue::FloatType v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& options, const String& v, TextOut_& out);
+    void PrettyPrint_ (const OptionValues_& options, VariantValue::FloatType v, TextOut_& out)
     {
         String tmp{Characters::ToString (v, options.fFloatOptions)};
         if (isnan (v) or isinf (v)) {
@@ -109,33 +144,32 @@ namespace {
         }
     }
     template <typename CHARITERATOR>
-    void PrettyPrint_ (const OptionValues_& /*options*/, CHARITERATOR start, CHARITERATOR end, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& /*options*/, CHARITERATOR start, CHARITERATOR end, TextOut_& out)
     {
         // A backslash can be followed by "\/bfnrtu (@ see http://www.ecma-international.org/publications/files/ECMA-ST/ECMA-404.pdf)
-        Characters::StringBuilder sb;
-        sb.Append ('\"');
+        out.Write ('\"');
         for (auto i = start; i != end; ++i) {
             switch (*i) {
                 case '\"':
-                    sb.Append ("\\\""sv);
+                    out.Write ("\\\""sv);
                     break;
                 case '\b':
-                    sb.Append ("\\b"sv);
+                    out.Write ("\\b"sv);
                     break;
                 case '\f':
-                    sb.Append ("\\f"sv);
+                    out.Write ("\\f"sv);
                     break;
                 case '\n':
-                    sb.Append ("\\n"sv);
+                    out.Write ("\\n"sv);
                     break;
                 case '\r':
-                    sb.Append ("\\r"sv);
+                    out.Write ("\\r"sv);
                     break;
                 case '\t':
-                    sb.Append ("\\t"sv);
+                    out.Write ("\\t"sv);
                     break;
                 case '\\':
-                    sb.Append ("\\\\"sv);
+                    out.Write ("\\\\"sv);
                     break;
                 default:
                     // JSON rule is Any code point except " or \ or control character. So OK to emit most large unicode chars - just not control chars
@@ -143,34 +177,32 @@ namespace {
                     if (c.IsSurrogatePair ()) [[unlikely]] {
                         wchar_t buf[20];
                         (void)::swprintf (buf, std::size (buf), L"\\u%04x\\u%04x", c.GetSurrogatePair ().first, c.GetSurrogatePair ().second);
-                        sb.Append (buf);
+                        out.Write (buf);
                     }
                     else if (c.IsControl ()) [[unlikely]] {
                         wchar_t buf[10];
                         (void)::swprintf (buf, std::size (buf), L"\\u%04x", static_cast<char16_t> (c.GetCharacterCode ()));
-                        sb.Append (buf);
+                        out.Write (buf);
                     }
                     else {
-                        sb.Append (c);
+                        out.Write (c);
                     }
                     break;
             }
         }
-        sb.Append ('\"');
-        Memory::StackBuffer<wchar_t> probablyIgnoredBuf;
-        out.Write (sb.GetData (&probablyIgnoredBuf));
+        out.Write ('\"');
     }
-    void PrettyPrint_ (const OptionValues_& options, const wstring& v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& options, const wstring& v, TextOut_& out)
     {
         PrettyPrint_ (options, v.begin (), v.end (), out);
     }
-    void PrettyPrint_ (const OptionValues_& options, const String& v, const OutputStream::Ptr<Character>& out)
+    void PrettyPrint_ (const OptionValues_& options, const String& v, TextOut_& out)
     {
         Memory::StackBuffer<char32_t> ignored;
         span<const char32_t>          p = v.GetData (&ignored);
         PrettyPrint_ (options, p.data (), p.data () + p.size (), out);
     }
-    void PrettyPrint_ (const OptionValues_& options, const vector<VariantValue>& v, const OutputStream::Ptr<Character>& out, int indentLevel)
+    void PrettyPrint_ (const OptionValues_& options, const vector<VariantValue>& v, TextOut_& out, int indentLevel)
     {
         out.Write ('[');
         if (options.fPrettyPrint) {
@@ -189,7 +221,7 @@ namespace {
         Indent_ (options, out, indentLevel);
         out.Write (']');
     }
-    void PrettyPrint_ (const OptionValues_& options, const Mapping<String, VariantValue>& v, const OutputStream::Ptr<Character>& out, int indentLevel)
+    void PrettyPrint_ (const OptionValues_& options, const Mapping<String, VariantValue>& v, TextOut_& out, int indentLevel)
     {
         out.Write ('{');
         if (options.fPrettyPrint) {
@@ -201,7 +233,7 @@ namespace {
         }
         for (auto i = vv.begin (); i != vv.end ();) {
             Indent_ (options, out, indentLevel + 1);
-            PrettyPrint_ (options, i->fKey, out, indentLevel + 1);
+            PrettyPrint_ (options, i->fKey, out);
             out.Write (" : "sv);
             PrettyPrint_ (options, i->fValue, out, indentLevel + 1);
             ++i;
@@ -215,7 +247,7 @@ namespace {
         Indent_ (options, out, indentLevel);
         out.Write ('}');
     }
-    void PrettyPrint_ (const OptionValues_& options, const VariantValue& v, const OutputStream::Ptr<Character>& out, int indentLevel)
+    void PrettyPrint_ (const OptionValues_& options, const VariantValue& v, TextOut_& out, int indentLevel)
     {
         switch (v.GetType ()) {
             case VariantValue::eNull:
@@ -268,15 +300,18 @@ public:
     }
     virtual void Write (const VariantValue& v, const OutputStream::Ptr<byte>& out) const override
     {
-        OutputStream::Ptr<Character> textOut = TextToBinary::Writer::New (out, UnicodeExternalEncodings::eUTF8, ByteOrderMark::eDontInclude);
+        TextOut_ textOut{[&out] (span<const char8_t> text) { out.Write (as_bytes (text)); }}; // UTF-8, with no byte order mark
         PrettyPrint_ (fOptions_, v, textOut, 0);
         if (fOptions_.fPrettyPrint) {
             textOut.Write (fOptions_.fLineTermination); // a single elt not LF terminated, but the entire doc should be.
         }
+        textOut.Flush ();
     }
     virtual void Write (const VariantValue& v, const OutputStream::Ptr<Character>& out) const override
     {
-        PrettyPrint_ (fOptions_, v, out, 0);
+        TextOut_ textOut{[&out] (span<const char8_t> text) { out.Write (text); }};
+        PrettyPrint_ (fOptions_, v, textOut, 0);
+        textOut.Flush ();
     }
 };
 

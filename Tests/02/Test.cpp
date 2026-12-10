@@ -1640,6 +1640,15 @@ namespace {
             StringBuilder out{"x"};
             EXPECT_TRUE (out.As<String> () == "x");
         }
+        {
+            // data () is the buffer itself: by default UTF-8 code units, not characters
+            StringBuilder out{"x"};
+            out.Append (Character{static_cast<char32_t> (0xe9)});
+            const auto& constOut = out;
+            EXPECT_EQ (out.data ().size (), 3u);
+            EXPECT_EQ (constOut.data ().size (), 3u);
+            EXPECT_EQ (out.size (), 2u);
+        }
     }
 }
 

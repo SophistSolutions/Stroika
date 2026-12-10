@@ -342,13 +342,13 @@ namespace Stroika::Foundation::Characters {
     inline auto StringBuilder<OPTIONS>::data () -> span<BufferElementType>
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fAssertExternallySynchronized_}; // doesn't do much good bit a little
-        return fData_.data ();
+        return span{fData_.data (), fData_.size ()};
     }
     template <typename OPTIONS>
     inline auto StringBuilder<OPTIONS>::data () const -> span<const BufferElementType>
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fAssertExternallySynchronized_}; // doesn't do much good bit a little
-        return fData_.data ();
+        return span{fData_.data (), fData_.size ()};
     }
     template <typename OPTIONS>
     template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
