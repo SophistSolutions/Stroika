@@ -973,6 +973,33 @@ namespace {
 }
 
 namespace {
+    /*
+     *  A character past the BMP is escaped as its UTF-16 surrogate pair (RFC 8259, section 7), as the Writer writes it: each
+     *  parser reads the two escapes as that one character. A surrogate escaped alone is no character, and does not read.
+     */
+    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_SurrogatePairEscapesByEachParser_)
+    {
+        Debug::TraceContextBumper                       ctx{"JSON_ONLY_SurrogatePairEscapesByEachParser_"};
+        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
+#if __has_include("boost/json.hpp")
+        algorithms.push_back (Variant::JSON::eBoost);
+#endif
+        const VariantValue kGrinningFace_{String{U"\U0001F600"}};
+        const String       kWritten_ = Variant::JSON::Writer{}.WriteAsString (kGrinningFace_);
+        EXPECT_EQ (kWritten_, "\"\\ud83d\\ude00\"");
+        for (auto algorithm : algorithms) {
+            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
+            EXPECT_EQ (reader.Read (kWritten_), kGrinningFace_);
+            EXPECT_EQ (reader.Read (String{"\"a\\uD83D\\uDE00b\""}), VariantValue{String{U"a\U0001F600b"}});
+            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83d\""}));        // a high surrogate alone
+            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83dx\""}));       // a high surrogate, then not an escape
+            EXPECT_ANY_THROW (reader.Read (String{"\"\\ude00\""}));        // a low surrogate alone
+            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83d\\u0041\""})); // a high surrogate, then not a low one
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_03_CheckCanReadFromSmallBadSrc_)
     {
         auto VerifyThisStringFailsToParse_ = [] (const string& s) {

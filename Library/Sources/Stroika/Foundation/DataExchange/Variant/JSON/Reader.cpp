@@ -154,6 +154,20 @@ namespace {
         Throw (kException_);
     }
 
+    // the four hex digits of a \u escape: 'in' is positioned just after the u, and left just after the digits
+    char16_t ReadUEscapeDigits_ (MyBufferedStreamReader_& in)
+    {
+        char16_t result = 0;
+        for (int n = 0; n < 4; ++n) {
+            if (in.IsAtEOF ()) [[unlikely]] {
+                static const auto kException_{BadFormatException{"JSON: Unexpected EOF reading string (looking for close quote)"sv}};
+                Throw (kException_);
+            }
+            result = static_cast<char16_t> ((result << 4) + HexChar2Num_ (static_cast<char> (in.NextChar ())));
+        }
+        return result;
+    }
+
     // 'in' is positioned to the start of string, and we read, leaving in positioned just after the end of the string
     String Reader_String_ (MyBufferedStreamReader_& in)
     {
@@ -200,19 +214,26 @@ namespace {
                         c = '\t';
                         break;
                     case 'u': {
-                        // Not sure this is right -- But I hope so ... -- LGP 2012-11-29
-                        char32_t newC = '\0';
-                        for (int n = 0; n < 4; ++n) {
-                            if (in.IsAtEOF ()) [[unlikely]] {
-                                static const auto kException_{BadFormatException{"JSON: Unexpected EOF reading string (looking for close quote)"sv}};
-                                Throw (kException_);
+                        // a character past the BMP is escaped as its UTF-16 surrogate pair (RFC 8259, section 7): two \u escapes, one
+                        // character. A surrogate escaped alone is no character (boost's parser refuses it too).
+                        static const auto kLoneSurrogate_{BadFormatException{"JSON: a \\u escape of an unpaired surrogate"sv}};
+                        char16_t          u = ReadUEscapeDigits_ (in);
+                        if (Character::IsSurrogatePair_Hi (u)) {
+                            if (in.IsAtEOF () or in.NextChar () != '\\' or in.IsAtEOF () or in.NextChar () != 'u') [[unlikely]] {
+                                Throw (kLoneSurrogate_);
                             }
-                            newC += HexChar2Num_ (static_cast<char> (in.NextChar ()));
-                            if (n != 3) {
-                                newC <<= 4;
+                            char16_t low = ReadUEscapeDigits_ (in);
+                            if (not Character::IsSurrogatePair_Lo (low)) [[unlikely]] {
+                                Throw (kLoneSurrogate_);
                             }
+                            c = Character{u, low}.GetCharacterCode ();
                         }
-                        c = newC;
+                        else if (Character::IsSurrogatePair_Lo (u)) [[unlikely]] {
+                            Throw (kLoneSurrogate_);
+                        }
+                        else {
+                            c = u;
+                        }
                     } break;
                     default: {
                         // if we have \N for any unrecognized N, just treat it as N
