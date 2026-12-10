@@ -2,8 +2,24 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Execution/Activity.h"
 #include "Stroika/Foundation/Memory/Optional.h"
+
+namespace Stroika::Foundation::Database::Document {
+
+    /*
+     ********************************************************************************
+     ******************************* Document::Index ********************************
+     ********************************************************************************
+     */
+
+    inline String Index::ToString () const
+    {
+        return Characters::ToString (fFields);
+    }
+
+}
 
 namespace Stroika::Foundation::Database::Document::Collection {
 
@@ -145,6 +161,48 @@ namespace Stroika::Foundation::Database::Document::Collection {
             return id;
         }
         return Add (v);
+    }
+    inline void Ptr::CreateIndex (const Index& i) const
+    {
+        using namespace Characters::Literals;
+        Require (not i.fFields.empty ());
+        Require (i.fFields.All ([] (const FilterElements::FieldName& f) { return FilterElements::IsTopLevelFieldName (f); }));
+        if (i.fFields == Sequence<FilterElements::FieldName>{kID}) {
+            return; // every engine keeps the IDs indexed
+        }
+        auto activity = Execution::LazyEvalActivity{[&] () -> String { return "creating an index in database collection {}"_f(GetName ()); }};
+        Execution::DeclareActivity da{&activity};
+        this->get ()->CreateIndex (i);
+    }
+    inline void Ptr::DropIndex (const Index& i) const
+    {
+        using namespace Characters::Literals;
+        if (i.fFields.empty () or i.fFields == Sequence<FilterElements::FieldName>{kID}) {
+            return; // no such index to drop
+        }
+        auto activity = Execution::LazyEvalActivity{[&] () -> String { return "dropping an index in database collection {}"_f(GetName ()); }};
+        Execution::DeclareActivity da{&activity};
+        this->get ()->DropIndex (i);
+    }
+    inline Sequence<Index> Ptr::GetIndexes () const
+    {
+        return this->get ()->GetIndexes ();
+    }
+
+    /*
+     ********************************************************************************
+     ************************** Document::Collection::IRep **************************
+     ********************************************************************************
+     */
+    inline void IRep::CreateIndex ([[maybe_unused]] const Index& i)
+    {
+    }
+    inline void IRep::DropIndex ([[maybe_unused]] const Index& i)
+    {
+    }
+    inline Sequence<Index> IRep::GetIndexes ()
+    {
+        return {};
     }
 
 }

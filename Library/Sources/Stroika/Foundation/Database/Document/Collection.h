@@ -30,6 +30,25 @@ namespace Stroika::Foundation::Database::Document {
     using DataExchange::VariantValue;
     using Traversal::Iterable;
 
+    /**
+     *  \brief An index on a collection: the fields it orders the collection's documents by, in order - one, the common case
+     *
+     *  An index makes a filter comparing its fields faster, where the engine can use it, and changes no result: so asking for
+     *  one is advisory (@see Collection::Ptr::CreateIndex).
+     *
+     *  \pre each field IsTopLevelFieldName, as a Filter's are - checked where CreateIndex takes it
+     */
+    struct Index {
+        Sequence<FilterElements::FieldName> fFields;
+
+        /**
+         *  @see Characters::ToString ()
+         */
+        nonvirtual String ToString () const;
+
+        nonvirtual bool operator== (const Index&) const = default;
+    };
+
 }
 
 namespace Stroika::Foundation::Database::Document::Collection {
@@ -171,6 +190,33 @@ namespace Stroika::Foundation::Database::Document::Collection {
 
     public:
         /**
+         *  \brief Ask for an index on i's fields - advisory: an engine without indexes (LocalDocumentDB) does nothing
+         *
+         *  Does nothing if the collection has that index already - nor for an index of kID alone: every engine keeps its
+         *  documents' IDs indexed.
+         *
+         *  On SQLite, an index on an expression of each field (json_extract), the same one a filter's SQL compares - which
+         *  SQLite uses only for that same expression; on MongoDB, createIndex.
+         *
+         *  \pre not i.fFields.empty (), and each field IsTopLevelFieldName
+         */
+        nonvirtual void CreateIndex (const Index& i) const;
+
+    public:
+        /**
+         *  \brief Drop the collection's index on i's fields - doing nothing if it has none
+         */
+        nonvirtual void DropIndex (const Index& i) const;
+
+    public:
+        /**
+         *  \brief The collection's indexes: those CreateIndex made (on MongoDB, those made elsewhere too) - not the one every
+         *         engine keeps on kID; none on an engine without indexes
+         */
+        nonvirtual Sequence<Index> GetIndexes () const;
+
+    public:
+        /**
          *  @see Characters::ToString ()
          */
         nonvirtual String ToString () const;
@@ -242,6 +288,25 @@ namespace Stroika::Foundation::Database::Document::Collection {
 
     public:
         virtual void Remove (const IDType& id) = 0;
+
+    public:
+        /**
+         *  @see Ptr::CreateIndex - which keeps from here an index of kID alone. The default does nothing: an engine without
+         *  indexes.
+         */
+        virtual void CreateIndex (const Index& i);
+
+    public:
+        /**
+         *  @see Ptr::DropIndex - which keeps from here an index of kID alone. The default does nothing: an engine without indexes.
+         */
+        virtual void DropIndex (const Index& i);
+
+    public:
+        /**
+         *  @see Ptr::GetIndexes. The default returns none: an engine without indexes.
+         */
+        virtual Sequence<Index> GetIndexes ();
     };
 
 }

@@ -856,6 +856,78 @@ namespace {
                     },
                     cvt2String_ (fCollection_.name ()), true);
             }
+
+            /*
+             *  An index's key document: each field ascending, {a: 1, b: 1} - kID as _id
+             */
+            static bsoncxx::document::value IndexKeys_ (const Database::Document::Index& i)
+            {
+                bsoncxx::builder::basic::document keys;
+                for (const String& f : i.fFields) {
+                    keys.append (kvp ((f == Database::Document::kID ? kMongoID_ : f).AsUTF8<string> (), 1));
+                }
+                return keys.extract ();
+            }
+            // the collection's indexes but the _id one every collection has; called with fMaybeLock_ held
+            Sequence<Database::Document::Index> ListIndexes_ ()
+            {
+                Sequence<Database::Document::Index> result;
+                for (const bsoncxx::document::view& d : fCollection_.list_indexes ()) {
+                    Sequence<Database::Document::FilterElements::FieldName> fields;
+                    for (const bsoncxx::document::element& k : d["key"].get_document ().view ()) {
+                        String name = cvt2String_ (k.key ());
+                        fields += name == kMongoID_ ? Database::Document::kID : name;
+                    }
+                    if (fields != Sequence<Database::Document::FilterElements::FieldName>{Database::Document::kID}) {
+                        result += Database::Document::Index{.fFields = fields};
+                    }
+                }
+                return result;
+            }
+            virtual void CreateIndex (const Database::Document::Index& i) override
+            {
+                scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
+                fConnectionRep_->WrapExecute_ (
+                    [&] () {
+                        try {
+                            (void)fCollection_.create_index (IndexKeys_ (i).view ()); // does nothing if the collection has it
+                        }
+                        catch (...) {
+                            DoReThrow_ ();
+                        }
+                    },
+                    cvt2String_ (fCollection_.name ()), true);
+            }
+            virtual void DropIndex (const Database::Document::Index& i) override
+            {
+                scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
+                fConnectionRep_->WrapExecute_ (
+                    [&] () {
+                        try {
+                            if (ListIndexes_ ().Contains (i)) { // MongoDB refuses to drop an index the collection lacks
+                                fCollection_.indexes ().drop_one (IndexKeys_ (i).view ());
+                            }
+                        }
+                        catch (...) {
+                            DoReThrow_ ();
+                        }
+                    },
+                    cvt2String_ (fCollection_.name ()), true);
+            }
+            virtual Sequence<Database::Document::Index> GetIndexes () override
+            {
+                scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
+                return fConnectionRep_->WrapExecute_ (
+                    [&] () -> Sequence<Database::Document::Index> {
+                        try {
+                            return ListIndexes_ ();
+                        }
+                        catch (...) {
+                            DoReThrow_ ();
+                        }
+                    },
+                    cvt2String_ (fCollection_.name ()), false);
+            }
         };
 
         //Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY because: ./Builds/Release/Tests/Test36.exe

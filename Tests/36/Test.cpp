@@ -1236,6 +1236,39 @@ namespace {
             }
         }
 
+        // CreateIndex is advisory: an engine with indexes (SQLite, MongoDB) lists those it made, one without (the local engines)
+        // none. Either way no filter's result changes, and creating an index the collection has, or dropping one it lacks, does
+        // nothing - as does an index of kID alone, which every engine keeps.
+        void TestIndexes_ (Database::Document::Connection::Ptr p, bool hasIndexes)
+        {
+            using DOC_                            = Database::Document::Document;
+            using Index                           = Database::Document::Index;
+            Database::Document::Collection::Ptr c = p->CreateCollection ("indexed"sv);
+            for (int i = 0; i < 10; ++i) {
+                (void)c.Add (DOC_{{"a", i}, {"b", i % 3}});
+            }
+            const Filter kALessThan4_{{FilterElements::Less{.fLHS = FilterElements::FieldName{"a"}, .fRHS = FilterElements::Value{4}}}};
+            const Index  byA{.fFields = {"a"}};
+            const Index  byBThenA{.fFields = {"b", "a"}};
+            EXPECT_EQ (c.GetIndexes (), Sequence<Index>{});
+            c.CreateIndex (byA);
+            c.CreateIndex (byA);
+            c.CreateIndex (byBThenA);
+            c.CreateIndex (Index{.fFields = {kID}});
+            Sequence<Index> indexes = c.GetIndexes ();
+            EXPECT_EQ (indexes.size (), hasIndexes ? 2u : 0u) << Characters::ToString (indexes).AsNarrowSDKString ();
+            EXPECT_EQ (indexes.Contains (byA), hasIndexes);
+            EXPECT_EQ (indexes.Contains (byBThenA), hasIndexes);
+            EXPECT_EQ (c.GetAll (kALessThan4_).size (), 4u);
+            c.DropIndex (byA);
+            c.DropIndex (byA);
+            c.DropIndex (Index{.fFields = {kID}});
+            EXPECT_EQ (c.GetIndexes (), hasIndexes ? Sequence<Index>{byBThenA} : Sequence<Index>{});
+            c.DropIndex (byBThenA);
+            EXPECT_EQ (c.GetIndexes (), Sequence<Index>{});
+            EXPECT_EQ (c.GetAll (kALessThan4_).size (), 4u);
+        }
+
         // An Update naming fields changes just those - each to newV's value, or removed where newV has none - leaving the
         // document's other fields, and newV's fields not named, as they were; of a document not in the collection, it throws
         void TestPartialUpdate_ (Database::Document::Connection::Ptr p)
@@ -1554,6 +1587,15 @@ namespace {
                             MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
                     }
                     {
+                        const String kTestDBName_ = "MyTestDB-indexes"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        TestIndexes_ (MongoDBClient::Connection::New (
+                                          MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}),
+                                      true);
+                    }
+                    {
                         const String kTestDBName_ = "MyTestDB4"sv;
                         auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
                         IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
@@ -1620,6 +1662,12 @@ namespace {
             });
             EXPECT_NO_THROW (TestFilterTextIsData_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
             EXPECT_NO_THROW (TestProjectionIsASubset_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW (TestIndexes_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv}), true));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fInMemoryDB = ""sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestIndexes_ (SQLite::Connection::New (options), true);
+            });
             EXPECT_NO_THROW ({
                 SQLite::Connection::Options options{.fInMemoryDB = ""sv};
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
@@ -1871,6 +1919,24 @@ namespace {
 #endif
 
 #if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_SQLite_IndexUsedByFilter)
+        {
+            // SQLite uses an index CreateIndex made for a filter comparing that field: the filter's SQL (SQLite.cpp's
+            // ComparisonSQL_, written out here) compares the same expression (FieldSQL_) the index is on
+            TraceContextBumper                  ctx{"DocumentDB_SQLite_IndexUsedByFilter"};
+            IO::FileSystem::ScopedTmpFile       dbFileName{"IndexUsedByFilter-TEST-sqlite.db"};
+            Database::Document::Collection::Ptr c =
+                SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName})->CreateCollection ("c"sv);
+            c.CreateIndex (Database::Document::Index{.fFields = {"a"}});
+            Database::SQL::SQLite::Connection::Ptr sql =
+                Database::SQL::SQLite::Connection::New (Database::SQL::SQLite::Connection::Options{.fDBPath = dbFileName});
+            Sequence<VariantValue> plan =
+                sql.mkStatement ("EXPLAIN QUERY PLAN select id,json from \"c\" where json_extract (json, '$.\"a\"') < 4 and json_type (json, '$.\"a\"') in ('integer', 'real');"sv)
+                    .GetAllRows (3);
+            EXPECT_TRUE (plan.Any ([] (const VariantValue& step) { return step.As<String> ().Contains ("USING INDEX"sv); }))
+                << Characters::ToString (plan).AsNarrowSDKString ();
+        }
+
         GTEST_TEST (Foundation_Database, DocumentDB_SQLite_CollectionNameIsData)
         {
             // A collection's name may hold any text: a quote, or SQL, in it is part of the name, never read as SQL
@@ -1918,6 +1984,7 @@ namespace {
                 TestFilterTextIsData_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
             EXPECT_NO_THROW (TestProjectionIsASubset_ (
                 LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
+            EXPECT_NO_THROW (TestIndexes_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}}), false));
             EXPECT_NO_THROW (
                 TestPartialUpdate_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
             EXPECT_NO_THROW (TestFilterTable_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));

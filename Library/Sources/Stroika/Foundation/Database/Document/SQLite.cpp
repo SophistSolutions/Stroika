@@ -913,6 +913,73 @@ namespace {
                     },
                     fTableName_, true);
             }
+
+            /*
+             *  The SQLite name of this collection's index on i's fields: a JSON array of the collection's name and the fields'
+             *  - so unique in the database, as SQLite's index names must be, and read back by GetIndexes
+             */
+            String IndexName_ (const Document::Index& i) const
+            {
+                Sequence<VariantValue> nameAndFields{VariantValue{fTableName_}};
+                for (const String& f : i.fFields) {
+                    nameAndFields += VariantValue{f};
+                }
+                return Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (VariantValue{nameAndFields});
+            }
+            virtual void CreateIndex (const Document::Index& i) override
+            {
+                StringBuilder expressions;
+                for (const String& f : i.fFields) {
+                    if (not expressions.empty ()) {
+                        expressions << ", "sv;
+                    }
+                    // each field as a filter's SQL compares it: SQLite uses an index on an expression only for that expression
+                    expressions << FieldSQL_ (f, fConnectionRep_->fAllowUserDefinedRowID_);
+                }
+                fConnectionRep_->Exec (
+                    "create index if not exists {} on {} ({});"_f(SQLIdentifier_ (IndexName_ (i)), fTableNameSQL_, expressions.str ()));
+            }
+            virtual void DropIndex (const Document::Index& i) override
+            {
+                fConnectionRep_->Exec ("drop index if exists {};"_f(SQLIdentifier_ (IndexName_ (i))));
+            }
+            virtual Sequence<Document::Index> GetIndexes () override
+            {
+                scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
+                return fConnectionRep_->WrapExecute_ (
+                    [&] () {
+                        MyPreparedStatement_ statement{fConnectionRep_->fDB_, "select name from sqlite_master where type = 'index' and tbl_name = ?;"_k};
+                        string tableName = fTableName_.AsUTF8<string> ();
+                        ThrowSQLiteErrorIfNotOK_ (
+                            ::sqlite3_bind_text (statement, 1, tableName.c_str (), static_cast<int> (tableName.length ()), SQLITE_TRANSIENT),
+                            fConnectionRep_->fDB_);
+                        Sequence<Document::Index> result;
+                        int                       rc;
+                        while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
+                            // those CreateIndex made, named by IndexName_ - not another's (SQLite's own, for a constraint, say)
+                            String                 name = ExtractColumnText_ (statement, 0);
+                            Sequence<VariantValue> nameAndFields;
+                            if (name.StartsWith ("["sv)) {
+                                try {
+                                    nameAndFields = Variant::JSON::Reader{}.Read (name).As<Sequence<VariantValue>> ();
+                                }
+                                catch (...) {
+                                    // not a name IndexName_ gave
+                                }
+                            }
+                            if (nameAndFields.size () >= 2 and nameAndFields[0] == VariantValue{fTableName_}) {
+                                result += Document::Index{
+                                    .fFields = nameAndFields.Skip (1).Map<Sequence<Document::FilterElements::FieldName>> (
+                                        [] (const VariantValue& f) { return Document::FilterElements::FieldName{f.As<String> ()}; })};
+                            }
+                        }
+                        if (rc != SQLITE_DONE) [[unlikely]] {
+                            ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
+                        }
+                        return result;
+                    },
+                    fTableName_, false);
+            }
         };
 
         ConnectionRep_ (const Options& options)
