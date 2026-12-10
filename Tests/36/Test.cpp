@@ -1217,6 +1217,25 @@ namespace {
             EXPECT_EQ (c.Get (plainID, Projection{Projection::eInclude, {kID, "name", "n"}}), (DOC_{{kID, plainID}, {"name", "plain"}, {"n", 2}}));
         }
 
+        // A projection gives what Projection::Apply gives - the fields it names, or all but those it omits - on every engine:
+        // the id only where the projection keeps it, and a field the document lacks left out, not null
+        void TestProjectionIsASubset_ (Database::Document::Connection::Ptr p)
+        {
+            using DOC_                             = Database::Document::Document;
+            Database::Document::Collection::Ptr c  = p->CreateCollection ("projected"sv);
+            IDType                              id = c.Add (DOC_{{"a", 1}, {"n", VariantValue{}}, {"s", "text"}});
+            const DOC_                          whole{{kID, id}, {"a", 1}, {"n", VariantValue{}}, {"s", "text"}};
+            for (const Projection& projection : {Projection{Projection::eInclude, {"a"}}, Projection{Projection::eInclude, {"a", "s"}},
+                                                 Projection{Projection::eInclude, {"missing"}}, Projection{Projection::eInclude, {"a", "missing"}},
+                                                 Projection{Projection::eInclude, {"n", "missing"}}, Projection{Projection::eInclude, {kID}},
+                                                 Projection{Projection::eInclude, {kID, "a", "missing"}}, Projection{Projection::eOmit, {kID}},
+                                                 Projection{Projection::eOmit, {"a"}}, Projection{Projection::eOmit, {kID, "a", "missing"}}}) {
+                EXPECT_EQ (c.Get (id, projection), projection.Apply (whole)) << Characters::ToString (projection).AsNarrowSDKString ();
+                EXPECT_EQ (c.GetAll (nullopt, projection), Sequence<DOC_>{projection.Apply (whole)})
+                    << Characters::ToString (projection).AsNarrowSDKString ();
+            }
+        }
+
         // An Update naming fields changes just those - each to newV's value, or removed where newV has none - leaving the
         // document's other fields, and newV's fields not named, as they were; of a document not in the collection, it throws
         void TestPartialUpdate_ (Database::Document::Connection::Ptr p)
@@ -1527,6 +1546,14 @@ namespace {
                             MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
                     }
                     {
+                        const String kTestDBName_ = "MyTestDB-projection"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        TestProjectionIsASubset_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
+                    }
+                    {
                         const String kTestDBName_ = "MyTestDB4"sv;
                         auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
                         IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
@@ -1592,6 +1619,12 @@ namespace {
                 TestAddNewWithExternalKeysProvided_ (p);
             });
             EXPECT_NO_THROW (TestFilterTextIsData_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW (TestProjectionIsASubset_ (SQLite::Connection::New (SQLite::Connection::Options{.fInMemoryDB = ""sv})));
+            EXPECT_NO_THROW ({
+                SQLite::Connection::Options options{.fInMemoryDB = ""sv};
+                options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
+                TestProjectionIsASubset_ (SQLite::Connection::New (options));
+            });
             EXPECT_NO_THROW ({
                 SQLite::Connection::Options options{.fInMemoryDB = ""sv};
                 options.fAddAllowsExternallySpecifiedIDs = false; // the table's id is then an INTEGER
@@ -1883,6 +1916,8 @@ namespace {
             });
             EXPECT_NO_THROW (
                 TestFilterTextIsData_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
+            EXPECT_NO_THROW (TestProjectionIsASubset_ (
+                LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
             EXPECT_NO_THROW (
                 TestPartialUpdate_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));
             EXPECT_NO_THROW (TestFilterTable_ (LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}})));

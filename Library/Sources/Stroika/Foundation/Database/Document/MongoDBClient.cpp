@@ -549,6 +549,9 @@ namespace {
                 }
                 projectionDoc.append (kvp (mongoFieldName.AsUTF8<string> (), get<0> (fields) == Document::Projection::Flag::eInclude ? 1 : 0));
             }
+            if (get<0> (fields) == Document::Projection::Flag::eInclude and not get<1> (fields).Contains (Database::Document::kID)) {
+                projectionDoc.append (kvp (kMongoID_.AsUTF8<string> (), 0)); // MongoDB gives _id unless told not to
+            }
             return make_tuple (projectionDoc.extract (), nullopt);
         }
         return make_tuple (nullopt, nullopt);

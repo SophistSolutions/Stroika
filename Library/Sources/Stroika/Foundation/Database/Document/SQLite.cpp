@@ -475,8 +475,9 @@ namespace {
 namespace {
     /**
      * Break the given Stroika projection into parts that can be handled in SQLite, and parts that must be handled locally.
-     * The SQLite part is what to select - a JSON array of the fields' values, or "" for none (a projection of just the ID,
-     * which the id column holds) - and the names of the fields, in the array's order.
+     * The SQLite part is what to select - two columns, JSON arrays of the fields' values and of their JSON types (null where
+     * the document has no such field, so a missing field is told from one holding null), or "" for none (a projection of
+     * just the ID, which the id column holds) - and the names of the fields, in the arrays' order.
      */
     tuple<optional<tuple<String, Sequence<String>>>, optional<Projection>> Partition_ (const optional<Projection>& p)
     {
@@ -488,6 +489,7 @@ namespace {
             // Require (get<1> (fields).size () >= 1); // cannot (usefully) project to null-space (can cuz id handled elsewhere now)
             if (get<Document::Projection::Flag> (fields) == Document::Projection::Flag::eInclude) {
                 StringBuilder    projectionQuery;
+                StringBuilder    typesQuery;
                 Sequence<String> fieldNames;
                 for (String f : get<1> (fields)) {
                     if (f == Document::kID) {
@@ -495,11 +497,14 @@ namespace {
                     }
                     if (fieldNames.empty ()) {
                         projectionQuery << "json_extract(json,"sv;
+                        typesQuery << "json_array("sv;
                     }
                     else {
                         projectionQuery << ","sv;
+                        typesQuery << ","sv;
                     }
                     projectionQuery << JSONPathLiteral_ (f); // a path each: json_extract (json, '$.a', '$.b') gives an array of their values
+                    typesQuery << "json_type(json,"sv << JSONPathLiteral_ (f) << ")"sv; // SQL NULL where the field is missing
                     fieldNames.push_back (f);
                 }
                 if (fieldNames.size () == 1) {
@@ -508,7 +513,7 @@ namespace {
                     projectionQuery << ","sv << JSONPathLiteral_ (fieldNames[0]);
                 }
                 if (not fieldNames.empty ()) {
-                    projectionQuery << ")"sv;
+                    projectionQuery << "),"sv << typesQuery << ")"sv;
                 }
                 return make_tuple (make_tuple (projectionQuery, fieldNames), nullopt);
             }
@@ -519,8 +524,8 @@ namespace {
         return make_tuple (nullopt, nullopt);
     }
     // called with the result of a statement after a 'step' operation that produced a ROW.
-    // And assumes the row contains data from the Partition_ algorithm above
-    Document::Document ExtractRowValueAfterStep_ (::sqlite3_stmt* statement, unsigned int dataCol, const IDType& id,
+    // And assumes the row contains data from the Partition_ algorithm above; includeID: whether the document gets its id
+    Document::Document ExtractRowValueAfterStep_ (::sqlite3_stmt* statement, unsigned int dataCol, const IDType& id, bool includeID,
                                                   const optional<tuple<String, Sequence<String>>>& sqliteProjection,
                                                   const optional<Projection>&                      remainingProjection)
     {
@@ -538,13 +543,17 @@ namespace {
             if (not arrayOfFieldNames.empty ()) { // else a projection of just the ID: nothing selected from the JSON
                 Assert (valueReadBackFromDB.GetType () == VariantValue::eArray);
                 Sequence<VariantValue> values = valueReadBackFromDB.As<Sequence<VariantValue>> ();
+                Sequence<VariantValue> types  = ExtractColumnJSON_ (statement, dataCol + 1).As<Sequence<VariantValue>> ();
                 Assert (values.size () == max<size_t> (arrayOfFieldNames.size (), 2)); // one field's path is given twice
+                Assert (types.size () == arrayOfFieldNames.size ());
                 for (size_t i = 0; i < arrayOfFieldNames.size (); ++i) {
-                    dr.Add (arrayOfFieldNames[i], values[i]);
+                    if (types[i] != nullptr) { // else the document has no such field
+                        dr.Add (arrayOfFieldNames[i], values[i]);
+                    }
                 }
             }
         }
-        if (remainingProjection == nullopt or remainingProjection->Includes (Document::kID)) {
+        if (includeID) {
             dr.Add (Document::kID, id);
         }
         if (remainingProjection) {
@@ -663,29 +672,8 @@ namespace {
                 return fConnectionRep_->WrapExecute_ (
                     [&] () {
                         // locally construct MyPreparedStatement_ for case with projection, and/or cache statement for grabbing whole thing
-                        optional<Projection> projectionWithoutID   = projection;
-                        bool                 includeIDInProjection = true;
-                        if (projectionWithoutID) {
-                            auto [flags, fieldNames] = projectionWithoutID->GetFields ();
-                            switch (flags) {
-                                case Document::Projection::Flag::eInclude: {
-                                    if (fieldNames.Contains (Document::kID)) {
-                                        fieldNames.Remove (Document::kID);
-                                        projectionWithoutID = Projection{flags, fieldNames};
-                                    }
-                                    else {
-                                        includeIDInProjection = false;
-                                    }
-                                } break;
-                                case Document::Projection::Flag::eOmit: {
-                                    if (fieldNames.Contains (Document::kID)) {
-                                        includeIDInProjection = false;
-                                        projectionWithoutID   = Projection{flags, fieldNames};
-                                    }
-                                } break;
-                            }
-                        }
-                        auto [sqliteProjection, remainingAfterProjection] = Partition_ (projectionWithoutID);
+                        bool includeID                                    = projection == nullopt or projection->Includes (Document::kID);
+                        auto [sqliteProjection, remainingAfterProjection] = Partition_ (projection);
                         optional<MyPreparedStatement_> sqliteProjectionStatement;
                         bool                           ignoreResult = false;
                         if (sqliteProjection) {
@@ -716,17 +704,17 @@ namespace {
                         if (rc == SQLITE_ROW) [[likely]] {
                             if (ignoreResult) {
                                 result = Document::Document{};
+                                if (includeID) {
+                                    result->Add (Document::kID, id);
+                                }
                             }
                             else {
-                                result = ExtractRowValueAfterStep_ (useStatment, 0u, id, sqliteProjection, remainingAfterProjection);
+                                result = ExtractRowValueAfterStep_ (useStatment, 0u, id, includeID, sqliteProjection, remainingAfterProjection);
                             }
                             rc = ::sqlite3_step (useStatment);
                         }
                         if (rc != SQLITE_DONE) [[unlikely]] {
                             ThrowSQLiteErrorIfNotOK_ (rc, fConnectionRep_->fDB_);
-                        }
-                        if (includeIDInProjection and result.has_value ()) {
-                            result->Add (Document::kID, id);
                         }
                         return result;
                     },
@@ -801,7 +789,8 @@ namespace {
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
                                 String id = ExtractColumnText_ (statement, 0u);
                                 // the projection left is applied below, after the filter left, which may compare fields it drops
-                                Document::Document vDoc = ExtractRowValueAfterStep_ (statement, 1u, id, sqliteProjection, nullopt);
+                                Document::Document vDoc = ExtractRowValueAfterStep_ (
+                                    statement, 1u, id, sqliteProjection == nullopt or projection->Includes (Document::kID), sqliteProjection, nullopt);
                                 if (remainingFilter == nullopt or remainingFilter->Matches (vDoc)) {
                                     if (remainingAfterProjection) {
                                         vDoc = remainingAfterProjection->Apply (vDoc); // some attributes need to be projected after filter cuz maybe used in filtering
