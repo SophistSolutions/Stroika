@@ -289,6 +289,15 @@ namespace {
             EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == b);
         }
         {
+            // a container of one-byte elements, with data () and size (): its bytes
+            EXPECT_EQ (Memory::BLOB (vector<byte>{byte{1}, byte{2}}).size (), 2u);
+            EXPECT_EQ (Memory::BLOB (string{"ab"}).size (), 2u);
+            static_assert (constructible_from<Memory::BLOB, vector<uint8_t>>);
+            // but no container of wider elements - whose bytes differ by platform - nor an optional<int> (a range, in C++26)
+            static_assert (not constructible_from<Memory::BLOB, vector<int>>);
+            static_assert (not constructible_from<Memory::BLOB, optional<int>>);
+        }
+        {
             Memory::BLOB bl{1, 2, 3, 4, 5};
             EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == (vector<uint8_t>{1, 2, 3, 4, 5}));
         }

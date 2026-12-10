@@ -75,9 +75,14 @@ namespace Stroika::Foundation::Memory {
         : fRep_{MakeSharedPtr<ZeroRep_> ()}
     {
     }
-    template <ranges::range CONTAINER_OF_BYTE>
+    template <ranges::contiguous_range CONTAINER_OF_BYTE>
     inline BLOB::BLOB (const CONTAINER_OF_BYTE& data)
-        requires (is_convertible_v<typename CONTAINER_OF_BYTE::value_type, byte> or is_convertible_v<typename CONTAINER_OF_BYTE::value_type, uint8_t>)
+        requires (sizeof (typename CONTAINER_OF_BYTE::value_type) == 1 and
+                  (is_convertible_v<typename CONTAINER_OF_BYTE::value_type, byte> or is_convertible_v<typename CONTAINER_OF_BYTE::value_type, uint8_t>) and
+                  requires (const CONTAINER_OF_BYTE& c) {
+                      c.data ();
+                      c.size ();
+                  })
         : BLOB{as_bytes (span{data.data (), data.size ()})}
     {
     }

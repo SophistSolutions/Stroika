@@ -85,10 +85,16 @@ namespace Stroika::Foundation::Memory {
         BLOB (BLOB&& src) noexcept = default;
         BLOB (const BLOB& src) noexcept = default;
         // clang-format on
-        template <ranges::range CONTAINER_OF_BYTE>
+        // a container's bytes: one-byte elements (byte, uint8_t, char), and members data () and size () - not just a contiguous
+        // range, which C++26's optional is: so no optional converts to a VariantValue by way of a BLOB
+        template <ranges::contiguous_range CONTAINER_OF_BYTE>
         BLOB (const CONTAINER_OF_BYTE& data)
-            requires (is_convertible_v<typename CONTAINER_OF_BYTE::value_type, byte> or
-                      is_convertible_v<typename CONTAINER_OF_BYTE::value_type, uint8_t>);
+            requires (sizeof (typename CONTAINER_OF_BYTE::value_type) == 1 and
+                      (is_convertible_v<typename CONTAINER_OF_BYTE::value_type, byte> or is_convertible_v<typename CONTAINER_OF_BYTE::value_type, uint8_t>) and
+                      requires (const CONTAINER_OF_BYTE& c) {
+                          c.data ();
+                          c.size ();
+                      });
         BLOB (span<const byte> s);
         BLOB (span<const uint8_t> s);
         BLOB (const byte* start, const byte* end);
