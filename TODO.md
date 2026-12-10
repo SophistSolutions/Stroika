@@ -21,6 +21,14 @@ Generally will track stuff here between releases
   archive is needed only when Conan builds a package, and Conan can keep that itself (a recipe's source (), done once per
   recipe revision; its download cache) - so the per-tree Origs-Cache, written into the source tree, may go.
 
+- **IO::Network: an `InterfaceIndex` type for interface indexes** (LGP 2026-12-09) - explicitly constructible from an
+  unsigned int (so no int converts by accident), its number easy to get back; used for `Interface::fIndex`,
+  `ConnectionlessSocket`'s `fInterfaceIndex` and its Join/LeaveMulticastGroup and SetMulticastInterface overloads (and
+  perhaps an IPv6 scope id, which is an interface index too). It does not fix the race - an index may name another interface
+  later - but its doc says that once, in place of the RACE notes now repeated on each API (ConnectionlessSocket.h:136-182,
+  Interface.h:91-110). Claude: AGREE - the warning in one place, and the explicit constructor keeps an index apart from other
+  numbers; nothing downstream uses fIndex (WTF, IPAM, HearHE, AskHealthFrame searched), so the UPGRADE NOTE is small.
+
 - v3.0d26x - at the start
    - **Issues scheduled for this release: milestone 3.0d26** - https://github.com/SophistSolutions/Stroika/milestone/3.
      What follows here has no issue.
