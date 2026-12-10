@@ -95,8 +95,11 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
          *  usually by timing out.
          *
          *  How each OS is told:
-         *      o   Linux: SO_BINDTODEVICE on the raw socket - which limits what it receives to that interface, too.
-         *      o   macOS: IP_BOUND_IF (IPv6: IPV6_BOUND_IF) on the raw socket.
+         *      o   Linux: SO_BINDTODEVICE on the socket - which limits what it receives to that interface, too. Without root, that
+         *          needs Linux 5.7 or later: before, SO_BINDTODEVICE needed CAP_NET_RAW.
+         *      o   macOS: IP_BOUND_IF (IPv6: IPV6_BOUND_IF) on the socket. That does not confine an ICMP socket to the loopback
+         *          interface, so through it the Pinger refuses, when made, a destination not of this host:
+         *          errc::network_unreachable.
          *      o   Windows: by the source address its ICMP API sends from (IcmpSendEcho2Ex, Icmp6SendEcho2) - Windows sends from an
          *          address only through the interface holding it - so fSourceAddress, else the address Windows' routing table
          *          picks through that interface for the destination (GetBestRoute2), looked up for each ping.
@@ -125,8 +128,10 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
 
     /**
      *  Pings addr - IPv4 (ICMP) or IPv6 (ICMPv6) - with echo requests: on Windows through its ICMP API (IcmpSendEcho2,
-     *  Icmp6SendEcho2 - as tracert does), which needs no special rights; elsewhere from a raw socket, so it needs the rights
-     *  one takes (Linux: CAP_NET_RAW).
+     *  Icmp6SendEcho2 - as tracert does), which needs no special rights. Elsewhere from a raw socket where this process may open
+     *  one (root; Linux: CAP_NET_RAW too) - else from an ICMP datagram socket, which needs no special rights either: macOS lets
+     *  anyone open one, Linux a member of a group in net.ipv4.ping_group_range (icmp(7) - systemd's default, and Docker's, is
+     *  every group). Where it may open neither, the Pinger throws as it is made (errc::permission_denied, say).
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
@@ -177,7 +182,7 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
         HANDLE fICMPHandle_;           // Windows' ICMP API's (IcmpCreateFile, Icmp6CreateFile): no raw socket there (@see RunOnce_ICMP_)
 #else
         std::uniform_int_distribution<std::mt19937::result_type> fAllUInt16Distribution_{0, numeric_limits<uint16_t>::max ()};
-        IO::Network::ConnectionlessSocket::Ptr                   fSocket_;
+        IO::Network::ConnectionlessSocket::Ptr                   fSocket_; // raw, else an ICMP datagram socket (@see Pinger)
         uint16_t                                                 fNextSequenceNumber_;
 #endif
         Time::DurationSeconds fPingTimeout_;

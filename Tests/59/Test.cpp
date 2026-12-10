@@ -6,6 +6,12 @@
 
 #include <iostream>
 
+#if qStroika_Platform_POSIX
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
+#endif
+
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
@@ -30,15 +36,39 @@ namespace {
     // an address out on the internet, several hops away, that answers pings: one of Google's public DNS servers
     const InternetAddress kFarAddress_{"8.8.8.8"sv};
 
-    // A Pinger for address - or nullopt, with a warning, where this process may not ping (POSIX: a raw socket needs CAP_NET_RAW,
-    // or root)
+    // Whether the OS lets this process ping address - so a Pinger must be made: on POSIX, where it may open an ICMP socket - a raw
+    // one (root; Linux: CAP_NET_RAW too), or a datagram one (macOS: anyone; Linux: a member of a group in
+    // net.ipv4.ping_group_range) - @see Ping::Pinger. Windows' ICMP API needs no rights.
+    bool OSLetsUsPing_ ([[maybe_unused]] const InternetAddress& address)
+    {
+#if qStroika_Platform_POSIX
+        bool v6       = address.GetAddressFamily () == InternetAddress::AddressFamily::V6;
+        int  protocol = v6 ? int{IPPROTO_ICMPV6} : int{IPPROTO_ICMP}; // int{}: glibc declares the two in different enums
+        for (int type : {SOCK_RAW, SOCK_DGRAM}) {
+            if (int s = ::socket (v6 ? AF_INET6 : AF_INET, type, protocol); s >= 0) {
+                ::close (s);
+                return true;
+            }
+        }
+        return false;
+#else
+        return true;
+#endif
+    }
+
+    // A Pinger for address - or nullopt, with a warning, where this process may not ping (@see OSLetsUsPing_)
     optional<Ping::Pinger> MakePinger_ (const InternetAddress& address, const Ping::Options& options = {})
     {
         try {
             return make_optional<Ping::Pinger> (address, options);
         }
         catch (...) {
-            Stroika::Frameworks::Test::WarnTestIssue ("cannot ping {} here (no rights to?): {}"_f(address, current_exception ()));
+            if (OSLetsUsPing_ (address)) {
+                ADD_FAILURE () << "cannot ping {}, though the OS lets this process: {}"_f(address, current_exception ()).AsNarrowSDKString ();
+            }
+            else {
+                Stroika::Frameworks::Test::WarnTestIssue ("cannot ping {} here (no rights to): {}"_f(address, current_exception ()));
+            }
             return nullopt;
         }
     }

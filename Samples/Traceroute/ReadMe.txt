@@ -7,5 +7,6 @@
  TODO NOTE/FIX
 
 
-NOTE works FINE on unix if you SUDO it.
+NOTE on unix it needs no sudo where the OS lets anyone open an ICMP datagram socket (macOS; Linux, for a group in
+net.ipv4.ping_group_range) - @see NetworkMonitor::Ping::Pinger.
 Do better error checking/reporting on unix.
