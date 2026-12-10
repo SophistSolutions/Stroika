@@ -1645,6 +1645,30 @@ namespace {
             EXPECT_ANY_THROW (c.Update (id, DOC_{{"x", 3}}, Set<String>{"x"}));
             EXPECT_EQ (other.GetCollection ("c"sv).Get (id), nullopt);
         }
+        GTEST_TEST (Foundation_Database, DocumentDB_StoredJSON_sqlite)
+        {
+            // A row holds its document as compact JSON; and a row holding it pretty printed, as rows written before Stroika
+            // v3.0d26 do, reads the same - by Get, and by GetAll unfiltered and filtered
+            TraceContextBumper ctx{"DocumentDB_StoredJSON_sqlite"};
+            using DOC_ = Database::Document::Document;
+            IO::FileSystem::ScopedTmpFile       dbFileName{"StoredJSON-TEST-sqlite.db"};
+            SQLite::Connection::Ptr             conn = SQLite::Connection::New (SQLite::Connection::Options{.fDBPath = dbFileName});
+            Database::Document::Collection::Ptr c    = conn->CreateCollection ("c"sv);
+            (void)c.Add (DOC_{{"x", 2}, {"y", VariantValue{Sequence<VariantValue>{3, 4}}}});
+            {
+                auto sqlConnection = Database::SQL::SQLite::Connection::New (Database::SQL::SQLite::Connection::Options{.fDBPath = dbFileName});
+                Database::SQL::SQLite::Statement s{sqlConnection, "select json from c;"sv};
+                String                           stored = s.GetNextRow ()->Lookup ("json"sv)->As<String> ();
+                EXPECT_FALSE (stored.Contains ("\n"sv) or stored.Contains ("  "sv));
+            }
+            conn.Exec ("insert into c (id, json) values ('pretty', '{\n    \"x\" : 1,\n    \"y\" : [\n        2,\n        3\n    ]\n}\n');"sv);
+            const DOC_ pretty{{kID, "pretty"}, {"x", 1}, {"y", VariantValue{Sequence<VariantValue>{2, 3}}}};
+            EXPECT_EQ (c.Get ("pretty"sv), pretty);
+            EXPECT_EQ (c.GetAll ().size (), 2u);
+            EXPECT_TRUE (c.GetAll ().Contains (pretty));
+            EXPECT_EQ (c.GetAll (Filter{{FilterElements::Equals{.fLHS = FilterElements::FieldName{"x"}, .fRHS = FilterElements::Value{1}}}}),
+                       Sequence<DOC_>{pretty});
+        }
         GTEST_TEST (Foundation_Database, DocumentDB_AddOrUpdate_TwoThreads_sqlite)
         {
             // two threads AddOrUpdate the same new IDs at once, on one internally synchronized connection: neither fails,

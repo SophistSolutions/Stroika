@@ -16,9 +16,12 @@
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
 #include "Stroika/Foundation/Time/Duration.h"
 
 #include "SQLite.h"
+
+using std::byte;
 
 using namespace Stroika::Foundation;
 
@@ -223,7 +226,11 @@ namespace {
     static_assert (movable<MyPreparedStatement_>);
     static_assert (not copyable<MyPreparedStatement_>);
 
-    String ExtractColumnText_ (::sqlite3_stmt* statement, unsigned int col)
+    /*
+     *  The column's text as SQLite holds it, UTF-8 - empty for a NULL. Valid only until the statement next steps or resets, or
+     *  another call converts this column (https://www.sqlite.org/c3ref/column_blob.html).
+     */
+    span<const char> ExtractColumnUTF8_ (::sqlite3_stmt* statement, unsigned int col)
     {
         RequireNotNull (statement);
         Require (col < static_cast<unsigned int> (::sqlite3_column_count (statement)));
@@ -232,13 +239,26 @@ namespace {
             switch (int colType = ::sqlite3_column_type (statement, col)) {
                 case SQLITE_NULL:
                     // DbgTrace ("extractcoltext col={} ct={}, returning null string for NULL result"_f, col, ::sqlite3_column_type (statement, col));
-                    return String{};
+                    return {};
                 default:
                     Throw (Execution::Exception<runtime_error>{"Expected text column but got column type {}"_f(colType)});
             }
         }
-        // DbgTrace ("extractcolt ext col={} ct={}, returning '{}"_f, col, ::sqlite3_column_type (statement, col), String::FromUTF8 (t));
-        return String::FromUTF8 (t);
+        return span{t, static_cast<size_t> (::sqlite3_column_bytes (statement, static_cast<int> (col)))}; // after sqlite3_column_text: that text's length
+    }
+    String ExtractColumnText_ (::sqlite3_stmt* statement, unsigned int col)
+    {
+        return String::FromUTF8 (ExtractColumnUTF8_ (statement, col));
+    }
+    /*
+     *  The column's JSON, parsed from the column's own bytes - no String made of it first. NULL or "" reads as an empty
+     *  document (null), not a syntax error.
+     */
+    VariantValue ExtractColumnJSON_ (::sqlite3_stmt* statement, unsigned int col)
+    {
+        static const auto kJSONReader_ = Variant::JSON::Reader{};
+        span<const char>  json         = ExtractColumnUTF8_ (statement, col);
+        return json.empty () ? VariantValue{} : kJSONReader_.Read (Streams::ExternallyOwnedSpanInputStream::New<byte> (json));
     }
 }
 
@@ -499,9 +519,7 @@ namespace {
          *      https://www.sqlite.org/json1.html
          *          "There is a subtle incompatibility between the json_extract() function in SQLite and the json_extract() function in MySQL. The MySQL version of json_extract() always returns JSON. The SQLite version of json_extract() only returns JSON if there are two or more PATH arguments"
          */
-        static const auto kJSONReader_ = Variant::JSON::Reader{};
-        String            colText      = ExtractColumnText_ (statement, dataCol);
-        VariantValue valueReadBackFromDB = colText.empty () ? VariantValue{} : kJSONReader_.Read (colText); // treat NULL or "" as empty document, not syntax error
+        VariantValue       valueReadBackFromDB = ExtractColumnJSON_ (statement, dataCol);
         Document::Document dr;
         if (sqliteProjection == nullopt) {
             dr = valueReadBackFromDB.As<Mapping<String, VariantValue>> ();
@@ -605,7 +623,8 @@ namespace {
                                 fAddStatement_ = MyPreparedStatement_{fConnectionRep_->fDB_, "insert into \"{}\" (json) values(?);"_f(fTableName_)};
                             }
                         }
-                        static const auto kJSONWriter_ = Variant::JSON::Writer{};
+                        // compact: indenting would make each row several times larger, to store, write and read
+                        static const auto kJSONWriter_ = Variant::JSON::Writer{{.fPrettyPrint = false}};
                         string            jsonText     = kJSONWriter_.WriteAsString (VariantValue{jsonValue2Write}).AsUTF8<string> ();
                         ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fAddStatement_), fConnectionRep_->fDB_);
                         if (fConnectionRep_->fAllowUserDefinedRowID_) {
@@ -717,10 +736,8 @@ namespace {
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (statement), fConnectionRep_->fDB_);
                             int rc;
                             while ((rc = ::sqlite3_step (statement)) == SQLITE_ROW) {
-                                static const auto  kJSONReader_        = Variant::JSON::Reader{};
-                                String             id                  = ExtractColumnText_ (statement, 0u);
-                                VariantValue       valueReadBackFromDB = kJSONReader_.Read (ExtractColumnText_ (statement, 1u));
-                                Document::Document vDoc                = valueReadBackFromDB.As<Mapping<String, VariantValue>> ();
+                                String             id   = ExtractColumnText_ (statement, 0u);
+                                Document::Document vDoc = ExtractColumnJSON_ (statement, 1u).As<Mapping<String, VariantValue>> ();
                                 vDoc.Add (Document::kID, id);
                                 result += vDoc;
                             }
@@ -797,7 +814,8 @@ namespace {
                 scoped_lock declareContext{fConnectionRep_->fMaybeLock_};
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        static const auto kJSONWriter_ = Variant::JSON::Writer{};
+                        // compact: indenting would make each row several times larger, to store, write and read
+                        static const auto kJSONWriter_ = Variant::JSON::Writer{{.fPrettyPrint = false}};
                         if (onlyTheseFields) {
                             /*
                              *  One statement, so no other writer's change can come between reading the document and writing it back
