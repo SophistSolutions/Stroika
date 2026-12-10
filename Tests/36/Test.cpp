@@ -1636,6 +1636,8 @@ namespace {
             for (int i = 0; i < 200; ++i) {
                 ids += Common::GUID::GenerateNew ().As<String> ();
             }
+            // each ID differs - else the count below is short with no write lost
+            EXPECT_EQ (Set<IDType>{ids}.size (), ids.size ()) << "GUID::GenerateNew made the same ID twice";
             auto writeAll = [&] (const String& by) {
                 for (const IDType& id : ids) {
                     (void)c.AddOrUpdate (DOC_{{kID, id}, {"by", by}});

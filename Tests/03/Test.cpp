@@ -4,8 +4,10 @@
 //  TEST    Foundation::Common
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <algorithm>
 #include <fstream>
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Characters/Number.h"
 #include "Stroika/Foundation/Characters/String.h"
@@ -250,6 +252,18 @@ namespace {
                 EXPECT_EQ (s[14], '4') << s;
                 EXPECT_TRUE (s[19] == '8' or s[19] == '9' or s[19] == 'a' or s[19] == 'b') << s;
             }
+        }
+        {
+            // GenerateNew () makes no GUID twice: 122 random bits make a repeat among 300,000 about a 1 in 10^26 chance - where a
+            // generator of only 2^32 different GUIDs repeats about 10 times
+            constexpr size_t             kN_ = 300'000;
+            vector<array<std::byte, 16>> generated;
+            generated.reserve (kN_);
+            for (size_t i = 0; i < kN_; ++i) {
+                generated.push_back (GUID::GenerateNew ().AsRFC9562Bytes ());
+            }
+            sort (generated.begin (), generated.end ());
+            EXPECT_EQ (static_cast<size_t> (unique (generated.begin (), generated.end ()) - generated.begin ()), kN_);
         }
         {
             // RFC 9562's byte order is the order the text is written in - whatever this machine's own

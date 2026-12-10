@@ -3,8 +3,14 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <bit>
 #include <cinttypes>
+#include <limits>
 #include <random>
+
+#if qStroika_Platform_POSIX
+#include <sys/random.h>
+#endif
 
 #include "Stroika/Foundation/Characters/CString/Utilities.h"
 #include "Stroika/Foundation/Characters/Format.h"
@@ -76,12 +82,20 @@ Common::GUID::operator Memory::BLOB () const
 
 Common::GUID Common::GUID::GenerateNew () noexcept
 {
-    array<std::byte, 16>       randomData;
-    random_device              rd;
-    mt19937                    gen{rd ()}; //Standard mersenne_twister_engine seeded with rd()
-    uniform_int_distribution<> uniformDist{0, 255};
-    for (size_t i = 0; i < 16; ++i) {
-        randomData[i] = static_cast<std::byte> (uniformDist (gen));
+    // every random bit straight from the OS's cryptographically secure generator, as RFC 9562 asks: a pseudo-random engine
+    // seeded from it makes no more different GUIDs than its seed has values
+    array<std::byte, 16> randomData;
+#if qStroika_Platform_POSIX
+    // getentropy, not random_device: libstdc++'s (as of g++ 16) draws from x86's RDSEED, retrying while it fails - slow where
+    // it fails often, as on AMD Zen 5
+    bool haveRandomData = ::getentropy (randomData.data (), randomData.size ()) == 0; // fails only where Linux lacks getrandom (before 3.17)
+#else
+    bool haveRandomData = false;
+#endif
+    if (not haveRandomData) {
+        random_device rd; // the standard library's nearest to the OS's generator (MSVC's is rand_s)
+        static_assert (random_device::min () == 0 and random_device::max () == numeric_limits<uint32_t>::max ()); // 32 bits a draw
+        randomData = bit_cast<array<std::byte, 16>> (array<uint32_t, 4>{rd (), rd (), rd (), rd ()});
     }
     // an RFC 9562 version 4 UUID: random but for its version and variant bits (in RFC 9562's byte order)
     randomData[6] = (randomData[6] & std::byte{0x0f}) | std::byte{0x40}; // version 4
