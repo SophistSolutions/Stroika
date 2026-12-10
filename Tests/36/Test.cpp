@@ -935,6 +935,30 @@ namespace {
         }
     }
 
+    namespace SQLite_FailedCommit_ {
+        using namespace Database::SQL::SQLite;
+        GTEST_TEST (Foundation_Database, SQL_SQLite_FailedCommit)
+        {
+            // A COMMIT that fails - here on a deferred foreign key - leaves SQLite's transaction open: the Transaction is
+            // not done, so its destructor rolls it back, and the connection can begin another
+            TraceContextBumper ctx{"SQL_SQLite_FailedCommit"};
+            Connection::Ptr    conn = Connection::New (Connection::Options{.fInMemoryDB = ""sv});
+            conn.Exec ("PRAGMA foreign_keys = ON; CREATE TABLE parent (id INTEGER PRIMARY KEY); "
+                       "CREATE TABLE child (p INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED);"sv);
+            {
+                Transaction t{conn};
+                conn.Exec ("INSERT INTO child (p) VALUES (1);"sv);
+                EXPECT_ANY_THROW (t.Commit ());
+            }
+            EXPECT_NO_THROW ({
+                Transaction t{conn};
+                conn.Exec ("INSERT INTO parent (id) VALUES (1);"sv);
+                t.Commit ();
+            });
+            EXPECT_EQ (conn.mkStatement ("SELECT count(*) FROM child;"sv).GetAllRows (0), (Sequence<VariantValue>{0}));
+        }
+    }
+
     namespace SQLite_ConnectionHeldInStatic_ {
         // Left open, so each closes during static destruction - in no particular order relative to Stroika's own statics. What
         // this tests is that the program then exits cleanly (#1276: sqlite was shut down first, and a Windows Debug build
@@ -1781,6 +1805,35 @@ namespace {
             other.Join ();
             EXPECT_EQ (c.GetAll ().Map<Sequence<String>> ([] (const DOC_& d) { return d.LookupValue ("by"sv).As<String> (); }),
                        Sequence<String>{"other"});
+        }
+#endif
+
+#if qStroika_HasComponent_sqlite
+        GTEST_TEST (Foundation_Database, DocumentDB_SQLite_FailedCommit)
+        {
+            // A COMMIT that fails - here on a deferred foreign key - leaves SQLite's transaction open: the Transaction is
+            // not done, so its destructor rolls it back, and the connection can begin another
+            TraceContextBumper ctx{"DocumentDB_SQLite_FailedCommit"};
+            using DOC_ = Database::Document::Document;
+            for (Execution::InternallySynchronized l : {Execution::eNotKnownInternallySynchronized, Execution::eInternallySynchronized}) {
+                SQLite::Connection::Ptr conn =
+                    SQLite::Connection::New (SQLite::Connection::Options{.fInternallySynchronizedLetter = l, .fInMemoryDB = ""sv});
+                conn.Exec ("PRAGMA foreign_keys = ON; CREATE TABLE parent (id INTEGER PRIMARY KEY); "
+                           "CREATE TABLE child (p INTEGER REFERENCES parent (id) DEFERRABLE INITIALLY DEFERRED);"sv);
+                Database::Document::Collection::Ptr c = conn->CreateCollection ("c"sv);
+                {
+                    SQLite::Transaction t{conn};
+                    (void)c.Add (DOC_{{"x", 1}});
+                    conn.Exec ("INSERT INTO child (p) VALUES (1);"sv);
+                    EXPECT_ANY_THROW (t.Commit ());
+                }
+                EXPECT_NO_THROW ({
+                    SQLite::Transaction t{conn};
+                    (void)c.Add (DOC_{{"x", 2}});
+                    t.Commit ();
+                });
+                EXPECT_EQ (c.GetAll ().Map<Sequence<int>> ([] (const DOC_& d) { return d.LookupValue ("x"sv).As<int> (); }), Sequence<int>{2});
+            }
         }
 #endif
 

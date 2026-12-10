@@ -1324,15 +1324,17 @@ struct Transaction::MyRep_ : public Database::Document::Transaction::IRep {
     virtual void Commit () override
     {
         Require (not fCompleted_);
-        fCompleted_ = true;
+        // completed only once the COMMIT succeeds: one that fails leaves SQLite's transaction open, to commit again or roll
+        // back - as the destructor does
         fConnectionPtr_->Exec ("COMMIT TRANSACTION;"sv);
+        fCompleted_      = true;
         fConnectionLock_ = {}; // releases the connection, if held
     }
     virtual void Rollback () override
     {
         Require (not fCompleted_);
-        fCompleted_ = true;
         fConnectionPtr_->Exec ("ROLLBACK TRANSACTION;"sv);
+        fCompleted_      = true;
         fConnectionLock_ = {}; // releases the connection, if held
     }
     virtual Disposition GetDisposition () const override
