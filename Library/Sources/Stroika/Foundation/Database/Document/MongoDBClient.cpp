@@ -344,7 +344,8 @@ namespace {
      *  it if any element did: so each condition also requires that the field not be an array. A Date or DateTime compares as
      *  it is stored (@see Document), which VV2BSONV_ writes.
      *
-     *  Text is a b_string: a bson_value::value holding "" appends a null (mongo-cxx-driver 4.6.1).
+     *  Text is a b_string: before mongo-cxx-driver 4.6.2 (CXX-3606) a bson_value::value holding "" appends a null - and a
+     *  system-installed driver may be older.
      */
     optional<bsoncxx::document::value> ComparisonBSON_ (Relation relation, const String& field, const VariantValue& value)
     {

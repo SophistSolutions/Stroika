@@ -1228,9 +1228,10 @@ namespace {
                 {"date", kNow_.GetDate ()},
                 {"datetime", kNow_},
                 {"string", "text"},
+                {"emptyString", ""},
                 {"blob", Memory::BLOB{0x1, 0x2, 0x3}},
                 {"array", VariantValue{VVSeq_{1, "two", VariantValue{VVSeq_{3}}}}},
-                {"map", VariantValue{VVMap_{{"k", 1}, {"null", VariantValue{}}, {"nested", VariantValue{VVMap_{{"k2", false}}}}}}},
+                {"map", VariantValue{VVMap_{{"k", 1}, {"null", VariantValue{}}, {"empty", ""}, {"nested", VariantValue{VVMap_{{"k2", false}}}}}}},
             };
             IDType wholeID = c.Add (DOC_{{"keep", 1}});
             IDType partID  = c.Add (DOC_{{"keep", 1}});
@@ -1239,6 +1240,10 @@ namespace {
             c.Replace (wholeID, whole);
             c.Update (partID, kEveryType_, Set<String>{kEveryType_.Keys ()});
             EXPECT_EQ (c.GetOrThrow (partID, kOmitIDs), c.GetOrThrow (wholeID, kOmitIDs));
+            // and "" as "", not as null - at any depth
+            const DOC_ kWholeRead_ = c.GetOrThrow (wholeID, kOmitIDs);
+            EXPECT_EQ (kWholeRead_.LookupValue ("emptyString"sv).GetType (), VariantValue::eString);
+            EXPECT_EQ (kWholeRead_.LookupValue ("map"sv).As<VVMap_> ().LookupValue ("empty"sv).GetType (), VariantValue::eString);
             // of a document not in the collection, an Update throws, adding nothing
             c.Remove (id);
             EXPECT_ANY_THROW (c.Update (id, DOC_{{"keep", 1}}, Set<String>{"keep"}));

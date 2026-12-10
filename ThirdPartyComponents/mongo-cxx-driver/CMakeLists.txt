@@ -3,7 +3,7 @@
 #
 # without the r its tags (and so its archives) carry: Conan, given this as its package's version, warns of an alphanumeric
 # major part
-set (version_ 4.6.1)
+set (version_ 4.6.2)
 
 # Its version, which it must be given: GitHub's tag archive has no build/VERSION_CURRENT, so it would otherwise compute one
 # from git history it does not have

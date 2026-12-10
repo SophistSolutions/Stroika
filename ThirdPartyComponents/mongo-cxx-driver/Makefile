@@ -35,7 +35,8 @@ SHELL=/bin/bash
 #
 #		(NOTE WHEN CHANGING THIS - REVIEW THE PATCHES/BWAs THAT DEPEND ON THIS VERSION BELOW)
 #
-MONGOCXXDRIRVER_VERSION_=r4.6.1
+MONGOCXXDRIRVER_VERSION_=r4.6.2
+# MONGOCXXDRIRVER_VERSION_=r4.6.1
 # MONGOCXXDRIRVER_VERSION_=r4.5.0
 # MONGOCXXDRIRVER_VERSION_=r4.4.0
 # MONGOCXXDRIRVER_VERSION_=r4.3.1
@@ -294,7 +295,7 @@ ifeq (VisualStudio,$(findstring VisualStudio,$(BuildPlatform)))
 		${SED} -i "s/Requires: .*/&, libzstd/" "${PER_CONFIGURATION_BUILDS_DIR_}/lib/pkgconfig/mongoc2-static.pc";\
 	fi
 endif
-else ifneq (,$(filter r4.4.0 r4.5.0 r4.6.1,${MONGOCXXDRIRVER_VERSION_}))
+else ifneq (,$(filter r4.4.0 r4.5.0 r4.6.1 r4.6.2,${MONGOCXXDRIRVER_VERSION_}))
 ifeq (VisualStudio,$(findstring VisualStudio,$(BuildPlatform)))
 	@# Safe to leave enabled for a version that may not need it: the grep below tests for the defect
 	@# and the sed only runs if it is actually present, so this is a no-op once upstream fixes it.
