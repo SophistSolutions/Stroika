@@ -192,7 +192,8 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
 
     /**
      *  Send the argument value as a web-service response. If no argument (response value) response is empty. If response is a VariantValue,
-     *  its written as the format in the webServiceDescription.fResponseType.
+     *  its written as the format in the webServiceDescription.fResponseType - as compact JSON (no indenting or line ends: pipe
+     *  curl's output to jq to read it indented).
      *  IF fResponseType !has_value, then no respose is written.
      *
      *  \note   Supported Response Types (For the VariantValue response type overload)

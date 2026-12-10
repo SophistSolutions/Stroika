@@ -37,6 +37,7 @@
 #include "Stroika/Foundation/IO/Network/SocketAddress.h"
 #include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
 #include "Stroika/Foundation/IO/Network/Transfer/ConnectionPool.h"
+#include "Stroika/Foundation/Streams/MemoryStream.h"
 
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -46,6 +47,8 @@
 #include "Stroika/Frameworks/WebService/SOAP.h"
 #include "Stroika/Frameworks/WebService/Server/ObjectRequestHandler.h"
 #include "Stroika/Frameworks/WebService/Server/VariantValue.h"
+
+using std::byte;
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Containers;
@@ -238,6 +241,45 @@ namespace {
             VariantValue vv = m.FromObject (Duration{numbers::pi});
             EXPECT_EQ (Variant::JSON::Writer{}.WriteAsString (vv), "\"PT3.1S\"");
         }
+    }
+}
+
+namespace {
+    GTEST_TEST (Frameworks_WebService, WriteResponseIsCompactJSON)
+    {
+        // A VariantValue answer, of either type WriteResponse supports, is the value as compact JSON
+        Debug::TraceContextBumper ctx{"WriteResponseIsCompactJSON"};
+        using DataExchange::VariantValue;
+        const VariantValue v{Mapping<String, VariantValue>{{"a", 1}, {"b", VariantValue{Sequence<VariantValue>{2, 3}}}}};
+        for (const InternetMediaType& t : {InternetMediaTypes::kJSON, InternetMediaTypes::kText_PLAIN}) {
+            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
+            Response                         response{nullptr, out};
+            WebService::Server::VariantValue::WriteResponse (response, WebServiceMethodDescription{.fResponseType = t}, v);
+            response.End ();
+            String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
+            EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (v)))
+                << Characters::ToString (sent);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Frameworks_WebService, ObjectRequestHandlerAnswersCompactJSON)
+    {
+        // With the default Options, an ObjectRequestHandler answers its result as compact JSON
+        Debug::TraceContextBumper ctx{"ObjectRequestHandlerAnswersCompactJSON"};
+        ObjectVariantMapper       mapper;
+        mapper.AddCommonType<Sequence<int>> ();
+        const Sequence<int>              answer{1, 2, 3};
+        ObjectRequestHandler::Factory    handler{{mapper}, [&] () -> Sequence<int> { return answer; }};
+        Request                          request{Streams::MemoryStream::New<byte> ()};
+        Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
+        Response                         response{nullptr, out};
+        handler.SendResponse (request, response, answer);
+        response.End ();
+        String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
+        EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (mapper.FromObject (answer))))
+            << Characters::ToString (sent);
     }
 }
 

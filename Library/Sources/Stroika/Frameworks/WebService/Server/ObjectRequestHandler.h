@@ -101,8 +101,10 @@ namespace Stroika::Frameworks::WebService::Server::ObjectRequestHandler {
         optional<Iterable<String>> fTreatBodyAsListOfArguments;
 
         /**
+         *  How a JSON answer is written - compact by default: the answer is for a program to read, and indenting would make
+         *  it several times larger (pipe curl's output to jq to read it indented).
          */
-        DataExchange::Variant::JSON::Writer::Options fJSONWriterOptions{};
+        DataExchange::Variant::JSON::Writer::Options fJSONWriterOptions{.fPrettyPrint = false};
 
         /**
          */

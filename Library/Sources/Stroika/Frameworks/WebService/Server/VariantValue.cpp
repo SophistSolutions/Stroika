@@ -209,18 +209,20 @@ void Server::VariantValue::WriteResponse (Response& response, const WebServiceMe
 
 void Server::VariantValue::WriteResponse (Response& response, const WebServiceMethodDescription& webServiceDescription, const VariantValue& responseValue)
 {
-    InternetMediaTypeRegistry registry = InternetMediaTypeRegistry::sThe;
+    // compact: the answer is for a program to read, and indenting would make it several times larger
+    static const auto         kJSONWriter_ = Variant::JSON::Writer{{.fPrettyPrint = false}};
+    InternetMediaTypeRegistry registry     = InternetMediaTypeRegistry::sThe;
     Require (not webServiceDescription.fResponseType.has_value () or
              (webServiceDescription.fResponseType == DataExchange::InternetMediaTypes::kJSON or
               webServiceDescription.fResponseType == DataExchange::InternetMediaTypes::kText_PLAIN)); // all we support for now
     if (webServiceDescription.fResponseType) {
         if (registry.IsA (InternetMediaTypes::kJSON, *webServiceDescription.fResponseType)) {
             response.contentType = *webServiceDescription.fResponseType;
-            response.write (Variant::JSON::Writer{}.WriteAsBLOB (responseValue));
+            response.write (kJSONWriter_.WriteAsBLOB (responseValue));
         }
         else if (registry.IsA (InternetMediaTypes::Wildcards::kText, *webServiceDescription.fResponseType)) {
             response.contentType = *webServiceDescription.fResponseType;
-            response.write (Variant::JSON::Writer{}.WriteAsBLOB (responseValue));
+            response.write (kJSONWriter_.WriteAsBLOB (responseValue));
         }
         else {
             RequireNotReached ();
