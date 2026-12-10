@@ -4,6 +4,21 @@
 
 namespace Stroika::Foundation::Traversal {
 
+    namespace Private_ {
+        // begin to end with RANGE_TYPE's traits' openness - the openness DisjointRange's merging gives a subrange (not that of the
+        // ranges merged); a DiscreteRange is closed
+        template <typename RANGE_TYPE>
+        constexpr RANGE_TYPE WithTraitsOpenness_ (const typename RANGE_TYPE::value_type& begin, const typename RANGE_TYPE::value_type& end)
+        {
+            if constexpr (constructible_from<RANGE_TYPE, typename RANGE_TYPE::value_type, typename RANGE_TYPE::value_type, Openness, Openness>) {
+                return RANGE_TYPE{begin, end, RANGE_TYPE::TraitsType::kLowerBoundOpenness, RANGE_TYPE::TraitsType::kUpperBoundOpenness};
+            }
+            else {
+                return RANGE_TYPE{begin, end};
+            }
+        }
+    }
+
     /*
      ********************************************************************************
      ********************** DisjointRange<T, RANGE_TYPE> ****************************
@@ -49,7 +64,13 @@ namespace Stroika::Foundation::Traversal {
     template <IRangeable T, IRange RANGE_TYPE>
     DisjointRange<T, RANGE_TYPE> DisjointRange<T, RANGE_TYPE>::FullRange ()
     {
-        return DisjointRange<RangeType>{RangeType::FullRange ()};
+        // every value, its bounds included - a DiscreteRange's FullRange () is closed
+        if constexpr (requires { RangeType::FullRange (RangeOpenness::eFullyClosed); }) {
+            return DisjointRange<RangeType>{RangeType::FullRange (RangeOpenness::eFullyClosed)};
+        }
+        else {
+            return DisjointRange<RangeType>{RangeType::FullRange ()};
+        }
     }
     template <IRangeable T, IRange RANGE_TYPE>
     inline bool DisjointRange<T, RANGE_TYPE>::empty () const
@@ -85,25 +106,29 @@ namespace Stroika::Foundation::Traversal {
             case 1:
                 return fSubRanges_[0];
             default:
-                // @todo need constexpr check if RangeType gas this CTOR (careful of case when used with DicreteRange)
-                //return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound (), fSubRanges_[0].GetLowerBoundOpenness (), fSubRanges_.Last ()->GetUpperBoundOpenness ()};
-                return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound ()};
+                // the first subrange's lower end and the last's upper, each with its own openness - a DiscreteRange (no such
+                // constructor) is closed at both
+                if constexpr (constructible_from<RangeType, T, T, Openness, Openness>) {
+                    return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound (),
+                                     fSubRanges_[0].GetLowerBoundOpenness (), fSubRanges_.Last ()->GetUpperBoundOpenness ()};
+                }
+                else {
+                    return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound ()};
+                }
         }
     }
     template <IRangeable T, IRange RANGE_TYPE>
     RANGE_TYPE DisjointRange<T, RANGE_TYPE>::Closure () const
     {
-        // NOTE: this code counts on the fact that the subranges are ORDERED
-        size_t n = fSubRanges_.size ();
-        switch (n) {
-            case 0:
-                return RangeType{};
-            case 1:
-                return fSubRanges_[0];
-            default:
-                // @todo need constexpr check if RangeType gas this CTOR (careful of case when used with DicreteRange)
-                //return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound (), Openness::eClosed, Openness::eClosed};
-                return RangeType{fSubRanges_[0].GetLowerBound (), fSubRanges_.Last ()->GetUpperBound ()};
+        if (fSubRanges_.empty ()) {
+            return RangeType{};
+        }
+        RangeType bounds = GetBounds ();
+        if constexpr (constructible_from<RangeType, T, T, Openness, Openness>) {
+            return RangeType{bounds.GetLowerBound (), bounds.GetUpperBound (), Openness::eClosed, Openness::eClosed};
+        }
+        else {
+            return bounds; // a DiscreteRange is closed already
         }
     }
     template <IRangeable T, IRange RANGE_TYPE>
@@ -238,7 +263,7 @@ namespace Stroika::Foundation::Traversal {
                         fSubRanges_.Find ([prevVal] (const RangeType& r) -> bool { return r.GetUpperBound () == prevVal; });
                     if (i) {
                         Assert (i->GetUpperBound () == prevVal);
-                        RangeType newValue{i->GetLowerBound (), rStart};
+                        RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (i->GetLowerBound (), rStart);
                         fSubRanges_.Update (i, newValue);
                         extendedRange = true;
                     }
@@ -247,7 +272,7 @@ namespace Stroika::Foundation::Traversal {
                     }
                 }
                 else if (r.Intersects (*startI)) {
-                    RangeType newValue{min (rStart, startI->GetLowerBound ()), startI->GetUpperBound ()};
+                    RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (min (rStart, startI->GetLowerBound ()), startI->GetUpperBound ());
                     if (sNoisyDebugTrace_) {
                         DbgTrace ("Updating subrange element {} from {}/{} to {}/{}"_f, fSubRanges_.IndexOf (startI),
                                   static_cast<double> (startI->GetLowerBound ()), static_cast<double> (startI->GetUpperBound ()),
@@ -279,7 +304,7 @@ namespace Stroika::Foundation::Traversal {
                 }
                 Assert (endI != fSubRanges_.end ());
                 if (endI->GetLowerBound () <= rEnd) {
-                    RangeType newValue{endI->GetLowerBound (), max (rEnd, endI->GetUpperBound ())};
+                    RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (endI->GetLowerBound (), max (rEnd, endI->GetUpperBound ()));
                     if (newValue != *endI) {
                         if (sNoisyDebugTrace_) {
                             DbgTrace ("Updating RHS of subrange element {} from {}/{} to {}/{}"_f, fSubRanges_.IndexOf (endI),

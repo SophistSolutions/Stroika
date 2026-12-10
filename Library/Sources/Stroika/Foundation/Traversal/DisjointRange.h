@@ -113,17 +113,13 @@ namespace Stroika::Foundation::Traversal {
         /**
          * if empty, returns empty range()
          * 
-         * \note the resulting BOUNDS should captures the openness flags from the LHS and RHS bounds
-         *
-         *  // @todo need constexpr check if RangeType gas this CTOR (careful of case when used with DicreteRange)
+         * \note the resulting bounds keep the openness of the first subrange's lower end, and of the last's upper end
          */
         nonvirtual RangeType GetBounds () const;
 
     public:
         /**
          *  \brief like GetBounds (), but always returns a closed range
-         *
-         *  // @todo need constexpr check if RangeType gas this CTOR (careful of case when used with DicreteRange)
          */
         nonvirtual RangeType Closure () const;
 

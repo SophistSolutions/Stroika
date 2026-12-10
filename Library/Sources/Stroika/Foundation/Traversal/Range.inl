@@ -167,6 +167,16 @@ namespace Stroika::Foundation::Traversal {
     {
     }
     template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS>::Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, RangeOpenness openness)
+        : Range{begin, end, Private_::LowerBoundOpenness_ (openness), Private_::UpperBoundOpenness_ (openness)}
+    {
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS>::Range (const optional<T>& begin, const optional<T>& end, RangeOpenness openness)
+        : Range{begin, end, Private_::LowerBoundOpenness_ (openness), Private_::UpperBoundOpenness_ (openness)}
+    {
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr auto Range<T, TRAITS>::ReplaceStart (Common::ArgByValueType<T> start) const -> Range
     {
         Require (start <= GetUpperBound ());
@@ -182,13 +192,36 @@ namespace Stroika::Foundation::Traversal {
     constexpr Range<T, TRAITS> Range<T, TRAITS>::Ball (Common::ArgByValueType<T> center, Common::ArgByValueType<UnsignedDifferenceType> radius,
                                                        Openness lhsOpen, Openness rhsOpen)
     {
-        return Range{center - radius, center + radius, lhsOpen, rhsOpen};
+        // back to T: for an integer T, center - radius is unsigned (T with its UnsignedDifferenceType), which braces do not narrow to T
+        return Range{static_cast<T> (center - radius), static_cast<T> (center + radius), lhsOpen, rhsOpen};
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS> Range<T, TRAITS>::Ball (Common::ArgByValueType<T>                      center,
+                                                       Common::ArgByValueType<UnsignedDifferenceType> radius, RangeOpenness openness)
+    {
+        return Ball (center, radius, Private_::LowerBoundOpenness_ (openness), Private_::UpperBoundOpenness_ (openness));
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS> Range<T, TRAITS>::Ball (Common::ArgByValueType<T> center, Common::ArgByValueType<UnsignedDifferenceType> radius)
+    {
+        return Ball (center, radius, TRAITS::kLowerBoundOpenness, TRAITS::kUpperBoundOpenness);
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS> Range<T, TRAITS>::ContainedRange (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, RangeOpenness openness)
+    {
+        // begin == end contains its point only with both ends closed
+        bool containsAPoint = begin < end or (begin == end and openness == RangeOpenness::eFullyClosed);
+        return containsAPoint ? Range{begin, end, openness} : Range{};
     }
     template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> Range<T, TRAITS>::ContainedRange (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end)
     {
-        // note the case of begin==end is depends on openness, and already handled in normal CTOR - just avoid assert for having begin/end reversed
-        return begin > end ? Range{} : Range{begin, end};
+        return ContainedRange (begin, end, Private_::ToRangeOpenness_ (TRAITS::kLowerBoundOpenness, TRAITS::kUpperBoundOpenness));
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr Range<T, TRAITS> Range<T, TRAITS>::FullRange (RangeOpenness openness)
+    {
+        return Range{TraitsType::kLowerBound, TraitsType::kUpperBound, openness};
     }
     template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr Range<T, TRAITS> Range<T, TRAITS>::FullRange ()
@@ -478,6 +511,11 @@ namespace Stroika::Foundation::Traversal {
         return fEndOpenness_;
     }
     template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
+    constexpr RangeOpenness Range<T, TRAITS>::GetOpenness () const
+    {
+        return Private_::ToRangeOpenness_ (fBeginOpenness_, fEndOpenness_);
+    }
+    template <IRangeable T, RangeSupport::ITraits<T> TRAITS>
     constexpr auto Range<T, TRAITS>::Offset (SignedDifferenceType o) const -> Range
     {
         Require (not empty ());
@@ -625,7 +663,7 @@ namespace Stroika::Foundation::Traversal {
             RangeSupport::DefaultDifferenceTypes<T>;
         template <Openness LOWER_BOUND, Openness UPPER_BOUND>
         using ExplicitOpenness [[deprecated ("Since Stroika v3.0d26 - use RangeSupport::ExplicitOpenness")]] =
-            RangeSupport::ExplicitOpenness<LOWER_BOUND, UPPER_BOUND>;
+            RangeSupport::ExplicitOpenness<Private_::ToRangeOpenness_ (LOWER_BOUND, UPPER_BOUND)>;
         template <typename T>
         using DefaultOpenness [[deprecated ("Since Stroika v3.0d26 - use RangeSupport::DefaultOpenness")]] = RangeSupport::DefaultOpenness<T>;
         template <typename T, T MIN, T MAX>

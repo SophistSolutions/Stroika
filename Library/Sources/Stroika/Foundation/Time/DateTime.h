@@ -925,8 +925,9 @@ namespace Stroika::Foundation::Time {
 
 namespace Stroika::Foundation::Traversal::RangeSupport {
 
+    // closed - the openness the deprecated Range constructors give it (verging on deprecated: @see RangeSupport::ExplicitOpenness)
     template <>
-    struct DefaultOpenness<Time::DateTime> : ExplicitOpenness<Openness::eClosed, Openness::eClosed> {};
+    struct DefaultOpenness<Time::DateTime> : ExplicitOpenness<RangeOpenness::eFullyClosed> {};
     template <>
     struct DefaultDifferenceTypes<Time::DateTime> : ExplicitDifferenceTypes<Time::Duration> {};
     /**

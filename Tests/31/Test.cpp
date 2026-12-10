@@ -932,7 +932,7 @@ namespace {
         using Traversal::Range;
         Debug::TraceContextBumper ctx{"::SelfSignedCert"};
         DateTime                  now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
-        Range<DateTime>           validDates{now, now + Time::Duration{"P1Y"sv}};
+        Range<DateTime>           validDates{now, now + Time::Duration{"P1Y"sv}, Traversal::eFullyClosed};
         auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{
             .fValidDates = validDates, .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}});
         DbgTrace ("pk={}"_f, pk);
@@ -975,7 +975,7 @@ namespace {
 
         {
             DateTime        now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
-            Range<DateTime> validDates{now, now + Time::Duration{"P1Y"sv}};
+            Range<DateTime> validDates{now, now + Time::Duration{"P1Y"sv}, Traversal::eFullyClosed};
 
             String commonName = "localhost"sv;
             String company    = "MyCompany Inc."sv;

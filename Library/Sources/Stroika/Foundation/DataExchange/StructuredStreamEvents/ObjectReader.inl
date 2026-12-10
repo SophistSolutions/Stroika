@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Support/ReserveTweaks.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/DataExchange/CheckedConverter.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 
 namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReader {
@@ -550,7 +551,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
         AssertNotNull (fActualReader_);
         fActualReader_->Deactivating ();
         fActualReader_.reset ();
-        *fValue_ = T{fProxyValue_.fLowerBound, fProxyValue_.fUpperBound};
+        *fValue_ = CheckedConverter_Range<T> (fProxyValue_.fLowerBound, fProxyValue_.fUpperBound); // XML gives no openness: T's traits'
     }
     template <typename T>
     ReaderFromVoidStarFactory RangeReader<T>::AsFactory (const pair<Name, Name>& pairNames)

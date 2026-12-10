@@ -446,8 +446,9 @@ namespace Stroika::Foundation::DataExchange {
 
 namespace Stroika::Foundation::Traversal::RangeSupport {
 
+    // closed - the openness the deprecated Range constructors give it (verging on deprecated: @see RangeSupport::ExplicitOpenness)
     template <>
-    struct DefaultOpenness<IO::Network::InternetAddress> : ExplicitOpenness<Openness::eClosed, Openness::eClosed> {};
+    struct DefaultOpenness<IO::Network::InternetAddress> : ExplicitOpenness<RangeOpenness::eFullyClosed> {};
     template <>
     struct DefaultDifferenceTypes<IO::Network::InternetAddress> : ExplicitDifferenceTypes<int, unsigned int> {};
     template <>

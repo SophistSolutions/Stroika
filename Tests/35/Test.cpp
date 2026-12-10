@@ -263,6 +263,17 @@ namespace {
             DbgTrace ("Audience is {}"_f, *audience);
         }
         DbgTrace ("ValidFor={}"_f, jwt.GetValidFor ());
+        // [nbf, exp): RFC 7519 accepts a token from nbf, and not at or after exp - and never where exp is not after nbf
+        {
+            JWT timed{"eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJuYmYiOjEwMDAsImV4cCI6MjAwMH0.c2ln"_k, false}; // nbf 1000, exp 2000; unsigned (alg none) - its signature not checked
+            auto validFor = timed.GetValidFor ();
+            ASSERT_TRUE (validFor.has_value ());
+            EXPECT_TRUE (validFor->GetOpenness () == Traversal::eClosedOpen);
+            EXPECT_TRUE (validFor->Contains (*timed.GetNotBefore ()));
+            EXPECT_FALSE (validFor->Contains (*timed.GetExpirationTime ()));
+            JWT never{"eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0.eyJuYmYiOjIwMDAsImV4cCI6MjAwMH0.c2ln"_k, false}; // nbf 2000, exp 2000
+            EXPECT_TRUE (never.GetValidFor ()->empty ());
+        }
     }
 }
 

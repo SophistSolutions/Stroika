@@ -211,6 +211,31 @@ namespace {
 }
 
 namespace {
+    // A Range's openness: always written, and read back (data with none - from before Stroika v3.0d26 - has the type's)
+    void DoRegressionTests_RangeOpenness_ ()
+    {
+        Debug::TraceContextBumper ctx{"{}::DoRegressionTests_RangeOpenness_"};
+        using namespace Traversal;
+        using VVMap_ = Mapping<String, VariantValue>;
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<Range<double>> ();
+        mapper.AddCommonType<Range<int>> ();
+        for (RangeOpenness o : {eFullyClosed, eClosedOpen, eOpenClosed, eFullyOpen}) {
+            EXPECT_EQ (mapper.ToObject<Range<double>> (mapper.FromObject (Range<double>{1, 2, o})), (Range<double>{1, 2, o}));
+            EXPECT_EQ (mapper.ToObject<Range<int>> (mapper.FromObject (Range<int>{1, 2, o})), (Range<int>{1, 2, o}));
+        }
+        EXPECT_EQ (mapper.FromObject (Range<double>{1, 2, eClosedOpen}).As<VVMap_> ().LookupValue ("Openness"sv), VariantValue{"[)"_k}); // always written
+        EXPECT_EQ (mapper.FromObject (Range<double>{1, 2, eFullyClosed}).As<VVMap_> ().LookupValue ("Openness"sv), VariantValue{"[]"_k});
+        // equal ends with no openness written: the one Range they can be, closed at both
+        EXPECT_EQ (mapper.ToObject<Range<double>> (VariantValue{VVMap_{{"LowerBound"_k, 3.0}, {"UpperBound"_k, 3.0}}}),
+                   (Range<double>{3, 3, eFullyClosed}));
+        // an openness not in brackets, or an open end with equal ends, is bad data
+        EXPECT_THROW (mapper.ToObject<Range<double>> (VariantValue{VVMap_{{"LowerBound"_k, 1.0}, {"UpperBound"_k, 2.0}, {"Openness"_k, "[["_k}}}),
+                      DataExchange::BadFormatException);
+        EXPECT_THROW (mapper.ToObject<Range<double>> (VariantValue{VVMap_{{"LowerBound"_k, 3.0}, {"UpperBound"_k, 3.0}, {"Openness"_k, "[)"_k}}}),
+                      DataExchange::BadFormatException);
+    }
+
     void DoRegressionTests_SimpleMapRangeTypes_4_ ()
     {
         Debug::TraceContextBumper ctx{"{}::DoRegressionTests_SimpleMapRangeTypes_4_"};
@@ -221,7 +246,7 @@ namespace {
             Range<int>         fIntRange;
             DiscreteRange<int> fDiscIntRange2;
             SharedContactsConfig_ ()
-                : fIntRange{-3, 99}
+                : fIntRange{-3, 99, eFullyClosed}
                 , fDiscIntRange2{4, 19}
             {
             }
@@ -238,7 +263,7 @@ namespace {
         });
 
         SharedContactsConfig_ tmp;
-        tmp.fIntRange      = Range<int>{1, 10};
+        tmp.fIntRange      = Range<int>{1, 10, eFullyClosed};
         tmp.fDiscIntRange2 = DiscreteRange<int>{38, 39};
         VariantValue v     = mapper.FromObject (tmp);
 
@@ -985,7 +1010,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"RangeBoundNames_"};
         using Traversal::Range;
-        const Range<int> r{1, 10};
+        const Range<int> r{1, 10, Traversal::eFullyClosed};
         auto             boundNames = [&] (const ObjectVariantMapper::RangeSerializerOptions& options) {
             ObjectVariantMapper mapper;
             mapper.AddCommonType<Range<int>> (options);
@@ -993,9 +1018,12 @@ namespace {
             EXPECT_EQ (mapper.ToObject<Range<int>> (v), r);
             return Set<String>{v.As<Mapping<String, VariantValue>> ().Keys ()};
         };
-        EXPECT_EQ (boundNames ({}), (Set<String>{"LowerBound"sv, "UpperBound"sv}));
-        EXPECT_EQ (boundNames ({"lowerBound"sv, "upperBound"sv}), (Set<String>{"lowerBound"sv, "upperBound"sv}));
-        EXPECT_EQ (boundNames ({.fUpperBoundFieldName = "High"sv}), (Set<String>{"LowerBound"sv, "High"sv}));
+        EXPECT_EQ (boundNames ({}), (Set<String>{"LowerBound"sv, "UpperBound"sv, "Openness"sv}));
+        EXPECT_EQ (boundNames ({"lowerBound"sv, "upperBound"sv}), (Set<String>{"lowerBound"sv, "upperBound"sv, "Openness"sv}));
+        EXPECT_EQ (boundNames ({.fUpperBoundFieldName = "High"sv}), (Set<String>{"LowerBound"sv, "High"sv, "Openness"sv}));
+        EXPECT_EQ (boundNames ({.fOpennessFieldName = "Ends"sv}), (Set<String>{"LowerBound"sv, "UpperBound"sv, "Ends"sv}));
+        // the openness fDefaultOpenness names is left out - and read back
+        EXPECT_EQ (boundNames ({.fDefaultOpenness = Traversal::eFullyClosed}), (Set<String>{"LowerBound"sv, "UpperBound"sv}));
     }
 
     /*
@@ -1228,7 +1256,8 @@ namespace {
         EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Base_{})), R"({"zebra" : 1,"apple" : 2,"mango" : 3,"kiwi" : 4,"banana" : 5,"lime" : 6})"sv);
         EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Derived_{})),
                    R"({"zebra" : 1,"apple" : 2,"mango" : 3,"kiwi" : 4,"banana" : 5,"lime" : 6,"yam" : 7,"fig" : 8,"date" : 9,"cherry" : 10})"sv);
-        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Range<int>{1, 10})), R"({"LowerBound" : 1,"UpperBound" : 10})"sv);
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Range<int>{1, 10, Traversal::eFullyClosed})),
+                   R"({"LowerBound" : 1,"UpperBound" : 10,"Openness" : "[]"})"sv);
     }
 }
 
@@ -1239,6 +1268,7 @@ namespace {
         DoRegressionTests_SimpleMapToFromJSON_2_ ();
         DoRegressionTests_SimpleMapToFromJSON_3_ ();
         DoRegressionTests_SimpleMapRangeTypes_4_ ();
+        DoRegressionTests_RangeOpenness_ ();
         DoRegressionTests_SimpleEnumTypes_5_ ();
         DoRegressionTests_DurationsDateTime_6_ ();
         DoRegressionTests_VariantValue_7_ ();

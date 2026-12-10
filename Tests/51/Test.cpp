@@ -48,12 +48,12 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"{}::Test_1_BasicRange_ ()"};
         {
-            Range<int> r (3, 5);
+            Range<int> r (3, 5, eFullyClosed);
             EXPECT_TRUE (not r.empty ());
             EXPECT_TRUE (r.Contains (3));
         }
         {
-            Range<double> r (3, 5);
+            Range<double> r (3, 5, eClosedOpen);
             EXPECT_TRUE (not r.empty ());
             EXPECT_TRUE (r.Contains (3));
         }
@@ -66,7 +66,7 @@ namespace {
             Range<int> ro{3, 7, Openness::eOpen, Openness::eOpen};
             EXPECT_TRUE (rc.Contains (ro));
             EXPECT_TRUE (not ro.Contains (rc));
-            Range<int> ri (4, 6);
+            Range<int> ri (4, 6, eFullyClosed);
             EXPECT_TRUE (rc.Contains (ri));
             EXPECT_TRUE (ro.Contains (ri));
             EXPECT_TRUE (not ri.Contains (rc));
@@ -77,7 +77,7 @@ namespace {
         {
             using namespace RangeSupport;
             using RT         = ExplicitTraits<int, DefaultOpenness<int>, ExplicitBounds<int, -3, 100>>;
-            Range<int, RT> x = Range<int, RT>::FullRange ();
+            Range<int, RT> x = Range<int, RT>::FullRange (eFullyClosed);
             EXPECT_TRUE (x.GetLowerBound () == -3);
             EXPECT_TRUE (x.GetUpperBound () == 100);
         }
@@ -86,29 +86,29 @@ namespace {
             EXPECT_TRUE ((Range<int>{1, 1, Openness::eClosed, Openness::eClosed} != Range<int>{3, 3, Openness::eClosed, Openness::eClosed}));
         }
         {
-            auto r1  = Range<int>{3, 6};
+            auto r1  = Range<int>{3, 6, eFullyClosed};
             auto r2l = 2 * r1;
             auto r2r = r1 * 2;
-            EXPECT_TRUE ((r2l == Range<int>{6, 12}));
-            EXPECT_TRUE ((r2r == Range<int>{6, 12}));
+            EXPECT_TRUE ((r2l == Range<int>{6, 12, eFullyClosed}));
+            EXPECT_TRUE ((r2r == Range<int>{6, 12, eFullyClosed}));
         }
         {
-            auto r1  = Range<int>{3, 6};
+            auto r1  = Range<int>{3, 6, eFullyClosed};
             auto r2l = 2 + r1;
             auto r2r = r1 + 2;
-            EXPECT_TRUE ((r2l == Range<int>{5, 8}));
-            EXPECT_TRUE ((r2r == Range<int>{5, 8}));
+            EXPECT_TRUE ((r2l == Range<int>{5, 8, eFullyClosed}));
+            EXPECT_TRUE ((r2r == Range<int>{5, 8, eFullyClosed}));
         }
         {
             using namespace RangeSupport;
-            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eOpen, Openness::eOpen>>>{3, 6};
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<RangeOpenness::eFullyOpen>>>{3, 6, eFullyOpen};
             EXPECT_TRUE (r1.Clamp (3) == 4);
             EXPECT_TRUE (r1.Clamp (2) == 4);
             EXPECT_TRUE (r1.Clamp (8) == 5);
         }
         {
             using namespace RangeSupport;
-            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 6};
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<RangeOpenness::eFullyClosed>>>{3, 6, eFullyClosed};
             EXPECT_TRUE (r1.Clamp (3) == 3);
             EXPECT_TRUE (r1.Clamp (2) == 3);
             EXPECT_TRUE (r1.Clamp (4) == 4);
@@ -116,7 +116,7 @@ namespace {
         }
         {
             using namespace RangeSupport;
-            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>{3, 3};
+            auto r1 = Range<int, ExplicitTraits<int, ExplicitOpenness<RangeOpenness::eFullyClosed>>>{3, 3, eFullyClosed};
             EXPECT_TRUE (r1.Clamp (3) == 3);
             EXPECT_TRUE (r1.Clamp (2) == 3);
             EXPECT_TRUE (r1.Clamp (8) == 3);
@@ -130,13 +130,13 @@ namespace {
             };
             constexpr auto eOpen   = Openness::eOpen;
             constexpr auto eClosed = Openness::eClosed;
-            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 3}, Range<int>{2, 2, eClosed, eClosed}));
+            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 3, eFullyClosed}, Range<int>{2, 2, eClosed, eClosed}));
             EXPECT_TRUE (not verifyIntersectsIsCommutative (Range<int>{1, 3, eOpen, eOpen}, Range<int>{3, 4, eClosed, eClosed}));
             EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 3, eClosed, eClosed}, Range<int>{0, 1, eClosed, eClosed}));
             EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 3, eClosed, eClosed}, Range<int>{1, 1, eClosed, eClosed}));
-            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 10}, Range<int>{3, 4}));
-            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 10}, Range<int>{3, 3, eClosed, eClosed}));
-            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{5, 10}, Range<int>{3, 7}));
+            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 10, eFullyClosed}, Range<int>{3, 4, eFullyClosed}));
+            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{1, 10, eFullyClosed}, Range<int>{3, 3, eClosed, eClosed}));
+            EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{5, 10, eFullyClosed}, Range<int>{3, 7, eFullyClosed}));
             EXPECT_TRUE (verifyIntersectsIsCommutative (Range<int>{5, 10, eClosed, eClosed}, Range<int>{5, 5, eClosed, eClosed}));
         }
     }
@@ -478,7 +478,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"{}::Test11_GetDistanceSpanned_"};
         using IntRange = Range<unsigned int>;
-        IntRange foo{3, 9};
+        IntRange foo{3, 9, eFullyClosed};
         EXPECT_TRUE (foo.GetDistanceSpanned () == 6);
     }
 }
@@ -488,7 +488,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"{}::Test12_RangeConstExpr_"};
         using IntRange = Range<unsigned int>;
-        constexpr IntRange     kFoo_{3, 9};
+        constexpr IntRange     kFoo_{3, 9, eFullyClosed};
         constexpr unsigned int l = kFoo_.GetLowerBound ();
         constexpr unsigned int u = kFoo_.GetUpperBound ();
         EXPECT_TRUE (l == 3);
@@ -512,6 +512,64 @@ namespace {
         const Range<double> b{1, 3, Openness::eClosed, Openness::eOpen};
         EXPECT_EQ (a.UnionBounds (b), (Range<double>{1, 3, Openness::eClosed, Openness::eOpen}));
     }
+
+    /*
+     *  RangeOpenness: both ends' openness in one value - the Range the two Openness values it names make
+     */
+    GTEST_TEST (Foundation_Traversal, Range_RangeOpenness_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Range_RangeOpenness_"};
+        auto                      containsEnds = [] (const Range<int>& r) { return pair{r.Contains (1), r.Contains (4)}; };
+        EXPECT_EQ (containsEnds (Range<int>{1, 4, RangeOpenness::eFullyClosed}), (pair{true, true}));
+        EXPECT_EQ (containsEnds (Range<int>{1, 4, RangeOpenness::eClosedOpen}), (pair{true, false}));
+        EXPECT_EQ (containsEnds (Range<int>{1, 4, RangeOpenness::eOpenClosed}), (pair{false, true}));
+        EXPECT_EQ (containsEnds (Range<int>{1, 4, RangeOpenness::eFullyOpen}), (pair{false, false}));
+        for (RangeOpenness o : {eFullyClosed, eClosedOpen, eOpenClosed, eFullyOpen}) {
+            EXPECT_TRUE ((Range<int>{1, 4, o}.GetOpenness () == o));
+            EXPECT_TRUE ((Range<double>{optional<double>{}, 4.0, o}.GetOpenness () == o));
+        }
+        EXPECT_EQ ((Range<double>{1, 4, RangeOpenness::eOpenClosed}), (Range<double>{1, 4, Openness::eOpen, Openness::eClosed}));
+        EXPECT_EQ ((Range<double>::Ball (5, 2, RangeOpenness::eClosedOpen)), (Range<double>{3, 7, Openness::eClosed, Openness::eOpen}));
+        EXPECT_EQ ((Range<int>::Ball (5, 2, RangeOpenness::eFullyOpen)), (Range<int>{3, 7, Openness::eOpen, Openness::eOpen}));
+        EXPECT_EQ (Range<int>::Ball (5, 2, eFullyClosed), (Range<int>{3, 7, eFullyClosed}));
+        Range ctad{1.0, 2.0, RangeOpenness::eFullyClosed};
+        static_assert (same_as<decltype (ctad), Range<double>>);
+        EXPECT_TRUE (ctad.Contains (2.0));
+        constexpr Range<int> kFullyOpen_{1, 4, RangeOpenness::eFullyOpen};
+        static_assert (not kFullyOpen_.Contains (1) and kFullyOpen_.Contains (2) and not kFullyOpen_.Contains (4));
+        // its names: interval notation
+        EXPECT_EQ (Characters::ToString (eClosedOpen), "[)"_k);
+        EXPECT_EQ (Characters::ToString (eFullyClosed), "[]"_k);
+        static_assert (RangeSupport::ExplicitOpenness<eOpenClosed>::kLowerBound == eOpen and
+                       RangeSupport::ExplicitOpenness<eOpenClosed>::kUpperBound == eClosed);
+    }
+
+    /*
+     *  Where a Range's openness is kept, or said: the default rule, DisjointRange's bounds and closure, ContainedRange
+     */
+    GTEST_TEST (Foundation_Traversal, Range_OpennessKept_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Range_OpennessKept_"};
+        // the default: closed for integers and enums, half-open for the rest - as DefaultTraits gives it - unless T says otherwise
+        static_assert (RangeSupport::DefaultOpenness<int>::kUpperBound == eClosed);
+        static_assert (RangeSupport::DefaultOpenness<double>::kUpperBound == eOpen);
+        static_assert (RangeSupport::DefaultOpenness<chrono::seconds>::kUpperBound == eOpen and
+                       RangeSupport::DefaultTraits<chrono::seconds>::kUpperBoundOpenness == eOpen);
+        static_assert (RangeSupport::DefaultTraits<Time::DateTime>::kUpperBoundOpenness == eClosed);
+        // GetBounds keeps the first subrange's lower end and the last's upper; Closure is closed (a DisjointRange merges its
+        // subranges into its type's default openness - for double, [a, b) - so these use it)
+        DisjointRange<double> dr{Range<double>{1, 2, eClosedOpen}, Range<double>{3, 4, eClosedOpen}};
+        EXPECT_EQ (dr.GetBounds (), (Range<double>{1, 4, eClosedOpen}));
+        EXPECT_EQ (dr.Closure (), (Range<double>{1, 4, eFullyClosed}));
+        EXPECT_EQ ((DisjointRange<double>{Range<double>{1, 2, eClosedOpen}}.Closure ()), (Range<double>{1, 2, eFullyClosed}));
+        // FullRange: every value, with the openness given
+        EXPECT_TRUE ((Range<double>::FullRange (eFullyClosed).GetOpenness () == eFullyClosed));
+        EXPECT_TRUE ((Range<double>::FullRange (eClosedOpen).GetOpenness () == eClosedOpen));
+        // ContainedRange: a point only where both ends are closed
+        EXPECT_TRUE ((Range<int>::ContainedRange (3, 3, eFullyClosed).Contains (3)));
+        EXPECT_TRUE ((Range<double>::ContainedRange (3, 3, eClosedOpen).empty ()));
+        EXPECT_TRUE ((Range<double>::ContainedRange (4, 3, eClosedOpen).empty ()));
+    }
 }
 
 namespace {
@@ -526,9 +584,9 @@ namespace {
             EXPECT_TRUE (not dr.Contains (3));
         }
         {
-            DisjointRange<float> dr{Range<float> (2.1f, 5.0f)};
+            DisjointRange<float> dr{Range<float> (2.1f, 5.0f, eClosedOpen)};
             EXPECT_TRUE (not dr.empty ());
-            EXPECT_TRUE ((dr.GetBounds () == Range<float>{2.1f, 5.0f}));
+            EXPECT_TRUE ((dr.GetBounds () == Range<float>{2.1f, 5.0f, eClosedOpen}));
             EXPECT_TRUE (dr.SubRanges ().size () == 1);
             EXPECT_TRUE (dr.Contains (3));
             EXPECT_TRUE (not dr.Contains (2));
@@ -622,19 +680,19 @@ namespace {
         {
             using RT  = Range<float>;
             using DRT = DisjointRange<RT::value_type, RT>;
-            DRT dr{RT{1, 5}, RT{3, 7}, RT{5, 9}};
+            DRT dr{RT{1, 5, eClosedOpen}, RT{3, 7, eClosedOpen}, RT{5, 9, eClosedOpen}};
             EXPECT_TRUE (not dr.empty ());
-            EXPECT_TRUE ((dr.GetBounds () == RT{1, 9}));
+            EXPECT_TRUE ((dr.GetBounds () == RT{1, 9, eClosedOpen}));
             EXPECT_TRUE (dr.SubRanges ().size () == 1);
             EXPECT_TRUE (dr.Contains (3));
         }
         {
             using namespace RangeSupport;
-            using RT  = Range<float, ExplicitTraits<float, ExplicitOpenness<Openness::eClosed, Openness::eClosed>>>;
+            using RT  = Range<float, ExplicitTraits<float, ExplicitOpenness<RangeOpenness::eFullyClosed>>>;
             using DRT = DisjointRange<RT::value_type, RT>;
-            DRT dr{RT{1, 5}, RT{2, 2}};
+            DRT dr{RT{1, 5, eFullyClosed}, RT{2, 2, eFullyClosed}};
             EXPECT_TRUE (not dr.empty ());
-            EXPECT_TRUE ((dr.GetBounds () == RT{1, 5}));
+            EXPECT_TRUE ((dr.GetBounds () == RT{1, 5, eFullyClosed}));
             EXPECT_TRUE (dr.SubRanges ().size () == 1);
             EXPECT_TRUE (dr.Contains (3));
         }
@@ -768,7 +826,7 @@ namespace {
             using RT               = Range<int>;
             constexpr auto eOpen   = Openness::eOpen;
             constexpr auto eClosed = Openness::eClosed;
-            EXPECT_TRUE ((RT{1, 2}.Intersects (RT{1, 2})));
+            EXPECT_TRUE ((RT{1, 2, eFullyClosed}.Intersects (RT{1, 2, eFullyClosed})));
             EXPECT_TRUE ((not RT{1, 2, eOpen, eOpen}.Intersects (RT{2, 3, eOpen, eOpen})));
             EXPECT_TRUE ((not RT{1, 2, eOpen, eClosed}.Intersects (RT{2, 3, eOpen, eOpen})));
             EXPECT_TRUE ((RT{1, 2, eOpen, eClosed}.Intersects (RT{2, 3, eClosed, eOpen})));
@@ -782,12 +840,12 @@ namespace {
     GTEST_TEST (Foundation_Traversal, Range_ToString_)
     {
         Debug::TraceContextBumper ctx{"{}::Range_ToString_"};
-        EXPECT_EQ ((Range<int>{3, 4}.ToString ([] (int n) { return "{}"_f(n); })), "[3 ... 4]");
-        EXPECT_EQ ((Range<int>{3, 4}.ToString ()), "[3 ... 4]");
+        EXPECT_EQ ((Range<int>{3, 4, eFullyClosed}.ToString ([] (int n) { return "{}"_f(n); })), "[3 ... 4]");
+        EXPECT_EQ ((Range<int>{3, 4, eFullyClosed}.ToString ()), "[3 ... 4]");
         {
             using namespace Time;
             EXPECT_EQ ((Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4}), nullopt, Timezone::kUTC},
-                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}}
+                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}, eFullyClosed}
                             .ToString ()),
                        "[4/4/03 UTC ... 4/5/03 UTC]"); // a DateTime always has a time zone, which its ToString () shows
         }
@@ -795,7 +853,7 @@ namespace {
             Common::ScopedUseLocale tmpLocale{*ol};
             using namespace Time;
             EXPECT_EQ ((Range<DateTime>{DateTime{Date (Year{1903}, April, DayOfMonth{4}), nullopt, Timezone::kUTC},
-                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}}
+                                        DateTime{Date (Year{1903}, April, DayOfMonth{5}), nullopt, Timezone::kUTC}, eFullyClosed}
                             .ToString ()),
                        "[4/4/1903 UTC ... 4/5/1903 UTC]");
         }
@@ -803,8 +861,8 @@ namespace {
             SkipTestPart ("en_US locale not installed");
         }
         {
-            EXPECT_EQ ((Range<int>{3, nullopt}.ToString ()), "[3 ... ]");
-            EXPECT_EQ ((Range<int>{nullopt, 4}.ToString ()), "[ ... 4]");
+            EXPECT_EQ ((Range<int>{3, nullopt, eFullyClosed}.ToString ()), "[3 ... ]");
+            EXPECT_EQ ((Range<int>{nullopt, 4, eFullyClosed}.ToString ()), "[ ... 4]");
         }
     }
 }
@@ -818,16 +876,16 @@ namespace {
             using RangeSupport::ExplicitOpenness;
             using RangeSupport::ExplicitTraits;
             using RT = Range<double>;
-            EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2}, RT{3, 4}}));
-            EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2}, RT{2, 4}}));
+            EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2, eClosedOpen}, RT{3, 4, eClosedOpen}}));
+            EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2, eClosedOpen}, RT{2, 4, eClosedOpen}}));
         }
         {
             using Containers::Sequence;
             using RangeSupport::ExplicitOpenness;
             using RangeSupport::ExplicitTraits;
-            using RT = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eOpen>>>; // half open intervals best for partitions
-            EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2}, RT{3, 4}}));
-            EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2}, RT{2, 4}}));
+            using RT = Range<int, ExplicitTraits<int, ExplicitOpenness<RangeOpenness::eClosedOpen>>>; // half open intervals best for partitions
+            EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2, eClosedOpen}, RT{3, 4, eClosedOpen}}));
+            EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2, eClosedOpen}, RT{2, 4, eClosedOpen}}));
         }
     }
 }
@@ -963,12 +1021,12 @@ namespace {
         using Traversal::Range;
 
         {
-            Range<Duration> a{Duration{"PT0.5S"sv}, Duration{"PT2M"}};
-            Range<Duration> b{Duration{"PT1S"}, Duration{"PT2M"}};
+            Range<Duration> a{Duration{"PT0.5S"sv}, Duration{"PT2M"}, eFullyClosed};
+            Range<Duration> b{Duration{"PT1S"}, Duration{"PT2M"}, eFullyClosed};
             EXPECT_EQ ((a ^ b), b);
         }
         {
-            Range<Duration> a{Duration{"PT0.5S"}, Duration{"PT2M"}};
+            Range<Duration> a{Duration{"PT0.5S"}, Duration{"PT2M"}, eFullyClosed};
             EXPECT_EQ (a.Clamp (Duration{"PT0.5S"}), Duration{"PT0.5S"});
             EXPECT_EQ (a.Clamp (Duration{"PT0S"}), Duration{"PT0.5S"});
             EXPECT_EQ (a.Clamp (Duration{"PT5M"}), Duration{"PT2M"});
@@ -977,17 +1035,17 @@ namespace {
         {
             // any chrono::duration: its Range spans the duration's min () to its max (), and steps by a tick
             using chrono::milliseconds;
-            EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetLowerBound () == milliseconds::min ()));
-            EXPECT_TRUE ((Range<milliseconds>::FullRange ().GetUpperBound () == milliseconds::max ()));
+            EXPECT_TRUE ((Range<milliseconds>::FullRange (eClosedOpen).GetLowerBound () == milliseconds::min ()));
+            EXPECT_TRUE ((Range<milliseconds>::FullRange (eClosedOpen).GetUpperBound () == milliseconds::max ()));
             // half-open by default, whatever the rep (Range<Time::Duration> is closed): so Clamp gives the last value it holds -
             // a tick (a millisecond) short of its end
-            Range<milliseconds> r{milliseconds{5}, milliseconds{20}};
+            Range<milliseconds> r{milliseconds{5}, milliseconds{20}, eClosedOpen};
             EXPECT_TRUE (r.Contains (milliseconds{10}));
             EXPECT_FALSE (r.Contains (milliseconds{20}));
             EXPECT_TRUE (r.Clamp (milliseconds{50}) == milliseconds{19});
             Range<milliseconds> closed{milliseconds{5}, milliseconds{20}, Openness::eClosed, Openness::eClosed};
             EXPECT_TRUE (closed.Clamp (milliseconds{50}) == milliseconds{20});
-            Range<chrono::duration<double>> rD{chrono::duration<double>{1}, chrono::duration<double>{2}};
+            Range<chrono::duration<double>> rD{chrono::duration<double>{1}, chrono::duration<double>{2}, eClosedOpen};
             EXPECT_FALSE (rD.Contains (chrono::duration<double>{2}));
             EXPECT_TRUE (rD.Contains (rD.Clamp (chrono::duration<double>{5})));
         }
@@ -1006,11 +1064,11 @@ namespace {
             // bounded by its own min () and max ()
             using Time::DurationSeconds;
             using Time::TimePointSeconds;
-            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange ().GetLowerBound () == TimePointSeconds::min ()));
-            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange ().GetUpperBound () == TimePointSeconds::max ()));
+            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange (eClosedOpen).GetLowerBound () == TimePointSeconds::min ()));
+            EXPECT_TRUE ((Range<TimePointSeconds>::FullRange (eClosedOpen).GetUpperBound () == TimePointSeconds::max ()));
             const TimePointSeconds  t0{DurationSeconds{100.0}};
-            Range<TimePointSeconds> first{t0, t0 + DurationSeconds{5.0}};
-            Range<TimePointSeconds> second{t0 + DurationSeconds{5.0}, t0 + DurationSeconds{10.0}};
+            Range<TimePointSeconds> first{t0, t0 + DurationSeconds{5.0}, eClosedOpen};
+            Range<TimePointSeconds> second{t0 + DurationSeconds{5.0}, t0 + DurationSeconds{10.0}, eClosedOpen};
             EXPECT_FALSE (first.Contains (t0 + DurationSeconds{5.0}));
             EXPECT_TRUE (second.Contains (t0 + DurationSeconds{5.0}));
             EXPECT_TRUE (first.Contains (first.Clamp (t0 + DurationSeconds{60.0})));

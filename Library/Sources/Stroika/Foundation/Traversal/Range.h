@@ -69,40 +69,36 @@ namespace Stroika::Foundation::Traversal {
         struct DefaultDifferenceTypes : ExplicitDifferenceTypes<Common::DifferenceType<T>> {};
 
         /**
+         *  \brief A type's default openness, as traits give it: ExplicitOpenness<eClosedOpen>
+         *
+         *  \note Verging on deprecated: since Stroika v3.0d26 a Range says its openness, so a type's default openness serves only
+         *        the deprecated constructors, and data stored without an openness. Whether it goes, or becomes one default for every
+         *        type, is https://github.com/SophistSolutions/Stroika/issues/1341 - avoid new uses.
+         *
          *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
-        template <Openness LOWER_BOUND, Openness UPPER_BOUND>
+        template <RangeOpenness OPENNESS>
         struct ExplicitOpenness {
-            static constexpr Openness kLowerBound{LOWER_BOUND};
-            static constexpr Openness kUpperBound{UPPER_BOUND};
+            static constexpr Openness kLowerBound{Traversal::Private_::LowerBoundOpenness_ (OPENNESS)};
+            static constexpr Openness kUpperBound{Traversal::Private_::UpperBoundOpenness_ (OPENNESS)};
         };
 
         /**
-         *  \brief This defines the default openness for a given type T, except for specializaitons. This is used
-         *         by Explict<>, and indirectly by Range<> itself.
-         *         Generally its eClosed, by default, except for the upper bound on floating point Ranges.
-         *         The reason for this exception on floating point, is that its often helpful to have a series of
-         *         ranges that form a partition, and that works out more easily with half-open intervals.
+         *  \brief The openness the deprecated constructors give a Range<T> made without one: closed for integers and enums;
+         *         half-open for everything else - floating point, std::chrono's durations and time points, any class - unless a
+         *         specialization for T says otherwise (Time::Date, Time::DateTime, Time::Duration and IO::Network::InternetAddress
+         *         say closed)
+         *
+         *  \note Verging on deprecated: since Stroika v3.0d26 a Range says its openness, so a type's default openness serves only
+         *        the deprecated constructors, and data stored without an openness. Whether it goes, or becomes one default for every
+         *        type, is https://github.com/SophistSolutions/Stroika/issues/1341 - avoid new uses.
          *
          *  \note really just used to construct ExplicitTraits<> or ExplicitOpennessAndDifferenceType<>
          */
         template <typename T>
         struct DefaultOpenness
-            : conditional_t<is_floating_point_v<T>, ExplicitOpenness<Openness::eClosed, Openness::eOpen>, ExplicitOpenness<Openness::eClosed, Openness::eClosed>> {
+            : conditional_t<is_integral_v<T> or is_enum_v<T>, ExplicitOpenness<RangeOpenness::eFullyClosed>, ExplicitOpenness<RangeOpenness::eClosedOpen>> {
         };
-        /**
-         *  A std::chrono::duration's default openness is half-open, whatever its rep, so ranges of durations can partition - e.g.
-         *  latency buckets [0, 10ms), [10ms, 100ms), each duration in exactly one (Time::Duration, a class of its own, is closed)
-         */
-        template <Common::IDuration T>
-        struct DefaultOpenness<T> : ExplicitOpenness<Openness::eClosed, Openness::eOpen> {};
-        /**
-         *  A std::chrono::time_point's default openness is half-open, as its duration's, so back-to-back time windows - [t0, t1),
-         *  [t1, t2) - partition time: each moment in exactly one. Time intervals are usually so: Joda-Time's Interval, PostgreSQL's
-         *  range types (their default '[)'), and C++'s own [begin, end) iterator ranges.
-         */
-        template <Common::ITimePoint T>
-        struct DefaultOpenness<T> : DefaultOpenness<typename T::duration> {};
 
         /**
          *  \note really just used to construct ExplicitTraits<>
@@ -160,6 +156,7 @@ namespace Stroika::Foundation::Traversal {
             using SignedDifferenceType   = typename DIFF_TYPE::SignedDifferenceType;
             using UnsignedDifferenceType = typename DIFF_TYPE::UnsignedDifferenceType;
 
+            // the type's default openness - verging on deprecated (@see ExplicitOpenness)
             static constexpr Openness kLowerBoundOpenness{OPENNESS::kLowerBound};
             static constexpr Openness kUpperBoundOpenness{OPENNESS::kUpperBound};
 
@@ -234,7 +231,7 @@ namespace Stroika::Foundation::Traversal {
          *  \note Only used to construct/define a specific Range<> type
          */
         template <typename T>
-        struct Default_Integral : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>> {};
+        struct Default_Integral : ExplicitTraits<T, ExplicitOpenness<RangeOpenness::eFullyClosed>> {};
 
         /**
          *  \note Only used to construct/define a specific Range<> type
@@ -244,7 +241,7 @@ namespace Stroika::Foundation::Traversal {
          */
         template <typename T>
         struct Default_Enum
-            : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eClosed>,
+            : ExplicitTraits<T, ExplicitOpenness<RangeOpenness::eFullyClosed>,
                              ExplicitBounds<T, Foundation::Common::kEnumBounds<T>.fFirst, Foundation::Common::kEnumBounds<T>.fLast>> {};
 
         /**
@@ -254,7 +251,7 @@ namespace Stroika::Foundation::Traversal {
          *  (where you can subtract elements, etc)
          */
         template <typename T>
-        struct Default_Arithmetic : ExplicitTraits<T, ExplicitOpenness<Openness::eClosed, Openness::eOpen>> {};
+        struct Default_Arithmetic : ExplicitTraits<T, ExplicitOpenness<RangeOpenness::eClosedOpen>> {};
 
         /**
          *  DefaultTraits<> contains the default traits used by a Range<> class. For most builtin types, this will
@@ -262,9 +259,8 @@ namespace Stroika::Foundation::Traversal {
          * 
          *  But you may find it handy to define your own Range 'traits' object.
          *
-         * \note The default OPENNESS for Default varies by TYPE T. Integer and enums are both
-         *       fully closed by default, and other arithmetic types (floats) are half open [) - as are a std::chrono::duration
-         *       and a std::chrono::time_point
+         * \note The default openness varies by the type T: closed for integers and enums, half-open for the rest, unless T says
+         *       otherwise (DefaultOpenness)
          *
          * \note Would be nice to use using syntax and not introduce a new type, but apparently
          *       using declarations cannot be specialized in C++17 (@todo add reference)
@@ -296,7 +292,9 @@ namespace Stroika::Foundation::Traversal {
             typename TRAITS::UnsignedDifferenceType;
             { TRAITS::kLowerBound } -> convertible_to<T>;
             { TRAITS::kUpperBound } -> convertible_to<T>;
-            { TRAITS::kLowerBoundOpenness } -> convertible_to<Openness>;
+            {
+                TRAITS::kLowerBoundOpenness
+            } -> convertible_to<Openness>; // the type's default openness - verging on deprecated (@see ExplicitOpenness)
             { TRAITS::kUpperBoundOpenness } -> convertible_to<Openness>;
         };
 
@@ -346,8 +344,8 @@ namespace Stroika::Foundation::Traversal {
      *      Range<int>{1,1, Openness::eClosed, Openness::eClosed} != Range<int>{3,3, Openness::eClosed, Openness::eClosed} 
      *  would be true, since neither is empty and they contain different points (1 vs 3).
      *
-     * \note The default OPENNESS for Default varies by TYPE T. Integer and enums are both
-     *       fully closed by default, and other arithmetic types (floats) are half open [)
+     * \note A Range made without an openness has its TRAITS' - by default closed for integers and enums, half-open for the
+     *       rest, unless T says otherwise (RangeSupport::DefaultOpenness)
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *      o   Standard Stroika Comparison support (operator==, operator<=>, etc);
@@ -387,24 +385,32 @@ namespace Stroika::Foundation::Traversal {
          *  optional values - if omitted - are replaced with the TRAITS::kLowerBound and TRAITS::kUpperBound values (as well as 'TRAITs' default openness).
          *  Constructors with actual numeric values (begin/end) MUST construct non-empty ranges (begin == end ==> both sides closed).
          *
+         *  Each Range says its openness: one RangeOpenness, or two Openness values (lower, upper).
+         *
+         *  \note Before Stroika v3.0d26 the openness could be left out, for TRAITS' default openness - which differs by type,
+         *        unseen where the Range is made; those constructors are deprecated.
+         *
          *  \pre begin <= end (after substitution of optional values)
          *  \pre begin < end or LHS/RHS CLOSED (after substitution of optional values)
          *
          *  \par Example Usage
          *      \code
-         *          Range<double> r1{3, 5};
-         *          Assert (r1.Contains (3) and not r1.Contains (3));  // because default arithmetic traits have [) half open
-         *          Range<double> r2{ 3, 5, Openness::eOpen, Openness::eOpen };
+         *          Range<double> r1{3, 5, eClosedOpen};
+         *          Assert (r1.Contains (3) and not r1.Contains (5));
+         *          Range<double> r2{3, 5, eFullyOpen};
          *          Assert (not r2.Contains (3));
+         *          Range<DateTime> week{monday, nextMonday, eClosedOpen}; // [monday, nextMonday) - next week's starts where it ends
+         *          Range<double> r3{3, 5, eOpen, eClosed};
+         *          Assert (r3.GetOpenness () == eOpenClosed);
          *      \endcode
          */
         constexpr explicit Range ();
         template <typename T2, typename TRAITS2>
-        constexpr explicit Range (const Range<T2, TRAITS>& src);
-        constexpr explicit Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end);
-        constexpr explicit Range (const optional<T>& begin, const optional<T>& end);
-        constexpr explicit Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, Openness lhsOpen, Openness rhsOpen);
-        constexpr explicit Range (const optional<T>& begin, const optional<T>& end, Openness lhsOpen, Openness rhsOpen);
+        constexpr explicit Range (const Range<T2, TRAITS>& src); ///< \brief The same points, as a Range of T
+        constexpr explicit Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, Openness lhsOpen, Openness rhsOpen); ///< \brief Each end's own openness
+        constexpr explicit Range (const optional<T>& begin, const optional<T>& end, Openness lhsOpen, Openness rhsOpen); ///< \brief Each end's own openness; a missing end is TRAITS' bound
+        constexpr explicit Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, RangeOpenness openness); ///< \brief Both ends' openness in one value
+        constexpr explicit Range (const optional<T>& begin, const optional<T>& end, RangeOpenness openness); ///< \brief Both ends' openness in one value; a missing end is TRAITS' bound
 
     public:
         /**
@@ -422,27 +428,28 @@ namespace Stroika::Foundation::Traversal {
 
     public:
         /**
-         *  \brief returns a range centered around center, with the given radius (and optionally argument openness).
+         *  \brief returns a range centered around center, with the given radius, and the given openness.
          */
         static constexpr Range Ball (Common::ArgByValueType<T> center, Common::ArgByValueType<UnsignedDifferenceType> radius,
-                                     Openness lhsOpen = TRAITS::kLowerBoundOpenness, Openness rhsOpen = TRAITS::kUpperBoundOpenness);
+                                     Openness lhsOpen, Openness rhsOpen);
+        static constexpr Range Ball (Common::ArgByValueType<T> center, Common::ArgByValueType<UnsignedDifferenceType> radius,
+                                     RangeOpenness openness); ///< \brief Both ends' openness in one value
 
     public:
         /**
-         *  This returns begin>end? EMPTY else Range<T, TRAITS> (begin,  end);
+         *  This returns Range<T, TRAITS> (begin, end, openness) where that contains any point, and an empty range otherwise -
+         *  where begin > end, or begin == end and an end is open.
          *
-         *  The Range(begin/end) CTOR REQUIRES begin<=end). This does not, and just produces an empty range in that case.
+         *  The Range(begin/end) CTOR REQUIRES that it contain a point. This does not, and just produces an empty range in that case.
          */
-        static constexpr Range ContainedRange (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end);
+        static constexpr Range ContainedRange (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end, RangeOpenness openness);
 
     public:
         /**
-         *  This returns Range{
-         *              TraitsType::kLowerBound, TraitsType::kUpperBound,
-         *              TraitsType::kLowerBoundOpenness, TraitsType::kUpperBoundOpenness
-         *          };
+         *  \brief Every value of T: Range{TraitsType::kLowerBound, TraitsType::kUpperBound, openness} - eFullyClosed for all
+         *         of them
          */
-        static constexpr Range FullRange ();
+        static constexpr Range FullRange (RangeOpenness openness);
 
     public:
         /**
@@ -610,6 +617,12 @@ namespace Stroika::Foundation::Traversal {
 
     public:
         /**
+         *  \brief Both ends' openness in one value - GetLowerBoundOpenness () and GetUpperBoundOpenness () together
+         */
+        constexpr RangeOpenness GetOpenness () const;
+
+    public:
+        /**
          *  \pre not empty
          *  \pre the Range produced by applying the given offset to *this remains valid with respect to the constraints on this Range.
          */
@@ -630,22 +643,22 @@ namespace Stroika::Foundation::Traversal {
          * 
          *  \par Example Usage
          *      \code
-         *          Assert (Range<int>{3, 4}.ToString () == "[3 ... 4)");
-         *          Assert (Range<int>{3, 4}.ToString ([] (int n) { return "{}"_f (n); }) == "[3 ... 4)");
+         *          Assert (Range<int>{3, 4, eClosedOpen}.ToString () == "[3 ... 4)");
+         *          Assert (Range<int>{3, 4, eClosedOpen}.ToString ([] (int n) { return "{}"_f (n); }) == "[3 ... 4)");
          *      \endcode
          *
          *  if the 'UpperBound' == kUpperBound, its not shown 
          *
          *  \par Example Usage
          *      \code
-         *          Assert (Range<int>{3, nullopt}.ToString () == "[3 ... ]");
+         *          Assert (Range<int>{3, nullopt, eFullyClosed}.ToString () == "[3 ... ]");
          *      \endcode
          *
          *  Similarly for (only) LowerBound == kLowerBound 
          *
          *  \par Example Usage
          *      \code
-         *          Assert (Range<int>{nullopt, 4}.ToString () == "[ ... 4]");
+         *          Assert (Range<int>{nullopt, 4, eFullyClosed}.ToString () == "[ ... 4]");
          *      \endcode
          *  @see Characters::ToString ();
          */
@@ -661,6 +674,15 @@ namespace Stroika::Foundation::Traversal {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - say the openness, e.g. Range{a, b, eClosedOpen} or Range{a, b, eFullyClosed}")]]
+        constexpr explicit Range (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end);
+        [[deprecated ("Since Stroika v3.0d26 - say the openness, e.g. Range{a, b, eClosedOpen} or Range{a, b, eFullyClosed}")]]
+        constexpr explicit Range (const optional<T>& begin, const optional<T>& end);
+        [[deprecated ("Since Stroika v3.0d26 - say the openness, e.g. Ball (center, radius, eFullyClosed)")]] static constexpr Range
+        Ball (Common::ArgByValueType<T> center, Common::ArgByValueType<UnsignedDifferenceType> radius);
+        [[deprecated ("Since Stroika v3.0d26 - say the openness, e.g. ContainedRange (begin, end, eFullyClosed)")]] static constexpr Range
+        ContainedRange (Common::ArgByValueType<T> begin, Common::ArgByValueType<T> end);
+        [[deprecated ("Since Stroika v3.0d26 - say the openness, e.g. FullRange (eFullyClosed)")]] static constexpr Range FullRange ();
         [[deprecated ("USE operator<==> - check <=> produces less (vs unordered) ")]] constexpr optional<bool> DefinitelyLessThan (const Range& rhs) const
         {
             return (*this <=> rhs) == partial_ordering::less;
@@ -674,6 +696,10 @@ namespace Stroika::Foundation::Traversal {
     Range (optional<T>, optional<T>) -> Range<T, RangeSupport::DefaultTraits<T>>;
     template <IRangeable T>
     Range (optional<T>, optional<T>, Openness, Openness) -> Range<T, RangeSupport::DefaultTraits<T>>;
+    template <IRangeable T>
+    Range (T, T, RangeOpenness) -> Range<T, RangeSupport::DefaultTraits<T>>;
+    template <IRangeable T>
+    Range (optional<T>, optional<T>, RangeOpenness) -> Range<T, RangeSupport::DefaultTraits<T>>;
 
     /**
      */

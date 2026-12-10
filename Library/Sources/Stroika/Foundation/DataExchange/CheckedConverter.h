@@ -8,6 +8,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Traversal/Common.h"
 
 /**
  *  \file
@@ -30,16 +31,22 @@ namespace Stroika::Foundation::DataExchange {
      *
      *  CheckedConverter_Range () if any values are invalid.
      *
+     *  Given no openness, the Range has RANGE_TYPE's traits' openness - what data written with none meant - but equal bounds
+     *  make the one Range they can, closed at both ends. Given one, equal bounds with an open end throw too.
+     *
      *  @see CheckedConverter_ValueInRange
      */
     template <typename RANGE_TYPE>
     RANGE_TYPE CheckedConverter_Range (const typename RANGE_TYPE::value_type& s, const typename RANGE_TYPE::value_type& e);
+    template <typename RANGE_TYPE>
+    RANGE_TYPE CheckedConverter_Range (const typename RANGE_TYPE::value_type& s, const typename RANGE_TYPE::value_type& e,
+                                       Traversal::RangeOpenness openness); ///< \brief with that openness
 
     /**
      *  CheckedConverter_ValueInRange () will throw BadFormatException{} if the argument 'val' is outside
      *  the given argument range.
      *
-     *  The 'range' defaults to the RANGE_TYPE::FullRange ().
+     *  Given no 'range', every value of RANGE_TYPE's type, its bounds included.
      *
      *  Note - for floating point ElementType - if the value ('val') is 'really close' to an edge - it
      *  will be pinned to the range edge, not treated as out of range.
@@ -48,8 +55,9 @@ namespace Stroika::Foundation::DataExchange {
      *  the above floating point near-edge adjustment.
      */
     template <typename RANGE_TYPE>
-    typename RANGE_TYPE::ElementType CheckedConverter_ValueInRange (typename RANGE_TYPE::ElementType val,
-                                                                    const RANGE_TYPE&                range = RANGE_TYPE::FullRange ());
+    typename RANGE_TYPE::value_type CheckedConverter_ValueInRange (typename RANGE_TYPE::value_type val, const RANGE_TYPE& range);
+    template <typename RANGE_TYPE>
+    typename RANGE_TYPE::value_type CheckedConverter_ValueInRange (typename RANGE_TYPE::value_type val); ///< \brief within every value of the type
 
 }
 

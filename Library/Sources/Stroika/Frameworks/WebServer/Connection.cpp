@@ -284,14 +284,14 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
 #if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
             .fReadAndProcessMessageNumber = thisObj->fReadAndProcessMessageNumber_,
             .fState                       = state,
-            .fMostRecentMessage           = statsCapturedDuringMessageProcessing.fMessageStart
-                                                ? Range<TimePointSeconds>{statsCapturedDuringMessageProcessing.fMessageStart,
-                                                                          statsCapturedDuringMessageProcessing.fMessageCompleted}
-                                                : optional<Range<TimePointSeconds>>{},
-            .fHandlingThread              = statsCapturedDuringMessageProcessing.fHandlingThread,
-            .fRemotePeerAddress           = statsCapturedDuringMessageProcessing.fPeer,
-            .fRequestWebMethod            = statsCapturedDuringMessageProcessing.fWebMethod,
-            .fRequestURI                  = statsCapturedDuringMessageProcessing.fRequestURI,
+            .fMostRecentMessage = statsCapturedDuringMessageProcessing.fMessageStart
+                                      ? Range<TimePointSeconds>{statsCapturedDuringMessageProcessing.fMessageStart,
+                                                                statsCapturedDuringMessageProcessing.fMessageCompleted, Traversal::eFullyClosed}
+                                      : optional<Range<TimePointSeconds>>{},
+            .fHandlingThread    = statsCapturedDuringMessageProcessing.fHandlingThread,
+            .fRemotePeerAddress = statsCapturedDuringMessageProcessing.fPeer,
+            .fRequestWebMethod  = statsCapturedDuringMessageProcessing.fWebMethod,
+            .fRequestURI        = statsCapturedDuringMessageProcessing.fRequestURI,
 #endif
         };
         return stats;

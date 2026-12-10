@@ -148,13 +148,13 @@ namespace Stroika::Foundation::Traversal {
 
     template <IDiscreteRangeable T, DiscreteRangeSupport::ITraits<T> TRAITS>
     constexpr DiscreteRange<T, TRAITS>::DiscreteRange (T begin, T end)
-        : inherited{begin, end}
+        : inherited{begin, end, RangeOpenness::eFullyClosed}
     {
         Require (begin <= end);
     }
     template <IDiscreteRangeable T, DiscreteRangeSupport::ITraits<T> TRAITS>
     constexpr DiscreteRange<T, TRAITS>::DiscreteRange (const optional<T>& begin, const optional<T>& end)
-        : inherited{begin, end}
+        : inherited{begin, end, RangeOpenness::eFullyClosed}
     {
     }
     template <IDiscreteRangeable T, DiscreteRangeSupport::ITraits<T> TRAITS>

@@ -1133,7 +1133,7 @@ namespace {
         // by moment (operator<=>, operator==): the same moment in another time zone is equal - so a Range contains it at its bound
         EXPECT_EQ (onePMEastern, tenAMPacific);
         EXPECT_LT (tenAMEastern, nineAMPacific);
-        EXPECT_TRUE ((Traversal::Range<DateTime>{onePMEastern, DateTime{day, TimeOfDay{14, 0, 0}, eastern}}.Contains (tenAMPacific)));
+        EXPECT_TRUE ((Traversal::Range<DateTime>{onePMEastern, DateTime{day, TimeOfDay{14, 0, 0}, eastern}, Traversal::eFullyClosed}.Contains (tenAMPacific)));
         // without converting: not equal in another time zone; ordered by time of day, though 9AM US/Pacific is the later moment
         EXPECT_FALSE ((DateTime::EqualsComparer{DateTimeSupport::CompareStyle::eByMembers}(onePMEastern, tenAMPacific)));
         EXPECT_EQ ((DateTime::ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}(nineAMPacific, tenAMEastern)), weak_ordering::less);
@@ -1147,8 +1147,8 @@ namespace {
             EXPECT_LT (tenUTC, onePMUTC);
             EXPECT_LT (onePMUTC, nineAMEastern);
             EXPECT_LT (tenUTC, nineAMEastern);
-            Traversal::Range<DateTime> a{DateTime{day, TimeOfDay{8, 0, 0}, eastern}, nineAMEastern}; // 13:00-14:00 UTC
-            Traversal::Range<DateTime> b{tenUTC, DateTime{day, TimeOfDay{13, 30, 0}, Timezone::kUTC}};
+            Traversal::Range<DateTime> a{DateTime{day, TimeOfDay{8, 0, 0}, eastern}, nineAMEastern, Traversal::eFullyClosed}; // 13:00-14:00 UTC
+            Traversal::Range<DateTime> b{tenUTC, DateTime{day, TimeOfDay{13, 30, 0}, Timezone::kUTC}, Traversal::eFullyClosed};
             Traversal::Range<DateTime> u = a.UnionBounds (b);
             EXPECT_EQ (u.GetLowerBound (), tenUTC);
             EXPECT_EQ (u.GetUpperBound (), nineAMEastern);
@@ -2020,7 +2020,7 @@ namespace {
         TraceContextBumper ctx{"DurationRange_"};
         using Traversal::Range;
         Range<Duration> d1;
-        Range<Duration> d2 = Range<Duration>::FullRange ();
+        Range<Duration> d2 = Range<Duration>::FullRange (Traversal::eFullyClosed);
         EXPECT_TRUE (d1.empty ());
         EXPECT_TRUE (not d2.empty ());
         EXPECT_EQ (d2.GetLowerBound (), Duration::min ());
@@ -2088,7 +2088,7 @@ namespace {
         using Traversal::Range;
         {
             Range<DateTime> d1;
-            Range<DateTime> d2 = Range<DateTime>::FullRange ();
+            Range<DateTime> d2 = Range<DateTime>::FullRange (Traversal::eFullyClosed);
             EXPECT_TRUE (d1.empty ());
             EXPECT_TRUE (not d2.empty ());
             EXPECT_EQ (d2.GetLowerBound (), DateTime::kMin);
@@ -2096,7 +2096,7 @@ namespace {
         }
         {
             Range<DateTime> d1{DateTime{Date{2000y, April, DayOfMonth{20}}, nullopt, Timezone::kUTC},
-                               DateTime{Date{2000y, April, DayOfMonth{22}}, nullopt, Timezone::kUTC}};
+                               DateTime{Date{2000y, April, DayOfMonth{22}}, nullopt, Timezone::kUTC}, Traversal::eFullyClosed};
             EXPECT_EQ (d1.GetDistanceSpanned () / 2, Duration{"P1D"});
             // SEE https://github.com/SophistSolutions/Stroika/issues/651 (STK-514) for accuracy of compare (sb .1 or less)
             EXPECT_TRUE (Math::NearlyEquals (d1.GetMidpoint (), DateTime{Date{2000y, April, DayOfMonth{21}}, nullopt, Timezone::kUTC},
@@ -2105,7 +2105,7 @@ namespace {
 
         {
             DateTime        d{Date{January / 4 / 2017y}, TimeOfDay{3, 3, 0}, Timezone::kUTC};
-            Range<DateTime> d1{d, nullopt};
+            Range<DateTime> d1{d, nullopt, Traversal::eFullyClosed};
 
             DbgTrace ("d1={}"_f, d1);
             auto t = Characters::ToString (d1);
@@ -2150,10 +2150,23 @@ namespace {
             TimePointSeconds now = Time::GetTickCount ();
 #if qCompilerAndStdLib_template_template_argument_as_different_template_paramters_Buggy or qCompilerAndStdLib_template_template_auto_deduced_Buggy
             [[maybe_unused]] Range<DisplayedRealtimeClock::time_point> taken =
-                Time::clock_cast<DisplayedRealtimeClock, RANGE_TEMPLATE_BWA> (Range{start, now});
+                Time::clock_cast<DisplayedRealtimeClock, RANGE_TEMPLATE_BWA> (Range{start, now, Traversal::eClosedOpen});
 #else
-            [[maybe_unused]] Range<DisplayedRealtimeClock::time_point> taken = Time::clock_cast<DisplayedRealtimeClock> (Range{start, now});
+            [[maybe_unused]] Range<DisplayedRealtimeClock::time_point> taken =
+                Time::clock_cast<DisplayedRealtimeClock> (Range{start, now, Traversal::eClosedOpen});
 #endif
+        }
+        {
+            // a Range keeps its openness: a closed one-moment Range stays one
+            using Traversal::Range;
+            TimePointSeconds t = Time::GetTickCount ();
+#if qCompilerAndStdLib_template_template_argument_as_different_template_paramters_Buggy or qCompilerAndStdLib_template_template_auto_deduced_Buggy
+            Range<DisplayedRealtimeClock::time_point> moment =
+                Time::clock_cast<DisplayedRealtimeClock, RANGE_TEMPLATE_BWA> (Range{t, t, Traversal::eFullyClosed});
+#else
+            Range<DisplayedRealtimeClock::time_point> moment = Time::clock_cast<DisplayedRealtimeClock> (Range{t, t, Traversal::eFullyClosed});
+#endif
+            EXPECT_TRUE (moment.GetOpenness () == Traversal::eFullyClosed);
         }
         {
             // to the same clock: exact, every time - not an estimate off by nanoseconds either way

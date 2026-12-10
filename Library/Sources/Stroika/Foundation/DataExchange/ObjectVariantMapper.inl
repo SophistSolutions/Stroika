@@ -1234,8 +1234,10 @@ namespace Stroika::Foundation::DataExchange {
     ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_Range_ (const RangeSerializerOptions& options)
     {
         using namespace Characters::Literals;
-        String lowerBoundLabel = options.fLowerBoundFieldName;
-        String upperBoundLabel = options.fUpperBoundFieldName;
+        String                             lowerBoundLabel = options.fLowerBoundFieldName;
+        String                             upperBoundLabel = options.fUpperBoundFieldName;
+        String                             opennessLabel   = options.fOpennessFieldName;
+        optional<Traversal::RangeOpenness> defaultOpenness = options.fDefaultOpenness;
         FromObjectMapperType<RANGE_TYPE> fromObjectMapper = [=] (const ObjectVariantMapper& mapper, const RANGE_TYPE* fromObjOfTypeT) -> VariantValue {
             RequireNotNull (fromObjOfTypeT);
             if (fromObjOfTypeT->empty ()) {
@@ -1244,10 +1246,14 @@ namespace Stroika::Foundation::DataExchange {
             else {
                 using value_type = typename RANGE_TYPE::value_type;
                 FromObjectMapperType<value_type> valueMapper{mapper.FromObjectMapper<value_type> ()};
-                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> m; // lower bound, then upper - as a class's fields are
-                m.reserve (2);
+                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> m; // lower bound, upper, openness - as a class's fields are
+                m.reserve (3);
                 m.Add (lowerBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetLowerBound ()));
                 m.Add (upperBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetUpperBound ()));
+                // its openness by RangeOpenness's name - interval brackets: "[]", "[)", "(]", "()" - unless it is the default given
+                if (Traversal::RangeOpenness o = fromObjOfTypeT->GetOpenness (); o != defaultOpenness) {
+                    m.Add (opennessLabel, String{Common::kDefaultNames<Traversal::RangeOpenness>.GetName (o)});
+                }
                 return VariantValue{m};
             }
         };
@@ -1258,7 +1264,16 @@ namespace Stroika::Foundation::DataExchange {
                 *intoObjOfTypeT = RANGE_TYPE{}; // empty maps to empty
             }
             else {
-                if (m.size () != 2) [[unlikely]] {
+                optional<Traversal::RangeOpenness> openness      = defaultOpenness;
+                optional<VariantValue>             opennessField = m.Lookup (opennessLabel);
+                if (opennessField) {
+                    openness = Common::kDefaultNames<Traversal::RangeOpenness>.PeekValue (opennessField->As<String> ().AsUTF8<u8string> ());
+                    if (not openness) [[unlikely]] {
+                        static const auto kException_ = BadFormatException{"Range's openness must be [], [), (] or ()"sv};
+                        Execution::Throw (kException_);
+                    }
+                }
+                if (m.size () != (opennessField ? 3u : 2u)) [[unlikely]] {
                     DbgTrace ("Range ('{}') element needs LowerBound and UpperBound"_f, type_index{typeid (RANGE_TYPE)});
                     static const auto kException_ = BadFormatException{"Range needs LowerBound and UpperBound"sv};
                     Execution::Throw (kException_);
@@ -1277,7 +1292,7 @@ namespace Stroika::Foundation::DataExchange {
                 ToObjectMapperType<value_type> valueMapper{mapper.ToObjectMapper<value_type> ()};
                 value_type                     from{mapper.ToObject<value_type> (valueMapper, *m.Lookup (lowerBoundLabel))};
                 value_type                     to{mapper.ToObject<value_type> (valueMapper, *m.Lookup (upperBoundLabel))};
-                *intoObjOfTypeT = CheckedConverter_Range<RANGE_TYPE> (from, to);
+                *intoObjOfTypeT = openness ? CheckedConverter_Range<RANGE_TYPE> (from, to, *openness) : CheckedConverter_Range<RANGE_TYPE> (from, to);
             }
         };
         return TypeMappingDetails{fromObjectMapper, toObjectMapper, typeid (RANGE_TYPE)};

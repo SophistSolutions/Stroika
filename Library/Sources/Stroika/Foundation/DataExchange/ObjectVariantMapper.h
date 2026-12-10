@@ -940,6 +940,16 @@ namespace Stroika::Foundation::DataExchange {
         struct RangeSerializerOptions {
             String fLowerBoundFieldName{"LowerBound"sv};
             String fUpperBoundFieldName{"UpperBound"sv};
+            /**
+             *  The field holding the Range's openness, as interval brackets - "[]", "[)", "(]" or "()"
+             */
+            String fOpennessFieldName{"Openness"sv};
+            /**
+             *  The openness of a Range whose data has none - and the writer leaves the field out where a Range's openness is this.
+             *  Missing, the field is always written, and a Range read without one gets its type's traits' openness (what data
+             *  written before Stroika v3.0d26, with none, meant).
+             */
+            optional<Traversal::RangeOpenness> fDefaultOpenness;
         };
 
     public:

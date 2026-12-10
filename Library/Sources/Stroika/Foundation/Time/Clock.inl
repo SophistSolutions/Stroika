@@ -113,12 +113,12 @@ namespace Stroika::Foundation::Time {
          */
         if constexpr (Private_::kCanUseStdClockCnv_<DESTINATION_CLOCK_T, SOURCE_CLOCK_T, DURATION_T>) {
             return RESULT_RANGE_TYPE{clock_cast<DESTINATION_CLOCK_T> (tpRange.GetLowerBound ()),
-                                     Time::clock_cast<DESTINATION_CLOCK_T> (tpRange.GetUpperBound ())};
+                                     Time::clock_cast<DESTINATION_CLOCK_T> (tpRange.GetUpperBound ()), tpRange.GetOpenness ()};
         }
         else {
             typename DESTINATION_CLOCK_T::time_point lb   = clock_cast<DESTINATION_CLOCK_T> (tpRange.GetLowerBound ());
             auto                                     diff = lb.time_since_epoch () - tpRange.GetLowerBound ().time_since_epoch ();
-            return RESULT_RANGE_TYPE{lb, RESULT_TIMERANGE{tpRange.GetUpperBound ().time_since_epoch () + diff}};
+            return RESULT_RANGE_TYPE{lb, RESULT_TIMERANGE{tpRange.GetUpperBound ().time_since_epoch () + diff}, tpRange.GetOpenness ()};
         }
     }
 

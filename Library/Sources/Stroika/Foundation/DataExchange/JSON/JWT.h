@@ -137,7 +137,11 @@ namespace Stroika::Foundation::DataExchange::JSON {
 
     public:
         /**
-         *  \brief combined exp and nbf, to produce a datetime range the token is to be considered valid
+         *  \brief combined nbf and exp, to produce a datetime range the token is to be considered valid: [nbf, exp) - RFC 7519 says
+         *         it must not be accepted before nbf, nor on or after exp
+         *
+         *  A claim not given leaves that end at DateTime's bound (DateTime::kMin or kMax); a token whose exp is not after its nbf
+         *  is never valid: an empty range.
          */
         nonvirtual optional<Range<DateTime>> GetValidFor () const;
 

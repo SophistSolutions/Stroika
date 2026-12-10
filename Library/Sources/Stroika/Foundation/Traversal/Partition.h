@@ -50,7 +50,7 @@ namespace Stroika::Foundation::Traversal {
      *
      *  \par Example Usage (using integers)
      *      \code
-     *          using RT = Range<int, ExplicitTraits<int, ExplicitOpenness<Openness::eClosed, Openness::eOpen>>>; // half open intervals best for partitions
+     *          using RT = Range<int, ExplicitTraits<int, ExplicitOpenness<RangeOpenness::eClosedOpen>>>; // half open intervals best for partitions
      *          EXPECT_TRUE (not IsPartition (Sequence<RT>{RT{1, 2}, RT{3, 4}}));
      *          EXPECT_TRUE (IsPartition (Sequence<RT>{RT{1, 2}, RT{2, 4}}));
      *      \endcode

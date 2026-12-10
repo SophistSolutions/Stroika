@@ -49,7 +49,7 @@ namespace Stroika::Foundation::Time {
      *          TimePointSeconds start = GetTickCount ();
      *          Sleep (20ms);   // DoSomeWork ();
      *          TimePointSeconds now = GetTickCount ();
-     *          Range<TimePointSeconds> taken = clock_cast<DisplayedRealtimeClock> (Range{start, now});
+     *          Range<TimePointSeconds> taken = clock_cast<DisplayedRealtimeClock> (Range{start, now, Traversal::eClosedOpen});
      *      \endcode
      */
     template <typename DESTINATION_CLOCK_T, typename SOURCE_CLOCK_T, typename DURATION_T>

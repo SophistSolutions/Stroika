@@ -48,7 +48,9 @@ namespace Stroika::Foundation::DataExchange::JSON {
     }
     inline optional<Range<DateTime>> JWT::GetValidFor () const
     {
-        return Range<DateTime>{GetNotBefore ().value_or (DateTime::kMin), GetExpirationTime ().value_or (DateTime::kMax)};
+        DateTime notBefore = GetNotBefore ().value_or (DateTime::kMin);
+        DateTime expires   = GetExpirationTime ().value_or (DateTime::kMax);
+        return notBefore < expires ? Range<DateTime>{notBefore, expires, Traversal::RangeOpenness::eClosedOpen} : Range<DateTime>{};
     }
     inline optional<DateTime> JWT::GetIssuedAt () const
     {
