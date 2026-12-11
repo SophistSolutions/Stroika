@@ -968,9 +968,15 @@ namespace {
                                 }
                             }
                             if (nameAndFields.size () >= 2 and nameAndFields[0] == VariantValue{fTableName_}) {
+#if qCompilerAndStdLib_XXXCLANG16Bug_Crasher_Buggy
+                                result += Document::Index{
+                                    .fFields = nameAndFields.Skip (1).Map<Sequence<Document::FilterElements::FieldName>> (
+                                        [] (const VariantValue& f) { return Document::FilterElements::FieldName (f.As<String> ()); })};
+#else
                                 result += Document::Index{
                                     .fFields = nameAndFields.Skip (1).Map<Sequence<Document::FilterElements::FieldName>> (
                                         [] (const VariantValue& f) { return Document::FilterElements::FieldName{f.As<String> ()}; })};
+#endif
                             }
                         }
                         if (rc != SQLITE_DONE) [[unlikely]] {

@@ -1150,6 +1150,8 @@ Stack dump without symbol names (ensure you have llvm-symbolizer in your PATH or
 clang: error: clang frontend command failed with exit code 139 (use -v to see invocation)
 Ubuntu clang version 16.0.6 (23ubuntu4)
 
+The same crash (2026-12-10), in Database/Document/SQLite.cpp: FieldName{s}, for a String s - FieldName inherits String's
+constructors, and checking their constraints crashes clang++-16; FieldName (s) compiles.
 
 DONT bother reporting cuz appears fixed already in clang++17
 */

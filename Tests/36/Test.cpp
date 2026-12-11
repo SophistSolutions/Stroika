@@ -2098,7 +2098,11 @@ namespace {
             // Equals of a field with another field compares the two fields' values (Matches - what a database leaves to it)
             const Database::Document::Document doc         = Mapping<String, VariantValue>{{"x", 8}, {"y", 8}, {"z", 9}};
             auto                               fieldEquals = [&] (const String& lhs, const String& rhs) {
+#if qCompilerAndStdLib_XXXCLANG16Bug_Crasher_Buggy
+                return FilterElements::Equals{.fLHS = FilterElements::FieldName (lhs), .fRHS = FilterElements::FieldName (rhs)}.Matches (doc);
+#else
                 return FilterElements::Equals{.fLHS = FilterElements::FieldName{lhs}, .fRHS = FilterElements::FieldName{rhs}}.Matches (doc);
+#endif
             };
             EXPECT_TRUE (fieldEquals ("x", "y"));
             EXPECT_FALSE (fieldEquals ("x", "z"));
