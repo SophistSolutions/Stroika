@@ -580,7 +580,12 @@ namespace {
         Require (wcharIndex <= s.size ());
         if constexpr (sizeof (wchar_t) == 2) {
             auto secondHalf = [] (wchar_t c) { return Character::IsSurrogatePair_Lo (static_cast<char16_t> (c)); };
+#if qCompilerAndStdLib_stdlib_ranges_pretty_broken_Buggy
+            span<const wchar_t> before = span{s}.first (wcharIndex);
+            return wcharIndex - static_cast<size_t> (std::count_if (before.begin (), before.end (), secondHalf));
+#else
             return wcharIndex - static_cast<size_t> (ranges::count_if (span{s}.first (wcharIndex), secondHalf));
+#endif
         }
         else {
             return wcharIndex;
