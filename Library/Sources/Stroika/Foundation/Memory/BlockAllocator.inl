@@ -394,7 +394,13 @@ namespace Stroika::Foundation::Memory {
         return Math::AtLeast (static_cast<size_t> (kTargetMallocSize_ / SIZE), static_cast<size_t> (10));
     }
     template <size_t SIZE>
-    inline void** Private_::BlockAllocationPool_<SIZE>::GetMem_Util_ ()
+#if qStroika_FeatureSupported_Valgrind
+    // out of line, so valgrind's stacks name it: valgrind 3.22 names an LTO-inlined frame UnknownInlinedFun, and the
+    // suppression of the pools' never-freed chunks (Tests/Valgrind-MemCheck-Common.supp) matches GetMem_Util_
+    dont_inline void** Private_::BlockAllocationPool_<SIZE>::GetMem_Util_ ()
+#else
+    void** Private_::BlockAllocationPool_<SIZE>::GetMem_Util_ ()
+#endif
     {
         Require (SIZE >= sizeof (void*));
 
