@@ -33,9 +33,10 @@ namespace Stroika::Frameworks::SystemPerformance::Instruments::Network {
      *  Note that the total values are 'total ever' while the OS has been running, and the rate values are
      *  averaged over the collection interval.
      *
-     *  Each rate is its total's change since the capture before, over the time between them (at least
-     *  Options::fMinimumAveragingInterval) - so an instrument's first capture has none, nor has a total that went back (the OS
-     *  reset its counter, as it does an adapter's when it is disabled and enabled again).
+     *  Each rate is its total's change since the instrument's first capture, or the last that gave rates, over the time between
+     *  them - at least Options::fMinimumAveragingInterval. So an instrument's first capture has none, nor has a capture sooner than
+     *  that after those totals, nor a total that went back (the OS reset its counter, as it does an adapter's when it is disabled
+     *  and enabled again).
      *
      *  Linux and Windows give each interface's bytes, packets, errors and dropped packets, and the host's TCP segments; other
      *  platforms (macOS), none yet.

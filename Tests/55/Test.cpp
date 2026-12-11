@@ -26,6 +26,7 @@
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/Process.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
@@ -34,7 +35,10 @@
 
 #include "Stroika/Frameworks/SystemPerformance/Capturer.h"
 #include "Stroika/Frameworks/SystemPerformance/Instruments/CPU.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Filesystem.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Memory.h"
 #include "Stroika/Frameworks/SystemPerformance/Instruments/Network.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Process.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
 using namespace Stroika::Foundation;
@@ -464,6 +468,122 @@ namespace {
             agree ("summary"sv, "TCP segments", was.fTotalTCPSegments, now.fTotalTCPSegments, now.fTCPSegmentsPerSecond);
             agree ("summary"sv, "TCP segments retransmitted", was.fTotalTCPRetransmittedSegments, now.fTotalTCPRetransmittedSegments,
                    now.fTCPRetransmittedSegmentsPerSecond);
+        }
+    }
+
+    /*
+     *  A capture sooner than fMinimumAveragingInterval after the totals the rates are averaged from gives no rates, and leaves
+     *  those totals: so captures closer together than that still give rates, once it has passed - the third of these at the
+     *  latest, 1.2 s after the first (which of them, depends on how long each capture takes).
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_FrequentCapturesStillGetRates_"};
+        Instruments::Network::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        NetworkInfo_                     info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        bool                             gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+            gaveRates = gaveRates or (info.fSummaryIOStatistics and info.fSummaryIOStatistics->fBytesPerSecondReceived);
+        }
+        if (info.fSummaryIOStatistics and info.fSummaryIOStatistics->fTotalBytesReceived) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+        }
+    }
+}
+
+namespace {
+    /*
+     *  Each instrument's rates, as the Network one's (@see Network_FrequentCapturesStillGetRates_): captures closer together
+     *  than fMinimumAveragingInterval still give rates, once it has passed.
+     *
+     *  Before Stroika v3.0d26 the CPU instrument measured that interval in the CPU time counted, summed over all cores (on Linux,
+     *  in clock ticks): so on Linux even a capture soon after the one before gave rates, averaged over that little time.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, CPU_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper ctx{"CPU_FrequentCapturesStillGetRates_"};
+        // a process's first CPU capture can be slow (a Debug build reads the CPU configuration then): so none timed below is
+        (void)Instruments::CPU::Instrument{}.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        Instruments::CPU::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Time::TimePointSeconds       start = Time::GetTickCount ();
+        Instruments::CPU::Info       info  = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        Execution::Sleep (600ms);
+        info = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        if (Time::GetTickCount () - start < 1s) { // else this machine is too slow to tell
+            EXPECT_FALSE (info.fTotalCPUUsage.has_value ()) << "a rate averaged over less than 1 s";
+        }
+        bool gaveRates = info.fTotalCPUUsage.has_value ();
+        for (int i = 0; i < 3; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+            gaveRates = gaveRates or info.fTotalCPUUsage.has_value ();
+        }
+#if qStroika_Platform_Linux or qStroika_Platform_Windows // elsewhere it gives no CPU usage at all
+        EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+#endif
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Filesystem_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper           ctx{"Filesystem_FrequentCapturesStillGetRates_"};
+        Instruments::Filesystem::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        (void)instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
+        bool hadIOTotals = false;
+        bool gaveRates   = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            Instruments::Filesystem::Info info = instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
+            for (const auto& fs : info.fMountedFilesystems) {
+                if (fs.fValue.fCombinedIOStats and fs.fValue.fCombinedIOStats->fBytesTransferred) {
+                    hadIOTotals = true;
+                    gaveRates   = gaveRates or fs.fValue.fCombinedIOStats->fQLength.has_value ();
+                }
+            }
+        }
+        if (hadIOTotals) { // else no volume has any (as in a container, which has no device node for a volume)
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave a queue length";
+        }
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Memory_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper       ctx{"Memory_FrequentCapturesStillGetRates_"};
+        Instruments::Memory::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Instruments::Memory::Info       info = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
+        EXPECT_FALSE (info.fPaging.fMinorPageFaultsPerSecond.has_value ()) << "a rate from the first capture, with nothing to average from";
+        bool gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
+            gaveRates = gaveRates or info.fPaging.fMinorPageFaultsPerSecond.has_value ();
+        }
+        if (info.fPaging.fMinorPageFaultsSinceBoot) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+        }
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Process_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper     ctx{"Process_FrequentCapturesStillGetRates_"};
+        const Execution::pid_t        self = Execution::GetCurrentProcessID ();
+        Instruments::Process::Options options;
+        options.fRestrictToPIDs = Containers::Set<Execution::pid_t>{self};
+        Instruments::Process::Instrument instrument{options}; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Instruments::Process::Info       info      = instrument.CaptureOneMeasurement<Instruments::Process::Info> ();
+        bool                             gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            for (Time::TimePointSeconds until = Time::GetTickCount () + 600ms; Time::GetTickCount () < until;) {
+                // busy, so this process has CPU time to average
+            }
+            info = instrument.CaptureOneMeasurement<Instruments::Process::Info> ();
+            if (optional<Instruments::Process::ProcessType> p = info.Lookup (self)) {
+                gaveRates = gaveRates or p->fAverageCPUTimeUsed.has_value ();
+            }
+        }
+        if (optional<Instruments::Process::ProcessType> p = info.Lookup (self); p and p->fTotalCPUTimeEverUsed) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
         }
     }
 }

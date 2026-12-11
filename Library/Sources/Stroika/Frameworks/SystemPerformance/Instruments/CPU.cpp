@@ -122,7 +122,13 @@ namespace {
     };
 
     struct _Context : SystemPerformance::Support::Context {
-        optional<POSIXSysTimeCaptureContext_> fLastSysTimeCapture;
+        // The system's times the next capture's rates are averaged from, and when they were read. A capture sooner than
+        // fMinimumAveragingInterval after them gives no rates, and leaves them: else captures that close together would never give any
+        struct Baseline {
+            POSIXSysTimeCaptureContext_ fTimes;
+            Time::TimePointSeconds      fAt;
+        };
+        optional<Baseline> fBaseline;
     };
 
     struct InstrumentRep_Linux_ : InstrumentRepBase_<_Context> {
@@ -241,52 +247,52 @@ namespace {
                 }
             }
 #endif
-            auto getCPUTime = [&] (POSIXSysTimeCaptureContext_* referenceValue) -> optional<CPUUsageTimes_> {
-                POSIXSysTimeCaptureContext_ newVal = GetSysTimes_ ();
-                *referenceValue                    = newVal;
-                if (auto baseline = _fContext->cget ()->fLastSysTimeCapture) {
-                    // from http://stackoverflow.com/questions/23367857/accurate-calculation-of-cpu-usage-given-in-percentage-in-linux
-                    //      Idle=idle+iowait
-                    //      NonIdle=user+nice+system+irq+softirq+steal
-                    //      Total=Idle+NonIdle # first line of file for all cpus
-                    double idleTime = 0;
-                    idleTime += (newVal.idle - baseline->idle);
-                    idleTime += (newVal.iowait - baseline->iowait);
+            // the CPU usage between the system's times at baseline and at newVal
+            auto getCPUTime = [] (const POSIXSysTimeCaptureContext_& baseline, const POSIXSysTimeCaptureContext_& newVal) -> optional<CPUUsageTimes_> {
+                // from http://stackoverflow.com/questions/23367857/accurate-calculation-of-cpu-usage-given-in-percentage-in-linux
+                //      Idle=idle+iowait
+                //      NonIdle=user+nice+system+irq+softirq+steal
+                //      Total=Idle+NonIdle # first line of file for all cpus
+                double idleTime = 0;
+                idleTime += (newVal.idle - baseline.idle);
+                idleTime += (newVal.iowait - baseline.iowait);
 
-                    double processNonIdleTime = 0;
-                    processNonIdleTime += (newVal.user - baseline->user);
-                    processNonIdleTime += (newVal.nice - baseline->nice);
-                    processNonIdleTime += (newVal.system - baseline->system);
+                double processNonIdleTime = 0;
+                processNonIdleTime += (newVal.user - baseline.user);
+                processNonIdleTime += (newVal.nice - baseline.nice);
+                processNonIdleTime += (newVal.system - baseline.system);
 
-                    double nonIdleTime = processNonIdleTime;
-                    nonIdleTime += (newVal.irq - baseline->irq);
-                    nonIdleTime += (newVal.softirq - baseline->softirq);
+                double nonIdleTime = processNonIdleTime;
+                nonIdleTime += (newVal.irq - baseline.irq);
+                nonIdleTime += (newVal.softirq - baseline.softirq);
 
-                    double totalTime = idleTime + nonIdleTime;
-                    if (totalTime <= this->_fOptions.fMinimumAveragingInterval.count ()) {
-                        // can happen if called too quickly together. No good answer
-                        DbgTrace ("Warning - times too close together for cputime"_f);
-                        return nullopt;
-                    }
-                    Assert (totalTime > 0);
-                    double totalProcessCPUUsage = processNonIdleTime / totalTime;
-                    double totalCPUUsage        = nonIdleTime / totalTime;
-                    return CPUUsageTimes_{totalProcessCPUUsage, totalCPUUsage};
+                double totalTime = idleTime + nonIdleTime;
+                if (totalTime <= 0) {
+                    return nullopt; // no time counted between them
                 }
-                return nullopt;
+                double totalProcessCPUUsage = processNonIdleTime / totalTime;
+                double totalCPUUsage        = nonIdleTime / totalTime;
+                return CPUUsageTimes_{totalProcessCPUUsage, totalCPUUsage};
             };
-            POSIXSysTimeCaptureContext_ referenceValue{};
-            if (auto tmp = getCPUTime (&referenceValue)) {
-                unsigned int nLogicalCores   = Common::GetNumberOfLogicalCPUCores ();
-                result.fTotalProcessCPUUsage = tmp->fProcessCPUUsage * nLogicalCores;
-                result.fTotalCPUUsage        = tmp->fTotalCPUUsage * nLogicalCores;
-                result.fTotalLogicalCores    = nLogicalCores;
+            POSIXSysTimeCaptureContext_       times       = GetSysTimes_ ();
+            Time::TimePointSeconds            now         = Time::GetTickCount ();
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+            _Context&                         context     = contextLock.rwref ();
+            // the rates are averaged since the baseline - if that was at least fMinimumAveragingInterval ago
+            const _Context::Baseline* was =
+                context.fBaseline and now - context.fBaseline->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fBaseline : nullptr;
+            if (was != nullptr) {
+                if (optional<CPUUsageTimes_> tmp = getCPUTime (was->fTimes, times)) {
+                    unsigned int nLogicalCores   = Common::GetNumberOfLogicalCPUCores ();
+                    result.fTotalProcessCPUUsage = tmp->fProcessCPUUsage * nLogicalCores;
+                    result.fTotalCPUUsage        = tmp->fTotalCPUUsage * nLogicalCores;
+                    result.fTotalLogicalCores    = nLogicalCores;
+                }
             }
-            {
-                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
-                _NoteCompletedCapture (contextLock.rwref ());
-                contextLock->fLastSysTimeCapture = referenceValue;
+            if (was != nullptr or not context.fBaseline) {
+                context.fBaseline = _Context::Baseline{times, now};
             }
+            _NoteCompletedCapture (context);
             return result;
         }
     };
@@ -301,7 +307,13 @@ namespace {
         double UserTime;
     };
     struct _Context : SystemPerformance::Support::Context {
-        optional<WinSysTimeCaptureContext_> fLastSysTimeCapture{};
+        // The system's times the next capture's rates are averaged from, and when they were read. A capture sooner than
+        // fMinimumAveragingInterval after them gives no rates, and leaves them: else captures that close together would never give any
+        struct Baseline {
+            WinSysTimeCaptureContext_ fTimes;
+            Time::TimePointSeconds    fAt;
+        };
+        optional<Baseline> fBaseline;
 #if qUseWMICollectionSupport_
         WMICollector fSystemWMICollector_{"System"sv, {kInstanceName_}, {kProcessorQueueLength_}};
 #endif
@@ -313,60 +325,60 @@ namespace {
 
         nonvirtual Info _InternalCapture ()
         {
-            auto getCPUTime = [=] (WinSysTimeCaptureContext_* newRawValueToStoreAsNextbaseline) -> optional<double> {
-                RequireNotNull (newRawValueToStoreAsNextbaseline);
-                auto getSysTimes = [] () -> WinSysTimeCaptureContext_ {
-                    auto getAsSeconds = [] (const ::FILETIME& ft) {
-                        ::ULARGE_INTEGER ui;
-                        ui.LowPart  = ft.dwLowDateTime;
-                        ui.HighPart = ft.dwHighDateTime;
-                        return static_cast<double> (ui.QuadPart) / 10000000; // convert from 100-nanosecond units
-                    };
-                    ::FILETIME curIdleTime_{};
-                    ::FILETIME curKernelTime_{};
-                    ::FILETIME curUserTime_{};
-                    Verify (::GetSystemTimes (&curIdleTime_, &curKernelTime_, &curUserTime_));
-                    return WinSysTimeCaptureContext_{getAsSeconds (curIdleTime_), getAsSeconds (curKernelTime_), getAsSeconds (curUserTime_)};
-                };
-
-                WinSysTimeCaptureContext_ newVal  = getSysTimes ();
-                *newRawValueToStoreAsNextbaseline = newVal;
-                if (_fContext->cget ()->fLastSysTimeCapture) {
-                    WinSysTimeCaptureContext_ baseline               = *_fContext->cget ()->fLastSysTimeCapture;
-                    double                    idleTimeOverInterval   = newVal.IdleTime - baseline.IdleTime;
-                    double                    kernelTimeOverInterval = newVal.KernelTime - baseline.KernelTime;
-                    double                    userTimeOverInterval   = newVal.UserTime - baseline.UserTime;
-                    /*
-                     *  This logic seems queer (sys = kern + user, and why doesnt denominator include idletime?), but is cribbed from
-                     *      http://en.literateprograms.org/CPU_usage_%28C,_Windows_XP%29
-                     *      http://www.codeproject.com/Articles/9113/Get-CPU-Usage-with-GetSystemTimes
-                     *  Must be that idle time is somehow INCLUDED in either kernel or user time.
-                     */
-                    double sys = kernelTimeOverInterval + userTimeOverInterval;
-                    if (Time::Duration{sys} > _fOptions.fMinimumAveragingInterval) {
-                        double cpu = 1 - idleTimeOverInterval / sys;
-                        return cpu * Common::GetNumberOfLogicalCPUCores ();
-                    }
-                }
-                return nullopt;
-            };
-
-            Info                      result;
-            WinSysTimeCaptureContext_ newRawValueToStoreAsNextbaseline;
-            result.fTotalCPUUsage = getCPUTime (&newRawValueToStoreAsNextbaseline);
-            result.fTotalProcessCPUUsage = result.fTotalCPUUsage; // @todo fix - WMI - remove irq time etc from above? Or add into above if missing (See counter PRocessor/% Interrupt time) - not from System - but Processor - so new collector object
-            result.fTotalLogicalCores = Common::GetNumberOfLogicalCPUCores ();
+            Info result;
 #if qUseWMICollectionSupport_
             _fContext->rwget ()->fSystemWMICollector_.Collect ();
             Memory::CopyToIf (&result.fRunQLength, _fContext->rwget ()->fSystemWMICollector_.PeekCurrentValue (kInstanceName_, kProcessorQueueLength_));
             // "if a computer has multiple processors, you need to divide this value by the number of processors servicing the workload"
             Memory::AccumulateIf<double> (&result.fRunQLength, Common::GetNumberOfLogicalCPUCores (), std::divides{}); // both normalized so '1' means all logical cores
 #endif
-            {
-                Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
-                _NoteCompletedCapture (contextLock.rwref ());
-                contextLock->fLastSysTimeCapture = newRawValueToStoreAsNextbaseline;
+            auto getSysTimes = [] () -> WinSysTimeCaptureContext_ {
+                auto getAsSeconds = [] (const ::FILETIME& ft) {
+                    ::ULARGE_INTEGER ui;
+                    ui.LowPart  = ft.dwLowDateTime;
+                    ui.HighPart = ft.dwHighDateTime;
+                    return static_cast<double> (ui.QuadPart) / 10000000; // convert from 100-nanosecond units
+                };
+                ::FILETIME curIdleTime_{};
+                ::FILETIME curKernelTime_{};
+                ::FILETIME curUserTime_{};
+                Verify (::GetSystemTimes (&curIdleTime_, &curKernelTime_, &curUserTime_));
+                return WinSysTimeCaptureContext_{getAsSeconds (curIdleTime_), getAsSeconds (curKernelTime_), getAsSeconds (curUserTime_)};
+            };
+            // the CPU usage between the system's times at baseline and at newVal
+            auto getCPUTime = [] (const WinSysTimeCaptureContext_& baseline, const WinSysTimeCaptureContext_& newVal) -> optional<double> {
+                double idleTimeOverInterval   = newVal.IdleTime - baseline.IdleTime;
+                double kernelTimeOverInterval = newVal.KernelTime - baseline.KernelTime;
+                double userTimeOverInterval   = newVal.UserTime - baseline.UserTime;
+                /*
+                 *  This logic seems queer (sys = kern + user, and why doesnt denominator include idletime?), but is cribbed from
+                 *      http://en.literateprograms.org/CPU_usage_%28C,_Windows_XP%29
+                 *      http://www.codeproject.com/Articles/9113/Get-CPU-Usage-with-GetSystemTimes
+                 *  Must be that idle time is somehow INCLUDED in either kernel or user time.
+                 */
+                double sys = kernelTimeOverInterval + userTimeOverInterval;
+                if (sys <= 0) {
+                    return nullopt; // no time counted between them
+                }
+                double cpu = 1 - idleTimeOverInterval / sys;
+                return cpu * Common::GetNumberOfLogicalCPUCores ();
+            };
+            WinSysTimeCaptureContext_         times       = getSysTimes ();
+            Time::TimePointSeconds            now         = Time::GetTickCount ();
+            Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
+            _Context&                         context     = contextLock.rwref ();
+            // the rates are averaged since the baseline - if that was at least fMinimumAveragingInterval ago
+            const _Context::Baseline* was =
+                context.fBaseline and now - context.fBaseline->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fBaseline : nullptr;
+            if (was != nullptr) {
+                result.fTotalCPUUsage = getCPUTime (was->fTimes, times);
             }
+            result.fTotalProcessCPUUsage = result.fTotalCPUUsage; // @todo fix - WMI - remove irq time etc from above? Or add into above if missing (See counter PRocessor/% Interrupt time) - not from System - but Processor - so new collector object
+            result.fTotalLogicalCores = Common::GetNumberOfLogicalCPUCores ();
+            if (was != nullptr or not context.fBaseline) {
+                context.fBaseline = _Context::Baseline{times, now};
+            }
+            _NoteCompletedCapture (context);
             return result;
         }
     };

@@ -472,6 +472,12 @@ namespace {
 
                     static const double kClockTick_ = ::sysconf (_SC_CLK_TCK);
 
+                    // This process's totals as an earlier capture saved them. Its rates are averaged from them if they are at least
+                    // fMinimumAveragingInterval old; if sooner this capture gives none, and leaves them: else captures that close
+                    // together would never give any
+                    optional<PerfStats_> saved = _fContext->cget ()->fMap.Lookup (pid);
+                    const PerfStats_* was = saved and now - saved->fCapturedAt >= _fOptions.fMinimumAveragingInterval ? &*saved : nullptr;
+
                     try {
                         StatFileInfo_ stats = ReadStatFile_ (dir / kStatFilename_);
 
@@ -493,12 +499,10 @@ namespace {
                         }
 
                         processDetails.fTotalCPUTimeEverUsed = DurationSeconds{(double (stats.utime) + double (stats.stime)) / kClockTick_};
-                        if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
-                            auto diffTime = now - p->fCapturedAt;
-                            if (p->fTotalCPUTimeEverUsed and (diffTime >= _fOptions.fMinimumAveragingInterval)) {
-                                processDetails.fAverageCPUTimeUsed =
-                                    DurationSeconds{(*processDetails.fTotalCPUTimeEverUsed - *p->fTotalCPUTimeEverUsed) / diffTime.count ()};
-                            }
+                        if (was != nullptr and was->fTotalCPUTimeEverUsed) {
+                            auto diffTime = now - was->fCapturedAt;
+                            processDetails.fAverageCPUTimeUsed =
+                                DurationSeconds{(*processDetails.fTotalCPUTimeEverUsed - *was->fTotalCPUTimeEverUsed) / diffTime.count ()};
                         }
                         if (stats.nlwp != 0) {
                             processDetails.fThreadCount = stats.nlwp;
@@ -559,17 +563,15 @@ namespace {
                         if (stats.has_value ()) {
                             processDetails.fCombinedIOReadBytes  = (*stats).read_bytes;
                             processDetails.fCombinedIOWriteBytes = (*stats).write_bytes;
-                            if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
-                                DurationSeconds diffTime = now - p->fCapturedAt;
-                                if (diffTime >= _fOptions.fMinimumAveragingInterval) {
-                                    if (p->fCombinedIOReadBytes) {
-                                        processDetails.fCombinedIOReadRate =
-                                            (*processDetails.fCombinedIOReadBytes - *p->fCombinedIOReadBytes) / diffTime.count ();
-                                    }
-                                    if (p->fCombinedIOWriteBytes) {
-                                        processDetails.fCombinedIOWriteRate =
-                                            (*processDetails.fCombinedIOWriteBytes - *p->fCombinedIOWriteBytes) / diffTime.count ();
-                                    }
+                            if (was != nullptr) {
+                                DurationSeconds diffTime = now - was->fCapturedAt;
+                                if (was->fCombinedIOReadBytes) {
+                                    processDetails.fCombinedIOReadRate =
+                                        (*processDetails.fCombinedIOReadBytes - *was->fCombinedIOReadBytes) / diffTime.count ();
+                                }
+                                if (was->fCombinedIOWriteBytes) {
+                                    processDetails.fCombinedIOWriteRate =
+                                        (*processDetails.fCombinedIOWriteBytes - *was->fCombinedIOWriteBytes) / diffTime.count ();
                                 }
                             }
                         }
@@ -578,7 +580,10 @@ namespace {
                         DbgTrace ("ignored: {}"_f, current_exception ());
                     }
 
-                    if (processDetails.fTotalCPUTimeEverUsed or processDetails.fCombinedIOReadBytes or processDetails.fCombinedIOWriteBytes) {
+                    if (saved and was == nullptr) {
+                        newContextStats.Add (pid, *saved);
+                    }
+                    else if (processDetails.fTotalCPUTimeEverUsed or processDetails.fCombinedIOReadBytes or processDetails.fCombinedIOWriteBytes) {
                         newContextStats.Add (pid, PerfStats_{now, processDetails.fTotalCPUTimeEverUsed, processDetails.fCombinedIOReadBytes,
                                                              processDetails.fCombinedIOWriteBytes});
                     }
@@ -1501,22 +1506,23 @@ namespace {
                     }
                 }
 #endif
+                // This process's totals as an earlier capture saved them. Its rates are averaged from them if they are at least
+                // fMinimumAveragingInterval old; if sooner this capture gives none, and leaves them: else captures that close
+                // together would never give any
+                optional<PerfStats_> saved = _fContext->cget ()->fMap.Lookup (pid);
+                const PerfStats_*    was   = saved and now - saved->fCapturedAt >= _fOptions.fMinimumAveragingInterval ? &*saved : nullptr;
                 if (not processInfo.fCombinedIOReadRate.has_value () or not processInfo.fCombinedIOWriteRate.has_value () or
                     not processInfo.fAverageCPUTimeUsed.has_value ()) {
-                    if (optional<PerfStats_> p = _fContext->cget ()->fMap.Lookup (pid)) {
-                        auto diffTime = now - p->fCapturedAt;
-                        if (diffTime >= _fOptions.fMinimumAveragingInterval) {
-                            if (p->fCombinedIOReadBytes and processInfo.fCombinedIOReadBytes) {
-                                processInfo.fCombinedIOReadRate = (*processInfo.fCombinedIOReadBytes - *p->fCombinedIOReadBytes) / diffTime.count ();
-                            }
-                            if (p->fCombinedIOWriteBytes and processInfo.fCombinedIOWriteBytes) {
-                                processInfo.fCombinedIOWriteRate =
-                                    (*processInfo.fCombinedIOWriteBytes - *p->fCombinedIOWriteBytes) / diffTime.count ();
-                            }
-                            if (p->fTotalCPUTimeEverUsed and processInfo.fTotalCPUTimeEverUsed) {
-                                processInfo.fAverageCPUTimeUsed =
-                                    (*processInfo.fTotalCPUTimeEverUsed - *p->fTotalCPUTimeEverUsed) / diffTime.count ();
-                            }
+                    if (was != nullptr) {
+                        auto diffTime = now - was->fCapturedAt;
+                        if (was->fCombinedIOReadBytes and processInfo.fCombinedIOReadBytes) {
+                            processInfo.fCombinedIOReadRate = (*processInfo.fCombinedIOReadBytes - *was->fCombinedIOReadBytes) / diffTime.count ();
+                        }
+                        if (was->fCombinedIOWriteBytes and processInfo.fCombinedIOWriteBytes) {
+                            processInfo.fCombinedIOWriteRate = (*processInfo.fCombinedIOWriteBytes - *was->fCombinedIOWriteBytes) / diffTime.count ();
+                        }
+                        if (was->fTotalCPUTimeEverUsed and processInfo.fTotalCPUTimeEverUsed) {
+                            processInfo.fAverageCPUTimeUsed = (*processInfo.fTotalCPUTimeEverUsed - *was->fTotalCPUTimeEverUsed) / diffTime.count ();
                         }
                     }
 #if 0
@@ -1534,9 +1540,14 @@ namespace {
 #endif
                 }
 
-                // So next time we can compute 'diffs'
-                newContextStats.Add (pid, PerfStats_{now, processInfo.fTotalCPUTimeEverUsed, processInfo.fCombinedIOReadBytes,
-                                                     processInfo.fCombinedIOWriteBytes});
+                if (saved and was == nullptr) {
+                    newContextStats.Add (pid, *saved);
+                }
+                else {
+                    // So next time we can compute 'diffs'
+                    newContextStats.Add (pid, PerfStats_{now, processInfo.fTotalCPUTimeEverUsed, processInfo.fCombinedIOReadBytes,
+                                                         processInfo.fCombinedIOWriteBytes});
+                }
 
                 results.Add (pid, processInfo);
             }

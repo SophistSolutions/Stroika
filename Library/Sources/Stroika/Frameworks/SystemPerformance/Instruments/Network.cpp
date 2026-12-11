@@ -129,7 +129,8 @@ namespace {
     using InstrumentRepBase_ = SystemPerformance::Support::InstrumentRep_COMMON<Options, CONTEXT>;
 
     struct _Context : SystemPerformance::Support::Context {
-        // The totals as of the capture before - each interface's, and the host's TCP ones: the rates are averaged from them
+        // The totals the next capture's rates are averaged from - each interface's, and the host's TCP ones. A capture sooner than
+        // fMinimumAveragingInterval after them gives no rates, and leaves them: else captures that close together would never give any
         struct Totals {
             Mapping<String, IOStatistics> fInterfaces; // by fInterfaceID
             IOStatistics                  fHostTCP;
@@ -189,8 +190,8 @@ namespace {
 #if qSupportProcNet_
         void Read_proc_net_dev_ (Collection<InterfaceInfo>* interfaceResults)
         {
-            SystemInterfacesMgr systemInterfacesMgr;
             RequireNotNull (interfaceResults);
+            const auto systemInterfaces = SystemInterfacesMgr{}.GetAll (); // once, not a GetById - which reads them all - for each line
             DataExchange::Variant::CharacterDelimitedLines::Reader reader{{':', ' ', '\t'}};
             static const filesystem::path                          kProcFileName_{"/proc/net/dev"};
             //static    const String kProcFileName_ { L"c:\\Sandbox\\VMSharedFolder\\proc-net-dev"sv };
@@ -210,7 +211,7 @@ namespace {
                 if (line.size () >= 17) {
                     constexpr int kOffset2XMit_ = 8;
                     InterfaceInfo ii;
-                    if (auto info = systemInterfacesMgr.GetById (line[0])) {
+                    if (auto info = systemInterfaces.Lookup (line[0])) {
                         ii.fInterface = *info;
                     }
                     else {
@@ -229,41 +230,6 @@ namespace {
                 }
                 else {
                     DbgTrace ("Line {} bad in file {}"_f, nLine, kProcFileName_);
-                }
-            }
-        }
-        void Read_proc_net_netstat_ (IOStatistics* accumSummary)
-        {
-            AssertNotReached (); // don't use this for now
-            RequireNotNull (accumSummary);
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
-            static const filesystem::path                          kProcFileName_{"/proc/net/netstat"};
-            // Note - /procfs files always unseekable
-            bool                    firstTime = true;
-            Mapping<String, size_t> labelMap;
-            for (const Sequence<String>& line :
-                 reader.ReadMatrix (IO::FileSystem::FileInputStream::New (kProcFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
-                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-                    DbgTrace ("in Instruments::Network::Info Read_proc_net_netstat_ linesize={}, line[0]={}"_f, line.size (),
-                              line.empty () ? ""_k : line[0]);
-                }
-                if (line.size () >= 2 and line[0].Trim () == "TcpExt:"sv) {
-                    if (firstTime) {
-                        size_t idx = 0;
-                        for (const String& i : line) {
-                            labelMap.Add (i.Trim (), idx++);
-                        }
-                        firstTime = false;
-                    }
-                    else {
-                        // @todo must sum several fields - NYI
-                        if (auto oTCPSynRetransIdx = labelMap.Lookup ("TCPSynRetrans"sv)) {
-                            if (*oTCPSynRetransIdx < line.length ()) {
-                                uint64_t TCPSynRetrans = Characters::Number::ParseQuietly<uint64_t> (line[*oTCPSynRetransIdx]).value_or (0);
-                                accumSummary->fTotalTCPRetransmittedSegments = TCPSynRetrans;
-                            }
-                        }
-                    }
                 }
             }
         }
@@ -426,7 +392,7 @@ namespace {
 
             Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
             _Context&                         context     = contextLock.rwref ();
-            // the rates are averaged since the capture before - if that was at least fMinimumAveragingInterval ago
+            // the rates are averaged since fLast - if that was at least fMinimumAveragingInterval ago
             const _Context::Totals* was = context.fLast and now - context.fLast->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fLast : nullptr;
             Collection<InterfaceInfo>     results;
             Mapping<String, IOStatistics> totals;
@@ -445,7 +411,9 @@ namespace {
                 SetRates_ (was->fHostTCP, now - was->fAt, &hostTCP);
             }
             summary += hostTCP; // the TCP counts are the host's, not any interface's (@see IOStatistics::fTotalTCPSegments)
-            context.fLast = _Context::Totals{totals, hostTCP, now};
+            if (was != nullptr or not context.fLast) {
+                context.fLast = _Context::Totals{totals, hostTCP, now};
+            }
             _NoteCompletedCapture (context, now);
             return Info{results, summary};
         }

@@ -238,8 +238,17 @@ namespace {
         double fWeightedTimeInQSeconds; // see https://www.kernel.org/doc/Documentation/block/stat.txt  time_in_queue (product of the number of milliseconds times the number of requests waiting)
     };
     struct _Context : SystemPerformance::Support::Context {
-        Mapping<String, uint32_t>            fDeviceName2SectorSizeMap_;
+        Mapping<String, uint32_t> fDeviceName2SectorSizeMap_;
+        // Each device's totals as of the capture before: the bytes and transfers since then are counted from them
         optional<Mapping<dev_t, PerfStats_>> fDiskPerfStats_;
+        // Each device's totals the next capture's queue lengths are averaged from, and when they were read. A capture sooner than
+        // fMinimumAveragingInterval after them gives no queue lengths, and leaves them: else captures that close together would
+        // never give any
+        struct QLengthBaseline {
+            Mapping<dev_t, PerfStats_> fDiskPerfStats;
+            Time::TimePointSeconds     fAt;
+        };
+        optional<QLengthBaseline> fQLengthBaseline_;
     };
 
     struct InstrumentRep_Linux_ : InstrumentRepBase_<_Context> {
@@ -317,12 +326,22 @@ namespace {
         nonvirtual void ReadAndApplyProcFS_diskstats_ (Mapping<MountedFilesystemNameType, MountedFilesystemInfoType>* volumes)
         {
             try {
-                Mapping<dev_t, PerfStats_> diskStats            = ReadProcFS_diskstats_ ();
-                Time::DurationSeconds      timeSinceLastMeasure = Time::GetTickCount () - _GetCaptureContextTime ();
+                Mapping<dev_t, PerfStats_>           diskStats = ReadProcFS_diskstats_ ();
+                Time::TimePointSeconds               now       = Time::GetTickCount ();
+                optional<Mapping<dev_t, PerfStats_>> before;
+                optional<_Context::QLengthBaseline>  qLengthBaseline;
+                {
+                    Synchronized<_Context>::ReadLock contextLock = _fContext->cget ();
+                    before                                       = contextLock->fDiskPerfStats_;
+                    qLengthBaseline                              = contextLock->fQLengthBaseline_;
+                }
+                // the queue lengths are averaged since qLengthBaseline - if that was at least fMinimumAveragingInterval ago
+                const _Context::QLengthBaseline* qWas =
+                    qLengthBaseline and now - qLengthBaseline->fAt >= _fOptions.fMinimumAveragingInterval ? &*qLengthBaseline : nullptr;
                 for (Iterator<KeyValuePair<MountedFilesystemNameType, MountedFilesystemInfoType>> i = volumes->begin (); i != volumes->end (); ++i) {
                     MountedFilesystemInfoType vi = i->fValue;
                     if (vi.fDeviceOrVolumeName.has_value ()) {
-                        if (_fContext->cget ()->fDiskPerfStats_) {
+                        if (before) {
                             String devNameLessSlashes = *vi.fDeviceOrVolumeName;
                             size_t i                  = devNameLessSlashes.rfind ('/');
                             if (i != string::npos) {
@@ -338,35 +357,35 @@ namespace {
                                     continue;
                                 }
                             }
-                            optional<PerfStats_> oOld = _fContext->cget ()->fDiskPerfStats_->Lookup (useDevT);
+                            optional<PerfStats_> oOld = before->Lookup (useDevT);
                             optional<PerfStats_> oNew = diskStats.Lookup (useDevT);
                             if (oOld.has_value () and oNew.has_value ()) {
-                                unsigned int sectorSizeTmpHack = GetSectorSize_ (devNameLessSlashes);
-                                IOStatsType  readStats;
+                                unsigned int         sectorSizeTmpHack = GetSectorSize_ (devNameLessSlashes);
+                                optional<PerfStats_> oQOld             = qWas == nullptr ? nullopt : qWas->fDiskPerfStats.Lookup (useDevT);
+                                IOStatsType          readStats;
                                 readStats.fBytesTransferred = (oNew->fSectorsRead - oOld->fSectorsRead) * sectorSizeTmpHack;
                                 readStats.fTotalTransfers   = oNew->fReadsCompleted - oOld->fReadsCompleted;
-                                if (timeSinceLastMeasure > _fOptions.fMinimumAveragingInterval) {
-                                    readStats.fQLength = (oNew->fTimeSpentReading - oOld->fTimeSpentReading) / timeSinceLastMeasure.count ();
+                                if (oQOld) {
+                                    readStats.fQLength = (oNew->fTimeSpentReading - oQOld->fTimeSpentReading) / (now - qWas->fAt).count ();
                                 }
 
                                 IOStatsType writeStats;
                                 writeStats.fBytesTransferred = (oNew->fSectorsWritten - oOld->fSectorsWritten) * sectorSizeTmpHack;
                                 writeStats.fTotalTransfers   = oNew->fWritesCompleted - oOld->fWritesCompleted;
-                                if (timeSinceLastMeasure > _fOptions.fMinimumAveragingInterval) {
-                                    writeStats.fQLength = (oNew->fTimeSpentWriting - oOld->fTimeSpentWriting) / timeSinceLastMeasure.count ();
+                                if (oQOld) {
+                                    writeStats.fQLength = (oNew->fTimeSpentWriting - oQOld->fTimeSpentWriting) / (now - qWas->fAt).count ();
                                 }
 
                                 IOStatsType combinedStats;
                                 combinedStats.fBytesTransferred = *readStats.fBytesTransferred + *writeStats.fBytesTransferred;
                                 combinedStats.fTotalTransfers   = *readStats.fTotalTransfers + *writeStats.fTotalTransfers;
-                                combinedStats.fQLength          = *readStats.fQLength + *writeStats.fQLength;
 
                                 vi.fReadIOStats  = readStats;
                                 vi.fWriteIOStats = writeStats;
                                 // @todo DESCRIBE divide by time between 2 and * 1000 - NYI
-                                if (timeSinceLastMeasure > _fOptions.fMinimumAveragingInterval) {
+                                if (oQOld) {
                                     combinedStats.fQLength =
-                                        ((oNew->fWeightedTimeInQSeconds - oOld->fWeightedTimeInQSeconds) / timeSinceLastMeasure.count ());
+                                        ((oNew->fWeightedTimeInQSeconds - oQOld->fWeightedTimeInQSeconds) / (now - qWas->fAt).count ());
                                 }
                                 vi.fCombinedIOStats = combinedStats;
                             }
@@ -374,7 +393,13 @@ namespace {
                     }
                     volumes->Update (i, vi, &i);
                 }
-                _fContext->rwget ()->fDiskPerfStats_ = diskStats;
+                {
+                    Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
+                    contextLock->fDiskPerfStats_                  = diskStats;
+                    if (qWas != nullptr or not qLengthBaseline) {
+                        contextLock->fQLengthBaseline_ = _Context::QLengthBaseline{diskStats, now};
+                    }
+                }
             }
             catch (...) {
                 DbgTrace ("Exception gathering procfs disk io stats: {}"_f, current_exception ());

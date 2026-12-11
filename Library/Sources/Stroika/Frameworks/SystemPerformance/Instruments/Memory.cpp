@@ -127,10 +127,15 @@ namespace {
 #if qStroika_Platform_Linux
 namespace {
     struct _Context : SystemPerformance::Support::Context {
-        uint64_t               fSaved_MajorPageFaultsSinceBoot{};
-        uint64_t               fSaved_MinorPageFaultsSinceBoot{};
-        uint64_t               fSaved_PageOutsSinceBoot{};
-        Time::TimePointSeconds fSaved_VMPageStats_At{};
+        // The totals the next capture's rates are averaged from, and when they were read. A capture sooner than
+        // fMinimumAveragingInterval after them gives no rates, and leaves them: else captures that close together would never give any
+        struct Baseline {
+            optional<uint64_t>     fMajorPageFaultsSinceBoot;
+            optional<uint64_t>     fMinorPageFaultsSinceBoot;
+            optional<uint64_t>     fPageOutsSinceBoot;
+            Time::TimePointSeconds fAt;
+        };
+        optional<Baseline> fBaseline;
     };
 
     struct InstrumentRep_Linux_ : InstrumentRepBase_<_Context> {
@@ -269,24 +274,29 @@ namespace {
                 if (pgfault and updateResult->fPaging.fMajorPageFaultsSinceBoot) {
                     updateResult->fPaging.fMinorPageFaultsSinceBoot = *pgfault - *updateResult->fPaging.fMajorPageFaultsSinceBoot;
                 }
-                auto doAve_ = [this] (Time::TimePointSeconds savedVMPageStatsAt, Time::TimePointSeconds now, uint64_t* savedBaseline,
-                                      optional<uint64_t> faultsSinceBoot, optional<double>* faultsPerSecond) {
-                    if (faultsSinceBoot) {
-                        if (now - savedVMPageStatsAt >= _fOptions.fMinimumAveragingInterval) {
-                            *faultsPerSecond = (*faultsSinceBoot - *savedBaseline) / (now - savedVMPageStatsAt).count ();
-                        }
-                        *savedBaseline = *faultsSinceBoot;
-                    }
-                };
                 Synchronized<_Context>::WriteLock contextLock = _fContext->rwget ();
-                _Context*                         ctx         = &contextLock.rwref ();
-                doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MinorPageFaultsSinceBoot,
-                        updateResult->fPaging.fMinorPageFaultsSinceBoot, &updateResult->fPaging.fMinorPageFaultsPerSecond);
-                doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_MajorPageFaultsSinceBoot,
-                        updateResult->fPaging.fMajorPageFaultsSinceBoot, &updateResult->fPaging.fMajorPageFaultsPerSecond);
-                doAve_ (ctx->fSaved_VMPageStats_At, now, &ctx->fSaved_PageOutsSinceBoot, updateResult->fPaging.fPageOutsSinceBoot,
-                        &updateResult->fPaging.fPageOutsPerSecond);
-                ctx->fSaved_VMPageStats_At = now;
+                _Context&                         context     = contextLock.rwref ();
+                // the rates are averaged since the baseline - if that was at least fMinimumAveragingInterval ago
+                const _Context::Baseline* was =
+                    context.fBaseline and now - context.fBaseline->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fBaseline : nullptr;
+                if (was != nullptr) {
+                    // the rate a total grew at since the baseline; none if either is missing, or it went back
+                    auto rate = [&] (optional<uint64_t> wasTotal, optional<uint64_t> nowTotal) -> optional<double> {
+                        if (wasTotal and nowTotal and *wasTotal <= *nowTotal) {
+                            return static_cast<double> (*nowTotal - *wasTotal) / (now - was->fAt).count ();
+                        }
+                        return nullopt;
+                    };
+                    updateResult->fPaging.fMinorPageFaultsPerSecond =
+                        rate (was->fMinorPageFaultsSinceBoot, updateResult->fPaging.fMinorPageFaultsSinceBoot);
+                    updateResult->fPaging.fMajorPageFaultsPerSecond =
+                        rate (was->fMajorPageFaultsSinceBoot, updateResult->fPaging.fMajorPageFaultsSinceBoot);
+                    updateResult->fPaging.fPageOutsPerSecond = rate (was->fPageOutsSinceBoot, updateResult->fPaging.fPageOutsSinceBoot);
+                }
+                if (was != nullptr or not context.fBaseline) {
+                    context.fBaseline = _Context::Baseline{updateResult->fPaging.fMajorPageFaultsSinceBoot, updateResult->fPaging.fMinorPageFaultsSinceBoot,
+                                                           updateResult->fPaging.fPageOutsSinceBoot, now};
+                }
             }
         }
     };
