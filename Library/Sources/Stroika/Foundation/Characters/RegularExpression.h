@@ -123,7 +123,7 @@ namespace Stroika::Foundation::Characters {
         {
         }
     };
-    Stroika_ATTRIBUTE_NEVER_DESTROYED inline const RegularExpression& RegularExpression::kNONE = *new RegularExpression{"(?!)"sv};
+    Stroika_ATTRIBUTE_NEVER_DESTROYED inline const RegularExpression& RegularExpression::kNONE = *new RegularExpression{};
     Stroika_ATTRIBUTE_NEVER_DESTROYED inline const RegularExpression& RegularExpression::kAny  = *new RegularExpression{".*"sv};
 
     /**
