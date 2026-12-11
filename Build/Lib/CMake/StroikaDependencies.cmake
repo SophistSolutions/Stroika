@@ -55,7 +55,12 @@ endif ()
 if (NOT STROIKA_FEATURE_LibCurl STREQUAL "no" AND NOT TARGET Stroika::curl)
     StroikaInstalledLibrary_ (curl curl)
     set_target_properties (Stroika::curl PROPERTIES INTERFACE_COMPILE_DEFINITIONS CURL_STATICLIB)
-    target_link_libraries (Stroika::curl INTERFACE OpenSSL::SSL OpenSSL::Crypto zstd::libzstd_static ${StroikaDependencies_zlib_})
+    # its TLS is OpenSSL, where the configuration has it - else curl is built --without-ssl (ThirdPartyComponents/curl)
+    set (StroikaDependencies_curlTLS_)
+    if (NOT STROIKA_FEATURE_OpenSSL STREQUAL "no")
+        set (StroikaDependencies_curlTLS_ OpenSSL::SSL OpenSSL::Crypto)
+    endif ()
+    target_link_libraries (Stroika::curl INTERFACE ${StroikaDependencies_curlTLS_} zstd::libzstd_static ${StroikaDependencies_zlib_})
     # and whatever else curl's build found and used (on a Mac, Homebrew's libidn2 and brotli, and macOS frameworks): its
     # libcurl.pc's static link requirements, as make's links take them - each .pc file's prefix where it is now
     # (--define-prefix), as each names where it was installed first, and Stroika's installation may be elsewhere
