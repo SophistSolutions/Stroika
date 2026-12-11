@@ -95,12 +95,6 @@ using Instruments::Process::ProcessType;
 #define qUseCreateToolhelp32SnapshotToCountThreads_ qStroika_Platform_Windows
 #endif
 
-// Still maybe needed for thread count -- but check with ifdefs
-#define qUseWMICollectionSupport_ 0
-#ifndef qUseWMICollectionSupport_
-#define qUseWMICollectionSupport_ qStroika_Platform_Windows && (!qUseCreateToolhelp32SnapshotToCountThreads_ and !qUseWinInternalSupport_)
-#endif
-
 #if qUseWinInternalSupport_
 #if 1
 //avoid redef warnings... maybe not needed -
@@ -120,12 +114,6 @@ using Instruments::Process::ProcessType;
 #if defined(_MSC_VER)
 #pragma comment(lib, "Ntdll.lib") // Use #pragma comment lib instead of explicit entry in the lib entry of the project file
 #endif
-#endif
-
-#if qUseWMICollectionSupport_
-#include "Stroika/Frameworks/SystemPerformance/Support/WMICollector.h"
-
-using SystemPerformance::Support::WMICollector;
 #endif
 
 #if defined(_MSC_VER)
@@ -1235,21 +1223,6 @@ namespace {
 }
 #endif
 
-#if qUseWMICollectionSupport_
-namespace {
-    const String kProcessID_{"ID Process"sv};
-    const String kThreadCount_{"Thread Count"sv};
-    const String kIOReadBytesPerSecond_{"IO Read Bytes/sec"sv};
-    const String kIOWriteBytesPerSecond_{"IO Write Bytes/sec"sv};
-    const String kPercentProcessorTime_{"% Processor Time"sv}; // % Processor Time is the percentage of elapsed time that all of process threads
-    // used the processor to execution instructions. An instruction is the basic unit of
-    // execution in a computer, a thread is the object that executes instructions, and a
-    // process is the object created when a program is run. Code executed to handle some
-    // hardware interrupts and trap conditions are included in this count.
-    const String kElapsedTime_{"Elapsed Time"sv}; // The total elapsed time, in seconds, that this process has been running.
-}
-#endif
-
 #if qStroika_Platform_Windows
 namespace {
     struct PerfStats_ {
@@ -1259,16 +1232,6 @@ namespace {
         optional<double>          fCombinedIOWriteBytes;
     };
     struct _Context : ModuleCommonContext_ {
-#if qUseWMICollectionSupport_
-        WMICollector fProcessWMICollector_{"Process"sv,
-                                           {WMICollector::kWildcardInstance},
-                                           { kProcessID_,
-                                             kThreadCount_,
-                                             kIOReadBytesPerSecond_,
-                                             kIOWriteBytesPerSecond_,
-                                             kPercentProcessorTime_,
-                                             kElapsedTime_ }};
-#endif
         Mapping<pid_t, PerfStats_> fMap;
     };
 
@@ -1278,35 +1241,8 @@ namespace {
 
         ProcessMapType _InternalCapture ()
         {
-#if qUseWMICollectionSupport_
-            processWMICollectorLock               = fProcessWMICollector_.rwget ();
-            TimePointSeconds timeOfPrevCollection = processWMICollectorLock.rwref ().GetTimeOfLastCollection ();
-            IgnoreExceptionsForCall (processWMICollectorLock.rwref ().Collect ()); // hack cuz no way to copy
-            DurationSeconds timeCollecting{processWMICollectorLock.rwref ().GetTimeOfLastCollection () - timeOfPrevCollection};
-
-            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-                for (const String& i : processWMICollectorLock.rwref ().GetAvailableInstances ()) {
-                    DbgTrace ("WMI instance name {}"_f, i);
-                }
-            }
-
-            // NOTE THIS IS BUGGY - MUST READ BACK AS INT NOT DOUBLE
-            Mapping<pid_t, String> pid2InstanceMap;
-            for (const KeyValuePair<String, double>& i : processWMICollectorLock.rwref ().GetCurrentValues (kProcessID_)) {
-                pid2InstanceMap.Add (static_cast<int> (i.fValue), i.fKey);
-            }
-#endif
-
             SetPrivilegeInContext_ s{SE_DEBUG_NAME, SetPrivilegeInContext_::eIgnoreError};
             ProcessMapType         results;
-
-#if qUseWMICollectionSupport_
-            Mapping<String, double> threadCounts_ByPID         = processWMICollectorLock.rwref ().GetCurrentValues (kThreadCount_);
-            Mapping<String, double> ioReadBytesPerSecond_ByPID = processWMICollectorLock.rwref ().GetCurrentValues (kIOReadBytesPerSecond_);
-            Mapping<String, double> ioWriteBytesPerSecond_ByPID = processWMICollectorLock.rwref ().GetCurrentValues (kIOWriteBytesPerSecond_);
-            Mapping<String, double> pctProcessorTime_ByPID = processWMICollectorLock.rwref ().GetCurrentValues (kPercentProcessorTime_);
-            Mapping<String, double> processStartAt_ByPID   = processWMICollectorLock.rwref ().GetCurrentValues (kElapsedTime_);
-#endif
 
             TimePointSeconds now{Time::GetTickCount ()};
 
@@ -1484,28 +1420,6 @@ namespace {
 #endif
                     }
                 }
-#if qUseWMICollectionSupport_
-                {
-                    String instanceVal = pid2InstanceMap.LookupValue (pid);
-                    if (auto o = threadCounts_ByPID.Lookup (instanceVal)) {
-                        processInfo.fThreadCount = static_cast<unsigned int> (*o);
-                    }
-                    if (auto o = ioReadBytesPerSecond_ByPID.Lookup (instanceVal)) {
-                        processInfo.fCombinedIOReadRate = *o;
-                    }
-                    if (auto o = ioWriteBytesPerSecond_ByPID.Lookup (instanceVal)) {
-                        processInfo.fCombinedIOWriteRate = *o;
-                    }
-                    if (auto o = pctProcessorTime_ByPID.Lookup (instanceVal)) {
-                        processInfo.fAverageCPUTimeUsed = *o * 100.0;
-                    }
-                    if (grabStaticData) {
-                        if (auto o = processStartAt_ByPID.Lookup (instanceVal)) {
-                            processInfo.fProcessStartedAt = DateTime::Now ().AddSeconds (-static_cast<time_t> (*o));
-                        }
-                    }
-                }
-#endif
                 // This process's totals as an earlier capture saved them. Its rates are averaged from them if they are at least
                 // fMinimumAveragingInterval old; if sooner this capture gives none, and leaves them: else captures that close
                 // together would never give any
