@@ -10,6 +10,7 @@
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/StreamReader.h"
+#include "Stroika/Foundation/Streams/TextToBinary.h"
 
 #include "Reader.h"
 
@@ -50,7 +51,8 @@ public:
     virtual VariantValue Read (const InputStream::Ptr<Character>& in) const override
     {
         // Treat a string as mapped to UTF-8 and interpret that, not sure if thats they best thing todo - maybe disallow/throw?
-        return Read (Streams::TextToBinary::Reader::New (in));
+        // Seekable, as ReadAssociation's StreamReader requires
+        return Read (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable));
     }
     nonvirtual Association<String, String> ReadAssociation (const InputStream::Ptr<byte>& in) const
     {
@@ -94,4 +96,9 @@ FormURLEncoded::Reader::Reader ()
 Association<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<byte>& in) const
 {
     return Debug::UncheckedDynamicCast<const Rep_&> (_ConstGetRep ()).ReadAssociation (in);
+}
+
+Association<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<Character>& in) const
+{
+    return ReadAssociation (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable)); // the text as UTF-8, as Read takes it
 }

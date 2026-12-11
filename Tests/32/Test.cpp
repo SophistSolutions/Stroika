@@ -711,8 +711,16 @@ namespace {
             DbgTrace ("roundTripped={}"_f, roundTripped);
             EXPECT_EQ (a, Variant::FormURLEncoded::Reader{}.ReadAssociation (roundTripped));
         };
+        auto t2 = [] () {
+            // from text too - a String - read as UTF-8
+            Association<String, String> a = Variant::FormURLEncoded::Reader{}.ReadAssociation (String{"a=1&b=%41"});
+            EXPECT_EQ (a.LookupOneValue ("a"), "1");
+            EXPECT_EQ (a.LookupOneValue ("b"), "A");
+            EXPECT_EQ (Variant::FormURLEncoded::Writer{}.WriteAsBLOB (Variant::FormURLEncoded::Reader{}.Read (String{"a=1&b=%41"})).As<string> (), "a=1&b=A");
+        };
 
         t1 ();
+        t2 ();
     }
 }
 
