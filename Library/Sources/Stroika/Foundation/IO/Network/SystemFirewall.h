@@ -82,6 +82,13 @@ namespace Stroika::Foundation::IO::Network::SystemFirewall {
 
     public:
         /**
+         *  Remove the rule named ruleName: true if there was one, false if there was none. Throws for any other failure (not
+         *  running as administrator, say), as Register does.
+         */
+        nonvirtual bool Unregister (const String& ruleName);
+
+    public:
+        /**
          */
         nonvirtual optional<Rule> Lookup (const String& ruleName) const;
 

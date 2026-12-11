@@ -203,8 +203,14 @@ bool SystemFirewall::Manager::Register (const Rule& rule)
     ThrowIfErrorHRESULT (pFwRule->put_Description (SmartBSTR{rule.fDescription.As<wstring> ().c_str ()}));
     ThrowIfErrorHRESULT (pFwRule->put_ApplicationName (SmartBSTR{rule.fApplication.c_str ()}));
     ThrowIfErrorHRESULT (pFwRule->put_Protocol (rule.fProtocol));
-    ThrowIfErrorHRESULT (pFwRule->put_LocalPorts (SmartBSTR{rule.fLocalPorts.As<wstring> ().c_str ()}));
-    ThrowIfErrorHRESULT (pFwRule->put_RemotePorts (SmartBSTR{rule.fRemotePorts.As<wstring> ().c_str ()}));
+    // ports only where the protocol has them: Windows refuses them on any other - an ICMP rule's, say
+    if (rule.fProtocol == NET_FW_IP_PROTOCOL_TCP or rule.fProtocol == NET_FW_IP_PROTOCOL_UDP) {
+        ThrowIfErrorHRESULT (pFwRule->put_LocalPorts (SmartBSTR{rule.fLocalPorts.As<wstring> ().c_str ()}));
+        ThrowIfErrorHRESULT (pFwRule->put_RemotePorts (SmartBSTR{rule.fRemotePorts.As<wstring> ().c_str ()}));
+    }
+    else {
+        Require (rule.fLocalPorts.empty () and rule.fRemotePorts.empty ());
+    }
     ThrowIfErrorHRESULT (pFwRule->put_Direction (rule.fDirection));
     ThrowIfErrorHRESULT (pFwRule->put_Grouping (SmartBSTR{rule.fGroup.As<wstring> ().c_str ()}));
     ThrowIfErrorHRESULT (pFwRule->put_Profiles (rule.fProfileMask));
@@ -216,6 +222,32 @@ bool SystemFirewall::Manager::Register (const Rule& rule)
     ThrowIfErrorHRESULT (pFwRules->Add (pFwRule));
 #endif
     return true;
+}
+
+bool SystemFirewall::Manager::Unregister (const String& ruleName)
+{
+    Debug::TraceContextBumper ctx{"SystemFirewall::Manager::Unregister", "ruleName={}"_f, ruleName};
+#if qStroika_Platform_Windows
+    COMInitializer          comInitializeContext{COINIT_APARTMENTTHREADED};
+    INetFwPolicy2*          pNetFwPolicy2     = nullptr;
+    INetFwRules*            pFwRules          = nullptr;
+    [[maybe_unused]] auto&& cleanupCOMObjects = Execution::Finally ([=] () noexcept {
+        if (pFwRules != nullptr) {
+            pFwRules->Release ();
+        }
+        if (pNetFwPolicy2 != nullptr) {
+            pNetFwPolicy2->Release ();
+        }
+    });
+    ThrowIfErrorHRESULT (::CoCreateInstance (__uuidof (NetFwPolicy2), nullptr, CLSCTX_INPROC_SERVER, __uuidof (INetFwPolicy2), (void**)&pNetFwPolicy2));
+    ThrowIfErrorHRESULT (pNetFwPolicy2->get_Rules (&pFwRules));
+    if (not ReadRule_ (pFwRules, ruleName)) {
+        return false;
+    }
+    ThrowIfErrorHRESULT (pFwRules->Remove (SmartBSTR{ruleName.As<wstring> ().c_str ()}));
+    return true;
+#endif
+    return false;
 }
 
 optional<Rule> SystemFirewall::Manager::Lookup (const String& ruleName) const

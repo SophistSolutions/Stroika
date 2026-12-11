@@ -41,9 +41,11 @@
 #include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/IO/Network/CIDR.h"
@@ -57,6 +59,7 @@
 #include "Stroika/Foundation/IO/Network/Listener.h"
 #include "Stroika/Foundation/IO/Network/Neighbors.h"
 #include "Stroika/Foundation/IO/Network/SocketStream.h"
+#include "Stroika/Foundation/IO/Network/SystemFirewall.h"
 #include "Stroika/Foundation/IO/Network/URI.h"
 #include "Stroika/Foundation/Memory/Optional.h"
 #include "Stroika/Foundation/Memory/StackBuffer.h"
@@ -1188,6 +1191,53 @@ GTEST_TEST (Foundation_IO_Network, Test3_ReceiveFromNegativeTimeout_)
         EXPECT_TRUE (e.code () == errc::timed_out) << e.what ();
     }
     EXPECT_LT (Time::GetTickCount () - start, 5s);
+}
+
+/*
+ *  A firewall rule for a protocol without ports - ICMP's - registers, and unregisters. Changing the firewall needs an
+ *  administrator, and a firewall service: where a plain TCP rule cannot be registered either, nothing is tested.
+ */
+GTEST_TEST (Foundation_IO_Network, SystemFirewall_RuleWithoutPorts_)
+{
+#if qStroika_Platform_Windows
+    Debug::TraceContextBumper ctx{"SystemFirewall_RuleWithoutPorts_"};
+    SystemFirewall::Manager   m;
+    auto                      ruleFor = [] (const String& name, NET_FW_IP_PROTOCOL_ protocol, const String& ports) {
+        return SystemFirewall::Rule{.fName        = name,
+                                    .fDescription = "Stroika's Tests/43 - removed as it ends"sv,
+                                    .fGroup       = "Stroika-Test43"sv,
+                                    .fApplication = Execution::GetEXEPath (),
+                                    .fProfileMask = NET_FW_PROFILE2_ALL,
+                                    .fDirection   = NET_FW_RULE_DIR_IN,
+                                    .fProtocol    = protocol,
+                                    .fLocalPorts  = ports,
+                                    .fRemotePorts = {},
+                                    .fAction      = NET_FW_ACTION_ALLOW,
+                                    .fEnabled     = true};
+    };
+    const SystemFirewall::Rule tcp     = ruleFor ("Stroika-Test43-TCP"sv, NET_FW_IP_PROTOCOL_TCP, "40999"sv);
+    const SystemFirewall::Rule icmp    = ruleFor ("Stroika-Test43-ICMP"sv, static_cast<NET_FW_IP_PROTOCOL_> (1) /* ICMPv4 */, {});
+    [[maybe_unused]] auto&&    cleanup = Execution::Finally ([&] () noexcept {
+        IgnoreExceptionsForCall ((void)m.Unregister (tcp.fName));
+        IgnoreExceptionsForCall ((void)m.Unregister (icmp.fName));
+    });
+    try {
+        (void)m.Register (tcp);
+    }
+    catch (...) {
+        Stroika::Frameworks::Test::WarnTestIssue (
+            "SystemFirewall_RuleWithoutPorts_: no rule can be registered here: {}"_f(Characters::ToString (current_exception ())));
+        GTEST_SKIP ();
+    }
+    EXPECT_TRUE (m.Register (icmp));
+    EXPECT_FALSE (m.Register (icmp)); // there already, unchanged
+    EXPECT_TRUE (m.Lookup (icmp.fName).has_value ());
+    EXPECT_TRUE (m.Unregister (icmp.fName));
+    EXPECT_FALSE (m.Lookup (icmp.fName).has_value ());
+    EXPECT_FALSE (m.Unregister (icmp.fName));
+#else
+    GTEST_SKIP () << "Windows only";
+#endif
 }
 
 GTEST_TEST (Foundation_IO_Network, Test4_DNS_)
