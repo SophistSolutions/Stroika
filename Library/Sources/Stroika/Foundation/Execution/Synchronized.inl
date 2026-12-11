@@ -965,10 +965,6 @@ namespace Stroika::Foundation::Execution {
     using Tracing_Synchronized_Traits
         [[deprecated ("Since Stroika v3.0d26 - lock tracing was removed - use SynchronizedSupport::DefaultTraits")]] =
             SynchronizedSupport::DefaultTraits<MUTEX>;
-    namespace SynchronizedSupport {
-        template <typename MUTEX>
-        using TracingTraits [[deprecated ("Since Stroika v3.0d26 - lock tracing was removed - use DefaultTraits")]] = DefaultTraits<MUTEX>;
-    }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::operator T () const
     {
