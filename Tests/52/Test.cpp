@@ -110,8 +110,10 @@ namespace {
  *
  */
 
-// Turn this on rarely to calibrate so # runs a good test
-//#define   qPrintOutIfBaselineOffFromOneSecond (!qStroika_Foundation_Debug_AssertionsChecked && defined (_MSC_VER) && defined (WIN32) && !defined (_WIN64))
+namespace {
+    // Turn this on rarely, to calibrate: it says the run count that would make each test's baseline take about a second
+    constexpr bool kPrintOutIfBaselineOffFromOneSecond_ = false;
+}
 
 // My performance expectation numbers WERE calibrated for MSVC (2k13.net) and 32-bit code - until Stroika v3. Now
 // still using visual studio.net as warning baseline, but using 64-bit tests.
@@ -247,12 +249,12 @@ namespace {
         }
         Duration baselineTime    = RunTest_ (baselineT, runCount);
         Duration compareWithTime = RunTest_ (compareWithT, runCount);
-#if qPrintOutIfBaselineOffFromOneSecond
-        if (not NearlyEquals<Duration::rep> (baselineTime.count (), 1, .15)) {
-            cerr << "SUGGESTION: Baseline Time: " << baselineTime.count () << " and runCount = " << runCount
-                 << " so try using runCount = " << int (runCount / baselineTime.count ()) << endl;
+        if constexpr (kPrintOutIfBaselineOffFromOneSecond_) {
+            if (not NearlyEquals<Duration::rep> (baselineTime.count (), 1, .15)) {
+                cerr << "SUGGESTION: Baseline Time: " << baselineTime.count () << " and runCount = " << runCount
+                     << " so try using runCount = " << int (runCount / baselineTime.count ()) << endl;
+            }
         }
-#endif
         printResults (testName, baselineTName, compareWithTName, warnIfPerformanceScoreHigherThan, baselineTime, compareWithTime);
         if constexpr (kPrintOutIfFailsToMeetPerformanceExpectations_) {
             double ratio = compareWithTime.count () / baselineTime.count ();
@@ -273,12 +275,12 @@ namespace {
         }
         baselineTime *= runCount;
         Duration compareWithTime = RunTest_ (compareWithT, runCount);
-#if qPrintOutIfBaselineOffFromOneSecond
-        if (not NearlyEquals<Duration::rep> (baselineTime.count (), 1, .15)) {
-            cerr << "SUGGESTION: Baseline Time: " << baselineTime.count () << " and runCount = " << runCount
-                 << " so try using runCount = " << int (runCount / baselineTime.count ()) << endl;
+        if constexpr (kPrintOutIfBaselineOffFromOneSecond_) {
+            if (not NearlyEquals<Duration::rep> (baselineTime.count (), 1, .15)) {
+                cerr << "SUGGESTION: Baseline Time: " << baselineTime.count () << " and runCount = " << runCount
+                     << " so try using runCount = " << int (runCount / baselineTime.count ()) << endl;
+            }
         }
-#endif
         printResults (testName, "{} seconds"_f(baselineTime.count ()), compareWithTName, warnIfPerformanceScoreHigherThan, baselineTime, compareWithTime);
         if constexpr (kPrintOutIfFailsToMeetPerformanceExpectations_) {
             double ratio = compareWithTime.count () / baselineTime.count ();

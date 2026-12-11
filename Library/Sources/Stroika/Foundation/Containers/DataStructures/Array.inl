@@ -680,7 +680,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             return true;
         }
 #if qStroika_Foundation_Containers_DataStructures_Array_IncludeSlowDebugChecks_
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*_fData};
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this->_fData};
 #endif
         this->Invariant ();
         return this->CurrentIndex () == 0;
@@ -693,7 +693,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
             return true;
         }
 #if qStroika_Foundation_Containers_DataStructures_Array_IncludeSlowDebugChecks_
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*_fData};
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this->_fData};
 #endif
         this->Invariant ();
         return this->CurrentIndex () == this->_fData->fLength_;
@@ -853,7 +853,7 @@ namespace Stroika::Foundation::Containers::DataStructures {
     inline bool Array<T>::BackwardIterator::AtEnd () const noexcept
     {
 #if qStroika_Foundation_Containers_DataStructures_Array_IncludeSlowDebugChecks_
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*_fData};
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{*this->_fData};
 #endif
         this->Invariant ();
         return bool (this->CurrentIndex () == this->_fData->fLength_); // a little queer/confusing, but in C++ only legal extra address is past end, one before start not legal

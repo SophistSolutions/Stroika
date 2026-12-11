@@ -1697,11 +1697,11 @@ void StyledTextIOReader_HTML::HandleHTMLThingyTag_xmp (bool start, const char* t
     StyledTextIOReader_HTML::HandleHTMLThingyTag_tt (start, text, nBytes);
 }
 
-void StyledTextIOReader_HTML::HandleHTMLThingyTagUnknown ([[maybe_unused]] bool start, [[maybe_unused]] const char* text, [[maybe_unused]] size_t nBytes)
+void StyledTextIOReader_HTML::HandleHTMLThingyTagUnknown ([[maybe_unused]] bool start, const char* text, size_t nBytes)
 {
-#if !qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags
-    EmitText (text, nBytes);
-#endif
+    if constexpr (not qStroika_Frameworks_Led_ThrowAwayMostUnknownHTMLTags) {
+        EmitText (MapInputTextToTString (string{text, nBytes}));
+    }
 }
 
 void StyledTextIOReader_HTML::EmitForcedLineBreak ()
