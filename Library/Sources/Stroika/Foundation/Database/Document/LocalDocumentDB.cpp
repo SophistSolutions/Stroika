@@ -276,7 +276,8 @@ namespace {
         }
         virtual uintmax_t GetSpaceConsumed () const override
         {
-            uintmax_t totalSize{};
+            scoped_lock declareContext{fMaybeLock_};
+            uintmax_t   totalSize{};
             // WAG/Weak but adequate Estimate
             for (const KeyValuePair<String, CollectionRep_>& ci : fCollections_) {
                 totalSize += ci.fKey.size () + 3;

@@ -2074,6 +2074,32 @@ namespace {
             EXPECT_GT (spaceFor ({{"m", VariantValue{VVMap_{{"k1", 1}, {"k2", 2}}}}}), spaceFor ({{"m", VariantValue{VVMap_{{"k1", 1}}}}}));
             EXPECT_GT (spaceFor ({{"s", "longer text"}}), spaceFor ({{"s", "text"}}));
         }
+        GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_GetSpaceConsumedWhileAdding)
+        {
+            // On an internally synchronized memory database, GetSpaceConsumed reads the collections while another thread adds to
+            // them - each a whole: a Debug build's container checks catch a read racing a write
+            TraceContextBumper                  ctx{"LocalDocumentDB_MemDB_GetSpaceConsumedWhileAdding"};
+            Database::Document::Connection::Ptr p = LocalDocumentDB::New (LocalDocumentDB::Options{
+                .fInternallySynchronizedLetter = Execution::eInternallySynchronized, .fStorage = LocalDocumentDB::Options::MemoryStorage{}});
+            Database::Document::Collection::Ptr c = p->CreateCollection ("c"sv);
+            atomic<bool>                        added{false};
+            Thread::Ptr                         adder = Thread::New (
+                [&] () {
+                    for (int i = 0; i < 500; ++i) {
+                        (void)c.Add (Database::Document::Document{{"i", i}});
+                    }
+                    added = true;
+                },
+                Thread::eAutoStart);
+            uintmax_t last = 0;
+            while (not added) {
+                uintmax_t now = p.GetSpaceConsumed ();
+                EXPECT_GE (now, last); // only adding: never less
+                last = now;
+            }
+            adder.Join ();
+            EXPECT_GE (p.GetSpaceConsumed (), last);
+        }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage"};
