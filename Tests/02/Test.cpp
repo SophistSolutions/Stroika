@@ -796,6 +796,13 @@ namespace {
                 EXPECT_TRUE (kTestStr_.Matches (kSonosRE_, &match1, &match2) and match1 == "192.168.244.104" and match2 == " - Sonos Play:5");
             }
             {
+                // a group that took no part in the match gives "" (not nullopt)
+                optional<String> a;
+                optional<String> b;
+                EXPECT_TRUE (String{"b"}.Matches ("(a)|(b)"_RegEx, &a, &b) and a == "" and b == "b");
+                EXPECT_EQ (String{"b"}.Matches<2> ("(a)|(b)"_RegEx), make_tuple (""_k, "b"_k));
+            }
+            {
                 String processRunnerOutput = "Praat 6.4.23 (October 27 2024)"sv;
                 String version;
                 EXPECT_EQ ((processRunnerOutput.Matches ("(\\w+)\\s([\\w\\.]+).*"_RegEx, nullptr, &version) ? version : "???"sv), "6.4.23");
@@ -816,6 +823,28 @@ namespace {
                 EXPECT_EQ (testStr2Search.FindEach (regExp)[0], (pair<size_t, size_t>{0, 3}));
             }
             {
+                // FindEach: every match, left to right, each the full match's {start, end} - so SubString (start, end) is its text
+                const String                   kS_{"a1b22c333"};
+                Sequence<pair<size_t, size_t>> found = kS_.FindEach ("[0-9]+"_RegEx);
+                EXPECT_EQ (found, (Sequence<pair<size_t, size_t>>{{1, 2}, {3, 5}, {6, 9}}));
+                auto text = [&] (pair<size_t, size_t> i) { return kS_.SubString (i.first, i.second); };
+                EXPECT_EQ (found.Map<Sequence<String>> (text), (Sequence<String>{"1", "22", "333"}));
+                // the full matches only - none of their groups
+                EXPECT_EQ (String{"a=b, cc=dd"}.FindEach ("(\\w+)=(\\w+)"_RegEx), (Sequence<pair<size_t, size_t>>{{0, 3}, {5, 10}}));
+                // empty matches skipped: "x*" matches "" at 0, 3 and 4 too
+                EXPECT_EQ (String{"axxb"}.FindEach ("x*"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 3}}));
+                // ... which FindEachString (and FindEachMatch) keep
+                EXPECT_EQ (String{"axxb"}.FindEachString ("x*"_RegEx), (Sequence<String>{"", "xx", "", ""}));
+            }
+            {
+                // a group that took no part in the match: its text "", no position
+                Sequence<RegularExpressionMatch> m = String{"b"}.FindEachMatch ("(a)|(b)"_RegEx);
+                ASSERT_EQ (m.size (), 1u);
+                EXPECT_EQ (m[0].GetFullMatchPosition (), (pair<size_t, size_t>{0, 1}));
+                EXPECT_EQ (m[0].GetSubMatches (), (Sequence<String>{"", "b"}));
+                EXPECT_EQ (m[0].GetSubMatchPositions (), (Sequence<optional<pair<size_t, size_t>>>{nullopt, pair<size_t, size_t>{0, 1}}));
+            }
+            {
                 // Test replace crlfs
                 String stringWithCRLFs = "abc\r\ndef\r\n";
 #if !qCompilerAndStdLib_regexp_Compile_bracket_set_Star_Buggy
@@ -832,7 +861,12 @@ namespace {
                 EXPECT_EQ (kS_.Find ("b"_RegEx), (pair<size_t, size_t>{2, 3}));
                 EXPECT_EQ (kS_.Find ("[a-c]"_RegEx, 3), (pair<size_t, size_t>{4, 5}));
                 EXPECT_EQ (kS_.Find ("b.*c"_RegEx), (pair<size_t, size_t>{2, 5}));
-                EXPECT_EQ (kS_.FindEach ("a(b.*)"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 4}, {2, 3}})); // each {start, length}
+                EXPECT_EQ (kS_.FindEach ("a(b.*)"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 5}})); // the full match's {start, end}
+                EXPECT_EQ (kS_.FindEach ("[a-c]"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 2}, {2, 3}, {4, 5}}));
+                Sequence<RegularExpressionMatch> m = kS_.FindEachMatch ("a(b.*)"_RegEx);
+                ASSERT_EQ (m.size (), 1u);
+                EXPECT_EQ (m[0].GetFullMatchPosition (), (pair<size_t, size_t>{1, 5}));
+                EXPECT_EQ (m[0].GetSubMatchPositions (), (Sequence<optional<pair<size_t, size_t>>>{pair<size_t, size_t>{2, 5}}));
                 EXPECT_EQ (kS_.Tokenize ("b"_RegEx), (Sequence<String>{u"\U0001F600a", u"\U0001F600c"}));
             }
             {
@@ -897,6 +931,20 @@ namespace {
                     const String            kTest_{"a=b, c=d"sv};
                     const RegularExpression kRE_{"(.)=(.)"};
                     EXPECT_EQ (kTest_.FindEachString (kRE_), (Sequence<String>{"a=b", "c=d"}));
+                }
+                {
+                    using Pos = pair<size_t, size_t>;
+                    // String::FindEachMatch's example
+                    Sequence<RegularExpressionMatch> m = String{"a=b, cc=dd"}.FindEachMatch ("(\\w+)=(\\w+)"_RegEx);
+                    ASSERT_EQ (m.size (), 2u);
+                    EXPECT_EQ (m[0].GetFullMatch (), "a=b");
+                    EXPECT_EQ (m[0].GetFullMatchPosition (), (Pos{0, 3}));
+                    EXPECT_EQ (m[0].GetSubMatches (), (Sequence<String>{"a", "b"}));
+                    EXPECT_EQ (m[0].GetSubMatchPositions (), (Sequence<optional<Pos>>{Pos{0, 1}, Pos{2, 3}}));
+                    EXPECT_EQ (m[1].GetFullMatch (), "cc=dd");
+                    EXPECT_EQ (m[1].GetFullMatchPosition (), (Pos{5, 10}));
+                    EXPECT_EQ (m[1].GetSubMatches (), (Sequence<String>{"cc", "dd"}));
+                    EXPECT_EQ (m[1].GetSubMatchPositions (), (Sequence<optional<Pos>>{Pos{5, 7}, Pos{8, 10}}));
                 }
             }
         }

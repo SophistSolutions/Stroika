@@ -591,6 +591,16 @@ namespace {
             return wcharIndex;
         }
     }
+
+    /*
+     *  The {start, end} of m - a match, or submatch, of a regular expression in s - as Character indexes (CharacterIndex_)
+     */
+    pair<size_t, size_t> MatchPosition_ (const wstring& s, const wssub_match& m)
+    {
+        Require (m.matched);
+        size_t start = static_cast<size_t> (m.first - s.begin ());
+        return {CharacterIndex_ (s, start), CharacterIndex_ (s, start + static_cast<size_t> (m.length ()))};
+    }
 }
 
 /*
@@ -1053,18 +1063,10 @@ Containers::Sequence<size_t> String::FindEach (const String& string2SearchFor, C
 Containers::Sequence<pair<size_t, size_t>> String::FindEach (const RegularExpression& regEx) const
 {
     vector<pair<size_t, size_t>> result;
-    //@TODO - FIX - IF we get back zero length match
-    wstring tmp{As<wstring> ()};
-    wsmatch res;
-    regex_search (tmp, res, regEx.GetCompiled ());
-    size_t nMatches = res.size ();
-    result.reserve (nMatches);
-    for (size_t mi = 0; mi < nMatches; ++mi) {
-        size_t matchLen = res.length (mi); // avoid populating with lots of empty matches - special case of empty search
-        if (matchLen != 0) {
-            size_t matchStart = static_cast<size_t> (res.position (mi));
-            size_t start      = CharacterIndex_ (tmp, matchStart);
-            result.push_back (pair<size_t, size_t>{start, CharacterIndex_ (tmp, matchStart + matchLen) - start});
+    wstring                      tmp{As<wstring> ()};
+    for (wsregex_iterator i = wsregex_iterator{tmp.begin (), tmp.end (), regEx.GetCompiled ()}; i != wsregex_iterator (); ++i) {
+        if (i->length () != 0) { // FindEach skips empty matches
+            result.push_back (MatchPosition_ (tmp, (*i)[0]));
         }
     }
     return Containers::Concrete::Sequence_stdvector{move (result)};
@@ -1075,14 +1077,15 @@ Containers::Sequence<RegularExpressionMatch> String::FindEachMatch (const Regula
     vector<RegularExpressionMatch> result;
     wstring                        tmp{As<wstring> ()};
     for (wsregex_iterator i = wsregex_iterator{tmp.begin (), tmp.end (), regEx.GetCompiled ()}; i != wsregex_iterator (); ++i) {
-        wsmatch match{*i};
+        const wsmatch& match = *i;
         Assert (match.size () != 0);
-        size_t           n = match.size ();
-        Sequence<String> s;
-        for (size_t j = 1; j < n; ++j) {
-            s.Append (match.str (j));
+        Sequence<String>                         subMatches;
+        Sequence<optional<pair<size_t, size_t>>> subMatchPositions;
+        for (size_t j = 1; j < match.size (); ++j) {
+            subMatches.Append (match.str (j)); // "" for a group that took no part in the match
+            subMatchPositions.Append (match[j].matched ? optional{MatchPosition_ (tmp, match[j])} : nullopt);
         }
-        result.push_back (RegularExpressionMatch{match.str (0), s});
+        result.push_back (RegularExpressionMatch{match.str (0), MatchPosition_ (tmp, match[0]), subMatches, subMatchPositions});
     }
     return Containers::Concrete::Sequence_stdvector{move (result)};
 }

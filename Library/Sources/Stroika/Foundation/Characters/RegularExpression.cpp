@@ -41,16 +41,16 @@ RegularExpression::RegularExpression (SyntaxType syntaxType, const String& re, C
  ********************************************************************************
  */
 
-RegularExpressionMatch::RegularExpressionMatch (const String& fullMatch)
+RegularExpressionMatch::RegularExpressionMatch (const String& fullMatch, pair<size_t, size_t> fullMatchPosition,
+                                                const Containers::Sequence<String>&                         subMatches,
+                                                const Containers::Sequence<optional<pair<size_t, size_t>>>& subMatchPositions)
     : fFullMatch_{fullMatch}
-    , fSubMatches_{Containers::Sequence<String>{}}
-{
-}
-
-RegularExpressionMatch::RegularExpressionMatch (const String& fullMatch, const Containers::Sequence<String>& subMatches)
-    : fFullMatch_{fullMatch}
+    , fFullMatchPosition_{fullMatchPosition}
     , fSubMatches_{subMatches}
+    , fSubMatchPositions_{subMatchPositions}
 {
+    Require (fullMatchPosition.first <= fullMatchPosition.second);
+    Require (subMatchPositions.size () == subMatches.size ());
 }
 
 String RegularExpressionMatch::GetFullMatch () const
@@ -58,7 +58,19 @@ String RegularExpressionMatch::GetFullMatch () const
     return fFullMatch_;
 }
 
+pair<size_t, size_t> RegularExpressionMatch::GetFullMatchPosition () const
+{
+    Require (fFullMatchPosition_.has_value ());
+    return *fFullMatchPosition_;
+}
+
 Containers::Sequence<String> RegularExpressionMatch::GetSubMatches () const
 {
     return fSubMatches_;
+}
+
+Containers::Sequence<optional<pair<size_t, size_t>>> RegularExpressionMatch::GetSubMatchPositions () const
+{
+    Require (fFullMatchPosition_.has_value ());
+    return fSubMatchPositions_;
 }

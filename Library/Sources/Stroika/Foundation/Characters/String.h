@@ -680,9 +680,13 @@ namespace Stroika::Foundation::Characters {
 
     public:
         /**
-         *  Apply the given regular expression return true if it matches this string. This only
-         *  returns true if the expression matches the ENTIRE string - all the way to the end.
-         *  @see FindEach() or @see Find - to find a set of things which match.
+         *  Returns true iff regEx matches this ENTIRE string - from its start all the way to its end. To find where it matches
+         *  within the string, use Find () or FindEach () (or FindEachMatch (), FindEachString ()).
+         *
+         *  The overloads with out-parameters, and Matches<I>, return SUBMATCHES only - what each parenthesized group matched,
+         *  from group 1, in group order - never the full match (here, the whole string). They return only the text: "" for a
+         *  group that took no part in the match (FindEachMatch () returns positions too). Without a match, out-parameters are
+         *  left unchanged.
          *
          *  \par Example Usage
          *      \code
@@ -700,7 +704,7 @@ namespace Stroika::Foundation::Characters {
          *          optional<String> match2;
          *          EXPECT_TRUE (kTestStr_.Matches (kSonosRE_, &match1, &match2) and match1 == "192.168.244.104" and match2 == " - Sonos Play:5");
          *          EXPECT_EQ (kTestStr_.Matches<1> (kSonosRE_), make_tuple ("192.168.244.104"_k));
-         *          EXPECT_EQ (kTestStr_.Matches<2> (kSonosRE_), make_tuple ("192.168.244.104"_k, "Sonos Play:5"_k));
+         *          EXPECT_EQ (kTestStr_.Matches<2> (kSonosRE_), make_tuple ("192.168.244.104"_k, " - Sonos Play:5"_k));
          *      \endcode
          *
          *  \par Example Usage
@@ -727,13 +731,13 @@ namespace Stroika::Foundation::Characters {
          *          String processRunnerOutput = "Praat 6.4.23 (October 27 2024)";
          *          String version;
          *          return processRunnerOutput.Matches ("(\\w+)\\s([\\w\\.]+).*"_RegEx, nullptr, &version)? version: "???"sv;
-         *          return get<1> (processRunnerOutput.Matches<1> ("\\w+\\s([\\w\\.]+).*"_RegEx).value_or(make_tuple("???"_k)));       // Or better
+         *          return get<0> (processRunnerOutput.Matches<1> ("\\w+\\s([\\w\\.]+).*"_RegEx).value_or(make_tuple("???"_k)));       // Or better
          *      \endcode
          *
          *  Details on the regular expression language/format can be found at:
          *      http://en.wikipedia.org/wiki/C%2B%2B11#Regular_expressions
          *
-         *  \note If any 'sub-match' arguments are passed to Match, they MUST be of type optional<String>* or nullptr.
+         *  \note If any 'sub-match' arguments are passed to Match, they MUST be of type optional<String>*, String* or nullptr.
          *        Passing nullptr allows matched parameters to not be returned, but still identified positionally (by index).
          *
          *  @see Contains
@@ -741,13 +745,14 @@ namespace Stroika::Foundation::Characters {
          *  @see EndsWith
          *  @see Find
          *  @see FindEach
+         *  @see FindEachMatch
          */
         nonvirtual bool Matches (const RegularExpression& regEx) const;
-        nonvirtual bool Matches (const RegularExpression& regEx, Containers::Sequence<String>* matches) const;
+        nonvirtual bool Matches (const RegularExpression& regEx, Containers::Sequence<String>* matches) const; ///< \brief True iff regEx matches this entire string - and if it does, sets *matches to its submatches' text, from group 1
         template <Common::IAnyOf<optional<String>*, String*, nullptr_t>... OPTIONAL_STRINGS>
-        nonvirtual bool Matches (const RegularExpression& regEx, OPTIONAL_STRINGS&&... subMatches) const;
+        nonvirtual bool Matches (const RegularExpression& regEx, OPTIONAL_STRINGS&&... subMatches) const; ///< \brief True iff regEx matches this entire string - and if it does, sets each subMatches argument (not nullptr) to its group's text, from group 1
         template <size_t I>
-        nonvirtual optional<Common::RepeatedTuple_t<I, String>> Matches (const RegularExpression& regEx) const;
+        nonvirtual optional<Common::RepeatedTuple_t<I, String>> Matches (const RegularExpression& regEx) const; ///< \brief The text of submatches 1 to I if regEx matches this entire string, else nullopt
 
     public:
         /**
@@ -757,8 +762,9 @@ namespace Stroika::Foundation::Characters {
          *
          *  Find () can optionally be provided a 'startAt' offset to begin the search at.
          *
-         *  And the overload taking a RegularExpression - returns BOTH the location where the match
-         *  is found, as well as the end of the match.
+         *  The overload taking a RegularExpression returns the first FULL match - what the whole pattern matched - at or after
+         *  startAt, as {start, end}: end is one past its last Character, so SubString (start, end) is the matched text. It
+         *  returns no SUBMATCHES (what each parenthesized group matched): FindEachMatch () returns those, with their positions.
          *
          *  Note - for the special case of Find(empty-string) - the return value is 0 if this string
          *  is non-empty, and nullopt if this string was empty.
@@ -778,22 +784,24 @@ namespace Stroika::Foundation::Characters {
          *      \endcode
          *
          *  @see FindEach ()
+         *  @see FindEachMatch ()
          *  @see FindEachString ()
          *  @see Tokenize
          */
         nonvirtual optional<size_t> Find (Character c, CompareOptions co = eWithCase) const;
-        nonvirtual optional<size_t> Find (Character c, size_t startAt, CompareOptions co = eWithCase) const;
-        nonvirtual optional<size_t> Find (const String& subString, CompareOptions co = eWithCase) const;
-        nonvirtual optional<size_t> Find (const String& subString, size_t startAt, CompareOptions co = eWithCase) const;
-        nonvirtual optional<pair<size_t, size_t>> Find (const RegularExpression& regEx, size_t startAt = 0) const;
-        nonvirtual Traversal::Iterator<Character> Find (const function<bool (Character item)>& that) const;
+        nonvirtual optional<size_t> Find (Character c, size_t startAt, CompareOptions co = eWithCase) const; ///< \brief The index of the first c at or after startAt
+        nonvirtual optional<size_t> Find (const String& subString, CompareOptions co = eWithCase) const; ///< \brief The index of the first occurrence of subString
+        nonvirtual optional<size_t> Find (const String& subString, size_t startAt, CompareOptions co = eWithCase) const; ///< \brief The index of the first occurrence of subString at or after startAt
+        nonvirtual optional<pair<size_t, size_t>> Find (const RegularExpression& regEx, size_t startAt = 0) const; ///< \brief The first full match at or after startAt, as {start, end} - SubString (start, end) is its text
+        nonvirtual Traversal::Iterator<Character> Find (const function<bool (Character item)>& that) const; ///< \brief An iterator at the first Character that satisfies 'that' (else at the end)
 
     public:
         /**
-         *  This is just like Find, but captures all the matching results in an iterable result.
-         *  The reason the overload for RegularExpression's returns a list of pair<size_t,size_t> is because
-         *  the endpoint of the match is ambiguous. For fixed string Find, the end of match is computable
-         *  from the arguments.
+         *  \brief Every match of regEx, left to right, not overlapping: each the FULL match's {start, end} - the pair Find () returns.
+         *
+         *  The full match is what the whole pattern matched; end is one past its last Character, so SubString (start, end) is
+         *  the matched text (a regular expression's matches vary in length, so each needs its end; a String's need not). FindEach
+         *  returns no SUBMATCHES (what each parenthesized group matched): FindEachMatch () returns those, with their positions.
          *
          *  FindEach () can be more handy to use than directly using Find () in scenarios where you want
          *  to iterate over each match:
@@ -803,30 +811,50 @@ namespace Stroika::Foundation::Characters {
          *  Also, to count matches, you can use:
          *      size_t nMatches = FindEach (matchexp).size ();
          *
-         *  Note: FindEach handles the special case of an empty match as ignored, so FindEach(empty-str-or-regexp)
-         *  always returns an empty list. Also - for the String case, it returns distinct matches, so if you
-         *  search String{"AAAA"}.FindEach ("AA"), you will get 2 answers ({0, 2}).
+         *  Note: FindEach ignores empty matches, so FindEach (an empty String, or a RegularExpression matching only the empty
+         *  string) always returns an empty list. Its matches never overlap: String{"AAAA"}.FindEach ("AA") gives 2 answers ({0, 2}).
+         *
+         *  \par Example Usage
+         *      \code
+         *          const String s{"a1b22c333"};
+         *          EXPECT_EQ (s.FindEach ("[0-9]+"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 2}, {3, 5}, {6, 9}})); // SubString (1, 2) is "1", ...
+         *      \endcode
          *
          *  @see Find ()
+         *  @see FindEachMatch ()
          *  @see FindEachString ()
          *  @see Matches ()
          */
         nonvirtual Containers::Sequence<pair<size_t, size_t>> FindEach (const RegularExpression& regEx) const;
-        nonvirtual Containers::Sequence<size_t> FindEach (const String& string2SearchFor, CompareOptions co = eWithCase) const;
+        nonvirtual Containers::Sequence<size_t> FindEach (const String& string2SearchFor, CompareOptions co = eWithCase) const; ///< \brief The index of each occurrence of string2SearchFor, left to right, not overlapping
 
     public:
         /**
+         *  \brief Every match of regEx, left to right, not overlapping: each a RegularExpressionMatch - the text and position of
+         *         its FULL match (what the whole pattern matched) and of each of its SUBMATCHES (what each parenthesized group
+         *         matched, in group order, from group 1).
+         *
+         *  A position is {start, end} - Character indexes in this String, end one past the last Character - so SubString (start,
+         *  end) is the text. A group that took no part in a match (e.g. the first in "(a)|(b)" matching "b") gives the text ""
+         *  and no position (nullopt). Unlike FindEach (), FindEachMatch keeps empty matches.
+         *
          *  \par Example Usage
          *      \code
-         *          const String                        kTest_{ "a=b,"sv };
-         *          const RegularExpression             kRE_{ "a=(.*)[, ]" };
-         *          Sequence<String>                    tmp1{ kTest_.FindEachString (kRE_) };
-         *          Assert (tmp1.size () == 1 and tmp1[0] == "a=b,");
-         *          Sequence<RegularExpressionMatch>    tmp2 { kTest_.FindEachMatch (kRE_) };
-         *          Assert (tmp2.size () == 1 and tmp2[0].GetFullMatch () == "a=b," and tmp2[0].GetSubMatches () == Sequence<String>{"b"});
+         *          using Pos = pair<size_t, size_t>;
+         *          Sequence<RegularExpressionMatch> m = String{"a=b, cc=dd"}.FindEachMatch ("(\\w+)=(\\w+)"_RegEx);
+         *          EXPECT_EQ (m.size (), 2u);
+         *          EXPECT_EQ (m[0].GetFullMatch (), "a=b");
+         *          EXPECT_EQ (m[0].GetFullMatchPosition (), (Pos{0, 3}));
+         *          EXPECT_EQ (m[0].GetSubMatches (), (Sequence<String>{"a", "b"}));
+         *          EXPECT_EQ (m[0].GetSubMatchPositions (), (Sequence<optional<Pos>>{Pos{0, 1}, Pos{2, 3}}));
+         *          EXPECT_EQ (m[1].GetFullMatch (), "cc=dd");
+         *          EXPECT_EQ (m[1].GetFullMatchPosition (), (Pos{5, 10}));
+         *          EXPECT_EQ (m[1].GetSubMatches (), (Sequence<String>{"cc", "dd"}));
+         *          EXPECT_EQ (m[1].GetSubMatchPositions (), (Sequence<optional<Pos>>{Pos{5, 7}, Pos{8, 10}}));
          *      \endcode
          *
          *  @see Find ()
+         *  @see FindEach ()
          *  @see FindEachString ()
          *  @see Matches ()
          */
@@ -834,6 +862,9 @@ namespace Stroika::Foundation::Characters {
 
     public:
         /**
+         *  \brief Every match of regEx, left to right, not overlapping: each its FULL match's text - what FindEachMatch () gives
+         *         as each match's GetFullMatch (). Like FindEachMatch (), it keeps empty matches.
+         *
          *  \par Example Usage
          *      \code
          *          const String            kTest_ { "a=b, c=d"_k };
