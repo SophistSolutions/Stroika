@@ -39,3 +39,11 @@ mutex:std::recursive_timed_mutex::unlock()
 #       -- LGP 2023-10-19
 #### INSTEAD added Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_THREAD in procedures calling this with comments why...
 race:Stroika::Foundation::Execution::WaitableEvent::PeekIsSet() const 
+
+# SQLite's wal-index header - seen 2026-12-10 on Ubuntu 26.10 (g++ 16, SQLite 3.54.1), in Tests/36 and the DocumentDB and SQL
+# samples, once WAL became SQL::SQLite's default journal mode (f9553e9756). Not a bug: a connection reads the header, in the
+# shared memory of the database's -shm file, without a lock, by design, while another connection's commit may be writing it;
+# the header's two copies and its checksum show a torn read, which it retries (sqlite3.c, walIndexTryHdr and walTryBeginRead).
+# ThreadSanitizer sees two threads touch the memory with no lock between them.
+race:walIndexTryHdr
+race:walTryBeginRead
