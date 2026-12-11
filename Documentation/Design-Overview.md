@@ -354,7 +354,7 @@ A namespace lists what most programs use. Two kinds of names are kept out of tha
   - Both are spelled "X's support", the only two ways C++ allows: a class cannot hold a namespace.
   - Inside `XSupport`, names do not repeat `X` - the namespace says whose they are. Traits and their concepts take the same
     names everywhere: `DefaultTraits` (what `X`'s `TRAITS` parameter defaults to), `ExplicitTraits` (every option spelled
-    out), `ITraits` (the concept a `TRAITS` must meet), and `<What>Traits` for a named variant (`TracingTraits`).
+    out), `ITraits` (the concept a `TRAITS` must meet), and `<What>Traits` for a named variant (`WaitableTraits`).
   - What most users of `X` write stays beside `X`: `QuickSynchronized` and `WaitableSynchronized` name their traits, so
     their users need not.
 

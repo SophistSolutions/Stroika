@@ -12,14 +12,6 @@
 #endif
 
 namespace Stroika::Foundation::Execution {
-    namespace Private_ {
-#if qStroika_Foundation_Debug_DefaultTracingOn
-        void DbgTraceHelper_ (const wchar_t* w1, const optional<std::wstring>& w2);
-#endif
-    }
-}
-
-namespace Stroika::Foundation::Execution {
 
 #if qStroika_Foundation_Debug_AssertionsChecked
     /*
@@ -351,8 +343,6 @@ namespace Stroika::Foundation::Execution {
         if (&rhs != this) [[likely]] {
             auto                        value = rhs.cget ().load (); // load outside the lock to avoid possible deadlock
             [[maybe_unused]] lock_guard critSec{fMutex_};
-            [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-            NoteLockStateChanged_ (L"Locked");
             ++fWriteLockCount_;
             fProtectedValue_ = value;
             NotifyWaiters_ ();
@@ -363,8 +353,6 @@ namespace Stroika::Foundation::Execution {
     inline auto Synchronized<T, TRAITS>::operator= (T&& rhs) -> Synchronized&
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
-        [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         fProtectedValue_ = move (rhs);
         ++fWriteLockCount_;
         NotifyWaiters_ ();
@@ -374,8 +362,6 @@ namespace Stroika::Foundation::Execution {
     inline auto Synchronized<T, TRAITS>::operator= (const T& rhs) -> Synchronized&
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
-        [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         fProtectedValue_ = rhs;
         ++fWriteLockCount_;
         NotifyWaiters_ ();
@@ -401,8 +387,6 @@ namespace Stroika::Foundation::Execution {
     inline void Synchronized<T, TRAITS>::store (const T& v)
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
-        [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = v;
         NotifyWaiters_ ();
@@ -411,8 +395,6 @@ namespace Stroika::Foundation::Execution {
     inline void Synchronized<T, TRAITS>::store (T&& v)
     {
         [[maybe_unused]] lock_guard critSec{fMutex_};
-        [[maybe_unused]] auto&&     cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = std::move (v);
         NotifyWaiters_ ();
@@ -425,8 +407,6 @@ namespace Stroika::Foundation::Execution {
         if (not critSec) [[unlikely]] {
             Private_::ThrowTimeout_ ();
         }
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = v;
         NotifyWaiters_ ();
@@ -439,8 +419,6 @@ namespace Stroika::Foundation::Execution {
         if (not critSec) [[unlikely]] {
             Private_::ThrowTimeout_ ();
         }
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([this] () noexcept { NoteLockStateChanged_ (L"Unlocked"); });
-        NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
         fProtectedValue_ = std::move (v);
         NotifyWaiters_ ();
@@ -522,7 +500,6 @@ namespace Stroika::Foundation::Execution {
         Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::lock_shared", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.lock_shared ();
-        NoteLockStateChanged_ (L"Locked Shared");
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::unlock_shared () const
@@ -533,7 +510,6 @@ namespace Stroika::Foundation::Execution {
         Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::unlock_shared", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.unlock_shared ();
-        NoteLockStateChanged_ (L"Unlocked Shared");
     }
     template <typename T, typename TRAITS>
     inline void Synchronized<T, TRAITS>::lock () const
@@ -544,7 +520,6 @@ namespace Stroika::Foundation::Execution {
         Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::lock", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
         fMutex_.lock ();
-        NoteLockStateChanged_ (L"Locked");
         ++fWriteLockCount_;
     }
     template <typename T, typename TRAITS>
@@ -557,7 +532,6 @@ namespace Stroika::Foundation::Execution {
 #endif
         bool result = fMutex_.try_lock ();
         if (result) [[likely]] {
-            NoteLockStateChanged_ (L"Locked");
             ++fWriteLockCount_;
         }
         return result;
@@ -572,7 +546,6 @@ namespace Stroika::Foundation::Execution {
 #endif
         bool result = fMutex_.try_lock_for (tryFor);
         if (result) [[likely]] {
-            NoteLockStateChanged_ (L"Locked");
             ++fWriteLockCount_;
         }
         return result;
@@ -585,7 +558,6 @@ namespace Stroika::Foundation::Execution {
         using namespace Characters::Literals;
         Debug::TraceContextBumper ctx{"Synchronized<T, TRAITS>::unlock", "&fMutex_={}"_f, static_cast<const void*> (&fMutex_)};
 #endif
-        NoteLockStateChanged_ (L"Unlocked");
         NotifyWaiters_ ();
         fMutex_.unlock ();
     }
@@ -630,7 +602,6 @@ namespace Stroika::Foundation::Execution {
         fMutex_.unlock_shared ();
         [[maybe_unused]] auto&&        cleanup = Execution::Finally ([this] () noexcept {
             fMutex_.lock_shared (); // this API requires (regardless of timeout) that we re-lock (shared)
-            NoteLockStateChanged_ (L"in Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly finally relocked shared");
         });
         typename TRAITS::WriteLockType upgradeLock{fMutex_, std::defer_lock}; // NOTE ONLY held til the end of this and doWithWriteLock
         if (timeout >= Time::DurationSeconds::max ()) {
@@ -641,7 +612,6 @@ namespace Stroika::Foundation::Execution {
                 return false;
             }
         }
-        NoteLockStateChanged_ (L"in Synchronized<T, TRAITS>::UpgradeLockNonAtomicallyQuietly acquired Lock"); // no need to message on unlock cuz lock transfered to WriteLock that messages on unlock
         WriteLock wr                   = WriteLock{this, std::move (upgradeLock)};
         bool      interveningWriteLock = fWriteLockCount_ > 1 + writeLockCountBeforeReleasingReadLock;
         // pass 'interveningWriteLock' flag to callback so IT can decide how to handle - ignore or throw
@@ -691,17 +661,6 @@ namespace Stroika::Foundation::Execution {
             }
         }
     }
-    template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::NoteLockStateChanged_ ([[maybe_unused]] const wchar_t* m) const noexcept
-    {
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            if (this->fDbgTraceLocksName) {
-#if qStroika_Foundation_Debug_DefaultTracingOn
-                Private_::DbgTraceHelper_ (m, this->fDbgTraceLocksName);
-#endif
-            }
-        }
-    }
 
     /*
      ********************************************************************************
@@ -718,9 +677,6 @@ namespace Stroika::Foundation::Execution {
         using namespace Characters::Literals;
         DbgTrace ("ReadLock::CTOR -- locks (_eExternallyLocked)"_f);
 #endif
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            this->fDbgTraceLocksName = s->fDbgTraceLocksName;
-        }
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized* s, ReadLockType_&& readLock)
@@ -732,9 +688,6 @@ namespace Stroika::Foundation::Execution {
         using namespace Characters::Literals;
         DbgTrace ("ReadLock::CTOR -- locks (readLock)"_f);
 #endif
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            this->fDbgTraceLocksName = s->fDbgTraceLocksName;
-        }
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized* s)
@@ -746,10 +699,6 @@ namespace Stroika::Foundation::Execution {
         using namespace Characters::Literals;
         DbgTrace ("ReadLock::CTOR -- locks (fSharedLock_ with mutex_={})"_f, static_cast<const void*> (&s->fMutex_));
 #endif
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            this->fDbgTraceLocksName = s->fDbgTraceLocksName;
-        }
-        _NoteLockStateChanged (L"ReadLock Locked");
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::ReadLock::ReadLock (const Synchronized& s)
@@ -761,10 +710,6 @@ namespace Stroika::Foundation::Execution {
         : fT{src.fT} // its a pointer so move same as copy
         , fSharedLock_{std::move (src.fSharedLock_)}
     {
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            this->fDbgTraceLocksName = move (src.fDbgTraceLocksName);
-        }
-        _NoteLockStateChanged (L"ReadLock move-Locked");
         if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
             src.fT = nullptr;
         }
@@ -777,9 +722,6 @@ namespace Stroika::Foundation::Execution {
         using namespace Characters::Literals;
         DbgTrace ("ReadLock::DTOR -- locks (fSharedLock_ mutex_={})"_f, static_cast<const void*> (fSharedLock_.mutex ()));
 #endif
-        if (fSharedLock_.owns_lock ()) {
-            _NoteLockStateChanged (L"ReadLock Unlocked");
-        }
     }
     template <typename T, typename TRAITS>
     inline const T* Synchronized<T, TRAITS>::ReadLock::operator->() const
@@ -805,17 +747,6 @@ namespace Stroika::Foundation::Execution {
         EnsureNotNull (fT);
         return *fT;
     }
-    template <typename T, typename TRAITS>
-    inline void Synchronized<T, TRAITS>::ReadLock::_NoteLockStateChanged ([[maybe_unused]] const wchar_t* m) const
-    {
-        if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
-            if (this->fDbgTraceLocksName) {
-#if qStroika_Foundation_Debug_DefaultTracingOn
-                Private_::DbgTraceHelper_ (m, this->fDbgTraceLocksName);
-#endif
-            }
-        }
-    }
 
     /*
      ********************************************************************************
@@ -832,7 +763,6 @@ namespace Stroika::Foundation::Execution {
         if constexpr (Private_::IWaitableTraits_<TRAITS>) {
             fSynchronized_ = s;
         }
-        this->_NoteLockStateChanged (L"WriteLock Locked");
         ++s->fWriteLockCount_;
     }
     template <typename T, typename TRAITS>
@@ -844,7 +774,6 @@ namespace Stroika::Foundation::Execution {
         if constexpr (Private_::IWaitableTraits_<TRAITS>) {
             fSynchronized_ = s;
         }
-        this->_NoteLockStateChanged (L"WriteLock move-Locked");
         ++s->fWriteLockCount_; // update lock count cuz though not a new lock, new to WriteLock
                                // and just used outside construct of WriteLock to control how lock acquired
     }
@@ -860,7 +789,6 @@ namespace Stroika::Foundation::Execution {
         if constexpr (Private_::IWaitableTraits_<TRAITS>) {
             fSynchronized_ = s;
         }
-        this->_NoteLockStateChanged (L"WriteLock Locked");
         ++s->fWriteLockCount_;
     }
     template <typename T, typename TRAITS>
@@ -870,7 +798,6 @@ namespace Stroika::Foundation::Execution {
         , fSynchronized_{src.fSynchronized_}
     {
         // no change to writelock count cuz not a new lock - just moved
-        this->_NoteLockStateChanged (L"WriteLock move-Locked");
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::WriteLock::WriteLock (Synchronized& s)
@@ -977,7 +904,6 @@ namespace Stroika::Foundation::Execution {
         , fSynchronized_{&s}
     {
         s.fMutex_.lock_upgrade ();
-        this->_NoteLockStateChanged (L"UpgradableLock Locked");
     }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::UpgradableLock::UpgradableLock (UpgradableLock&& src)
@@ -989,7 +915,6 @@ namespace Stroika::Foundation::Execution {
     inline Synchronized<T, TRAITS>::UpgradableLock::~UpgradableLock ()
     {
         if (fSynchronized_ != nullptr) { // not upgraded, nor moved from
-            this->_NoteLockStateChanged (L"UpgradableLock Unlocked");
             fSynchronized_->fMutex_.unlock_upgrade ();
         }
     }
@@ -1000,7 +925,6 @@ namespace Stroika::Foundation::Execution {
         Synchronized* s = exchange (fSynchronized_, nullptr);
         this->fT        = nullptr; // read through the WriteLock now
         s->fMutex_.unlock_upgrade_and_lock ();
-        this->_NoteLockStateChanged (L"UpgradableLock Upgraded");
         return WriteLock{s, WriteLockType_{s->fMutex_, adopt_lock}};
     }
 
@@ -1038,8 +962,13 @@ namespace Stroika::Foundation::Execution {
     using Synchronized_Traits [[deprecated ("Since Stroika v3.0d26 - use SynchronizedSupport::DefaultTraits")]] =
         SynchronizedSupport::DefaultTraits<MUTEX>;
     template <typename MUTEX>
-    using Tracing_Synchronized_Traits [[deprecated ("Since Stroika v3.0d26 - use SynchronizedSupport::TracingTraits")]] =
-        SynchronizedSupport::TracingTraits<MUTEX>;
+    using Tracing_Synchronized_Traits
+        [[deprecated ("Since Stroika v3.0d26 - lock tracing was removed - use SynchronizedSupport::DefaultTraits")]] =
+            SynchronizedSupport::DefaultTraits<MUTEX>;
+    namespace SynchronizedSupport {
+        template <typename MUTEX>
+        using TracingTraits [[deprecated ("Since Stroika v3.0d26 - lock tracing was removed - use DefaultTraits")]] = DefaultTraits<MUTEX>;
+    }
     template <typename T, typename TRAITS>
     inline Synchronized<T, TRAITS>::operator T () const
     {

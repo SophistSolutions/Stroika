@@ -17,7 +17,6 @@
 #include <type_traits>
 
 #include "Stroika/Foundation/Common/Common.h"
-#include "Stroika/Foundation/Common/Empty.h"
 #include "Stroika/Foundation/Common/TypeHints.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/ConditionVariable.h"
@@ -60,11 +59,6 @@ namespace Stroika::Foundation::Execution {
          */
         [[noreturn]] void ThrowTimeout_ ();
 
-        struct DbgTraceNameObj_ {
-            // avoid use of Stroika String, due to mutual dependencies - this is low level code
-            optional<std::wstring> fDbgTraceLocksName;
-        };
-
         /*
          *  A Synchronized can wait (WriteLock::Wait) when its TRAITS name a ConditionVariableType (@see
          *  SynchronizedSupport::WaitableTraits). Detected, not required of every traits type, so traits written before waiting
@@ -88,9 +82,9 @@ namespace Stroika::Foundation::Execution {
         concept ISoleArgumentIs_ = sizeof...(ARGS) == 1 and (same_as<remove_cvref_t<ARGS>, SYNCHRONIZED> and ...);
 
         /*
-         *  The type of each member only waiting uses, where it is not used: empty, and so no space - but not Common::Empty. A
-         *  Synchronized and its locks may have Common::Empty as a base (@see DbgTraceNameObj_), and two empty objects of one
-         *  type cannot share an address: a Common::Empty member would take space after all (8 bytes in a WriteLock, g++ 16).
+         *  The type of each member only waiting uses, where it is not used: empty, and so no space. Its own type, not
+         *  Common::Empty: two empty objects of one type cannot share an address, so beside another Common::Empty (in T, say)
+         *  it would take space after all.
          */
         struct NotWaitable_ {};
 
@@ -287,12 +281,12 @@ namespace Stroika::Foundation::Execution {
      *  Programs seldom write a traits type: each alias of Synchronized chooses one for them. QuickSynchronized<T>,
      *  TimedSynchronized<T>, RecursiveSynchronized<T>, RWSynchronized<T>, UpgradableSynchronized<T> and WaitableSynchronized<T>
      *  are each Synchronized<T, its traits> - RWSynchronized<T> is Synchronized<T, DefaultTraits<shared_timed_mutex>>, say. Write
-     *  one only for what no alias offers - TracingTraits, to trace each lock and unlock, say.
+     *  one only for what no alias offers - WakeOneWaitableTraits, to wake one waiter at each change, say.
      */
     namespace SynchronizedSupport {
 
         /**
-         *  \brief The traits a Synchronized uses unless given others - and the base of the others here (TracingTraits, WaitableTraits)
+         *  \brief The traits a Synchronized uses unless given others - and the base of the others here (WaitableTraits, UpgradableTraits)
          *
          *  MUTEX:
          *      std::mutex by default - not recursive, so a thread that locks a Synchronized it already holds is stopped at once
@@ -367,11 +361,6 @@ namespace Stroika::Foundation::Execution {
             static constexpr bool kIsRecursiveLockMutex = same_as<MUTEX, recursive_mutex> or same_as<MUTEX, recursive_timed_mutex>;
 
             /**
-             *  If enabled, fTraceLocksName field available, and if its set, DbgTrace calls on lock/unlock.
-             */
-            static constexpr bool kDbgTraceLockUnlockIfNameSet = qStroika_Foundation_Debug_DefaultTracingOn;
-
-            /**
              */
             static constexpr bool kSupportsTimedLocks =
                 same_as<MUTEX, shared_timed_mutex> or same_as<MUTEX, recursive_timed_mutex> or same_as<MUTEX, timed_mutex>;
@@ -387,17 +376,6 @@ namespace Stroika::Foundation::Execution {
             /**
              */
             using WriteLockType = unique_lock<MutexType>;
-        };
-
-        /**
-         *  \brief DefaultTraits, with each lock and unlock traced (DbgTrace) in every build, once the Synchronized's
-         *         fDbgTraceLocksName is set
-         *
-         *  \note Before Stroika v3.0d26 it was named Tracing_Synchronized_Traits (still a deprecated alias).
-         */
-        template <typename MUTEX>
-        struct TracingTraits : DefaultTraits<MUTEX> {
-            static constexpr bool kDbgTraceLockUnlockIfNameSet = true;
         };
 
         /**
@@ -622,7 +600,7 @@ namespace Stroika::Foundation::Execution {
      *        for another thread while holding a lock that thread may need.
      */
     template <typename T, typename TRAITS = SynchronizedSupport::DefaultTraits<>>
-    class Synchronized : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
+    class Synchronized {
     public:
         using element_type = T;
 
@@ -982,9 +960,6 @@ namespace Stroika::Foundation::Execution {
         ;
 
     private:
-        nonvirtual void NoteLockStateChanged_ (const wchar_t* m) const noexcept;
-
-    private:
         // with waiting traits, wakes each WriteLock waiting (WriteLock::Wait) to check its condition again; called
         // still holding the lock, at the end of each change - after it, another thread may destroy this Synchronized
         nonvirtual void NotifyWaiters_ () const noexcept;
@@ -1027,7 +1002,7 @@ namespace Stroika::Foundation::Execution {
      *  \note Before Stroika v3.0d26 it was named ReadableReference (still a deprecated alias).
      */
     template <typename T, typename TRAITS>
-    class Synchronized<T, TRAITS>::ReadLock : public conditional_t<TRAITS::kDbgTraceLockUnlockIfNameSet, Private_::DbgTraceNameObj_, Common::Empty> {
+    class Synchronized<T, TRAITS>::ReadLock {
     protected:
         /**
          *  If specified, either subclass, or external lock used for lifetime of this object. So this class
@@ -1094,9 +1069,6 @@ namespace Stroika::Foundation::Execution {
 
     protected:
         const T* fT;
-
-    protected:
-        nonvirtual void _NoteLockStateChanged (const wchar_t* m) const;
 
     private:
         ReadLockType_ fSharedLock_{}; // MAYBE unused if actual readlock held elsewhere, like in subclass
