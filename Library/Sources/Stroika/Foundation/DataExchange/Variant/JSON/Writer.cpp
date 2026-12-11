@@ -237,7 +237,7 @@ namespace {
             out.Write (" : "sv);
             PrettyPrint_ (options, i->fValue, out, indentLevel + 1);
             ++i;
-            if (i != v.end ()) {
+            if (i != vv.end ()) {
                 out.Write (',');
             }
             if (options.fPrettyPrint) {
