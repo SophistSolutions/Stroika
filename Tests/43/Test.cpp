@@ -490,6 +490,12 @@ GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)
         EXPECT_TRUE ((InternetAddress{1, 2, 3, 4}.As<array<uint8_t, 4>> ()[2] == 3));
     }
     {
+        // a bare integer is no address (an interface index, say), so it never converts to one silently
+        static_assert (not convertible_to<uint32_t, InternetAddress>);
+        static_assert (constructible_from<InternetAddress, IO::Network::in_addr_t>);
+        EXPECT_EQ (InternetAddress{IO::Network::in_addr_t{0}}, V4::kAddrAny);
+    }
+    {
         auto testRoundtrip = [] (const String& s) {
             InternetAddress iaddr1{s};
             InternetAddress iaddr2{s.As<wstring> ()};

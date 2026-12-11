@@ -152,10 +152,11 @@ namespace Stroika::Foundation::IO::Network {
          *
          *      \note also this parser doesn't support surrounding spaces, so Trim () first.
          *
-         *  constexpr InternetAddress (const in_addr_t& i);
+         *  constexpr explicit InternetAddress (const in_addr_t& i);
          *  InternetAddress (const in_addr_t& i, ByteOrder byteOrder);
          *      Construct an InternetAddress from in_addr_t (v4 ip addr as a long).
          *      Note that provided in_addr must already be in network order (unless explicit byte order provided as argument)
+         *      Explicit: so a bare integer is not silently treated as an InternetAddress.
          *
          *  constexpr InternetAddress (const in_addr& i);
          *  InternetAddress (const in_addr& i, ByteOrder byteOrder);
@@ -183,7 +184,7 @@ namespace Stroika::Foundation::IO::Network {
         explicit InternetAddress (const string_view& s, AddressFamily af = AddressFamily::UNKNOWN);
         explicit InternetAddress (const char* s, AddressFamily af = AddressFamily::UNKNOWN);
         explicit InternetAddress (const String& s, AddressFamily af = AddressFamily::UNKNOWN);
-        constexpr InternetAddress (const in_addr_t& i);
+        constexpr explicit InternetAddress (const in_addr_t& i);
         InternetAddress (const in_addr_t& i, ByteOrder byteOrder);
         constexpr InternetAddress (const in_addr& i);
         InternetAddress (const in_addr& i, ByteOrder byteOrder);
