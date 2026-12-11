@@ -52,7 +52,9 @@ namespace Stroika::Foundation::Math {
      * 
      *  \par Example Usage:
      *      \code
-     *           EXPECT_EQ (Mean<double> (vector<int>{1, 3, 5}), 3);
+     *           EXPECT_EQ (Mean (vector<int>{1, 3, 5}), 3);
+     *           vector<int> v{1, 2};
+     *           EXPECT_EQ ((Mean<double> (v.begin (), v.end ())), 1.5); // RESULT_TYPE: the mean as a double, not an int
      *      \endcode
      * 
      *  \note O(N) time complexity
