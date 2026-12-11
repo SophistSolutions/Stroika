@@ -977,14 +977,17 @@ class Configure_:
         """These depend on compiler driver, OS, ARCH, etc..."""
         self.ApplyOptions_(WITH_ARCH_)
 
-        if self.ARCH == "":
-            if re.match(r"VisualStudio.Net", self.BuildPlatform):
-                if re.search(r"64$", self.configurationName):
-                    self.ARCH = "x86_64"
-                    self.PrintErr("WARNING: guessing the target arch (x86 or x86_64) from the configuration name: use --arch instead!\n")
-                if "32" in self.configurationName:
-                    self.ARCH = "x86"
-                    self.PrintErr("WARNING: guessing the target arch (x86 or x86_64) from the configuration name: use --arch instead!\n")
+        if self.ARCH == "" and re.match(r"VisualStudio.Net", self.BuildPlatform):
+            # Not from the compiler, as below: Visual Studio's compiler comes from its environment, which depends on ARCH. So
+            # from a hint in the configuration's name (warning), else x86_64 - what nearly every Windows machine targets.
+            if re.search(r"64$", self.configurationName):
+                self.ARCH = "x86_64"
+                self.PrintErr("WARNING: guessing the target arch (x86 or x86_64) from the configuration name: use --arch instead!\n")
+            elif "32" in self.configurationName or re.search(r"x86$", self.configurationName):
+                self.ARCH = "x86"
+                self.PrintErr("WARNING: guessing the target arch (x86 or x86_64) from the configuration name: use --arch instead!\n")
+            else:
+                self.ARCH = "x86_64"
 
         if self.ARCH == "":
             self.ARCH = self.Backtick("./Build/Scripts/GetCompilerArch " + self.COMPILER_DRIVER).strip()
@@ -2248,7 +2251,7 @@ TRUE_FALSE_ = {"true": True, "false": False}
 
 # In the order --help lists them
 OPTIONS_ = [
-    Option_("arch", "{ARCH}", "for high level architecture - first section of gcc -machine - e.g. x86, x86_64, arm - usually auto-detected",
+    Option_("arch", "{ARCH}", "for high level architecture - first section of gcc -machine - e.g. x86, x86_64, arm - usually auto-detected (Visual Studio: x86_64)",
             Set_("ARCH"), when=WITH_ARCH_),
     Option_("config-tag", "{TAG-NAME}", "Add TAG-NAME to the list of tags associated with this configuration. May be repeated",
             Configure_.OptionConfigTag_),
