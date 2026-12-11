@@ -76,6 +76,13 @@ namespace Stroika::Foundation::IO::Network {
         nonvirtual Listener& operator= (Listener&&) noexcept = default;
         nonvirtual Listener& operator= (const Listener&)     = delete;
 
+    public:
+        /**
+         *  \brief The addresses the Listener listens on, one for each given - each as its socket is bound: with the port the OS
+         *         chose, where SocketAddress::kAnyPort was given
+         */
+        nonvirtual Traversal::Iterable<SocketAddress> GetBindings () const;
+
     private:
         struct Rep_;
         shared_ptr<Rep_> fRep_;

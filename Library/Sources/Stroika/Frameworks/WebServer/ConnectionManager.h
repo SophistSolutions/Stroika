@@ -334,7 +334,8 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
-         *  \brief Return the socket addresses the webserver (connection manager) is listening on (to serve web content).
+         *  \brief Return the socket addresses the webserver (connection manager) is listening on (to serve web content) - as
+         *         bound: with the port the OS chose, where SocketAddress::kAnyPort was given (@see IO::Network::Listener::GetBindings).
          */
         Common::ReadOnlyProperty<Traversal::Iterable<SocketAddress>> bindings;
 
@@ -584,7 +585,6 @@ namespace Stroika::Frameworks::WebServer {
 
     private:
         const Options                               fEffectiveOptions_;
-        const Traversal::Iterable<SocketAddress>    fBindings_;   // just to return bindings API
         const Router                                fRouter_;     // before fInterceptors_, whose connection options are derived from it
         const Cryptography::SSL::ServerContext::Ptr fTLSContext_; // from fEffectiveOptions_.fTLS (null: http); before fInterceptors_ too
         Execution::Synchronized<Interceptors_>      fInterceptors_;

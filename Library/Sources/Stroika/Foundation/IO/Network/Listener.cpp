@@ -51,6 +51,7 @@ struct Listener::Rep_ final {
             ms.Bind (addr, bindFlags); // do in CTOR (not thread) so throw propagated
             ms.Listen (backlog);
             masterSockets += ms;
+            fBindings += ms.GetLocalAddress ().value_or (addr); // as bound: the port the OS chose, for SocketAddress::kAnyPort
         }
         fListenThread =
             Execution::Thread::New ([masterSockets, newConnectionAcceptor] () { ListenLoop_ (masterSockets, newConnectionAcceptor); },
@@ -110,6 +111,7 @@ struct Listener::Rep_ final {
     }
 
     Execution::Thread::CleanupPtr fListenThread{Execution::Thread::CleanupPtr::eAbortBeforeWaiting};
+    Sequence<SocketAddress>       fBindings; // the addresses listened on, as bound
 };
 
 /*
@@ -142,6 +144,12 @@ Listener::Listener (const Traversal::Iterable<SocketAddress>& addrs, const Conne
                     const function<void (const ConnectionOrientedStreamSocket::Ptr& newConnection)>& newConnectionAcceptor, unsigned int backlog)
     : fRep_{Memory::MakeSharedPtr<Rep_> (addrs, bindFlags, backlog, newConnectionAcceptor)}
 {
+}
+
+Iterable<SocketAddress> Listener::GetBindings () const
+{
+    RequireNotNull (fRep_); // not a moved-from Listener
+    return fRep_->fBindings;
 }
 
 Listener::Listener (Listener&& rhs) noexcept

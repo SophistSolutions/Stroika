@@ -809,6 +809,35 @@ namespace {
     }
 
     /*
+     *  A server given SocketAddress::kAnyPort listens on ports the OS chose - one for each address - and its bindings say them,
+     *  as bound: a request to one is answered.
+     */
+    GTEST_TEST (Frameworks_WebServer, BindingsAsBound_)
+    {
+        TraceContextBumper ctx{"BindingsAsBound_"};
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort), Sequence<Route>{kFRED_}};
+        Traversal::Iterable<IO::Network::SocketAddress> bound = server.bindings ();
+        EXPECT_EQ (bound.size (), SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort).size ());
+        EXPECT_TRUE (bound.All ([] (const IO::Network::SocketAddress& a) { return a.GetPort () != 0; }))
+            << Characters::ToString (bound).AsNarrowSDKString ();
+        optional<IO::Network::SocketAddress> v4 = bound.First ([] (const IO::Network::SocketAddress& a) {
+            return a.GetInternetAddress ().GetAddressFamily () == IO::Network::InternetAddress::AddressFamily::V4;
+        });
+        ASSERT_TRUE (v4) << Characters::ToString (bound).AsNarrowSDKString ();
+        auto client = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET);
+        client.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, v4->GetPort ()});
+        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv;
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+        client.Write (as_bytes (span<const char>{kRequest_}));
+#else
+        client.Write (as_bytes (span{kRequest_}));
+#endif
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+    }
+
+    /*
      *  A malformed request - its request line, a header line, its HTTP version, or its Content-Length - is answered 400 (Bad
      *  Request), and its connection closed.
      */

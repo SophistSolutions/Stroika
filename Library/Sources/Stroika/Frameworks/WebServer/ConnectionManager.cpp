@@ -258,7 +258,7 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
           }}
     , bindings{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Iterable<SocketAddress> {
         const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::bindings);
-        return thisObj->fBindings_;
+        return thisObj->fListener_.GetBindings ();
     }}
     , connections{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> ConnectionStatsCollection {
         const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::connections);
@@ -301,7 +301,6 @@ ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddress
         return thisObj->ComputeStatistics_ ();
     }}
     , fEffectiveOptions_{FillInDefaults_ (options)}
-    , fBindings_{bindAddresses}
     , fRouter_{routes, fEffectiveOptions_.fCORS}
     , fTLSContext_{fEffectiveOptions_.fTLS ? Cryptography::SSL::ServerContext::New (*fEffectiveOptions_.fTLS) : nullptr}
     , fInterceptors_{[this] () {

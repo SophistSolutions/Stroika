@@ -50,8 +50,11 @@ namespace Stroika::Foundation::IO::Network {
         using FamilyType::INET6;
 
     public:
-        /** 
-         *  This value can only be used in the SocketAddress constructor to mean for the OS to select a random (available) port.
+        /**
+         *  \brief Port 0, as it is commonly called (always 0): an address bound with it gets a port the OS chooses, one available
+         *
+         *  That meaning applies only to an address to bind (or listen on). The port the OS chose is the bound socket's:
+         *  Socket::Ptr::GetLocalAddress, or IO::Network::Listener::GetBindings.
          */
         static constexpr PortType kAnyPort{0};
 
