@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <map>
 #include <system_error>
 
 #include "Stroika/Foundation/Characters/Format.h"
@@ -61,7 +62,17 @@ namespace {
 
         const Document::LocalDocumentDB::Options fOptions_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
-        Mapping<String, CollectionRep_> fCollections_;
+        // Each collection, by name - in a std::map, not a Mapping: the reference it gives to a stored collection lets a change be
+        // made where the collection lives, so nothing clones it, nor takes it out to change and puts it back (@see #1344). Each
+        // collection is still a copy-on-write Mapping, so one a caller still holds a copy of (a GetAll's) is cloned on its next change.
+        map<String, CollectionRep_> fCollections_;
+
+        // The collection named name - a copy, sharing the stored one (copy-on-write: cheap) - or none, empty
+        CollectionRep_ LookupValue_ (const String& name) const
+        {
+            auto i = fCollections_.find (name);
+            return i == fCollections_.end () ? CollectionRep_{} : i->second;
+        }
 
         struct MyCollectionRep_ final : Document::Collection::IRep {
             const shared_ptr<MemoryDatabaseRep_> fConnectionRep_; // save to bump reference count (so lifetime of collection always >= lifetime of documentDB)
@@ -87,14 +98,12 @@ namespace {
                     [&] () {
                         optional<VariantValue> vID = v.Lookup (Document::kID);
                         Require (not vID.has_value () or fConnectionRep_->fOptions_.fAddAllowsExternallySpecifiedIDs);
-                        GUID               id         = vID.has_value () ? GUID{vID->As<String> ()} : GUID::GenerateNew ();
-                        CollectionRep_     collection = fConnectionRep_->fCollections_.LookupValue (fTableName_);
-                        Document::Document doc2Add    = AsStored (v);
+                        GUID               id      = vID.has_value () ? GUID{vID->As<String> ()} : GUID::GenerateNew ();
+                        Document::Document doc2Add = AsStored (v);
                         if (vID) {
                             doc2Add.Remove (Document::kID); // already in parent KEY so don't store redundantly
                         }
-                        collection.Add (id, doc2Add);
-                        fConnectionRep_->fCollections_.Add (fTableName_, collection);
+                        fConnectionRep_->fCollections_[fTableName_].Add (id, doc2Add); // in place (made, if missing)
                         return id.ToString ();
                     },
                     fTableName_, true);
@@ -107,7 +116,7 @@ namespace {
                 scoped_lock critSec{fConnectionRep_->fMaybeLock_};
                 return fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        optional<Document::Document> r = fConnectionRep_->fCollections_.LookupValue (fTableName_).Lookup (GUID{id});
+                        optional<Document::Document> r = fConnectionRep_->LookupValue_ (fTableName_).Lookup (GUID{id});
                         if (r) {
                             r->Add (Document::kID, id);
                         }
@@ -126,7 +135,7 @@ namespace {
                 scoped_lock critSec{fConnectionRep_->fMaybeLock_};
                 return fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        return fConnectionRep_->fCollections_.LookupValue (fTableName_)
+                        return fConnectionRep_->LookupValue_ (fTableName_)
                             .template Map<Sequence<Document::Document>> (
                                 [&] (const KeyValuePair<GUID, Document::Document>& kvp) -> optional<Document::Document> {
                                     Document::Document d = kvp.fValue;
@@ -156,10 +165,14 @@ namespace {
                         if (onlyTheseFields) {
                             uploadDoc.RetainAll (*onlyTheseFields);
                         }
-                        static const auto  kExcept1_           = Execution::Exception<runtime_error>{"no such table"sv};
-                        static const auto  kNoSuchIDException_ = Execution::Exception<runtime_error>{"no such id"sv};
-                        CollectionRep_     collection          = fConnectionRep_->fCollections_.LookupChecked (fTableName_, kExcept1_);
-                        Document::Document d2Update = onlyTheseFields ? collection.LookupChecked (id, kNoSuchIDException_) : uploadDoc;
+                        static const auto kExcept1_           = Execution::Exception<runtime_error>{"no such table"sv};
+                        static const auto kNoSuchIDException_ = Execution::Exception<runtime_error>{"no such id"sv};
+                        auto              ci                  = fConnectionRep_->fCollections_.find (fTableName_);
+                        if (ci == fConnectionRep_->fCollections_.end ()) {
+                            Execution::Throw (kExcept1_);
+                        }
+                        CollectionRep_&    collection = ci->second; // changed in place
+                        Document::Document d2Update   = onlyTheseFields ? collection.LookupChecked (id, kNoSuchIDException_) : uploadDoc;
                         // any fields listed in onlyTheseFields, but not present in newV need to be removed
                         if (onlyTheseFields) {
                             d2Update.AddAll (uploadDoc);
@@ -168,7 +181,6 @@ namespace {
                         }
                         d2Update.RemoveIf (Document::kID);
                         collection.Add (id, d2Update);
-                        fConnectionRep_->fCollections_.Add (fTableName_, collection); // replace the actual collection in our master database of collections
                     },
                     fTableName_, true);
             }
@@ -180,11 +192,8 @@ namespace {
                 scoped_lock critSec{fConnectionRep_->fMaybeLock_};
                 fConnectionRep_->WrapExecute_ (
                     [&] () {
-                        if (optional<CollectionRep_> oc = fConnectionRep_->fCollections_.Lookup (fTableName_)) {
-                            CollectionRep_ c = *oc;
-                            if (c.RemoveIf (id)) {
-                                fConnectionRep_->fCollections_.Add (fTableName_, c); // replace the actual collection in our master database of collections
-                            }
+                        if (auto ci = fConnectionRep_->fCollections_.find (fTableName_); ci != fConnectionRep_->fCollections_.end ()) {
+                            ci->second.RemoveIf (id); // in place
                         }
                     },
                     fTableName_, true);
@@ -279,9 +288,9 @@ namespace {
             scoped_lock declareContext{fMaybeLock_};
             uintmax_t   totalSize{};
             // WAG/Weak but adequate Estimate
-            for (const KeyValuePair<String, CollectionRep_>& ci : fCollections_) {
-                totalSize += ci.fKey.size () + 3;
-                for (const KeyValuePair<GUID, Document::Document>& di : ci.fValue) {
+            for (const auto& [name, collection] : fCollections_) {
+                totalSize += name.size () + 3;
+                for (const KeyValuePair<GUID, Document::Document>& di : collection) {
                     totalSize += 20; // for GUID
                     totalSize += EstimateSize_ (di.fValue);
                 }
@@ -291,25 +300,27 @@ namespace {
         virtual Set<String> GetCollections () override
         {
             scoped_lock declareContext{fMaybeLock_};
-            return Set<String>{fCollections_.Keys ()};
+            Set<String> result;
+            for (const auto& i : fCollections_) {
+                result.Add (i.first);
+            }
+            return result;
         }
         virtual Document::Collection::Ptr CreateCollection (const String& name) override
         {
             scoped_lock declareContext{fMaybeLock_};
-            if (not fCollections_.Lookup (name)) {
-                fCollections_.Add (name, {});
-            }
+            fCollections_.try_emplace (name); // nothing, if there already
             return GetCollection (name);
         }
         virtual void DropCollection (const String& name) override
         {
             scoped_lock declareContext{fMaybeLock_};
-            fCollections_.RemoveIf (name);
+            fCollections_.erase (name);
         }
         virtual Document::Collection::Ptr GetCollection (const String& name) override
         {
             scoped_lock declareContext{fMaybeLock_};
-            Require (fCollections_.ContainsKey (name));
+            Require (fCollections_.contains (name));
             return Document::Collection::Ptr{
                 Memory::MakeSharedPtr<MyCollectionRep_> (Debug::UncheckedDynamicPointerCast<MemoryDatabaseRep_> (shared_from_this ()), name)};
         }
@@ -553,7 +564,7 @@ namespace {
                 fMemoryDB_->fCollections_.clear ();
                 for (KeyValuePair<String, VariantValue> collectionAndDocument :
                      fReader_.Read (FileInputStream::New (fExternalFile_)).template As<Mapping<String, VariantValue>> ()) {
-                    fMemoryDB_->fCollections_.Add (
+                    fMemoryDB_->fCollections_.insert_or_assign (
                         collectionAndDocument.fKey,
                         collectionAndDocument.fValue.As<Mapping<String, VariantValue>> ().template Map<Mapping<GUID, Document::Document>> (
                             [&] (const KeyValuePair<String, VariantValue>& kvp) -> KeyValuePair<GUID, Document::Document> {
@@ -582,13 +593,12 @@ namespace {
                 ThroughTmpFileWriter                  tmpFile{fExternalFile_};
                 IO::FileSystem::FileOutputStream::Ptr outStream = IO::FileSystem::FileOutputStream::New (tmpFile.GetFilePath ());
                 Mapping<String, VariantValue>         collectionsAsVV;
-                for (const KeyValuePair<String, Mapping<GUID, Document::Document>>& collection : fMemoryDB_->fCollections_) {
-                    Mapping<GUID, Document::Document> collectionValue = collection.fValue;
-                    Mapping<String, VariantValue>     collWithStringKey;
+                for (const auto& [name, collectionValue] : fMemoryDB_->fCollections_) {
+                    Mapping<String, VariantValue> collWithStringKey;
                     for (const KeyValuePair<GUID, Document::Document>& kvp : collectionValue) {
                         collWithStringKey.Add (kvp.fKey.ToString (), VariantValue{kvp.fValue});
                     }
-                    collectionsAsVV.Add (collection.fKey, VariantValue{collWithStringKey});
+                    collectionsAsVV.Add (name, VariantValue{collWithStringKey});
                 }
                 this->fWriter_.Write (VariantValue{collectionsAsVV}, outStream);
                 outStream.Close (); // close like this so we can throw exception - cannot throw if we count on DTOR

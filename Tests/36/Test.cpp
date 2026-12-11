@@ -2100,6 +2100,18 @@ namespace {
             adder.Join ();
             EXPECT_GE (p.GetSpaceConsumed (), last);
         }
+        GTEST_TEST (Foundation_Database, LocalDocumentDB_MemDB_FailedUpdateKeepsCollection)
+        {
+            // an Update that throws (no such document) leaves the collection as it was - its other documents still there
+            TraceContextBumper                  ctx{"LocalDocumentDB_MemDB_FailedUpdateKeepsCollection"};
+            Database::Document::Connection::Ptr p =
+                LocalDocumentDB::New (LocalDocumentDB::Options{.fStorage = LocalDocumentDB::Options::MemoryStorage{}});
+            Database::Document::Collection::Ptr c  = p->CreateCollection ("c"sv);
+            String                              id = c.Add (Database::Document::Document{{"a", 1}});
+            EXPECT_ANY_THROW (c.Update (Common::GUID::GenerateNew ().ToString (), Database::Document::Document{{"a", 2}}, Set<String>{"a"}));
+            EXPECT_EQ (c.GetAll ().size (), 1u);
+            EXPECT_EQ (c.Get (id)->LookupValue ("a"sv), VariantValue{1});
+        }
         GTEST_TEST (Foundation_Database, DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage)
         {
             TraceContextBumper ctx{"DocumentDBTestBasics_LocalDocumentDB_SingleFileStorage"};
