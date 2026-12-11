@@ -568,6 +568,26 @@ namespace {
     }
 }
 
+namespace {
+    /*
+     *  The Character index of position wcharIndex in s - the As<wstring> () of a String, the text a regular expression (a
+     *  std::wregex) searches. Where wchar_t is 16 bits (Windows), s is UTF-16: a Character outside the BMP (e.g. U+1F600) is
+     *  two wchar_ts there, a surrogate pair - so each pair's second half is not counted. A position between the two halves
+     *  (only a pattern matching half a pair puts one there) counts that Character as before it.
+     */
+    size_t CharacterIndex_ (const wstring& s, size_t wcharIndex)
+    {
+        Require (wcharIndex <= s.size ());
+        if constexpr (sizeof (wchar_t) == 2) {
+            auto secondHalf = [] (wchar_t c) { return Character::IsSurrogatePair_Lo (static_cast<char16_t> (c)); };
+            return wcharIndex - static_cast<size_t> (ranges::count_if (span{s}.first (wcharIndex), secondHalf));
+        }
+        else {
+            return wcharIndex;
+        }
+    }
+}
+
 /*
  ********************************************************************************
  ******* Characters::Private_::RegularExpression_GetCompiled ********************
@@ -1004,16 +1024,15 @@ optional<size_t> String::Find (const String& subString, size_t startAt, CompareO
 optional<pair<size_t, size_t>> String::Find (const RegularExpression& regEx, size_t startAt) const
 {
     Require (startAt <= size ());
-    wstring tmp = As<wstring> ();
-    Require (startAt < tmp.size ());
-    tmp = tmp.substr (startAt);
+    // not As<wstring> ().substr (startAt): startAt counts Characters, and a Character may be two wchar_ts (CharacterIndex_)
+    wstring tmp = SubString (startAt).As<wstring> ();
     wsmatch res;
-    regex_search (tmp, res, regEx.GetCompiled ());
-    if (res.size () >= 1) {
-        size_t startOfMatch = startAt + res.position ();
-        return pair<size_t, size_t>{startOfMatch, startOfMatch + res.length ()};
+    if (regex_search (tmp, res, regEx.GetCompiled ())) {
+        size_t matchStart = static_cast<size_t> (res.position ());
+        size_t matchEnd   = matchStart + static_cast<size_t> (res.length ());
+        return pair<size_t, size_t>{startAt + CharacterIndex_ (tmp, matchStart), startAt + CharacterIndex_ (tmp, matchEnd)};
     }
-    return {};
+    return nullopt;
 }
 
 Containers::Sequence<size_t> String::FindEach (const String& string2SearchFor, CompareOptions co) const
@@ -1038,7 +1057,9 @@ Containers::Sequence<pair<size_t, size_t>> String::FindEach (const RegularExpres
     for (size_t mi = 0; mi < nMatches; ++mi) {
         size_t matchLen = res.length (mi); // avoid populating with lots of empty matches - special case of empty search
         if (matchLen != 0) {
-            result.push_back (pair<size_t, size_t>{res.position (mi), matchLen});
+            size_t matchStart = static_cast<size_t> (res.position (mi));
+            size_t start      = CharacterIndex_ (tmp, matchStart);
+            result.push_back (pair<size_t, size_t>{start, CharacterIndex_ (tmp, matchStart + matchLen) - start});
         }
     }
     return Containers::Concrete::Sequence_stdvector{move (result)};

@@ -824,11 +824,31 @@ namespace {
 #endif
             }
         }
+        void Test17_RegExp_Positions_ ()
+        {
+            {
+                // positions count Characters: U+1F600, outside the BMP, is one - though two wchar_ts where wchar_t is UTF-16 (Windows)
+                const String kS_{u"\U0001F600ab\U0001F600c"};
+                EXPECT_EQ (kS_.Find ("b"_RegEx), (pair<size_t, size_t>{2, 3}));
+                EXPECT_EQ (kS_.Find ("[a-c]"_RegEx, 3), (pair<size_t, size_t>{4, 5}));
+                EXPECT_EQ (kS_.Find ("b.*c"_RegEx), (pair<size_t, size_t>{2, 5}));
+                EXPECT_EQ (kS_.FindEach ("a(b.*)"_RegEx), (Sequence<pair<size_t, size_t>>{{1, 4}, {2, 3}})); // each {start, length}
+                EXPECT_EQ (kS_.Tokenize ("b"_RegEx), (Sequence<String>{u"\U0001F600a", u"\U0001F600c"}));
+            }
+            {
+                // a search from the end - of an empty string too - finds nothing, or the empty string where the pattern matches it
+                EXPECT_FALSE (String{}.Find (RegularExpression::kNONE).has_value ());
+                EXPECT_EQ (String{}.Find (RegularExpression::kAny), (pair<size_t, size_t>{0, 0}));
+                EXPECT_FALSE (String{"ab"}.Find ("b"_RegEx, 2).has_value ());
+                EXPECT_EQ (String{"ab"}.Find (RegularExpression::kAny, 2), (pair<size_t, size_t>{2, 2}));
+            }
+        }
         void Test17_RegExp_ ()
         {
             Test17_Find_ ();
             Test17_FindEach_ ();
             Test17_RegExp_Search_ ();
+            Test17_RegExp_Positions_ ();
             Test17_RegExpMatch_ ();
             Test17_Replace_ ();
             EXPECT_EQ ((String{"Hello world"}.Find (RegularExpression{"ello"})), (pair<size_t, size_t>{1, 5}));
