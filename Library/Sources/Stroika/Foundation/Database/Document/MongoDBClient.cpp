@@ -36,6 +36,7 @@ DISABLE_COMPILER_MSC_WARNING_END (4166)
 
 #include "Stroika/Foundation/Characters/CString/Utilities.h"
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Characters/Number.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/Sequence_stdvector.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
@@ -208,9 +209,14 @@ namespace {
                 return VariantValue{};
             case bsoncxx::type::k_int64:
                 return value.get_int64 ().value;
-            case bsoncxx::type::k_decimal128:
-                WeakAssertNotReached (); // ///< 128-bit decimal floating point. == not sure what todo
-                return VariantValue{};
+            case bsoncxx::type::k_decimal128: {
+                // VV2BSONV_ writes one for an unsigned integer past int64's range: read back as that; another, as a double
+                string text = value.get_decimal128 ().value.to_string ();
+                if (auto u = Characters::Number::ParseQuietly<uint64_t> (span{text})) {
+                    return VariantValue{*u};
+                }
+                return Characters::Number::Parse<double> (span{text});
+            }
             case bsoncxx::type::k_maxkey:
             case bsoncxx::type::k_minkey:
                 WeakAssertNotReached (); // not sure what todo
@@ -233,8 +239,14 @@ namespace {
                 return bsoncxx::types::bson_value::value{vv.As<bool> ()};
             case VariantValue::Type::eInteger:
                 return bsoncxx::types::bson_value::value{vv.As<int64_t> ()};
-            case VariantValue::Type::eUnsignedInteger:
-                return bsoncxx::types::bson_value::value{static_cast<int64_t> (vv.As<uint64_t> ())}; // @todo tweak - not quite right
+            case VariantValue::Type::eUnsignedInteger: {
+                uint64_t u = vv.As<uint64_t> ();
+                if (u <= static_cast<uint64_t> (numeric_limits<int64_t>::max ())) {
+                    return bsoncxx::types::bson_value::value{static_cast<int64_t> (u)};
+                }
+                // past BSON's largest integer (int64): a Decimal128 holds it exactly, and BSON2VV_ reads it back as this
+                return bsoncxx::types::bson_value::value{bsoncxx::types::b_decimal128{bsoncxx::decimal128{to_string (u)}}};
+            }
             case VariantValue::Type::eFloat:
                 return bsoncxx::types::bson_value::value{vv.As<double> ()};
             case VariantValue::Type::eDate:

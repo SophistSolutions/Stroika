@@ -1263,6 +1263,19 @@ namespace {
         }
 #endif
 
+        // An unsigned integer past int64's range - BSON's largest integer - round-trips: MongoDB keeps it as a Decimal128
+        void TestMongoDBBigUnsigned_ (Database::Document::Connection::Ptr p)
+        {
+            using DOC_                            = Database::Document::Document;
+            Database::Document::Collection::Ptr c = p->CreateCollection ("unsigned"sv);
+            constexpr uint64_t                  kBig_{numeric_limits<uint64_t>::max ()};
+            IDType                              id = c.Add (DOC_{{"big", VariantValue{kBig_}}, {"small", VariantValue{5u}}});
+            DOC_                                d  = *c.Get (id);
+            EXPECT_EQ (d.LookupValue ("big"sv).GetType (), VariantValue::eUnsignedInteger);
+            EXPECT_EQ (d.LookupValue ("big"sv).As<uint64_t> (), kBig_);
+            EXPECT_EQ (d.LookupValue ("small"sv).As<uint64_t> (), 5u);
+        }
+
         void TestIndexes_ (Database::Document::Connection::Ptr p, bool hasIndexes)
         {
             using DOC_                            = Database::Document::Document;
@@ -1618,6 +1631,14 @@ namespace {
                         TestIndexes_ (MongoDBClient::Connection::New (
                                           MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}),
                                       true);
+                    }
+                    {
+                        const String kTestDBName_ = "MyTestDB-unsigned"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        TestMongoDBBigUnsigned_ (MongoDBClient::Connection::New (
+                            MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}));
                     }
                     {
                         const String kTestDBName_ = "MyTestDB-regex"sv;
