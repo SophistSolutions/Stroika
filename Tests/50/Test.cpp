@@ -1242,6 +1242,28 @@ namespace {
     }
 
     /*
+     *  A named zone the time zone database lacks fails gracefully - Parse throws a BadFormatException, ParseQuietly returns it
+     *  - and so does every named zone where the database's files are missing (a minimal Linux image, without tzdata): the rest
+     *  of Timezone, which needs no database - UTC, local time, an offset from UTC - works as ever
+     */
+    GTEST_TEST (Foundation_Time, Timezone_NoSuchZone_)
+    {
+        TraceContextBumper ctx{"Timezone_NoSuchZone_"};
+        EXPECT_FALSE (Timezone::ParseQuietly ("Not/A_Zone"sv).has_value ());
+        EXPECT_THROW (Timezone::Parse ("Not/A_Zone"sv), DataExchange::BadFormatException);
+        if (Timezone::ParseQuietly ("America/New_York"sv)) {
+            return; // the database is there (Timezone_Named_ tests its zones)
+        }
+        Stroika::Frameworks::Test::WarnTestIssue ("no time zone database: a named zone fails, gracefully"sv);
+        EXPECT_THROW (Timezone::Parse ("America/New_York"sv), DataExchange::BadFormatException);
+        const Date july{2026y, July, 15d};
+        EXPECT_EQ ((DateTime{july, TimeOfDay{12, 0, 0}, Timezone{-5 * 60}}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{17, 0, 0}));
+        EXPECT_EQ ((DateTime{july, TimeOfDay{12, 0, 0}, Timezone::kUTC}.Format (DateTime::kISO8601Format)), "2026-07-15T12:00:00Z"sv);
+        EXPECT_NO_THROW ((void)DateTime::Now ().AsLocalTime ());
+        EXPECT_NO_THROW ((void)Timezone::kLocalTime.GetBiasInMinutesFromUTC (july, TimeOfDay{12, 0, 0}));
+    }
+
+    /*
      *  Where daylight saving time ends (November 1, 2026 in New York), the clock shows 01:00-01:59 twice: 05:30 UTC is 01:30
      *  EDT, 06:30 UTC 01:30 EST. A DateTime keeps which pass it is, so each converts back to its own moment, its text has its own
      *  offset, and the two are an hour apart
