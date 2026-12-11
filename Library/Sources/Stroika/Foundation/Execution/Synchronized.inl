@@ -715,7 +715,8 @@ namespace Stroika::Foundation::Execution {
     {
         RequireNotNull (s);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadLock::CTOR -- locks (_eExternallyLocked)");
+        using namespace Characters::Literals;
+        DbgTrace ("ReadLock::CTOR -- locks (_eExternallyLocked)"_f);
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
@@ -728,7 +729,8 @@ namespace Stroika::Foundation::Execution {
     {
         RequireNotNull (s);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadLock::CTOR -- locks (readLock)");
+        using namespace Characters::Literals;
+        DbgTrace ("ReadLock::CTOR -- locks (readLock)"_f);
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
@@ -741,7 +743,8 @@ namespace Stroika::Foundation::Execution {
     {
         RequireNotNull (fT);
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadLock::CTOR -- locks (fSharedLock_ with mutex_=%p)", &s->fMutex_);
+        using namespace Characters::Literals;
+        DbgTrace ("ReadLock::CTOR -- locks (fSharedLock_ with mutex_={})"_f, static_cast<const void*> (&s->fMutex_));
 #endif
         if constexpr (TRAITS::kDbgTraceLockUnlockIfNameSet) {
             this->fDbgTraceLocksName = s->fDbgTraceLocksName;
@@ -771,7 +774,8 @@ namespace Stroika::Foundation::Execution {
     inline Synchronized<T, TRAITS>::ReadLock::~ReadLock ()
     {
 #if Stroika_Foundation_Execution_Synchronized_USE_NOISY_TRACE_IN_THIS_MODULE_
-        DbgTrace (L"ReadLock::DTOR -- locks (fSharedLock_ mutex_=%p)", fSharedLock_);
+        using namespace Characters::Literals;
+        DbgTrace ("ReadLock::DTOR -- locks (fSharedLock_ mutex_={})"_f, static_cast<const void*> (fSharedLock_.mutex ()));
 #endif
         if (fSharedLock_.owns_lock ()) {
             _NoteLockStateChanged (L"ReadLock Unlocked");

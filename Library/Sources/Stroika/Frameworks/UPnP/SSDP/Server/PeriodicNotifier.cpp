@@ -100,15 +100,8 @@ PeriodicNotifier::PeriodicNotifier (const Iterable<Advertisement>& advertisement
     Execution::IntervalTimer::TimerCallback             callback        = [=] () mutable {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"SSDP PeriodicNotifier - notifications"};
-        for ([[maybe_unused]] const auto& a : advertisements) {
-#if USE_NOISY_TRACE_IN_THIS_MODULE_
-            String msg;
-            msg += "alive," sz;
-            msg += "location=" sz + a.fLocation + ", " sz;
-            msg += "ST=" sz + a.fST + ", " sz;
-            msg += "USN=" sz + a.fUSN;
-            DbgTrace (L"(%s)", msg.c_str ());
-#endif
+        for (const auto& a : advertisements) {
+            DbgTrace ("(alive, location={}, ST={}, USN={})"_f, a.fLocation, a.fTarget, a.fUSN);
         }
 #endif
         [[maybe_unused]] lock_guard critSec{*sendingNotifies}; // (through the sets' spacing too: only the other sender waits for it)
