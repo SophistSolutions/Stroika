@@ -20,9 +20,6 @@
  *      @todo   better document thread-safety stuff and use AssertExternallyLocked locker crap to assert/assure only used at same time
  *              from multiple threads.
  *
- *      @todo   Properly handle edge conditions for open/closed stuff - adding open/closed intervals and doing unions properly.
- *              I think all the bugs in MergeIn_();
- *
  *      @todo   Add overload of Contains() taking RANGETYPE, and ensure it does more than test Contains of the endpoints
  *              (contains all points in range).
  *
@@ -167,9 +164,6 @@ namespace Stroika::Foundation::Traversal {
 
     private:
         Containers::Sequence<RangeType> fSubRanges_;
-
-    private:
-        static constexpr bool sNoisyDebugTrace_ = false;
     };
 
     /**

@@ -5,16 +5,42 @@
 namespace Stroika::Foundation::Traversal {
 
     namespace Private_ {
-        // begin to end with RANGE_TYPE's traits' openness - the openness DisjointRange's merging gives a subrange (not that of the
-        // ranges merged); a DiscreteRange is closed
+        // True if a lies wholly before b, with a value between them that neither holds - so the two are not one range: [1, 2)
+        // and (2, 3] (2 is in neither) - but not [1, 2) and [2, 3], nor closed integer ranges [1, 2] and [3, 4]
         template <typename RANGE_TYPE>
-        constexpr RANGE_TYPE WithTraitsOpenness_ (const typename RANGE_TYPE::value_type& begin, const typename RANGE_TYPE::value_type& end)
+        constexpr bool ApartBefore_ (const RANGE_TYPE& a, const RANGE_TYPE& b)
         {
-            if constexpr (constructible_from<RANGE_TYPE, typename RANGE_TYPE::value_type, typename RANGE_TYPE::value_type, Openness, Openness>) {
-                return RANGE_TYPE{begin, end, RANGE_TYPE::TraitsType::kLowerBoundOpenness, RANGE_TYPE::TraitsType::kUpperBoundOpenness};
+            if (a.GetUpperBound () == b.GetLowerBound ()) {
+                return a.GetUpperBoundOpenness () == Openness::eOpen and b.GetLowerBoundOpenness () == Openness::eOpen;
+            }
+            if (a.GetUpperBound () < b.GetLowerBound ()) {
+                // a value between them, unless both ends are closed and b's lower bound is the value right after a's upper
+                return a.GetUpperBoundOpenness () == Openness::eOpen or b.GetLowerBoundOpenness () == Openness::eOpen or
+                       RANGE_TYPE::TraitsType::GetNext (a.GetUpperBound ()) != b.GetLowerBound ();
+            }
+            return false;
+        }
+        // The one range holding a, b and all between (as ApartBefore_ says neither is apart from the other): each end that of
+        // the range reaching further there - closed where both reach as far and either is closed
+        template <typename RANGE_TYPE>
+        constexpr RANGE_TYPE Join_ (const RANGE_TYPE& a, const RANGE_TYPE& b)
+        {
+            using T       = typename RANGE_TYPE::value_type;
+            auto furthest = [] (const T& aEnd, Openness aOpenness, const T& bEnd, Openness bOpenness, bool lower) -> pair<T, Openness> {
+                if (aEnd == bEnd) {
+                    return {aEnd, aOpenness == Openness::eClosed or bOpenness == Openness::eClosed ? Openness::eClosed : Openness::eOpen};
+                }
+                return (aEnd < bEnd) == lower ? make_pair (aEnd, aOpenness) : make_pair (bEnd, bOpenness);
+            };
+            auto [lowerEnd, lowerOpenness] =
+                furthest (a.GetLowerBound (), a.GetLowerBoundOpenness (), b.GetLowerBound (), b.GetLowerBoundOpenness (), true);
+            auto [upperEnd, upperOpenness] =
+                furthest (a.GetUpperBound (), a.GetUpperBoundOpenness (), b.GetUpperBound (), b.GetUpperBoundOpenness (), false);
+            if constexpr (constructible_from<RANGE_TYPE, T, T, Openness, Openness>) {
+                return RANGE_TYPE{lowerEnd, upperEnd, lowerOpenness, upperOpenness};
             }
             else {
-                return RANGE_TYPE{begin, end};
+                return RANGE_TYPE{lowerEnd, upperEnd}; // a DiscreteRange: closed, as a and b are
             }
         }
     }
@@ -198,172 +224,37 @@ namespace Stroika::Foundation::Traversal {
     template <IRangeable T, IRange RANGE_TYPE>
     void DisjointRange<T, RANGE_TYPE>::MergeIn_ (const RangeType& r)
     {
-        using namespace Characters::Literals;
-#if 0
-        if (sNoisyDebugTrace_) {
-            DbgTrace (L"MergeIn (r = %s)", r.Format ().c_str ());
-        }
-#endif
         AssertInternalRepValid_ ();
         if (not r.empty ()) {
-            value_type rStart{r.GetLowerBound ()};
-            value_type rEnd{r.GetUpperBound ()};
-            if (fSubRanges_.size () == 0) {
-                fSubRanges_.Append (r);
-            }
-            else {
-                /*
-                 *         [XXXXXX]      [XXX]             [XXXXXXXXXXXX]
-                 *  EX 1 ^                                    ^
-                 *  BECOMES:
-                 *       [XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX]
-                 *
-                 *         [XXXXXX]      [XXX]             [XXXXXXXXXXXX]
-                 *  EX 2               ^                          ^
-                 *  BECOMES:
-                 *         [XXXXXX]    [XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX]
-                 *
-                 *  Find first range to the right of LEFT-ANCHOR, and adjusting it to the LEFT based on rStart,
-                 *  and stretch it to the left (if needed).
-                 *
-                 *  Then grab the last block on the right (starting before rEnd) of the defined range,
-                 *  and stetch its right side to the right. Then delete all those in between.
-                 */
-                Assert (fSubRanges_.size () >= 1);
-
-                // tmphack - need random-access iterators !!! for sequence at least!
-                auto prevOfIterator = [this] (const Iterator<RangeType>& pOfI) -> Iterator<RangeType> {
-                    Iterator<RangeType> result = Iterator<RangeType>::GetEmptyIterator ();
-                    for (Iterator<RangeType> i = fSubRanges_.begin (); i != fSubRanges_.end (); ++i) {
-                        if (i == pOfI) {
-                            return result;
-                        }
-                        result = i;
-                    }
-                    return result;
-                };
-
-                auto findStartI = [this, &rStart] () -> Iterator<RangeType> {
-                    return fSubRanges_.Find (
-                        [&rStart] (const RangeType& r) -> bool { return r.GetLowerBound () >= rStart or r.Contains (rStart); });
-                };
-
-                Iterator<RangeType> startI = findStartI ();
-                bool                extendedRange{false};
-                if (startI == fSubRanges_.end ()) {
-                    if (sNoisyDebugTrace_) {
-                        DbgTrace ("Appending subrange cuz this is past the rest: {}/{}"_f, static_cast<double> (r.GetLowerBound ()),
-                                  static_cast<double> (r.GetUpperBound ()));
-                    }
-                    // cuz this means no ranges to the right containing rStart
-                    //
-                    // when appending, we can sometimes extend the last item
-                    value_type          prevVal = RangeType::TraitsType::GetPrevious (rStart);
-                    Iterator<RangeType> i =
-                        fSubRanges_.Find ([prevVal] (const RangeType& r) -> bool { return r.GetUpperBound () == prevVal; });
-                    if (i) {
-                        Assert (i->GetUpperBound () == prevVal);
-                        RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (i->GetLowerBound (), rStart);
-                        fSubRanges_.Update (i, newValue);
-                        extendedRange = true;
-                    }
-                    else {
-                        fSubRanges_.Append (r);
-                    }
+            // the subranges wholly before r stay, then r joined with each it overlaps or touches, then those wholly after it
+            Containers::Sequence<RangeType> subRanges;
+            RangeType                       joined       = r;
+            bool                            joinedPlaced = false;
+            for (const RangeType& s : fSubRanges_) {
+                if (Private_::ApartBefore_ (s, joined)) {
+                    subRanges += s;
                 }
-                else if (r.Intersects (*startI)) {
-                    RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (min (rStart, startI->GetLowerBound ()), startI->GetUpperBound ());
-                    if (sNoisyDebugTrace_) {
-                        DbgTrace ("Updating subrange element {} from {}/{} to {}/{}"_f, fSubRanges_.IndexOf (startI),
-                                  static_cast<double> (startI->GetLowerBound ()), static_cast<double> (startI->GetUpperBound ()),
-                                  static_cast<double> (newValue.GetLowerBound ()), static_cast<double> (newValue.GetUpperBound ()));
+                else if (Private_::ApartBefore_ (joined, s)) {
+                    if (not joinedPlaced) {
+                        subRanges += joined;
+                        joinedPlaced = true;
                     }
-                    if (*startI != newValue) {
-                        fSubRanges_.Update (startI, newValue);
-                        extendedRange = true;
-                    }
+                    subRanges += s;
                 }
                 else {
-                    if (sNoisyDebugTrace_) {
-                        DbgTrace ("Inserting subrange element {} before {}/{} of {}/{}"_f, fSubRanges_.IndexOf (startI),
-                                  static_cast<double> (startI->GetLowerBound ()), static_cast<double> (startI->GetUpperBound ()),
-                                  static_cast<double> (r.GetLowerBound ()), static_cast<double> (r.GetUpperBound ()));
-                    }
-                    fSubRanges_.Insert (startI, r);
-                }
-
-                startI = findStartI (); // refresh iterator cuz container changed
-
-                /*
-                 *  Next adjust RHS of rhs-most element.
-                 */
-                Iterator<RangeType> endI =
-                    prevOfIterator (fSubRanges_.Find (startI, [rEnd] (const RangeType& r) -> bool { return rEnd < r.GetLowerBound (); }));
-                if (endI == fSubRanges_.end ()) {
-                    endI = prevOfIterator (fSubRanges_.end ());
-                }
-                Assert (endI != fSubRanges_.end ());
-                if (endI->GetLowerBound () <= rEnd) {
-                    RangeType newValue = Private_::WithTraitsOpenness_<RangeType> (endI->GetLowerBound (), max (rEnd, endI->GetUpperBound ()));
-                    if (newValue != *endI) {
-                        if (sNoisyDebugTrace_) {
-                            DbgTrace ("Updating RHS of subrange element {} from {}/{} to {}/{}"_f, fSubRanges_.IndexOf (endI),
-                                      static_cast<double> (endI->GetLowerBound ()), static_cast<double> (endI->GetUpperBound ()),
-                                      static_cast<double> (newValue.GetLowerBound ()), static_cast<double> (newValue.GetUpperBound ()));
-                        }
-                        fSubRanges_.Update (endI, newValue);
-                        extendedRange = true;
-                    }
-                }
-                else {
-                    if (sNoisyDebugTrace_) {
-                        DbgTrace ("Appending RHS subrange element {}/{}"_f, static_cast<double> (r.GetLowerBound ()),
-                                  static_cast<double> (r.GetUpperBound ()));
-                    }
-                    fSubRanges_.Append (r);
-                }
-
-                startI = findStartI (); // refresh iterator cuz container changed
-
-                // hack cuz endI invalidated - REALLY must rewrite this algorithm given new rules for iterator patching / invalidation!!!
-                {
-                    endI =
-                        prevOfIterator (fSubRanges_.Find (startI, [rEnd] (const RangeType& r) -> bool { return rEnd < r.GetLowerBound (); }));
-                    if (endI == fSubRanges_.end ()) {
-                        endI = prevOfIterator (fSubRanges_.end ());
-                    }
-                    Assert (endI != fSubRanges_.end ());
-                }
-
-                // then merge out unneeded items in between
-                // @todo/CLEANUP/REVIEW - not sure we always have startI <= endI...
-                if (extendedRange and startI != fSubRanges_.end ()) {
-                    for (auto i = startI; i != endI and i != fSubRanges_.end ();) {
-                        if (i != startI and i != endI) {
-                            if (sNoisyDebugTrace_) {
-                                DbgTrace ("Removing redundant subrange element {} from {} to {}"_f, fSubRanges_.IndexOf (i),
-                                          static_cast<double> (i->GetLowerBound ()), static_cast<double> (i->GetUpperBound ()));
-                            }
-                            i = fSubRanges_.erase (i);
-                        }
-                        else {
-                            ++i;
-                        }
-                    }
+                    joined = Private_::Join_ (joined, s);
                 }
             }
+            if (not joinedPlaced) {
+                subRanges += joined;
+            }
+            fSubRanges_ = subRanges;
         }
         AssertInternalRepValid_ ();
         //Ensure (Contains (r); NYI so do below tmphack alternative
         Ensure (r.GetLowerBoundOpenness () == Openness::eOpen or Contains (r.GetLowerBound ()));
         Ensure (r.GetUpperBoundOpenness () == Openness::eOpen or Contains (r.GetUpperBound ()));
         Ensure (GetBounds ().Contains (r));
-//Ensure (Contains (r));            DISABLE TEMPORARILY CUZ CONTAINS CONSTRUCTS (ANOTHER) NEW RANGE, CAUSING INFINITE RECURSE - ...
-#if 0
-        if (sNoisyDebugTrace_) {
-            DbgTrace (L"MergeIn (r = %s)", r.Format ().c_str ());
-        }
-#endif
     }
     template <IRangeable T, IRange RANGE_TYPE>
     inline void DisjointRange<T, RANGE_TYPE>::AssertInternalRepValid_ () const
@@ -373,11 +264,7 @@ namespace Stroika::Foundation::Traversal {
             for (const RangeType& r : fSubRanges_) {
                 Assert (not r.empty ());
                 if (lastRangeSeenSoFar) {
-                    Assert (lastRangeSeenSoFar->GetUpperBound () <= r.GetLowerBound ()); // equal maybe bad but check that case with intersects which pays attention to openness
-                    Assert (not lastRangeSeenSoFar->Intersects (r));
-                    // and make sure we merge together adjacent points
-                    value_type nextVal = RangeType::TraitsType::GetNext (lastRangeSeenSoFar->GetUpperBound ());
-                    Assert (nextVal < r.GetLowerBound ()); // if nextval of previous item == lowerBound of successive one, we could have merged them into a contiguous run
+                    Assert (Private_::ApartBefore_ (*lastRangeSeenSoFar, r)); // in order, and apart - else MergeIn_ joins them
                 }
                 lastRangeSeenSoFar = r;
             }

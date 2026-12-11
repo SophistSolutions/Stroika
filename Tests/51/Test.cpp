@@ -556,10 +556,9 @@ namespace {
         static_assert (RangeSupport::DefaultOpenness<chrono::seconds>::kUpperBound == eOpen and
                        RangeSupport::DefaultTraits<chrono::seconds>::kUpperBoundOpenness == eOpen);
         static_assert (RangeSupport::DefaultTraits<Time::DateTime>::kUpperBoundOpenness == eClosed);
-        // GetBounds keeps the first subrange's lower end and the last's upper; Closure is closed (a DisjointRange merges its
-        // subranges into its type's default openness - for double, [a, b) - so these use it)
-        DisjointRange<double> dr{Range<double>{1, 2, eClosedOpen}, Range<double>{3, 4, eClosedOpen}};
-        EXPECT_EQ (dr.GetBounds (), (Range<double>{1, 4, eClosedOpen}));
+        // GetBounds keeps the first subrange's lower end and the last's upper; Closure is closed
+        DisjointRange<double> dr{Range<double>{1, 2, eOpenClosed}, Range<double>{3, 4, eClosedOpen}};
+        EXPECT_EQ (dr.GetBounds (), (Range<double>{1, 4, eFullyOpen}));
         EXPECT_EQ (dr.Closure (), (Range<double>{1, 4, eFullyClosed}));
         EXPECT_EQ ((DisjointRange<double>{Range<double>{1, 2, eClosedOpen}}.Closure ()), (Range<double>{1, 2, eFullyClosed}));
         // FullRange: every value, with the openness given
@@ -569,6 +568,41 @@ namespace {
         EXPECT_TRUE ((Range<int>::ContainedRange (3, 3, eFullyClosed).Contains (3)));
         EXPECT_TRUE ((Range<double>::ContainedRange (3, 3, eClosedOpen).empty ()));
         EXPECT_TRUE ((Range<double>::ContainedRange (4, 3, eClosedOpen).empty ()));
+    }
+
+    /*
+     *  A DisjointRange keeps each subrange's openness, joining only ranges that overlap or touch: that share a value, or leave
+     *  none between them
+     */
+    GTEST_TEST (Foundation_Traversal, DisjointRange_KeepsOpenness_)
+    {
+        Debug::TraceContextBumper ctx{"{}::DisjointRange_KeepsOpenness_"};
+        using DR = DisjointRange<double>;
+        using R  = Range<double>;
+        {
+            DR dr{R{1, 2, eClosedOpen}, R{3, 4, eOpenClosed}}; // apart: each kept as given
+            EXPECT_EQ (dr.SubRanges (), (Containers::Sequence<R>{R{1, 2, eClosedOpen}, R{3, 4, eOpenClosed}}));
+            EXPECT_TRUE (dr.Contains (1) and dr.Contains (4));
+            EXPECT_FALSE (dr.Contains (2) or dr.Contains (3));
+            EXPECT_EQ (dr.GetBounds (), (R{1, 4, eFullyClosed}));
+        }
+        // 2 in neither: they stay apart; 2 in one: they join
+        EXPECT_EQ ((DR{R{1, 2, eClosedOpen}, R{2, 3, eOpenClosed}}.SubRanges ()),
+                   (Containers::Sequence<R>{R{1, 2, eClosedOpen}, R{2, 3, eOpenClosed}}));
+        EXPECT_FALSE ((DR{R{1, 2, eClosedOpen}, R{2, 3, eOpenClosed}}.Contains (2)));
+        EXPECT_EQ ((DR{R{1, 2, eClosedOpen}, R{2, 3, eFullyClosed}}.SubRanges ()), (Containers::Sequence<R>{R{1, 3, eFullyClosed}}));
+        // each end of a joined range is that of the range reaching further, closed where both reach as far and one is closed
+        EXPECT_EQ ((DR{R{1, 2, eFullyOpen}, R{1, 3, eFullyOpen}}.SubRanges ()), (Containers::Sequence<R>{R{1, 3, eFullyOpen}}));
+        EXPECT_EQ ((DR{R{1, 2, eClosedOpen}, R{1, 3, eFullyOpen}}.SubRanges ()), (Containers::Sequence<R>{R{1, 3, eClosedOpen}}));
+        EXPECT_EQ ((DR{R{1, 3, eFullyOpen}, R{2, 3, eOpenClosed}}.SubRanges ()), (Containers::Sequence<R>{R{1, 3, eOpenClosed}}));
+        // a range across several joins them all, given in any order
+        EXPECT_EQ ((DR{R{5, 6, eFullyClosed}, R{1, 2, eClosedOpen}, R{2, 3, eOpenClosed}, R{0, 10, eClosedOpen}}.SubRanges ()),
+                   (Containers::Sequence<R>{R{0, 10, eClosedOpen}}));
+        EXPECT_EQ ((DR{R{0, 1, eFullyOpen}, R{5, 6, eFullyClosed}, R{1, 5, eFullyOpen}}.SubRanges ()),
+                   (Containers::Sequence<R>{R{0, 1, eFullyOpen}, R{1, 6, eOpenClosed}}));
+        // closed integer ranges with no integer between them join
+        EXPECT_EQ ((DisjointRange<int>{Range<int>{1, 2, eFullyClosed}, Range<int>{3, 4, eFullyClosed}}.SubRanges ()),
+                   (Containers::Sequence<Range<int>>{Range<int>{1, 4, eFullyClosed}}));
     }
 }
 
