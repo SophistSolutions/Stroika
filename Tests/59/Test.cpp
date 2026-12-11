@@ -203,7 +203,7 @@ GTEST_TEST (Frameworks_NetworkMonitor, PingThroughMissingInterface_)
             return current_exception ();
         }
     };
-    static constexpr unsigned int kUnusedIndex_ = 999'999'999;
+    static constexpr InterfaceIndex kUnusedIndex_{999'999'999};
     EXPECT_FALSE (SystemInterfacesMgr{}.GetAll ().Any ([] (const Interface& i) { return i.fIndex == kUnusedIndex_; }));
     exception_ptr e = makeFailure (Ping::Options{.fInterfaceIndex = kUnusedIndex_});
     EXPECT_TRUE (Execution::IsA (e, errc::no_such_device)) << "{}"_f(e).AsNarrowSDKString ();

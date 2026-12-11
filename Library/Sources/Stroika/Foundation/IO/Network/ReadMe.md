@@ -14,6 +14,7 @@ Other Types:
 - [CIDR.h](CIDR.h)
 - [HTTP/ReadMe.md](HTTP/ReadMe.md)
 - [Interface.h](Interface.h)
+- [InterfaceIndex.h](InterfaceIndex.h) - the OS's number for a network interface
 - [InternetAddress.h](InternetAddress.h)
 - [InternetAddressRange.h](InternetAddressRange.h)
 - [InternetProtocol/ReadMe.md](InternetProtocol/ReadMe.md)

@@ -2558,7 +2558,9 @@ namespace {
         Containers::Sequence<Interface> separate;
         try {
             const String probeID  = Common::GUID::GenerateNew ().As<String> ();
-            auto         probeUSN = [&] (const Interface& i) { return "uuid:{}-{}::upnp:rootdevice"_f(probeID, i.fIndex.value_or (0)); };
+            auto         probeUSN = [&] (const Interface& i) {
+                return "uuid:{}-{}::upnp:rootdevice"_f(probeID, i.fIndex ? i.fIndex->GetNumber () : 0u);
+            };
             Execution::Synchronized<Containers::Mapping<String, Containers::Set<String>>> heardOn; // each probe's USN: where it was heard
             SSDP::Client::Listener                                                        probe{[&] (const SSDP::Advertisement& a) {
                                              if (a.fUSN.Contains (probeID) and a.fReceivedOn) {

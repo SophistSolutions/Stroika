@@ -77,27 +77,27 @@ namespace {
         return nullopt;
     }
 
-    // the index of the interface with this address (an exact match - not merely on its subnet); kAddrAny: kAnyIndex
-    unsigned int InterfaceIndexOf_ (const InternetAddress& interfaceAddress)
+    // the index of the interface with this address (an exact match - not merely on its subnet); kAddrAny: nullopt - any
+    optional<InterfaceIndex> InterfaceIndexOf_ (const InternetAddress& interfaceAddress)
     {
         if (interfaceAddress == V4::kAddrAny or interfaceAddress == V6::kAddrAny) {
-            return Interface::kAnyIndex;
+            return nullopt;
         }
         for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
             if (i.fIndex and i.fBindings.fAddresses.Contains (interfaceAddress)) {
-                return *i.fIndex;
+                return i.fIndex;
             }
         }
         Execution::Throw (SystemErrorException{make_error_code (errc::no_such_device)}); // what IP_ADD_MEMBERSHIP reported for this (on Linux)
     }
-    // i's index now - looked up by i.fInterfaceID, not i.fIndex, which may be stale (@see Interface::fIndex) - or ENODEV if it is
+    // i's index now - looked up by i.fInterfaceID, not i.fIndex, which may be stale (@see InterfaceIndex) - or ENODEV if it is
     // gone (as IP_ADD_MEMBERSHIP reports for a missing interface, on Linux)
-    unsigned int CurrentIndexOf_ (const Interface& i)
+    InterfaceIndex CurrentIndexOf_ (const Interface& i)
     {
 #if qStroika_Platform_POSIX
-        // fInterfaceID is the device's name
-        if (unsigned int index = ::if_nametoindex (i.fInterfaceID.AsNarrowSDKString ().c_str ()); index != Interface::kAnyIndex) {
-            return index;
+        // fInterfaceID is the device's name (0: no interface has it)
+        if (unsigned int index = ::if_nametoindex (i.fInterfaceID.AsNarrowSDKString ().c_str ()); index != 0) {
+            return InterfaceIndex{index};
         }
 #elif qStroika_Platform_Windows
         // fInterfaceID is the adapter's GUID (IP_ADAPTER_ADDRESSES::AdapterName) - so one that is not a GUID is no adapter's
@@ -113,21 +113,22 @@ namespace {
         NET_LUID    luid{};
         NET_IFINDEX index{};
         if (guid and ::ConvertInterfaceGuidToLuid (&*guid, &luid) == NO_ERROR and
-            ::ConvertInterfaceLuidToIndex (&luid, &index) == NO_ERROR and index != Interface::kAnyIndex) {
-            return index;
+            ::ConvertInterfaceLuidToIndex (&luid, &index) == NO_ERROR and index != 0) {
+            return InterfaceIndex{static_cast<unsigned int> (index)};
         }
 #else
         AssertNotImplemented ();
 #endif
         Execution::Throw (SystemErrorException{make_error_code (errc::no_such_device)});
     }
-    // the interface as IPv6 names it: by index (an address is looked up)
-    unsigned int InterfaceIndex_ (const variant<InternetAddress, unsigned int>& onInterface)
+    // the interface as IPv6's calls name it: its index's number - 0 for any, the OS picks (an address is looked up)
+    unsigned int IPv6InterfaceNumber_ (const variant<InternetAddress, InterfaceIndex>& onInterface)
     {
-        if (const unsigned int* index = get_if<unsigned int> (&onInterface)) {
-            return *index;
+        if (const InterfaceIndex* index = get_if<InterfaceIndex> (&onInterface)) {
+            return index->GetNumber ();
         }
-        return InterfaceIndexOf_ (get<InternetAddress> (onInterface));
+        optional<InterfaceIndex> index = InterfaceIndexOf_ (get<InternetAddress> (onInterface));
+        return index ? index->GetNumber () : 0u;
     }
 }
 
@@ -272,12 +273,12 @@ namespace {
                 if (c->cmsg_level == IPPROTO_IP and c->cmsg_type == IP_PKTINFO) {
                     in_pktinfo i;
                     ::memcpy (&i, CMSG_DATA (c), sizeof (i));
-                    *packetInfo = PacketInfo{static_cast<unsigned int> (i.ipi_ifindex), InternetAddress { i.ipi_addr }};
+                    *packetInfo = PacketInfo{InterfaceIndex{static_cast<unsigned int> (i.ipi_ifindex)}, InternetAddress { i.ipi_addr }};
                 }
                 else if (c->cmsg_level == IPPROTO_IPV6 and c->cmsg_type == IPV6_PKTINFO) {
                     in6_pktinfo i;
                     ::memcpy (&i, CMSG_DATA (c), sizeof (i));
-                    *packetInfo = PacketInfo{static_cast<unsigned int> (i.ipi6_ifindex), InternetAddress { i.ipi6_addr }};
+                    *packetInfo = PacketInfo{InterfaceIndex{static_cast<unsigned int> (i.ipi6_ifindex)}, InternetAddress { i.ipi6_addr }};
                 }
                 else if (IsHopLimit_ (c->cmsg_level, c->cmsg_type)) {
                     hopLimit = HopLimit_ (CMSG_DATA (c), c->cmsg_len - CMSG_LEN (0));
@@ -310,12 +311,12 @@ namespace {
                 if (c->cmsg_level == IPPROTO_IP and c->cmsg_type == IP_PKTINFO) {
                     IN_PKTINFO i;
                     ::memcpy (&i, WSA_CMSG_DATA (c), sizeof (i));
-                    *packetInfo = PacketInfo{static_cast<unsigned int> (i.ipi_ifindex), InternetAddress { i.ipi_addr }};
+                    *packetInfo = PacketInfo{InterfaceIndex{static_cast<unsigned int> (i.ipi_ifindex)}, InternetAddress { i.ipi_addr }};
                 }
                 else if (c->cmsg_level == IPPROTO_IPV6 and c->cmsg_type == IPV6_PKTINFO) {
                     IN6_PKTINFO i;
                     ::memcpy (&i, WSA_CMSG_DATA (c), sizeof (i));
-                    *packetInfo = PacketInfo{static_cast<unsigned int> (i.ipi6_ifindex), InternetAddress { i.ipi6_addr }};
+                    *packetInfo = PacketInfo{InterfaceIndex{static_cast<unsigned int> (i.ipi6_ifindex)}, InternetAddress { i.ipi6_addr }};
                 }
                 else if (IsHopLimit_ (c->cmsg_level, c->cmsg_type)) {
                     hopLimit = HopLimit_ (WSA_CMSG_DATA (c), c->cmsg_len - WSA_CMSG_LEN (0));
@@ -337,7 +338,7 @@ namespace {
 #if qStroika_Platform_Windows
         LPFN_WSARECVMSG fWSARecvMsg_{nullptr}; // (fThisAssertExternallySynchronized) fetched as first needed
 #endif
-        virtual void JoinMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface) override
+        virtual void JoinMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, InterfaceIndex>& onInterface) override
         {
             Debug::TraceContextBumper ctx{"IO::Network::Socket::JoinMulticastGroup",
                                           Stroika_Foundation_Debug_OptionalizeTraceArgs ("iaddr={} onInterface={}"_f, iaddr, onInterface)};
@@ -348,7 +349,7 @@ namespace {
             Execution::DeclareActivity                        activityDeclare{&activity};
             SetMembership_ (iaddr, onInterface, true);
         }
-        virtual void LeaveMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface) override
+        virtual void LeaveMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, InterfaceIndex>& onInterface) override
         {
             Debug::TraceContextBumper ctx{"IO::Network::Socket::LeaveMulticastGroup", "iaddr={} onInterface={}"_f, iaddr, onInterface};
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized};
@@ -356,19 +357,19 @@ namespace {
         }
         /*
          *  Each case names the interface as the OS's own call does, so the kernel resolves it: IPv4's classic join takes an
-         *  interface ADDRESS (INADDR_ANY: the OS picks one), IPv6's an index (kAnyIndex: the OS picks one). An IPv4 interface
-         *  given by index uses RFC 3678's MCAST_JOIN_GROUP - but BSD/macOS refuse kAnyIndex there (EADDRNOTAVAIL), so that is
-         *  INADDR_ANY.
+         *  interface ADDRESS (INADDR_ANY: the OS picks one), IPv6's an index (0: the OS picks one). An IPv4 interface given by
+         *  index uses RFC 3678's MCAST_JOIN_GROUP, where BSD/macOS refuse index 0 (EADDRNOTAVAIL) - so any interface is given
+         *  only as an address (kAddrAny: INADDR_ANY).
          *  IPv6 has no join by address, so an address is looked up.
          */
-        void SetMembership_ (const InternetAddress& group, const variant<InternetAddress, unsigned int>& onInterface, bool join)
+        void SetMembership_ (const InternetAddress& group, const variant<InternetAddress, InterfaceIndex>& onInterface, bool join)
         {
             switch (group.GetAddressFamily ()) {
                 case InternetAddress::AddressFamily::V4: {
-                    if (const unsigned int* index = get_if<unsigned int> (&onInterface); index != nullptr and *index != Interface::kAnyIndex) {
+                    if (const InterfaceIndex* index = get_if<InterfaceIndex> (&onInterface)) {
                         // RFC 3678's protocol-independent form: the group as a sockaddr, the interface by index.
                         ::group_req r{};
-                        r.gr_interface = *index;
+                        r.gr_interface = index->GetNumber ();
                         const SocketAddress    sa{group};
                         const sockaddr_storage ss = sa.As<sockaddr_storage> ();
                         ::memcpy (&r.gr_group, &ss, sa.GetRequiredSize ());
@@ -391,14 +392,14 @@ namespace {
                 case InternetAddress::AddressFamily::V6: {
                     ::ipv6_mreq m{};
                     m.ipv6mr_multiaddr = group.As<in6_addr> ();
-                    m.ipv6mr_interface = InterfaceIndex_ (onInterface);
+                    m.ipv6mr_interface = IPv6InterfaceNumber_ (onInterface);
                     setsockopt (IPPROTO_IPV6, join ? IPV6_JOIN_GROUP : IPV6_LEAVE_GROUP, m);
                 } break;
                 default:
                     RequireNotReached ();
             }
         }
-        virtual void SetMulticastInterface (const variant<InternetAddress, unsigned int>& onInterface) override
+        virtual void SetMulticastInterface (const variant<InternetAddress, InterfaceIndex>& onInterface) override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized};
             switch (GetAddressFamily ()) {
@@ -409,7 +410,7 @@ namespace {
                     setsockopt (IPPROTO_IP, IP_MULTICAST_IF, address->As<in_addr> ());
                 } break;
                 case SocketAddress::INET6: {
-                    setsockopt<unsigned int> (IPPROTO_IPV6, IPV6_MULTICAST_IF, InterfaceIndex_ (onInterface)); // an unsigned int (a DWORD on Windows)
+                    setsockopt<unsigned int> (IPPROTO_IPV6, IPV6_MULTICAST_IF, IPv6InterfaceNumber_ (onInterface)); // an unsigned int (a DWORD on Windows)
                 } break;
                 default:
                     RequireNotReached ();

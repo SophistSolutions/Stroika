@@ -685,12 +685,12 @@ namespace {
      *          from it (with their encoding, which says the PHY), and how far its connection has got.
      */
     optional<WirelessInfoPlus_> GetInterfaces_Linux_WirelessInfo_ (const SystemInterfacesMgr::Options& options,
-                                                                   const Interface::SystemIDType& interfaceID, unsigned int ifIndex)
+                                                                   const Interface::SystemIDType& interfaceID, InterfaceIndex ifIndex)
     {
         using WirelessInfo           = Interface::WirelessInfo;
         using PhysicalConnectionType = WirelessInfo::PhysicalConnectionType;
 
-        const uint32_t                      index          = ifIndex;
+        const uint32_t                      index          = ifIndex.GetNumber ();
         const span<const byte>              indexAttribute = as_bytes (span{&index, 1});
         optional<ConnectionlessSocket::Ptr> s;
         uint16_t                            family = 0; // nl80211's number: generic netlink numbers each family as it registers
@@ -1122,7 +1122,7 @@ namespace {
         newInterface.fInterfaceID  = String::FromSDKString (name);
         newInterface.fFriendlyName = newInterface.fInterfaceID; // not great - maybe find better name - but this will do for now...
         if (unsigned int index = ::if_nametoindex (name); index != 0) {
-            newInterface.fIndex = index;
+            newInterface.fIndex = InterfaceIndex{index};
         }
         if (flags & IFF_LOOPBACK) {
             newInterface.fType         = Interface::Type::eLoopback;
@@ -1839,10 +1839,10 @@ namespace {
                     newInterface.fHostInternal = false;
                 }
                 if (currAddresses->IfIndex != 0) {
-                    newInterface.fIndex = currAddresses->IfIndex;
+                    newInterface.fIndex = InterfaceIndex{static_cast<unsigned int> (currAddresses->IfIndex)};
                 }
                 else if (currAddresses->Ipv6IfIndex != 0) {
-                    newInterface.fIndex = currAddresses->Ipv6IfIndex; // an interface with no IPv4
+                    newInterface.fIndex = InterfaceIndex{static_cast<unsigned int> (currAddresses->Ipv6IfIndex)}; // an interface with no IPv4
                 }
                 if (currAddresses->PhysicalAddressLength == 6) {
                     newInterface.fHardwareAddress = PrintMacAddr_ (currAddresses->PhysicalAddress, currAddresses->PhysicalAddress + 6);

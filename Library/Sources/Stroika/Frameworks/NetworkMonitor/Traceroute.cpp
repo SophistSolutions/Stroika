@@ -64,8 +64,8 @@ String Traceroute::Options::ToString () const
     sb << "maxHops: "sv << fMaxHops;
     sb << ", timeout: "sv << fTimeout;
     sb << ", packetPayloadSize: "sv << fPacketPayloadSize;
-    if (fInterfaceIndex != Interface::kAnyIndex) {
-        sb << ", interfaceIndex: "sv << fInterfaceIndex;
+    if (fInterfaceIndex) {
+        sb << ", interfaceIndex: "sv << *fInterfaceIndex;
     }
     if (fSourceAddress) {
         sb << ", sourceAddress: "sv << *fSourceAddress;

@@ -7,7 +7,7 @@
 #include "Stroika/Frameworks/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Containers/Sequence.h"
-#include "Stroika/Foundation/IO/Network/Interface.h"
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/ICMP.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/IP.h"
@@ -74,10 +74,10 @@ namespace Stroika::Frameworks::NetworkMonitor::Traceroute {
         size_t fPacketPayloadSize{kDefaultPayloadSize};
 
         /**
-         *  The interface the probes go out by (Interface::kAnyIndex: the one the OS's routing table picks) - @see
+         *  The interface the probes go out by (nullopt: the one the OS's routing table picks) - @see
          *  Ping::Options::fInterfaceIndex
          */
-        unsigned int fInterfaceIndex{IO::Network::Interface::kAnyIndex};
+        optional<IO::Network::InterfaceIndex> fInterfaceIndex;
 
         /**
          *  The address the probes are sent from - and, given without fInterfaceIndex, the interface: the one holding it - @see

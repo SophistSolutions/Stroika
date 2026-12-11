@@ -333,7 +333,7 @@ namespace {
                 InterfaceInfo ii{.fInterface = i};
                 if (i.fIndex) {
                     MIB_IF_ROW2 row{};
-                    row.InterfaceIndex = *i.fIndex; // read just now, with the interface (@see Interface::fIndex's RACE note)
+                    row.InterfaceIndex = i.fIndex->GetNumber (); // read just now, with the interface (@see InterfaceIndex's RACE note)
                     if (::GetIfEntry2 (&row) == NO_ERROR) {
                         IOStatistics& s         = ii.fIOStatistics;
                         s.fTotalBytesReceived   = row.InOctets;

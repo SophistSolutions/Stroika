@@ -10,6 +10,7 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/CommandLine.h"
 #include "Stroika/Foundation/IO/Network/DNS.h"
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 
 #include "Stroika/Frameworks/NetworkMonitor/Ping.h"
 #include "Stroika/Frameworks/NetworkMonitor/Traceroute.h"
@@ -38,12 +39,12 @@ int main (int argc, const char* argv[])
             eTraceroute,
         };
         MajorOp                              majorOp = MajorOp::eTraceroute;
-        unsigned int                         maxHops{};                            // from --maxHops
-        unsigned int                         sampleCount{};                        // from --sampleCount
-        static const Duration                kInterSampleTime_{"PT0.1S"};          // a tenth of a second
-        size_t                               packetSize{};                         // from --packetSize
-        unsigned int                         interfaceIndex{Interface::kAnyIndex}; // from --interfaceIndex
-        optional<InternetAddress>            sourceAddress;                        // from --sourceAddress
+        unsigned int                         maxHops{};                   // from --maxHops
+        unsigned int                         sampleCount{};               // from --sampleCount
+        static const Duration                kInterSampleTime_{"PT0.1S"}; // a tenth of a second
+        size_t                               packetSize{};                // from --packetSize
+        optional<InterfaceIndex>             interfaceIndex;              // from --interfaceIndex
+        optional<InternetAddress>            sourceAddress;               // from --sourceAddress
         const Execution::CommandLine::Option kPingO_{.fLongName = "ping"sv, .fHelpOptionText = "Ping the target address"sv};
         const Execution::CommandLine::Option kTraceRtO_{.fLongName = "traceroute"sv, .fHelpOptionText = "Trace the route to the target address"sv};
         const Execution::CommandLine::Option kPacketSizeO_{
@@ -99,10 +100,12 @@ int main (int argc, const char* argv[])
             if (args.Has (kTraceRtO_)) {
                 majorOp = MajorOp::eTraceroute;
             }
-            packetSize     = args.GetArgumentValue<size_t> (kPacketSizeO_);
-            maxHops        = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
-            sampleCount    = args.GetArgumentValue<unsigned int> (kSampleCntO_);
-            interfaceIndex = args.GetArgument<unsigned int> (kInterfaceIndexO_).value_or (Interface::kAnyIndex);
+            packetSize  = args.GetArgumentValue<size_t> (kPacketSizeO_);
+            maxHops     = args.GetArgumentValue<unsigned int> (kMaxHopsO_);
+            sampleCount = args.GetArgumentValue<unsigned int> (kSampleCntO_);
+            if (optional<unsigned int> n = args.GetArgument<unsigned int> (kInterfaceIndexO_)) {
+                interfaceIndex = InterfaceIndex{*n}; // made explicitly: no number converts to one by accident
+            }
             if (optional<String> a = args.GetArgument (kSourceAddressO_)) {
                 sourceAddress = InternetAddress{*a};
             }

@@ -52,6 +52,7 @@
 #include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
 #include "Stroika/Foundation/IO/Network/DNS.h"
 #include "Stroika/Foundation/IO/Network/Interface.h"
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 #include "Stroika/Foundation/IO/Network/LinkMonitor.h"
 #include "Stroika/Foundation/IO/Network/Listener.h"
 #include "Stroika/Foundation/IO/Network/Neighbors.h"
@@ -877,13 +878,13 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIDs_)
     // fInterfaceID is the OS's own identity for an interface (unique among those there at one moment): checked
     // against the OS's own list of its interfaces, with their indexes - not against how Interface.cpp derives it. (On Linux,
     // an IPv4 address with a label - eth0:1 - still belongs to its device, eth0.)
-    Debug::TraceContextBumper                             trcCtx{"Test3_InterfaceIDs_"};
-    Containers::Mapping<Characters::String, unsigned int> osInterfaces; // the OS's ID -> index
+    Debug::TraceContextBumper                               trcCtx{"Test3_InterfaceIDs_"};
+    Containers::Mapping<Characters::String, InterfaceIndex> osInterfaces; // the OS's ID -> index
 #if qStroika_Platform_POSIX
     struct if_nameindex* all = ::if_nameindex ();
     ASSERT_NE (all, nullptr) << "if_nameindex () failed"; // else the comparison below would be with nothing, and prove nothing
     for (const struct if_nameindex* p = all; p->if_index != 0; ++p) {
-        osInterfaces.Add (Characters::String::FromSDKString (p->if_name), p->if_index);
+        osInterfaces.Add (Characters::String::FromSDKString (p->if_name), InterfaceIndex{p->if_index});
     }
     ::if_freenameindex (all);
 #elif qStroika_Platform_Windows
@@ -896,14 +897,15 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIDs_)
         }
         ASSERT_EQ (r, static_cast<DWORD> (NO_ERROR));
         for (const IP_ADAPTER_ADDRESSES* a = reinterpret_cast<IP_ADAPTER_ADDRESSES*> (buf.data ()); a != nullptr; a = a->Next) {
-            osInterfaces.Add (Characters::String::FromNarrowSDKString (a->AdapterName), a->IfIndex != 0 ? a->IfIndex : a->Ipv6IfIndex);
+            osInterfaces.Add (Characters::String::FromNarrowSDKString (a->AdapterName),
+                              InterfaceIndex{static_cast<unsigned int> (a->IfIndex != 0 ? a->IfIndex : a->Ipv6IfIndex)});
         }
         break;
     }
 #endif
     InterfacesByID interfaces = SystemInterfacesMgr{}.GetAll ();
     for (const Interface& i : interfaces) {
-        optional<unsigned int> osIndex = osInterfaces.Lookup (i.fInterfaceID);
+        optional<InterfaceIndex> osIndex = osInterfaces.Lookup (i.fInterfaceID);
         EXPECT_TRUE (osIndex.has_value ()) << "not one of the OS's interfaces: " << i.fInterfaceID.AsNarrowSDKString ();
         EXPECT_EQ (i.fIndex, osIndex) << i.fInterfaceID.AsNarrowSDKString ();
     }
@@ -925,9 +927,33 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIDs_)
     }
 }
 
+namespace {
+    // can a socket join a multicast group on an interface given as an ARG?
+    template <typename ARG>
+    concept JoinsOn_ = requires (ConnectionlessSocket::Ptr s, ARG a) { s.JoinMulticastGroup (InternetAddress{}, a); };
+}
+
 GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIndex_)
 {
     Debug::TraceContextBumper trcCtx{"Test3_InterfaceIndex_"};
+    {
+        // made only explicitly, from the number - so no other number passes for one by accident - which it gives back
+        static_assert (constructible_from<InterfaceIndex, unsigned int>);
+        static_assert (not convertible_to<unsigned int, InterfaceIndex>);
+        static_assert (not convertible_to<int, InterfaceIndex>);
+        static_assert (not convertible_to<InterfaceIndex, unsigned int>);
+        // a socket joins on an interface's index, never on a plain number - which would else become an address (0.0.0.3)
+        static_assert (JoinsOn_<InterfaceIndex> and not JoinsOn_<unsigned int> and not JoinsOn_<int>);
+        constexpr InterfaceIndex k3{3};
+        static_assert (k3.GetNumber () == 3);
+        static_assert (k3 == InterfaceIndex{3} and k3 != InterfaceIndex{4} and k3 < InterfaceIndex{4});
+        EXPECT_EQ (Characters::ToString (k3), "3"sv);
+        EXPECT_EQ ("index {}"_f(k3), "index 3"sv);
+        // where there may be none: an optional, compared with an index as with another optional
+        optional<InterfaceIndex> none;
+        EXPECT_NE (none, k3);
+        EXPECT_EQ (optional<InterfaceIndex>{k3}, k3);
+    }
     {
         Interface gone;
 #if qStroika_Platform_Windows
@@ -944,11 +970,9 @@ GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIndex_)
         EXPECT_THROW (s.JoinMulticastGroup (InternetAddress{"239.255.255.250"sv}, gone), system_error);
     }
     for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        EXPECT_TRUE (i.fIndex.has_value ()) << i.fInterfaceID.AsNarrowSDKString ();
-        EXPECT_NE (i.fIndex, optional<unsigned int>{Interface::kAnyIndex}) << i.fInterfaceID.AsNarrowSDKString ();
+        EXPECT_TRUE (i.fIndex and i.fIndex->GetNumber () != 0) << i.fInterfaceID.AsNarrowSDKString (); // the OS numbers them from 1
 #if qStroika_Platform_POSIX
-        EXPECT_EQ (i.fIndex, optional<unsigned int>{::if_nametoindex (i.fInterfaceID.AsNarrowSDKString ().c_str ())})
-            << i.fInterfaceID.AsNarrowSDKString ();
+        EXPECT_EQ (i.fIndex, InterfaceIndex{::if_nametoindex (i.fInterfaceID.AsNarrowSDKString ().c_str ())}) << i.fInterfaceID.AsNarrowSDKString ();
 #endif
     }
 }
@@ -1002,7 +1026,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_MulticastInterface_)
         unsigned int got = 0;
         socklen_t    len = sizeof (got);
         EXPECT_EQ (::getsockopt (s.GetNativeSocket (), IPPROTO_IPV6, IPV6_MULTICAST_IF, reinterpret_cast<char*> (&got), &len), 0);
-        return got;
+        return InterfaceIndex{got};
     };
     bool anyV4 = false;
     bool anyV6 = false;
@@ -1013,7 +1037,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_MulticastInterface_)
         bool      hasV4 = false;
         bool      hasV6 = false;
         Interface stale = i; // as if read before its index changed: an Interface is joined on by its fInterfaceID, not fIndex
-        stale.fIndex    = *i.fIndex + 1000;
+        stale.fIndex    = InterfaceIndex{i.fIndex->GetNumber () + 1000};
         for (const InternetAddress& a : i.fBindings.fAddresses) {
             if (a.GetAddressFamily () == InternetAddress::AddressFamily::V4) {
                 hasV4                       = true;
@@ -1065,7 +1089,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_MulticastInterface_)
             ++nChecked;
         }
     }
-    // and 'the OS picks the interface' - kAddrAny or index 0 - as SSDP's responder joins
+    // and 'the OS picks the interface' - kAddrAny - as SSDP's responder joins
     if (anyV4) {
         ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
         if (tryJoin (s, kSSDPGroupV4_, V4::kAddrAny, "any interface"sv)) {
@@ -1078,8 +1102,8 @@ GTEST_TEST (Foundation_IO_Network, Test3_MulticastInterface_)
 #endif
     if (anyV6) {
         ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET6, Socket::DGRAM);
-        if (tryJoin (s, kSSDPGroupV6_, Interface::kAnyIndex, "any interface"sv)) {
-            EXPECT_NO_THROW (s.LeaveMulticastGroup (kSSDPGroupV6_, Interface::kAnyIndex));
+        if (tryJoin (s, kSSDPGroupV6_, V6::kAddrAny, "any interface"sv)) {
+            EXPECT_NO_THROW (s.LeaveMulticastGroup (kSSDPGroupV6_, V6::kAddrAny));
             ++nChecked;
         }
     }
@@ -1117,7 +1141,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_PacketInfo_)
         }
         const std::byte                            kHi[]{std::byte{'h'}, std::byte{'i'}};
         std::byte                                  buf[16];
-        optional<ConnectionlessSocket::PacketInfo> info = ConnectionlessSocket::PacketInfo{}; // so nullopt says something was done
+        optional<ConnectionlessSocket::PacketInfo> info = ConnectionlessSocket::PacketInfo{InterfaceIndex{1}}; // so nullopt shows a reset
         // not asked for
         EXPECT_FALSE (receiver.GetReceivePacketInfo ());
         sender.SendTo (kHi, to);
@@ -1139,7 +1163,7 @@ GTEST_TEST (Foundation_IO_Network, Test3_PacketInfo_)
             EXPECT_EQ (info->fInterfaceIndex, *loopback->fIndex) << Characters::ToString (*info).AsNarrowSDKString ();
         }
         else {
-            EXPECT_NE (info->fInterfaceIndex, Interface::kAnyIndex) << Characters::ToString (*info).AsNarrowSDKString ();
+            EXPECT_NE (info->fInterfaceIndex.GetNumber (), 0u) << Characters::ToString (*info).AsNarrowSDKString ();
         }
         // and stopped
         receiver.SetReceivePacketInfo (false);

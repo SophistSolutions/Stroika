@@ -16,7 +16,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
-#include "Stroika/Foundation/IO/Network/Interface.h"
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/ICMP.h"
 #include "Stroika/Foundation/IO/Network/InternetProtocol/IP.h"
@@ -82,12 +82,12 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
 
         /**
          *  The interface the echo requests go out by - so a host with two links to one network (wired and Wi-Fi to one LAN) can
-         *  measure each - given by its index (IO::Network::Interface::fIndex). Interface::kAnyIndex (the default): the interface
-         *  holding fSourceAddress, where that is given; else the one the OS's routing table picks for the destination.
+         *  measure each - given by its index (IO::Network::Interface::fIndex). nullopt (the default): the interface holding
+         *  fSourceAddress, where that is given; else the one the OS's routing table picks for the destination.
          *
          *  The interface must exist when the Pinger is made - else it throws errc::no_such_device - and the Pinger keeps it: an
          *  index names an interface only while that interface exists, so make a new Pinger when the interfaces change (@see
-         *  Interface::fIndex).
+         *  IO::Network::InterfaceIndex).
          *
          *  A destination off the interface's own network needs a route out of that interface - a default route per interface,
          *  as Windows and NetworkManager keep (by metric). With none, each ping fails: as unreachable (on Windows, throwing
@@ -104,7 +104,7 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
          *          address only through the interface holding it - so fSourceAddress, else the address Windows' routing table
          *          picks through that interface for the destination (GetBestRoute2), looked up for each ping.
          */
-        unsigned int fInterfaceIndex{IO::Network::Interface::kAnyIndex};
+        optional<IO::Network::InterfaceIndex> fInterfaceIndex;
 
         /**
          *  The address the echo requests are sent from - one of this host's, of the destination's family. Given without
@@ -178,8 +178,8 @@ namespace Stroika::Frameworks::NetworkMonitor::Ping {
         size_t                     fICMPPacketSize_;
         Memory::InlineBuffer<byte> fSendPacket_;
 #if qStroika_Platform_Windows
-        unsigned int fInterfaceIndex_; // Options::fInterfaceIndex, else the interface holding Options::fSourceAddress (Interface::kAnyIndex: neither)
-        HANDLE fICMPHandle_;           // Windows' ICMP API's (IcmpCreateFile, Icmp6CreateFile): no raw socket there (@see RunOnce_ICMP_)
+        optional<IO::Network::InterfaceIndex> fInterfaceIndex_; // Options::fInterfaceIndex, else the interface holding Options::fSourceAddress (nullopt: neither)
+        HANDLE fICMPHandle_; // Windows' ICMP API's (IcmpCreateFile, Icmp6CreateFile): no raw socket there (@see RunOnce_ICMP_)
 #else
         std::uniform_int_distribution<std::mt19937::result_type> fAllUInt16Distribution_{0, numeric_limits<uint16_t>::max ()};
         IO::Network::ConnectionlessSocket::Ptr                   fSocket_; // raw, else an ICMP datagram socket (@see Pinger)

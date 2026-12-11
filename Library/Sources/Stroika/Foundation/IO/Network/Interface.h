@@ -18,6 +18,7 @@
 #include "Stroika/Foundation/Containers/KeyedCollection.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/IO/Network/CIDR.h"
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/SocketAddress.h"
 
@@ -80,34 +81,13 @@ namespace Stroika::Foundation::IO::Network {
 #endif
 
         /**
-         *  Never a real interface's index - the OS numbers them from 1, and uses 0 for 'none'. Passed where an interface index
-         *  is wanted, it means any interface - the OS picks one (as V4::kAddrAny and V6::kAddrAny do for an address).
-         */
-        static constexpr unsigned int kAnyIndex = 0;
-
-        /**
-         *  The operating system's number for the interface - how IPv6 names an interface (in its multicast APIs, and in a
-         *  link-local address's scope). Called its index, but NOT its position in the list SystemInterfacesMgr::GetAll ()
-         *  returns. POSIX: if_nametoindex (); Windows: IP_ADAPTER_ADDRESSES::IfIndex (Ipv6IfIndex when the interface has no
-         *  IPv4). Never kAnyIndex.
+         *  The operating system's number for the interface, as it was when listed - POSIX: if_nametoindex (); Windows:
+         *  IP_ADAPTER_ADDRESSES::IfIndex (Ipv6IfIndex when the interface has no IPv4). nullopt where it has none: gone as it
+         *  was listed, or (Windows) with neither IPv4 nor IPv6.
          *
-         *  \note RACE: an index looks like a lasting identity, but is not one - and unlike an address or a name changing, which
-         *        is expected (other programs add and remove interfaces), this is easy to miss. An index names an interface only
-         *        while that interface exists: no OS promises not to reuse it, so once an interface goes away, its index may be
-         *        given to a DIFFERENT interface, and code still holding it silently acts on the wrong one. And an interface that
-         *        goes away and comes back (an adapter disabled and re-enabled, a VPN reconnecting, a USB adapter replugged) may
-         *        come back with a different index; none survives a reboot.
-         *
-         *        So rather than keep an index, pass the Interface itself where an API takes one (as ConnectionlessSocket's
-         *        multicast calls do), which looks its index up - by fInterfaceID - at the call; else re-read the interface
-         *        (SystemInterfacesMgr::GetById) just before using its index. In particular, to undo what was done by index
-         *        (leave a multicast group, say), look the index up again rather than reuse the number it was done with - unless
-         *        the interface is gone, when that number is all there is (Linux keeps a socket's membership of an interface that
-         *        is gone: @see ConnectionlessSocket::Ptr::LeaveMulticastGroup). And redo whatever was done by index when the
-         *        interfaces change (LinkMonitor) - a socket keeps the multicast interface it was given, say. For a longer-lasting
-         *        name, use fInterfaceID.
+         *  \note RACE: it may by now name another interface: @see InterfaceIndex
          */
-        optional<unsigned int> fIndex;
+        optional<InterfaceIndex> fIndex;
 
         /**
          *  This is a generally good display name to describe a network interface.
@@ -516,6 +496,11 @@ namespace Stroika::Foundation::IO::Network {
                 return i.fInterfaceID;
             }
         };
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 - no interface, or any: an optional<InterfaceIndex> without a value (a socket's: "
+                      "V4::kAddrAny)")]] static constexpr unsigned int kAnyIndex = 0;
     };
 
     /**
@@ -584,7 +569,7 @@ namespace Stroika::Foundation::IO::Network {
          *  Throws only where it cannot list the interfaces at all: a failure to get an interface's optional details goes to
          *  Options::fOnDetailFailure.
          *
-         *  \note An Interface's position in this list means nothing - its index is Interface::fIndex (@see its RACE note).
+         *  \note An Interface's position in this list means nothing - its index is Interface::fIndex (@see InterfaceIndex).
          */
         nonvirtual InterfacesByID GetAll ();
 

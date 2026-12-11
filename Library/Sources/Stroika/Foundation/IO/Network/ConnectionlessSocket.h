@@ -8,6 +8,7 @@
 
 #include <variant>
 
+#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
 #include "Stroika/Foundation/IO/Network/Socket.h"
 
 /**
@@ -40,9 +41,9 @@ namespace Stroika::Foundation::IO::Network {
         struct PacketInfo {
             /**
              *  The interface it arrived on: its Interface::fIndex - which names it only while it exists, so look it up soon, not
-             *  later (@see Interface::fIndex).
+             *  later (@see InterfaceIndex).
              */
-            unsigned int fInterfaceIndex{};
+            InterfaceIndex fInterfaceIndex;
 
             /**
              *  The address it was sent to - its IP header's destination.
@@ -133,12 +134,11 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  Join the multicast group iaddr (IPv4 or IPv6) - so this socket receives what is sent to it - on one interface: best
              *  given as an Interface (its index is looked up - by Interface::fInterfaceID - at the call), else by one of its
-             *  addresses, or by its index (Interface::fIndex). V4::kAddrAny, V6::kAddrAny or Interface::kAnyIndex: the OS picks one.
+             *  addresses, or by its index (Interface::fIndex). V4::kAddrAny or V6::kAddrAny (the default): the OS picks one.
              *
-             *  \note RACE: the OS's multicast calls name the interface by its index, so this API takes one too. But an index is
-             *        inherently racy: it names an interface only while that interface exists, and may later name another (@see
-             *        Interface::fIndex). So prefer the Interface overload: it looks the index up at the last possible moment - in
-             *        the call - which makes the race unlikely, though it cannot rule it out.
+             *  \note RACE: the OS's multicast calls name the interface by its index, so this API takes one too - but an index may
+             *        by now name another interface (@see InterfaceIndex). So prefer the Interface overload: it looks the index up
+             *        at the last possible moment - in the call - which makes the race unlikely, though it cannot rule it out.
              *
              *  \note For IPv6, give an Interface (or index) rather than an address - a link-local address can be on more than one
              *        interface.
@@ -148,15 +148,15 @@ namespace Stroika::Foundation::IO::Network {
              */
             nonvirtual void JoinMulticastGroup (const InternetAddress& iaddr, const Interface& onInterface) const;
             nonvirtual void JoinMulticastGroup (const InternetAddress& iaddr, const InternetAddress& onInterface = V4::kAddrAny) const; ///< \brief join group iaddr on the interface with this address (V4::kAddrAny or V6::kAddrAny: the OS picks one)
-            nonvirtual void JoinMulticastGroup (const InternetAddress& iaddr, unsigned int onInterfaceIndex) const; ///< \brief join group iaddr on the interface whose Interface::fIndex this is (Interface::kAnyIndex: the OS picks one)
+            nonvirtual void JoinMulticastGroup (const InternetAddress& iaddr, InterfaceIndex onInterface) const; ///< \brief join group iaddr on the interface whose Interface::fIndex this is
 
         public:
             /**
              *  Leave a group this socket joined (JoinMulticastGroup), on the interface it joined it on - best given as an Interface.
              *  Fails if there is no such membership.
              *
-             *  \note RACE: as for JoinMulticastGroup, prefer the Interface overload, which looks the index up in the call. An
-             *        index kept since the join may by now name another interface.
+             *  \note RACE: an index kept since the join may by now name another interface (@see InterfaceIndex) - so, as for
+             *        JoinMulticastGroup, prefer the Interface overload, which looks the index up in the call.
              *
              *  \note The exception is an interface gone since the join. Linux keeps the membership - counted against the socket's
              *        cap (for IPv4 net.ipv4.igmp_max_memberships, 20 by default) - and the index the join used is then the only
@@ -165,7 +165,7 @@ namespace Stroika::Foundation::IO::Network {
              */
             nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, const Interface& onInterface) const;
             nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, const InternetAddress& onInterface = V4::kAddrAny) const; ///< \brief leave group iaddr on the interface with this address
-            nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, unsigned int onInterfaceIndex) const; ///< \brief leave group iaddr on the interface whose Interface::fIndex this is (Interface::kAnyIndex: the one the OS picked)
+            nonvirtual void LeaveMulticastGroup (const InternetAddress& iaddr, InterfaceIndex onInterface) const; ///< \brief leave group iaddr on the interface whose Interface::fIndex this is
 
         public:
             /**
@@ -173,13 +173,13 @@ namespace Stroika::Foundation::IO::Network {
              *  several networks often not the one wanted. Best given as an Interface - looked up at the call: for an IPv6 socket
              *  its current index (by Interface::fInterfaceID), for an IPv4 socket one of its IPv4 addresses; else by one of
              *  its addresses, or (for an IPv6 socket) by its index (Interface::fIndex) - there is no portable way to choose an IPv4
-             *  socket's by index.
+             *  socket's by index. V4::kAddrAny (an IPv6 socket's: V6::kAddrAny too): the OS's default again.
              *
-             *  \note RACE: the socket keeps the choice as given - set it again when the interfaces change - @see Interface::fIndex
+             *  \note RACE: the socket keeps the choice as given - set it again when the interfaces change - @see InterfaceIndex
              */
             nonvirtual void SetMulticastInterface (const Interface& i) const;
             nonvirtual void SetMulticastInterface (const InternetAddress& interfaceAddress) const; ///< \brief the interface with this address
-            nonvirtual void SetMulticastInterface (unsigned int interfaceIndex) const; ///< \brief IPv6 socket: the interface whose Interface::fIndex this is (Interface::kAnyIndex: the OS's default again)
+            nonvirtual void SetMulticastInterface (InterfaceIndex i) const; ///< \brief IPv6 socket: the interface whose Interface::fIndex this is
 
         public:
             /**
@@ -299,13 +299,13 @@ namespace Stroika::Foundation::IO::Network {
             virtual bool   GetReceivePacketInfo () const                                                 = 0;
             virtual void   SetReceivePacketInfo (bool on)                                                = 0;
             // the interface: by address or by index (as the Ptr's overloads take it)
-            virtual void JoinMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface)  = 0;
-            virtual void LeaveMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, unsigned int>& onInterface) = 0;
-            virtual void SetMulticastInterface (const variant<InternetAddress, unsigned int>& onInterface)                             = 0;
-            virtual uint8_t GetMulticastTTL () const                                                                                   = 0;
-            virtual void    SetMulticastTTL (uint8_t ttl)                                                                              = 0;
-            virtual bool    GetMulticastLoopMode () const                                                                              = 0;
-            virtual void    SetMulticastLoopMode (bool loopMode)                                                                       = 0;
+            virtual void JoinMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, InterfaceIndex>& onInterface) = 0;
+            virtual void LeaveMulticastGroup (const InternetAddress& iaddr, const variant<InternetAddress, InterfaceIndex>& onInterface) = 0;
+            virtual void    SetMulticastInterface (const variant<InternetAddress, InterfaceIndex>& onInterface) = 0;
+            virtual uint8_t GetMulticastTTL () const                                                            = 0;
+            virtual void    SetMulticastTTL (uint8_t ttl)                                                       = 0;
+            virtual bool    GetMulticastLoopMode () const                                                       = 0;
+            virtual void    SetMulticastLoopMode (bool loopMode)                                                = 0;
         };
 
         /**

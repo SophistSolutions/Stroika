@@ -53,25 +53,25 @@ namespace Stroika::Foundation::IO::Network {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         _ref ().LeaveMulticastGroup (iaddr, onInterface);
     }
-    inline void ConnectionlessSocket::Ptr::JoinMulticastGroup (const InternetAddress& iaddr, unsigned int onInterfaceIndex) const
+    inline void ConnectionlessSocket::Ptr::JoinMulticastGroup (const InternetAddress& iaddr, InterfaceIndex onInterface) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
-        _ref ().JoinMulticastGroup (iaddr, onInterfaceIndex);
+        _ref ().JoinMulticastGroup (iaddr, onInterface);
     }
-    inline void ConnectionlessSocket::Ptr::LeaveMulticastGroup (const InternetAddress& iaddr, unsigned int onInterfaceIndex) const
+    inline void ConnectionlessSocket::Ptr::LeaveMulticastGroup (const InternetAddress& iaddr, InterfaceIndex onInterface) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
-        _ref ().LeaveMulticastGroup (iaddr, onInterfaceIndex);
+        _ref ().LeaveMulticastGroup (iaddr, onInterface);
     }
     inline void ConnectionlessSocket::Ptr::SetMulticastInterface (const InternetAddress& interfaceAddress) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         _ref ().SetMulticastInterface (interfaceAddress);
     }
-    inline void ConnectionlessSocket::Ptr::SetMulticastInterface (unsigned int interfaceIndex) const
+    inline void ConnectionlessSocket::Ptr::SetMulticastInterface (InterfaceIndex i) const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
-        _ref ().SetMulticastInterface (interfaceIndex);
+        _ref ().SetMulticastInterface (i);
     }
     inline void ConnectionlessSocket::Ptr::SendTo (span<const byte> data, const SocketAddress& sockAddr) const
     {
