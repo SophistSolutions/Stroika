@@ -18,6 +18,18 @@
    fun:_ZN7Stroika10Foundation10Characters8Private_14FloatToString_IdEENS1_6StringET_RKNS1_6Number20FloatToStringOptionsE
 }
 
+#   HinnantDate's Posix::time_zone - seen 2026-12-11 on Ubuntu 24.04 x86_64, g++ 13.3 Release (LTO), valgrind 3.22, in
+#   Tests/50; not with g++ 15 (26.04). Not a bug: `if (start_rule_.ok ())` (date/ptz.h, HinnantDate 3.0.6: in
+#   time_zone's constructor and get_info) reads rule::mode_, a 2-bit bit-field rule's constructor sets, but g++ 13 tests
+#   the 16-bit word it shares with n_, a 14-bit field left uninitialized, and memcheck cannot tell the defined bits from
+#   the rest. Drop it when g++ 13 no longer builds a valgrind configuration, or HinnantDate initializes n_ (reported:
+#   https://github.com/HowardHinnant/date/issues/964).
+{
+   HinnantDate Posix::time_zone: g++ 13 tests a rule's 2-bit mode_ by its whole word, beside the uninitialized n_
+   Memcheck:Cond
+   fun:_ZN*5Posix9time_zone*
+}
+
 #   BlockAllocator's chunks - never freed, by design (Memory/BlockAllocator.h). Configured --valgrind enable, memcheck tracks
 #   each block in a chunk as an allocation of its own, so a leaked block-allocated object is reported as itself; but it cannot
 #   follow a pool's free list through its free blocks, which are off limits to it, and so reports a chunk holding only free
@@ -28,4 +40,28 @@
    match-leak-kinds: definite,indirect,possible
    ...
    fun:*GetMem_Util_*
+}
+
+#   DNS's lookup pool - its threads are detached, and may still be running at exit, by design: a thread blocked in
+#   getaddrinfo cannot be stopped (IO/Network/DNS.cpp, LookupPool_). Memcheck does not look through a thread's
+#   thread-local storage while the thread is still running, so it reports that storage (allocated with the thread) as
+#   possibly lost, and glibc's resolver configuration, which only that storage points to, as lost. Seen on Ubuntu 24.04
+#   (glibc 2.39, valgrind 3.22) and 26.04 (glibc 2.43, valgrind 3.26), in Tests/43.
+{
+   DNS lookup pool: a thread still running at exit - its thread-local storage
+   Memcheck:Leak
+   match-leak-kinds: possible
+   ...
+   fun:_dl_allocate_tls
+   ...
+   fun:*LookupPool_*
+}
+{
+   DNS lookup pool: glibc's resolver configuration, of a thread still running at exit
+   Memcheck:Leak
+   match-leak-kinds: definite
+   ...
+   fun:__resolv_conf_allocate
+   ...
+   fun:*GetAddrInfo_*
 }
