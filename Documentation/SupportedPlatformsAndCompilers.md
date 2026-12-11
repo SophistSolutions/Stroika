@@ -68,37 +68,37 @@ Which compiler is built against which standard library, and where each combinati
 
 | compiler | stdlib | GitHub Actions | release regression runs | notes |
 |---|---|---|---|---|
-| `g++-11` | libstdc++ | 22.04 v3-Release | 22.04 | [^f] |
-| `g++-12` | libstdc++ | 22.04 **always** | 22.04, 24.04, 26.04 | [^f] |
-| `g++-13` | libstdc++ | 24.04 v3-Release, 26.04 v3-Release | 22.04, 24.04, 26.04 |  |
+| `g++-11` | libstdc++ | 22.04 v3-Release | 22.04 | [^d] [^f] |
+| `g++-12` | libstdc++ | 22.04 **always** | 22.04, 24.04, 26.04 | [^d] [^f] |
+| `g++-13` | libstdc++ | 24.04 v3-Release, 26.04 v3-Release | 22.04, 24.04, 26.04 | [^d] |
 | `g++-14` | libstdc++ | 24.04 **always**, 26.04 v3-Release | 24.04, 26.04 |  |
 | `g++-15` | libstdc++ | 26.04 v3-Release | 26.04, 26.10 |  |
 | `g++-16` | libstdc++ | 26.04 **always**, 26.10 v3-Release | 26.04, 26.10 |  |
-| `clang++-15` | libc++ | 22.04 v3-Release | 22.04 | [^f] [^j] |
-| `clang++-15` | libstdc++ | 22.04 v3-Release | 22.04 | [^f] |
-| `clang++-16` | libc++ | 24.04 v3-Release | 24.04 | [^j] |
+| `clang++-15` | libc++ | 22.04 v3-Release | 22.04 | [^d] [^f] [^j] |
+| `clang++-15` | libstdc++ | 22.04 v3-Release | 22.04 | [^d] [^f] |
+| `clang++-16` | libc++ | 24.04 v3-Release | 24.04 | [^d] [^j] |
 | `clang++-16` | libstdc++ | - | 24.04 |  |
-| `clang++-17` | libc++ | 24.04 v3-Release | 24.04, 26.04 (parked) | [^j] |
+| `clang++-17` | libc++ | 24.04 v3-Release | 24.04, 26.04 (parked) | [^d] [^j] |
 | `clang++-17` | libstdc++ | - | 24.04 |  |
-| `clang++-18` | libc++ | 24.04 v3-Release | 24.04, 26.04 (parked) | [^j] |
+| `clang++-18` | libc++ | 24.04 v3-Release | 24.04, 26.04 (parked) | [^d] [^j] |
 | `clang++-18` | libstdc++ | - | 24.04, 26.04 (parked) |  |
 | `clang++-19` | libstdc++ | 26.04 v3-Release | 26.04 |  |
-| `clang++-20` | libc++ | 26.04 v3-Release | - |  |
+| `clang++-20` | libc++ | 26.04 v3-Release | - | [^d] |
 | `clang++-20` | libstdc++ | - | 26.04 |  |
-| `clang++-21` | libc++ | 26.04 v3-Release | - |  |
+| `clang++-21` | libc++ | 26.04 v3-Release | - | [^d] |
 | `clang++-21` | libstdc++ | - | 26.04, 26.10 |  |
-| `clang++-22` | libc++ | - | 26.04, 26.10 |  |
+| `clang++-22` | libc++ | - | 26.04, 26.10 | [^d] |
 | `clang++-22` | libstdc++ | 26.04 **always**, 26.10 v3-Release | 26.04, 26.10 |  |
-| `XCode 16.4` | libc++ | macos-15 **always** | - | [^j] |
-| `XCode 26.3` | libc++ | macos-26 **always** | MacOS_XCode26_m1 |  |
+| `XCode 16.4` | libc++ | macos-15 **always** | - | [^d] [^j] |
+| `XCode 26.3` | libc++ | macos-26 **always** | MacOS_XCode26_m1 | [^d] |
 | `MSVC (VS2k22)` | MSVC STL | windows **always** | Windows_VS2k22 |  |
 | `MSVC (VS2k26)` | MSVC STL | windows **always** | Windows_VS2k26 |  |
-| `arm-linux-gnueabihf-g++-11` | libstdc++ | - | raspberrypi (cross) | [^f] |
-| `arm-linux-gnueabihf-g++-12` | libstdc++ | - | raspberrypi (cross) | [^f] |
-| `arm-linux-gnueabihf-g++-13` | libstdc++ | - | raspberrypi (cross) |  |
+| `arm-linux-gnueabihf-g++-11` | libstdc++ | - | raspberrypi (cross) | [^d] [^f] |
+| `arm-linux-gnueabihf-g++-12` | libstdc++ | - | raspberrypi (cross) | [^d] [^f] |
+| `arm-linux-gnueabihf-g++-13` | libstdc++ | - | raspberrypi (cross) | [^d] |
 | `arm-linux-gnueabihf-g++-14` | libstdc++ | - | raspberrypi (cross) |  |
 | `arm-linux-gnueabihf-g++-15` | libstdc++ | - | raspberrypi (cross) |  |
-| `aarch64-linux-gnu-g++-13` | libstdc++ | - | raspberrypi (cross) |  |
+| `aarch64-linux-gnu-g++-13` | libstdc++ | - | raspberrypi (cross) | [^d] |
 | `aarch64-linux-gnu-g++-14` | libstdc++ | - | raspberrypi (cross) |  |
 | `aarch64-linux-gnu-g++-15` | libstdc++ | - | raspberrypi (cross) |  |
 
@@ -118,6 +118,8 @@ Run by hand for each release (see [Regression-Tests.md](Regression-Tests.md)); t
 - `Ubuntu2604-Cross-Compile2RaspberryPi`
 
 ### Notes
+
+[^d]: time zones from Howard Hinnant's **date** library (HinnantDate, a third-party component) - this standard library has no C++20 time zone database (see `NeedsHinnantDate_ ()` in `configure`)
 
 [^f]: requires the **fmtlib** polyfill - no usable `<format>` (see `NeedsFmtLib_ ()` in `configure`)
 

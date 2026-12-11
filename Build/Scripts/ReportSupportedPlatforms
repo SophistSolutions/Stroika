@@ -74,7 +74,24 @@ def has_jthread(compiler, stdlib):
     return True  # libstdc++ (gcc >= 10) and MSVC STL
 
 
+def needs_hinnantdate(compiler, stdlib, platforms):
+    """True where the standard library lacks C++20's time zone database, so Howard Hinnant's date library stands in.
+    Rule mirrors NeedsHinnantDate_ () in ./configure: every libc++ (XCode's too), and libstdc++ before 14. A clang's
+    libstdc++ is that of the newest gcc on its platform's image: 12 on 22.04 (Build/Docker/Ubuntu2204-RegressionTests
+    installs g++-11 and g++-12), 14 or later on every later Ubuntu."""
+    if stdlib == "libc++":
+        return True
+    if stdlib != "libstdc++":
+        return False  # MSVC STL
+    if "clang" in compiler:
+        return "22.04" in platforms
+    v = _ver(re.sub(r"^.*-linux-gnu\w*-", "", compiler))  # a cross compiler's version: arm-linux-gnueabihf-g++-13
+    return v is not None and v < 14.0
+
+
 NOTE_TEXT = {
+    "d": "time zones from Howard Hinnant's **date** library (HinnantDate, a third-party component) - this standard "
+         "library has no C++20 time zone database (see `NeedsHinnantDate_ ()` in `configure`)",
     "f": "requires the **fmtlib** polyfill - no usable `<format>` (see `NeedsFmtLib_ ()` in `configure`)",
     "j": "**no `std::jthread`/`stop_token`** - `Thread::Abort ()` cannot `request_stop ()`, so only the "
          "POSIX interrupt signal / Windows APC breaks into a blocking call, and code that waits has to "
@@ -82,8 +99,10 @@ NOTE_TEXT = {
 }
 
 
-def notes_for(compiler, stdlib):
+def notes_for(compiler, stdlib, platforms):
     out = []
+    if needs_hinnantdate(compiler, stdlib, platforms):
+        out.append("d")
     if needs_fmtlib(compiler):
         out.append("f")
     if not has_jthread(compiler, stdlib):
@@ -266,7 +285,7 @@ def render():
             p = r["platform"].replace("ubuntu-", "")
             anyactive[p] = anyactive.get(p, False) or r["active"]
         rts = ["%s%s" % (p, "" if a else " (parked)") for p, a in sorted(anyactive.items())]
-        ns = notes_for(compiler, stdlib)
+        ns = notes_for(compiler, stdlib, set(best) | set(anyactive))
         used_notes.update(ns)
         L.append("| `%s` | %s | %s | %s | %s |" % (
             compiler, stdlib,
