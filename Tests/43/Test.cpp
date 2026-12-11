@@ -497,6 +497,22 @@ GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsFieldOrder_)
     EXPECT_TRUE ((URI::Query{"a=1&b=2"sv} == URI::Query{"b=2&a=1"sv}));
 }
 
+/*
+ *  A Query's field names are decoded as its values are ('+' a space, %XX a byte), and a field with no '=' (?flag) is there,
+ *  with the empty value - so a query read and written back keeps them
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryDecodesNamesAndKeepsFieldsWithoutValues_)
+{
+    URI::Query q{"a%20b=1&flag&c+d=2&&e=%41"sv};
+    EXPECT_EQ (q ("a b"sv), "1"sv);
+    EXPECT_TRUE (q.HasField ("flag"sv));
+    EXPECT_EQ (q ("flag"sv), ""sv);
+    EXPECT_EQ (q ("c d"sv), "2"sv);
+    EXPECT_EQ (q ("e"sv), "A"sv);
+    EXPECT_EQ (q.GetMap ().size (), 4u); // "&&": no field between
+    EXPECT_EQ (q.ComputeQueryString (), "a+b=1&flag=&c+d=2&e=A"sv);
+}
+
 GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)
 {
     Debug::TraceContextBumper trcCtx{"Test2_InternetAddress_"};

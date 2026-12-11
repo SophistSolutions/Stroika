@@ -312,6 +312,26 @@ Authority UniformResourceIdentification::Private_::MaskPassword (const Authority
  */
 
 namespace {
+    // a field's name or value: '+' is a space, and %XX the byte XX (of its UTF-8) - as EncodeURLQueryStringField writes them
+    String DecodeURLQueryStringField_ (u8string field)
+    {
+        for (auto p = field.begin (); p != field.end (); ++p) {
+            switch (*p) {
+                case '+':
+                    *p = ' ';
+                    break;
+                case '%': {
+                    if (p + 2 < field.end ()) {
+                        unsigned char newC = (ConvertReadSingleHexDigit_ (*(p + 1)) << 4) + ConvertReadSingleHexDigit_ (*(p + 2));
+                        p                  = field.erase (p, p + 2);
+                        *p                 = static_cast<char> (newC);
+                    }
+                    break;
+                }
+            }
+        }
+        return String::FromUTF8 (field);
+    }
     // According to http://tools.ietf.org/html/rfc3986 - URLs need to be treated as UTF-8 before
     // doing % etc substitution
     // Note - not quite the same as PCTDecode (because of + expansion), and because of looking for = and building a map (and cuz = can be pct encoded)
@@ -321,25 +341,11 @@ namespace {
         for (size_t i = 0; i < utfqLen;) {
             size_t   e   = utf8Query.find ('&', i);
             u8string elt = utf8Query.substr (i, e - i);
-            size_t   brk = elt.find ('=');
-            if (brk != string::npos) {
-                u8string val = elt.substr (brk + 1);
-                for (auto p = val.begin (); p != val.end (); ++p) {
-                    switch (*p) {
-                        case '+':
-                            *p = ' ';
-                            break;
-                        case '%': {
-                            if (p + 2 < val.end ()) {
-                                unsigned char newC = (ConvertReadSingleHexDigit_ (*(p + 1)) << 4) + ConvertReadSingleHexDigit_ (*(p + 2));
-                                p                  = val.erase (p, p + 2);
-                                *p                 = static_cast<char> (newC);
-                            }
-                            break;
-                        }
-                    }
-                }
-                m->Add (String::FromUTF8 (elt.substr (0, brk)), String::FromUTF8 (val));
+            if (not elt.empty ()) {
+                // a field with no '=' (?flag) has the empty value, as the WHATWG URL standard reads it
+                size_t brk = elt.find ('=');
+                m->Add (DecodeURLQueryStringField_ (elt.substr (0, brk)),
+                        brk == u8string::npos ? String{} : DecodeURLQueryStringField_ (elt.substr (brk + 1)));
             }
             if (e == String::npos) {
                 break;
