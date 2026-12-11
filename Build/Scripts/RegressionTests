@@ -628,9 +628,9 @@ NTSANS=`grep -c -F "because sudo sysctl vm.mmap_rnd_bits" $TEST_OUT_FILE`
 XF=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E '\[  FAILED  \] .+ \([0-9]+ ms\)|FAILED: |FAILED - not run|\*\*FAILED\*\*'`
 XE=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E -i "error[ \t]*:"`
 XC=`grep -c -i "core dump" $TEST_OUT_FILE`
-### valgrind's lines, by its own prefix, ==PID== - not every line starting '==': Conan's section headers do too
-### (======== Installing packages ========)
-VOL=`grep -c -E '^==[0-9]+==' $TEST_OUT_FILE`
+### valgrind's lines, by its own prefix, ==PID== (indented, as all test output is) - not every line starting '==': Conan's
+### section headers do too (======== Installing packages ========)
+VOL=`grep -c -E '^[[:space:]]*==[0-9]+==' $TEST_OUT_FILE`
 XW=`grep -c -E -i "warning.*:" $TEST_OUT_FILE`
 ### each test executable that skipped any (GTEST_SKIP, SkipTestPart) ends with '[  SKIPPED ] N test(s).' - sum the N's
 XS=`cat $TEST_OUT_FILE | grep -oE '\[  SKIPPED \] [0-9]+ tests?' | awk '{ s += $4 } END { print s + 0 }'`
@@ -691,7 +691,7 @@ if [ "$INCLUDE_VALGRIND_MEMCHECK_TESTS" -ne 0 ] ; then
 				if (match($0, /Builds\/[^\/ ]+\//)) { src = src " {" substr($0, RSTART + 7, RLENGTH - 8) "}" }
 			}
 			/--log-file=valgrind-log\.tmp / { src = $0; sub(/.*--log-file=valgrind-log\.tmp /, "", src); sub(/(\.\.\.| ).*/, "", src) }
-			/^==[0-9]+==/ { k = Key_(); ++lines_[k] }
+			/^[ \t]*==[0-9]+==/ { k = Key_(); ++lines_[k] }
 			/<insert_a_suppression_name_here>/ { k = Key_(); ++errs_[k] }
 			END {
 				for (i = 1; i <= n_; ++i) {
@@ -704,8 +704,8 @@ if [ "$INCLUDE_VALGRIND_MEMCHECK_TESTS" -ne 0 ] ; then
 			}' $TEST_OUT_FILE)
 		echo "$VALGRIND_BY_SOURCE_"
 		echo "$VALGRIND_BY_SOURCE_" >>$TEST_OUT_FILE 2>&1
-		echo "      (to find each in $TEST_OUT_FILE, search for ^==[0-9]+== )"
-		echo "      (to find each in this file, search for ^==[0-9]+== )" >>$TEST_OUT_FILE 2>&1
+		echo "      (to find each in $TEST_OUT_FILE, search for ^\s*==[0-9]+== )"
+		echo "      (to find each in this file, search for ^\s*==[0-9]+== )" >>$TEST_OUT_FILE 2>&1
 	fi
 fi
 if [ "$NTSANS" -ne 0 ] ; then
