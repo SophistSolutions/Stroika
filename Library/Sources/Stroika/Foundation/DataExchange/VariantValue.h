@@ -238,6 +238,19 @@ namespace Stroika::Foundation::DataExchange {
     public:
         /**
          */
+#if qCompilerAndStdLib_InternalCompilerErrorTSubCopy_Buggy
+        static constexpr Type eArray           = Type::eArray;
+        static constexpr Type eBLOB            = Type::eBLOB;
+        static constexpr Type eBoolean         = Type::eBoolean;
+        static constexpr Type eDate            = Type::eDate;
+        static constexpr Type eDateTime        = Type::eDateTime;
+        static constexpr Type eFloat           = Type::eFloat;
+        static constexpr Type eInteger         = Type::eInteger;
+        static constexpr Type eMap             = Type::eMap;
+        static constexpr Type eNull            = Type::eNull;
+        static constexpr Type eString          = Type::eString;
+        static constexpr Type eUnsignedInteger = Type::eUnsignedInteger;
+#else
         using Type::eArray;
         using Type::eBLOB;
         using Type::eBoolean;
@@ -246,13 +259,10 @@ namespace Stroika::Foundation::DataExchange {
         using Type::eFloat;
         using Type::eInteger;
         using Type::eMap;
-#if qCompilerAndStdLib_InternalCompilerErrorTSubCopy_Buggy
-        static constexpr Type eNull = Type::eNull;
-#else
         using Type::eNull;
-#endif
         using Type::eString;
         using Type::eUnsignedInteger;
+#endif
 
     public:
         /**

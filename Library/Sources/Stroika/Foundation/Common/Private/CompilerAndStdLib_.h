@@ -742,6 +742,26 @@ See <file:///usr/share/doc/gcc-11/README.Bugs> for instructions.
 
 #endif
 
+/**
+GUID.cpp:91:40: warning: 'randomData' may be used uninitialized [-Wmaybe-uninitialized]
+   91 |     bool haveRandomData = ::getentropy (randomData.data (), randomData.size ()) == 0;
+      |                           ~~~~~~~~~~~~~^~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+/usr/include/c++/11/array:176:7: note: by argument 1 of type 'const std::array<std::byte, 16>*' to 'constexpr std::array<_Tp, _Nm>::size_type std::array<_Tp, _Nm>::size() const [with _Tp = std::byte; long unsigned int _Nm = 16]' declared here
+  176 |       size() const noexcept { return _Nm; }
+
+g++ 11 warns when an uninitialized object's address goes to a const pointer - here size ()'s this - though size () reads
+nothing. g++ 12 does not.
+*/
+#ifndef qCompilerAndStdLib_MaybeUninitializedConstMember_Buggy
+
+#if defined(__GNUC__) && !defined(__clang__)
+#define qCompilerAndStdLib_MaybeUninitializedConstMember_Buggy CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (__GNUC__ <= 11)
+#else
+#define qCompilerAndStdLib_MaybeUninitializedConstMember_Buggy 0
+#endif
+
+#endif
+
 /*
     http://stackoverflow.com/questions/15438968/vswprintf-fails-for-certain-unicode-codepoints-under-mac-os-x
     http://stackoverflow.com/questions/11713745/why-does-the-printf-family-of-functions-care-about-locale

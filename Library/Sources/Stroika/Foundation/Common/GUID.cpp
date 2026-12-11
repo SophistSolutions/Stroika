@@ -84,11 +84,15 @@ Common::GUID Common::GUID::GenerateNew () noexcept
 {
     // every random bit straight from the OS's cryptographically secure generator, as RFC 9562 asks: a pseudo-random engine
     // seeded from it makes no more different GUIDs than its seed has values
-    array<std::byte, 16> randomData;
+    Stroika_ATTRIBUTE_INDETERMINATE array<std::byte, 16> randomData;
 #if qStroika_Platform_POSIX
     // getentropy, not random_device: libstdc++'s (as of g++ 16) draws from x86's RDSEED, retrying while it fails - slow where
     // it fails often, as on AMD Zen 5
+#if qCompilerAndStdLib_MaybeUninitializedConstMember_Buggy
+    bool haveRandomData = ::getentropy (randomData.data (), sizeof (randomData)) == 0;
+#else
     bool haveRandomData = ::getentropy (randomData.data (), randomData.size ()) == 0; // fails only where Linux lacks getrandom (before 3.17)
+#endif
 #else
     bool haveRandomData = false;
 #endif
