@@ -623,6 +623,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     void RepeatedElementReader<T, TRAITS>::Activated (Context& r)
     {
         Assert (fActiveSubReader_ == nullptr);
+        fProxyValue_ = TRAITS::kDefaultValue; // each element afresh: one reader may read many (ReadDownToReader hands each to it)
         fActiveSubReader_ = fReaderRactory_ ? (*fReaderRactory_) (&fProxyValue_) : r.GetObjectReaderRegistry ().MakeContextReader (&fProxyValue_);
         fActiveSubReader_->Activated (r);
     }

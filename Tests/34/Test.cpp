@@ -450,6 +450,48 @@ namespace {
 }
 
 namespace {
+    /*
+     *  ReadDownToReader hands each element it finds to the one reader it was given - so a RepeatedElementReader is activated
+     *  once per element, and starts each from its element type's default: a field the second element lacks is empty, not the
+     *  first element's
+     */
+    GTEST_TEST (Foundation_DataExchange_XML, T3_SAXObjectReader_RepeatedElementReaderStartsEachElementAfresh_)
+    {
+        struct Person_ {
+            String firstName;
+            String lastName;
+        };
+        auto mkdata_ = [] () {
+            wstring      newDocXML = L"<envelope1>\n"
+                                     L"  <envelope2><WithWhom><FirstName>Jim</FirstName><LastName>Smith</LastName></WithWhom></envelope2>\n"
+                                     L"  <envelope2><WithWhom><FirstName>Fred</FirstName></WithWhom></envelope2>\n"
+                                     L"</envelope1>\n";
+            stringstream tmpStrm;
+            WriteTextStream_ (newDocXML, tmpStrm);
+            return InputStreamFromStdIStream::New<byte> (tmpStrm).ReadAll ();
+        };
+        ObjectReader::Registry registry;
+        registry.AddCommonType<String> ();
+        registry.AddCommonReader_Class<Person_> ({
+            {Name{"FirstName"}, &Person_::firstName},
+            {Name{"LastName"}, &Person_::lastName},
+        });
+        vector<Person_>                          people;
+        ObjectReader::IConsumerDelegateToContext ctx{
+            registry, make_shared<ObjectReader::ReadDownToReader> (make_shared<ObjectReader::RepeatedElementReader<vector<Person_>>> (&people),
+                                                                   Name{"envelope2"}, Name{"WithWhom"})};
+        DoWithEachXMLProvider_ ([&] ([[maybe_unused]] auto saxParser, [[maybe_unused]] auto schemaFactory, [[maybe_unused]] auto domFactory) {
+            people.clear (); // cuz run multiple times
+            saxParser (mkdata_ (), &ctx, nullptr);
+            ASSERT_EQ (people.size (), 2u);
+            EXPECT_EQ (people[0].lastName, "Smith");
+            EXPECT_EQ (people[1].firstName, "Fred");
+            EXPECT_EQ (people[1].lastName, "") << "the first element's last name, carried over";
+        });
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_XML, T3_SAXObjectReader_ReadDown2Sample_)
     {
         struct Person_ {
