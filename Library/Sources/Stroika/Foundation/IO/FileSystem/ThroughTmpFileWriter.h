@@ -71,6 +71,12 @@ namespace Stroika::Foundation::IO::FileSystem {
      */
     class ThroughTmpFileWriter {
     public:
+        /**
+         *  Creates the temporary file (empty) beside realFileName - in its folder, made if missing - and named for it:
+         *  settings.json's is e.g. settings-1234567890.tmp.
+         *
+         *  Throws if the temporary file cannot be created (e.g. the folder is not writable, or the name is too long).
+         */
         ThroughTmpFileWriter (const filesystem::path& realFileName, const String& tmpSuffix = ".tmp"sv);
         ThroughTmpFileWriter (const ThroughTmpFileWriter&) = delete;
         ~ThroughTmpFileWriter ();

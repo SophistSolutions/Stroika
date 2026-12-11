@@ -21,7 +21,8 @@ namespace Stroika::Foundation::IO::FileSystem {
      *  Creates an empty file with a random/unique name (based on baseName) in inFolder (or if not specified, in the WellKnownLocations::GetTemporary () directory) and returns that filename.
      *  These files are NOT automatically cleaned up by Stroika (for that see ScopedTmpFile).
      * 
-     *  \note caller must assure 'inFolder' exists and is writeable'
+     *  The create is exclusive, so the file is the caller's alone. A name already taken is retried with another; any other failure
+     *  to create the file (e.g. inFolder missing or not writable, or the name too long) throws at once, saying why.
      * 
      *  require root_path is empty - just filename and possibly extention. If extension missing, maybe added automatically
      * 

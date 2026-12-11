@@ -22,6 +22,7 @@
 #include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/Process.h"
+#include "Stroika/Foundation/IO/FileSystem/Exception.h"
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 
 #include "Stroika/Foundation/IO/FileSystem/WellKnownLocations.h"
@@ -179,17 +180,16 @@ filesystem::path AppTmpFileManager::GetTmpDir (const String& dirNameBase)
     create_directories (fn);
     for (int attempts = 0; attempts < 5; ++attempts) {
         filesystem::path trialName = fn / "{}-{}"_f(dirNameBase, RandomNameNumber_ ()).As<filesystem::path> ();
-        if (not is_directory (trialName)) {
-            if (create_directories (trialName)) {
-                DbgTrace ("AppTmpFileManager::GetTempDir (): returning '{}'"_f, trialName);
-                WeakAssert (is_directory (trialName)); // possible for someone to have manually deleted, but unlikely
-                return trialName;
-            }
+        // create_directories returns false where a directory already has the name - taken: try another - and throws on any
+        // other failure (permission denied, a name too long, a file with that name), so that propagates
+        if (create_directories (trialName)) {
+            DbgTrace ("AppTmpFileManager::GetTempDir (): returning '{}'"_f, trialName);
+            WeakAssert (is_directory (trialName)); // possible for someone to have manually deleted, but unlikely
+            return trialName;
         }
         DbgTrace ("Attempt to create directory collided, so retrying ({})"_f, trialName, attempts);
     }
-    Execution::Throw (Exception{"Unknown error creating temporary directory"sv},
-                      "AppTmpFileManager::GetTmpDir (): failed to create tmpdir");
+    Execution::Throw (FileSystem::Exception{make_error_code (errc::file_exists), fn});
 }
 
 /*
@@ -255,30 +255,40 @@ filesystem::path FileSystem::CreateTmpFile (const String& baseName, const filesy
     if (ext.empty ()) {
         ext = ".txt"sv;
     }
+    // The create is exclusive, so it decides whether a name is free: only a name already taken is retried (with another) - any
+    // other failure would fail the same way for any name, so it throws at once
     constexpr int kMaxAttempts_{100};
     for (int attempts = 0; attempts < kMaxAttempts_; ++attempts) {
         filesystem::path trialName = inFolder / "{}-{}{}"_f(basename, RandomNameNumber_ (), ext).As<filesystem::path> ();
-        if (not exists (trialName)) {
 #if qStroika_Platform_Windows
-            if (HANDLE fd = ::CreateFile (trialName.native ().c_str (), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
-                                          nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
-                fd != INVALID_HANDLE_VALUE) {
-                ::CloseHandle (fd);
-                DbgTrace ("AppTmpFileManager::GetTmpFile (): returning {}"_f, trialName);
-                WeakAssert (is_regular_file (trialName)); // possible for someone to have manually deleted, but unlikely
-                return trialName;
-            }
-#else
-            // O_EXCL: fails if the file exists - else two processes trying the same name could both open it as theirs
-            if (int fd = ::open (trialName.generic_string ().c_str (), O_RDWR | O_CREAT | O_EXCL, filesystem::perms::all); fd >= 0) {
-                close (fd);
-                DbgTrace ("AppTmpFileManager::GetTmpFile (): returning {}"_f, trialName);
-                WeakAssert (is_regular_file (trialName)); // possible for someone to have manually deleted, but unlikely
-                return trialName;
-            }
-#endif
+        if (HANDLE fd = ::CreateFile (trialName.native ().c_str (), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
+                                      nullptr, CREATE_NEW, FILE_ATTRIBUTE_TEMPORARY, nullptr);
+            fd != INVALID_HANDLE_VALUE) {
+            ::CloseHandle (fd);
+            DbgTrace ("CreateTmpFile (): returning {}"_f, trialName);
+            WeakAssert (is_regular_file (trialName)); // possible for someone to have manually deleted, but unlikely
+            return trialName;
         }
+        DWORD      err = ::GetLastError ();
+        error_code ignored;
+        // CREATE_NEW fails with ERROR_FILE_EXISTS where a file has the name, but ERROR_ACCESS_DENIED where a directory has it
+        bool nameTaken = err == ERROR_FILE_EXISTS or (err == ERROR_ACCESS_DENIED and is_directory (trialName, ignored));
+        if (not nameTaken) {
+            FileSystem::Exception::ThrowSystemErrNo (err, trialName);
+        }
+#else
+        // O_EXCL: fails (EEXIST) if anything has the name - else two processes trying the same name could both open it as theirs
+        if (int fd = ::open (trialName.generic_string ().c_str (), O_RDWR | O_CREAT | O_EXCL, filesystem::perms::all); fd >= 0) {
+            close (fd);
+            DbgTrace ("CreateTmpFile (): returning {}"_f, trialName);
+            WeakAssert (is_regular_file (trialName)); // possible for someone to have manually deleted, but unlikely
+            return trialName;
+        }
+        if (errno != EEXIST) {
+            FileSystem::Exception::ThrowPOSIXErrNo (errno, trialName);
+        }
+#endif
         DbgTrace ("Attempt to create file ({}) collided, so retrying ({} attempts)"_f, trialName, attempts);
     }
-    Execution::Throw (Exception{"Unknown error creating temporary file"sv});
+    Execution::Throw (FileSystem::Exception{make_error_code (errc::file_exists), inFolder});
 }

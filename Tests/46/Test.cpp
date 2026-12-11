@@ -17,6 +17,7 @@
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Exceptions.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Process.h"
 #include "Stroika/Foundation/IO/FileSystem/DirectoryIterable.h"
@@ -26,7 +27,9 @@
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 #include "Stroika/Foundation/IO/FileSystem/MountedFilesystem.h"
 #include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
+#include "Stroika/Foundation/IO/FileSystem/ThroughTmpFileWriter.h"
 #include "Stroika/Foundation/IO/FileSystem/WellKnownLocations.h"
+#include "Stroika/Foundation/Memory/BLOB.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
@@ -282,6 +285,104 @@ namespace {
         ::srand (1);
         filesystem::path second = CreateTmpFile ("t.txt"sv, folder / "b");
         EXPECT_NE (first.filename (), second.filename ());
+    }
+
+    /*
+     *  The error f () throws - none if it throws none; and anything but a system_error fails the test.
+     */
+    template <typename F>
+    error_code ErrorThrownBy_ (F&& f)
+    {
+        try {
+            f ();
+        }
+        catch (const system_error& e) {
+            return e.code ();
+        }
+        catch (const exception& e) {
+            ADD_FAILURE () << "threw something which is not a system_error: " << e.what ();
+        }
+        return {};
+    }
+
+    /*
+     *  A file name that fits - 255 characters, the longest most file systems allow - but not once a temporary file's "-NNNN" is
+     *  added to it. On Windows (no long path support) the whole path is then longer than MAX_PATH, which fails it first.
+     */
+    filesystem::path LongestFileName_ ()
+    {
+        return string (250, 'a') + ".json";
+    }
+
+    /*
+     *  CreateTmpFile retries only a name already taken: any other failure throws at once, saying why.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, CreateTmpFile_ThrowsWhyItFailed_)
+    {
+        Debug::TraceContextBumper ctx{"CreateTmpFile_ThrowsWhyItFailed_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-CreateTmpFile-Fails";
+        filesystem::remove_all (folder);
+        filesystem::create_directories (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+
+        error_code ec = ErrorThrownBy_ ([&] () { (void)CreateTmpFile ("t.txt"sv, folder / "missing"); });
+        EXPECT_TRUE (Execution::IsA (ec, errc::no_such_file_or_directory)) << ec.message ();
+        ec = ErrorThrownBy_ ([&] () { (void)CreateTmpFile (String{LongestFileName_ ()}, folder); });
+#if qStroika_Platform_POSIX
+        EXPECT_TRUE (Execution::IsA (ec, errc::filename_too_long)) << ec.message ();
+#else
+        EXPECT_TRUE (ec and not Execution::IsA (ec, errc::file_exists)) << ec.message ();
+#endif
+    }
+
+    /*
+     *  ThroughTmpFileWriter writes a file whole: its temporary file, beside the real one (so Commit's rename stays on one file
+     *  system), replaces the real one on Commit.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, ThroughTmpFileWriter_WriteThenCommit_)
+    {
+        Debug::TraceContextBumper ctx{"ThroughTmpFileWriter_WriteThenCommit_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-ThroughTmpFileWriter";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+
+        filesystem::path realFile = folder / "a.b.json"; // its folder is made by ThroughTmpFileWriter
+        for (const char* text : {"first", "second"}) {   // the second replaces the first
+            ThroughTmpFileWriter tmpFile{realFile};
+            EXPECT_EQ (tmpFile.GetTmpFilePath ().parent_path (), folder);
+            EXPECT_TRUE (filesystem::is_regular_file (tmpFile.GetTmpFilePath ()));
+            FileOutputStream::New (tmpFile.GetFilePath ()).Write (Memory::BLOB::FromRaw (string{text})); // the stream, let go here, is closed before Commit
+            tmpFile.Commit ();
+            EXPECT_EQ (FileInputStream::New (realFile).ReadAll ().As<string> (), text);
+        }
+        EXPECT_EQ (distance (filesystem::directory_iterator{folder}, filesystem::directory_iterator{}), 1); // no temporary file left
+    }
+
+    /*
+     *  ThroughTmpFileWriter throws where it cannot create its temporary file.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, ThroughTmpFileWriter_ThrowsWhereItCannotCreateItsTmpFile_)
+    {
+        Debug::TraceContextBumper ctx{"ThroughTmpFileWriter_ThrowsWhereItCannotCreateItsTmpFile_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-ThroughTmpFileWriter-Fails";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+
+        error_code ec = ErrorThrownBy_ ([&] () { [[maybe_unused]] ThroughTmpFileWriter tmpFile{folder / LongestFileName_ ()}; });
+#if qStroika_Platform_POSIX
+        EXPECT_TRUE (Execution::IsA (ec, errc::filename_too_long)) << ec.message ();
+#else
+        EXPECT_TRUE (ec and not Execution::IsA (ec, errc::file_exists)) << ec.message ();
+#endif
     }
 }
 #endif

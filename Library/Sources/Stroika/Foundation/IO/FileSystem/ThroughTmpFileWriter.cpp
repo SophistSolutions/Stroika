@@ -4,8 +4,6 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstdio>
-#include <fstream>
-#include <random>
 
 #if qStroika_Platform_Windows
 #include <windows.h>
@@ -25,6 +23,7 @@
 #endif
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/IO/FileSystem/Exception.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
 
 #include "ThroughTmpFileWriter.h"
 
@@ -39,34 +38,6 @@ using namespace Stroika::Foundation::IO::FileSystem;
 using Execution::Platform::Windows::ThrowIfZeroGetLastError;
 #endif
 
-namespace {
-    // @todo - redo using open (O_CREAT, but as portably as possible - at least do windows/POSIX impl, and maybe fallback on fstream approach)
-    bool tryCreateFile_ (const filesystem::path& p)
-    {
-        error_code ec;
-        // Check if file already exists
-        if (filesystem::exists (p, ec)) {
-            if (!ec) {
-                return false; // File already exists
-            }
-            else {
-                DbgTrace ("Error checking file existence: {}"_f, String::FromNarrowSDKString (ec.message ()));
-                return false;
-            }
-        }
-
-        // Try creating the file - NOTE THIS IS STILL A RACE - TWO PROCESSES COULD DO SAME THING AT ONCE!
-        ofstream ofs{p};
-        if (ofs.is_open ()) {
-            ofs.close ();
-            return true; // File successfully created
-        }
-        else {
-            return false; // Creation failed (e.g., permission denied, invalid path)
-        }
-    }
-}
-
 /*
  ********************************************************************************
  ************************ FileSystem::ThroughTmpFileWriter **********************
@@ -78,25 +49,12 @@ ThroughTmpFileWriter::ThroughTmpFileWriter (const filesystem::path& realFileName
 {
     Require (not realFileName.empty ());
     Require (not tmpSuffix.empty ());
-    // keep generating random names, and trying to create til we succeed
-    filesystem::path useTmpPath = realFileName;
-    useTmpPath.replace_extension ();
-    String           baseStem{useTmpPath.stem ()};
-    filesystem::path newExtension = tmpSuffix.As<filesystem::path> ();
-    create_directories (useTmpPath.parent_path ());
-    default_random_engine         gen{random_device{}()}; //Standard mersenne_twister_engine seeded with rd()
-    uniform_int_distribution<int> distribution{1, 99999};
-    while (true) {
-        filesystem::path newFN = "{}-{}"_f(baseStem, distribution (gen)).As<filesystem::path> ();
-        useTmpPath.replace_filename (newFN);
-        useTmpPath.replace_extension (newExtension);
-        if (tryCreateFile_ (useTmpPath)) {
-            fTmpFilePath_ = useTmpPath;
-            return;
-        }
-        DbgTrace ("randomfile name conflict, so trying again (should be rare): f={}"_f, useTmpPath);
-        WeakAssertNotReached ();
-    }
+    // in the real file's folder, so Commit's rename stays on one file system; named for it - settings.json's is settings-NNNN.tmp
+    filesystem::path folder      = realFileName.parent_path ();
+    filesystem::path tmpBaseName = realFileName.filename ();
+    tmpBaseName.replace_extension (tmpSuffix.As<filesystem::path> ());
+    create_directories (folder);
+    fTmpFilePath_ = CreateTmpFile (String{tmpBaseName}, folder);
 }
 
 ThroughTmpFileWriter::~ThroughTmpFileWriter ()
