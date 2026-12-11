@@ -645,7 +645,9 @@ namespace {
                         }
                         // compact: indenting would make each row several times larger, to store, write and read
                         static const auto kJSONWriter_ = Variant::JSON::Writer{{.fPrettyPrint = false}};
-                        string            jsonText     = kJSONWriter_.WriteAsString (VariantValue{jsonValue2Write}).AsUTF8<string> ();
+                        // WriteAsBlob instead of WriteAsString().AsUTF8() as slight speed tweak.
+                        // bound as TEXT all the same: json_extract, in every filter and index, reads a BLOB as JSONB
+                        Memory::BLOB jsonText = kJSONWriter_.WriteAsBLOB (VariantValue{jsonValue2Write});
                         ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fAddStatement_), fConnectionRep_->fDB_);
                         if (fConnectionRep_->fAllowUserDefinedRowID_) {
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fAddStatement_, 1, id->AsUTF8<string> ().c_str (),
@@ -653,7 +655,8 @@ namespace {
                                                       fConnectionRep_->fDB_);
                         }
                         ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fAddStatement_, fConnectionRep_->fAllowUserDefinedRowID_ ? 2 : 1,
-                                                                       jsonText.c_str (), static_cast<int> (jsonText.length ()), SQLITE_TRANSIENT),
+                                                                       reinterpret_cast<const char*> (jsonText.data ()),
+                                                                       static_cast<int> (jsonText.size ()), SQLITE_TRANSIENT),
                                                   fConnectionRep_->fDB_);
                         int rc = ::sqlite3_step (fAddStatement_);
                         if (rc != SQLITE_DONE) {
@@ -874,13 +877,14 @@ namespace {
                                     fConnectionRep_->fDB_,
                                     "insert into {} (id, json) values(?,?) on conflict (id) do update set json=excluded.json;"_f(fTableNameSQL_)};
                             }
-                            string r = kJSONWriter_.WriteAsString (VariantValue{d2Update}).AsUTF8<string> ();
+                            Memory::BLOB r = kJSONWriter_.WriteAsBLOB (VariantValue{d2Update}); // UTF-8, bound as TEXT (as in Add)
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fUpsertStatement_), fConnectionRep_->fDB_);
                             string idText = id.AsUTF8<string> ();
                             ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 1, idText.c_str (),
                                                                            static_cast<int> (idText.length ()), SQLITE_TRANSIENT),
                                                       fConnectionRep_->fDB_);
-                            ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 2, r.c_str (), static_cast<int> (r.length ()), SQLITE_TRANSIENT),
+                            ThrowSQLiteErrorIfNotOK_ (::sqlite3_bind_text (fUpsertStatement_, 2, reinterpret_cast<const char*> (r.data ()),
+                                                                           static_cast<int> (r.size ()), SQLITE_TRANSIENT),
                                                       fConnectionRep_->fDB_);
                             int rc = ::sqlite3_step (fUpsertStatement_);
                             if (rc != SQLITE_DONE) {
