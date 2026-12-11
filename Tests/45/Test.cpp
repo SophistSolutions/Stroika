@@ -72,6 +72,20 @@ namespace {
     }();
 
     /*
+     *  Can the default connection - libcurl's, where Stroika has libcurl - fetch https? Not where libcurl was built without TLS
+     *  (configured --openssl no): a check of an https site, or of one that redirects to https, is then skipped - it would show no
+     *  bug in Stroika.
+     */
+    bool DefaultConnectionHasTLS_ ()
+    {
+#if qStroika_HasComponent_libcurl
+        return (curl_version_info (CURLVERSION_NOW)->features & CURL_VERSION_SSL) != 0;
+#else
+        return true; // WinHTTP: the OS's TLS
+#endif
+    }
+
+    /*
      *  These tests talk to real servers (google, httpbin, cnn, badssl), so a timeout, a connection refused or dropped
      *  mid-transfer, a name that does not resolve or a network that cannot be reached says something about the server or the
      *  network, not about Stroika's HTTP client - such errors are warned about, not failed.
@@ -645,6 +659,9 @@ namespace {
     GTEST_TEST (Foundation_IO_Network_Transfer, SSLCertCheckTests_)
     {
         Debug::TraceContextBumper ctx{"{}::SSLCertCheckTests_"};
+        if (not DefaultConnectionHasTLS_ ()) {
+            GTEST_SKIP () << "libcurl built without TLS: no https";
+        }
 
         constexpr Activity  kActivity_{"running Test_5_SSLCertCheckTests_"sv};
         DeclareActivity     declareActivity{&kActivity_};
@@ -763,6 +780,9 @@ namespace {
     GTEST_TEST (Foundation_IO_Network_Transfer, CheckServerCertificateFunction_)
     {
         Debug::TraceContextBumper ctx{"{}::CheckServerCertificateFunction_"};
+        if (not DefaultConnectionHasTLS_ ()) {
+            GTEST_SKIP () << "libcurl built without TLS: no https";
+        }
         using ValidationStatus = Response::SSLResultInfo::ValidationStatus;
 
         // a lambda that captures nothing - so converts to bool, through its function pointer - is taken as the function
@@ -910,6 +930,9 @@ namespace {
     GTEST_TEST (Foundation_IO_Network_Transfer, TestWithCache_)
     {
         Debug::TraceContextBumper ctx{"{}::TestWithCache_"};
+        if (not DefaultConnectionHasTLS_ ()) {
+            GTEST_SKIP () << "libcurl built without TLS: no https";
+        }
 #if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
         GTEST_SKIP () << "no HTTP client built in (neither libcurl nor WinHTTP)";
 #endif
@@ -1288,8 +1311,11 @@ namespace {
     GTEST_TEST (Foundation_IO_Network_Transfer, TestWithConnectionPool_)
     {
         Debug::TraceContextBumper ctx{"{}::TestWithConnectionPool_"};
-        constexpr Activity        kActivity_{"running TestWithConnectionPool_"sv};
-        DeclareActivity           declareActivity{&kActivity_};
+        if (not DefaultConnectionHasTLS_ ()) {
+            GTEST_SKIP () << "libcurl built without TLS: no https";
+        }
+        constexpr Activity kActivity_{"running TestWithConnectionPool_"sv};
+        DeclareActivity    declareActivity{&kActivity_};
         using namespace Test_7_TestWithConnectionPool_;
 
         Cache::Ptr cache = Cache::New ({.fDefaultResourceTTL = 300s});
@@ -1422,8 +1448,11 @@ namespace {
     GTEST_TEST (Foundation_IO_Network_Transfer, ErrTest)
     {
         Debug::TraceContextBumper ctx{"{}::ErrTest"};
-        constexpr Activity        kActivity_{"running ErrTest"sv};
-        DeclareActivity           declareActivity{&kActivity_};
+        if (not DefaultConnectionHasTLS_ ()) {
+            GTEST_SKIP () << "libcurl built without TLS: no https";
+        }
+        constexpr Activity kActivity_{"running ErrTest"sv};
+        DeclareActivity    declareActivity{&kActivity_};
 
         try {
             using namespace Memory;
