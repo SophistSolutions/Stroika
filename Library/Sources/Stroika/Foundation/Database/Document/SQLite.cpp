@@ -645,7 +645,7 @@ namespace {
                         }
                         // compact: indenting would make each row several times larger, to store, write and read
                         static const auto kJSONWriter_ = Variant::JSON::Writer{{.fPrettyPrint = false}};
-                        // WriteAsBlob instead of WriteAsString().AsUTF8() as slight speed tweak.
+                        // WriteAsBLOB instead of WriteAsString().AsUTF8() as slight speed tweak.
                         // bound as TEXT all the same: json_extract, in every filter and index, reads a BLOB as JSONB
                         Memory::BLOB jsonText = kJSONWriter_.WriteAsBLOB (VariantValue{jsonValue2Write});
                         ThrowSQLiteErrorIfNotOK_ (::sqlite3_reset (fAddStatement_), fConnectionRep_->fDB_);

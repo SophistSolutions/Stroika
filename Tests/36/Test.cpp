@@ -7,6 +7,13 @@
 #include <iostream>
 #include <random>
 
+#if qStroika_HasComponent_mongocxxdriver
+#include <bsoncxx/builder/basic/document.hpp>
+#include <bsoncxx/types.hpp>
+#include <mongocxx/client.hpp>
+#include <mongocxx/uri.hpp>
+#endif
+
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
@@ -1239,6 +1246,23 @@ namespace {
         // CreateIndex is advisory: an engine with indexes (SQLite, MongoDB) lists those it made, one without (the local engines)
         // none. Either way no filter's result changes, and creating an index the collection has, or dropping one it lacks, does
         // nothing - as does an index of kID alone, which every engine keeps.
+#if qStroika_HasComponent_mongocxxdriver
+        // A regex - written here by the driver, as Stroika writes none (VariantValue has no regex) - reads back as its pattern
+        void TestMongoDBRegexRead_ (const String& connectionString, const String& dbName)
+        {
+            using bsoncxx::builder::basic::kvp;
+            Database::Document::Collection::Ptr c =
+                MongoDBClient::Connection::New (MongoDBClient::Connection::Options{.fConnectionTarget = connectionString, .fDatabase = dbName})
+                    ->CreateCollection ("regex"sv);
+            mongocxx::client                  client{mongocxx::uri{connectionString.AsUTF8<string> ()}};
+            bsoncxx::builder::basic::document doc;
+            doc.append (kvp ("re", bsoncxx::types::b_regex{"^a.c$", "i"}));
+            auto   inserted = client[dbName.AsUTF8<string> ()]["regex"].insert_one (doc.view ());
+            IDType id       = String{inserted->inserted_id ().get_oid ().value.to_string ()};
+            EXPECT_EQ (c.Get (id)->LookupValue ("re"sv), VariantValue{"^a.c$"sv});
+        }
+#endif
+
         void TestIndexes_ (Database::Document::Connection::Ptr p, bool hasIndexes)
         {
             using DOC_                            = Database::Document::Document;
@@ -1594,6 +1618,13 @@ namespace {
                         TestIndexes_ (MongoDBClient::Connection::New (
                                           MongoDBClient::Connection::Options{.fConnectionTarget = connectionPool, .fDatabase = kTestDBName_}),
                                       true);
+                    }
+                    {
+                        const String kTestDBName_ = "MyTestDB-regex"sv;
+                        auto         adminDB      = AdminConnection::New (AdminConnection::Options{.fConnectionTarget = connectionPool});
+                        IgnoreExceptionsForCall (adminDB.DropDatabase (kTestDBName_));
+                        adminDB.CreateDatabase (kTestDBName_);
+                        TestMongoDBRegexRead_ (connectionString, kTestDBName_);
                     }
                     {
                         const String kTestDBName_ = "MyTestDB4"sv;

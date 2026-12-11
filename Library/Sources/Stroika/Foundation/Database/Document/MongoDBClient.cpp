@@ -188,7 +188,7 @@ namespace {
             case bsoncxx::type::k_null:
                 return VariantValue{nullptr};
             case bsoncxx::type::k_regex:
-                return cvt2String_ (value.get_string ());
+                return cvt2String_ (value.get_regex ().regex); // its pattern: VariantValue has no regex (its options are lost)
             case bsoncxx::type::k_dbpointer:
                 WeakAssertNotReached (); ///< DBPointer. @deprecated
                 return VariantValue{};
