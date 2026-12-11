@@ -26,6 +26,13 @@ sudo mkdir -p "$HOME_DIR"
 sudo chown "$(id -u):$(id -g)" "$HOME_DIR"
 sudo chmod 755 "$HOME_DIR" # NOT a+w - see above
 
+# The time zone docker was given (TZ - RunInDockerEnvironment passes the host's) as the container's own, so an ssh login,
+# which does not inherit docker's environment, has it too. Where the image has no such zone file (no tzdata), it stays UTC.
+if [ -n "${TZ:-}" ] && [ -e "/usr/share/zoneinfo/$TZ" ]; then
+	sudo ln -sf "/usr/share/zoneinfo/$TZ" /etc/localtime
+	echo "$TZ" | sudo tee /etc/timezone > /dev/null
+fi
+
 # -p so a restart does not log 'mkdir: cannot create directory /run/sshd: File exists' on every boot
 sudo mkdir -p /run/sshd
 

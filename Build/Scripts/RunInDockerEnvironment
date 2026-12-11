@@ -134,10 +134,19 @@ RunCMD_()
 ### so start with a boring task (sleep inf), and then run the CMD2RUN arg using exec, and then
 ### stop the container (it can then be safely restarted)
 
+### The host's time zone, by name (what its /etc/localtime links to, after zoneinfo/): the container's C library then reads
+### its own copy of that zone (an image with no zone files - no tzdata - runs in UTC). Mounting the host's /etc/localtime
+### would not do: in the image that is a link to Etc/UTC, so the mount would give "UTC" the host zone's rules.
+HOST_TZ_=$(readlink /etc/localtime 2>/dev/null | sed -n 's:.*zoneinfo/::p')
+TZ_FLAGS=
+if [ "${HOST_TZ_}" != "" ] ; then
+	TZ_FLAGS="-e TZ=${HOST_TZ_}"
+fi
+
 ##NB: redirect to /dev/null so container ID not shown - actual errors go to stderr
 RunCMD_ "docker run \
 	${USER_FLAGS} ${PASSWORD_FILE_MOUNTS} \
-	-v /etc/localtime:/etc/localtime:ro \
+	${TZ_FLAGS} \
 	${PERSONAL_FILE_MOUNTS} \
 	-v ${PRIVATE_COMPILER_BUILDS_DIR}:/private-compiler-builds \
 	--security-opt seccomp=unconfined \
