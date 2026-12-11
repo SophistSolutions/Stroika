@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <random>
+
 #include <fcntl.h>
 #include <sys/stat.h>
 #include <sys/types.h>
@@ -43,6 +45,14 @@ namespace {
     filesystem::path GetSysTmpRelativePath_ (const AppTmpFileManager::Options& o)
     {
         return o.fRelativePathInsideTmpDir.value_or (GetEXEPath ().stem ()); // @todo optimize this use of value_or cuz evaluates args always (sad)
+    }
+
+    // a number for a new temporary file or directory's name - random, so not the same in each run, or in each process (as
+    // ::rand ()'s are, never seeded); the create that follows is what makes the name the caller's alone
+    uint32_t RandomNameNumber_ ()
+    {
+        static thread_local mt19937 sGenerator_{random_device{}()};
+        return uniform_int_distribution<uint32_t>{}(sGenerator_);
     }
 }
 
@@ -93,7 +103,7 @@ AppTmpFileManager::Rep_::Rep_ (const Options& options)
     }
     for (int i = 0; i < INT_MAX; ++i) {
         filesystem::path trialD =
-            tmpDir / Format ("{}-{}-{}"_f, exeFileName, Execution::GetCurrentProcessID (), i + rand ()).As<filesystem::path> ();
+            tmpDir / Format ("{}-{}-{}"_f, exeFileName, Execution::GetCurrentProcessID (), RandomNameNumber_ ()).As<filesystem::path> ();
 
         if (create_directory (trialD) == false) {
             continue; // try again - DIRECTORY EXISTS
@@ -168,9 +178,7 @@ filesystem::path AppTmpFileManager::GetTmpDir (const String& dirNameBase)
     const filesystem::path& fn  = rep->fTmpDir;
     create_directories (fn);
     for (int attempts = 0; attempts < 5; ++attempts) {
-        char buf[1024];
-        (void)snprintf (buf, std::size (buf), "-%d", ::rand ());
-        filesystem::path trialName = fn / (dirNameBase + buf).As<filesystem::path> ();
+        filesystem::path trialName = fn / "{}-{}"_f(dirNameBase, RandomNameNumber_ ()).As<filesystem::path> ();
         if (not is_directory (trialName)) {
             if (create_directories (trialName)) {
                 DbgTrace ("AppTmpFileManager::GetTempDir (): returning '{}'"_f, trialName);
@@ -249,9 +257,7 @@ filesystem::path FileSystem::CreateTmpFile (const String& baseName, const filesy
     }
     constexpr int kMaxAttempts_{100};
     for (int attempts = 0; attempts < kMaxAttempts_; ++attempts) {
-        char buf[1024];
-        (void)snprintf (buf, std::size (buf), "-%d", ::rand ());
-        filesystem::path trialName = inFolder / (basename + buf + ext).As<filesystem::path> ();
+        filesystem::path trialName = inFolder / "{}-{}{}"_f(basename, RandomNameNumber_ (), ext).As<filesystem::path> ();
         if (not exists (trialName)) {
 #if qStroika_Platform_Windows
             if (HANDLE fd = ::CreateFile (trialName.native ().c_str (), GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE,
@@ -263,7 +269,8 @@ filesystem::path FileSystem::CreateTmpFile (const String& baseName, const filesy
                 return trialName;
             }
 #else
-            if (int fd = ::open (trialName.generic_string ().c_str (), O_RDWR | O_CREAT, filesystem::perms::all); fd >= 0) {
+            // O_EXCL: fails if the file exists - else two processes trying the same name could both open it as theirs
+            if (int fd = ::open (trialName.generic_string ().c_str (), O_RDWR | O_CREAT | O_EXCL, filesystem::perms::all); fd >= 0) {
                 close (fd);
                 DbgTrace ("AppTmpFileManager::GetTmpFile (): returning {}"_f, trialName);
                 WeakAssert (is_regular_file (trialName)); // possible for someone to have manually deleted, but unlikely

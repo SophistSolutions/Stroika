@@ -4,6 +4,7 @@
 //  TEST    Foundation::IO::Other
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cstdlib>
 #include <iostream>
 
 #if qStroika_Platform_POSIX
@@ -24,6 +25,7 @@
 #include "Stroika/Foundation/IO/FileSystem/FileOutputStream.h"
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 #include "Stroika/Foundation/IO/FileSystem/MountedFilesystem.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
 #include "Stroika/Foundation/IO/FileSystem/WellKnownLocations.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -258,6 +260,29 @@ namespace {
             });
     }
 #endif
+
+    /*
+     *  A temporary file's name is not the same in each run, nor in each process - two processes in one folder must not try the
+     *  same names in the same order: ::srand (1) before each of two creates gives each what every process starts with, were
+     *  the names ::rand ()'s.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, CreateTmpFile_NotTheSameNameEachRun_)
+    {
+        Debug::TraceContextBumper ctx{"CreateTmpFile_NotTheSameNameEachRun_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-CreateTmpFile";
+        filesystem::remove_all (folder);
+        filesystem::create_directories (folder / "a");
+        filesystem::create_directories (folder / "b");
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+        ::srand (1);
+        filesystem::path first = CreateTmpFile ("t.txt"sv, folder / "a");
+        ::srand (1);
+        filesystem::path second = CreateTmpFile ("t.txt"sv, folder / "b");
+        EXPECT_NE (first.filename (), second.filename ());
+    }
 }
 #endif
 
