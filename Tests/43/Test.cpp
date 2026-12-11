@@ -480,6 +480,23 @@ GTEST_TEST (Foundation_IO_Network, URI_ToStringMasksSecrets_)
     EXPECT_TRUE (Characters::ToString (optional<URI>{u}, eShowSensitiveData).Contains ("password"sv));
 }
 
+/*
+ *  A Query keeps its fields in order, so editing one - AddField, RemoveFieldIfAny - changes the query string only there (a
+ *  signed URL, or a cache keyed by URL, depends on it); comparing ignores the order
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsFieldOrder_)
+{
+    URI        u{"http://host/p?q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"};
+    URI::Query q = *u.GetQuery ();
+    EXPECT_EQ (q.ComputeQueryString (), *u.GetQuery<String> ());
+    q.AddField ("page"sv, "3"sv); // keeps its place
+    q.RemoveFieldIfAny ("debug"sv);
+    q.AddField ("token"sv, "abc"sv); // a new field goes last
+    u.SetQuery (q);
+    EXPECT_EQ (u.As<String> (), "http://host/p?q=stroika&page=3&sort=desc&lang=en&id=42&format=json&utm_source=mail&token=abc"sv);
+    EXPECT_TRUE ((URI::Query{"a=1&b=2"sv} == URI::Query{"b=2&a=1"sv}));
+}
+
 GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)
 {
     Debug::TraceContextBumper trcCtx{"Test2_InternetAddress_"};

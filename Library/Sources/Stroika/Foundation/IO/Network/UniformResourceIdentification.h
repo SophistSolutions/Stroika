@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/Port.h"
@@ -576,8 +577,13 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      *        that keys can be repeated, and common practice is to store query args in javascript 'object' which doesn't
      *        allow duplicates. Do likewise for now... --LGP 2024-11-20
      * 
+     *  \note Keeps its fields in order - those parsed, as the query string gave them, then each one added - and
+     *        ComputeQueryString () writes them in that order. So editing a field leaves the others where they were (AddField
+     *        on a field already there changes its value in place), as a signed URL, or a cache keyed by URL, needs.
+     *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *        o Standard Stroika Comparison support (operator<=>,operator==, etc);
+     *        o The fields' order does not matter: "a=1&b=2" equals "b=2&a=1" (though their ComputeQueryString () differ).
      *
      *          comparing for equals makes full sense. But comparing < really doesn't, because there is no obvious preferred order for query strings
      *          So pick a preferred ordering (alphabetical) - and compare one after the other
@@ -599,6 +605,9 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual Query& operator= (Query&&)      = default;
 
     public:
+        /**
+         *  \brief The fields, by name - iterating in the order kept: those parsed, then each one added
+         */
         nonvirtual const Containers::Mapping<String, String>& GetMap () const;
 
     public:
@@ -616,6 +625,9 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual optional<String> Lookup (const String& idx) const;
 
     public:
+        /**
+         *  \brief Sets the field idx to value: a field already there keeps its place; a new one goes last
+         */
         nonvirtual void AddField (const String& idx, const String& value);
 
     public:
@@ -650,7 +662,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
-        Containers::Mapping<String, String> fMap_;
+        Containers::Concrete::Mapping_InsertionOrderedHashTable<String, String> fMap_; // keeps the fields in order
     };
 
     namespace Private_ {
