@@ -4714,6 +4714,8 @@ void StyledTextIOWriter_RTF::WriteColorTable (WriterContext& writerContext)
 void StyledTextIOWriter_RTF::WriteListTable ()
 {
     //tmphack...
+    // IDs from rand (), never seeded - so the same sequence in every run (WriteListTablesEntry's levelTemplateID too): harmless,
+    // as RTF needs them only to be distinct within one document
     RTFIO::ListTableEntry lte;
     lte.fListID         = rand ();
     lte.fListTemplateID = rand ();
