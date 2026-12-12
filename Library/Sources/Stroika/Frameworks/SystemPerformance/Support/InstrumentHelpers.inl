@@ -21,7 +21,12 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
     inline Time::TimePointSeconds InstrumentRep_COMMON<OPTIONS, CONTEXT>::_GetCaptureContextTime () const
     {
         AssertNotNull (_fContext);
-        return _fContext->cget ()->fCaptureContextAt.value_or (fInstrumentCreatedAt_);
+        return _GetCaptureContextTime (_fContext->cget ().cref ());
+    }
+    template <typename OPTIONS, derived_from<Context> CONTEXT>
+    inline Time::TimePointSeconds InstrumentRep_COMMON<OPTIONS, CONTEXT>::_GetCaptureContextTime (const CONTEXT& lockedContext) const
+    {
+        return lockedContext.fCaptureContextAt.value_or (fInstrumentCreatedAt_);
     }
     template <typename OPTIONS, derived_from<Context> CONTEXT>
     void InstrumentRep_COMMON<OPTIONS, CONTEXT>::_NoteCompletedCapture (Time::TimePointSeconds at)

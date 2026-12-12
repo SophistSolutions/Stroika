@@ -231,22 +231,6 @@ namespace {
         nonvirtual Info _InternalCapture ()
         {
             Info result;
-#if qStroika_Frameworks_SystemPerformance_CPU_SupportLoadAverage
-            {
-                double loadAve[3];
-                int    lr = ::getloadavg (loadAve, std::size (loadAve));
-                if (lr == 3) {
-                    result.fLoadAverage = Info::LoadAverage{loadAve[0], loadAve[1], loadAve[2]};
-                    auto tcNow          = Time::GetTickCount ();
-                    result.fRunQLength  = EstimateRunQFromLoadAveArray_ ((tcNow - _GetCaptureContextTime ()).count (), loadAve);
-                    Memory::AccumulateIf<double> (&result.fRunQLength, Common::GetNumberOfLogicalCPUCores (),
-                                                  std::divides{}); // fRunQLength counts length normalized 0..1 with 1 menaing ALL CPU CORES
-                }
-                else {
-                    DbgTrace ("getloadave failed - with result = {}"_f, lr);
-                }
-            }
-#endif
             // the CPU usage between the system's times at baseline and at newVal
             auto getCPUTime = [] (const POSIXSysTimeCaptureContext_& baseline, const POSIXSysTimeCaptureContext_& newVal) -> optional<CPUUsageTimes_> {
                 // from http://stackoverflow.com/questions/23367857/accurate-calculation-of-cpu-usage-given-in-percentage-in-linux
@@ -275,9 +259,25 @@ namespace {
                 return CPUUsageTimes_{totalProcessCPUUsage, totalCPUUsage};
             };
             POSIXSysTimeCaptureContext_       times       = GetSysTimes_ ();
-            Time::TimePointSeconds            now         = Time::GetTickCount ();
             Synchronized<_Context>::WriteLock contextLock = _fContext->rwget (); // this capture's results, recorded together
             _Context&                         context     = contextLock.rwref ();
+            // read holding the lock: so no other copy's capture records a later time in the context between them
+            Time::TimePointSeconds now = Time::GetTickCount ();
+#if qStroika_Frameworks_SystemPerformance_CPU_SupportLoadAverage
+            {
+                double loadAve[3];
+                int    lr = ::getloadavg (loadAve, std::size (loadAve));
+                if (lr == 3) {
+                    result.fLoadAverage = Info::LoadAverage{loadAve[0], loadAve[1], loadAve[2]};
+                    result.fRunQLength  = EstimateRunQFromLoadAveArray_ ((now - _GetCaptureContextTime (context)).count (), loadAve);
+                    Memory::AccumulateIf<double> (&result.fRunQLength, Common::GetNumberOfLogicalCPUCores (),
+                                                  std::divides{}); // fRunQLength counts length normalized 0..1 with 1 menaing ALL CPU CORES
+                }
+                else {
+                    DbgTrace ("getloadave failed - with result = {}"_f, lr);
+                }
+            }
+#endif
             // the rates are averaged since the baseline - if that was at least fMinimumAveragingInterval ago
             const _Context::Baseline* was =
                 context.fBaseline and now - context.fBaseline->fAt >= _fOptions.fMinimumAveragingInterval ? &*context.fBaseline : nullptr;

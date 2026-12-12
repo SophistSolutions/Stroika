@@ -69,6 +69,7 @@ namespace Stroika::Frameworks::SystemPerformance::Support {
          *  If any stored context information was captured (like for averaging over an interval) - this is the start of that interval.
          */
         nonvirtual Time::TimePointSeconds _GetCaptureContextTime () const;
+        nonvirtual Time::TimePointSeconds _GetCaptureContextTime (const CONTEXT& lockedContext) const; ///< for a capture holding _fContext's lock: lockedContext is the context, through that lock
 
     protected:
         // @todo redo docs
