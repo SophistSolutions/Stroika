@@ -63,5 +63,5 @@ list (TRANSFORM tests_ PREPEND Test OUTPUT_VARIABLE testTargets_)
 add_custom_target (tests)
 add_dependencies (tests ${testTargets_})
 
-# the test files Test34 embeds
-add_subdirectory (34)
+# the test files Test35 embeds
+add_subdirectory (35)

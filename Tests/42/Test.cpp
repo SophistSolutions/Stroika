@@ -1,1422 +1,1223 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Execution::Other
+//  TEST    Foundation::Execution::ThreadSafetyBuiltinObject
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <atomic>
-#include <cstdio>
-#include <cstdlib>
 #include <iostream>
 #include <mutex>
-#include <optional>
-#include <thread>
 
-#include "Stroika/Foundation/Common/Locale.h"
-#include "Stroika/Foundation/Common/SystemConfiguration.h"
-#include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
-#include "Stroika/Foundation/DataExchange/OptionsFile.h"
-#include "Stroika/Foundation/Debug/Assertions.h"
-#include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Cache/LRUCache.h"
+#include "Stroika/Foundation/Cache/TimedCache.h"
+#include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Characters/StringBuilder.h"
+#include "Stroika/Foundation/Containers/Bijection.h"
+#include "Stroika/Foundation/Containers/Collection.h"
+#include "Stroika/Foundation/Containers/Deque.h"
+#include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/MultiSet.h"
+#include "Stroika/Foundation/Containers/Queue.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/Containers/SortedCollection.h"
+#include "Stroika/Foundation/Containers/SortedMapping.h"
+#include "Stroika/Foundation/Containers/SortedMultiSet.h"
+#include "Stroika/Foundation/Containers/SortedSet.h"
+#include "Stroika/Foundation/Containers/Stack.h"
+#include "Stroika/Foundation/DataExchange/StructuredStreamEvents/IConsumer.h"
+#include "Stroika/Foundation/DataExchange/XML/SAXReader.h"
+#include "Stroika/Foundation/DataExchange/XML/Schema.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
-#include "Stroika/Foundation/Execution/Async.h"
-#include "Stroika/Foundation/Execution/CPUAffinity.h"
-#include "Stroika/Foundation/Execution/CallbackRegistry.h"
-#include "Stroika/Foundation/Execution/CommandLine.h"
 #include "Stroika/Foundation/Execution/Finally.h"
-#include "Stroika/Foundation/Execution/Function.h"
-#include "Stroika/Foundation/Execution/IntervalTimer.h"
-#include "Stroika/Foundation/Execution/LazyInitialized.h"
-#include "Stroika/Foundation/Execution/Logger.h"
-#include "Stroika/Foundation/Execution/Module.h"
-#include "Stroika/Foundation/Execution/ModuleGetterSetter.h"
-#include "Stroika/Foundation/Execution/PIDLoop.h"
-#include "Stroika/Foundation/Execution/ProcessRunner.h"
-#include "Stroika/Foundation/Execution/ProgressMonitor.h"
+#include "Stroika/Foundation/Execution/NullLock.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/Thread.h"
-#include "Stroika/Foundation/Execution/Throw.h"
-#include "Stroika/Foundation/Execution/WaitableEvent.h"
-#include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Math/Common.h"
+#include "Stroika/Foundation/Memory/BLOB.h"
+#include "Stroika/Foundation/Memory/Optional.h"
+#include "Stroika/Foundation/Streams/InputStream.h"
 #include "Stroika/Foundation/Time/DateTime.h"
-#include "Stroika/Foundation/Time/Duration.h"
+#include "Stroika/Foundation/Traversal/DiscreteRange.h"
 
+#if qStroika_HasComponent_libxml2
+#include "Stroika/Foundation/DataExchange/XML/Providers/LibXML2.h"
+#endif
+#if qStroika_HasComponent_xerces
+#include "Stroika/Foundation/DataExchange/XML/Providers/Xerces.h"
+#endif
+
+#include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
-using std::byte;
-
 using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Characters;
-using namespace Stroika::Foundation::Containers;
-using namespace Stroika::Foundation::Execution;
+using namespace Characters;
+using namespace Containers;
+using namespace Execution;
 
 using namespace Stroika::Frameworks;
 
-namespace {
-    // given kArgumentsChild_ then kNotInCodePage_, main runs as CommandLineFromMain_'s child (ArgumentsChild_). No narrow
-    // code page but UTF-8 holds that argument whole - and Windows gives main its arguments converted to the code page
-    constexpr string_view kArgumentsChild_ = "--Stroika-Tests-CommandLine-Child"sv;
-    const String          kNotInCodePage_{u"Zo\u00EB-\u03A9-\U0001F600"};
-}
+using Test::ArchtypeClasses::OnlyDefaultConstructibleAndMoveable;
 
 #if qStroika_HasComponent_googletest
-// must be tested before main, so cannot call directly below
 namespace {
-    int TestAtomicInitializedCoorectly_ ();
-    static int sIgnoredTestValue_ = TestAtomicInitializedCoorectly_ (); // if using static constructors, this will be called before sAtomicBoolNotInitializedTilAfterStaticInitizers_
-
-    atomic<bool> sAtomicBoolNotInitializedTilAfterStaticInitizers_{true}; // for calls before start of or after end of main ()
-    int          TestAtomicInitializedCoorectly_ ()
-    {
-        EXPECT_TRUE (sAtomicBoolNotInitializedTilAfterStaticInitizers_);
-        return 1;
-    }
+    bool kVerySlow_ = qStroika_Foundation_Debug_AssertionsChecked and (Debug::IsRunningUnderValgrind () or Debug::kBuiltWithThreadSanitizer);
+    bool kSortaSlow_ = qStroika_Foundation_Debug_AssertionsChecked or Debug::IsRunningUnderValgrind () or Debug::kBuiltWithThreadSanitizer;
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, AsyncRunAll_)
+    template <typename ITERABLE_TYPE, typename LOCK_TYPE>
+    Thread::Ptr mkIterateOverThread_ (Synchronized<ITERABLE_TYPE>* iterable, LOCK_TYPE* lock, unsigned int repeatCount)
     {
-        Debug::TraceContextBumper ctx{"AsyncRunAll_"};
-#if !qCompilerAndStdLib_tsubst_pack_expansion_Buggy
-        {
-            auto results = RunAll ([] () { return 1; }, [] () { return 2; }, [] () { return 3; });
-            EXPECT_EQ (results, make_tuple (1, 2, 3));
-        }
-        {
-            tuple<int> results = RunAll ([] () -> void {}, [] () { return 3; });
-            EXPECT_EQ (results, make_tuple (3));
-        }
-        {
-            int a = 0;
-            int b = 1;
-            int c = 2;
-            RunAll ([&] () { a = 3; }, [&] () { b = 4; }, [&] () { c = 5; });
-            EXPECT_EQ (a, 3);
-            EXPECT_EQ (b, 4);
-            EXPECT_EQ (c, 5);
-        }
-        {
-            static const auto kExcept_ = Execution::Exception{"Test exception"sv};
-            auto              thrower  = [] () { Execution::Throw (kExcept_); };
-            EXPECT_THROW (RunAll (thrower, [] () { return 3; }), Execution::Exception<>);
-        }
-#else
-        GTEST_SKIP () << "RunAll not tested with this compiler (qCompilerAndStdLib_tsubst_pack_expansion_Buggy)";
-#endif
-    }
-}
-
-namespace {
-    // Execution::Function is deprecated (since Stroika v3.0d25) - and tested until it goes
-    DISABLE_COMPILER_MSC_WARNING_START (4996);
-    DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-    DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-    GTEST_TEST (Foundation_Execution, Function_)
-    {
-        Debug::TraceContextBumper ctx{"Function_"};
-        // Make sure Function<> works as well as std::function
-        {
-            Function<int (bool)> f = [] ([[maybe_unused]] bool b) -> int { return 3; };
-            EXPECT_TRUE (f (true) == 3);
-            function<int (bool)> ff = f;
-            EXPECT_TRUE (ff (true) == 3);
-        }
-        // Make sure Function<> serves its one purpose - being comparable
-        {
-            Function<int (bool)> f1 = [] ([[maybe_unused]] bool b) -> int { return 3; };
-            Function<int (bool)> f2 = [] ([[maybe_unused]] bool b) -> int { return 3; };
-
-            EXPECT_TRUE (f1 != f2);
-            EXPECT_TRUE (f1 < f2 or f2 < f1); // SEE qCompilerAndStdLib_SpaceshipOperator_x86_Optimizer_Sometimes_Buggy
-            Function<int (bool)> f3 = f1;
-            EXPECT_TRUE (f3 == f1);
-            EXPECT_TRUE (f3 != f2);
-        }
-        {
-            // https://github.com/SophistSolutions/Stroika/issues/1092 (STK-960)
-            // In WTF, really in Execution::IntervalTime code - was getting two functions added with same function pointer.
-            // Workaround for https://github.com/SophistSolutions/Stroika/issues/1092 (STK-960) addresses that. But not sure why this doesn't trigger
-            // with old code?
-            Function<int ()> f1 = [] () { return 1; };
-            Function<int ()> f2 = [] () { return -1; };
-            EXPECT_TRUE (f1 != f2);
-        }
-    }
-    DISABLE_COMPILER_MSC_WARNING_END (4996);
-    DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-    DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, CommandLine_)
-    {
-        Debug::TraceContextBumper ctx{"CommandLine_"};
-#if qStroika_Platform_POSIX
-        {
-            // argv in the "C" locale - every program's until it installs another - is UTF-8, as file names are (#1266: it
-            // threw on anything but ASCII, often on main's first line)
-            Common::ScopedUseLocale useC{locale::classic ()};
-            const char*             argv[] = {"prog", "/photos/Zo\xC3\xAB"};
-            Sequence<String>        l      = CommandLine{2, argv}.GetArguments ();
-            EXPECT_EQ (l.size (), 2u);
-            EXPECT_EQ (l[1], String{u"/photos/Zo\u00EB"});
-        }
-#endif
-        {
-            String           cmdLine = "/bin/sh -c \"a b c\"";
-            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
-            EXPECT_TRUE (l.size () == 3);
-            EXPECT_TRUE (l[0] == "/bin/sh");
-            EXPECT_TRUE (l[1] == "-c");
-            EXPECT_TRUE (l[2] == "a b c");
-        }
-        {
-            String           cmdLine = "";
-            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
-            EXPECT_TRUE (l.size () == 0);
-        }
-        {
-            String           cmdLine = "/bin/sh -c \'a b c\'";
-            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
-            EXPECT_TRUE (l.size () == 3);
-            EXPECT_TRUE (l[0] == "/bin/sh");
-            EXPECT_TRUE (l[1] == "-c");
-            EXPECT_TRUE (l[2] == "a b c");
-        }
-        {
-            String           cmdLine = "/bin/sh\t b c     -d";
-            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
-            EXPECT_EQ (l.size (), 4u);
-            EXPECT_EQ (l[0], "/bin/sh");
-            EXPECT_EQ (l[1], "b");
-            EXPECT_EQ (l[2], "c");
-            EXPECT_EQ (l[3], "-d");
-        }
-
-        {
-            const CommandLine::Option kMongoConnectionStringOpt_{.fLongName = "mongoConnectionString"sv, .fSupportsArgument = true};
-            EXPECT_EQ (CommandLine{"test --mongoConnectionString b"}.ApplyOptions ({kMongoConnectionStringOpt_}).GetArgument (kMongoConnectionStringOpt_),
-                       "b"sv);
-            // a long name matches whole: neither a shorter nor a longer one is that option
-            EXPECT_FALSE (CommandLine{"test --mongoXXX b"}.ApplyOptionsQuietly ({kMongoConnectionStringOpt_}).has_value ());
-            EXPECT_FALSE (CommandLine{"test --mongoConnectionStringXXX b"}.ApplyOptionsQuietly ({kMongoConnectionStringOpt_}).has_value ());
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, CommandLineApplyOptions_)
-    {
-        Debug::TraceContextBumper ctx{"CommandLineApplyOptions_"};
-        using StandardCommandLineOptions::kHelp;
-        using StandardCommandLineOptions::kVersion;
-        auto fails = [] (const String& cmdLine, const Iterable<CommandLine::Option>& options) {
-            return not CommandLine{cmdLine}.ApplyOptionsQuietly (options).has_value ();
-        };
-        {
-            // ArchiveUtility's options: an option's separate-word argument is not a positional word (before Stroika v3.0d26,
-            // GetArgument (kArchiveO) of this command line gave xdir)
-            const CommandLine::Option                   kOutDirO{.fLongName = "outputDirectory"sv, .fSupportsArgument = true};
-            const CommandLine::Option                   kListO{.fLongName = "list"sv};
-            const CommandLine::Option                   kArchiveO{.fRequired = true, .fHelpArgName = "ARCHIVE-FILE"sv};
-            const CommandLine::Option                   kFilesO{.fRepeatable = true, .fHelpArgName = "FILE"sv};
-            const initializer_list<CommandLine::Option> kAll{kHelp, kListO, kOutDirO, kArchiveO, kFilesO};
-            for (const String& cl : {"a --outputDirectory xdir --list foo.7z f1 f2"_k, "a --outputDirectory=xdir --list foo.7z f1 f2"_k,
-                                     "a foo.7z --list f1 --outputDirectory xdir f2"_k}) {
-                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
-                EXPECT_EQ (args.GetArgument (kOutDirO), "xdir"sv);
-                EXPECT_TRUE (args.Has (kListO));
-                EXPECT_FALSE (args.Has (kHelp));
-                EXPECT_EQ (args.GetArgument (kArchiveO), "foo.7z"sv);
-                EXPECT_EQ (args.GetArguments (kFilesO), (Sequence<String>{"f1"_k, "f2"_k}));
-                EXPECT_EQ (args.GetArgument (kFilesO), "f1"sv);
-            }
-            CommandLine::OptionValues noFiles = CommandLine{"a --list foo.7z"}.ApplyOptions (kAll);
-            EXPECT_FALSE (noFiles.Has (kFilesO));
-            EXPECT_EQ (noFiles.GetArguments (kFilesO), Sequence<String>{});
-            EXPECT_EQ (noFiles.GetArgument (kOutDirO), nullopt);
-            EXPECT_EQ (noFiles.GetArgument (kListO), nullopt); // given, but takes no argument
-
-            // the usage line: [X] optional, X required, ... repeatable
-            String usage = CommandLine::GenerateUsage ("a"sv, kAll);
-            EXPECT_TRUE (usage.StartsWith ("Usage: a [-h|--help] [--list] [--outputDirectory=ARG] ARCHIVE-FILE [FILE]...\n"sv)) << usage;
-        }
-        {
-            // HTMLViewCompiler's options: two required positional options (before Stroika v3.0d26, the second was never found)
-            const CommandLine::Option                   kNameO{.fSingleCharName = 'n', .fSupportsArgument = true};
-            const CommandLine::Option                   kInO{.fRequired = true, .fHelpArgName = "IN"sv};
-            const CommandLine::Option                   kOutO{.fRequired = true, .fHelpArgName = "OUT"sv};
-            const initializer_list<CommandLine::Option> kAll{kHelp, kVersion, kNameO, kInO, kOutO};
-            for (const String& cl : {"x in.swsp out.cpp"_k, "x -n G in.swsp out.cpp"_k, "x in.swsp -n G out.cpp"_k, "x in.swsp out.cpp -n G"_k}) {
-                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
-                EXPECT_EQ (args.GetArgument (kInO), "in.swsp"sv);
-                EXPECT_EQ (args.GetArgument (kOutO), "out.cpp"sv);
-            }
-            EXPECT_TRUE (fails ("x in.swsp", kAll));                   // OUT is required
-            EXPECT_TRUE (fails ("x in.swsp out.cpp more", kAll));      // a positional word with no positional option left to take it
-            EXPECT_TRUE (fails ("x in.swsp out.cpp -n", kAll));        // -n's argument missing
-            EXPECT_TRUE (fails ("x -n A -n B in.swsp out.cpp", kAll)); // -n is not repeatable
-            EXPECT_TRUE (fails ("x -q in.swsp out.cpp", kAll));        // no option -q
-            {
-                auto r = CommandLine{"x in.swsp"}.ApplyOptionsQuietly (kAll);
-                ASSERT_FALSE (r.has_value ());
-                EXPECT_TRUE (Characters::ToString (r.error ()).Contains ("OUT"sv)) << Characters::ToString (r.error ());
-            }
-            {
-                auto r = CommandLine{"x in.swsp out.cpp -n"}.ApplyOptionsQuietly (kAll);
-                ASSERT_FALSE (r.has_value ());
-                EXPECT_TRUE (Characters::ToString (r.error ()).Contains (" -n "sv)) << Characters::ToString (r.error ()); // names the option
-            }
-
-            // --help and --version work with a required option missing (kHelp and kVersion fWaivesRequired) - but an argument
-            // naming no option is still an error
-            for (const String& cl : {"x --help"_k, "x -h"_k, "x in.swsp --help"_k}) {
-                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
-                EXPECT_TRUE (args.Has (kHelp));
-                EXPECT_FALSE (args.Has (kOutO));
-            }
-            EXPECT_TRUE (CommandLine{"x --version"}.ApplyOptions (kAll).Has (kVersion));
-            EXPECT_TRUE (fails ("x --help --bogus", kAll));
-        }
-        {
-            const CommandLine::Option kFlagO{.fLongName = "flag"sv};
-            const CommandLine::Option kRunO{.fSingleCharName = 'r', .fLongName = "run"sv, .fSupportsArgument = true, .fRepeatable = true};
-            const CommandLine::Option kMaybeO{.fLongName = "maybe"sv, .fSupportsArgument = true, .fIfSupportsArgumentThenRequired = false};
-            const initializer_list<CommandLine::Option> kAll{kFlagO, kRunO, kMaybeO};
-            CommandLine::OptionValues args = CommandLine{"x -r a --run=b --RUN c --flag"}.ApplyOptions (kAll); // long names: case-insensitive by default
-            EXPECT_EQ (args.GetArguments (kRunO), (Sequence<String>{"a"_k, "b"_k, "c"_k}));
-            EXPECT_TRUE (args.Has (kFlagO));
-            EXPECT_FALSE (args.Has (kMaybeO));
-            EXPECT_TRUE (fails ("x --flag=yes", kAll)); // --flag takes no argument
-            EXPECT_TRUE (fails ("x --flag --flag", kAll));
-            EXPECT_TRUE (fails ("x -r", kAll));
-            EXPECT_TRUE (fails ("x positional", kAll)); // no positional option at all
-            CommandLine::OptionValues maybe = CommandLine{"x --maybe"}.ApplyOptions (kAll);
-            EXPECT_TRUE (maybe.Has (kMaybeO));
-            EXPECT_EQ (maybe.GetArgument (kMaybeO), nullopt);
-            EXPECT_EQ (CommandLine{"x --maybe=v"}.ApplyOptions (kAll).GetArgument (kMaybeO), "v"sv);
-            // an optional argument is given only after = (as getopt): the next word is never taken as it
-            EXPECT_TRUE (fails ("x --maybe v", kAll)); // v is positional, and there is no positional option
-            EXPECT_TRUE (CommandLine{"x --maybe --flag"}.ApplyOptions (kAll).Has (kFlagO));
-            String usage = CommandLine::GenerateUsage ("x"sv, kAll);
-            EXPECT_TRUE (usage.StartsWith ("Usage: x [--flag] [-r ARG|--run=ARG]... [--maybe[=ARG]]\n"sv)) << usage;
-        }
-        {
-            // GenerateUsage: the usage line, then a line for each option with help text - its names and argument, as GNU and
-            // argparse show them - the text aligned
-            const CommandLine::Option kNameO{
-                .fSingleCharName = 'n', .fLongName = "name"sv, .fSupportsArgument = true, .fHelpArgName = "NAME"sv, .fHelpOptionText = "the name"sv};
-            const CommandLine::Option kRunO{.fSingleCharName = 'r', .fSupportsArgument = true, .fRepeatable = true, .fHelpOptionText = "run it"sv};
-            const CommandLine::Option kMaybeO{
-                .fLongName = "maybe"sv, .fSupportsArgument = true, .fIfSupportsArgumentThenRequired = false, .fHelpOptionText = "perhaps"sv};
-            const CommandLine::Option kQuietO{.fLongName = "quiet"sv};
-            const CommandLine::Option kFileO{.fRequired = true, .fHelpArgName = "FILE"sv, .fHelpOptionText = "the file"sv};
-            EXPECT_EQ (CommandLine::GenerateUsage ("x"sv, {kHelp, kNameO, kRunO, kMaybeO, kQuietO, kFileO}),
-                       "Usage: x [-h|--help] [-n NAME|--name=NAME] [-r ARG]... [--maybe[=ARG]] [--quiet] FILE\n"
-                       "  -h, --help         Print out this help.\n"
-                       "  -n, --name=NAME    the name\n"
-                       "  -r ARG             run it\n"
-                       "  --maybe[=ARG]      perhaps\n"
-                       "  FILE               the file\n"sv);
-        }
-        {
-            // a bare -- ends the options: every word after it is positional (a second -- too), so a file can be named -f
-            const CommandLine::Option                   kFlagO{.fSingleCharName = 'f'};
-            const CommandLine::Option                   kFilesO{.fRepeatable = true, .fHelpArgName = "FILE"sv};
-            const initializer_list<CommandLine::Option> kAll{kFlagO, kFilesO};
-            CommandLine::OptionValues                   args = CommandLine{"x -f a -- -f -- b"}.ApplyOptions (kAll);
-            EXPECT_TRUE (args.Has (kFlagO));
-            EXPECT_EQ (args.GetArguments (kFilesO), (Sequence<String>{"a"_k, "-f"_k, "--"_k, "b"_k}));
-            EXPECT_FALSE (CommandLine{"x --"}.ApplyOptions (kAll).Has (kFilesO));
-            EXPECT_TRUE (fails ("x -- -f", {kFlagO})); // -f after -- is positional, and there is no positional option
-        }
-        {
-            // a bare - is a positional word (eg stdin), and a word after an option that takes an argument is that argument,
-            // whatever it looks like
-            const CommandLine::Option                   kOutO{.fSingleCharName = 'o', .fSupportsArgument = true};
-            const CommandLine::Option                   kFileO{.fHelpArgName = "FILE"sv};
-            const initializer_list<CommandLine::Option> kAll{kOutO, kFileO};
-            CommandLine::OptionValues                   args = CommandLine{"x -o -weird -"}.ApplyOptions (kAll);
-            EXPECT_EQ (args.GetArgument (kOutO), "-weird"sv);
-            EXPECT_EQ (args.GetArgument (kFileO), "-"sv);
-            EXPECT_EQ (CommandLine{"x -o -- f"}.ApplyOptions (kAll).GetArgument (kOutO), "--"sv); // an option's argument, even --
-        }
-        {
-            // GetArgument<T> reads the argument as a T - and throws InvalidCommandLineArgument, naming the option, if it is not one
-            const CommandLine::Option                   kPortO{.fSingleCharName = 'p', .fLongName = "port"sv, .fSupportsArgument = true};
-            const CommandLine::Option                   kRunForO{.fLongName = "run-for"sv, .fSupportsArgument = true};
-            const CommandLine::Option                   kScaleO{.fLongName = "scale"sv, .fSupportsArgument = true, .fRepeatable = true};
-            const CommandLine::Option                   kFileO{.fHelpArgName = "FILE"sv};
-            const initializer_list<CommandLine::Option> kAll{kPortO, kRunForO, kScaleO, kFileO};
-            CommandLine::OptionValues args = CommandLine{"x --port 8080 --run-for PT1M30S --scale 1.5 --scale=-2 a.txt"}.ApplyOptions (kAll);
-            EXPECT_EQ (args.GetArgument<uint16_t> (kPortO), 8080);
-            EXPECT_EQ (args.GetArgument<Time::Duration> (kRunForO), Time::Duration{90.0});
-            EXPECT_EQ (args.GetArguments<double> (kScaleO), (Sequence<double>{1.5, -2.0}));
-            EXPECT_EQ (args.GetArgument<filesystem::path> (kFileO), filesystem::path{"a.txt"});
-            EXPECT_EQ (args.GetArgument<String> (kFileO), "a.txt"sv);
-            EXPECT_EQ (CommandLine{"x"}.ApplyOptions (kAll).GetArgument<uint16_t> (kPortO), nullopt);
-            EXPECT_EQ (CommandLine{"x"}.ApplyOptions (kAll).GetArguments<double> (kScaleO), Sequence<double>{});
-            // what read throws, as "message|argument"
-            auto failure = [&] (const String& cmdLine, const function<void (const CommandLine::OptionValues&)>& read) -> String {
-                try {
-                    read (CommandLine{cmdLine}.ApplyOptions (kAll));
+        using value_type = typename ITERABLE_TYPE::value_type;
+        return Thread::New ([iterable, lock, repeatCount] () {
+            Debug::TraceContextBumper traceCtx{"{}IterateOverThread::MAIN..."};
+            for (unsigned int i = 0; i < repeatCount; ++i) {
+                lock_guard critSec{*lock};
+                for (value_type e : iterable->load ()) {
+                    [[maybe_unused]] value_type e2 = e; // do something
                 }
-                catch (const InvalidCommandLineArgument& e) {
-                    return e.As<String> () + "|"sv + e.fArgument;
-                }
-                return "(nothing thrown)"sv;
-            };
-            auto port = [&] (const CommandLine::OptionValues& a) { a.GetArgument<uint16_t> (kPortO); };
-            EXPECT_EQ (failure ("x --port abc", port), "Command line argument (-p|--port): \"abc\" is not an integer|abc"sv);
-            EXPECT_EQ (failure ("x -p 80x", port), "Command line argument (-p|--port): \"80x\" is not an integer|80x"sv); // the whole word
-            EXPECT_EQ (failure ("x --port 70000", port), "Command line argument (-p|--port): \"70000\" is out of range (0 to 65535)|70000"sv);
-            EXPECT_EQ (failure ("x --port -1", port), "Command line argument (-p|--port): \"-1\" is out of range (0 to 65535)|-1"sv);
-            auto runFor = [&] (const CommandLine::OptionValues& a) { a.GetArgument<Time::Duration> (kRunForO); };
-            EXPECT_EQ (failure ("x --run-for 10", runFor), "Command line argument --run-for: \"10\" is not an ISO-8601 duration (as PT10S)|10"sv);
-            EXPECT_EQ (failure ("x --run-for=", runFor), "Command line argument --run-for: \"\" is not an ISO-8601 duration (as PT10S)|"sv);
-            EXPECT_EQ (failure ("x --scale 1 --scale z", [&] (const CommandLine::OptionValues& a) { a.GetArguments<double> (kScaleO); }),
-                       "Command line argument --scale: \"z\" is not a number|z"sv);
-            EXPECT_EQ (failure ("x 12z", [&] (const CommandLine::OptionValues& a) { a.GetArgument<int> (kFileO); }),
-                       "Command line argument FILE: \"12z\" is not an integer|12z"sv);
-        }
-        {
-            // an option not given takes its argument from its fEnvironmentVariable, if set - PATH is, wherever the tests run
-            const String              kUnset = "STROIKA_TEST42_SURELY_NOT_SET"sv;
-            const CommandLine::Option kPathO{.fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv};
-            const CommandLine::Option kUnsetO{.fLongName = "unset"sv, .fSupportsArgument = true, .fEnvironmentVariable = kUnset};
-            const initializer_list<CommandLine::Option> kAll{kPathO, kUnsetO};
-            ASSERT_TRUE (kEnvironment->Lookup ("PATH"sv).has_value ());
-            ASSERT_FALSE (kEnvironment->Lookup (kUnset).has_value ());
-            CommandLine::OptionValues args = CommandLine{"x"}.ApplyOptions (kAll);
-            EXPECT_TRUE (args.Has (kPathO));
-            EXPECT_EQ (args.GetArgument (kPathO), kEnvironment->Lookup ("PATH"sv));
-            EXPECT_FALSE (args.Has (kUnsetO));
-            EXPECT_EQ (CommandLine{"x --path=here"}.ApplyOptions (kAll).GetArgument (kPathO), "here"sv); // the command line wins
-            // it satisfies fRequired; and when it is not set, the error names it
-            const CommandLine::Option kRequiredPathO{.fLongName = "path"sv, .fSupportsArgument = true, .fRequired = true, .fEnvironmentVariable = "PATH"sv};
-            EXPECT_TRUE (CommandLine{"x"}.ApplyOptionsQuietly ({kRequiredPathO}).has_value ());
-            const CommandLine::Option kRequiredUnsetO{.fLongName = "unset"sv, .fSupportsArgument = true, .fRequired = true, .fEnvironmentVariable = kUnset};
-            EXPECT_EQ (CommandLine{"x"}.ApplyOptionsQuietly ({kRequiredUnsetO}).error ().As<String> (),
-                       "Required command line argument --unset=ARG was not provided, nor environment variable STROIKA_TEST42_SURELY_NOT_SET set"sv);
-            // its value not a T: the error names the variable
-            try {
-                (void)args.GetArgument<int> (kPathO);
-                ADD_FAILURE () << "no exception";
-            }
-            catch (const InvalidCommandLineArgument& e) {
-                EXPECT_TRUE (e.As<String> ().StartsWith ("Environment variable PATH (for --path): "sv)) << e.As<String> ();
-            }
-            // and the help line shows the variable
-            EXPECT_TRUE (CommandLine::GenerateUsage ("x"sv, kAll).Contains ("  --unset=ARG    [env: STROIKA_TEST42_SURELY_NOT_SET]\n"sv))
-                << CommandLine::GenerateUsage ("x"sv, kAll);
-        }
-        {
-            // an option not given (nor its fEnvironmentVariable set) takes its fDefaultArgument - and GetArgumentValue reads an
-            // option that must have an argument (it has a default, or is fRequired) as the T itself
-            const CommandLine::Option kPortO{.fLongName = "port"sv, .fSupportsArgument = true, .fDefaultArgument = "8080"sv, .fHelpOptionText = "listen port"sv};
-            const CommandLine::Option kPathO{
-                .fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv, .fDefaultArgument = "nowhere"sv};
-            const CommandLine::Option                   kFileO{.fRequired = true, .fHelpArgName = "FILE"sv};
-            const initializer_list<CommandLine::Option> kAll{kPortO, kPathO, kFileO};
-            CommandLine::OptionValues                   args = CommandLine{"x a.txt"}.ApplyOptions (kAll);
-            EXPECT_EQ (args.GetArgumentValue<uint16_t> (kPortO), 8080);
-            EXPECT_FALSE (args.Has (kPortO)); // not given: the program can tell
-            EXPECT_EQ (CommandLine{"x --port 80 a.txt"}.ApplyOptions (kAll).GetArgumentValue<uint16_t> (kPortO), 80);
-            EXPECT_EQ (args.GetArgument (kPathO), kEnvironment->Lookup ("PATH"sv)); // the environment variable comes before the default
-            EXPECT_EQ (args.GetArgumentValue<filesystem::path> (kFileO), filesystem::path{"a.txt"});
-            // a default that is not a T is named as one
-            const CommandLine::Option kBadO{.fLongName = "bad"sv, .fSupportsArgument = true, .fDefaultArgument = "80x"sv};
-            try {
-                (void)CommandLine{"x"}.ApplyOptions ({kBadO}).GetArgumentValue<int> (kBadO);
-                ADD_FAILURE () << "no exception";
-            }
-            catch (const InvalidCommandLineArgument& e) {
-                EXPECT_EQ (e.As<String> (), "Default argument for --bad: \"80x\" is not an integer"sv);
-            }
-            // and the help line shows it, after any environment variable
-            String usage = CommandLine::GenerateUsage ("x"sv, kAll);
-            EXPECT_TRUE (usage.Contains ("  --port=ARG    listen port [default: 8080]\n"sv)) << usage;
-            EXPECT_TRUE (usage.Contains ("  --path=ARG    [env: PATH] [default: nowhere]\n"sv)) << usage;
-        }
-        {
-            // an option with fAllowedValues takes only those words - from the command line or its fEnvironmentVariable - each
-            // read as listed (matched ignoring case, unless fAllowedValuesCaseSensitive says otherwise)
-            const CommandLine::Option kSwitchO{
-                .fLongName = "switch"sv, .fSupportsArgument = true, .fAllowedValues = {"on"sv, "off"sv}, .fHelpOptionText = "the light"sv};
-            const CommandLine::Option kModeO{.fLongName                   = "mode"sv,
-                                             .fSupportsArgument           = true,
-                                             .fDefaultArgument            = "a"sv,
-                                             .fAllowedValues              = {"A"sv, "a"sv},
-                                             .fAllowedValuesCaseSensitive = eWithCase};
-            const CommandLine::Option kLevelO{.fAllowedValues = {"error"sv, "warning"sv, "info"sv}, .fHelpArgName = "LEVEL"sv};
-            const initializer_list<CommandLine::Option> kAll{kSwitchO, kModeO, kLevelO};
-            CommandLine::OptionValues                   args = CommandLine{"x --switch=OFF WARNING"}.ApplyOptions (kAll);
-            EXPECT_EQ (args.GetArgument (kSwitchO), "off"sv); // as listed
-            EXPECT_EQ (args.GetArgument (kLevelO), "warning"sv);
-            EXPECT_EQ (args.GetArgument (kModeO), "a"sv);                                          // the default
-            EXPECT_EQ (CommandLine{"x --mode A"}.ApplyOptions (kAll).GetArgument (kModeO), "A"sv); // eWithCase: A is not a
-            EXPECT_FALSE (CommandLine{"x"}.ApplyOptions (kAll).Has (kSwitchO));
-            // any other word is refused, naming those allowed - as "message|argument"
-            auto error = [] (const String& cmdLine, const Iterable<CommandLine::Option>& options) -> String {
-                auto r = CommandLine{cmdLine}.ApplyOptionsQuietly (options);
-                if (r) {
-                    return "(no error)"sv;
-                }
-                return r.error ().As<String> () + "|"sv + r.error ().fArgument;
-            };
-            EXPECT_EQ (error ("x --switch maybe", kAll), "Command line argument --switch: \"maybe\" is not one of: on, off|maybe"sv);
-            EXPECT_EQ (error ("x --mode B", kAll), "Command line argument --mode: \"B\" is not one of: A, a|B"sv);
-            EXPECT_EQ (error ("x verbose", kAll), "Command line argument LEVEL: \"verbose\" is not one of: error, warning, info|verbose"sv);
-            // an environment variable's too - PATH is set wherever the tests run, and never to x
-            const CommandLine::Option kPathO{
-                .fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv, .fAllowedValues = {"x"sv}};
-            EXPECT_EQ (CommandLine{"x --path X"}.ApplyOptions ({kPathO}).GetArgument (kPathO), "x"sv);
-            EXPECT_TRUE (error ("x", {kPathO}).StartsWith ("Environment variable PATH (for --path): \""sv)) << error ("x", {kPathO});
-            // and the help line lists them, after any default
-            EXPECT_EQ (CommandLine::GenerateUsage ("x"sv, kAll), "Usage: x [--switch=ARG] [--mode=ARG] [LEVEL]\n"
-                                                                 "  --switch=ARG    the light [possible values: on, off]\n"
-                                                                 "  --mode=ARG      [default: a] [possible values: A, a]\n"
-                                                                 "  LEVEL           [possible values: error, warning, info]\n"sv);
-        }
-    }
-}
-
-namespace {
-    namespace CommandLineEnum_ {
-        enum class Level {
-            eError,
-            eWarning,
-            eInfo
-        };
-        constexpr Common::EnumBounds<Level> EnumBoundsOf (Level)
-        {
-            return {Level::eError, Level::eInfo};
-        }
-        Common::StroikaNaming EnumNamingRule (Level); // "Error", "Warning", "Info"
-    }
-    GTEST_TEST (Foundation_Execution, CommandLineEnumArgument_)
-    {
-        Debug::TraceContextBumper ctx{"CommandLineEnumArgument_"};
-        using CommandLineEnum_::Level;
-        // an enum argument, read by its names (kDefaultNames) - ignoring case, unless fAllowedValuesCaseSensitive says otherwise
-        const CommandLine::Option kLevelO{.fLongName = "level"sv, .fSupportsArgument = true, .fRepeatable = true, .fDefaultArgument = "info"sv};
-        EXPECT_TRUE (CommandLine{"x --level warning"}.ApplyOptions ({kLevelO}).GetArgument<Level> (kLevelO) == Level::eWarning);
-        EXPECT_TRUE (CommandLine{"x"}.ApplyOptions ({kLevelO}).GetArgumentValue<Level> (kLevelO) == Level::eInfo); // the default
-        EXPECT_TRUE (CommandLine{"x --level=Error --level INFO"}.ApplyOptions ({kLevelO}).GetArguments<Level> (kLevelO) ==
-                     (Sequence<Level>{Level::eError, Level::eInfo}));
-        const CommandLine::Option kExactO{.fLongName = "level"sv, .fSupportsArgument = true, .fAllowedValuesCaseSensitive = Characters::eWithCase};
-        EXPECT_TRUE (CommandLine{"x --level Warning"}.ApplyOptions ({kExactO}).GetArgument<Level> (kExactO) == Level::eWarning);
-        // any other word throws, naming the names
-        auto error = [] (const String& cmdLine, const CommandLine::Option& o) -> String {
-            try {
-                (void)CommandLine{cmdLine}.ApplyOptions ({o}).GetArgument<Level> (o);
-                return "(no error)"sv;
-            }
-            catch (const InvalidCommandLineArgument& e) {
-                return e.As<String> () + "|"sv + e.fArgument;
-            }
-        };
-        EXPECT_EQ (error ("x --level verbose", kLevelO), "Command line argument --level: \"verbose\" is not one of: Error, Warning, Info|verbose"sv);
-        EXPECT_EQ (error ("x --level warning", kExactO), "Command line argument --level: \"warning\" is not one of: Error, Warning, Info|warning"sv);
-        // fAllowedValues from the same names: ApplyOptions checks them, and the help line lists them
-        const CommandLine::Option kCheckedO{.fLongName         = "level"sv,
-                                            .fSupportsArgument = true,
-                                            .fAllowedValues    = CommandLine::Option::AllowedValues<Level> (),
-                                            .fHelpOptionText   = "how much"sv};
-        EXPECT_EQ (kCheckedO.fAllowedValues, (Sequence<String>{"Error"sv, "Warning"sv, "Info"sv}));
-        EXPECT_TRUE (CommandLine{"x --level WARNING"}.ApplyOptions ({kCheckedO}).GetArgument<Level> (kCheckedO) == Level::eWarning);
-        EXPECT_FALSE (CommandLine{"x --level verbose"}.ApplyOptionsQuietly ({kCheckedO}));
-        String usage = CommandLine::GenerateUsage ("x"sv, {kCheckedO});
-        EXPECT_TRUE (usage.Contains ("how much [possible values: Error, Warning, Info]"sv)) << usage;
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, CommandLineFromMain_)
-    {
-        Debug::TraceContextBumper ctx{"CommandLineFromMain_"};
-        // main's own arguments reach a CommandLine whole (#1267): so run this program again, with an argument no narrow code
-        // page holds - its child exits 0 only if it got that argument
-        ProcessRunner pr{CommandLine{Sequence<String>{String{GetEXEPath ()}, String{kArgumentsChild_}, kNotInCodePage_}}};
-        EXPECT_NO_THROW (pr.Run ());
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, IsAddressReadOnlyApplicationLifetime_)
-    {
-        Debug::TraceContextBumper ctx{"IsAddressReadOnlyApplicationLifetime_"};
-        static const char         kStaticConst[] = "static const";
-        static char               sWritable[]    = "writable static";
-        char                      onStack[]      = "on the stack";
-        const string              onHeap (100, 'x');
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-        auto bytes = [] (string_view s) { return as_bytes (span<const char>{s}); };
-#else
-        auto bytes = [] (string_view s) { return as_bytes (span{s}); };
-#endif
-        optional<bool> literal = IsAddressReadOnlyApplicationLifetime (bytes ("a literal"sv));
-        if (literal == nullopt) {
-            GTEST_SKIP () << "this platform cannot tell (only Linux, MacOS and Windows can)";
-        }
-        // a literal, and a constant array, are in the program's read-only image; nothing writable or not lasting is
-        EXPECT_TRUE (*literal);
-        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (kStaticConst)), true);
-        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (sWritable)), false);
-        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (onStack)), false);
-        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (onHeap)), false);
-        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (span<const byte>{}), false);
-    }
-}
-
-namespace {
-    // whether Finally takes a function of type F - asked in a template, where a call refused makes a requires-expression false
-    template <typename F>
-    concept IFinallyTakes_ = requires (F f) { Finally (std::move (f)); };
-
-    GTEST_TEST (Foundation_Execution, Finally)
-    {
-        Debug::TraceContextBumper ctx{"Finally"};
-        {
-            unsigned int cnt = 0;
-            {
-                [[maybe_unused]] auto&& c = Finally ([&cnt] () noexcept { cnt--; });
-                ++cnt;
-            }
-            EXPECT_EQ (cnt, 0u);
-        }
-        {
-            // a cleanup runs in a destructor, so must be noexcept: one that may throw is refused when compiled
-            [[maybe_unused]] auto noThrow  = [] () noexcept {};
-            [[maybe_unused]] auto mayThrow = [] () {};
-            static_assert (IFinallyTakes_<decltype (noThrow)> and not IFinallyTakes_<decltype (mayThrow)>);
-            static_assert (Common::INoThrowInvocable<void (*) () noexcept> and not Common::INoThrowInvocable<void (*) ()>);
-        }
-        {
-            // so a cleanup that may throw says what becomes of its exceptions - here, dropped
-            bool ran               = false;
-            auto cleanupThatThrows = [&ran] () {
-                ran = true;
-                throw runtime_error{"from a cleanup"};
-            };
-            {
-                [[maybe_unused]] auto&& c = Finally ([&] () noexcept { IgnoreExceptionsForCall (cleanupThatThrows ()); });
-            }
-            EXPECT_TRUE (ran);
-        }
-    }
-}
-
-namespace {
-    namespace Test4_ConstantProperty_ {
-        namespace Private_ {
-            namespace T1_ {
-                static const String                      x{"3"};
-                const Execution::LazyInitialized<String> kX = [] () { return x; };
-                void                                     DoIt ()
-                {
-                    const String a = kX;
-                }
-            }
-            namespace T2_ {
-                const Execution::LazyInitialized<String> kX = [] () { return "6"; };
-                void                                     DoIt ()
-                {
-                    const String a = kX;
-                    EXPECT_TRUE (a == "6"); // Before Stroika 2.1b12 there was a bug that ConstantProperty stored teh constant in a static variable not data member!
-                }
-            }
-            namespace T3_ {
-                // @todo get constexpr working - see docs for Execution::LazyInitialized
-                //constexpr Execution::LazyInitialized<int> kX = [] () { return 3; };
-                const Execution::LazyInitialized<int> kX = [] () { return 3; };
-                void                                  DoIt ()
-                {
-                    const int a [[maybe_unused]] = kX;
-                }
-            }
-            namespace T4_ {
-                const Execution::LazyInitialized<int> kX = [] () { return 4; };
-                void                                  DoIt ()
-                {
-                    const int a [[maybe_unused]] = kX;
-                    EXPECT_TRUE (a == 4); // Before Stroika 2.1b12 there was a bug that ConstantProperty stored teh constant in a static variable not data member!
-                }
-            }
-        }
-
-    }
-    GTEST_TEST (Foundation_Execution, ConstantProperty_)
-    {
-        Debug::TraceContextBumper ctx{"ConstantProperty_"};
-        using namespace Test4_ConstantProperty_;
-        Private_::T1_::DoIt ();
-        Private_::T2_::DoIt ();
-        Private_::T3_::DoIt ();
-    }
-}
-
-namespace {
-    namespace Test5_ModuleGetterSetter_ {
-        namespace Private_ {
-            using namespace DataExchange;
-            using namespace Execution;
-            using namespace Time;
-            static const Duration kMinTime_ = 1s;
-            struct MyData_ {
-                bool               fEnabled = false;
-                optional<DateTime> fLastSynchronizedAt;
-            };
-            struct ModuleGetterSetter_Implementation_MyData_ {
-                ModuleGetterSetter_Implementation_MyData_ ()
-                    : fOptionsFile_{"MyModule",
-                                    [] () -> ObjectVariantMapper {
-                                        ObjectVariantMapper mapper;
-                                        mapper.AddClass<MyData_> ({
-                                            {"Enabled", &MyData_::fEnabled},
-                                            {"Last-Synchronized-At", &MyData_::fLastSynchronizedAt},
-                                        });
-                                        return mapper;
-                                    }(),
-                                    OptionsFile::kDefaultUpgrader, OptionsFile::mkFilenameMapper ("Put-Your-App-Name-Here")}
-                    , fActualCurrentConfigData_{fOptionsFile_.Read<MyData_> (MyData_{})}
-                {
-                    Set (fActualCurrentConfigData_); // assure derived data (and changed fields etc) up to date
-                }
-                MyData_ Get () const
-                {
-                    return fActualCurrentConfigData_;
-                }
-                void Set (const MyData_& v)
-                {
-                    fActualCurrentConfigData_ = v;
-                    fOptionsFile_.Write (v);
-                }
-
-            private:
-                OptionsFile fOptionsFile_;
-                MyData_     fActualCurrentConfigData_; // automatically initialized just in time, and externally synchronized
-            };
-
-            using Execution::ModuleGetterSetter;
-            ModuleGetterSetter<MyData_, ModuleGetterSetter_Implementation_MyData_> sModuleConfiguration_;
-
-            void TestUse1_ ()
-            {
-                if (sModuleConfiguration_.Get ().fEnabled) {
-                    auto n     = sModuleConfiguration_.Get ();
-                    n.fEnabled = false;
-                    sModuleConfiguration_.Set (n);
-                }
-            }
-            void TestUse2_ ()
-            {
-                sModuleConfiguration_.Update ([] (MyData_ data) {
-                    MyData_ result = data;
-                    if (result.fLastSynchronizedAt.has_value () and *result.fLastSynchronizedAt + kMinTime_ > DateTime::Now ()) {
-                        result.fLastSynchronizedAt = DateTime::Now ();
-                    }
-                    return result;
-                });
-            }
-            void TestUse3_ ()
-            {
-                if (sModuleConfiguration_.Update ([] (const MyData_& data) -> optional<MyData_> {
-                        if (data.fLastSynchronizedAt.has_value () and *data.fLastSynchronizedAt + kMinTime_ > DateTime::Now ()) {
-                            MyData_ result             = data;
-                            result.fLastSynchronizedAt = DateTime::Now ();
-                            return result;
-                        }
-                        return {};
-                    })) {
-                    // e.g. trigger someone to wakeup and used changes?
-                }
-            }
-        }
-    }
-    GTEST_TEST (Foundation_Execution, ModuleGetterSetter_)
-    {
-        Debug::TraceContextBumper ctx{"ModuleGetterSetter_"};
-        using namespace Test5_ModuleGetterSetter_;
-        Execution::Logger::Activator logMgrActivator; // needed for OptionsFile test
-        Private_::TestUse1_ ();
-        Private_::TestUse2_ ();
-        Private_::TestUse3_ ();
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, Environment)
-    {
-        Debug::TraceContextBumper ctx{"Environment"};
-        Mapping<String, String>   env = Execution::kEnvironment;
-        EXPECT_TRUE (env.ContainsKey ("PATH"));
-#if qStroika_Platform_Windows
-        // Windows names are case-insensitive: a native process sees "Path" (a POSIX shell's child, PATH)
-        EXPECT_TRUE (env.ContainsKey ("path"));
-        EXPECT_TRUE (Execution::kRawEnvironment ().ContainsKey (SDKSTR ("path")));
-#endif
-        DbgTrace ("env={}"_f, env);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Execution, CPUAffinity)
-    {
-        Debug::TraceContextBumper ctx{"CPUAffinity"};
-        /*
-         *  NB: this test MUTATES the affinity of the running test process, so everything below is wrapped
-         *  in a Finally that puts it back. Leaving the process pinned would not fail anything here - it
-         *  would quietly serialize every test that runs after this one, which is a far worse failure mode
-         *  than an assertion.
-         */
-        optional<LogicalCPUCoreSet> originally = GetCPUAffinity ();
-        [[maybe_unused]] auto&&     cleanup    = Execution::Finally ([&] () noexcept {
-            if (originally and not originally->empty ()) {
-                (void)SetCPUAffinityQuietly (*originally);
             }
         });
+    };
+}
 
-        if constexpr (kCPUAffinitySupported) {
-            // we should be able to see what we are allowed to run on, and it must be self-consistent
-            EXPECT_TRUE (originally.has_value ());
-            if (originally) {
-                DbgTrace ("initial affinity={}, logical cores={}"_f, *originally, Common::GetNumberOfLogicalCPUCores ());
-                EXPECT_FALSE (originally->empty ()); // we are running, so at least one core is permitted
-                for (unsigned int c : *originally) {
-                    EXPECT_TRUE (c < Common::GetNumberOfLogicalCPUCores ());
+namespace {
+    template <typename ITERABLE_TYPE, typename ITERABLE_TYPE2, typename LOCK_TYPE>
+    Thread::Ptr mkOverwriteThread_ (ITERABLE_TYPE* oneToKeepOverwriting, ITERABLE_TYPE2 elt1, ITERABLE_TYPE2 elt2, LOCK_TYPE* lock, unsigned int repeatCount)
+    {
+        return Thread::New ([oneToKeepOverwriting, lock, repeatCount, elt1, elt2] () {
+            Debug::TraceContextBumper traceCtx{"{}OverwriteThread::MAIN..."};
+            for (unsigned int i = 0; i < repeatCount; ++i) {
+                for (int ii = 0; ii <= 100; ++ii) {
+                    if (Math::IsOdd (ii)) {
+                        lock_guard critSec{*lock};
+                        (*oneToKeepOverwriting) = elt1;
+                    }
+                    else {
+                        lock_guard critSec{*lock};
+                        (*oneToKeepOverwriting) = elt2;
+                    }
                 }
             }
+        });
+    };
+}
 
-            // pin to one core, and check that the mask we read back is exactly that one core
-            optional<unsigned int> pinnedTo = PinToOneLogicalCPUCoreQuietly ();
-            EXPECT_TRUE (pinnedTo.has_value ());
-            if (pinnedTo) {
-                EXPECT_TRUE (originally->Contains (*pinnedTo)); // must have chosen from what we held
-                optional<LogicalCPUCoreSet> now = GetCPUAffinity ();
-                EXPECT_TRUE (now.has_value ());
-                if (now) {
-                    EXPECT_TRUE (*now == LogicalCPUCoreSet{*pinnedTo});
-                }
-            }
-
-            // A core number no platform could represent must fail cleanly - false, not an abort. Deliberately
-            // an absurd value rather than 'cores + 1000': the mask ceiling is 32 on Windows x86, 64 on x64
-            // and 1024 with glibc, so a modest overshoot passes on some platforms and not others. The first
-            // version of this test used +1000, which slipped under glibc's 1024 and tripped an assertion on
-            // Windows x86 debug - green on 4 of 5 CI platforms.
-            EXPECT_FALSE (SetCPUAffinityQuietly (LogicalCPUCoreSet{1u << 20}));
+namespace {
+    namespace AssignAndIterateAtSameTimeTest_1_ {
+        template <typename ITERABLE_TYPE>
+        void DoItOnce_ (ITERABLE_TYPE elt1, ITERABLE_TYPE elt2, unsigned int repeatCount)
+        {
+            Debug::TraceContextBumper traceCtx{"{}::AssignAndIterateAtSameTimeTest_1_::DoIt::DoItOnce_ ()"};
+            NullLock                  lock;
+            //mutex lock;
+            Synchronized<ITERABLE_TYPE> oneToKeepOverwriting{elt1};
+            Thread::Ptr                 iterateThread   = mkIterateOverThread_ (&oneToKeepOverwriting, &lock, repeatCount);
+            Thread::Ptr                 overwriteThread = mkOverwriteThread_ (&oneToKeepOverwriting, elt1, elt2, &lock, repeatCount);
+            Thread::Start ({iterateThread, overwriteThread});
+            Thread::WaitForDone ({iterateThread, overwriteThread});
         }
-        else {
-            // macOS and friends: every entry point must be a well-behaved no-op, not a crash and not a lie
-            EXPECT_FALSE (originally.has_value ());
-            EXPECT_FALSE (PinToOneLogicalCPUCoreQuietly ().has_value ());
-            EXPECT_FALSE (SetCPUAffinityQuietly (LogicalCPUCoreSet{0}));
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, AssignAndIterateAtSameTimeTest_)
+        {
+            Debug::TraceContextBumper traceCtx{"AssignAndIterateAtSameTimeTest_"};
+            static const unsigned int kRepeatCount_ = kVerySlow_ ? 100u : 500u;
+            //const unsigned int kRepeatCount_ = 1;
+            static const initializer_list<int>            kOrigValueInit_       = {1, 3, 4, 5, 6, 33, 12, 13};
+            static const initializer_list<int>            kUpdateValueInit_     = {4, 5, 6, 33, 12, 34, 596, 13, 1, 3, 99, 33, 4, 5};
+            static const initializer_list<pair<int, int>> kOrigPairValueInit_   = {{1, 3}, {4, 5}, {6, 33}, {12, 13}};
+            static const initializer_list<pair<int, int>> kUPairpdateValueInit_ = {
+                pair<int, int> (4, 5), pair<int, int> (6, 33),  pair<int, int> (12, 34), pair<int, int> (596, 13),
+                pair<int, int> (1, 3), pair<int, int> (99, 35), pair<int, int> (4, 5)};
+            DoItOnce_<String> ("123456789"_k, "abcdedfghijkqlmopqrstuvwxyz", kRepeatCount_);
+            DoItOnce_<Bijection<int, int>> (Bijection<int, int> (kOrigPairValueInit_), Bijection<int, int>{kUPairpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<Collection<int>> (Collection<int>{kOrigValueInit_}, Collection<int>{kUpdateValueInit_}, kRepeatCount_);
+            // Queue/Deque NYI here cuz of assign from initializer
+            //DoItOnce_<Deque<int>> (Deque<int> (kOrigValueInit_), Deque<int> (kUpdateValueInit_), kRepeatCount_);
+            //DoItOnce_<Queue<int>> (Queue<int> (kOrigValueInit_), Queue<int> (kUpdateValueInit_), kRepeatCount_);
+            DoItOnce_<MultiSet<int>> (MultiSet<int>{kOrigValueInit_}, MultiSet<int>{kUpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<Mapping<int, int>> (Mapping<int, int>{kOrigPairValueInit_}, Mapping<int, int>{kUPairpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<Sequence<int>> (Sequence<int>{kOrigValueInit_}, Sequence<int>{kUpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<Set<int>> (Set<int> (kOrigValueInit_), Set<int>{kUpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<SortedCollection<int>> (SortedCollection<int>{kOrigValueInit_}, SortedCollection<int>{kUpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<SortedMapping<int, int>> (SortedMapping<int, int>{kOrigPairValueInit_}, SortedMapping<int, int>{kUPairpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<SortedMultiSet<int>> (SortedMultiSet<int>{kOrigValueInit_}, SortedMultiSet<int>{kUpdateValueInit_}, kRepeatCount_);
+            DoItOnce_<SortedSet<int>> (SortedSet<int>{kOrigValueInit_}, SortedSet<int>{kUpdateValueInit_}, kRepeatCount_);
+
+            // Stack NYI cuz not enough of stack implemented (op=)
+            //DoItOnce_<Stack<int>> (Stack<int> (kOrigValueInit_), Stack<int> (kUpdateValueInit_), kRepeatCount_);
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, ThrowIfNullCheck)
-    {
-        Debug::TraceContextBumper ctx{"ThrowIfNullCheck"};
-        auto                      throwFailureCalls = [] () -> void {
-            {
-                void* p = nullptr;
-                ThrowIfNull (p);
-            }
-            {
-                //static_assert (equality_comparable_with<nullopt_t, optional<int>>);
-                optional<int> p;
-                ThrowIfNull (p);
-            }
-        };
+    namespace IterateWhileMutatingContainer_Test_2_ {
+        template <typename ITERABLE_TYPE, typename LOCK, typename MUTATE_FUNCTION>
+        void DoItOnce_ (LOCK* lock, ITERABLE_TYPE elt1, unsigned int repeatCount, MUTATE_FUNCTION baseMutateFunction)
+        {
+            Synchronized<ITERABLE_TYPE> oneToKeepOverwriting{elt1};
+            auto                        mutateFunction = [&oneToKeepOverwriting, repeatCount, &baseMutateFunction] () {
+                Debug::TraceContextBumper traceCtx{"{}::MutateFunction ()"};
+                DbgTrace ("(type {})"_f, Characters::ToString (typeid (ITERABLE_TYPE).name ()));
+                for (unsigned int i = 0; i < repeatCount; ++i) {
+                    baseMutateFunction (&oneToKeepOverwriting);
+                }
+            };
+            Thread::Ptr iterateThread{mkIterateOverThread_ (&oneToKeepOverwriting, lock, repeatCount)};
+            Thread::Ptr mutateThread{Thread::New (mutateFunction)};
+            Thread::Start ({iterateThread, mutateThread});
+            Thread::WaitForDone ({iterateThread, mutateThread});
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, IterateWhileMutatingContainer_)
+        {
+            // This test (used to) demonstrate the need for qStroika_Foundation_Traveral_IteratorRepHoldsIterableOwnerSharedPtr_
+            // but been fixed
+            Debug::TraceContextBumper traceCtx{"IterateWhileMutatingContainer_"};
 
-        IgnoreExceptionsForCall (throwFailureCalls ());
+            const unsigned int kRepeatCount_ = kVerySlow_ ? 20 : 250;
+
+            static constexpr initializer_list<int> kOrigValueInit_   = {1, 3, 4, 5, 6, 33, 12, 13};
+            static constexpr initializer_list<int> kUpdateValueInit_ = {4, 5, 6, 33, 12, 34, 596, 13, 1, 3, 99, 33, 4, 5};
+
+            NullLock lock;
+            //mutex lock;
+
+            DoItOnce_<Set<int>> (&lock, Set<int> (kOrigValueInit_), kRepeatCount_, [&lock] (Synchronized<Set<int>>* oneToKeepOverwriting) {
+                for (int ii = 0; ii <= 100; ++ii) {
+                    //DbgTrace ("doing update loop %d", ii);
+                    if (Math::IsOdd (ii)) {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = Set<int>{kUpdateValueInit_};
+                    }
+                    else {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = Set<int>{kUpdateValueInit_};
+                    }
+                }
+            });
+
+            DoItOnce_<Sequence<int>> (&lock, Sequence<int>{kOrigValueInit_}, kRepeatCount_, [&lock] (Synchronized<Sequence<int>>* oneToKeepOverwriting) {
+                for (int ii = 0; ii <= 100; ++ii) {
+                    if (Math::IsOdd (ii)) {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = Sequence<int>{kUpdateValueInit_};
+                    }
+                    else {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = Sequence<int>{kUpdateValueInit_};
+                    }
+                }
+            });
+
+            DoItOnce_<String> (&lock, "123456789", kRepeatCount_, [&lock] (Synchronized<String>* oneToKeepOverwriting) {
+                for (int ii = 0; ii <= 100; ++ii) {
+                    if (Math::IsOdd (ii)) {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = "abc123"_k;
+                    }
+                    else {
+                        lock_guard<decltype (lock)> critSec{lock};
+                        (*oneToKeepOverwriting) = "123abc"_k;
+                    }
+                }
+            });
+        }
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, kInnerOuterExceptionStackHandlingWhile)
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedOptional_)
     {
-        Debug::TraceContextBumper     ctx{"kInnerOuterExceptionStackHandlingWhile"};
-        constexpr Execution::Activity kActivityOuter_{"OUTER"sv};
-        Execution::DeclareActivity    declareActivity{&kActivityOuter_};
-        constexpr Execution::Activity kActivityINNER_{"INNER"sv};
-        Execution::DeclareActivity    declareActivity2{&kActivityINNER_};
+        Debug::TraceContextBumper traceCtx{"SynchronizedOptional_"};
+        using namespace Memory;
         try {
-            Execution::Throw (Execution::Exception<runtime_error>{"oops"});
+            Synchronized<optional<int>> sharedValue{0};
+            static const int            kMaxVal_ = kVerySlow_ ? 5 : 100000;
+            Thread::Ptr                 reader   = Thread::New ([&sharedValue] () {
+                optional<int> prevValue;
+                while ((prevValue = sharedValue.load ()) < kMaxVal_) {
+                    EXPECT_TRUE (sharedValue.load () <= kMaxVal_);
+                }
+                EXPECT_EQ (sharedValue.load (), kMaxVal_);
+            });
+            Thread::Ptr                 adder    = Thread::New ([&sharedValue] () {
+                while (sharedValue.load () < kMaxVal_) {
+                    sharedValue.store (*sharedValue.load () + 1);
+                }
+                EXPECT_EQ (sharedValue.load (), kMaxVal_);
+            });
+            Thread::Start ({reader, adder});
+            [[maybe_unused]] auto&& cleanup =
+                Execution::Finally ([&reader, &adder] () noexcept { Thread::AbortAndWaitForDone ({reader, adder}); });
+            // wait long time cuz of debuggers (esp valgrind) etc
+            Thread::WaitForDone ({reader, adder}, 15 * 60s);
+            EXPECT_EQ (sharedValue.load (), kMaxVal_);
         }
         catch (...) {
-            DbgTrace ("error={}"_f, current_exception ());
+            Stroika::Frameworks::Test::WarnTestIssue ("unexpected exception: {}"_f(current_exception ()));
+            EXPECT_TRUE (false);
         }
     }
 }
 
+// Synchronized's operator^ is deprecated - tested until it is removed
+DISABLE_COMPILER_MSC_WARNING_START (4996);
+DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 namespace {
-    /*
-     *  An IntervalTimer removed - its Adder destroyed - while its callback runs: once removed, the callback is not running, and
-     *  it is never called again.
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_RemovedWhileRunning_)
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SetSpecificSyncMethods)
     {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_RemovedWhileRunning_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        atomic<unsigned int>              calls{0};
-        atomic<bool>                      running{false};
-        WaitableEvent                     started;
-        optional<IntervalTimer::Adder>    adder{in_place,
-                                                [&] () {
-                                                 running = true;
-                                                 ++calls;
-                                                 started.Set ();
-                                                 Execution::Sleep (500ms); // long enough to be removed while running
-                                                 running = false;
-                                                },
-                                                Time::Duration{50ms}};
-        started.Wait (10s);
-        adder.reset (); // while its callback runs
-        EXPECT_FALSE (running.load ()) << "the callback was still running after its timer was removed";
-        unsigned int callsThen = calls;
-        Execution::Sleep (1s); // twenty of its intervals
-        EXPECT_EQ (calls.load (), callsThen) << "the callback was called again after its timer was removed";
+        Debug::TraceContextBumper           traceCtx{"{}::SetSpecificSyncMethods"};
+        Set<int>                            sensorsToActuallyRead{2, 3};
+        static const Synchronized<Set<int>> kACUSensors_{Set<int>{1, 2}};
+        Set<int>                            acufpgaSensors1 = kACUSensors_ ^ sensorsToActuallyRead;
+        Set<int>                            acufpgaSensors2 = sensorsToActuallyRead ^ kACUSensors_;
+        EXPECT_EQ (acufpgaSensors1, (Set<int>{2}));
+        EXPECT_EQ (acufpgaSensors2, (Set<int>{2}));
     }
+}
+DISABLE_COMPILER_MSC_WARNING_END (4996);
+DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 
-    /*
-     *  A callback that removes its own timer - destroys its Adder - does not wait for itself to finish (which would be
-     *  forever), and is not called again. Also when it is the last timer - whose removal, before v3.0d25, stopped the timer
-     *  thread: the very thread removing it.
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackRemovesItself_)
-    {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackRemovesItself_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        for (bool last : {false, true}) {
-            optional<IntervalTimer::Adder> keepRunning;
-            if (not last) {
-                keepRunning.emplace ([] () {}, Time::Duration{1h});
-            }
-            atomic<unsigned int>           calls{0};
-            WaitableEvent                  removed;
-            mutex                          adderMutex; // this thread makes the Adder; the callback, on the timer's thread, destroys it
-            optional<IntervalTimer::Adder> adder;
+namespace {
+    namespace Test7_Synchronized_ {
+        namespace Private_ {
+            void TestBasics_ ()
             {
-                lock_guard lk{adderMutex};
-                adder.emplace (
-                    [&] () {
-                        ++calls;
-                        lock_guard lk{adderMutex};
-                        adder.reset ();
-                        removed.Set ();
-                    },
-                    Time::Duration{50ms});
+                using namespace Execution;
+                {
+                    Synchronized<int> tmp;
+                    tmp = 4;
+                    int a{tmp.load ()};
+                    EXPECT_EQ (a, 4);
+                }
+                {
+                    Synchronized<int> tmp{4};
+                    int               a{tmp.load ()};
+                    EXPECT_EQ (a, 4);
+                }
+                {
+                    Synchronized<String> tmp{"x"};
+                    String               a{tmp.load ()};
+                    EXPECT_EQ (a, "x");
+                    EXPECT_EQ (tmp.cget ()->find ('z'), string::npos);
+                    EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
+                }
+                {
+                    // make sure explicit locks work too - recursive, as reading tmp, holding that lock, locks it again
+                    static RecursiveSynchronized<String> tmp{"x"};
+                    [[maybe_unused]] auto&&              critSec = lock_guard{tmp};
+                    String                               a{tmp.load ()};
+                    EXPECT_EQ (a, "x");
+                    EXPECT_EQ (tmp.cget ()->find ('z'), string::npos);
+                    EXPECT_EQ (tmp.cget ()->find ('x'), 0u);
+                }
             }
-            EXPECT_TRUE (removed.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered) << (last ? "the last timer" : "not the last timer");
-            Execution::Sleep (500ms); // ten of its intervals
-            EXPECT_EQ (calls.load (), 1u) << (last ? "the last timer" : "not the last timer");
-        }
-    }
-
-    /*
-     *  A callback removes its own timer, then adds one, as another thread removes the last other timer. That thread, finding no
-     *  timers left, stopped the timer thread - waiting for it, holding the lock adding a timer takes - so the callback, on that
-     *  thread, waited for the lock, and the lock's holder for the callback: a deadlock (before v3.0d25).
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackAddsAsLastOtherGoes_)
-    {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackAddsAsLastOtherGoes_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        IntervalTimer::Manager&           manager = IntervalTimer::Manager::sThe;
-        IntervalTimer::TimerID            other   = manager.AddRepeating ([] () {}, Time::Duration{1h});
-        WaitableEvent                     oursRemoved;
-        WaitableEvent                     added;
-        mutex                             oursMutex; // this thread sets ours; the callback, on the timer's thread, reads it
-        optional<IntervalTimer::TimerID>  ours;
-        {
-            lock_guard lk{oursMutex};
-            ours = manager.AddOneShot (
-                [&] () {
+            template <typename INTISH_TYPE>
+            void DoInterlocktest_ (function<void (INTISH_TYPE*)> increment, function<void (INTISH_TYPE*)> decrement)
+            {
+                using namespace Execution;
+                static constexpr int kMaxTimes_  = 100 * 1000;
+                INTISH_TYPE          s           = 0;
+                Thread::Ptr          incrementer = Thread::New ([&s, increment] () {
+                    for (int i = 0; i < kMaxTimes_; ++i) {
+                        increment (&s);
+                    }
+                });
+                Thread::Ptr          decrementer = Thread::New ([&s, decrement] () {
+                    for (int i = 0; i < kMaxTimes_; ++i) {
+                        decrement (&s);
+                    }
+                });
+                incrementer.Start ();
+                decrementer.Start ();
+                incrementer.WaitForDone ();
+                decrementer.WaitForDone ();
+                if constexpr (requires { s.load (); }) {
+                    EXPECT_TRUE (s.load () == 0); // a Synchronized: its value
+                }
+                else {
+                    EXPECT_TRUE (s == 0);
+                }
+            }
+            void DoThreadTest_ ()
+            {
+                using namespace Execution;
+                if (false) {
+                    // Fails cuz no synchonization
+                    DoInterlocktest_<int> ([] (int* i) { (*i)++; }, [] (int* i) { (*i)--; });
+                }
+                struct intish_object1 {
+                    int fVal;
+                    intish_object1 (int i)
+                        : fVal{i}
                     {
-                        lock_guard lk{oursMutex};
-                        manager.Remove (*ours); // itself: only the other is left
                     }
-                    oursRemoved.Set ();
-                    // not interruptibly, as a callback at work: meanwhile the other thread removes the last timer, and so may stop
-                    // this one
-                    this_thread::sleep_for (500ms);
-                    manager.AddOneShot ([] () {}, Time::Duration{1h});
-                    added.Set ();
-                },
-                Time::Duration{100ms});
-        }
-        Thread::Ptr remover = Thread::New (
-            [&] () {
-                if (oursRemoved.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered) {
-                    manager.Remove (other);
+                    bool operator== (const intish_object1& rhs) const
+                    {
+                        return rhs.fVal == fVal;
+                    }
+                };
+                if (false) {
+                    // Fails cuz no synchonization
+                    DoInterlocktest_<intish_object1> ([] (intish_object1* i) { (i->fVal)++; }, [] (intish_object1* i) { (i->fVal)--; });
                 }
-            },
-            Thread::eAutoStart);
-        if (added.WaitQuietly (10s) != WaitableEvent::WaitStatus::eTriggered) {
-            // deadlocked: neither thread can finish, nor then can the Activator's destructor - so end the run here, not hang
-            ADD_FAILURE () << "deadlock: a callback adding a timer as another thread removed the last other one";
-            fflush (stdout);
-            fflush (stderr);
-            _Exit (EXIT_FAILURE);
-        }
-        remover.Join ();
-    }
-
-    /*
-     *  A one-shot can be removed: before it is called, so it never is; while it is called - Remove waiting for that call to end;
-     *  and after, removing nothing (Remove returning false).
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_RemoveOneShot_)
-    {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_RemoveOneShot_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        IntervalTimer::Manager&           manager = IntervalTimer::Manager::sThe;
-        auto isThere = [&] (IntervalTimer::TimerID t) { return manager.GetAllRegisteredTasks ().Contains (t); };
-        // before it is called
-        atomic<unsigned int>   calls{0};
-        IntervalTimer::TimerID notYet = manager.AddOneShot ([&] () { ++calls; }, Time::Duration{200ms});
-        EXPECT_TRUE (manager.Remove (notYet));
-        // while it is called
-        atomic<bool>           running{false};
-        WaitableEvent          started;
-        IntervalTimer::TimerID now = manager.AddOneShot (
-            [&] () {
-                running = true;
-                started.Set ();
-                Execution::Sleep (300ms); // long enough to be removed while running
-                running = false;
-            },
-            Time::Duration{10ms});
-        EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
-        EXPECT_TRUE (manager.Remove (now));
-        EXPECT_FALSE (running.load ()) << "the one-shot was still running after it was removed";
-        // after it was called
-        WaitableEvent          called;
-        IntervalTimer::TimerID done = manager.AddOneShot ([&] () { called.Set (); }, Time::Duration{10ms});
-        EXPECT_TRUE (called.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; isThere (done) and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms); // until its call has ended: the timer thread then drops it
-        }
-        EXPECT_FALSE (manager.Remove (done));
-        Execution::Sleep (500ms); // past the time of the one removed before it was called
-        EXPECT_EQ (calls.load (), 0u) << "the one-shot removed before it was called was called";
-    }
-
-    /*
-     *  An Adder given a Manager adds its timer to that one - not to Manager::sThe - and removes it from there.
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderGivenManager_)
-    {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_AdderGivenManager_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        IntervalTimer::Manager            other{Memory::MakeSharedPtr<IntervalTimer::Manager::DefaultRep> ()};
-        {
-            IntervalTimer::Adder adder{other, [] () {}, Time::Duration{1h}};
-            EXPECT_EQ (other.GetAllRegisteredTasks ().size (), 1u);
-            EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 0u);
-        }
-        EXPECT_EQ (other.GetAllRegisteredTasks ().size (), 0u);
-    }
-
-    /*
-     *  An Adder moved into another: the one assigned to removes its own timer, and takes over the moved one's - not adding it
-     *  again - which goes when the Adder now holding it does (the one moved from removes nothing).
-     */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderMoveAssign_)
-    {
-        Debug::TraceContextBumper         ctx{"IntervalTimer_AdderMoveAssign_"};
-        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
-        {
-            IntervalTimer::Adder a{[] () {}, Time::Duration{1h}};
+                DoInterlocktest_<Synchronized<intish_object1>> ([] (Synchronized<intish_object1>* i) { (i->rwget ()->fVal)++; },
+                                                                [] (Synchronized<intish_object1>* i) { (i->rwget ()->fVal)--; });
+            }
+            void TestSynchronizedNotCopyable_ ()
             {
-                IntervalTimer::Adder b{[] () {}, Time::Duration{2h}};
-                EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 2u);
-                a = move (b);
-                EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 1u);
-            }
-            EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 1u) << "the Adder moved from removed the timer";
-            optional<IntervalTimer::RegisteredTask> t = IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().First ();
-            EXPECT_TRUE (t and t->fFrequency == Time::Duration{2h}) << "not the timer moved in"; // (b's: 2 hours, a's 1)
-        }
-        EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 0u);
-    }
-}
-
-namespace {
-    /*
-     *  CallbackRegistry: each callback called in the order added; a removed one never again; one that throws stops none of
-     *  the others; and an ID from another registry, or one already removed, removes nothing.
-     */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_)
-    {
-        Debug::TraceContextBumper    ctx{"CallbackRegistry_"};
-        CallbackRegistry<void (int)> callbacks;
-        vector<int>                  calls;
-        auto                         first = callbacks.Add ([&] (int i) { calls.push_back (i); });
-        callbacks.Add ([] (int) { Execution::Throw (Execution::Exception<>{"a callback, throwing"sv}); });
-        auto last = callbacks.Add ([&] (int i) { calls.push_back (10 * i); });
-        EXPECT_NE (first, last);
-        callbacks.Call (1);
-        EXPECT_EQ (calls, (vector<int>{1, 10}));
-        callbacks.Remove (first);
-        callbacks.Call (2);
-        EXPECT_EQ (calls, (vector<int>{1, 10, 20}));
-        CallbackRegistry<void (int)> other;
-        callbacks.Remove (other.Add ([] (int) {})); // not one of callbacks'
-        callbacks.Remove (first);                   // already removed
-        callbacks.Remove ({});                      // names none
-        callbacks.Call (3);
-        EXPECT_EQ (calls, (vector<int>{1, 10, 20, 30}));
-    }
-
-    /*
-     *  With a callback running on another thread: Add does not wait for it; Remove does - so once Remove returns, the callback
-     *  is not running, and it is never called again.
-     */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_Threads_)
-    {
-        Debug::TraceContextBumper ctx{"CallbackRegistry_Threads_"};
-        CallbackRegistry<void ()> callbacks;
-        atomic<unsigned int>      calls{0};
-        atomic<bool>              running{false};
-        WaitableEvent             started;
-        WaitableEvent             letGo;
-        auto                      id     = callbacks.Add ([&] () {
-            ++calls;
-            running = true;
-            started.Set ();
-            letGo.WaitQuietly (10s);
-            running = false;
-        });
-        Thread::Ptr               caller = Thread::New ([&] () { callbacks.Call (); }, Thread::eAutoStart);
-        EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
-
-        // the callback waits for this thread - so an Add waiting for it would take its 10 seconds
-        Time::TimePointSeconds start = Time::GetTickCount ();
-        callbacks.Add ([] () {});
-        EXPECT_LT ((Time::GetTickCount () - start).count (), 1.0) << "Add waited for a running callback";
-
-        atomic<bool> removed{false};
-        Thread::Ptr  remover = Thread::New (
-            [&] () {
-                callbacks.Remove (id);
-                removed = true;
-            },
-            Thread::eAutoStart);
-        Execution::Sleep (200ms); // for Remove to be waiting
-        EXPECT_FALSE (removed.load ()) << "Remove did not wait for the running callback";
-        letGo.Set ();
-        remover.Join ();
-        EXPECT_FALSE (running.load ()) << "the callback was still running after Remove returned";
-        caller.Join ();
-        callbacks.Call ();
-        EXPECT_EQ (calls.load (), 1u) << "the callback was called after Remove returned";
-    }
-
-    /*
-     *  A callback that removes itself does not wait for itself to finish (which would be forever), and is not called again; nor
-     *  is one it removes that comes after it, in the very Call that removed it.
-     */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveFromCallback_)
-    {
-        Debug::TraceContextBumper     ctx{"CallbackRegistry_RemoveFromCallback_"};
-        CallbackRegistry<void ()>     callbacks;
-        unsigned int                  selfCalls  = 0;
-        unsigned int                  laterCalls = 0;
-        CallbackRegistry<void ()>::ID self;
-        CallbackRegistry<void ()>::ID later;
-        self  = callbacks.Add ([&] () {
-            ++selfCalls;
-            callbacks.Remove (self);
-            callbacks.Remove (later);
-        });
-        later = callbacks.Add ([&] () { ++laterCalls; });
-        callbacks.Call ();
-        callbacks.Call ();
-        EXPECT_EQ (selfCalls, 1u);
-        EXPECT_EQ (laterCalls, 0u) << "called in the very Call that removed it";
-    }
-
-    /*
-     *  RemoveAll waits for a callback running on another thread, and the rest of that Call calls none; called from within a
-     *  callback, it does not wait for that one, and none is called again.
-     */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveAll_)
-    {
-        Debug::TraceContextBumper ctx{"CallbackRegistry_RemoveAll_"};
-        {
-            CallbackRegistry<void ()> callbacks;
-            atomic<unsigned int>      calls{0};
-            atomic<bool>              running{false};
-            WaitableEvent             started;
-            callbacks.Add ([&] () {
-                ++calls;
-                running = true;
-                started.Set ();
-                Execution::Sleep (200ms); // so RemoveAll, on this test's thread, finds it running
-                running = false;
-            });
-            callbacks.Add ([&] () { ++calls; });
-            Thread::Ptr caller = Thread::New ([&] () { callbacks.Call (); }, Thread::eAutoStart);
-            EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
-            callbacks.RemoveAll ();
-            EXPECT_FALSE (running.load ()) << "a callback was still running after RemoveAll returned";
-            caller.Join ();
-            callbacks.Call ();
-            EXPECT_EQ (calls.load (), 1u) << "a callback was called after RemoveAll returned";
-        }
-        {
-            CallbackRegistry<void ()> callbacks;
-            unsigned int              calls = 0;
-            callbacks.Add ([&] () {
-                ++calls;
-                callbacks.RemoveAll ();
-            });
-            callbacks.Add ([&] () { ++calls; });
-            callbacks.Call ();
-            callbacks.Call ();
-            EXPECT_EQ (calls, 1u);
-        }
-    }
-}
-
-namespace {
-    /*
-     *  ProgressMonitor::Updater: a subtask's task info lasts as long as its Updater - the copies handed to the code doing its
-     *  work change nothing when they go
-     */
-    GTEST_TEST (Foundation_Execution, ProgressMonitor_SubTaskInfo_)
-    {
-        Debug::TraceContextBumper ctx{"ProgressMonitor_SubTaskInfo_"};
-        using TaskInfo = ProgressMonitor::CurrentTaskInfo;
-        String                   lastNotified; // the task name the latest progress notification saw
-        ProgressMonitor          monitor{[&] (const ProgressMonitor& pm) { lastNotified = pm.GetCurrentTaskInfo ().fName; }};
-        ProgressMonitor::Updater top = monitor;
-        top.SetCurrentTaskInfo (TaskInfo{"top"_k});
-        auto doWork = [] (ProgressMonitor::Updater progress) { progress.SetProgress (1.0f); }; // given a copy, as usual
-        {
-            ProgressMonitor::Updater sub{top, 0.0f, 0.5f, TaskInfo{"sub"_k}};
-            EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "sub"sv);
-            doWork (sub);
-            EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "sub"sv) << "a copy restored the task info";
-        }
-        EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "top"sv);
-        EXPECT_EQ (lastNotified, "top"sv) << "restoring the task info notified no one";
-        {
-            ProgressMonitor::Updater sub{top, 0.5f, 1.0f, TaskInfo{"kept"_k}, false};
-        }
-        EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "kept"sv);
-    }
-
-    /*
-     *  ProgressMonitor: its callbacks run holding no lock of the monitor's - so one may add another, called from the next change on
-     */
-    GTEST_TEST (Foundation_Execution, ProgressMonitor_CallbackAddsCallback_)
-    {
-        Debug::TraceContextBumper ctx{"ProgressMonitor_CallbackAddsCallback_"};
-        atomic<unsigned int>      firstCalls{0};
-        atomic<unsigned int>      addedCalls{0};
-        ProgressMonitor           monitor;
-        monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm) {
-            if (firstCalls++ == 0) {
-                monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm2) { ++addedCalls; });
-            }
-        });
-        ProgressMonitor::Updater updater = monitor;
-        updater.SetProgress (0.5f);
-        updater.SetProgress (0.75f);
-        EXPECT_EQ (firstCalls.load (), 2u);
-        EXPECT_EQ (addedCalls.load (), 1u);
-    }
-}
-
-namespace {
-    /*
-     *  PIDLoop: brings a simple process to its set point, then to a new one
-     */
-    GTEST_TEST (Foundation_Execution, PIDLoop_)
-    {
-        Debug::TraceContextBumper ctx{"PIDLoop_"};
-        atomic<double>            processVariable{0}; // the output moves it by its value: P = 0.5 halves the error each period
-        PIDLoop<double> loop{PIDLoop<double>::eAutoStart, PIDLoop<double>::ControlParams{0.5, 0, 0}, 1ms,
-                             [&] () { return processVariable.load (); }, [&] (double o) { processVariable = processVariable + o; }};
-        auto            reaches = [&] (double target) {
-            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt; Execution::Sleep (1ms)) {
-                if (abs (processVariable - target) < 0.01) {
-                    return true;
+                {
+                    Synchronized<OnlyDefaultConstructibleAndMoveable> x;
+                    x.store (OnlyDefaultConstructibleAndMoveable{});
+                    x.rwget ().rwref ().method ();
+                    x.cget ().cref ().const_method ();
+                }
+                {
+                    Synchronized<unique_ptr<OnlyDefaultConstructibleAndMoveable>> x;
+                    x.store (make_unique<OnlyDefaultConstructibleAndMoveable> ());
+                    x.rwget ().rwref ()->method ();
+                    x.cget ().cref ()->const_method ();
+                }
+                {
+                    Synchronized<optional<OnlyDefaultConstructibleAndMoveable>> x;
+                    x.store (optional<OnlyDefaultConstructibleAndMoveable>{OnlyDefaultConstructibleAndMoveable{}});
+                    x.rwget ().rwref ()->method ();
+                    x.cget ().cref ()->const_method ();
+                }
+                {
+                    Synchronized<optional<OnlyDefaultConstructibleAndMoveable>> x;
+                    auto                                                        l = x.rwget ();
+                    l.store ({});
                 }
             }
-            return false;
-        };
-        loop.SetSetPoint (10);
-        EXPECT_TRUE (reaches (10));
-        loop.SetSetPoint (-5);
-        EXPECT_EQ (loop.GetSetPoint (), -5);
-        EXPECT_TRUE (reaches (-5));
-        EXPECT_EQ (Characters::ToString (loop.GetControlParams ()), "{P: 0.5, I: 0, D: 0}"sv);
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Synchronized_)
+        {
+            Debug::TraceContextBumper traceCtx{"{}::Synchronized_"};
+            Private_::TestBasics_ ();
+            Private_::DoThreadTest_ ();
+            Private_::TestSynchronizedNotCopyable_ ();
+        }
     }
 }
 
 namespace {
-    struct CountingAppender_ : Logger::IAppenderRep {
-        atomic<unsigned int> fCount{0};
-        virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
-        {
-            ++fCount;
-        }
-    };
-    struct ThrowingAppender_ : Logger::IAppenderRep {
-        virtual void Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
-        {
-            throw runtime_error{"thrown by the appender"};
-        }
-    };
-
     /*
-     *  Logger: an appender that throws costs no other appender a message - nor, buffered, the bookkeeping thread its life
+     *  A WaitableSynchronized's WriteLock waits - without holding the lock - till another thread's change makes its condition
+     *  true; WaitQuietly gives up at its timeout, and Wait throws then; a thread abort ends Wait, but not WaitUninterruptibly
      */
-    GTEST_TEST (Foundation_Execution, Logger_AppenderThrows_)
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, WaitableSynchronized_)
     {
-        Logger::Activator logMgrActivator;
-        auto              counter = make_shared<CountingAppender_> ();
-        Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{make_shared<ThrowingAppender_> (), counter});
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { Logger::sThe.SetAppenders (counter); }); // Shutdown flushes
-        EXPECT_NO_THROW (Logger::sThe.Log (Logger::eError, "unbuffered"_f));
-        EXPECT_EQ (counter->fCount, 1u);
-        Logger::sThe.SetBufferingEnabled (true);
-        Logger::sThe.Log (Logger::eError, "buffered 1"_f);
-        Logger::sThe.Log (Logger::eError, "buffered 2"_f);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 5s; counter->fCount < 3 and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms);
+        Debug::TraceContextBumper traceCtx{"WaitableSynchronized_"};
+        // waiting adds the condition variable, and a count of the threads waiting (padded), and nothing more - no second mutex
+        static_assert (sizeof (WaitableSynchronized<int>) <= sizeof (Synchronized<int>) + sizeof (condition_variable_any) + sizeof (void*));
+        // and costs a Synchronized without it nothing: its WriteLock is its ReadLock and the write lock it holds
+        static_assert (sizeof (Synchronized<int>::WriteLock) <= sizeof (Synchronized<int>::ReadLock) + sizeof (unique_lock<mutex>));
+        using Lock_ = WaitableSynchronized<int>::WriteLock;
+        WaitableSynchronized<int> s{0};
+        {
+            // another thread's change - which it can make only because the waiter does not hold the lock - wakes the waiter
+            Thread::CleanupPtr setter{Thread::CleanupPtr::eDirectlyWait, Thread::New (
+                                                                             [&] () {
+                                                                                 Execution::Sleep (100ms);
+                                                                                 Lock_{s}.store (1);
+                                                                             },
+                                                                             Thread::eAutoStart)};
+            Lock_              lk{s};
+            lk.Wait ([] (const int& v) { return v == 1; });
+            EXPECT_EQ (lk.cref (), 1);
         }
-        EXPECT_EQ (counter->fCount, 3u);
-        Logger::sThe.SetBufferingEnabled (false);
+        {
+            Lock_ lk{s};
+            EXPECT_FALSE (lk.WaitQuietly ([] (const int& v) { return v == 99; }, 50ms));
+            EXPECT_THROW (lk.Wait ([] (const int& v) { return v == 99; }, 50ms), system_error);
+        }
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                Lock_ lk{s};
+                lk.Wait ([] (const int& v) { return v == 2; }); // blocks: nothing sets 2
+            },
+            [&] () {
+                // called only if the abort did not end the wait: setting 2 lets it return
+                Lock_{s}.store (2);
+            });
+        {
+            atomic<bool> waitEnded{false};
+            Thread::Ptr  t = Thread::New (
+                [&] () {
+                    Lock_ lk{s};
+                    lk.WaitUninterruptibly ([] (const int& v) { return v == 3; });
+                    waitEnded = true;
+                },
+                Thread::eAutoStart);
+            Execution::Sleep (250ms); // time to start waiting
+            t.Abort ();
+            Execution::Sleep (250ms);
+            EXPECT_FALSE (waitEnded); // the abort did not end the wait
+            Lock_{s}.store (3);
+            t.WaitForDone ();
+            EXPECT_TRUE (waitEnded);
+        }
     }
-    /*
-     *  Logger: SetAppenders does not wait for a Log () under way - the appender it drops may still get the message being logged -
-     *  nor deadlock when an appender drops itself, from inside its Log ()
-     */
-    GTEST_TEST (Foundation_Execution, Logger_AppenderDroppedWhileLogging_)
-    {
-        Logger::Activator logMgrActivator;
-        struct BlockingAppender_ : Logger::IAppenderRep {
-            atomic<unsigned int> fCount{0};
-            WaitableEvent        fRunning;
-            WaitableEvent        fLetGo;
-            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
-            {
-                ++fCount;
-                fRunning.Set ();
-                (void)fLetGo.WaitQuietly (30s);
-            }
-        };
-        auto blocking = make_shared<BlockingAppender_> ();
-        Logger::sThe.SetAppenders (blocking);
-        Thread::Ptr logging = Thread::New ([] () { Logger::sThe.Log (Logger::eError, "while it is dropped"_f); }, Thread::eAutoStart);
-        blocking->fRunning.Wait (30s);
-        Time::TimePointSeconds start = Time::GetTickCount ();
-        Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
-        EXPECT_LT (Time::GetTickCount () - start, 15s) << "SetAppenders waited for the Log () under way";
-        blocking->fLetGo.Set ();
-        logging.WaitForDone (30s);
-        Logger::sThe.Log (Logger::eError, "after it went"_f);
-        EXPECT_EQ (blocking->fCount, 1u);
+}
 
-        struct SelfDroppingAppender_ : Logger::IAppenderRep {
-            atomic<unsigned int> fCount{0};
-            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
-            {
-                ++fCount;
-                Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
+namespace {
+    /*
+     *  With WakeOneWaitableTraits a change wakes ONE waiter - and one that leaves without acting on it (declining here, as one
+     *  aborted or timed out just then would) passes the wake-up on: its lock wakes the next waiter as it ends. So the change
+     *  reaches a waiter that acts, whichever was woken first; and a change every waiter must see reaches them all, in turn.
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, WakeOneWaitableSynchronized_)
+    {
+        Debug::TraceContextBumper traceCtx{"WakeOneWaitableSynchronized_"};
+        using S_              = Synchronized<int, SynchronizedSupport::WakeOneWaitableTraits<>>;
+        using Lock_           = S_::WriteLock;
+        auto waitForAtMost10s = [] (const function<bool ()>& done) {
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not done () and Time::GetTickCount () < giveUpAt;) {
+                Execution::Sleep (1ms);
             }
+            return done ();
         };
-        auto selfDropping = make_shared<SelfDroppingAppender_> ();
-        Logger::sThe.SetAppenders (selfDropping);
-        Logger::sThe.Log (Logger::eError, "drops itself"_f);
-        Logger::sThe.Log (Logger::eError, "after it went"_f);
-        EXPECT_EQ (selfDropping->fCount, 1u);
+        for (int round = 0; round < 50; ++round) {
+            S_                 jobs{0};
+            atomic<bool>       taken{false};
+            Thread::CleanupPtr decliner{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                                     [&] () {
+                                                                                         Lock_ lk{jobs};
+                                                                                         lk.Wait ([] (const int& n) { return n > 0; });
+                                                                                         // and leaves the job
+                                                                                     },
+                                                                                     Thread::eAutoStart)};
+            Execution::Sleep (5ms); // the decliner waits first, so is usually the one woken
+            Thread::CleanupPtr taker{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                                  [&] () {
+                                                                                      Lock_ lk{jobs};
+                                                                                      lk.Wait ([] (const int& n) { return n > 0; });
+                                                                                      lk.store (lk.cref () - 1);
+                                                                                      taken = true;
+                                                                                  },
+                                                                                  Thread::eAutoStart)};
+            Execution::Sleep (5ms); // both waiting
+            jobs.store (1);
+            ASSERT_TRUE (waitForAtMost10s ([&] () { return taken.load (); })) << "round " << round << ": the job was never taken";
+        }
+        {
+            constexpr int         kWaiters_ = 16;
+            S_                    done{0};
+            atomic<int>           ended{0};
+            Sequence<Thread::Ptr> waiters;
+            for (int i = 0; i < kWaiters_; ++i) {
+                waiters.push_back (Thread::New (
+                    [&] () {
+                        Lock_ lk{done};
+                        lk.Wait ([] (const int& d) { return d == 1; });
+                        ++ended;
+                    },
+                    Thread::eAutoStart));
+            }
+            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { Thread::AbortAndWaitForDone (waiters); });
+            Execution::Sleep (50ms); // all waiting
+            done.store (1);
+            EXPECT_TRUE (waitForAtMost10s ([&] () { return ended == kWaiters_; })) << ended << " of " << kWaiters_ << " waiters saw it";
+        }
+    }
+}
+
+namespace {
+    /*
+     *  load (), store () and copying work with every mutex - not only a recursive one - each taking (and releasing) a lock of
+     *  its own; and a WaitableSynchronized's store () wakes its waiters, as the end of its WriteLock does
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedLoadStoreAnyMutex_)
+    {
+        Debug::TraceContextBumper traceCtx{"SynchronizedLoadStoreAnyMutex_"};
+        auto                      check = [] (auto& s) {
+            s.store (1);
+            EXPECT_EQ (s.load (), 1);
+            remove_cvref_t<decltype (s)> copy = s; // the copy constructor: a Synchronized alone is never made into a T
+            EXPECT_EQ (copy.load (), 1);
+        };
+        {
+            Synchronized<int, SynchronizedSupport::DefaultTraits<mutex>> s{0};
+            check (s);
+        }
+        {
+            QuickSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            RWSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            WaitableSynchronized<int> s{0};
+            check (s);
+        }
+        {
+            Synchronized<int, SynchronizedSupport::DefaultTraits<timed_mutex>> s{0};
+            check (s);
+            s.store (3, 1s);
+            EXPECT_EQ (s.load (1s), 3);
+        }
+        {
+            // a WaitableSynchronized's store () wakes a waiter: long before the timeout it would otherwise wait out
+            WaitableSynchronized<int>            s{0};
+            Thread::CleanupPtr                   setter{Thread::CleanupPtr::eDirectlyWait, Thread::New (
+                                                                                               [&] () {
+                                                                                 Execution::Sleep (100ms);
+                                                                                 s.store (1);
+                                                                                               },
+                                                                                               Thread::eAutoStart)};
+            WaitableSynchronized<int>::WriteLock lk{s};
+            Time::TimePointSeconds               start = Time::GetTickCount ();
+            EXPECT_TRUE (lk.WaitQuietly ([] (const int& v) { return v == 1; }, 30s));
+            EXPECT_TRUE (Time::GetTickCount () - start < 15s);
+        }
+    }
+    // lock () and the like only where a thread may lock the Synchronized again while holding it (@see kIsRecursiveReadMutex)
+    template <typename SYNCHRONIZED>
+    concept ILockableByHand_ = requires (SYNCHRONIZED& s) { s.lock (); };
+    static_assert (ILockableByHand_<RecursiveSynchronized<int>>);
+    static_assert (not ILockableByHand_<Synchronized<int>>);
+    static_assert (not ILockableByHand_<RWSynchronized<int>>);
+    static_assert (not ILockableByHand_<UpgradableSynchronized<int>>);
+
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, UpgradableSynchronized_)
+    {
+        Debug::TraceContextBumper traceCtx{"UpgradableSynchronized_"};
+        using S_ = UpgradableSynchronized<int>;
+        // only an UpgradableSynchronized can take an UpgradableLock
+        static_assert (constructible_from<S_::UpgradableLock, S_&>);
+        static_assert (not constructible_from<RWSynchronized<int>::UpgradableLock, RWSynchronized<int>&>);
+        static_assert (not constructible_from<Synchronized<int>::UpgradableLock, Synchronized<int>&>);
+        {
+            // while one thread holds an UpgradableLock, others can read - but not write, nor take an UpgradableLock
+            S_           s{1};
+            atomic<bool> secondUpgraderIn{false};
+            Thread::Ptr  upgrader;
+            {
+                S_::UpgradableLock lk{s};
+                Thread::Ptr        reader = Thread::New ([&] () { EXPECT_EQ (s.cget ().load (), 1); }, Thread::eAutoStart);
+                reader.WaitForDone (30s); // a timeout, if reading waited for lk
+                Thread::Ptr writer = Thread::New ([&] () { EXPECT_ANY_THROW ((void)s.rwget (250ms)); }, Thread::eAutoStart);
+                writer.WaitForDone (30s);
+                upgrader = Thread::New (
+                    [&] () {
+                        S_::UpgradableLock lk2{s};
+                        secondUpgraderIn = true;
+                    },
+                    Thread::eAutoStart);
+                Execution::Sleep (250ms);
+                EXPECT_FALSE (secondUpgraderIn); // still waiting for lk
+            }
+            upgrader.WaitForDone (30s); // in, once lk ended
+            EXPECT_TRUE (secondUpgraderIn);
+        }
+        {
+            // a writer waiting meanwhile cannot get in between what an UpgradableLock read and its Upgrade ()
+            S_          s{1};
+            Thread::Ptr writer;
+            {
+                S_::UpgradableLock lk{s};
+                int                seen = lk.load ();
+                writer                  = Thread::New ([&] () { s.store (100); }, Thread::eAutoStart);
+                Execution::Sleep (250ms); // time for the writer to start waiting
+                S_::WriteLock w = lk.Upgrade ();
+                EXPECT_EQ (w.load (), seen);
+                w.store (seen + 1);
+            }
+            writer.WaitForDone (30s);
+            EXPECT_EQ (s.load (), 100); // the writer's store, after the upgrader's
+        }
+        {
+            // read, then write what it read plus one, under one UpgradableLock - from two threads, with a reader alongside: no
+            // increment is lost, as nothing comes between a thread's read and its write
+            S_            s{0};
+            constexpr int kN_       = 1000;
+            auto          increment = [&] () {
+                for (int i = 0; i < kN_; ++i) {
+                    S_::UpgradableLock lk{s};
+                    int                v = lk.load ();
+                    lk.Upgrade ().store (v + 1);
+                }
+            };
+            atomic<bool> stop{false};
+            Thread::Ptr  reader = Thread::New (
+                [&] () {
+                    while (not stop) {
+                        (void)s.load ();
+                    }
+                },
+                Thread::eAutoStart);
+            Thread::WaitForDone ({Thread::New (increment, Thread::eAutoStart), Thread::New (increment, Thread::eAutoStart)}, 5min);
+            stop = true;
+            reader.WaitForDone (30s);
+            EXPECT_EQ (s.load (), 2 * kN_);
+        }
+    }
+
+    // Runs f while another thread holds s's lock - a ReadLock if toRead, else a WriteLock
+    template <typename SYNCHRONIZED, typename F>
+    void WhileAnotherThreadHolds_ (SYNCHRONIZED& s, bool toRead, F&& f)
+    {
+        atomic<bool>       held{false};
+        Thread::CleanupPtr holder{Thread::CleanupPtr::eAbortBeforeWaiting, Thread::New (
+                                                                               [&] () {
+                                                                                   if (toRead) {
+                                                                                       auto lk = s.cget ();
+                                                                                       held    = true;
+                                                                                       Execution::Sleep (24h); // till aborted
+                                                                                   }
+                                                                                   else {
+                                                                                       auto lk = s.rwget ();
+                                                                                       held    = true;
+                                                                                       Execution::Sleep (24h); // till aborted
+                                                                                   }
+                                                                               },
+                                                                               Thread::eAutoStart)};
+        while (not held) {
+            Execution::Sleep (1ms);
+        }
+        f ();
+    }
+    // the tryFor overloads only where the mutex can time a wait
+    template <typename SYNCHRONIZED>
+    concept IGetsQuietlyWithin_ = requires (SYNCHRONIZED& s) {
+        s.cgetQuietly (1s);
+        s.rwgetQuietly (1s);
+    };
+    static_assert (IGetsQuietlyWithin_<TimedSynchronized<int>> and IGetsQuietlyWithin_<RWSynchronized<int>>);
+    static_assert (not IGetsQuietlyWithin_<Synchronized<int>>);
+
+    // cgetQuietly () and rwgetQuietly () on s: with the lock free, held by another thread, and given a tryFor
+    template <typename SYNCHRONIZED>
+    void CheckGetQuietly_ (SYNCHRONIZED& s, bool readsShare)
+    {
+        // the lock free: each gets it - a lock like any other
+        {
+            optional<typename SYNCHRONIZED::WriteLock> w = s.rwgetQuietly ();
+            ASSERT_TRUE (w.has_value ());
+            w->store (1);
+        }
+        {
+            optional<typename SYNCHRONIZED::ReadLock> r = s.cgetQuietly ();
+            ASSERT_TRUE (r.has_value ());
+            EXPECT_EQ (r->load (), 1);
+        }
+        // another thread writing: neither gets one
+        WhileAnotherThreadHolds_ (s, false, [&] () {
+            EXPECT_FALSE (s.cgetQuietly ().has_value ());
+            EXPECT_FALSE (s.rwgetQuietly ().has_value ());
+        });
+        // another thread reading: a writer gets none; a reader gets one where reads share the lock
+        WhileAnotherThreadHolds_ (s, true, [&] () {
+            EXPECT_EQ (s.cgetQuietly ().has_value (), readsShare);
+            EXPECT_FALSE (s.rwgetQuietly ().has_value ());
+        });
+        if constexpr (IGetsQuietlyWithin_<SYNCHRONIZED>) {
+            // given a tryFor: nullopt once it passes with the lock still held...
+            WhileAnotherThreadHolds_ (s, false, [&] () {
+                EXPECT_FALSE (s.cgetQuietly (100ms).has_value ());
+                EXPECT_FALSE (s.rwgetQuietly (100ms).has_value ());
+            });
+            // ...but the lock, if let go meanwhile
+            atomic<bool> got{false};
+            Thread::Ptr  waiter;
+            {
+                auto lk = s.rwget ();
+                waiter  = Thread::New ([&] () { got = s.rwgetQuietly (30s).has_value (); }, Thread::eAutoStart);
+                Execution::Sleep (100ms); // the waiter waiting, meanwhile
+            }
+            waiter.WaitForDone (30s);
+            EXPECT_TRUE (got);
+        }
     }
 
     /*
-     *  Logger: configured from several threads at once, while one logs duplicates - it neither deadlocks, nor leaves a bookkeeping
-     *  thread running once it shuts down
+     *  cgetQuietly () and rwgetQuietly () give the lock object where cget () and rwget () would get it at once (or within
+     *  tryFor), and nullopt where they would wait - for every kind of Synchronized
      */
-    GTEST_TEST (Foundation_Execution, Logger_ConfiguredFromThreads_)
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedGetQuietly_)
     {
-#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-        const Containers::Set<Thread::IDType> before{Thread::GetStatistics ().fRunningThreads};
+        Debug::TraceContextBumper traceCtx{"SynchronizedGetQuietly_"};
         {
-            Logger::Activator logMgrActivator;
-            Logger::sThe.SetAppenders (make_shared<CountingAppender_> ());
-            // for a time, not a count: a restart of the bookkeeping thread costs up to sConditionVariableWaitChunkTime where
-            // there is no stop_token (libc++ 15)
-            Time::TimePointSeconds stopAt    = Time::GetTickCount () + 2s;
-            Thread::Ptr            buffering = Thread::New (
-                [stopAt] () {
-                    for (int i = 0; Time::GetTickCount () < stopAt; ++i) {
-                        Logger::sThe.SetBufferingEnabled (i % 2 == 0);
-                    }
-                },
-                Thread::eAutoStart);
-            Thread::Ptr suppressing = Thread::New (
-                [stopAt] () {
-                    for (int i = 0; Time::GetTickCount () < stopAt; ++i) {
-                        Logger::sThe.SetSuppressDuplicates (Time::Duration{i % 2 == 0 ? 1s : 2s});
-                    }
-                },
-                Thread::eAutoStart);
-            Thread::Ptr logging = Thread::New (
-                [] () {
-                    while (true) {
-                        Logger::sThe.Log (Logger::eError, "the same, again and again"_f);
-                        Thread::CheckForInterruption ();
-                    }
-                },
-                Thread::eAutoStart);
-            EXPECT_NO_THROW (buffering.WaitForDone (60s)) << "deadlocked?";
-            EXPECT_NO_THROW (suppressing.WaitForDone (60s)) << "deadlocked?";
-            logging.AbortAndWaitForDone ();
+            Synchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
         }
-        size_t leftRunning = Thread::GetStatistics ().fRunningThreads.Where ([&] (Thread::IDType id) { return not before.Contains (id); }).size ();
-        EXPECT_EQ (leftRunning, 0u);
+        {
+            QuickSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            TimedSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            WaitableSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            RecursiveSynchronized<int> s{0};
+            CheckGetQuietly_ (s, false);
+        }
+        {
+            RWSynchronized<int> s{0};
+            CheckGetQuietly_ (s, true);
+        }
+        {
+            UpgradableSynchronized<int> s{0};
+            CheckGetQuietly_ (s, true);
+        }
+    }
+}
+
+#if qStroika_Foundation_Debug_AssertionsChecked
+namespace {
+    /*
+     *  A thread locking a Synchronized whose mutex it cannot lock twice (std::mutex here), while it holds that lock already,
+     *  asserts in Debug builds - where it would otherwise deadlock, waiting for itself
+     */
+    GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, SynchronizedReentryAsserts_)
+    {
+        Debug::TraceContextBumper traceCtx{"SynchronizedReentryAsserts_"};
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                WaitableSynchronized<int>            s{0};
+                WaitableSynchronized<int>::WriteLock lk{s};
+                WaitableSynchronized<int>::ReadLock  again{s}; // this thread holds the lock already
+            },
+            "");
+        // and taking it again once released is fine
+        WaitableSynchronized<int> s{0};
+        {
+            WaitableSynchronized<int>::WriteLock lk{s};
+        }
+        WaitableSynchronized<int>::ReadLock again{s};
+        EXPECT_EQ (again.cref (), 0);
+
+        // so too a shared mutex's, in any mode - a second read lock as well: undefined behavior, which on Windows deadlocks when
+        // a writer started waiting between the two
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                RWSynchronized<int>           rw{0};
+                RWSynchronized<int>::ReadLock lk{rw};
+                RWSynchronized<int>::ReadLock againRead{rw}; // this thread holds the lock already
+            },
+            "");
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                UpgradableSynchronized<int>                 u{0};
+                UpgradableSynchronized<int>::UpgradableLock lk{u};
+                UpgradableSynchronized<int>::ReadLock       againRead{u}; // this thread holds the lock already
+            },
+            "");
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                RWSynchronized<int>            rw{0};
+                RWSynchronized<int>::WriteLock lk{rw};
+                RWSynchronized<int>::ReadLock  againRead{rw}; // this thread holds the lock already
+            },
+            "");
+        // and taking it again once released is fine
+        RWSynchronized<int> rw{0};
+        {
+            RWSynchronized<int>::ReadLock lk{rw};
+        }
+        RWSynchronized<int>::WriteLock againWrite{rw};
+        EXPECT_EQ (againWrite.cref (), 0);
+    }
+}
+#endif
+
+namespace {
+    namespace Test8_AssertExternallySynchronized_ {
+        namespace Private_ {
+            void TestBasics_ ()
+            {
+                struct A {
+                    int x;
+                };
+                struct APrime : Debug::AssertExternallySynchronizedChecker {
+                    int x;
+                };
+                if constexpr (not qStroika_Foundation_Debug_AssertionsChecked) {
+                    EXPECT_EQ (sizeof (A), sizeof (APrime));
+                }
+            }
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test8_AssertExternallySynchronized_)
+        {
+            Debug::TraceContextBumper traceCtx{"{}::Test8_AssertExternallySynchronized_::DoIt ()"};
+            Private_::TestBasics_ ();
+        }
+    }
+}
+
+namespace {
+    namespace Test9_MutlipleThreadsReadingUnsynchronizedContainer_ {
+        namespace Private_ {
+            void TestBasics_ ()
+            {
+                static const size_t kIOverallRepeatCount_{
+                    (qStroika_Foundation_Debug_AssertionsChecked or Debug::IsRunningUnderValgrind ()) ? 50u : 1000u}; // tweak count cuz too slow
+                Sequence<int> tmp{Traversal::DiscreteRange<int>{1, 1000}};
+                Thread::Ptr   t1 = Thread::New ([&tmp] () {
+                    for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                        for (int j : tmp) {
+                            EXPECT_TRUE (1 <= j and j <= 1000);
+                        }
+                    }
+                });
+                Thread::Ptr   t2 = Thread::New ([&tmp] () {
+                    for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                        for (int j : tmp) {
+                            EXPECT_TRUE (1 <= j and j <= 1000);
+                        }
+                    }
+                });
+                Thread::Ptr   t3 = Thread::New ([&tmp] () {
+                    for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                        if (tmp.size () == 1000) {
+                            EXPECT_EQ (tmp.IndexOf (6), 5u);
+                            EXPECT_EQ (*tmp.First (), 1);
+                            EXPECT_EQ (*tmp.Last (), 1000);
+                        }
+                    }
+                });
+                Thread::Start ({t1, t2, t3});
+                Thread::WaitForDone ({t1, t2, t3});
+            }
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test9_MutlipleThreadsReadingUnsynchronizedContainer_)
+        {
+            Debug::TraceContextBumper traceCtx{"{}::Test9_MutlipleThreadsReadingUnsynchronizedContainer_::DoIt ()"};
+            Private_::TestBasics_ ();
+        }
+    }
+}
+
+namespace {
+    namespace Test10_MutlipleThreadsReadingOneUpdateUsingSynchronizedContainer_ {
+        namespace Private_ {
+            template <typename CONTAINER, typename ADD_FUNCTION, typename REMOVE_FUNCTION, typename EXAMINE_FUNCTION, typename ITER_FUNCTION>
+            void TestBasics_ (ADD_FUNCTION addF, REMOVE_FUNCTION remF, EXAMINE_FUNCTION examineF, ITER_FUNCTION iterF)
+            {
+                static const size_t kIOverallRepeatCount_ = kVerySlow_ ? 10 : (kSortaSlow_ ? 50 : 1000);
+                static const int    kInnerConstantForHowMuchStuffTodo_ =
+                    kVerySlow_ ? 10 : ((qStroika_Foundation_Debug_AssertionsChecked or kSortaSlow_) ? 100 : 1000);
+                Synchronized<CONTAINER> syncObj;
+                Thread::Ptr             adderThread = Thread::New (
+                    [&syncObj, &addF] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            for (int j : Traversal::DiscreteRange<int>{1, kInnerConstantForHowMuchStuffTodo_}) {
+                                addF (&syncObj.rwget ().rwref (), j);
+                            }
+                        }
+                    },
+                    "adderThread"_k);
+                Thread::Ptr removerThread = Thread::New (
+                    [&syncObj, &remF] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            for (int j : Traversal::DiscreteRange<int>{1, kInnerConstantForHowMuchStuffTodo_}) {
+                                remF (&syncObj.rwget ().rwref (), j);
+                            }
+                        }
+                    },
+                    "removerThread"_k);
+                Thread::Ptr examineThread = Thread::New (
+                    [&syncObj, &examineF] () {
+                        constexpr size_t kMultiplierCuzThisTooFast_{10};
+                        for (size_t i = 1; i < kIOverallRepeatCount_ * kMultiplierCuzThisTooFast_; ++i) {
+                            examineF (&syncObj.cget ().cref ());
+                        }
+                    },
+                    "examineThread"_k);
+                Thread::Ptr walkerThread = Thread::New (
+                    [&syncObj, &iterF] () {
+                        constexpr size_t kMultiplierCuzThisTooFast_{7};
+                        for (size_t i = 1; i < kIOverallRepeatCount_ * kMultiplierCuzThisTooFast_; ++i) {
+                        // turn workaround off 2023-12-06 to test
+
+#if 0
+                            /*
+                             *  SADLY, even after major cleanups to container code, I still have this bug:
+                             *      https://github.com/SophistSolutions/Stroika/issues/129 (STK-700)
+                             * 
+                             *  To reproduce:
+                             *      +   Use Ubuntu 2004
+                             *      +   configure xxx --compiler-driver g++ --apply-default-release-flags --trace2file enable --cppstd-version c++17 --sanitize none,thread --block-allocation disable
+                             *          (much of the above just to make quick repro and easier to debug)
+                             *      +   Only the below case 'TestBasics_<Sequence<int>>' is needed to reproduce the bug. Any of the other
+                             *          Stroika ones reproduces it, but the vector one does NOT (strongly hinting the bug is with the container code not
+                             *          with the Locking code).
+                             *      +   useful to add DbgTrace (L"consructing new sharedimpl for %p", fSharedImpl_.get ()); etc in SharedByValue<T, TRAITS>::BreakReferences_
+                             *      +   First note - performarnce issue described below (see ANTI-PATTERN below).
+                             *      +   The storm of clones appears to trigger some bug in the cloning logic with respect to threads. MAYBE because
+                             *          we really do need todo some sort of atomic support for the shared_ptr stuff (though I dont think so).
+                             *          Anyhow, I spent hours tracking this down and didn't solve, so just make notes for a later attempt.
+                             *              --LGP 2021-11-17
+                             */
+                            auto HACK_WORKAROUND_SERIOUS_BUG = syncObj.cget ();
+#endif
+
+                            /**
+                             *  Note that this code is something of an ANTI-PATTERN (even once we fix https://github.com/SophistSolutions/Stroika/issues/129 (STK-700)).
+                             *  Because the syncObj.load () upps the reference count to 2 during the iteration, the other threads will then be forced
+                             *  (as part of their updates) to do a storm of Clones. It would be better performance wise - typically - to
+                             *  iterate under a ReadLock (syncObj.cget ()), since that way UPDATES will BLOCK (instead of going ahead and cloning).
+                             *  You might want this behavior in some cases, but mostly probably not.
+                             */
+                            for (auto j : syncObj.load ()) {
+                                iterF (j);
+                            }
+                        }
+                    },
+                    "walkerThread"_k);
+                Thread::Start ({adderThread, removerThread, examineThread, walkerThread});
+                Thread::WaitForDone ({adderThread, removerThread, examineThread, walkerThread});
+            }
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test10_MutlipleThreadsReadingOneUpdateUsingSynchronizedContainer_)
+        {
+            //
+            //  If you see hang here/TSAN issue - see
+            //      https://github.com/SophistSolutions/Stroika/issues/129 (STK-700)
+            //
+            Debug::TraceContextBumper traceCtx{"{}::Test10_MutlipleThreadsReadingOneUpdateUsingSynchronizedContainer_::DoIt ()"};
+            if (Debug::kBuiltWithThreadSanitizer) {
+                // PROBABLY STILL BUGGY - BUT SKIP FOR NOW AND DEBUG LATER... - NOT RECENT REGRESSION - BUT IMPORTANT TO UNDERATNAD
+                // marked high priority in JIRA - LGP 2023-12-06
+                GTEST_SKIP () << "not run under TSAN - https://github.com/SophistSolutions/Stroika/issues/129";
+            }
+            int64_t cnt{};
+            {
+                Debug::TraceContextBumper ctx1{"TestBasics_<vector<int>>"};
+                Private_::TestBasics_<vector<int>> ([] (vector<int>* c, int i) { c->push_back (i); },
+                                                    [] (vector<int>* c, [[maybe_unused]] int i) {
+                                                        size_t n = c->size ();
+                                                        if (n != 0)
+                                                            c->erase (c->begin () + (n / 2));
+                                                    },
+                                                    [] (const vector<int>* c) { (void)std::find (c->begin (), c->end (), 3); },
+                                                    [&cnt] (int v) { cnt += v; });
+            }
+            {
+                Debug::TraceContextBumper ctx1{"...TestBasics_<Sequence<int>>"};
+                Private_::TestBasics_<Sequence<int>> (
+                    [] (Sequence<int>* c, int i) { c->Append (i); },
+                    [] (Sequence<int>* c, [[maybe_unused]] int i) {
+                        size_t n = c->size ();
+                        if (n != 0)
+                            c->Remove (n / 2);
+                    },
+                    [] (const Sequence<int>* c) { [[maybe_unused]] size_t n = Memory::NullCoalesce (c->IndexOf (3)); },
+                    [&cnt] (int v) { cnt += v; });
+            }
+            {
+                Debug::TraceContextBumper ctx1{"...TestBasics_<Set<int>>"};
+                Private_::TestBasics_<Set<int>> ([] (Set<int>* c, int i) { c->Add (i); }, [] (Set<int>* c, int i) { c->RemoveIf (i); },
+                                                 [] (const Set<int>* c) { [[maybe_unused]] bool b = c->Contains (5); },
+                                                 [&cnt] (int v) { cnt += v; });
+            }
+            {
+                Debug::TraceContextBumper ctx1{"...TestBasics_<Mapping<int, Time::DateTime>>"};
+                Private_::TestBasics_<Mapping<int, Time::DateTime>> (
+                    [] (Mapping<int, Time::DateTime>* c, int i) { c->Add (i, Time::DateTime::Now ()); },
+                    [] (Mapping<int, Time::DateTime>* c, int i) { c->RemoveIf (i); },
+                    [] (const Mapping<int, Time::DateTime>* c) { [[maybe_unused]] bool b = c->ContainsKey (5); },
+                    [&cnt] (KeyValuePair<int, Time::DateTime> v) { cnt += v.fKey; });
+            }
+        }
+    }
+}
+
+namespace {
+    namespace Test11_SynchronizedCaches_ {
+        namespace Private_ {
+            static const size_t kIOverallRepeatCount_ = kVerySlow_ ? 10 : kSortaSlow_ ? 50 : 1000;
+            void                SyncLRUCacheT1_ ()
+            {
+                Debug::TraceContextBumper traceCtx{"{}SyncLRUCacheT1_..."};
+                using namespace Cache;
+#if qCompilerAndStdLib_deduce_template_arguments_Using_Buggy
+                auto
 #else
-        GTEST_SKIP () << "needs thread statistics (qStroika_Foundation_Execution_Thread_SupportThreadStatistics)";
+                LRUCache
 #endif
-    }
-}
+                    cache = Cache::Factory::LRUCache::Maker<string, string, InternallySynchronized::eInternallySynchronized>{}(10u, 10u);
+                Thread::Ptr writerThread = Thread::New (
+                    [&cache] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            cache.Add ("a", "1");
+                            cache.Add ("b", "2");
+                            cache.Add ("c", "3");
+                            cache.Add ("d", "4");
+                            auto oa = cache.Lookup ("a");
+                            EXPECT_TRUE (not oa.has_value () or oa == "1"); // could be missing or found but if found same value
+                            auto ob = cache.Lookup ("b");
+                            EXPECT_TRUE (not ob.has_value () or ob == "2"); // ""
+                            auto od = cache.Lookup ("d");
+                            EXPECT_TRUE (od == "4");
+                        }
+                    },
+                    "writerThread"_k);
+                Thread::Ptr copierThread = Thread::New (
+                    [&cache] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            {
+                                auto oa = cache.Lookup ("a");
+                                EXPECT_TRUE (not oa.has_value () or oa == "1"); // could be missing or found but if found same value
+                                auto ob = cache.Lookup ("b");
+                                EXPECT_TRUE (not ob.has_value () or ob == "2"); // ""
+                                auto od = cache.Lookup ("d");
+                                EXPECT_TRUE (not od.has_value () or od == "4"); // ""
+                            }
+#if qCompilerAndStdLib_deduce_template_arguments_Using_Buggy
+                            auto
+#else
+                            LRUCache
 #endif
-
-namespace {
-    // CommandLineFromMain_'s child: exits 0 only if this program's arguments come through whole
-    int ArgumentsChild_ (int argc, const char* argv[])
-    {
-        if (CommandLine{argc, argv}.GetArguments ()[2] != kNotInCodePage_) {
-            return 1;
-        }
-        // any other argv is taken as given
-        vector<const char*> copy{argv, argv + argc};
-        if (CommandLine{argc, copy.data ()}.GetArguments ()[2] != String::FromNarrowSDKString (argv[2])) {
-            return 2;
-        }
-        if constexpr (qStroika_Foundation_Execution_CommandLine_SupportsThisProcess) {
-            if (CommandLine::ThisProcess ().GetArguments () != CommandLine{argc, argv}.GetArguments ()) {
-                return 3;
+                                 tmp2 = cache;
+                            auto oa   = tmp2.Lookup ("a");
+                            EXPECT_TRUE (not oa.has_value () or oa == "1"); // could be missing or found but if found same value
+                            auto ob = tmp2.Lookup ("b");
+                            EXPECT_TRUE (not ob.has_value () or ob == "2"); // ""
+                            auto od = tmp2.Lookup ("d");
+                            EXPECT_TRUE (not od.has_value () or od == "4"); // ""
+                        }
+                    },
+                    "copierThread"_k);
+                Thread::Start ({writerThread, copierThread});
+                Thread::WaitForDone ({writerThread, copierThread});
+            }
+            void SyncCallerStalenessCacheT1_ ()
+            {
+                Debug::TraceContextBumper traceCtx{"{}SyncCallerStalenessCacheT1_..."};
+                using namespace Cache;
+                SynchronizedTimedCache<int, int> cache;
+                auto mapValue = [&cache] (int value, optional<Time::DurationSeconds> allowedStaleness = {}) -> int {
+                    return cache.LookupValue (value, allowedStaleness.value_or (30s), [=] (int v) {
+                        return v; // could be more expensive computation
+                    });
+                };
+                Thread::Ptr writerThread = Thread::New (
+                    [&mapValue] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            EXPECT_TRUE (mapValue (static_cast<int> (i)) == static_cast<int> (i));
+                        }
+                    },
+                    "writerThread"_k);
+                Thread::Ptr copierThread = Thread::New (
+                    [&mapValue] () {
+                        for (size_t i = 1; i < kIOverallRepeatCount_; ++i) {
+                            EXPECT_TRUE (mapValue (static_cast<int> (i)) == static_cast<int> (i));
+                        }
+                    },
+                    "copierThread"_k);
+                Thread::Start ({writerThread, copierThread});
+                Thread::WaitForDone ({writerThread, copierThread});
             }
         }
-        return 0;
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test11_SynchronizedCaches_)
+        {
+            Debug::TraceContextBumper traceCtx{"{}Test11_SynchronizedCaches_..."};
+            Private_::SyncLRUCacheT1_ ();
+            Private_::SyncCallerStalenessCacheT1_ ();
+        }
     }
 }
+
+#if qStroika_Foundation_DataExchange_XML_SupportSchema and qStroika_Foundation_DataExchange_XML_SupportParsing
+namespace {
+    namespace Test12_XMLSchemaSharedAcrossThreads_ {
+        namespace Private_ {
+            struct TextOf_ : DataExchange::StructuredStreamEvents::IConsumer {
+                StringBuilder<> fText;
+                virtual void    TextInsideElement (const String& text) override
+                {
+                    fText << text;
+                }
+            };
+            /*
+             *  One XML::Schema::Ptr validating on several threads at once - as a validating Variant::XML::Reader, whose Read is
+             *  const, is used. Each document declares a namespace no other does, so each parse adds a URI to whatever the
+             *  provider shares between parses (Xerces: the schema's grammar pool, safe to share between threads only locked).
+             *  Each parse's text is checked, and every tenth document is invalid, so a corrupted pool shows as a wrong answer,
+             *  not only as a crash.
+             */
+            template <typename PROVIDER>
+            void ValidateOnManyThreads_ (const PROVIDER& provider)
+            {
+                using namespace DataExchange;
+                constexpr string_view  kXSD_  = R"(<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
+  <xs:element name="a"><xs:complexType><xs:sequence><xs:element name="n" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
+</xs:schema>)";
+                const XML::Schema::Ptr schema = XML::Schema::New (provider, Memory::BLOB{as_bytes (span{kXSD_.data (), kXSD_.size ()})});
+                atomic<unsigned int>   wrong{0};
+                Sequence<Thread::Ptr>  threads;
+                for (unsigned int t = 0; t < 8; ++t) {
+                    threads += Thread::New ([&, t] () {
+                        constexpr unsigned int kParsesEach_{200};
+                        for (unsigned int i = 0; i < kParsesEach_; ++i) {
+                            const bool   valid = i % 10 != 0;
+                            const string doc =
+                                "<a xmlns:p{}x{}=\"urn:stroika-test:{}-{}\"><n>{}</n></a>"_f(t, i, t, i, valid ? "7"sv : "seven"sv).AsUTF8<string> ();
+                            TextOf_ text;
+                            try {
+                                XML::SAXParse (provider,
+                                               Memory::BLOB{as_bytes (span{doc.data (), doc.size ()})}.As<Streams::InputStream::Ptr<std::byte>> (),
+                                               &text, schema);
+                                if (not valid or text.fText.str () != "7"sv) {
+                                    ++wrong; // an invalid document accepted, or a valid one read wrongly
+                                }
+                            }
+                            catch (...) {
+                                if (valid) {
+                                    ++wrong; // a valid document refused
+                                }
+                            }
+                        }
+                    });
+                }
+                Thread::Start (threads);
+                Thread::WaitForDone (threads);
+                EXPECT_EQ (wrong.load (), 0u);
+            }
+        }
+        GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, Test12_XMLSchemaSharedAcrossThreads_)
+        {
+            Debug::TraceContextBumper traceCtx{"Test12_XMLSchemaSharedAcrossThreads_"};
+#if qStroika_HasComponent_libxml2
+            Private_::ValidateOnManyThreads_ (DataExchange::XML::Providers::LibXML2::kDefaultProvider);
+#endif
+#if qStroika_HasComponent_xerces
+            Private_::ValidateOnManyThreads_ (DataExchange::XML::Providers::Xerces::kDefaultProvider);
+#endif
+        }
+    }
+}
+#endif
+#endif
 
 int main (int argc, const char* argv[])
 {
-    if (argc == 3 and argv[1] == kArgumentsChild_) {
-        return ArgumentsChild_ (argc, argv);
-    }
     Test::Setup (argc, argv);
+#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
+    [[maybe_unused]] auto&& cleanupReport = Execution::Finally ([] () noexcept {
+        auto runningThreads = Execution::Thread::GetStatistics ().fRunningThreads;
+        DbgTrace ("Total Running threads at end: {}"_f, runningThreads.size ());
+        for (Execution::Thread::IDType threadID : runningThreads) {
+            DbgTrace ("Exiting main with thread {} running"_f, threadID);
+        }
+        if (not runningThreads.empty ()) {
+            cerr << "runningThreads still" << endl;
+            exit (1);
+        }
+    });
+#endif
 #if qStroika_HasComponent_googletest
     return RUN_ALL_TESTS ();
 #else

@@ -22,7 +22,7 @@ namespace Stroika::Foundation::Execution {
      *  SpinLock and mutex can be nearly used interchangeably. Oftentimes, users will want to define a typedef which selects
      *  the faster implementation.
      *
-     *  How much faster than a mutex? Tests/52 carries that comparison as a threshold test.
+     *  How much faster than a mutex? The performance test carries that comparison as a threshold test.
      *  Untrustworthy (not super well tested) results maybe still helpful:
      *
      *      +--------------+------------+----------------------+-----------+-------+
@@ -33,10 +33,10 @@ namespace Stroika::Foundation::Execution {
      *      | Ubuntu 26.04 | x86-64     | g++ 16               | libstdc++ | 1.22  |
      *      | Ubuntu 26.04 | x86-64     | g++ 15 (C++23)       | libstdc++ | 1.25  |
      *      +--------------+------------+----------------------+-----------+-------+
-     *          ratio = SpinLock time / mutex time, so BELOW 1.0 means SpinLock won. Tests/52 at
+     *          ratio = SpinLock time / mutex time, so BELOW 1.0 means SpinLock won. The performance test at
      *          -x 15, Release builds, pinned to one core where the OS allows it (macOS does not).
      *
-     *  There is no clang Release configuration to run Tests/52 from, so the compiler-versus-standard-
+     *  There is no clang Release configuration to run the performance test from, so the compiler-versus-standard-
      *  library question was separated with a standalone replica of the same loop, all three built and
      *  run on one Linux box:
      *
@@ -48,7 +48,7 @@ namespace Stroika::Foundation::Execution {
      *  uncontended std::mutex and beats this spinlock whichever compiler builds it, libc++ on Linux
      *  is a wash, and MSVC STL and libc++-on-macOS lose to it clearly. Which is why
      *  kSpinLock_IsFasterThan_mutex below keys off the std-library macros. Beware comparing the two
-     *  tables: the replica put g++/libstdc++ at 1.57 where Tests/52 said 1.22, so trust the SIGN of
+     *  tables: the replica put g++/libstdc++ at 1.57 where the performance test said 1.22, so trust the SIGN of
      *  any of this and not the magnitude.
      *
      *  ***And read this caveat before believing any of it.*** That loop takes and releases the lock from a

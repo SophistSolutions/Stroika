@@ -31,7 +31,7 @@ In Release builds, `Assert`, `Require` and `Ensure` expand to `[[assume (conditi
 **What compilers do with it today.**
 
 - clang ignores any assumption whose condition might have side effects, such as a function call - which describes most of Stroika's - and warns (`-Wassume`) about each one. `Stroika_ATTRIBUTE_ASSUME` silences that warning for its own expansions only, so code using Stroika still gets it for its own `[[assume]]`s.
-- Measured in September 2026 on the performance regression test (Tests/52, g++-16 Release with LTO): no measurable overall change, but individual benchmarks moved by as much as 20-40% in both directions. Assumptions change code generation (inlining, layout), and not always for the better.
+- Measured in September 2026 on the performance regression test (`Foundation::PERFORMANCE`, g++-16 Release with LTO): no measurable overall change, but individual benchmarks moved by as much as 20-40% in both directions. Assumptions change code generation (inlining, layout), and not always for the better.
 
 **When chasing a Release-only failure**, one quick experiment is to rebuild with the assumptions removed (define `Stroika_ATTRIBUTE_ASSUME` empty in `Common/StdCompat.h`): if the failure goes away, look for a wrong assertion.
 

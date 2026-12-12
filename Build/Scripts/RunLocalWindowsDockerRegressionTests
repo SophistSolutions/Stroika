@@ -7,7 +7,7 @@
 #
 #       for var in "Cygwin-VS2k22" "MSYS-VS2k22" ; do LCV=`echo "${var}" | tr '[:upper:]' '[:lower:]'` CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-${LCV} USE_TEST_BASENAME=Windows_${var}-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests ; done
 #
-# MONGO_CONNECTION_STRING, if set, goes into the container: the mongo server Tests/36 tests against (else it skips them).
+# MONGO_CONNECTION_STRING, if set, goes into the container: the mongo server the Database test tests against (else it skips them).
 #
 # Conan's cache is kept between runs, in a docker volume per image (<image>-conan-cache; CONAN_CACHE_VOLUME names another,
 # empty none): copied onto the container's own disk before the build, and back after it, less what the run did not use.

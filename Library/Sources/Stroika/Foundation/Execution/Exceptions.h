@@ -798,7 +798,7 @@ namespace Stroika::Foundation::Execution {
      *          code, which includes a null exception_ptr. They never throw.
      *
      *  @see GetAssociatedErrorCode
-     *  @see Tests/37, Test5_error_code_condition_compares_ - which demonstrates the trap directly.
+     *  @see Foundation_Execution_Exceptions.Test5_error_code_condition_compares_, which demonstrates the trap directly.
      */
     bool IsA (const error_code& ec, error_condition cond) noexcept;
     bool IsA (const system_error& e, error_condition cond) noexcept;  ///< \brief Does this error MEAN the given condition?

@@ -1,2812 +1,1302 @@
-﻿/*
+/*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::DataExchange::Reader/Writers(7z/CharacterDelimitedLines/INI/JSON/XML/Zip)
+//  TEST    Foundation::Cryptography
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
-#include <random>
-#include <sstream>
 
-#if qStroika_HasComponent_boost
-#include <boost/json/parse.hpp>
+#if qStroika_Platform_Windows
+#include <windows.h>
+#if qStroika_HasComponent_ATLMFC
+#include <atlenc.h>
+#endif
 #endif
 
 #include "Stroika/Foundation/Characters/Format.h"
-#include "Stroika/Foundation/Characters/LineEndings.h"
-#include "Stroika/Foundation/Characters/RegularExpression.h"
-#include "Stroika/Foundation/Characters/StringBuilder.h"
-#include "Stroika/Foundation/Common/Locale.h"
-#include "Stroika/Foundation/Containers/Association.h"
-#include "Stroika/Foundation/Containers/Sequence.h"
-#include "Stroika/Foundation/Containers/Set.h"
-#include "Stroika/Foundation/DataExchange/Archive/Reader.h"
-#include "Stroika/Foundation/DataExchange/Archive/Writer.h"
+#include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Common/Endian.h"
+#include "Stroika/Foundation/Common/GUID.h"
+#include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/Containers/MultiSet.h"
+#include "Stroika/Foundation/Cryptography/Digest/Algorithm/CRC32.h"
+#include "Stroika/Foundation/Cryptography/Digest/Algorithm/Jenkins.h"
+#include "Stroika/Foundation/Cryptography/Digest/Algorithm/MD5.h"
+#include "Stroika/Foundation/Cryptography/Digest/Algorithm/SuperFastHash.h"
+#include "Stroika/Foundation/Cryptography/Digest/Hash.h"
+#include "Stroika/Foundation/Cryptography/Encoding/Algorithm/AES.h"
+#include "Stroika/Foundation/Cryptography/Encoding/Algorithm/Base64.h"
+#include "Stroika/Foundation/Cryptography/Encoding/Algorithm/Hex.h"
+#include "Stroika/Foundation/Cryptography/Encoding/Algorithm/RC4.h"
+#include "Stroika/Foundation/Cryptography/Encoding/OpenSSLCryptoStream.h"
+#include "Stroika/Foundation/Cryptography/Format.h"
+#include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
+#include "Stroika/Foundation/Cryptography/PKI/PEMFile.h"
+#include "Stroika/Foundation/Cryptography/Providers/OpenSSL/LibraryContext.h"
+#include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
-#if qStroika_HasComponent_zlib
-#include "Stroika/Foundation/DataExchange/Archive/Zip/Reader.h"
-#include "Stroika/Foundation/DataExchange/Archive/Zip/Writer.h"
-#include "Stroika/Foundation/DataExchange/Compression/Zip/Reader.h"
-#endif
-#include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
-#include "Stroika/Foundation/DataExchange/Compression/GZip.h"
-#include "Stroika/Foundation/DataExchange/Compression/ZStd.h"
-#if qStroika_HasComponent_LZMA
-#include "Stroika/Foundation/DataExchange/Archive/7z/Reader.h"
-#endif
-#include "Stroika/Foundation/DataExchange/JSON/Patch.h"
-#include "Stroika/Foundation/DataExchange/JSON/Pointer.h"
-#include "Stroika/Foundation/DataExchange/Variant/CharacterDelimitedLines/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/CharacterDelimitedLines/Writer.h"
-#include "Stroika/Foundation/DataExchange/Variant/FormURLEncoded/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/FormURLEncoded/Writer.h"
-#include "Stroika/Foundation/DataExchange/Variant/INI/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/INI/Writer.h"
-#include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
-#include "Stroika/Foundation/DataExchange/Variant/XML/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/XML/Writer.h"
-#include "Stroika/Foundation/DataExchange/XML/Schema.h"
-#if qStroika_HasComponent_libxml2
-#include "Stroika/Foundation/DataExchange/XML/Providers/LibXML2.h"
-#endif
-#if qStroika_HasComponent_xerces
-#include "Stroika/Foundation/DataExchange/XML/Providers/Xerces.h"
-#endif
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
-#include "Stroika/Foundation/Math/Common.h"
+#include "Stroika/Foundation/Execution/Module.h"
+#include "Stroika/Foundation/Execution/ProcessRunner.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/WaitableEvent.h"
+#include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
+#include "Stroika/Foundation/IO/Network/InternetAddress.h"
+#include "Stroika/Foundation/IO/Network/SocketStream.h"
+#include "Stroika/Foundation/Memory/BLOB.h"
+#include "Stroika/Foundation/Memory/Optional.h"
+#include "Stroika/Foundation/Memory/StackBuffer.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
-#include "Stroika/Foundation/Streams/InputStreamDelegationHelper.h"
-#include "Stroika/Foundation/Streams/MemoryStream.h"
-#include "Stroika/Foundation/Streams/SharedMemoryStream.h"
+#include "Stroika/Foundation/Streams/TextToBinary.h"
+#include "Stroika/Foundation/Streams/iostream/SerializeItemToBLOB.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
 using std::byte;
 
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Containers;
-using namespace Stroika::Foundation::Characters::Literals;
-using namespace Stroika::Foundation::DataExchange;
+using namespace Stroika::Foundation::Common;
+using namespace Stroika::Foundation::Cryptography;
+using namespace Stroika::Foundation::Cryptography::Providers;
 using namespace Stroika::Foundation::Streams;
 
 using namespace Stroika::Frameworks;
 
-using Characters::String;
-using DataExchange::VariantValue;
+using Common::GUID;
+using Memory::BLOB;
 
-///// @todo ADD SEPEARET MODULE TO TEST VARIANTVALUE!!!
+// Set to 1 to turn on aggressive noisy DbgTrace in this module
+#define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 #if qStroika_HasComponent_googletest
-/*
- * Validating JSON parse results:
- *      http://json.parser.online.fr/
- */
-
 namespace {
-    // what FailingInputStreamRep_ throws: a type of its own, so a test sees that this exception - not another - reached the caller
-    struct StreamFailed_ : runtime_error {
-        StreamFailed_ ()
-            : runtime_error{"stream failed"}
-        {
-        }
-    };
-    // the stream it wraps, except that once fFailAt is set, the next read touching [fFailAt->first, fFailAt->second) fails - as
-    // a file or network stream can
-    struct FailingInputStreamRep_ : InputStreamDelegationHelper<byte> {
-        optional<pair<SeekOffsetType, SeekOffsetType>> fFailAt;
-        using InputStreamDelegationHelper<byte>::InputStreamDelegationHelper;
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
-        {
-            SeekOffsetType at = GetReadOffset ();
-            if (fFailAt and at < fFailAt->second and fFailAt->first < at + intoBuffer.size ()) {
-                fFailAt = nullopt;
-                Execution::Throw (StreamFailed_{});
-            }
-            return InputStreamDelegationHelper<byte>::Read (intoBuffer, blockFlag);
-        }
-    };
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test1_7zArchive_)
+    uint32_t ToLE_ (uint32_t n)
     {
-        Debug::TraceContextBumper ctx{"Test1_7zArchive_"};
-        // od sample_zip.7z -t x1 -w32 | sed 's/ /,0x/g'
-        // then strip first column manually, and leading ,
-        [[maybe_unused]] static constexpr uint8_t ksample_zip_7z_[] = {
-            0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x03, 0xad, 0xd3, 0x3a, 0xb4, 0x2a, 0x08, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x23,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x88, 0xd9, 0x4d, 0x4c, 0x00, 0x2d, 0x8c, 0x02, 0x26, 0x10, 0xd9, 0x9e, 0x69, 0xe9,
-            0xf2, 0xc8, 0xac, 0x29, 0x7c, 0xec, 0x89, 0x1d, 0x9e, 0x5d, 0xaf, 0x2f, 0x82, 0x5d, 0x47, 0x3b, 0x79, 0x78, 0x47, 0x44, 0xf8,
-            0x55, 0xee, 0xb7, 0xc7, 0x3d, 0x8b, 0x6a, 0x2f, 0xc5, 0x53, 0x4d, 0x57, 0x4a, 0x1a, 0xb0, 0x16, 0x86, 0x3b, 0xb5, 0x33, 0xa9,
-            0x9c, 0xcc, 0x0a, 0xf0, 0xc6, 0xb8, 0xe7, 0x69, 0xf8, 0x6a, 0xc7, 0x90, 0x20, 0xf1, 0xe0, 0x7c, 0x99, 0x2c, 0x89, 0xc6, 0x8c,
-            0x8b, 0x97, 0x02, 0x6e, 0x46, 0xc4, 0x4c, 0x53, 0x48, 0x09, 0x0e, 0x66, 0x88, 0x0e, 0xfc, 0x76, 0x15, 0xe6, 0xbe, 0x73, 0x62,
-            0x74, 0x8a, 0x82, 0x4f, 0x0e, 0xdf, 0x7c, 0xde, 0x7c, 0x4d, 0xaf, 0x15, 0x71, 0xbc, 0x98, 0x74, 0x9c, 0x85, 0x38, 0xa6, 0x69,
-            0x0d, 0xe3, 0xa8, 0x98, 0xfb, 0x70, 0xf4, 0x57, 0x96, 0x6c, 0x99, 0x25, 0x44, 0x2e, 0x58, 0x66, 0x89, 0x0c, 0x94, 0x66, 0x96,
-            0x74, 0x64, 0x12, 0x82, 0xc7, 0x32, 0xec, 0x30, 0xd2, 0xec, 0x4b, 0xfa, 0xc6, 0xbc, 0x86, 0x4e, 0xf3, 0x58, 0xa7, 0x62, 0xb6,
-            0xbe, 0xc6, 0x80, 0x61, 0x1e, 0x38, 0xc5, 0xb2, 0xd0, 0xcb, 0x3f, 0x46, 0xff, 0xf2, 0x5a, 0xd8, 0xd2, 0xb2, 0xa8, 0xf5, 0xdc,
-            0xb6, 0xea, 0xfe, 0x89, 0xfc, 0xa8, 0x98, 0x14, 0x58, 0x72, 0xf1, 0x41, 0x77, 0x8b, 0xec, 0xb8, 0x71, 0x4c, 0xf0, 0xd3, 0xed,
-            0x99, 0x70, 0x04, 0xbe, 0xcf, 0x3b, 0x46, 0x22, 0x60, 0x41, 0x65, 0xf9, 0x24, 0x60, 0x82, 0x6d, 0x2f, 0xc6, 0x6e, 0x18, 0xf1,
-            0x23, 0xd2, 0x3f, 0x02, 0x89, 0x9e, 0x91, 0x98, 0x7a, 0x11, 0x5f, 0x9d, 0xf9, 0x08, 0xd6, 0xfd, 0xee, 0xaa, 0x57, 0xb9, 0x80,
-            0x7a, 0xde, 0x48, 0x56, 0xd8, 0x6a, 0x41, 0x04, 0x39, 0xc7, 0x27, 0xb0, 0xcc, 0xe4, 0xcc, 0x0a, 0x75, 0x64, 0x09, 0xdf, 0x04,
-            0x86, 0x75, 0x36, 0x2e, 0xbe, 0x26, 0xac, 0x20, 0x20, 0x94, 0x37, 0xe1, 0xd8, 0x01, 0x7c, 0x70, 0x34, 0x6b, 0x6d, 0xdd, 0x3f,
-            0xeb, 0x29, 0x41, 0x85, 0xb3, 0x5d, 0xfa, 0x17, 0xad, 0xba, 0xf1, 0x83, 0x8a, 0x59, 0x41, 0x94, 0xb4, 0xed, 0x45, 0xdd, 0x1d,
-            0xd8, 0x54, 0xc4, 0xd0, 0x2a, 0xf3, 0x06, 0x34, 0xec, 0xa8, 0x82, 0x00, 0xf4, 0x6b, 0xa0, 0x67, 0xf6, 0x07, 0x39, 0xb7, 0x0a,
-            0xf6, 0x4a, 0xa6, 0x13, 0x71, 0x28, 0x5c, 0x50, 0x2a, 0xe9, 0x3f, 0xf3, 0x95, 0xa2, 0xdf, 0x86, 0x76, 0x5d, 0xf2, 0xdd, 0xea,
-            0x20, 0x5d, 0xed, 0x21, 0xcd, 0xb6, 0xa5, 0x7d, 0x22, 0x92, 0x76, 0x5e, 0x06, 0x50, 0x94, 0x2c, 0xf5, 0xce, 0xff, 0x09, 0x68,
-            0xa0, 0xe5, 0xaf, 0x11, 0x19, 0x1b, 0x47, 0x6d, 0x35, 0x5a, 0xc6, 0x99, 0x5d, 0xbf, 0x98, 0xe9, 0x12, 0xbe, 0x0a, 0xda, 0x6d,
-            0x5e, 0x32, 0x7d, 0xf2, 0x61, 0x83, 0x03, 0xaf, 0xa9, 0xe1, 0x71, 0x7b, 0x95, 0xa1, 0x34, 0xf8, 0xd6, 0xa7, 0x81, 0x5b, 0x7b,
-            0xe5, 0x9b, 0xda, 0x72, 0x01, 0xea, 0x93, 0x47, 0x95, 0xe6, 0xf0, 0xd7, 0xf5, 0x03, 0xa5, 0x12, 0x81, 0xec, 0xc4, 0x73, 0x53,
-            0xdf, 0xaa, 0xc0, 0x44, 0x31, 0x83, 0x22, 0x91, 0x48, 0x23, 0x67, 0x74, 0x04, 0x93, 0xb3, 0x20, 0x6d, 0x66, 0x7a, 0xd5, 0x33,
-            0xac, 0x99, 0x5e, 0xa4, 0x8c, 0xf4, 0x32, 0x38, 0x6f, 0xf2, 0x3a, 0x87, 0x4e, 0x93, 0x89, 0x31, 0xc0, 0xe0, 0xdd, 0xf4, 0x27,
-            0xec, 0x54, 0xf4, 0x4a, 0x91, 0x49, 0x28, 0x22, 0x71, 0x7b, 0x99, 0xd7, 0xd8, 0x55, 0xcc, 0xd3, 0xbb, 0x1f, 0x03, 0x61, 0xcd,
-            0xf3, 0x25, 0xdf, 0xbe, 0x65, 0x1b, 0x01, 0xe4, 0x3d, 0x6d, 0xdf, 0x43, 0xac, 0xcf, 0xfc, 0x76, 0xb0, 0x73, 0x78, 0x61, 0x7c,
-            0x4c, 0x3d, 0x91, 0xbb, 0x3e, 0x68, 0x93, 0xc5, 0x01, 0x61, 0x4b, 0xb8, 0x71, 0xd1, 0x74, 0x96, 0xf3, 0x86, 0x37, 0x5f, 0x82,
-            0x5d, 0x79, 0xd0, 0xb3, 0xd4, 0xf7, 0x12, 0x78, 0x6a, 0x65, 0x7e, 0xe6, 0x2f, 0xd5, 0xb7, 0xa3, 0x2d, 0xd7, 0xb6, 0x81, 0xcc,
-            0xb5, 0xd4, 0x5a, 0xf2, 0x4e, 0x84, 0xcd, 0xd4, 0x78, 0x8e, 0x4e, 0xed, 0x0e, 0x99, 0x1b, 0x14, 0xd3, 0x03, 0x6c, 0x1c, 0x88,
-            0xd0, 0x5c, 0xe8, 0xbc, 0x6c, 0x8c, 0x51, 0xfb, 0x5e, 0xcb, 0xa3, 0x87, 0xad, 0x30, 0x54, 0x3d, 0xed, 0x25, 0xa4, 0xa4, 0x9f,
-            0xfa, 0x4f, 0x4c, 0x83, 0x84, 0xb6, 0x73, 0xe6, 0x84, 0xa0, 0x33, 0xd0, 0x72, 0x4b, 0xaf, 0xbb, 0x25, 0xed, 0x0d, 0xa3, 0xef,
-            0xdd, 0xc0, 0x0b, 0x2b, 0x64, 0x58, 0xb3, 0x80, 0x48, 0xaa, 0x95, 0x38, 0x3e, 0x25, 0x40, 0x8b, 0xd5, 0x61, 0xd0, 0xf0, 0x36,
-            0xca, 0xde, 0x32, 0x55, 0xeb, 0x16, 0xc0, 0x3f, 0xb0, 0xb7, 0x9c, 0x34, 0x36, 0x75, 0x52, 0x47, 0x53, 0xb7, 0x63, 0x2d, 0x6b,
-            0x5b, 0x17, 0xd5, 0xe5, 0x3b, 0xa4, 0xd0, 0xf0, 0x92, 0x3c, 0xb6, 0x48, 0x9a, 0xd1, 0x24, 0x0b, 0x5f, 0x96, 0x85, 0x9c, 0x60,
-            0x1b, 0x8f, 0x1e, 0x4d, 0xa0, 0x15, 0x8f, 0x81, 0x2d, 0xcc, 0x86, 0x5e, 0xba, 0xba, 0xba, 0x8f, 0xd7, 0xf7, 0x41, 0x38, 0x38,
-            0x20, 0xe5, 0xa6, 0x4e, 0x73, 0xea, 0xc5, 0x72, 0xcf, 0x5e, 0x6d, 0xae, 0x5c, 0x29, 0x6e, 0x3a, 0x4c, 0xcb, 0x90, 0x2c, 0xc4,
-            0xa7, 0x93, 0xd4, 0x86, 0xe8, 0xc3, 0xb6, 0x0d, 0xc7, 0xaa, 0x40, 0x3f, 0x00, 0xc3, 0xa5, 0x47, 0xd5, 0xc7, 0xb1, 0x87, 0xf4,
-            0x05, 0x3b, 0x6d, 0x89, 0x8f, 0x8b, 0x30, 0x05, 0x11, 0x56, 0x50, 0xab, 0x9a, 0x0e, 0x7e, 0xa8, 0xf9, 0x85, 0x2c, 0xb6, 0x27,
-            0x26, 0xe5, 0xb4, 0xe9, 0xab, 0x96, 0x87, 0x72, 0xbd, 0x09, 0x93, 0x3d, 0x86, 0x65, 0x6c, 0x72, 0xc3, 0x87, 0xf2, 0x1b, 0xe8,
-            0x17, 0x59, 0x17, 0xe5, 0xad, 0x22, 0x9d, 0x6e, 0x02, 0x7c, 0x70, 0xe9, 0xf2, 0x00, 0xc5, 0xac, 0xd7, 0x5d, 0x92, 0x8e, 0x15,
-            0x90, 0xe0, 0x29, 0xb5, 0xfd, 0x4a, 0x92, 0x2f, 0xfc, 0xa7, 0xdc, 0x55, 0xff, 0x60, 0xab, 0xf3, 0x8a, 0x61, 0x98, 0x80, 0x68,
-            0x7b, 0xfc, 0xb0, 0x08, 0x07, 0x12, 0xbb, 0x32, 0x3f, 0xf7, 0x8d, 0x7a, 0xeb, 0x2b, 0x3b, 0x79, 0xc8, 0xe9, 0x14, 0xe8, 0xc5,
-            0x7e, 0x83, 0xf6, 0xb9, 0x95, 0xfa, 0xad, 0x3c, 0x9d, 0xf5, 0xec, 0xe8, 0xd9, 0x13, 0x8f, 0x32, 0xc2, 0xbe, 0x4c, 0x2e, 0x28,
-            0x5d, 0x4f, 0x1d, 0xe2, 0xe7, 0xa0, 0xda, 0xf8, 0x96, 0xb0, 0x2f, 0x15, 0xc1, 0xc8, 0xc0, 0x51, 0xa1, 0xe1, 0xfb, 0x42, 0x05,
-            0xee, 0xa5, 0x66, 0x9d, 0x38, 0x87, 0x61, 0x72, 0xbc, 0x69, 0x36, 0xa3, 0x89, 0xbc, 0x43, 0x1b, 0x14, 0x64, 0xe9, 0xad, 0x79,
-            0xc8, 0x62, 0xdf, 0x3f, 0xc4, 0xf8, 0x52, 0xfc, 0x5c, 0xae, 0xa1, 0x1a, 0x95, 0xd4, 0x9f, 0xe8, 0x28, 0x6d, 0xc2, 0xbe, 0x9a,
-            0xc9, 0xa1, 0x20, 0x0e, 0x67, 0x6a, 0x90, 0x53, 0x49, 0x2f, 0xfd, 0x12, 0x69, 0xf8, 0xac, 0xf5, 0x40, 0x19, 0x53, 0x1f, 0x7f,
-            0x74, 0x89, 0xf5, 0x44, 0xa3, 0x36, 0x4f, 0x19, 0x01, 0x9d, 0x10, 0xaa, 0x81, 0xc2, 0x67, 0x6e, 0x50, 0xab, 0xe2, 0xfb, 0x7a,
-            0x82, 0xe8, 0x0d, 0x4f, 0xd9, 0x65, 0x37, 0x88, 0x83, 0xa9, 0x83, 0xe3, 0x5c, 0x89, 0x38, 0xfe, 0xf5, 0xac, 0x5a, 0x6f, 0x22,
-            0x3a, 0xcf, 0x6c, 0x6d, 0x48, 0xd2, 0x1b, 0xf8, 0x18, 0x2c, 0xf0, 0xbb, 0xc3, 0xcb, 0x8b, 0x71, 0xca, 0xbb, 0xa5, 0xdc, 0x6e,
-            0x14, 0x45, 0x75, 0x1b, 0x19, 0x60, 0xdc, 0x5b, 0xc7, 0x1c, 0x96, 0xba, 0x80, 0x63, 0x6a, 0x55, 0x6d, 0x07, 0xe2, 0xf0, 0x7a,
-            0x2c, 0x6b, 0xa8, 0xc2, 0x7f, 0xcc, 0xdd, 0x26, 0xb4, 0x20, 0x79, 0x83, 0x74, 0x55, 0x90, 0xbe, 0x8f, 0x9a, 0x4f, 0xd4, 0x9f,
-            0x65, 0xd4, 0x20, 0x34, 0x1f, 0x5d, 0x2b, 0xc5, 0x18, 0x69, 0xa8, 0xbc, 0x69, 0xbe, 0xa5, 0xb0, 0xde, 0x27, 0xcf, 0x1f, 0x99,
-            0x75, 0x6c, 0x66, 0xd3, 0x84, 0x89, 0x27, 0x79, 0xe7, 0x22, 0x56, 0xe8, 0x4f, 0x04, 0x2f, 0x4c, 0xf7, 0xde, 0x43, 0x1b, 0x75,
-            0xe0, 0xbb, 0x86, 0x1f, 0xa0, 0x01, 0xc1, 0x2c, 0x9b, 0x4d, 0xf6, 0x92, 0xdb, 0x96, 0x1e, 0x9c, 0x04, 0x32, 0x62, 0xd6, 0xb2,
-            0x47, 0xdd, 0xbb, 0x19, 0xde, 0x78, 0x72, 0x00, 0x62, 0x3f, 0xa4, 0x27, 0xf8, 0x78, 0x2b, 0x58, 0x63, 0xd2, 0x93, 0x1c, 0x1d,
-            0xd1, 0x98, 0x89, 0x4a, 0x69, 0x43, 0x5a, 0x5e, 0x05, 0x93, 0x75, 0x6f, 0x2c, 0x70, 0xb7, 0x05, 0x04, 0xf5, 0xb9, 0x3b, 0xf9,
-            0xab, 0x8c, 0x3d, 0xc6, 0xbe, 0x06, 0x54, 0xe9, 0x06, 0xb1, 0x5f, 0xdd, 0x31, 0xec, 0xd8, 0x67, 0x6f, 0x38, 0xf5, 0x84, 0xf5,
-            0x75, 0xf3, 0xa1, 0x58, 0xfa, 0x22, 0x6b, 0x4c, 0xf4, 0xc3, 0xe5, 0xea, 0x25, 0xf6, 0x9f, 0x4b, 0x82, 0x62, 0x50, 0x27, 0x02,
-            0x8a, 0xf4, 0x00, 0xc4, 0xbc, 0x23, 0x5c, 0x0f, 0x03, 0xed, 0xa1, 0x37, 0x94, 0xcd, 0xcd, 0x33, 0x7a, 0xf8, 0x93, 0x81, 0x21,
-            0xac, 0x53, 0x35, 0xba, 0x27, 0x0e, 0x11, 0xb6, 0x9d, 0xba, 0x0e, 0x8b, 0x14, 0x6a, 0x71, 0xfc, 0x22, 0x20, 0x5a, 0xe4, 0x3e,
-            0xbc, 0xf3, 0xd5, 0x60, 0xa2, 0x52, 0xbc, 0x4d, 0xab, 0x06, 0x32, 0x32, 0xb4, 0xd7, 0x41, 0xfa, 0x4f, 0x7d, 0x05, 0xb5, 0x78,
-            0xa8, 0x3d, 0xaf, 0x9b, 0xef, 0x5e, 0x02, 0xb5, 0x56, 0x20, 0xe0, 0x08, 0xc0, 0x33, 0x49, 0xa8, 0x0d, 0xc0, 0x41, 0x2f, 0x1c,
-            0x7a, 0xa8, 0x21, 0xbb, 0x3b, 0x76, 0x8b, 0x85, 0x8f, 0x3d, 0x2c, 0x9c, 0x18, 0x84, 0xcd, 0x63, 0x4f, 0x7f, 0xde, 0x31, 0xb1,
-            0xe6, 0x50, 0xe0, 0xdb, 0xa9, 0xed, 0x89, 0xd4, 0xee, 0xa6, 0x3f, 0xd6, 0x08, 0x29, 0x45, 0xf7, 0x10, 0xbd, 0x4c, 0x04, 0x22,
-            0xcc, 0x1d, 0x68, 0x54, 0x98, 0xf2, 0x9d, 0x7d, 0x03, 0xdc, 0xff, 0x80, 0xd3, 0x93, 0x48, 0xbe, 0x72, 0x97, 0x4f, 0x60, 0xa8,
-            0xe4, 0x11, 0x33, 0xfb, 0xf8, 0x15, 0x21, 0x1e, 0xb0, 0x22, 0x7c, 0x20, 0xd2, 0x6e, 0x01, 0xaf, 0x90, 0xd9, 0x47, 0xa9, 0xb5,
-            0xce, 0xb1, 0xdf, 0xd8, 0xd2, 0xaf, 0x62, 0x80, 0x22, 0x58, 0x9a, 0x39, 0x6c, 0xbb, 0x21, 0x56, 0xf1, 0x1b, 0x1c, 0xba, 0x13,
-            0x8e, 0x8d, 0xea, 0xc2, 0x5b, 0x69, 0x66, 0xe7, 0x95, 0x75, 0x57, 0x1e, 0xf4, 0x31, 0x97, 0xd5, 0x29, 0x19, 0x5c, 0xf5, 0x98,
-            0x09, 0x86, 0x40, 0xbf, 0xdd, 0xb6, 0x4d, 0xde, 0x98, 0xc1, 0xa3, 0x92, 0x92, 0xc0, 0x5d, 0xd5, 0x30, 0xc9, 0xab, 0x80, 0x09,
-            0x7f, 0x14, 0x05, 0x9d, 0x33, 0x11, 0x53, 0xfc, 0xba, 0x9d, 0xbe, 0x1d, 0x33, 0xda, 0xa3, 0x98, 0x6b, 0x74, 0x95, 0x88, 0xba,
-            0x80, 0x57, 0xc0, 0x07, 0xd9, 0x08, 0x3f, 0x3a, 0x39, 0x5f, 0xb8, 0xe9, 0x61, 0x9a, 0xdd, 0x59, 0xb2, 0x8e, 0xa1, 0xeb, 0x4b,
-            0x7c, 0xd5, 0x0e, 0x07, 0xed, 0x24, 0x41, 0x34, 0x03, 0x23, 0x75, 0x8e, 0x7e, 0xb7, 0xdb, 0x95, 0xd2, 0xd7, 0x54, 0x56, 0x34,
-            0xc9, 0x5d, 0xf8, 0xdf, 0xc1, 0x94, 0xaa, 0x59, 0xcc, 0x60, 0xfa, 0xe8, 0x08, 0x2a, 0x1a, 0xdc, 0x03, 0xab, 0xf7, 0xf3, 0x1b,
-            0xfa, 0x3a, 0xf8, 0x8e, 0x02, 0x8a, 0x2e, 0x2b, 0x50, 0x4b, 0x7d, 0x92, 0x98, 0x81, 0x35, 0x75, 0xba, 0xa3, 0xd5, 0xe9, 0x70,
-            0x27, 0xce, 0xc2, 0xe9, 0xe8, 0x96, 0xff, 0x94, 0x7c, 0x53, 0xe0, 0x38, 0x0b, 0xcc, 0x8d, 0xfe, 0xce, 0x3a, 0x94, 0x82, 0xc2,
-            0xca, 0x78, 0xa7, 0x3e, 0x62, 0x32, 0x9b, 0x61, 0xb0, 0x90, 0x1e, 0x09, 0xa0, 0x75, 0x04, 0x43, 0x3a, 0x70, 0x65, 0x04, 0x0c,
-            0x9f, 0x22, 0xac, 0x0a, 0x7c, 0xe1, 0x62, 0x39, 0x13, 0xab, 0xe4, 0xfc, 0x1d, 0x1b, 0xcf, 0x8f, 0x10, 0x31, 0x00, 0x75, 0xfd,
-            0x6a, 0x60, 0x8d, 0x67, 0x9d, 0x58, 0x31, 0x1a, 0x74, 0x37, 0x98, 0x19, 0x46, 0x47, 0xb9, 0xa8, 0x8f, 0xbd, 0x39, 0x0e, 0xbd,
-            0xda, 0x86, 0xbc, 0x97, 0xc4, 0x68, 0x9c, 0xca, 0x82, 0x2c, 0x74, 0xd7, 0x78, 0xa4, 0x69, 0xd1, 0x34, 0x8f, 0x57, 0x43, 0xb9,
-            0x47, 0x02, 0xe5, 0x29, 0x58, 0xda, 0x51, 0x0c, 0x13, 0x16, 0x24, 0x24, 0x79, 0xbe, 0xb4, 0x6e, 0xf5, 0x5d, 0xc7, 0xd7, 0xe9,
-            0xab, 0x1a, 0x13, 0x19, 0x97, 0x06, 0x97, 0x8b, 0xf9, 0xd0, 0x37, 0xcb, 0x17, 0x44, 0x85, 0xa9, 0x18, 0x4d, 0x85, 0x76, 0xee,
-            0x9b, 0xd6, 0x5c, 0x8e, 0x24, 0x9f, 0x5c, 0xf3, 0xc2, 0xed, 0x6e, 0xc5, 0x18, 0xfa, 0xc1, 0x14, 0x5a, 0xf0, 0xe1, 0xc0, 0xdb,
-            0x26, 0x1f, 0xe4, 0xd9, 0x7d, 0x79, 0xcc, 0xb3, 0x02, 0x72, 0x99, 0x60, 0xa4, 0xec, 0x2f, 0x78, 0xb8, 0xa0, 0xd1, 0xf6, 0x90,
-            0x03, 0x08, 0x09, 0xde, 0xc4, 0xf9, 0xa6, 0x6f, 0x7f, 0x40, 0x62, 0xa7, 0x40, 0x10, 0xce, 0xd6, 0x90, 0x51, 0x2e, 0x8c, 0x81,
-            0x57, 0xc6, 0x62, 0x04, 0x87, 0x83, 0xb7, 0x01, 0x11, 0xff, 0xa8, 0xc1, 0xc7, 0x8a, 0xcd, 0x2a, 0xed, 0x96, 0x57, 0xd5, 0x08,
-            0xd9, 0xbf, 0xd3, 0x66, 0x37, 0xb0, 0x3f, 0x2e, 0x66, 0x1f, 0x4d, 0xc9, 0xdd, 0x95, 0x2d, 0x37, 0x8e, 0xc0, 0xf2, 0xdc, 0xba,
-            0x66, 0xea, 0x70, 0x3a, 0x71, 0x21, 0x49, 0x00, 0x9c, 0x0c, 0xcd, 0xb3, 0x34, 0x29, 0x11, 0xb6, 0x90, 0xd2, 0x37, 0x0b, 0xfe,
-            0x5f, 0x5d, 0x5e, 0x5f, 0x7a, 0x7b, 0x21, 0xb9, 0x28, 0x87, 0x0b, 0xd8, 0xc2, 0x41, 0xed, 0x93, 0x64, 0x32, 0xde, 0xbd, 0x6a,
-            0xaa, 0x1e, 0x35, 0x6a, 0x95, 0xde, 0x53, 0x4d, 0xb9, 0x05, 0xec, 0xba, 0xeb, 0xb1, 0x41, 0x4c, 0xb4, 0xa5, 0xa5, 0x87, 0x9b,
-            0x54, 0x53, 0xc1, 0x2c, 0x01, 0x86, 0x11, 0x94, 0x5f, 0xfe, 0xc1, 0x45, 0x8d, 0x9d, 0x3d, 0x9d, 0x13, 0x00, 0x00, 0x81, 0x33,
-            0x07, 0xae, 0x0f, 0xd5, 0x7b, 0xab, 0xa9, 0xd7, 0x24, 0xd3, 0xfe, 0xb3, 0x7e, 0x2f, 0x89, 0x92, 0xbe, 0xbe, 0x3e, 0x27, 0x92,
-            0xcd, 0x04, 0x52, 0x61, 0x82, 0x2a, 0x95, 0x6e, 0xe4, 0x7b, 0xdc, 0x16, 0x19, 0x3a, 0x88, 0xd2, 0xe7, 0xdf, 0xf7, 0xae, 0x3a,
-            0xd5, 0x66, 0x91, 0x94, 0x5b, 0x54, 0xa7, 0x9e, 0xf2, 0xd3, 0x51, 0x25, 0x12, 0xf1, 0xd2, 0x1d, 0x8b, 0xd9, 0xf3, 0xf3, 0x75,
-            0xc4, 0xce, 0xde, 0x09, 0xe4, 0xd5, 0x23, 0x4e, 0x1e, 0xf4, 0x99, 0x60, 0x3d, 0x5d, 0x82, 0xb0, 0x31, 0x2a, 0xbf, 0xf6, 0x10,
-            0xea, 0xb6, 0xae, 0x18, 0xb8, 0xfb, 0x50, 0xc7, 0x96, 0x28, 0x7e, 0x5f, 0x6f, 0xd5, 0xf5, 0x6d, 0x6b, 0xfe, 0x24, 0x82, 0xe2,
-            0xbd, 0xee, 0x55, 0xd0, 0x27, 0xc8, 0x28, 0x02, 0x98, 0x41, 0x8d, 0x04, 0x2b, 0x55, 0xc0, 0x57, 0x4c, 0x87, 0x6f, 0x36, 0x84,
-            0xfb, 0x71, 0x10, 0xae, 0xed, 0x71, 0x06, 0x81, 0x03, 0xcc, 0x90, 0x26, 0xa4, 0xd3, 0x3a, 0x30, 0xe8, 0x60, 0xbf, 0x3c, 0xa7,
-            0xe1, 0x0d, 0x42, 0x0a, 0xf4, 0x21, 0xbb, 0xf4, 0x82, 0xe5, 0x83, 0x5d, 0x85, 0xa6, 0xe3, 0x2f, 0x9c, 0xfe, 0x36, 0xc6, 0xcb,
-            0x67, 0x27, 0xcf, 0x86, 0x2d, 0x37, 0xe0, 0x27, 0x20, 0x16, 0x34, 0x6a, 0x5e, 0xd5, 0x56, 0x27, 0x4a, 0x18, 0x95, 0xb8, 0xd5,
-            0x0c, 0xdc, 0xf1, 0x2e, 0x53, 0xf1, 0x48, 0x6e, 0xdb, 0xe9, 0x62, 0x2e, 0x67, 0x53, 0x1f, 0xca, 0x65, 0x93, 0xab, 0x99, 0xca,
-            0x00, 0x17, 0x06, 0x87, 0x53, 0x01, 0x09, 0x80, 0xd7, 0x00, 0x07, 0x0b, 0x01, 0x00, 0x01, 0x23, 0x03, 0x01, 0x01, 0x05, 0x5d,
-            0x00, 0x10, 0x00, 0x00, 0x0c, 0x81, 0x9b, 0x0a, 0x01, 0xa0, 0xee, 0xa0, 0x06, 0x00, 0x00};
-        Assert (sizeof (ksample_zip_7z_) == 2157);
-#if qStroika_HasComponent_LZMA
-        Archive::Reader::Ptr reader = Archive::_7z::Reader::New (
-            Streams::ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (span{ksample_zip_7z_})));
-        EXPECT_EQ (reader.GetContainedFiles (), (Containers::Set<String>{"sample_zip/BlockAllocation-Valgrind.supp", "sample_zip/Common-Valgrind.supp",
-                                                                         "sample_zip/TODO.txt", "sample_zip/Tests-Description.txt"}));
-
-        {
-            Memory::BLOB todo = reader.GetData ("sample_zip/TODO.txt");
-            EXPECT_EQ (todo.size (), 243u);
-            EXPECT_EQ (reader.GetData ("sample_zip/BlockAllocation-Valgrind.supp").size (), 4296u);
-            EXPECT_EQ (reader.GetData ("sample_zip/Common-Valgrind.supp").size (), 1661u);
-            EXPECT_EQ (reader.GetData ("sample_zip/Tests-Description.txt").size (), 1934u);
-            EXPECT_EQ (reader.GetData ("sample_zip/TODO.txt"), todo); // the same again, after reading others
-            EXPECT_TRUE (BinaryToText::Reader::New (todo.As<InputStream::Ptr<byte>> ()).ReadAll ().Contains ("Once any of the ThreadSafetyBuiltinObject tests work - with the locking stuff - add more concrete tyeps"));
-            EXPECT_TRUE (
-                BinaryToText::Reader::New (reader.GetData ("sample_zip/Tests-Description.txt").As<InputStream::Ptr<byte>> ()).ReadAll ().Contains ("[30]\tFoundation::DataExchange::Other"));
-            EXPECT_THROW (reader.GetData ("file-not-found"), runtime_error);
-
-            // the stream's own exception reaches the caller, and the reader still works after it
-            auto failing = [&] () {
-                return Memory::MakeSharedPtr<FailingInputStreamRep_> (
-                    ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (span{ksample_zip_7z_})));
-            };
-            {
-                // opening: the header, at the end
-                auto in     = failing ();
-                in->fFailAt = pair{sizeof (ksample_zip_7z_) - 1, sizeof (ksample_zip_7z_)};
-                EXPECT_THROW (Archive::_7z::Reader::New (InputStream::Ptr<byte>{in}), StreamFailed_);
-            }
-            {
-                // reading: the packed files, after the 32-byte signature header
-                auto                 in = failing ();
-                Archive::Reader::Ptr r  = Archive::_7z::Reader::New (InputStream::Ptr<byte>{in});
-                in->fFailAt             = pair{32u, 33u};
-                EXPECT_THROW (r.GetData ("sample_zip/TODO.txt"), StreamFailed_);
-                EXPECT_EQ (r.GetData ("sample_zip/TODO.txt"), todo);
-            }
-        }
-        // not an archive (no signature), and one cut short
-        for (span<const uint8_t> notAnArchive : {span{ksample_zip_7z_}.last (100), span{ksample_zip_7z_}.first (1000)}) {
-            EXPECT_THROW (Archive::_7z::Reader::New (ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (notAnArchive))),
-                          BadFormatException);
-        }
-        {
-            // a PPMd-compressed archive: 7za a -m0=PPMd ppmd.7z ppmd.txt
-            static constexpr uint8_t kPPMd_7z_[] = {
-                0x37, 0x7a, 0xbc, 0xaf, 0x27, 0x1c, 0x00, 0x04, 0x62, 0x4d, 0x40, 0xde, 0x2c, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-                0x00, 0x5a, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0xa3, 0xd6, 0x0d, 0x6a, 0x00, 0x50, 0x01, 0xe2, 0xfb, 0xf5,
-                0x17, 0x7f, 0xf7, 0x48, 0x03, 0x71, 0xc2, 0xf5, 0xf2, 0x2d, 0x11, 0xa7, 0xa0, 0x43, 0xc0, 0xcb, 0x8a, 0x28, 0xec,
-                0xd2, 0x43, 0xd7, 0x74, 0x94, 0x66, 0xc0, 0x56, 0x80, 0x3c, 0xc6, 0xcb, 0x09, 0x27, 0xb2, 0x29, 0xd9, 0x8e, 0x00,
-                0x01, 0x04, 0x06, 0x00, 0x01, 0x09, 0x2c, 0x00, 0x07, 0x0b, 0x01, 0x00, 0x01, 0x23, 0x03, 0x04, 0x01, 0x05, 0x06,
-                0x00, 0x00, 0x01, 0x00, 0x0c, 0x2e, 0x00, 0x08, 0x0a, 0x01, 0x2a, 0xc7, 0x84, 0x7a, 0x00, 0x00, 0x05, 0x01, 0x19,
-                0x06, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x11, 0x13, 0x00, 0x70, 0x00, 0x70, 0x00, 0x6d, 0x00, 0x64, 0x00, 0x2e,
-                0x00, 0x74, 0x00, 0x78, 0x00, 0x74, 0x00, 0x00, 0x00, 0x19, 0x00, 0x14, 0x0a, 0x01, 0x00, 0x1e, 0xc3, 0x49, 0xb9,
-                0xc2, 0x73, 0xdd, 0x01, 0x15, 0x06, 0x01, 0x00, 0x20, 0x80, 0xb4, 0x81, 0x00, 0x00};
-            Assert (sizeof (kPPMd_7z_) == 166);
-            Archive::Reader::Ptr r =
-                Archive::_7z::Reader::New (ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (span{kPPMd_7z_})));
-            EXPECT_EQ (r.GetContainedFiles (), (Containers::Set<String>{"ppmd.txt"}));
-            EXPECT_EQ (BinaryToText::Reader::New (r.GetData ("ppmd.txt").As<InputStream::Ptr<byte>> ()).ReadAll (),
-                       String{"PPMd suits text: 7-Zip picks it for -m0=PPMd.\n"});
-        }
-#else
-        GTEST_SKIP () << "built without LZMA";
-#endif
+        return EndianConverter<uint32_t> (n, GetEndianness (), Endian::eLittle);
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test2_ZipArchive_)
-    {
-        Debug::TraceContextBumper ctx{"Test2_ZipArchive_"};
-        // od sample_zip.zip -t x1 -w32 | sed 's/ /,0x/g'
-        // then strip first column manually, and leading ,
-        [[maybe_unused]] static constexpr uint8_t ksample_zip_[] = {
-            0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x00, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x50,
-            0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0xb9, 0x17, 0x5d, 0x58, 0x3f, 0x03, 0x00, 0x00,
-            0xc8, 0x10, 0x00, 0x00, 0x28, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x42, 0x6c,
-            0x6f, 0x63, 0x6b, 0x41, 0x6c, 0x6c, 0x6f, 0x63, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x2d, 0x56, 0x61, 0x6c, 0x67, 0x72, 0x69, 0x6e,
-            0x64, 0x2e, 0x73, 0x75, 0x70, 0x70, 0xd5, 0x57, 0x4b, 0x6f, 0xdb, 0x30, 0x0c, 0xbe, 0x17, 0xe8, 0x7f, 0xe8, 0x39, 0xc5, 0x82,
-            0xd8, 0xcb, 0xc3, 0xdd, 0xcd, 0x49, 0xdc, 0xce, 0xa8, 0xf3, 0x40, 0x9c, 0xa1, 0xc0, 0x2e, 0x84, 0x6a, 0x33, 0x8d, 0x10, 0xcb,
-            0xf2, 0x24, 0x39, 0x5b, 0x36, 0xec, 0xbf, 0x8f, 0x72, 0x1e, 0x6d, 0x83, 0x6c, 0xe8, 0xb6, 0xb6, 0xcb, 0x7c, 0x88, 0x65, 0x4a,
-            0x94, 0x3e, 0x92, 0x9f, 0x48, 0xe6, 0xdb, 0xe9, 0xc9, 0xd9, 0xd9, 0xd9, 0x74, 0xce, 0x35, 0x84, 0x1a, 0xa6, 0x12, 0xe2, 0xb2,
-            0x28, 0x14, 0x6a, 0x0d, 0x97, 0x2c, 0xd3, 0x08, 0x37, 0x4c, 0xe5, 0x3c, 0xbf, 0xd3, 0xe0, 0xdf, 0xca, 0xd2, 0x40, 0x37, 0x93,
-            0xc9, 0x02, 0xfc, 0x8c, 0x5e, 0xcc, 0x70, 0x99, 0x57, 0xda, 0x03, 0x14, 0xc9, 0x1c, 0x93, 0xc5, 0xbb, 0x08, 0xd9, 0xa2, 0x92,
-            0xcc, 0xca, 0xfc, 0x9d, 0x60, 0x76, 0xd5, 0xee, 0x13, 0x3e, 0x0e, 0x3b, 0xb1, 0x51, 0x92, 0x2f, 0x98, 0xd3, 0xb8, 0x94, 0x65,
-            0x9e, 0x56, 0x1b, 0xb4, 0x49, 0x59, 0xaa, 0x95, 0x37, 0x56, 0x7c, 0xc9, 0x0c, 0x82, 0xe3, 0x5e, 0xa1, 0x21, 0x19, 0x7c, 0x30,
-            0x3c, 0x83, 0x40, 0x9c, 0x9e, 0x7c, 0x3f, 0x3d, 0xf9, 0x4b, 0x90, 0xee, 0xb3, 0xa3, 0xac, 0x55, 0x47, 0xdc, 0x9f, 0x30, 0x96,
-            0x32, 0x83, 0xda, 0x03, 0xac, 0xdd, 0x68, 0xd4, 0xbb, 0x06, 0x3f, 0xa2, 0x17, 0x8c, 0xc6, 0xd3, 0x70, 0x10, 0x7e, 0x0c, 0xfa,
-            0x70, 0x75, 0x7e, 0x0e, 0x3f, 0xc1, 0x22, 0x98, 0x49, 0xe6, 0x6f, 0x32, 0xfa, 0x7c, 0xb3, 0xe0, 0x79, 0xaa, 0xdf, 0x9d, 0x15,
-            0x52, 0x6b, 0x7e, 0x9b, 0xe1, 0xcf, 0xa0, 0x3e, 0xf4, 0xd3, 0xef, 0xe2, 0x77, 0x1b, 0x07, 0x0d, 0xa8, 0x73, 0xad, 0x58, 0xbd,
-            0xf6, 0x1c, 0x3e, 0x87, 0x51, 0x61, 0xb8, 0xe0, 0x5f, 0x51, 0xc1, 0x5f, 0x7b, 0xdf, 0x69, 0xf4, 0xe6, 0x4c, 0xb1, 0xc4, 0xa0,
-            0xd2, 0x6d, 0x9a, 0xa7, 0x63, 0xdf, 0x8a, 0x05, 0x04, 0xe3, 0xeb, 0xcf, 0x71, 0x13, 0x8e, 0x10, 0xad, 0xcc, 0x0d, 0xe3, 0x39,
-            0xa1, 0xf5, 0x68, 0x98, 0x28, 0x34, 0xe8, 0x78, 0x03, 0x56, 0x14, 0x84, 0x00, 0x22, 0x9e, 0x2f, 0x30, 0x8d, 0xb8, 0x36, 0xa1,
-            0x10, 0xc3, 0xd8, 0x81, 0xda, 0x04, 0x0b, 0x78, 0xeb, 0xa7, 0x69, 0x20, 0x9e, 0x85, 0xed, 0x2f, 0x6e, 0x8b, 0xdb, 0x8a, 0xf1,
-            0x53, 0x89, 0x79, 0x82, 0xd0, 0x97, 0xe5, 0x6d, 0xb6, 0xba, 0x37, 0xe9, 0x7f, 0xa0, 0x8e, 0xd3, 0x88, 0xcb, 0xdb, 0xf5, 0x10,
-            0x82, 0xc9, 0xf5, 0x30, 0x76, 0xc1, 0x69, 0x43, 0xcc, 0x66, 0x48, 0x81, 0xf0, 0x93, 0x84, 0x70, 0x4a, 0x15, 0x88, 0xe3, 0x0b,
-            0xc6, 0xc5, 0x54, 0xb1, 0x25, 0xd9, 0xc1, 0x32, 0xa7, 0xd5, 0x53, 0x48, 0xf7, 0xf8, 0x0a, 0x29, 0x30, 0xcc, 0x48, 0x15, 0x0e,
-            0xe3, 0x06, 0x1c, 0xb0, 0x35, 0x08, 0x02, 0x4b, 0x31, 0x2f, 0x24, 0x19, 0xa3, 0x5c, 0x12, 0x4e, 0x21, 0x20, 0x9b, 0x63, 0xe3,
-            0xd1, 0x39, 0x89, 0xdd, 0x34, 0xbc, 0xb4, 0xaa, 0xdb, 0xfc, 0x30, 0x2a, 0xac, 0x8c, 0x65, 0x61, 0xdc, 0x86, 0x61, 0x7c, 0x01,
-            0xae, 0xbb, 0x95, 0x40, 0x1f, 0x67, 0xac, 0xcc, 0x0c, 0x61, 0xe0, 0x46, 0xdb, 0xf9, 0x80, 0x9e, 0x65, 0x10, 0x1c, 0x9b, 0x97,
-            0xac, 0x0c, 0x99, 0xd0, 0x1e, 0x97, 0xba, 0x1a, 0xbd, 0x6d, 0x75, 0x79, 0xce, 0xd4, 0x2a, 0xcc, 0x8b, 0xd2, 0xac, 0x27, 0x2f,
-            0x95, 0x14, 0xe1, 0x7a, 0xe8, 0xa7, 0xac, 0x20, 0xe7, 0xf4, 0x9c, 0x60, 0x12, 0xf3, 0x63, 0xb3, 0xe5, 0x70, 0x2a, 0x69, 0xc4,
-            0x68, 0x40, 0x9b, 0x54, 0xa3, 0x09, 0xb9, 0xa5, 0xaf, 0xdb, 0xbc, 0x97, 0xec, 0xc5, 0x89, 0x57, 0xd1, 0xed, 0x49, 0x21, 0x68,
-            0x37, 0x8f, 0xde, 0x05, 0x53, 0xa8, 0x6e, 0xb8, 0x99, 0x07, 0x9f, 0x4a, 0x96, 0xd1, 0x02, 0xcb, 0x90, 0x16, 0xb8, 0xce, 0xc3,
-            0xb9, 0x1b, 0xcc, 0xb2, 0x91, 0x4a, 0x51, 0xd1, 0xb4, 0x7d, 0xc8, 0x3b, 0xcb, 0x63, 0xf6, 0x4d, 0x67, 0x53, 0xd7, 0x5c, 0x77,
-            0x6c, 0xcb, 0x28, 0x21, 0xe8, 0x33, 0xc3, 0x48, 0xa9, 0x4c, 0x4c, 0x49, 0xf0, 0xdc, 0x66, 0x25, 0xb7, 0x37, 0x60, 0xa7, 0xf4,
-            0x1e, 0xb3, 0x82, 0x0c, 0xac, 0xae, 0x7f, 0xf3, 0xf1, 0xf2, 0x7f, 0x9a, 0xc5, 0x1c, 0x17, 0xae, 0xa2, 0x51, 0xd7, 0x8f, 0x00,
-            0x86, 0xe0, 0x38, 0x5e, 0x5f, 0x4e, 0xf0, 0xce, 0x1e, 0x4b, 0x7b, 0x4e, 0x51, 0x1b, 0x0d, 0xc7, 0x17, 0x8b, 0x8b, 0xe0, 0x0b,
-            0x26, 0x65, 0x15, 0x95, 0xa6, 0x58, 0x84, 0x93, 0x32, 0xcf, 0xad, 0xaf, 0xc7, 0x46, 0xed, 0x27, 0x9b, 0xe5, 0x11, 0x66, 0x8c,
-            0x43, 0x4c, 0x72, 0x2e, 0x42, 0xb3, 0x49, 0xad, 0xa2, 0xc8, 0xd6, 0x5c, 0x81, 0xda, 0x6e, 0x1d, 0x55, 0x8a, 0x88, 0x00, 0x59,
-            0xda, 0x58, 0xdc, 0x52, 0x99, 0x47, 0xdd, 0xdf, 0x5e, 0x73, 0x05, 0x49, 0xc6, 0xf2, 0xbb, 0xf3, 0xf3, 0x67, 0x6b, 0xfd, 0x9e,
-            0x50, 0xec, 0x76, 0xe9, 0x62, 0x67, 0x51, 0xa7, 0x5b, 0xce, 0x66, 0xa8, 0x30, 0x5d, 0x97, 0x06, 0x32, 0xa1, 0x09, 0xf4, 0xd3,
-            0x21, 0xa7, 0xa3, 0x5a, 0x62, 0x20, 0x5e, 0xd7, 0x80, 0xc7, 0x3c, 0x77, 0x5b, 0x9b, 0x8a, 0xbc, 0x05, 0xe9, 0x2b, 0xc5, 0x56,
-            0x16, 0x1f, 0xe4, 0x9f, 0x5f, 0x1b, 0xda, 0x9f, 0x77, 0xd0, 0x61, 0x24, 0x6a, 0xde, 0x46, 0xf6, 0xea, 0x1e, 0xfd, 0x05, 0x6c,
-            0xb7, 0xe3, 0x97, 0x46, 0x0a, 0x12, 0x25, 0xa4, 0xb6, 0x7a, 0x08, 0x06, 0xd3, 0x27, 0x30, 0x17, 0xe4, 0xf6, 0xba, 0xd5, 0xeb,
-            0xf5, 0x97, 0xc6, 0x7c, 0xe8, 0x3e, 0xee, 0xa7, 0x68, 0xa7, 0x71, 0xdf, 0x74, 0xfe, 0x4b, 0xfc, 0x7b, 0xd9, 0xba, 0xb3, 0x61,
-            0x31, 0x75, 0x98, 0x7a, 0x3d, 0x6a, 0x0f, 0x56, 0x4f, 0x27, 0xf1, 0x4b, 0xc1, 0xfc, 0xed, 0x7e, 0xb2, 0xb6, 0xdf, 0x10, 0xd6,
-            0x06, 0xab, 0x6d, 0x0f, 0x49, 0xe6, 0x1c, 0xc3, 0x3f, 0xdd, 0x2d, 0x7d, 0x2b, 0x28, 0xa7, 0x27, 0x3f, 0x00, 0x50, 0x4b, 0x03,
-            0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0xbc, 0xd6, 0x66, 0x07, 0x57, 0x02, 0x00, 0x00, 0x7d, 0x06,
-            0x00, 0x00, 0x1f, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x43, 0x6f, 0x6d, 0x6d,
-            0x6f, 0x6e, 0x2d, 0x56, 0x61, 0x6c, 0x67, 0x72, 0x69, 0x6e, 0x64, 0x2e, 0x73, 0x75, 0x70, 0x70, 0xcd, 0x54, 0x4b, 0x4f, 0xdb,
-            0x40, 0x10, 0xbe, 0x23, 0xf1, 0x1f, 0x38, 0xb6, 0x97, 0xc8, 0x2e, 0x01, 0x02, 0x37, 0x1e, 0x46, 0x8a, 0x12, 0x20, 0xc5, 0xb4,
-            0x95, 0x5a, 0x55, 0xa3, 0xf5, 0xee, 0xc4, 0xb1, 0xb2, 0x0f, 0x77, 0x1f, 0x09, 0x51, 0xd5, 0xff, 0xde, 0x59, 0x27, 0x84, 0xbc,
-            0x50, 0xda, 0x53, 0xeb, 0x83, 0x2d, 0xcf, 0xf3, 0xdb, 0xef, 0x9b, 0x9d, 0x9f, 0x87, 0x07, 0x47, 0x47, 0x47, 0x97, 0x75, 0xcd,
-            0x2c, 0x6a, 0x2f, 0x67, 0x70, 0x65, 0xca, 0xe0, 0xe0, 0x0b, 0xb3, 0xba, 0xd2, 0x25, 0x5c, 0x16, 0x26, 0x78, 0xc8, 0xbd, 0x7d,
-            0x32, 0x37, 0x70, 0x6d, 0x04, 0x02, 0x67, 0x52, 0x46, 0x4f, 0xdf, 0x98, 0xb1, 0x83, 0x87, 0x5e, 0x93, 0x7f, 0x87, 0x8a, 0x8f,
-            0x90, 0x8f, 0x2f, 0xae, 0x8d, 0x16, 0x8d, 0x65, 0x18, 0xf4, 0x05, 0xd0, 0xe3, 0xbc, 0xf5, 0x46, 0x80, 0x84, 0x4a, 0x7b, 0xb4,
-            0x9a, 0xc9, 0xc3, 0x83, 0x5f, 0x87, 0x07, 0x5b, 0x5d, 0x8b, 0x50, 0x6e, 0x34, 0xa5, 0x4c, 0x11, 0xb3, 0xa3, 0x41, 0xa1, 0x92,
-            0xc8, 0xc6, 0x4d, 0x6f, 0x14, 0x30, 0xb4, 0x46, 0x81, 0x08, 0x96, 0xf9, 0xca, 0x68, 0xe0, 0x84, 0x6a, 0x1d, 0x44, 0x9f, 0x62,
-            0x97, 0x20, 0x14, 0xe5, 0x18, 0xfe, 0x8a, 0xe9, 0xab, 0x9e, 0xaa, 0x95, 0xbf, 0xfb, 0x73, 0x80, 0x52, 0x07, 0xe0, 0xcf, 0xcf,
-            0xe9, 0xb1, 0xc6, 0x29, 0x34, 0xe1, 0xcc, 0x1b, 0xdb, 0xe5, 0x59, 0x67, 0xf1, 0x83, 0x99, 0x1a, 0xf4, 0x26, 0xab, 0x59, 0xb9,
-            0x6b, 0xc3, 0x23, 0xd6, 0xe7, 0x90, 0x03, 0xb7, 0xd8, 0x44, 0xa8, 0xc7, 0x5e, 0xce, 0x28, 0x69, 0x47, 0x58, 0x07, 0xee, 0x80,
-            0x4b, 0xa3, 0x31, 0x5b, 0xc4, 0xa8, 0xf5, 0xa0, 0x33, 0x8b, 0x0e, 0xed, 0x04, 0x37, 0xed, 0xa7, 0xac, 0xae, 0x51, 0x8b, 0x6c,
-            0xd0, 0xe3, 0x6f, 0x7b, 0xd6, 0x1d, 0x75, 0x7f, 0xd3, 0x76, 0x46, 0xea, 0x99, 0x6a, 0xcc, 0xd2, 0xe4, 0xd6, 0x04, 0x2d, 0x1a,
-            0xd2, 0xda, 0x4f, 0x95, 0xc2, 0xce, 0xcd, 0x82, 0xc2, 0xf4, 0xc3, 0x27, 0x3d, 0x60, 0xd6, 0x61, 0xb4, 0x42, 0x26, 0x76, 0x48,
-            0x04, 0x57, 0xa1, 0xec, 0xea, 0xbe, 0x21, 0x05, 0x30, 0x8e, 0xc1, 0x55, 0xf0, 0x03, 0x6b, 0x0a, 0x56, 0xc8, 0xd9, 0xc7, 0x50,
-            0xd9, 0xf1, 0xc3, 0xf0, 0x33, 0x93, 0x25, 0x89, 0x25, 0xd6, 0xa5, 0xb8, 0x14, 0xc2, 0x76, 0x96, 0x68, 0xa6, 0xdc, 0x71, 0x55,
-            0xaf, 0x01, 0xf6, 0x69, 0xa2, 0x88, 0x98, 0x59, 0x1d, 0x34, 0xf7, 0xdd, 0x69, 0xbf, 0x48, 0xb3, 0xec, 0x26, 0xcd, 0x26, 0xfb,
-            0x83, 0x92, 0xcd, 0xa0, 0x53, 0xd9, 0xc0, 0x3b, 0x81, 0xae, 0xaa, 0xe5, 0xa2, 0xc6, 0xb6, 0x3b, 0x3a, 0xf6, 0xd1, 0x93, 0x1e,
-            0xd3, 0x1c, 0x0f, 0xab, 0xf2, 0x85, 0x9f, 0xf6, 0x2d, 0x1d, 0x6c, 0x7e, 0xf8, 0x7b, 0xa6, 0xa2, 0x8a, 0xf7, 0x79, 0x02, 0x69,
-            0x72, 0x3d, 0x62, 0x96, 0x71, 0x9a, 0x6b, 0x77, 0x9a, 0x37, 0x93, 0x9a, 0xe5, 0x27, 0xf0, 0x4f, 0xd9, 0x4b, 0xfe, 0x84, 0xbd,
-            0xe4, 0xbf, 0x66, 0xef, 0xef, 0x8a, 0x9f, 0xc4, 0xe2, 0xb1, 0xec, 0xbc, 0xc3, 0xde, 0xea, 0xa4, 0xcd, 0x8b, 0x3a, 0x73, 0x3e,
-            0x21, 0xde, 0x24, 0x1a, 0x7e, 0xf0, 0x06, 0x4a, 0xd4, 0x48, 0x75, 0x11, 0x86, 0x4c, 0x3a, 0x84, 0xe9, 0x7c, 0x1f, 0x39, 0x28,
-            0x39, 0x6f, 0x77, 0x20, 0x14, 0x41, 0xfb, 0xb0, 0xbd, 0xef, 0x76, 0x09, 0xd4, 0x6a, 0xb5, 0x56, 0xe6, 0x40, 0x56, 0x05, 0x0f,
-            0x56, 0x42, 0xcd, 0x9c, 0x43, 0x07, 0xce, 0xd0, 0x35, 0x2b, 0x98, 0x80, 0x09, 0x93, 0x01, 0xe7, 0x8d, 0x3d, 0x13, 0x82, 0x50,
-            0x0e, 0x0d, 0x28, 0x36, 0x2b, 0x36, 0x16, 0xda, 0x80, 0x8e, 0x32, 0x5f, 0x00, 0x8e, 0x2e, 0xbd, 0x72, 0xe5, 0x3b, 0x45, 0xaf,
-            0x6f, 0xc9, 0xf7, 0x16, 0x7d, 0x60, 0x24, 0xec, 0xfb, 0x25, 0x86, 0x18, 0x10, 0x9d, 0x2b, 0x4b, 0x38, 0x76, 0x07, 0x4b, 0x7d,
-            0x75, 0x74, 0xee, 0x74, 0xfc, 0x08, 0x68, 0x67, 0x6f, 0xa4, 0x30, 0xcb, 0x47, 0x4b, 0x17, 0x19, 0x1c, 0x08, 0xed, 0x22, 0xe2,
-            0x91, 0x71, 0xbe, 0x98, 0x69, 0xe2, 0xbe, 0x0d, 0x76, 0x19, 0x51, 0xb2, 0x6a, 0x44, 0xcb, 0x1e, 0xfd, 0xab, 0xe5, 0xf5, 0x70,
-            0x2f, 0xdc, 0x2c, 0x74, 0xf8, 0x0d, 0x50, 0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x73,
-            0x89, 0x39, 0xc3, 0x1c, 0x02, 0x00, 0x00, 0x8e, 0x07, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65,
-            0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x54, 0x65, 0x73, 0x74, 0x73, 0x2d, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f,
-            0x6e, 0x2e, 0x74, 0x78, 0x74, 0xa5, 0x94, 0x4f, 0x73, 0xda, 0x30, 0x10, 0xc5, 0xcf, 0xcd, 0x4c, 0xbe, 0x47, 0x7b, 0xc2, 0x18,
-            0x48, 0xc1, 0x37, 0x12, 0xc8, 0x94, 0x0e, 0xff, 0x8a, 0x3d, 0x4d, 0x67, 0x32, 0x3d, 0x6c, 0x84, 0xb0, 0x55, 0x8c, 0x44, 0xd7,
-            0x52, 0x8a, 0xfb, 0xe9, 0xab, 0xb5, 0x4b, 0x28, 0xea, 0x58, 0x1c, 0xb8, 0x09, 0xed, 0x6f, 0x9f, 0xd6, 0xef, 0x49, 0x3c, 0x07,
-            0xed, 0xef, 0xef, 0x1e, 0x95, 0x91, 0x6b, 0xd0, 0x42, 0xc9, 0x28, 0x7a, 0x00, 0x96, 0x09, 0x99, 0xde, 0xde, 0x3c, 0x07, 0xa1,
-            0x53, 0xc9, 0x00, 0x81, 0x69, 0x8e, 0x45, 0x14, 0xc5, 0x1a, 0x2d, 0x54, 0x10, 0xd5, 0x71, 0x28, 0x25, 0x37, 0x22, 0x35, 0x58,
-            0xfd, 0xa4, 0x7a, 0xf7, 0xbf, 0xba, 0x06, 0x21, 0x2b, 0x95, 0xf1, 0xc1, 0xaa, 0x49, 0xc8, 0xf3, 0x32, 0x2e, 0x25, 0xcb, 0x50,
-            0x49, 0xf1, 0x9b, 0xaf, 0x47, 0xa0, 0xc1, 0xea, 0x1b, 0xa6, 0x0d, 0x72, 0x4b, 0x0d, 0x11, 0xa1, 0x24, 0xa5, 0xde, 0xb5, 0x4a,
-            0x53, 0x21, 0xb7, 0x7c, 0x3d, 0x15, 0x85, 0x26, 0xb9, 0xbb, 0x6b, 0xe5, 0x46, 0xca, 0xbc, 0xe4, 0xe5, 0xb9, 0xe8, 0xc7, 0x66,
-            0xd1, 0x25, 0x8a, 0x57, 0xd0, 0xdc, 0xf6, 0x39, 0x3a, 0x71, 0x32, 0x7d, 0xe3, 0x9e, 0x10, 0xf6, 0x7b, 0x8e, 0x24, 0xd5, 0xbf,
-            0x76, 0xbe, 0x78, 0x2b, 0xf6, 0xc7, 0xb9, 0x06, 0xcd, 0x62, 0xc3, 0xa2, 0x50, 0x4c, 0x1c, 0xf3, 0x6a, 0x07, 0xcd, 0xe4, 0x3d,
-            0xa4, 0x44, 0xb4, 0x3d, 0x84, 0xf8, 0xc1, 0xd9, 0x51, 0x29, 0x6c, 0xe2, 0x68, 0x9d, 0xe7, 0x27, 0xb0, 0xd3, 0x0c, 0x8e, 0xf8,
-            0x4f, 0xc3, 0x89, 0xf1, 0x5c, 0xa3, 0x99, 0xb5, 0xac, 0xbe, 0xb2, 0xed, 0x9e, 0xd7, 0x7e, 0x85, 0x42, 0x97, 0x5f, 0x0c, 0xaf,
-            0x15, 0x3d, 0xf9, 0xbf, 0x31, 0x9e, 0x38, 0x63, 0x9a, 0x4c, 0xb2, 0x0a, 0xeb, 0xfb, 0x30, 0x4d, 0xc4, 0xc0, 0x43, 0x28, 0xd4,
-            0x7c, 0x7d, 0x9e, 0x42, 0x18, 0x5c, 0xe2, 0xcf, 0x1c, 0x0c, 0xdb, 0x97, 0xf0, 0x93, 0x47, 0x61, 0x78, 0x91, 0x35, 0xb9, 0x16,
-            0xf5, 0xdc, 0x61, 0xe7, 0x12, 0xfc, 0x97, 0xeb, 0x7a, 0x38, 0x0d, 0x6c, 0x4b, 0x8c, 0x27, 0x9c, 0x7f, 0x8f, 0x74, 0x73, 0xc1,
-            0x72, 0xaf, 0x55, 0x6a, 0xdf, 0x45, 0x56, 0x52, 0xf9, 0x2c, 0x92, 0xfa, 0x31, 0x8d, 0x0f, 0x2c, 0x03, 0x99, 0xda, 0xa7, 0xb5,
-            0xe2, 0xb0, 0xe6, 0xd8, 0x7a, 0xb2, 0x41, 0x5b, 0xdd, 0xf7, 0x93, 0xf9, 0xa4, 0xf5, 0x39, 0x5e, 0xcc, 0x5b, 0xdf, 0x66, 0xd3,
-            0x0f, 0xd4, 0xdc, 0xf7, 0x35, 0x2f, 0x5e, 0xe8, 0xf2, 0x7e, 0x05, 0x14, 0x20, 0xf5, 0xec, 0xf8, 0x0e, 0xc3, 0x81, 0xaf, 0xc7,
-            0x0a, 0xdb, 0x2f, 0x84, 0xc3, 0x12, 0xb0, 0xa8, 0xf0, 0x4e, 0xe0, 0x3d, 0x42, 0x67, 0x35, 0xe5, 0x04, 0x36, 0x3e, 0x70, 0x66,
-            0x8e, 0x4b, 0xc6, 0xf7, 0xb4, 0x2c, 0x88, 0x0b, 0x1b, 0xb9, 0x25, 0x2a, 0xc6, 0x8b, 0x62, 0x65, 0xa4, 0xac, 0x25, 0x3b, 0x8d,
-            0x68, 0x2c, 0x52, 0xfb, 0x67, 0x51, 0xe9, 0x75, 0x1b, 0xa1, 0x24, 0x43, 0x6b, 0x5e, 0x05, 0xf5, 0x2e, 0x40, 0x31, 0x6c, 0xb8,
-            0x2e, 0xef, 0x8d, 0xb0, 0xa1, 0xc9, 0xda, 0x35, 0x6a, 0xbb, 0x6b, 0x6a, 0x3b, 0x7d, 0xb6, 0x13, 0xde, 0x64, 0x11, 0x45, 0x73,
-            0xae, 0x7f, 0x29, 0xdc, 0x52, 0xb5, 0xdf, 0x58, 0x8d, 0xa2, 0x4f, 0x49, 0xb2, 0x24, 0x66, 0xe0, 0x61, 0x12, 0x04, 0x59, 0x6c,
-            0xaa, 0x93, 0xba, 0x81, 0xcb, 0x9d, 0xa6, 0xe8, 0x3a, 0xe6, 0xcf, 0x40, 0x67, 0xb4, 0x1d, 0x3a, 0xdb, 0x7c, 0xa7, 0xb0, 0xa4,
-            0x82, 0xe3, 0x6c, 0xac, 0xad, 0x09, 0xbb, 0x82, 0x2a, 0x8e, 0x9d, 0x89, 0xd8, 0x71, 0xda, 0x3e, 0x33, 0xb0, 0x9a, 0xeb, 0xd5,
-            0x5e, 0x47, 0xc8, 0xa9, 0xe6, 0xb8, 0xb4, 0x1c, 0xaf, 0x1e, 0x17, 0xab, 0xd9, 0x70, 0xfe, 0x30, 0xbe, 0xbd, 0xf9, 0x03, 0x50,
-            0x4b, 0x03, 0x04, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x94, 0x3c, 0x0b, 0xa0, 0x82, 0x00, 0x00, 0x00,
-            0xf3, 0x00, 0x00, 0x00, 0x13, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x54, 0x4f,
-            0x44, 0x4f, 0x2e, 0x74, 0x78, 0x74, 0xb5, 0xce, 0xc1, 0x0d, 0x83, 0x30, 0x14, 0x03, 0xd0, 0x33, 0x48, 0xec, 0xe0, 0x05, 0xba,
-            0x44, 0xd5, 0x7b, 0x0e, 0x65, 0x81, 0xdf, 0xf0, 0x53, 0x52, 0x20, 0x1f, 0xe5, 0x1b, 0x21, 0xb6, 0x6f, 0xd4, 0x1d, 0x7a, 0xf2,
-            0xc1, 0x96, 0x9e, 0xc7, 0xf0, 0x08, 0x43, 0xdf, 0x59, 0x17, 0x4a, 0x54, 0x48, 0xb9, 0x60, 0x09, 0x9c, 0x15, 0xe3, 0x5c, 0x55,
-            0xa6, 0xa7, 0x24, 0xe5, 0x75, 0x3f, 0xf2, 0xca, 0x5c, 0xc2, 0xeb, 0xa3, 0x91, 0xa0, 0x3a, 0x1d, 0xa7, 0xd5, 0x05, 0x37, 0x9c,
-            0x99, 0xf3, 0x6f, 0xbf, 0x5a, 0x5c, 0x72, 0x79, 0xc3, 0x79, 0xa4, 0xd4, 0x0a, 0x99, 0x26, 0x6c, 0x56, 0x15, 0xd1, 0x4a, 0xac,
-            0x4a, 0x05, 0x2f, 0xdd, 0x7d, 0xe8, 0xff, 0xa6, 0xd9, 0xae, 0x55, 0x98, 0xad, 0x38, 0x68, 0x10, 0xf7, 0xa3, 0xe9, 0x2e, 0xa9,
-            0x41, 0x6c, 0xb9, 0xb5, 0x07, 0x79, 0xd3, 0xa1, 0xff, 0x02, 0x50, 0x4b, 0x01, 0x02, 0x3f, 0x00, 0x14, 0x00, 0x00, 0x00, 0x00,
-            0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x0b, 0x00, 0x24, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x10, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f,
-            0x7a, 0x69, 0x70, 0x2f, 0x0a, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0xf5, 0xbf, 0xd7, 0x16, 0x84,
-            0x04, 0xd1, 0x01, 0xf5, 0xbf, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x7c, 0xcf, 0xd5, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x50, 0x4b,
-            0x01, 0x02, 0x3f, 0x00, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0xb9, 0x17, 0x5d, 0x58, 0x3f, 0x03, 0x00,
-            0x00, 0xc8, 0x10, 0x00, 0x00, 0x28, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x29, 0x00,
-            0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x42, 0x6c, 0x6f, 0x63, 0x6b, 0x41, 0x6c, 0x6c,
-            0x6f, 0x63, 0x61, 0x74, 0x69, 0x6f, 0x6e, 0x2d, 0x56, 0x61, 0x6c, 0x67, 0x72, 0x69, 0x6e, 0x64, 0x2e, 0x73, 0x75, 0x70, 0x70,
-            0x0a, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x09, 0x42, 0xd6, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x7c,
-            0xcf, 0xd5, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x7c, 0xcf, 0xd5, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x50, 0x4b, 0x01, 0x02, 0x3f, 0x00,
-            0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0xbc, 0xd6, 0x66, 0x07, 0x57, 0x02, 0x00, 0x00, 0x7d, 0x06, 0x00,
-            0x00, 0x1f, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0xae, 0x03, 0x00, 0x00, 0x73, 0x61,
-            0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x43, 0x6f, 0x6d, 0x6d, 0x6f, 0x6e, 0x2d, 0x56, 0x61, 0x6c, 0x67, 0x72,
-            0x69, 0x6e, 0x64, 0x2e, 0x73, 0x75, 0x70, 0x70, 0x0a, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x01,
-            0x01, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x69, 0x8e, 0xd6, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x69, 0x8e, 0xd6, 0x16, 0x84, 0x04,
-            0xd1, 0x01, 0x50, 0x4b, 0x01, 0x02, 0x3f, 0x00, 0x14, 0x00, 0x00, 0x00, 0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x73, 0x89, 0x39,
-            0xc3, 0x1c, 0x02, 0x00, 0x00, 0x8e, 0x07, 0x00, 0x00, 0x20, 0x00, 0x24, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00,
-            0x00, 0x00, 0x42, 0x06, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65, 0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x54, 0x65, 0x73, 0x74,
-            0x73, 0x2d, 0x44, 0x65, 0x73, 0x63, 0x72, 0x69, 0x70, 0x74, 0x69, 0x6f, 0x6e, 0x2e, 0x74, 0x78, 0x74, 0x0a, 0x00, 0x20, 0x00,
-            0x00, 0x00, 0x00, 0x00, 0x01, 0x00, 0x18, 0x00, 0x55, 0x0c, 0xd8, 0x16, 0x84, 0x04, 0xd1, 0x01, 0xf5, 0xbf, 0xd7, 0x16, 0x84,
-            0x04, 0xd1, 0x01, 0xf5, 0xbf, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x50, 0x4b, 0x01, 0x02, 0x3f, 0x00, 0x14, 0x00, 0x00, 0x00,
-            0x08, 0x00, 0xd1, 0xa2, 0x4b, 0x47, 0x94, 0x3c, 0x0b, 0xa0, 0x82, 0x00, 0x00, 0x00, 0xf3, 0x00, 0x00, 0x00, 0x13, 0x00, 0x24,
-            0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x00, 0x20, 0x00, 0x00, 0x00, 0x9c, 0x08, 0x00, 0x00, 0x73, 0x61, 0x6d, 0x70, 0x6c, 0x65,
-            0x5f, 0x7a, 0x69, 0x70, 0x2f, 0x54, 0x4f, 0x44, 0x4f, 0x2e, 0x74, 0x78, 0x74, 0x0a, 0x00, 0x20, 0x00, 0x00, 0x00, 0x00, 0x00,
-            0x01, 0x00, 0x18, 0x00, 0x8e, 0x73, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x2d, 0x27, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x2d,
-            0x27, 0xd7, 0x16, 0x84, 0x04, 0xd1, 0x01, 0x50, 0x4b, 0x05, 0x06, 0x00, 0x00, 0x00, 0x00, 0x05, 0x00, 0x05, 0x00, 0x1f, 0x02,
-            0x00, 0x00, 0x4f, 0x09, 0x00, 0x00, 0x00, 0x00};
-        Assert (sizeof (ksample_zip_) == 2948);
-#if qStroika_HasComponent_zlib
-        {
-            Archive::Reader::Ptr reader = Archive::Zip::Reader::New (
-                Streams::ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (span{ksample_zip_})));
+    namespace Base64Test {
 
-            EXPECT_EQ (reader.GetContainedFiles (), (Containers::Set<String>{"sample_zip/BlockAllocation-Valgrind.supp", "sample_zip/Common-Valgrind.supp",
-                                                                             "sample_zip/TODO.txt", "sample_zip/Tests-Description.txt"}));
-            EXPECT_EQ (reader.GetData ("sample_zip/TODO.txt").size (), 243u);
-            EXPECT_EQ (reader.GetData ("sample_zip/BlockAllocation-Valgrind.supp").size (), 4296u);
-            EXPECT_EQ (reader.GetData ("sample_zip/Common-Valgrind.supp").size (), 1661u);
-            EXPECT_EQ (reader.GetData ("sample_zip/Tests-Description.txt").size (), 1934u);
-            EXPECT_TRUE (
-                BinaryToText::Reader::New (reader.GetData ("sample_zip/TODO.txt").As<InputStream::Ptr<byte>> ())
-                    .ReadAll ()
-                    .Contains ("Once any of the ThreadSafetyBuiltinObject tests work - with the locking stuff - add more concrete tyeps"));
-            EXPECT_TRUE (
-                BinaryToText::Reader::New (reader.GetData ("sample_zip/Tests-Description.txt").As<InputStream::Ptr<byte>> ()).ReadAll ().Contains ("[30]\tFoundation::DataExchange::Other"));
-            try {
-                auto i = reader.GetData ("file-not-found");
-                EXPECT_TRUE (false);
-            }
-            catch (...) {
-                // good
-            }
-            // still the whole list, after a GetData has moved to the archive's last entry
-            (void)reader.GetData ("sample_zip/TODO.txt");
-            EXPECT_EQ (reader.GetContainedFiles (), (Containers::Set<String>{"sample_zip/BlockAllocation-Valgrind.supp", "sample_zip/Common-Valgrind.supp",
-                                                                             "sample_zip/TODO.txt", "sample_zip/Tests-Description.txt"}));
-        }
+#if qStroika_Platform_Windows && qStroika_HasComponent_ATLMFC
+        using Encoding::Algorithm::LineBreak;
+        vector<byte> DecodeBase64_ATL_ (const string& s)
         {
-            // names of any length the format allows (16 bits), the empty one too
-            String                  longName{string (12'000, 'n')};
-            MemoryStream::Ptr<byte> store = MemoryStream::New<byte> ();
-            Memory::BLOB            longData{span{ksample_zip_}.first (100)};
-            Memory::BLOB            emptyNameData{span{ksample_zip_}.last (100)};
-            {
-                Archive::Writer::Ptr writer = Archive::Zip::Writer::New (store);
-                writer.Add (longName, longData);
-                writer.Add ("", emptyNameData);
+            int                       dataSize1 = ATL::Base64DecodeGetRequiredLength (static_cast<int> (s.length ()));
+            Memory::StackBuffer<byte> buf1{static_cast<size_t> (dataSize1)};
+            if (ATL::Base64Decode (s.c_str (), static_cast<int> (s.length ()), reinterpret_cast<BYTE*> (buf1.begin ()), &dataSize1)) {
+                return vector<byte>{buf1.begin (), buf1.begin () + dataSize1};
             }
-            Archive::Reader::Ptr reader = Archive::Zip::Reader::New (store);
-            EXPECT_EQ (reader.GetContainedFiles (), (Containers::Set<String>{longName, ""}));
-            EXPECT_EQ (reader.GetData (longName), longData);
-            EXPECT_EQ (reader.GetData (""), emptyNameData);
+            return vector<byte>{};
         }
+        string EncodeBase64_ATL_ (const vector<byte>& b, LineBreak lb)
         {
-            MemoryStream::Ptr<byte> store = MemoryStream::New<byte> ();
-            {
-                Archive::Writer::Ptr writer = Archive::Zip::Writer::New (store);
-                writer.Add ("file-a.zip", Memory::BLOB{ksample_zip_});
-            }
-            // now see if we can read it back
-            {
-                Archive::Reader::Ptr reader = Archive::Zip::Reader::New (store);
-                EXPECT_EQ (reader.GetContainedFiles (), (Containers::Set<String>{"file-a.zip"}));
-                EXPECT_EQ (reader.GetData ("file-a.zip"), Memory::BLOB{ksample_zip_});
-                // GetSource () is the very stream the reader reads: moving one moves the other
-                InputStream::Ptr<byte> storeIn = store;
-                storeIn.Seek (3);
-                EXPECT_EQ (reader.GetSource ().GetOffset (), 3u);
-            }
-            // the stream's own exception reaches the caller, and the reader still works after it
-            {
-                Memory::BLOB archive = store.As<Memory::BLOB> ();
-                auto         failing = [&] () {
-                    return Memory::MakeSharedPtr<FailingInputStreamRep_> (ExternallyOwnedSpanInputStream::New<byte> (archive.As<span<const byte>> ()));
-                };
-                {
-                    // opening: the central directory, at the end
-                    auto in     = failing ();
-                    in->fFailAt = pair{archive.size () - 1, archive.size ()};
-                    EXPECT_THROW (Archive::Zip::Reader::New (InputStream::Ptr<byte>{in}), StreamFailed_);
+            size_t totalSize = b.size ();
+            if (totalSize != 0) {
+                Memory::StackBuffer<char> relBuf{0};
+                int                       relEncodedSize = ATL::Base64EncodeGetRequiredLength (static_cast<int> (totalSize));
+                relBuf.GrowToSize (relEncodedSize);
+                EXPECT_TRUE (ATL::Base64Encode (reinterpret_cast<const BYTE*> (Containers::Start (b)), static_cast<int> (totalSize),
+                                                relBuf.data (), &relEncodedSize));
+                relBuf[relEncodedSize] = '\0';
+                if (lb == LineBreak::eCRLF_LB) {
+                    return static_cast<const char*> (relBuf);
                 }
-                {
-                    // reading: file-a.zip, the first (and only) entry
-                    auto                 in = failing ();
-                    Archive::Reader::Ptr r  = Archive::Zip::Reader::New (InputStream::Ptr<byte>{in});
-                    in->fFailAt             = pair{0u, 1u};
-                    EXPECT_THROW (r.GetData ("file-a.zip"), StreamFailed_);
-                    EXPECT_EQ (r.GetData ("file-a.zip"), Memory::BLOB{ksample_zip_});
-                }
-                // an entry GetData cannot read correctly is an error - not wrong bytes. archive, with one field of file-a.zip's changed
-                // alike in its local header (at 0) and its central directory entry
-                auto patched = [&] (size_t localField, size_t centralField, const function<void (uint8_t&)>& change) {
-                    vector<uint8_t> b    = archive.As<vector<uint8_t>> ();
-                    size_t          eocd = b.size () - 22; // the end of central directory record (no archive comment)
-                    Assert (b[eocd] == 0x50 and b[eocd + 1] == 0x4b and b[eocd + 2] == 0x05 and b[eocd + 3] == 0x06);
-                    size_t central = b[eocd + 16] | b[eocd + 17] << 8 | b[eocd + 18] << 16 | size_t{b[eocd + 19]} << 24;
-                    change (b[localField]);
-                    change (b[central + centralField]);
-                    return Archive::Zip::Reader::New (Memory::BLOB{b}.As<InputStream::Ptr<byte>> ());
-                };
-                // its CRC (local header 14, central 16): the bytes read do not match it
-                EXPECT_THROW (patched (14, 16, [] (uint8_t& v) { v ^= 1; }).GetData ("file-a.zip"), BadFormatException);
-                // its compression method (local header 8, central 10) made one this build cannot decode: bzip2 (12) or LZMA (14)
-                Assert (archive.As<vector<uint8_t>> ()[8] == 0); // Zip::Writer stores, uncompressed
-                for (int method : {12, 14}) {
-                    EXPECT_THROW (patched (8, 10, [=] (uint8_t& v) { v = static_cast<uint8_t> (method); }).GetData ("file-a.zip"), runtime_error);
-                }
-            }
-        }
-#else
-        GTEST_SKIP () << "built without zlib";
-#endif
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, INI_ONLY_)
-    {
-        Debug::TraceContextBumper ctx{"INI_ONLY_::DoAll_"};
-        auto                      DoBasicReader1_ = [] () {
-            stringstream tmp;
-            tmp << "NAME=\"Ubuntu\"" << endl;
-            tmp << "VERSION=\"13.10, Saucy Salamander\"" << endl;
-            tmp << "ID=ubuntu" << endl;
-            tmp << "ID_LIKE=debian" << endl;
-            tmp << "PRETTY_NAME=\"Ubuntu 13.10\"" << endl;
-            tmp << "VERSION_ID=\"13.10\"" << endl;
-            tmp << "HOME_URL=\"http://www.ubuntu.com/\"" << endl;
-            tmp << "SUPPORT_URL=\"http://help.ubuntu.com/\"" << endl;
-            tmp << "BUG_REPORT_URL=\"http://bugs.launchpad.net/ubuntu/\"" << endl;
-            Variant::INI::Profile p = Variant::INI::Reader{}.ReadProfile (tmp);
-            EXPECT_TRUE (p.fNamedSections.empty ());
-            EXPECT_TRUE (p.fUnnamedSection.fProperties.LookupValue ("NAME") == "Ubuntu");
-            EXPECT_TRUE (p.fUnnamedSection.fProperties.LookupValue ("SUPPORT_URL") == "http://help.ubuntu.com/");
-        };
-        auto DoReadWriteTest2_ = [] () {
-            {
-                struct Case_ {
-                    DataExchange::Variant::INI::Profile data;
-                    string                              dataAsFile;
-                };
-                const Case_ kCase1_{[] () {
-                                        DataExchange::Variant::INI::Section section{{
-                                            {"NAME", "Ubuntu"},
-                                            {"VERSION", "13.10, Saucy Salamander"},
-                                            {"ID", "ubuntu"},
-                                            {"ID_LIKE", "debian"},
-                                            {"PRETTY_NAME", "Ubuntu 13.10"},
-                                            {"VERSION_ID", "13.10"},
-                                            {"HOME_URL", "http://www.ubuntu.com/"},
-                                            {"SUPPORT_URL", "http://help.ubuntu.com/"},
-                                            {"BUG_REPORT_URL", "http://bugs.launchpad.net/ubuntu/"},
-                                        }};
-                                        return DataExchange::Variant::INI::Profile{section};
-                                    }(),
-                                    [] () {
-                                        stringstream tmp;
-                                        tmp << "NAME=\"Ubuntu\"" << Characters::kEOL<char>;
-                                        tmp << "VERSION=\"13.10, Saucy Salamander\"" << Characters::kEOL<char>;
-                                        tmp << "ID=ubuntu" << Characters::kEOL<char>;
-                                        tmp << "ID_LIKE=debian" << Characters::kEOL<char>;
-                                        tmp << "PRETTY_NAME=\"Ubuntu 13.10\"" << Characters::kEOL<char>;
-                                        tmp << "VERSION_ID=\"13.10\"" << Characters::kEOL<char>;
-                                        tmp << "HOME_URL=\"http://www.ubuntu.com/\"" << Characters::kEOL<char>;
-                                        tmp << "SUPPORT_URL=\"http://help.ubuntu.com/\"" << Characters::kEOL<char>;
-                                        tmp << "BUG_REPORT_URL=\"http://bugs.launchpad.net/ubuntu/\"" << Characters::kEOL<char>;
-                                        return tmp.str ();
-                                    }()};
-
-                // Cannot compare that serialized formats equal, but we can assure that when we serialize and then deserialize that
-                // is the same as the original data
-                String                serialized   = Variant::INI::Writer{}.WriteAsString (kCase1_.data);
-                Variant::INI::Profile deserialized = Variant::INI::Reader{}.ReadProfile (serialized);
-                EXPECT_EQ (deserialized, kCase1_.data);
-                EXPECT_EQ ((Variant::INI::Reader{}.ReadProfile (Memory::BLOB{kCase1_.dataAsFile})), kCase1_.data);
-
-                // and through std streams, narrow and wide, with a const Writer and Reader - a Reader or Writer is immutable, every
-                // method const
-                const Variant::INI::Writer writer;
-                const Variant::INI::Reader reader;
-                stringstream               narrow;
-                writer.Write (kCase1_.data, narrow);
-                EXPECT_EQ (reader.ReadProfile (narrow), kCase1_.data);
-                wstringstream wide;
-                writer.Write (kCase1_.data, wide);
-                EXPECT_EQ (reader.ReadProfile (wide), kCase1_.data);
-            }
-        };
-        DoBasicReader1_ ();
-        DoReadWriteTest2_ ();
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, CharacterDelimitedLines_ONLY_)
-    {
-        Debug::TraceContextBumper ctx{"CharacterDelimitedLines_ONLY_::DoAll_"};
-
-        auto DoBasicReader1_ = [] () {
-            using Traversal::Iterable;
-            stringstream tmp;
-            tmp << "3,4" << endl;
-            tmp << "4,5" << endl;
-            Iterable<Sequence<String>> s = Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp);
-            EXPECT_TRUE (s.size () == 2);
-            EXPECT_TRUE (s.Nth (1)[1] == "5");
-        };
-
-        struct Case_ {
-            Sequence<Sequence<String>> data;
-            string                     dataAsFile;
-        };
-        const Case_ kCase1_spaceSep_{[] () {
-                                         return Sequence<Sequence<String>>{
-                                             Sequence<String>{"3", "4"},
-                                             Sequence<String>{"4", "5"},
-                                         };
-                                     }(),
-                                     [] () {
-                                         stringstream tmp;
-                                         tmp << "3, 4" << Characters::kEOL<char>;
-                                         tmp << "4, 5" << Characters::kEOL<char>;
-                                         return tmp.str ();
-                                     }()};
-        const Case_ kCase2_noSpace_{[] () {
-                                        return Sequence<Sequence<String>>{
-                                            Sequence<String>{"a", "b"},
-                                            Sequence<String>{"1", "2", "3"}, // Can be different lengths
-                                            Sequence<String>{"x", "7"},
-                                        };
-                                    }(),
-                                    [] () {
-                                        stringstream tmp;
-                                        tmp << "a,b" << Characters::kEOL<char>;
-                                        tmp << "1,2,3" << Characters::kEOL<char>;
-                                        tmp << "x,7" << Characters::kEOL<char>;
-                                        return tmp.str ();
-                                    }()};
-
-        auto DoBasicWriterAndReader1_ = [&] () {
-            using WriterOptions = Variant::CharacterDelimitedLines::Writer::Options;
-            {
-                auto serialized =
-                    Variant::CharacterDelimitedLines::Writer{WriterOptions{.fSpaceSeparate = true}}.WriteAsString (kCase1_spaceSep_.data);
-                String aaa = String{kCase1_spaceSep_.dataAsFile};
-                EXPECT_EQ (serialized.AsASCII (), kCase1_spaceSep_.dataAsFile);
-                stringstream tmp{kCase1_spaceSep_.dataAsFile};
-                EXPECT_EQ (kCase1_spaceSep_.data, (Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp)}));
-            }
-            {
-                auto serialized =
-                    Variant::CharacterDelimitedLines::Writer{WriterOptions{.fSpaceSeparate = false}}.WriteAsString (kCase2_noSpace_.data);
-                EXPECT_EQ (serialized.AsASCII (), kCase2_noSpace_.dataAsFile);
-                stringstream tmp{kCase2_noSpace_.dataAsFile};
-                EXPECT_EQ (kCase2_noSpace_.data, Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp)});
-            }
-        };
-
-        DoBasicReader1_ ();
-        DoBasicWriterAndReader1_ ();
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, FormURLEncoded)
-    {
-        using namespace Memory;
-        using Memory::BLOB;
-        Debug::TraceContextBumper ctx{"FormURLEncoded"};
-
-        auto t1 = [] () {
-            BLOB                        encoded_data = "name=John+Doe&age=30&city=New%20York"_blob;
-            Association<String, String> a            = Variant::FormURLEncoded::Reader{}.ReadAssociation (encoded_data);
-            DbgTrace ("a={}"_f, a);
-            EXPECT_EQ (a.LookupOneValue ("name"), "John Doe");
-            EXPECT_EQ (a.LookupOneValue ("age"), "30");
-            EXPECT_EQ (a.LookupOneValue ("city"), "New York");
-            BLOB roundTripped = Variant::FormURLEncoded::Writer{}.WriteAsBLOB (a);
-            DbgTrace ("roundTripped={}"_f, roundTripped);
-            EXPECT_EQ (a, Variant::FormURLEncoded::Reader{}.ReadAssociation (roundTripped));
-        };
-        auto t2 = [] () {
-            // from text too - a String - read as UTF-8
-            Association<String, String> a = Variant::FormURLEncoded::Reader{}.ReadAssociation (String{"a=1&b=%41"});
-            EXPECT_EQ (a.LookupOneValue ("a"), "1");
-            EXPECT_EQ (a.LookupOneValue ("b"), "A");
-            EXPECT_EQ (Variant::FormURLEncoded::Writer{}.WriteAsBLOB (Variant::FormURLEncoded::Reader{}.Read (String{"a=1&b=%41"})).As<string> (), "a=1&b=A");
-        };
-
-        t1 ();
-        t2 ();
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_01_BasicWriterTests_)
-    {
-        Debug::TraceContextBumper ctx{"JSON_ONLY_::DoAll_"};
-        auto                      CheckMatchesExpected_WRITER_ = [] (const VariantValue& v, const string& expected) {
-            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-            using Writer                         = DataExchange::Variant::JSON::Writer;
-            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-            Writer{Writer::Options{.fLineTermination = "\n"sv}}.Write (v, out);
-            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-            string x = out.As<string> ();
-            // not quite true, but almost: EXPECT_TRUE (out.As<string> () == expected);
-            if (x != expected) {
-                // Might be a bug, but probably not; before Stroika v3.0d1, we used Mapping_stdmap<> so
-                // the maps were really ordered. But now they are not, so the text representation can
-                // vary. If diff, reverse the parse, and see if OK.
-                VariantValue vvv = DataExchange::Variant::JSON::Reader{}.Read (Memory::BLOB{x});
-                if (vvv != v) {
-                    Stroika::Frameworks::Test::WarnTestIssue (string{"x: " + x});
-                    Stroika::Frameworks::Test::WarnTestIssue (string{"expected: " + expected});
-                    EXPECT_TRUE (false);
-                }
-            }
-        };
-        {
-            VariantValue v1 = "hello world";
-            CheckMatchesExpected_WRITER_ (v1, "\"hello world\"\n");
-        }
-        {
-            VariantValue v1 = 3;
-            CheckMatchesExpected_WRITER_ (v1, "3\n");
-        }
-        {
-            // Sterl's bug report email dated 2015-10-15 - a backslash must be followed by one of “\/bfnrtu
-            {
-                VariantValue v1 = "test\?";
-                CheckMatchesExpected_WRITER_ (v1, "\"test?\"\n");
-            }
-            {
-                VariantValue v1 = "test\\?";
-                CheckMatchesExpected_WRITER_ (v1, "\"test\\\\?\"\n");
-            }
-            {
-                Mapping<String, VariantValue> m{pair<String, VariantValue>{"fCmdLine", "test\\?"}};
-                VariantValue                  v1{m};
-                CheckMatchesExpected_WRITER_ (v1, "{\n    \"fCmdLine\" : \"test\\\\?\"\n}\n");
-            }
-        }
-        {
-            // Check (real issue behind Sterl's bug report email dated 2015-10-15) - proper control char handling
-            // No control characters allowed directly in string
-            {
-                VariantValue v1 = "\t";
-                CheckMatchesExpected_WRITER_ (v1, "\"\\t\"\n");
-            }
-            {
-                VariantValue v1 = L"\x3";
-                CheckMatchesExpected_WRITER_ (v1, "\"\\u0003\"\n");
-            }
-        }
-        {
-            VariantValue v1 = 4.7;
-            CheckMatchesExpected_WRITER_ (v1, "4.7\n");
-        }
-        {
-            VariantValue v1 = "\"";
-            CheckMatchesExpected_WRITER_ (v1, "\"\\\"\"\n");
-        }
-        {
-            // array
-            vector<VariantValue> v;
-            v.push_back (3);
-            v.push_back (7);
-            v.push_back ("cookie");
-            VariantValue v1 = VariantValue{v};
-            CheckMatchesExpected_WRITER_ (v1, "[\n    3,\n    7,\n    \"cookie\"\n]\n");
-        }
-        {
-            // object
-            map<wstring, VariantValue> v;
-            v[L"Arg1"]      = 32;
-            v[L"Arg2"]      = L"Cookies";
-            v[L"Arg3"]      = Containers::Sequence<VariantValue> ({19});
-            VariantValue v1 = VariantValue{v};
-            CheckMatchesExpected_WRITER_ (v1,
-                                          "{\n    \"Arg1\" : 32,\n    \"Arg2\" : \"Cookies\",\n    \"Arg3\" : [\n        19\n    ]\n}\n");
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_02_BasicReaderTests_)
-    {
-        auto CheckMatchesExpected_READER_ = [] (const string& v, const VariantValue& expected) {
-            stringstream tmp;
-            tmp << v;
-            VariantValue v1 = DataExchange::Variant::JSON::Reader{}.Read (tmp);
-            EXPECT_TRUE (v1 == expected);
-        };
-        {
-            VariantValue v1 = "hello world";
-            CheckMatchesExpected_READER_ ("\"hello world\"", v1);
-        }
-        {
-            VariantValue v1 = 3;
-            CheckMatchesExpected_READER_ ("3", v1);
-        }
-        {
-            VariantValue v1 = L"\uFDD0";
-            CheckMatchesExpected_READER_ ("\"\\uFDD0\"", v1);
-        }
-        {
-            VariantValue v1 = 4.7;
-            CheckMatchesExpected_READER_ ("4.7", v1);
-        }
-        {
-            // array
-            vector<VariantValue> v;
-            v.push_back (3);
-            v.push_back (7);
-            v.push_back ("cookie");
-            VariantValue v1 = VariantValue{v};
-            CheckMatchesExpected_READER_ ("[\n    3,\n    7,\n    \"cookie\"\n]", v1);
-        }
-        {
-            // object
-            map<wstring, VariantValue> v;
-            v[L"Arg1"]      = 32;
-            v[L"Arg2"]      = L"Cookies";
-            v[L"Arg3"]      = Containers::Sequence<VariantValue> ({19});
-            VariantValue v1 = VariantValue{v};
-            CheckMatchesExpected_READER_ ("{\n    \"Arg1\" : 32,\n    \"Arg2\" : \"Cookies\",\n    \"Arg3\" : [\n        19\n    ]\n}", v1);
-        }
-        {
-            // Bug found in another JSON reader (sent me by Ryan - 2011-07-27)
-            const string kExample =
-                "{\"nav_items\":[{\"main_link\":{\"href\":\"/about/index.html\",\"text\":\"Who We "
-                "Are\"},\"column\":[{\"link_list\":[{},{\"header\":{\"href\":\"/about/"
-                "company-management.html\",\"text\":\"Management\"}},{\"header\":{\"href\":\"/about/"
-                "mission-statement.html\",\"text\":\"Mission\"}},{\"header\":{\"href\":\"/about/company-history.html\",\"text\":\" "
-                "History\"}},{\"header\":{\"href\":\"/about/headquarters.html\",\"text\":\"Corporate "
-                "Headquarters\"}},{\"header\":{\"href\":\"/about/diversity.html\",\"text\":\"Diversity\"}},{\"header\":{\"href\":\"/"
-                "about/"
-                "supplier-diversity.html\",\"text\":\"Supplier "
-                "Diversity\"}}]}]},{\"main_link\":{\"href\":\"http://investor.compuware.com\",\"text\":\"Investor "
-                "Relations\"}},{\"main_link\":{\"href\":\"/about/newsroom.html\",\"text\":\"News "
-                "Room\"},\"column\":[{\"link_list\":[{},{\"header\":{\"href\":\"/about/analyst-reports\",\"text\":\"Analyst "
-                "Reports\"}},{\"header\":{\"href\":\"/about/awards-recognition.html\",\"text\":\"Awards and "
-                "Recognition\"}},{\"header\":{\"href\":\"/about/blogs.html\",\"text\":\"Blog "
-                "Home\"}},{\"header\":{\"href\":\"/about/press-analyst-contacts.html\",\"text\":\"Contact "
-                "Us\"}},{\"header\":{\"href\":\"/about/customers.html\",\"text\":\"Customers\"}},{\"header\":{\"href\":\"/about/"
-                "press-mentions\",\"text\":\"Press Mentions\"}},{\"header\":{\"href\":\"/about/press-releases\",\"text\":\"Press "
-                "Releases\"}},{\"header\":{\"href\":\"/about/press-resources.html\",\"text\":\"Press "
-                "Resources\"}}]}]},{\"main_link\":{\"href\":\"#top\",\"text\":\"Sponsorships\"},\"column\":[{\"link_list\":[{"
-                "\"header\":{"
-                "\"href\":\"/about/lemans-sponsorship.html\",\"text\":\"Le "
-                "Mans\"}},{\"header\":{\"href\":\"/about/nhl-sponsorship.html\",\"text\":\"NHL\"}},{}]}]},{\"main_link\":{\"href\":\"/"
-                "about/community-involvement.html\",\"text\":\"Community "
-                "Involvement\"},\"column\":[{\"link_list\":[{\"header\":{\"href\":\"http://"
-                "communityclicks.compuware.com\",\"text\":\"Community Clicks "
-                "Blog\"}},{\"header\":{\"href\":\"javascript:securenav('/forms/grant-eligibility-form.html')\",\"text\":\"Grant "
-                "Eligibility Form\"}},{}]}]},{\"main_link\":{\"href\":\"/government/\",\"text\":\"Government\"}}]}";
-            stringstream tmp;
-            tmp << kExample;
-            VariantValue v1 = DataExchange::Variant::JSON::Reader{}.Read (tmp);
-            EXPECT_TRUE (v1.GetType () == VariantValue::eMap);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_NumbersByEachParser_)
-    {
-        Debug::TraceContextBumper ctx{"JSON_ONLY_NumbersByEachParser_"};
-        // each parser: a number with an exponent but no fraction (as Writer writes 1e-7) is not an integer, and an integer
-        // past 64 bits is still that number - not 0
-        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
-#if __has_include("boost/json.hpp")
-        algorithms.push_back (Variant::JSON::eBoost);
-#endif
-        for (auto algorithm : algorithms) {
-            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
-            auto                  read = [&] (const String& json) { return reader.Read (json).As<double> (); };
-            EXPECT_TRUE (Math::NearlyEquals (read ("1e-07"sv), 1e-7)) << read ("1e-07"sv);
-            EXPECT_TRUE (Math::NearlyEquals (read ("-1E5"sv), -1e5)) << read ("-1E5"sv);
-            EXPECT_TRUE (Math::NearlyEquals (read ("2e+3"sv), 2e3)) << read ("2e+3"sv);
-            EXPECT_TRUE (Math::NearlyEquals (read ("18446744073709551616"sv), 18446744073709551616.0)) << read ("18446744073709551616"sv); // 2^64
-            EXPECT_TRUE (Math::NearlyEquals (read ("-9223372036854775809"sv), -9223372036854775809.0)) << read ("-9223372036854775809"sv);
-            // and an integer stays one (signed or not: boost's parser reads 42 as signed, Stroika's as unsigned)
-            EXPECT_NE (reader.Read (String{"42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
-            EXPECT_NE (reader.Read (String{"-42"sv}).GetType (), VariantValue::eFloat) << Characters::ToString (algorithm);
-            // a number is the nearest double - exactly, so a double's shortest text reads back as that double (boost's default,
-            // imprecise, parsing misreads the second by an ulp)
-            EXPECT_EQ (read ("0.30000000000000004"sv), 0.1 + 0.2) << Characters::ToString (algorithm);
-            EXPECT_EQ (read ("2.6901157951307542e-99"sv), 2.6901157951307542e-99) << Characters::ToString (algorithm);
-            EXPECT_EQ (read ("1.7976931348623157e308"sv), numeric_limits<double>::max ()) << Characters::ToString (algorithm);
-            EXPECT_EQ (read ("4.9406564584124654e-324"sv), numeric_limits<double>::denorm_min ()) << Characters::ToString (algorithm);
-            EXPECT_EQ (read ("3.141592653589793238462643383279"sv), numbers::pi) << Characters::ToString (algorithm);
-            // ... 0 where it is too small for a double, with its sign, as JSON's parsers read it
-            EXPECT_EQ (read ("1e-400"sv), 0.0) << Characters::ToString (algorithm);
-            EXPECT_TRUE (signbit (read ("-1e-400"sv))) << Characters::ToString (algorithm);
-            // ... and an error where it is too large for a double, or is not a number at all - never infinity or NaN, which JSON
-            // cannot write as numbers: so whatever is read, a Writer that allows neither can write
-            const string kHuge = "[1"s + string (400, '0') + "]"s;
-            for (const string& bad : {"[1e400]"s, "[-1e400]"s, kHuge, "[1.2.3]"s, "[1e]"s, "[-]"s, "[1-2]"s}) {
-                EXPECT_THROW (reader.Read (String{bad}), DataExchange::BadFormatException) << bad << " " << Characters::ToString (algorithm);
-            }
-            const VariantValue edges = reader.Read (String{"[1.7976931348623157e308, -1e-400, 5e-324]"sv});
-            EXPECT_EQ (Variant::JSON::Reader{}.Read (Variant::JSON::Writer{{.fAllowNANInf = false}}.WriteAsString (edges)).GetType (),
-                       VariantValue::eArray);
-        }
-    }
-}
-
-namespace {
-    /*
-     *  Each parser reads an object's members in the order the document gives them, so JSON read and written back keeps its
-     *  order - as JavaScript objects and Python dicts do. A key given twice reads as its last value, in its first place.
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_MemberOrderByEachParser_)
-    {
-        Debug::TraceContextBumper                       ctx{"JSON_ONLY_MemberOrderByEachParser_"};
-        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
-#if __has_include("boost/json.hpp")
-        algorithms.push_back (Variant::JSON::eBoost);
-#endif
-        // each document as this Writer writes it, so reading and writing it back gives the same text
-        const Variant::JSON::Writer writer{{.fPrettyPrint = false}};
-        // more members than a table holds with no index (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
-        Characters::StringBuilder many{"{"sv};
-        for (int i = 20; i > 0; --i) {
-            many << "\"k{}\" : {}{}"_f(i, i, i > 1 ? ","sv : ""sv);
-        }
-        many << "}"sv;
-        const vector<String> documents{
-            R"({"zebra" : 1,"apple" : 2,"mango" : 3})"sv,
-            R"({"z" : {"b" : true,"a" : null},"y" : [{"d" : "x","c" : 2.5}],"x" : []})"sv,
-            many.str (),
-        };
-        for (auto algorithm : algorithms) {
-            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
-            for (const String& document : documents) {
-                EXPECT_EQ (writer.WriteAsString (reader.Read (document)), document) << Characters::ToString (algorithm);
-            }
-            EXPECT_EQ (writer.WriteAsString (reader.Read (String{R"({"zebra" : 1,"apple" : 2,"zebra" : 3})"sv})), R"({"zebra" : 3,"apple" : 2})"sv)
-                << Characters::ToString (algorithm);
-        }
-#if qStroika_HasComponent_boost
-        // ... and a boost::json::value, whose objects keep their members' order too, converts to a VariantValue in that order
-        for (const String& document : documents) {
-            EXPECT_EQ (writer.WriteAsString (VariantValue{boost::json::parse (document.AsUTF8<string> ())}), document);
-        }
-#endif
-    }
-}
-
-namespace {
-    /*
-     *  A character past the BMP is escaped as its UTF-16 surrogate pair (RFC 8259, section 7), as the Writer writes it: each
-     *  parser reads the two escapes as that one character. A surrogate escaped alone is no character, and does not read.
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_SurrogatePairEscapesByEachParser_)
-    {
-        Debug::TraceContextBumper                       ctx{"JSON_ONLY_SurrogatePairEscapesByEachParser_"};
-        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
-#if __has_include("boost/json.hpp")
-        algorithms.push_back (Variant::JSON::eBoost);
-#endif
-        const VariantValue kGrinningFace_{String{U"\U0001F600"}};
-        const String       kWritten_ = Variant::JSON::Writer{}.WriteAsString (kGrinningFace_);
-        EXPECT_EQ (kWritten_, "\"\\ud83d\\ude00\"");
-        for (auto algorithm : algorithms) {
-            Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
-            EXPECT_EQ (reader.Read (kWritten_), kGrinningFace_);
-            EXPECT_EQ (reader.Read (String{"\"a\\uD83D\\uDE00b\""}), VariantValue{String{U"a\U0001F600b"}});
-            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83d\""}));        // a high surrogate alone
-            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83dx\""}));       // a high surrogate, then not an escape
-            EXPECT_ANY_THROW (reader.Read (String{"\"\\ude00\""}));        // a low surrogate alone
-            EXPECT_ANY_THROW (reader.Read (String{"\"\\ud83d\\u0041\""})); // a high surrogate, then not a low one
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_03_CheckCanReadFromSmallBadSrc_)
-    {
-        auto VerifyThisStringFailsToParse_ = [] (const string& s) {
-            stringstream tmp;
-            tmp << s;
-            try {
-                VariantValue v1 = DataExchange::Variant::JSON::Reader{}.Read (tmp);
-                EXPECT_TRUE (false); // should get exception
-            }
-            catch (const DataExchange::BadFormatException&) {
-                // GOOD
-            }
-            catch (...) {
-                EXPECT_TRUE (false); // should get BadFormatException
-            }
-        };
-        VerifyThisStringFailsToParse_ ("n");
-        VerifyThisStringFailsToParse_ ("'");
-        VerifyThisStringFailsToParse_ ("\"");
-        VerifyThisStringFailsToParse_ ("[");
-        VerifyThisStringFailsToParse_ ("}");
-        VerifyThisStringFailsToParse_ ("]");
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_04_CheckStringQuoting_)
-    {
-        Debug::TraceContextBumper ctx{"Test_04_CheckStringQuoting_::DoAll_"};
-        auto                      CheckRoundtrip_encode_decode_unchanged = [] (const VariantValue& v) {
-            string encodedRep;
-            {
-                Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-                DataExchange::Variant::JSON::Writer{}.Write (v, out);
-                encodedRep = out.As<string> ();
-            }
-            {
-                stringstream tmp;
-                tmp << encodedRep;
-                VariantValue vOut = DataExchange::Variant::JSON::Reader{}.Read (tmp);
-                EXPECT_TRUE (vOut == v);
-            }
-        };
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{L"\t\r\n\f\x3"}); // proper read/write control characters
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"test\?"});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"test\\?"});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"cookie"});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"c:\\"});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"'"});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"\""});
-        //this test is OK, but makes no sense, and isn't testing what it appears to--- CheckRoundtrip_encode_decode_unchanged (VariantValue{L"\\u20a9")); //  ₩
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{L"\u20a9"}); //  ₩
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{"\"apple\""});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<long int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<long int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<long long int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<long long int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned long int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned long int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned long long int>::min ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<unsigned long long int>::max ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{true});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{Memory::BLOB::FromHex ("aa1234abcd01010102030405")});
-    }
-
-    /*
-     *  A BLOB as text - so in JSON - is base64 on one line, as RFC 4648 (section 3.1) has it unless a format says otherwise. Before
-     *  Stroika v3.0d25 it had a CRLF every 76 characters, which strict readers refuse.
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_BLOBAsBase64OnOneLine_)
-    {
-        Debug::TraceContextBumper ctx{"JSON_ONLY_BLOBAsBase64OnOneLine_"};
-        vector<byte>              bytes;
-        for (int i = 0; i < 100; ++i) {
-            bytes.push_back (static_cast<byte> (i));
-        }
-        const Memory::BLOB blob{bytes};
-        const String       text = VariantValue{blob}.As<String> ();
-        EXPECT_FALSE (text.Contains ("\r"sv) or text.Contains ("\n"sv)) << text.AsNarrowSDKString ();
-        const String json = DataExchange::Variant::JSON::Writer{}.WriteAsString (VariantValue{blob});
-        EXPECT_FALSE (json.Contains ("\\r"sv) or json.Contains ("\\n"sv)) << json.AsNarrowSDKString (); // JSON's escapes for them
-        EXPECT_EQ (DataExchange::Variant::JSON::Reader{}.Read (json).As<Memory::BLOB> (), blob);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_05_ParseRegressionTest_1_)
-    {
-        Debug::TraceContextBumper ctx{"Test_05_ParseRegressionTest_1_::DoAll_"};
-        {
-            const char   kJSONExample_[] = "{"
-                                           "    \"Automated Backups\" : {"
-                                           "        \"From\" : {"
-                                           "            \"CurrentHRWildcard\" : true,"
-                                           "            \"PrintName\" : \"{Current HR}\""
-                                           "        },"
-                                           "        \"LastRanAt\" : {"
-                                           "            \"ID-ca22f72c-9ff5-4082-82d0-d9763c64ddd6\" : \"2013-03-03T13:53:05-05:00\""
-                                           "        },"
-                                           "        \"Operation\" : 0,"
-                                           "        \"Output\" : {"
-                                           "            \"AttachmentPolicy\" : 2,"
-                                           "            \"Format\" : \"application/x-healthframe-snapshotphr-3\","
-                                           "            \"MaxFiles\" : 0,"
-                                           "            \"NamePolicy\" : 1,"
-                                           "            \"Password\" : \"\""
-                                           "        },"
-                                           "        \"PolicyName\" : \"Automated Backups\","
-                                           "        \"Schedule\" : 2,"
-                                           "        \"To\" : {"
-                                           "            \"DefaultBackupDirectory\" : true,"
-                                           "            \"PrintName\" : \"{Default Backup Directory}\""
-                                           "        }"
-                                           "    }"
-                                           "}";
-            VariantValue v               = DataExchange::Variant::JSON::Reader{}.Read (
-                Streams::ExternallyOwnedSpanInputStream::New<byte> (Memory::SpanBytesCast<span<const byte>> (span{kJSONExample_})));
-            map<wstring, VariantValue> mv = v.As<map<wstring, VariantValue>> ();
-            EXPECT_EQ (mv[L"Automated Backups"].GetType (), VariantValue::eMap);
-            map<wstring, VariantValue> outputMap = v.As<map<wstring, VariantValue>> ()[L"Output"].As<map<wstring, VariantValue>> ();
-            outputMap[L"MaxFiles"]               = 123456789;
-            mv[L"Output"]                        = outputMap;
-            v                                    = mv;
-
-            string jsonExampleWithUpdatedMaxFilesReference;
-            {
-                Streams::MemoryStream::Ptr<byte> tmpStrm = Streams::MemoryStream::New<byte> ();
-                DataExchange::Variant::JSON::Writer{}.Write (v, tmpStrm);
-                jsonExampleWithUpdatedMaxFilesReference = tmpStrm.As<string> ();
-            }
-            {
-                // Verify change of locale has no effect on results
-                locale                           prevLocale = locale::global (locale{"C"});
-                Streams::MemoryStream::Ptr<byte> tmpStrm    = Streams::MemoryStream::New<byte> ();
-                DataExchange::Variant::JSON::Writer{}.Write (v, tmpStrm);
-                EXPECT_EQ (jsonExampleWithUpdatedMaxFilesReference, tmpStrm.As<string> ());
-                locale::global (prevLocale);
-            }
-            try {
-                // Verify change of locale has no effect on results
-                Common::ScopedUseLocale          tmpLocale{Common::FindNamedLocale ("en"sv, "us"sv)};
-                Streams::MemoryStream::Ptr<byte> tmpStrm = Streams::MemoryStream::New<byte> ();
-                DataExchange::Variant::JSON::Writer{}.Write (v, tmpStrm);
-                EXPECT_EQ (jsonExampleWithUpdatedMaxFilesReference, tmpStrm.As<string> ());
-            }
-            catch ([[maybe_unused]] const Common::LocaleNotFoundException& e) {
-                SkipTestPart ("en_US locale not installed");
-            }
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_06_ParseRegressionTest_2_)
-    {
-        Debug::TraceContextBumper ctx{"Test_06_ParseRegressionTest_2_::DoAll_"};
-        auto                      f = [] () {
-            map<wstring, VariantValue> mv;
-            mv[L"MaxFiles"] = VariantValue{405};
-            VariantValue v  = VariantValue{mv};
-
-            string encoded;
-            {
-                stringstream tmpStrm;
-                DataExchange::Variant::JSON::Writer{}.Write (v, tmpStrm);
-                encoded = tmpStrm.str ();
-            }
-            stringstream tnmStrStrm{encoded};
-            VariantValue v1 = DataExchange::Variant::JSON::Reader{}.Read (tnmStrStrm);
-            EXPECT_EQ (v1, v);
-        };
-        f ();
-        try {
-            Common::ScopedUseLocale tmpLocale{Common::FindNamedLocale ("en", "us")};
-            f ();
-        }
-        catch ([[maybe_unused]] const Common::LocaleNotFoundException& e) {
-            SkipTestPart ("en_US locale not installed");
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_05_ParseRegressionTest_3_)
-    {
-        Debug::TraceContextBumper ctx{"Test_05_ParseRegressionTest_3_::DoAll_"};
-        {
-            const char kJSONExample_[] = R"({
-                                            "T1" : "",
-                                            "T2" : null,
-                                            "T3" : {
-                                                 "DefaultBackupDirectory" : true,
-                                                 "PrintName" : "{Default Backup Directory}"
-                                             }
-                                         })";
-            VariantValue v = DataExchange::Variant::JSON::Reader{}.Read (Streams::ExternallyOwnedSpanInputStream::New<byte> (span{kJSONExample_}));
-            Mapping<String, VariantValue> mv = v.As<Mapping<String, VariantValue>> ();
-            EXPECT_EQ (mv["T1"].GetType (), VariantValue::eString);
-            EXPECT_EQ (mv["T1"], String{});
-            EXPECT_EQ (mv["T2"].GetType (), VariantValue::eNull);
-            EXPECT_EQ (mv["T3"].GetType (), VariantValue::eMap);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_07_ParserTestReadWriteBasictypes_)
-    {
-        Debug::TraceContextBumper ctx{"Test_07_ParserTestReadWriteBasictypes_::DoAll_"};
-        using namespace Time;
-        auto f = [] (VariantValue v) {
-            string encoded;
-            {
-                stringstream tmpStrm;
-                DataExchange::Variant::JSON::Writer{}.Write (v, tmpStrm);
-                encoded = tmpStrm.str ();
-            }
-            stringstream tnmStrStrm (encoded);
-            VariantValue v1 = DataExchange::Variant::JSON::Reader{}.Read (tnmStrStrm);
-            // JSON reader comes back with strings - because date/datetime are not native types
-            if (v.GetType () == VariantValue::eDate and v1.GetType () == VariantValue::eString) {
-                v1 = VariantValue{v1.As<Time::Date> ()};
-            }
-            if (v.GetType () == VariantValue::eDateTime and v1.GetType () == VariantValue::eString) {
-                v1 = VariantValue{v1.As<Time::DateTime> ()};
-            }
-            if (v.GetType () == VariantValue::eFloat) {
-                EXPECT_TRUE (Math::NearlyEquals (v1.As<double> (), v.As<double> (), 0.11));
-            }
-            else {
-                EXPECT_EQ (v1, v);
-            }
-        };
-        auto doAll = [f] () {
-            f (VariantValue{405});
-            f (VariantValue{4405});
-            f (VariantValue{44905});
-            f (VariantValue{405.1});
-            f (VariantValue{4405.2});
-            f (VariantValue{44905.3});
-            f (VariantValue{"'"});
-            f (VariantValue{Date{Year{1933}, February, day{12}}});
-            f (VariantValue{DateTime{Date{Year{1933}, February, day{12}}, TimeOfDay{432}, Timezone::kUTC}});
-
-            {
-                stringstream tmpStrm;
-                DataExchange::Variant::JSON::Writer{}.Write (VariantValue{44905.3}, tmpStrm);
-                string tmp = tmpStrm.str ();
-                EXPECT_TRUE (tmp.find (",") == string::npos);
-            }
-        };
-        try {
-            doAll ();
-            Common::ScopedUseLocale tmpLocale{Common::FindNamedLocale ("en"sv, "us"sv)};
-            doAll ();
-        }
-        catch ([[maybe_unused]] const Common::LocaleNotFoundException& e) {
-            SkipTestPart ("en_US locale not installed");
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_08_ReadEmptyStreamShouldFail__)
-    {
-        Debug::TraceContextBumper ctx{"Test_08_ReadEmptyStreamShouldFail_::DoAll_"};
-        try {
-            VariantValue vOut = DataExchange::Variant::JSON::Reader{}.Read (Streams::MemoryStream::New<byte> ());
-            EXPECT_TRUE (false);
-        }
-        catch (const DataExchange::BadFormatException&) {
-            // Good - this should fail
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONONLY_Test_09_ReadWriteNANShouldNotFail_)
-    {
-        Debug::TraceContextBumper ctx{"Test_09_ReadWriteNANShouldNotFail_::DoAll_"};
-        auto                      CheckRoundtrip_encode_decode_unchanged = [] (const VariantValue& v) {
-            string encodedRep;
-            {
-                Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-                DataExchange::Variant::JSON::Writer{}.Write (v, out);
-                encodedRep = out.As<string> ();
-            }
-            {
-                stringstream tmp;
-                tmp << encodedRep;
-                EXPECT_EQ (DataExchange::Variant::JSON::Reader{}.Read (tmp), v);
-            }
-        };
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{Math::nan<double> ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{-numeric_limits<double>::infinity ()});
-        CheckRoundtrip_encode_decode_unchanged (VariantValue{numeric_limits<double>::infinity ()});
-    }
-}
-
-namespace {
-    /*
-     *  This section is for using the direct - XML-only APIs, and verifying the results look like good XML
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_)
-    {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Writer;
-        // what the writer makes of a value, as a String (so no XML declaration - @see Variant::XML::Writer)
-        auto written = [] (const VariantValue& v, const Binding& binding) { return Writer{{.fBinding = binding}}.WriteAsString (v); };
-        {
-            // the Binding names the document element, and a scalar is its text
-            const Binding maxFiles{.fName = "MaxFiles"sv};
-            EXPECT_EQ (written (VariantValue{405}, maxFiles), "<MaxFiles>405</MaxFiles>\n"sv);
-            EXPECT_EQ (written (VariantValue{true}, maxFiles), "<MaxFiles>true</MaxFiles>\n"sv);
-            EXPECT_EQ (written (VariantValue{}, maxFiles), "<MaxFiles></MaxFiles>\n"sv);                     // null: an empty element
-            EXPECT_EQ (written (VariantValue{"<&>"sv}, maxFiles), "<MaxFiles>&lt;&amp;&gt;</MaxFiles>\n"sv); // quoted
-        }
-        {
-            // with none named - the default - the value is an object of one member, and that member is the document element
-            EXPECT_EQ (written (VariantValue{Mapping<String, VariantValue>{{"a"sv, VariantValue{1}}}}, Binding{}), "<a>1</a>\n"sv);
-        }
-        {
-            // an array: an <Array> per item, so an array of one still reads as an array
-            VariantValue v{Sequence<VariantValue>{VariantValue{"a"sv}, VariantValue{"b"sv}}};
-            EXPECT_EQ (written (v, Binding{.fName = "list"sv}), "<list>\n    <Array>a</Array>\n    <Array>b</Array>\n</list>\n"sv);
-            // or items of another name, from the default array items
-            EXPECT_EQ (written (v, Binding{.fName = "list"sv, .fDefaultArrayItems = make_shared<Binding> (Binding{.fName = "item"sv})}),
-                       "<list>\n    <item>a</item>\n    <item>b</item>\n</list>\n"sv);
-            // or, where those name none, the member's own element repeated - how a schema of someone else's usually has it
-            EXPECT_EQ (written (VariantValue{Mapping<String, VariantValue>{{"service"sv, v}}},
-                                Binding{.fName = "serviceList"sv, .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)}),
-                       "<serviceList>\n    <service>a</service>\n    <service>b</service>\n</serviceList>\n"sv);
-        }
-        {
-            // nested objects, indented; members in the order the Mapping gives them (none in particular; a Binding gives one)
-            VariantValue v{Mapping<String, VariantValue>{
-                {"specVersion"sv, VariantValue{Mapping<String, VariantValue>{{"major"sv, VariantValue{1}}, {"minor"sv, VariantValue{0}}}}},
-                {"UDN"sv, VariantValue{"uuid:abc"sv}}}};
-            EXPECT_EQ (written (v, Binding{.fName = "device"sv}), "<device>\n"
-                                                                  "    <UDN>uuid:abc</UDN>\n"
-                                                                  "    <specVersion>\n"
-                                                                  "        <major>1</major>\n"
-                                                                  "        <minor>0</minor>\n"
-                                                                  "    </specVersion>\n"
-                                                                  "</device>\n"sv);
-        }
-        {
-            // Variant::XML::Writer's own Example Usage, verbatim - here so the documentation cannot drift from what is written
-            VariantValue v{Mapping<String, VariantValue>{
-                {"specVersion"sv, VariantValue{Mapping<String, VariantValue>{{"major"sv, VariantValue{1}}}}},
-                {"serviceList"sv, VariantValue{Mapping<String, VariantValue>{
-                                      {"service"sv, VariantValue{Sequence<VariantValue>{VariantValue{"a"sv}, VariantValue{"b"sv}}}}}}}}};
-            // <service> repeated, not <Array>s
-            Binding device{.fName = "device"sv, .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            EXPECT_EQ (Writer{{.fBinding = device}}.WriteAsString (v), "<device>\n"
-                                                                       "    <serviceList>\n"
-                                                                       "        <service>a</service>\n"
-                                                                       "        <service>b</service>\n"
-                                                                       "    </serviceList>\n"
-                                                                       "    <specVersion>\n"
-                                                                       "        <major>1</major>\n"
-                                                                       "    </specVersion>\n"
-                                                                       "</device>\n"sv);
-        }
-        {
-            // the byte overload writes a document, so it declares its encoding
-            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-            Writer{{.fBinding = Binding{.fName = "a"sv}}}.Write (VariantValue{1}, out);
-            EXPECT_EQ (out.As<string> (), "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<a>1</a>\n");
-        }
-        {
-            // not pretty printed: no whitespace between elements, nor after the declaration, nor at the end; or another indent
-            VariantValue  v{Mapping<String, VariantValue>{
-                {"UDN"sv, VariantValue{"uuid:abc"sv}}, {"specVersion"sv, VariantValue{Mapping<String, VariantValue>{{"major"sv, VariantValue{1}}}}}}};
-            const Binding device{.fName = "device"sv};
-            EXPECT_EQ ((Writer{{.fBinding = device, .fPrettyPrint = false}}.WriteAsString (v)),
-                       "<device><UDN>uuid:abc</UDN><specVersion><major>1</major></specVersion></device>"sv);
-            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-            Writer{{.fBinding = device, .fPrettyPrint = false}}.Write (v, out);
-            EXPECT_EQ (out.As<string> (),
-                       "<?xml version=\"1.0\" "
-                       "encoding=\"UTF-8\"?><device><UDN>uuid:abc</UDN><specVersion><major>1</major></specVersion></device>");
-            EXPECT_EQ ((Writer{{.fBinding = device, .fSpacesPerIndent = 1}}.WriteAsString (v)),
-                       "<device>\n <UDN>uuid:abc</UDN>\n <specVersion>\n  <major>1</major>\n </specVersion>\n</device>\n"sv);
-        }
-        {
-            // a key that is not an XML name cannot be written as one - it would make malformed XML - so the Writer throws
-            using DataExchange::XML::NameWithNamespace;
-            using IO::Network::URI;
-            using VVMap = Mapping<String, VariantValue>;
-            EXPECT_THROW (written (VariantValue{VVMap{{"my key"sv, VariantValue{"x"sv}}}}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{VVMap{{"1a"sv, VariantValue{"x"sv}}}}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{VVMap{{"a"sv, VariantValue{VVMap{{"b:c"sv, VariantValue{1}}}}}}}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{VVMap{{""sv, VariantValue{1}}}}, Binding{}), BadFormatException);
-            // ... nor can a Binding's prefix that is not one
-            const URI kNS_{"urn:a"sv};
-            EXPECT_THROW (written (VariantValue{1}, Binding{.fName = NameWithNamespace{kNS_, "a"sv}, .fNamespacePrefixes = {{kNS_, "1p"sv}}}),
-                          BadFormatException);
-            // but a name need not be ASCII
-            EXPECT_EQ (written (VariantValue{VVMap{{String{L"caf\u00e9"}, VariantValue{1}}}}, Binding{}),
-                       String{L"<caf\u00e9>1</caf\u00e9>\n"});
-        }
-        {
-            // a document has exactly one root element: with none named, a value that is not an object of exactly one member
-            // has nothing to be it - and a VariantValue is data, not code, so writing it throws, as any unwritable value does
-            using VVMap = Mapping<String, VariantValue>;
-            EXPECT_THROW (written (VariantValue{3}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{Sequence<VariantValue>{VariantValue{1}}}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{VVMap{{"a"sv, VariantValue{1}}, {"b"sv, VariantValue{2}}}}, Binding{}), BadFormatException);
-            EXPECT_THROW (written (VariantValue{VVMap{}}, Binding{}), BadFormatException);
-            // ... nor can the document element be repeated, for an array whose items have no name of their own
-            const Binding repeated{.fName = "a"sv, .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            EXPECT_THROW (written (VariantValue{Sequence<VariantValue>{VariantValue{1}, VariantValue{2}}}, repeated), BadFormatException);
-            EXPECT_EQ (written (VariantValue{Sequence<VariantValue>{VariantValue{1}}}, repeated), "<a>1</a>\n"sv); // one item: one root
-        }
-    }
-}
-
-namespace {
-    /*
-     *  A Binding - what a schema of someone else's needs, and the default shape cannot say: an attribute rather than an
-     *  element, a namespace, a name of its own, and an order of its own (a VariantValue object has none; XML cares).
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_Binding_)
-    {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Writer;
-        using DataExchange::XML::NameWithNamespace;
-        using IO::Network::URI;
-        using VVMap  = Mapping<String, VariantValue>;
-        auto written = [] (const VariantValue& v, const Binding& binding) { return Writer{{.fBinding = binding}}.WriteAsString (v); };
-        {
-            // UPnP's <stateVariable sendEvents="yes">: an attribute, and name before dataType - which the value, a Mapping,
-            // has no say in (it would give dataType, name, sendEvents, sorted)
-            const Binding stateVariable{.fName = "stateVariable"sv,
-                                        .fMembers = {{"sendEvents"sv, Binding{.fKind = Binding::Kind::eAttribute}}, {"name"sv}, {"dataType"sv}}};
-            VariantValue v{VVMap{{"dataType"sv, VariantValue{"boolean"sv}}, {"name"sv, VariantValue{"Status"sv}}, {"sendEvents"sv, VariantValue{"yes"sv}}}};
-            EXPECT_EQ (written (v, stateVariable), "<stateVariable sendEvents=\"yes\">\n"
-                                                   "    <name>Status</name>\n"
-                                                   "    <dataType>boolean</dataType>\n"
-                                                   "</stateVariable>\n"sv);
-        }
-        {
-            // a namespace, written as a default one on the element that has it - and inherited, so written once
-            const Binding root{.fName    = NameWithNamespace{URI{"urn:schemas-upnp-org:device-1-0"sv}, "root"sv},
-                               .fMembers = {{"specVersion"sv}, {"URLBase"sv}}};
-            VariantValue  v{VVMap{{"URLBase"sv, VariantValue{"http://1.2.3.4/"sv}},
-                                  {"specVersion"sv, VariantValue{VVMap{{"major"sv, VariantValue{1}}}}}}};
-            EXPECT_EQ (written (v, root), "<root xmlns=\"urn:schemas-upnp-org:device-1-0\">\n"
-                                          "    <specVersion>\n"
-                                          "        <major>1</major>\n"
-                                          "    </specVersion>\n"
-                                          "    <URLBase>http://1.2.3.4/</URLBase>\n"
-                                          "</root>\n"sv);
-        }
-        {
-            // a member named something else, a member that is the element's text, and an array whose item Binding names no item
-            // element - so the member's own element, repeated
-            const Binding serviceList{
-                .fName    = "serviceList"sv,
-                .fMembers = {{"services"sv, Binding{.fName  = "service"sv,
-                                                    .fItems = make_shared<Binding> (
-                                                        Binding{.fMembers = {{"id"sv, Binding{.fKind = Binding::Kind::eAttribute}},
-                                                                             {"type"sv, Binding{.fKind = Binding::Kind::eText}}}})}}}};
-            VariantValue v{VVMap{{"services"sv, VariantValue{Sequence<VariantValue>{
-                                                    VariantValue{VVMap{{"id"sv, VariantValue{1}}, {"type"sv, VariantValue{"SwitchPower"sv}}}},
-                                                    VariantValue{VVMap{{"id"sv, VariantValue{2}}, {"type"sv, VariantValue{"Dimming"sv}}}}}}}}};
-            EXPECT_EQ (written (v, serviceList), "<serviceList>\n"
-                                                 "    <service id=\"1\">SwitchPower</service>\n"
-                                                 "    <service id=\"2\">Dimming</service>\n"
-                                                 "</serviceList>\n"sv);
-        }
-        {
-            // a prefixed namespace: declared on the element whose Binding gives it, and used by every element and attribute in
-            // that namespace there and inside - the only way to write an attribute in a namespace at all. SOAP's envelope, as in
-            // Binding::fNamespacePrefixes' Example Usage
-            const URI     kSOAP_{"http://schemas.xmlsoap.org/soap/envelope/"sv};
-            const Binding envelope{
-                .fName = NameWithNamespace{kSOAP_, "Envelope"sv},
-                .fMembers = {{"encodingStyle"sv, Binding{.fKind = Binding::Kind::eAttribute, .fName = NameWithNamespace{kSOAP_, "encodingStyle"sv}}},
-                             {"Body"sv, Binding{.fName = NameWithNamespace{kSOAP_, "Body"sv}}}},
-                .fNamespacePrefixes = {{kSOAP_, "s"sv}}};
-            VariantValue v{VVMap{{"encodingStyle"sv, VariantValue{"http://schemas.xmlsoap.org/soap/encoding/"sv}},
-                                 {"Body"sv, VariantValue{VVMap{{"GetStatus"sv, VariantValue{""sv}}}}}}};
-            EXPECT_EQ (written (v, envelope), "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-                                              "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">\n"
-                                              "    <s:Body>\n"
-                                              "        <GetStatus></GetStatus>\n"
-                                              "    </s:Body>\n"
-                                              "</s:Envelope>\n"sv);
-            // a prefix declared on an inner element: UPnP's action, in its service's namespace - <u:GetStatus xmlns:u="...">
-            const URI     kSwitchPower_{"urn:schemas-upnp-org:service:SwitchPower:1"sv};
-            const Binding withAction{
-                .fName = NameWithNamespace{kSOAP_, "Envelope"sv},
-                .fMembers = {{"Body"sv, Binding{.fName = NameWithNamespace{kSOAP_, "Body"sv},
-                                                .fMembers = {{"GetStatus"sv, Binding{.fName = NameWithNamespace{kSwitchPower_, "GetStatus"sv},
-                                                                                     .fNamespacePrefixes = {{kSwitchPower_, "u"sv}}}}}}}},
-                .fNamespacePrefixes = {{kSOAP_, "s"sv}}};
-            EXPECT_EQ (written (VariantValue{VVMap{{"Body"sv, VariantValue{VVMap{{"GetStatus"sv, VariantValue{""sv}}}}}}}, withAction),
-                       "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">\n"
-                       "    <s:Body>\n"
-                       "        <u:GetStatus xmlns:u=\"urn:schemas-upnp-org:service:SwitchPower:1\"></u:GetStatus>\n"
-                       "    </s:Body>\n"
-                       "</s:Envelope>\n"sv);
-            // with no document element named, the top level Binding's prefixes are declared on the one element it has
-            const Binding document{.fMembers           = {{"Envelope"sv, Binding{.fName = NameWithNamespace{kSOAP_, "Envelope"sv}}}},
-                                   .fNamespacePrefixes = {{kSOAP_, "s"sv}}};
-            EXPECT_EQ (written (VariantValue{VVMap{{"Envelope"sv, VariantValue{""sv}}}}, document),
-                       "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"></s:Envelope>\n"sv);
-        }
-        {
-            // a prefix declared again inside, for another namespace, names only that one there - so an element inside it, in the
-            // first namespace, has a default namespace instead
-            const URI     kA_{"urn:a"sv};
-            const URI     kB_{"urn:b"sv};
-            const Binding a{.fName              = NameWithNamespace{kA_, "a"sv},
-                            .fMembers           = {{"b"sv, Binding{.fName              = NameWithNamespace{kB_, "b"sv},
-                                                                   .fMembers           = {{"c"sv, Binding{.fName = NameWithNamespace{kA_, "c"sv}}}},
-                                                                   .fNamespacePrefixes = {{kB_, "p"sv}}}}},
-                            .fNamespacePrefixes = {{kA_, "p"sv}}};
-            EXPECT_EQ (written (VariantValue{VVMap{{"b"sv, VariantValue{VVMap{{"c"sv, VariantValue{1}}}}}}}, a),
-                       "<p:a xmlns:p=\"urn:a\">\n"
-                       "    <p:b xmlns:p=\"urn:b\">\n"
-                       "        <c xmlns=\"urn:a\">1</c>\n"
-                       "    </p:b>\n"
-                       "</p:a>\n"sv);
-        }
-        {
-            // Binding::fItems' own example, verbatim: items with a name of their own, wrapped in the member's element
-            // {"allowedValueList": ["yes", "no"]}
-            const Binding b =
-                Binding{.fMembers = {{"allowedValueList"sv, Binding{.fItems = make_shared<Binding> (Binding{.fName = "allowedValue"sv})}}}};
-            VariantValue v{VVMap{{"allowedValueList"sv, VariantValue{Sequence<VariantValue>{VariantValue{"yes"sv}, VariantValue{"no"sv}}}}}};
-            EXPECT_EQ (written (v, b), "<allowedValueList>\n"
-                                       "    <allowedValue>yes</allowedValue>\n"
-                                       "    <allowedValue>no</allowedValue>\n"
-                                       "</allowedValueList>\n"sv);
-        }
-        {
-            // a member the Binding says nothing about is written after those it does, in the value's own order
-            VariantValue v{VVMap{{"m"sv, VariantValue{1}}, {"z"sv, VariantValue{2}}}};
-            EXPECT_EQ (written (v, Binding{.fName = "a"sv, .fMembers = {{"z"sv}}}), "<a>\n    <z>2</z>\n    <m>1</m>\n</a>\n"sv);
-        }
-        {
-            // an item Binding with a name of its own wraps that array, each item of that name - so one document can wrap two
-            // arrays differently. UPnP's service description
-            auto          itemsNamed = [] (const String& itemName) { return make_shared<Binding> (Binding{.fName = itemName}); };
-            const Binding scpd{.fName    = "scpd"sv,
-                               .fMembers = {{"actionList"sv, Binding{.fItems = itemsNamed ("action"sv)}},
-                                            {"allowedValueList"sv, Binding{.fItems = itemsNamed ("allowedValue"sv)}}}};
-            VariantValue  v{
-                VVMap{{"actionList"sv, VariantValue{Sequence<VariantValue>{VariantValue{VVMap{{"name"sv, VariantValue{"SetTarget"sv}}}},
-                                                                           VariantValue{VVMap{{"name"sv, VariantValue{"GetTarget"sv}}}}}}},
-                      {"allowedValueList"sv, VariantValue{Sequence<VariantValue>{VariantValue{"yes"sv}, VariantValue{"no"sv}}}}}};
-            EXPECT_EQ (written (v, scpd), "<scpd>\n"
-                                          "    <actionList>\n"
-                                          "        <action>\n"
-                                          "            <name>SetTarget</name>\n"
-                                          "        </action>\n"
-                                          "        <action>\n"
-                                          "            <name>GetTarget</name>\n"
-                                          "        </action>\n"
-                                          "    </actionList>\n"
-                                          "    <allowedValueList>\n"
-                                          "        <allowedValue>yes</allowedValue>\n"
-                                          "        <allowedValue>no</allowedValue>\n"
-                                          "    </allowedValueList>\n"
-                                          "</scpd>\n"sv);
-            // an empty array is still its wrapper, and a one-item array is still an array - which is what a Binding settles
-            VariantValue one{VVMap{{"actionList"sv, VariantValue{Sequence<VariantValue>{VariantValue{VVMap{{"name"sv, VariantValue{"X"sv}}}}}}},
-                                   {"allowedValueList"sv, VariantValue{Sequence<VariantValue>{}}}}};
-            EXPECT_EQ (written (one, scpd), "<scpd>\n"
-                                            "    <actionList>\n"
-                                            "        <action>\n"
-                                            "            <name>X</name>\n"
-                                            "        </action>\n"
-                                            "    </actionList>\n"
-                                            "    <allowedValueList></allowedValueList>\n"
-                                            "</scpd>\n"sv);
-        }
-        {
-            // default array items hold at and inside the element whose Binding gives them, until another's does - and kDefaultArrayItems
-            // gives back the default shape's
-            const Binding a{.fName    = "a"sv,
-                            .fMembers = {{"inner"sv, Binding{.fDefaultArrayItems = make_shared<Binding> (Binding::kDefaultArrayItems)}}},
-                            .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            VariantValue v{VVMap{{"x"sv, VariantValue{Sequence<VariantValue>{VariantValue{1}, VariantValue{2}}}},
-                                 {"inner"sv, VariantValue{VVMap{{"y"sv, VariantValue{Sequence<VariantValue>{VariantValue{3}, VariantValue{4}}}}}}}}};
-            EXPECT_EQ (written (v, a), "<a>\n"
-                                       "    <inner>\n"
-                                       "        <y>\n"
-                                       "            <Array>3</Array>\n"
-                                       "            <Array>4</Array>\n"
-                                       "        </y>\n"
-                                       "    </inner>\n"
-                                       "    <x>1</x>\n"
-                                       "    <x>2</x>\n"
-                                       "</a>\n"sv);
-        }
-    }
-}
-
-#if qStroika_Foundation_DataExchange_XML_SupportParsing
-namespace {
-    /*
-     *  Variant::XML::Reader - the Writer's inverse: what it wrote reads back, allowing that XML says nothing of types, so every
-     *  leaf reads as a String (VariantValue::As, and so ObjectVariantMapper::ToObject, coerce).
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_RoundTrip_)
-    {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Reader;
-        using DataExchange::Variant::XML::Writer;
-        using VVMap    = Mapping<String, VariantValue>; // a comma in a template argument would end an EXPECT_EQ's first argument
-        auto roundTrip = [] (const VariantValue& v, const Binding& binding) {
-            return Reader{binding}.Read (Writer{{.fBinding = binding}}.WriteAsString (v));
-        };
-        {
-            // Binding's own Example Usage, verbatim - here so the documentation cannot drift from what is written and read back
-            // UPnP's <stateVariable>: sendEvents an attribute, and name before dataType (a VariantValue object has no order)
-            VariantValue v{Mapping<String, VariantValue>{
-                {"name"sv, VariantValue{"Status"sv}}, {"dataType"sv, VariantValue{"boolean"sv}}, {"sendEvents"sv, VariantValue{"yes"sv}}}};
-            Binding      b{.fName    = "stateVariable"sv,
-                           .fMembers = {{"sendEvents"sv, Binding{.fKind = Binding::Kind::eAttribute}}, {"name"sv}, {"dataType"sv}}};
-            String       xml  = Variant::XML::Writer{{.fBinding = b}}.WriteAsString (v);
-            VariantValue back = Variant::XML::Reader{b}.Read (xml); // == v
-
-            // With no fName, the document element is the value's one member: its name moves from the Binding into the value.
-            // So the same XML again, from v wrapped in a member of that name - whose Binding is b:
-            VariantValue w{Mapping<String, VariantValue>{{"stateVariable"sv, v}}};
-            Binding      d{.fMembers = {{"stateVariable"sv, b}}};
-            String       xml2  = Variant::XML::Writer{{.fBinding = d}}.WriteAsString (w); // == xml
-            VariantValue back2 = Variant::XML::Reader{d}.Read (xml2);                     // == w
-            VariantValue plain = Variant::XML::Reader{}.Read (xml);                       // == w too: read with no Binding at all
-
-            EXPECT_EQ (xml, "<stateVariable sendEvents=\"yes\">\n"
-                            "    <name>Status</name>\n"
-                            "    <dataType>boolean</dataType>\n"
-                            "</stateVariable>\n"sv);
-            EXPECT_EQ (back, v);
-            EXPECT_EQ (xml2, xml);
-            EXPECT_EQ (back2, w);
-            EXPECT_EQ (plain, w);
-        }
-        {
-            // an object, and its leaves - each back as a String
-            VariantValue v{VVMap{{"UDN"sv, VariantValue{"uuid:abc"sv}}, {"port"sv, VariantValue{80}}}};
-            VariantValue back = roundTrip (v, Binding{.fName = "device"sv});
-            EXPECT_EQ (back.As<VVMap> ().Lookup ("UDN"sv)->As<String> (), "uuid:abc"sv);
-            EXPECT_EQ (back.As<VVMap> ().Lookup ("port"sv)->As<int> (), 80); // XML has no types: "80"
-            EXPECT_EQ (back.As<VVMap> ().Lookup ("port"sv)->GetType (), VariantValue::eString);
-        }
-        {
-            // an array, an <Array> per item - so an array of ONE still reads as an array
-            for (const Sequence<VariantValue>& items :
-                 {Sequence<VariantValue>{VariantValue{"a"sv}, VariantValue{"b"sv}}, Sequence<VariantValue>{VariantValue{"a"sv}}}) {
-                VariantValue back = roundTrip (VariantValue{items}, Binding{.fName = "list"sv});
-                EXPECT_EQ (back.GetType (), VariantValue::eArray);
-                EXPECT_EQ (back.As<Sequence<VariantValue>> ().size (), items.size ());
-                EXPECT_EQ (back.As<Sequence<VariantValue>> ()[0].As<String> (), "a"sv);
-            }
-        }
-        {
-            // with the member's own element repeated, a repeated element name is the array - how someone else's schema has it; but
-            // then an array of one is indistinguishable from a scalar, and reads back as one
-            const Binding serviceList{.fName = "serviceList"sv, .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            VariantValue  two{VVMap{{"service"sv, VariantValue{Sequence<VariantValue>{VariantValue{"a"sv}, VariantValue{"b"sv}}}}}};
-            EXPECT_EQ (roundTrip (two, serviceList), two);
-            VariantValue one{VVMap{{"service"sv, VariantValue{Sequence<VariantValue>{VariantValue{"a"sv}}}}}};
-            EXPECT_EQ (roundTrip (one, serviceList).As<VVMap> ().Lookup ("service"sv)->As<String> (), "a"sv);
-            // ... unless a Binding says that member is an array: an item Binding naming no item element, so repeated too
-            const Binding bound{.fName    = "serviceList"sv,
-                                .fMembers = {{"service"sv, Binding{.fItems = make_shared<Binding> (Binding::kRepeatedArrayItems)}}}};
-            EXPECT_EQ (roundTrip (one, bound), one);
-            EXPECT_EQ (roundTrip (two, bound), two);
-        }
-        {
-            // reading someone else's XML: an attribute reads as a member too, so nothing is silently dropped
-            VVMap m = Reader{Binding{.fName = "stateVariable"sv}}
-                          .Read (String{"<stateVariable sendEvents=\"yes\"><name>Status</name><dataType>boolean</dataType></stateVariable>"sv})
-                          .As<VVMap> ();
-            EXPECT_EQ (m.Lookup ("sendEvents"sv)->As<String> (), "yes"sv);
-            EXPECT_EQ (m.Lookup ("name"sv)->As<String> (), "Status"sv);
-            EXPECT_EQ (m.Lookup ("dataType"sv)->As<String> (), "boolean"sv);
-        }
-        {
-            // through a Binding, both ways: an attribute, a renamed member, a member that is the element's text, a member that
-            // is an array however few elements there are, and an order of its own - its items repeated, or wrapped
-            const Sequence<Binding::Member> serviceMembers{{"id"sv, Binding{.fKind = Binding::Kind::eAttribute}},
-                                                           {"type"sv, Binding{.fKind = Binding::Kind::eText}}};
-            const Binding                   repeated{
-                .fName = "serviceList"sv,
-                .fMembers = {{"services"sv, Binding{.fName = "service"sv, .fItems = make_shared<Binding> (Binding{.fMembers = serviceMembers})}}}};
-            const Binding wrapped{
-                .fName = "serviceList"sv,
-                .fMembers = {{"services"sv, Binding{.fItems = make_shared<Binding> (Binding{.fName = "service"sv, .fMembers = serviceMembers})}}}};
-            for (const Sequence<VariantValue>& services :
-                 {Sequence<VariantValue>{VariantValue{VVMap{{"id"sv, VariantValue{"1"sv}}, {"type"sv, VariantValue{"SwitchPower"sv}}}},
-                                         VariantValue{VVMap{{"id"sv, VariantValue{"2"sv}}, {"type"sv, VariantValue{"Dimming"sv}}}}},
-                  Sequence<VariantValue>{VariantValue{VVMap{{"id"sv, VariantValue{"1"sv}}, {"type"sv, VariantValue{"SwitchPower"sv}}}}}}) {
-                VariantValue v{VVMap{{"services"sv, VariantValue{services}}}};
-                EXPECT_EQ (roundTrip (v, repeated), v) << services.size (); // including the array of one
-                EXPECT_EQ (roundTrip (v, wrapped), v) << services.size ();
-            }
-        }
-        {
-            // mixed content - text beside child elements - cannot be held, and reading on would drop the text silently
-            Reader p{Binding{.fName = "p"sv}};
-            EXPECT_THROW (p.Read (String{"<p>Hello <b>world</b>!</p>"sv}), BadFormatException);
-            // ... array items among them too, as the default shape's <Array>s or a Binding's
-            EXPECT_THROW (Reader{Binding{.fName = "list"sv}}.Read (String{"<list>hello<Array>a</Array></list>"sv}), BadFormatException);
-            const Binding scpd{.fName    = "scpd"sv,
-                               .fMembers = {{"actionList"sv, Binding{.fItems = make_shared<Binding> (Binding{.fName = "action"sv})}}}};
-            EXPECT_THROW (Reader{scpd}.Read (String{"<scpd><actionList>hello<action>a</action></actionList></scpd>"sv}), BadFormatException);
-            // but the whitespace a pretty-printed document has between elements is not mixed content
-            EXPECT_NO_THROW (p.Read (String{"<p>\n    <b>world</b>\n</p>"sv}));
-            // nor is text beside attributes alone: a Binding saying which member the text is reads it, and with none there is
-            // no member to read it into - which is what the exception says
-            EXPECT_EQ ((Reader{Binding{.fName = "p"sv, .fMembers = {{"text"sv, Binding{.fKind = Binding::Kind::eText}}}}}.Read (String{"<p id=\"1\">hello</p>"sv})),
-                       (VariantValue{VVMap{{"id"sv, VariantValue{"1"sv}}, {"text"sv, VariantValue{"hello"sv}}}}));
-            try {
-                p.Read (String{"<p id=\"1\">hello</p>"sv});
-                ADD_FAILURE () << "should have thrown";
-            }
-            catch (const BadFormatException& e) {
-                const String what = Characters::ToString (e);
-                EXPECT_EQ (what.Find ("child elements"sv), nullopt) << what.AsNarrowSDKString ();
-                EXPECT_NE (what.Find ("attributes"sv), nullopt) << what.AsNarrowSDKString ();
-            }
-        }
-        {
-            // with no document element named - the default - the document element is the value's one member, as the Writer
-            // takes it: named, and bound, as any member is
-            EXPECT_EQ (Reader{}.Read (String{"<a><b>1</b></a>"sv}),
-                       (VariantValue{VVMap{{"a"sv, VariantValue{VVMap{{"b"sv, VariantValue{"1"sv}}}}}}}));
-            VariantValue dev{VVMap{{"dev"sv, VariantValue{VVMap{{"UDN"sv, VariantValue{"uuid:abc"sv}}}}}}};
-            EXPECT_EQ (roundTrip (dev, Binding{.fMembers = {{"dev"sv, Binding{.fName = "device"sv}}}}), dev);
-            VariantValue list{VVMap{{"list"sv, VariantValue{Sequence<VariantValue>{VariantValue{"a"sv}}}}}};
-            EXPECT_EQ (roundTrip (list, Binding{.fDefaultArrayItems = make_shared<Binding> (Binding{.fName = "item"sv})}), list);
-        }
-        {
-            // a Binding naming the document element reads only a document with that element - another is not what it describes
-            const Binding stateVariable{.fName = "stateVariable"sv};
-            EXPECT_THROW (Reader{stateVariable}.Read (String{"<scpd><x>1</x></scpd>"sv}), BadFormatException);
-            // ... matched by its local name, as every member is, whatever namespace and prefix the document gives it
-            EXPECT_EQ (Reader{stateVariable}.Read (String{"<s:stateVariable xmlns:s=\"urn:x\"><x>1</x></s:stateVariable>"sv}),
-                       (VariantValue{VVMap{{"x"sv, VariantValue{"1"sv}}}}));
-            // and with none named, any document element reads - as the value's one member
-            EXPECT_EQ (Reader{}.Read (String{"<scpd><x>1</x></scpd>"sv}),
-                       (VariantValue{VVMap{{"scpd"sv, VariantValue{VVMap{{"x"sv, VariantValue{"1"sv}}}}}}}));
-        }
-        {
-            // array items BESIDE other members: the array is one member among them, and not lost
-            VVMap m = Reader{Binding{.fName = "a"sv, .fDefaultArrayItems = make_shared<Binding> (Binding{.fName = "item"sv})}}
-                          .Read (String{"<a><item>1</item><item>2</item><other>x</other></a>"sv})
-                          .As<VVMap> ();
-            EXPECT_EQ (m.Lookup ("other"sv)->As<String> (), "x"sv);
-            ASSERT_TRUE (m.Lookup ("item"sv).has_value ());
-            EXPECT_EQ (m.Lookup ("item"sv)->As<Sequence<VariantValue>> ().size (), 2u);
-        }
-        {
-            // an array each item Binding names: its wrapper reads back as that member's array, two differently named wrappers in
-            // the one document - and still an array where the document holds one item, or none. UPnP's service description
-            auto          itemsNamed = [] (const String& itemName) { return make_shared<Binding> (Binding{.fName = itemName}); };
-            const Binding scpd{.fName    = "scpd"sv,
-                               .fMembers = {{"actionList"sv, Binding{.fItems = itemsNamed ("action"sv)}},
-                                            {"allowedValueList"sv, Binding{.fItems = itemsNamed ("allowedValue"sv)}}}};
-            for (const Sequence<VariantValue>& actions :
-                 {Sequence<VariantValue>{VariantValue{VVMap{{"name"sv, VariantValue{"SetTarget"sv}}}},
-                                         VariantValue{VVMap{{"name"sv, VariantValue{"GetTarget"sv}}}}},
-                  Sequence<VariantValue>{VariantValue{VVMap{{"name"sv, VariantValue{"SetTarget"sv}}}}}, Sequence<VariantValue>{}}) {
-                VariantValue v{VVMap{{"actionList"sv, VariantValue{actions}},
-                                     {"allowedValueList"sv, VariantValue{Sequence<VariantValue>{VariantValue{"yes"sv}}}}}};
-                EXPECT_EQ (roundTrip (v, scpd), v) << actions.size (); // including the arrays of one, and of none
-            }
-            // someone else's document, read through the same Binding
-            VariantValue read = Reader{scpd}.Read (String{"<scpd><actionList><action><name>A</name></action></actionList></scpd>"sv});
-            EXPECT_EQ (read.As<VVMap> ().Lookup ("actionList"sv)->GetType (), VariantValue::eArray);
-        }
-        {
-            // default array items read back as they were written, at and inside the element whose Binding gives them
-            const Binding a{.fName    = "a"sv,
-                            .fMembers = {{"inner"sv, Binding{.fDefaultArrayItems = make_shared<Binding> (Binding::kDefaultArrayItems)}}},
-                            .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            VariantValue  v{VVMap{
-                {"x"sv, VariantValue{Sequence<VariantValue>{VariantValue{"1"sv}, VariantValue{"2"sv}}}},
-                {"inner"sv, VariantValue{VVMap{{"y"sv, VariantValue{Sequence<VariantValue>{VariantValue{"3"sv}, VariantValue{"4"sv}}}}}}}}};
-            EXPECT_EQ (roundTrip (v, a), v);
-        }
-        {
-            // an element with the item name in scope (<Array>) is a member, not an item, where the object's Binding names a member
-            // written with that name - so any value reads back, given a Binding that says enough
-            const Binding named{.fName = "a"sv, .fMembers = {{"x"sv, Binding{.fMembers = {{"Array"sv}}}}}};
-            VariantValue  alone{VVMap{{"x"sv, VariantValue{VVMap{{"Array"sv, VariantValue{"1"sv}}}}}}};
-            EXPECT_EQ (roundTrip (alone, named), alone);
-            VariantValue beside{VVMap{{"x"sv, VariantValue{VVMap{{"Array"sv, VariantValue{"1"sv}}, {"b"sv, VariantValue{"2"sv}}}}}}};
-            EXPECT_EQ (roundTrip (beside, named), beside);
-            // ... a member renamed to it too
-            const Binding renamed{.fName = "a"sv, .fMembers = {{"x"sv, Binding{.fMembers = {{"y"sv, Binding{.fName = "Array"sv}}}}}}};
-            VariantValue  y{VVMap{{"x"sv, VariantValue{VVMap{{"y"sv, VariantValue{"1"sv}}}}}}};
-            EXPECT_EQ (roundTrip (y, renamed), y);
-            // ... while an array beside it, in its own element, still reads back as one
-            VariantValue withArray{VVMap{{"x"sv, VariantValue{VVMap{{"Array"sv, VariantValue{"1"sv}},
-                                                                    {"list"sv, VariantValue{Sequence<VariantValue>{VariantValue{"a"sv}}}}}}}}};
-            EXPECT_EQ (roundTrip (withArray, named), withArray);
-        }
-    }
-}
-
-namespace {
-    using DataExchange::Variant::XML::Binding;
-
-    // equal, and of the same type all the way down - VariantValue's == calls 3 and 3.0 equal (it compares them Normalize ()d,
-    // each number as a float)
-    bool SameTyped_ (const VariantValue& a, const VariantValue& b)
-    {
-        if (a.GetType () != b.GetType ()) {
-            return false;
-        }
-        switch (a.GetType ()) {
-            case VariantValue::eArray: {
-                Sequence<VariantValue> l = a.As<Sequence<VariantValue>> ();
-                Sequence<VariantValue> r = b.As<Sequence<VariantValue>> ();
-                if (l.size () != r.size ()) {
-                    return false;
-                }
-                for (size_t i = 0; i < l.size (); ++i) {
-                    if (not SameTyped_ (l[i], r[i])) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-            case VariantValue::eMap: {
-                Mapping<String, VariantValue> l = a.As<Mapping<String, VariantValue>> ();
-                Mapping<String, VariantValue> r = b.As<Mapping<String, VariantValue>> ();
-                if (l.size () != r.size ()) {
-                    return false;
-                }
-                for (const auto& i : l) {
-                    optional<VariantValue> o = r.Lookup (i.fKey);
-                    if (not o or not SameTyped_ (i.fValue, *o)) {
-                        return false;
-                    }
-                }
-                return true;
-            }
-            default:
-                return a == b;
-        }
-    }
-
-    /*
-     *  Random complete Bindings, and random values of the type each declares - so that what IsComplete promises (every such value
-     *  read back exactly as written) is tested over many Bindings and values, not only the few written out by hand. Seeded, so a
-     *  failure repeats.
-     */
-    struct CompleteBindings_ {
-        mt19937      fRandom;
-        unsigned int fNextName{0};
-
-        explicit CompleteBindings_ (unsigned int seed)
-            : fRandom{seed}
-        {
-        }
-
-        unsigned int Pick (size_t n)
-        {
-            return uniform_int_distribution<unsigned int>{0, static_cast<unsigned int> (n - 1)}(fRandom);
-        }
-        String NewName ()
-        {
-            return "n{}"_f(fNextName++);
-        }
-        Binding Leaf (Binding::Kind kind = Binding::Kind::eElement)
-        {
-            static constexpr VariantValue::Type kLeaves_[] = {
-                VariantValue::eString, VariantValue::eBoolean, VariantValue::eInteger,  VariantValue::eUnsignedInteger,
-                VariantValue::eFloat,  VariantValue::eDate,    VariantValue::eDateTime, VariantValue::eBLOB};
-            return Binding{.fKind = kind, .fType = kLeaves_[Pick (size (kLeaves_))]};
-        }
-        // a Binding for a value depth deep; a member's may be an array of its own element repeated - an item's, or the top level one,
-        // has no element of its own to repeat
-        Binding Make (unsigned int depth, bool member)
-        {
-            switch (depth == 0 ? 0 : Pick (3)) {
-                case 0:
-                    return Leaf ();
-                case 1: {
-                    Binding b{.fType = VariantValue::eMap};
-                    if (Pick (4) == 0) {
-                        // text beside attributes, as UPnP's <service id="1">SwitchPower</service>
-                        for (unsigned int i = Pick (3); i > 0; --i) {
-                            b.fMembers.Append (Binding::Member{NewName (), Leaf (Binding::Kind::eAttribute)});
+                else {
+                    EXPECT_EQ (lb, LineBreak::eLF_LB);
+                    string result;
+                    result.reserve (relEncodedSize);
+                    for (int i = 0; i < relEncodedSize; ++i) {
+                        if (relBuf[i] == '\r') {
+                            result.push_back ('\n');
+                            ++i; // skip LF
                         }
-                        b.fMembers.Append (Binding::Member{NewName (), Leaf (Binding::Kind::eText)});
+                        else {
+                            result.push_back (relBuf[i]);
+                        }
+                    }
+                    return result;
+                }
+            }
+            return string{};
+        }
+#endif
+
+        inline void VERIFY_ATL_ENCODEBASE64_ ([[maybe_unused]] const vector<byte>& bytes)
+        {
+            using namespace Encoding::Algorithm;
+#if qStroika_Platform_Windows && qStroika_HasComponent_ATLMFC
+            EXPECT_EQ (Base64::Encode (ExternallyOwnedSpanInputStream::New<byte> (span{bytes}),
+                                       (Base64::Options{.fLineBreak = Base64::LineBreak::eCRLF_LB})),
+                       EncodeBase64_ATL_ (bytes, Base64::LineBreak::eCRLF_LB));
+            EXPECT_EQ (Base64::Encode (ExternallyOwnedSpanInputStream::New<byte> (span{bytes}),
+                                       (Base64::Options{.fLineBreak = Base64::LineBreak::eLF_LB})),
+                       EncodeBase64_ATL_ (bytes, Base64::LineBreak::eLF_LB));
+#endif
+        }
+        inline void VERIFY_ATL_DECODE_ ()
+        {
+#if qStroika_Platform_Windows
+#else
+#endif
+        }
+
+        void VERIFY_ENCODE_DECODE_BASE64_IDEMPOTENT_ (const vector<byte>& bytes)
+        {
+            EXPECT_EQ (Encoding::Algorithm::Base64::Decode (Encoding::Algorithm::Base64::Encode (ExternallyOwnedSpanInputStream::New<byte> (span{bytes}))),
+                       bytes);
+        }
+
+        void DO_ONE_REGTEST_BASE64_ (const string& base64EncodedString, const vector<byte>& originalUnEncodedBytes)
+        {
+            EXPECT_TRUE (Encoding::Algorithm::Base64::Encode (ExternallyOwnedSpanInputStream::New<byte> (span{originalUnEncodedBytes})) == base64EncodedString);
+            EXPECT_TRUE (Encoding::Algorithm ::Base64::Decode (base64EncodedString) == originalUnEncodedBytes);
+            {
+                // eNone_LB: the same, on one line - and read back
+                using namespace Encoding::Algorithm;
+                string oneLine = base64EncodedString;
+                erase_if (oneLine, [] (char c) { return c == '\r' or c == '\n'; });
+                EXPECT_EQ (Base64::Encode (ExternallyOwnedSpanInputStream::New<byte> (span{originalUnEncodedBytes}),
+                                           Base64::Options{.fLineBreak = Base64::LineBreak::eNone_LB}),
+                           oneLine);
+                EXPECT_TRUE (Base64::Decode (oneLine) == originalUnEncodedBytes);
+            }
+            VERIFY_ATL_ENCODEBASE64_ (originalUnEncodedBytes);
+            VERIFY_ENCODE_DECODE_BASE64_IDEMPOTENT_ (originalUnEncodedBytes);
+        }
+    }
+}
+
+GTEST_TEST (Foundation_Cryptography, Base64Test)
+{
+    Debug::TraceContextBumper ctx{"::Base64Test"};
+    using namespace Base64Test;
+
+    {
+        const char kSrc[]        = "This is a good test\r\n"
+                                   "We eat wiggly worms.\r\n"
+                                   "\r\n"
+                                   "That is a very good thing.****^^^#$#AS\r\n";
+        const char kEncodedVal[] = "VGhpcyBpcyBhIGdvb2QgdGVzdA0KV2UgZWF0IHdpZ2dseSB3b3Jtcy4NCg0KVGhhdCBpcyBhIHZl\r\ncnkgZ29vZCB0aGl"
+                                   "uZy4qKioqXl5eIyQjQVMNCg==";
+        DO_ONE_REGTEST_BASE64_ (kEncodedVal, vector<byte>{(const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc)});
+    }
+
+    {
+        const char kSrc[] =
+            "{\\rtf1 \\ansi {\\fonttbl {\\f0 \\fnil \\fcharset163 Times New Roman;}}{\\colortbl \\red0\\green0\\blue0;}\r\n"
+            "{\\*\\listtable{\\list \\listtemplateid12382 {\\listlevel \\levelnfc23 \\leveljc0 \\levelfollow0 \\levelstartat1 "
+            "\\levelindent0 {\\leveltext \\levelnfc23 \\leveltemplateid17421 \\'01\\u8226  ?;}\\f0 \\fi-360 \\li720 \\jclisttab "
+            "\\tx720 }\\listid292 }}\r\n"
+            "{\\*\\listoverridetable{\\listoverride \\listid292 \\listoverridecount0 \\ls1 }}\r\n"
+            "{\\*\\generator Sophist Solutions, Inc. Led RTF IO Engine - 3.1b2x;}\\pard \\plain \\f0 \\fs24 \\cf0 Had hay fever "
+            "today. Not terrible, but several times. And I think a bit yesterda\r\n"
+            "y.}";
+        const char kEncodedVal[] = "e1xydGYxIFxhbnNpIHtcZm9udHRibCB7XGYwIFxmbmlsIFxmY2hhcnNldDE2MyBUaW1lcyBOZXcg\r\n"
+                                   "Um9tYW47fX17XGNvbG9ydGJsIFxyZWQwXGdyZWVuMFxibHVlMDt9DQp7XCpcbGlzdHRhYmxle1xs\r\n"
+                                   "aXN0IFxsaXN0dGVtcGxhdGVpZDEyMzgyIHtcbGlzdGxldmVsIFxsZXZlbG5mYzIzIFxsZXZlbGpj\r\n"
+                                   "MCBcbGV2ZWxmb2xsb3cwIFxsZXZlbHN0YXJ0YXQxIFxsZXZlbGluZGVudDAge1xsZXZlbHRleHQg\r\n"
+                                   "XGxldmVsbmZjMjMgXGxldmVsdGVtcGxhdGVpZDE3NDIxIFwnMDFcdTgyMjYgID87fVxmMCBcZmkt\r\n"
+                                   "MzYwIFxsaTcyMCBcamNsaXN0dGFiIFx0eDcyMCB9XGxpc3RpZDI5MiB9fQ0Ke1wqXGxpc3RvdmVy\r\n"
+                                   "cmlkZXRhYmxle1xsaXN0b3ZlcnJpZGUgXGxpc3RpZDI5MiBcbGlzdG92ZXJyaWRlY291bnQwIFxs\r\n"
+                                   "czEgfX0NCntcKlxnZW5lcmF0b3IgU29waGlzdCBTb2x1dGlvbnMsIEluYy4gTGVkIFJURiBJTyBF\r\n"
+                                   "bmdpbmUgLSAzLjFiMng7fVxwYXJkIFxwbGFpbiBcZjAgXGZzMjQgXGNmMCBIYWQgaGF5IGZldmVy\r\n"
+                                   "IHRvZGF5LiBOb3QgdGVycmlibGUsIGJ1dCBzZXZlcmFsIHRpbWVzLiBBbmQgSSB0aGluayBhIGJp\r\n"
+                                   "dCB5ZXN0ZXJkYQ0KeS59";
+        DO_ONE_REGTEST_BASE64_ (kEncodedVal, vector<byte> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc)));
+    }
+
+    {
+        const char kSrc[]        = "()'asdf***Adasdf a";
+        const char kEncodedVal[] = "KCknYXNkZioqKkFkYXNkZiBh";
+        DO_ONE_REGTEST_BASE64_ (kEncodedVal, vector<byte>{(const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc)});
+    }
+}
+
+namespace {
+    /*
+     *  Hex (base16): RFC 4648's test vectors (section 10) - written in lower case, read in either - spaces between bytes, what is
+     *  not hex refused, every byte there and back; and BLOB's AsHex and FromHex, which forward to it.
+     */
+    GTEST_TEST (Foundation_Cryptography, Hex_)
+    {
+        Debug::TraceContextBumper ctx{"Hex_"};
+        using namespace Encoding::Algorithm;
+        auto bytesOf = [] (string_view s) { return BLOB{as_bytes (span<const char>{s})}; };
+        for (auto [text, hex] : initializer_list<pair<string_view, string_view>>{
+                 {""sv, ""sv}, {"f"sv, "66"sv}, {"fo"sv, "666f"sv}, {"foo"sv, "666f6f"sv}, {"foobar"sv, "666f6f626172"sv}}) {
+            EXPECT_EQ (Hex::Encode (bytesOf (text)), hex);
+            EXPECT_EQ (Hex::Decode (hex), bytesOf (text));
+        }
+        EXPECT_EQ (Hex::Decode ("666F6F626172"sv), bytesOf ("foobar"sv)); // as the RFC writes it
+        EXPECT_EQ (Hex::Decode ("66 6f 6f"sv), bytesOf ("foo"sv));
+        EXPECT_EQ (Hex::Decode (String{"666f6f"sv}), bytesOf ("foo"sv));
+        EXPECT_THROW (Hex::Decode ("666"sv), DataExchange::BadFormatException); // a byte's second digit missing
+        EXPECT_THROW (Hex::Decode ("6g"sv), DataExchange::BadFormatException);
+        vector<byte> all;
+        for (unsigned int i = 0; i < 256; ++i) {
+            all.push_back (static_cast<byte> (i));
+        }
+        EXPECT_EQ (Hex::Decode (Hex::Encode (BLOB{all})), BLOB{all});
+        // BLOB's, forwarding to it
+        const BLOB foobar = bytesOf ("foobar"sv);
+        EXPECT_EQ (foobar.AsHex (), "666f6f626172"sv);
+        EXPECT_EQ (foobar.AsHex (2), "666f"sv); // just the first 2 bytes
+        EXPECT_EQ (BLOB::FromHex ("666F6F626172"), foobar);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, MD5Test)
+    {
+        Debug::TraceContextBumper ctx{"MD5Test::DoRegressionTests_"};
+
+        // really this is a test of high level tools used in orig Cryptography::MD5 module, but these are really
+        // generic utilities...
+        using DIGESTER_ = Digest::Digester<Digest::Algorithm::MD5>;
+        {
+            const char kSrc[]        = "This is a very good test of a very good test";
+            const char kEncodedVal[] = "08c8888b86d6300ade93a10095a9083a";
+            EXPECT_EQ (Cryptography::Format<string> (Digest::ComputeDigest<Digest::Algorithm::MD5> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc))),
+                       kEncodedVal);
+        }
+        {
+            int    tmp = 3;
+            string digestStr =
+                Cryptography::Format<string> (Digest::ComputeDigest<Digest::Algorithm::MD5> (Streams::iostream::SerializeItemToBLOB (tmp)));
+            EXPECT_EQ (digestStr, "eccbc87e4b5ce2fe28308fd9f2a7baf3");
+        }
+        {
+            int tmp = 3;
+            EXPECT_EQ ((Digest::Hash<int, DIGESTER_, string>{}(tmp)), "edcfae989540fd42e4b8556d5b723bb6");
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, HashMisc)
+    {
+        Debug::TraceContextBumper ctx{"HashMisc::DoRegressionTests_"};
+        using namespace Cryptography::Digest;
+
+        using namespace Characters;
+        {
+            EXPECT_TRUE ((Hash<String>{}("x") != Hash<String>{}("y"))); // practically this should never fail if not absolutely required
+            EXPECT_TRUE ((Hash<String>{"somesalt"}("x") != Hash<String>{}("x")));
+            EXPECT_TRUE ((Hash<String>{"somesalt"}("x") == Hash<String>{"somesalt"}("x")));
+
+            EXPECT_TRUE ((Hash<String, DefaultHashDigester, DefaultHashDigester::ReturnType>{}("x") == Hash<String>{}("x")));
+            struct altStringSerializer {
+                auto operator() (String s)
+                {
+                    wstring ws = s.As<wstring> ();
+                    return s.empty () ? BLOB{} : BLOB{(const byte*)ws.c_str (), (const byte*)ws.c_str () + 1};
+                };
+            };
+            //constexpr auto altStringSerializer = [] (const String& s) { return s.empty () ? BLOB{} : BLOB ((const byte*)s.c_str (), (const byte*)s.c_str () + 1); };
+            EXPECT_TRUE ((Hash<String, DefaultHashDigester, DefaultHashDigester::ReturnType, altStringSerializer>{}("xxx") != Hash<String>{}("xxx")));
+            EXPECT_TRUE ((Hash<String, DefaultHashDigester, DefaultHashDigester::ReturnType, altStringSerializer>{}("x1") ==
+                          Hash<String, DefaultHashDigester, DefaultHashDigester::ReturnType, altStringSerializer>{}("x2")));
+        }
+        {
+            auto ec1{make_error_code (std::errc::already_connected)};
+            auto ec2{make_error_code (std::errc::directory_not_empty)};
+            auto hasher = Hash<error_code, SystemHashDigester<error_code>>{};
+            VerifyTestResultWarning (hasher (ec1) != hasher (ec2));
+            EXPECT_TRUE ((hasher (ec1) == hash<error_code>{}(ec1)));
+            EXPECT_TRUE ((hasher (ec2) == hash<error_code>{}(ec2)));
+        }
+        {
+            using namespace IO::Network;
+            auto hasher = Hash<InternetAddress>{};
+            VerifyTestResultWarning ((hasher (InternetAddress{"192.168.243.3"}) != hasher (InternetAddress{"192.168.243.4"})));
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, DigestAltResults)
+    {
+        Debug::TraceContextBumper ctx{"{}...DigestAltResults"};
+        using namespace Cryptography::Digest;
+
+        // Exercise uses of ConvertResult()
+        {
+            using namespace Memory;
+            using namespace DataExchange;
+            using namespace IO::Network;
+            auto                  digesterWithDefaultResult  = Digester<Digest::Algorithm::SuperFastHash>{};
+            auto                  digesterWithResult_uint8_t = Digester<Digest::Algorithm::SuperFastHash, uint8_t>{};
+            auto                  digesterWithResult_GUID_t  = Digester<Digest::Algorithm::SuperFastHash, GUID>{};
+            BLOB                  value2Hash                 = DefaultSerializer<InternetAddress>{}(InternetAddress{"192.168.244.33"});
+            auto                  h1                         = digesterWithDefaultResult (value2Hash);
+            uint8_t               h2                         = digesterWithResult_uint8_t (value2Hash);
+            std::array<byte, 40>  h3 = ComputeDigest<Digest::Algorithm::SuperFastHash, std::array<byte, 40>> (value2Hash);
+            [[maybe_unused]] GUID h4 = digesterWithResult_GUID_t (value2Hash);
+
+            /*
+             *  NOTE - basically ALL these tests vary on a number of parameters
+             *      o   some values involve casts of integers of byte array data which depends on endianness
+             *      but otherwise I dont think these values should float/vary (thus the EXPECT_TRUE tests).
+             * Not important/promised these values will remain constant, but if serialize and hash dont change, they will, and those are unlikely to change
+             * so if these fail, either something relevant changed or bug...
+             */
+            EXPECT_TRUE (h1 == 808390013);
+            EXPECT_TRUE (h2 == 125);
+            EXPECT_TRUE (h3[0] == 0x7d_b and h3[1] == 0x0d_b and h3[39] == 0_b);
+            EXPECT_TRUE ((Digester<Digest::Algorithm::SuperFastHash, string>{}(value2Hash) == "0x808390013"));
+        }
+
+        {
+            // copy array to smaller type
+            using namespace DataExchange;
+            using namespace IO::Network;
+            auto    digesterWithDefaultResult  = Digester<Digest::Algorithm::MD5>{};
+            auto    digesterWithResult_uint8_t = Digester<Digest::Algorithm::MD5, uint8_t>{};
+            BLOB    value2Hash                 = DefaultSerializer<InternetAddress>{}(InternetAddress{"192.168.244.33"});
+            auto    h1                         = digesterWithDefaultResult (value2Hash);
+            uint8_t h2                         = digesterWithResult_uint8_t (value2Hash);
+            EXPECT_TRUE (h2 == h1[0]);
+            auto digesterWithResult_string = Digester<Digest::Algorithm::MD5, string>{};
+            // Not important/promised these values will remain constant, but if serialize and hash dont change, they will, and those are unlikely to change
+            // so if these fail, either something relevant changed or bug...
+            EXPECT_EQ (digesterWithResult_string (value2Hash), "4fa4ac89a4c435e7899a53afa9fcdc5b");
+            EXPECT_EQ ((Digester<Digest::Algorithm::MD5, String>{}(value2Hash)), "4fa4ac89a4c435e7899a53afa9fcdc5b");
+        }
+        {
+            using namespace IO::Network;
+            auto    hasherWithDefaultResult  = Hash<InternetAddress, Digester<Digest::Algorithm::SuperFastHash>>{};
+            auto    hasherWithResult_uint8_t = Hash<InternetAddress, Digester<Digest::Algorithm::SuperFastHash>, uint8_t>{};
+            auto    value2Hash               = InternetAddress{"192.168.244.33"};
+            auto    h1                       = hasherWithDefaultResult (value2Hash);
+            uint8_t h2                       = hasherWithResult_uint8_t (value2Hash);
+            auto    hasherWithResult_array40 = Hash<InternetAddress, Digester<Digest::Algorithm::SuperFastHash>, std::array<byte, 40>>{};
+            std::array<byte, 40> h3          = hasherWithResult_array40 (value2Hash);
+            // Not important/promised these values will remain constant, but if serialize and hash dont change, they will, and those are unlikely to change
+            // so if these fail, either something relevant changed or bug...
+            EXPECT_TRUE (h1 == 808390013);
+            EXPECT_TRUE (h2 == 125);
+            EXPECT_TRUE (h3[0] == byte{0x7d} and h3[1] == byte{0x0d} and h3[39] == byte{0});
+        }
+        {
+            // verify can do digest of an Iterable<T>
+            Characters::String    s1 = "abc";
+            [[maybe_unused]] auto r1 = Digest::ComputeDigest<Digest::Algorithm::MD5> (s1);
+            [[maybe_unused]] auto r2 = Digest::ComputeDigest<Digest::Algorithm::SuperFastHash> (s1);
+            [[maybe_unused]] auto r3 = Digest::ComputeDigest<Digest::Algorithm::SuperFastHash> ("abc"_k);
+        }
+    }
+}
+
+namespace {
+    template <typename DIGESTER>
+    void DoCommonDigesterTest_ (const byte* dataStart, const byte* dataEnd, uint32_t answer)
+    {
+        EXPECT_TRUE (DIGESTER{}(dataStart, dataEnd) == answer);
+        EXPECT_TRUE (DIGESTER{}(BLOB{dataStart, dataEnd}.As<Streams::InputStream::Ptr<byte>> ()) == answer);
+    }
+
+    GTEST_TEST (Foundation_Cryptography, Digest_CRC32_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Digest_CRC32_"};
+        using namespace Cryptography::Digest;
+
+        // @todo -- RETHINK IF RESULTS SB SAME REGARDLESS OF ENDIAN - NOT CONSISTENT!!!! --LGP 2015-08-26 -- AIX
+        {
+            // This result identical to that computed by http://www.zorc.breitbandkatze.de/crc.html -- LGP 2013-10-31
+            const char kSrc[] = "This is a very good test of a very good test";
+            DoCommonDigesterTest_<Digester<Algorithm::CRC32>> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc), 3692548919);
+            DoCommonDigesterTest_<Digester<Algorithm::CRC32, uint32_t>> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc), 3692548919);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, Digest_Jenkins_)
+    {
+        using namespace Cryptography::Digest;
+
+        Debug::TraceContextBumper ctx{"...Digest_Jenkins_"};
+
+        using USE_DIGESTER_ = Digester<Algorithm::Jenkins>;
+        {
+            EXPECT_TRUE ((Cryptography::Digest::Hash<int, USE_DIGESTER_>{}(ToLE_ (1)) == 10338022));
+            EXPECT_TRUE ((Cryptography::Digest::Hash<string, USE_DIGESTER_>{}("1") == 2154528969));
+            EXPECT_TRUE ((Cryptography::Digest::Hash<Characters::String, USE_DIGESTER_>{}("1") == 2154528969));
+            EXPECT_TRUE ((Cryptography::Digest::Hash<string, USE_DIGESTER_>{"mysalt"}("1") == 1355707049));
+            EXPECT_TRUE ((Cryptography::Digest::Hash<int, USE_DIGESTER_>{}(ToLE_ (93993)) == 1748544338));
+        }
+        {
+            const char kSrc[] = "This is a very good test of a very good test";
+            DoCommonDigesterTest_<USE_DIGESTER_> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc), 2786528596);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, Digester_MD5_)
+    {
+        using namespace Cryptography::Digest;
+
+        Debug::TraceContextBumper ctx{"...Digester_MD5_"};
+
+        using USE_DIGESTER_ = Digester<Algorithm::MD5>;
+        {
+            const char kSrc[]        = "This is a very good test of a very good test";
+            const char kEncodedVal[] = "08c8888b86d6300ade93a10095a9083a";
+            EXPECT_TRUE ((Cryptography::Digest::Hash<string, USE_DIGESTER_, string>{}(kSrc)) == kEncodedVal);
+        }
+        {
+            using namespace Characters; // fails due to qCompilerAndStdLib_SpaceshipAutoGenForOpEqualsForCommonGUID_Buggy
+            EXPECT_TRUE (Cryptography::Format<String> (Hash<string, USE_DIGESTER_>{}("x")) == "9dd4e461268c8034f5c8564e155c67a6");
+            EXPECT_TRUE (Cryptography::Format<string> (Hash<string, USE_DIGESTER_>{}("x")) == "9dd4e461268c8034f5c8564e155c67a6");
+            EXPECT_TRUE ((GUID{Hash<string, USE_DIGESTER_>{}("x")} == GUID{"61e4d49d-8c26-3480-f5c8-564e155c67a6"}));
+            EXPECT_TRUE ((Hash<string, USE_DIGESTER_, GUID>{}("x") == GUID{"61e4d49d-8c26-3480-f5c8-564e155c67a6"}));
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, Digester_SuperFastHash_)
+    {
+        using namespace Cryptography::Digest;
+        Debug::TraceContextBumper ctx{"...Digester_SuperFastHash_"};
+
+        // @todo -- RETHINK IF RESULTS SB SAME REGARDLESS OF ENDIAN - NOT CONSISTENT!!!! --LGP 2015-08-26 -- AIX
+        using USE_DIGESTER_ = Digester<Algorithm::SuperFastHash>;
+        {
+            EXPECT_TRUE ((Cryptography::Digest::Hash<int, USE_DIGESTER_>{}(ToLE_ (1)) == 3282063817u)); // value before 2.1b10 was 422304363
+            EXPECT_TRUE ((Cryptography::Digest::Hash<int, USE_DIGESTER_>{}(ToLE_ (93993)) == 2783293987u)); // value before 2.1b10 was 2489559407
+        }
+        {
+            // special case where these collide (USED TO BUT NO LONGER DO DUE TO CHANGE IN what amounts to SEED in 2.1b10)
+            const char kSrc1[] = "        90010";
+            DoCommonDigesterTest_<USE_DIGESTER_> ((const byte*)kSrc1, (const byte*)kSrc1 + ::strlen (kSrc1), 4253059698u); // value before 2.1b10 was 375771507
+            const char kSrc2[] = "        10028";
+            DoCommonDigesterTest_<USE_DIGESTER_> ((const byte*)kSrc2, (const byte*)kSrc2 + ::strlen (kSrc2), 1644096207u); // value before 2.1b10 was 375771507
+        }
+        {
+            const char kSrc[] = "This is a very good test of a very good test";
+            DoCommonDigesterTest_<USE_DIGESTER_> ((const byte*)kSrc, (const byte*)kSrc + ::strlen (kSrc), 1796287867u); // value before 2.1b10 was 1181771593
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, EnumerateOpenSSLAlgorithmsInContexts_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        Debug::TraceContextBumper ctx{"...EnumerateOpenSSLAlgorithmsInContexts_"};
+        Set<String>               defaultContextAvailableCipherAlgorithms =
+            OpenSSL::LibraryContext::sDefault.availableCipherAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); });
+        Set<String> defaultContextStandardCipherAlgorithms =
+            OpenSSL::LibraryContext::sDefault.standardCipherAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); });
+        Set<String> defaultContextAvailableDigestAlgorithms =
+            OpenSSL::LibraryContext::sDefault.availableDigestAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); });
+        Set<String> defaultContextStandardDigestAlgorithms =
+            OpenSSL::LibraryContext::sDefault.standardDigestAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); });
+
+        DbgTrace ("defaultContextAvailableCipherAlgorithms = #{} {}"_f, defaultContextAvailableCipherAlgorithms.size (),
+                  Characters::ToString (defaultContextAvailableCipherAlgorithms));
+        DbgTrace ("defaultContextStandardCipherAlgorithms = #{} {}"_f, defaultContextStandardCipherAlgorithms.size (),
+                  Characters::ToString (defaultContextStandardCipherAlgorithms));
+        DbgTrace ("defaultContextAvailableDigestAlgorithms = #{} {}"_f, defaultContextAvailableDigestAlgorithms.size (),
+                  Characters::ToString (defaultContextAvailableDigestAlgorithms));
+        DbgTrace ("defaultContextStandardDigestAlgorithms = #{} {}"_f, defaultContextStandardDigestAlgorithms.size (),
+                  Characters::ToString (defaultContextStandardDigestAlgorithms));
+
+        // worth noting if these fail
+        if (not defaultContextAvailableCipherAlgorithms.ContainsAny (defaultContextStandardCipherAlgorithms)) {
+            Stroika::Frameworks::Test::WarnTestIssue ("defaultContextAvailableCipherAlgorithms missing standard algorithms: {}"_f(
+                defaultContextStandardCipherAlgorithms - defaultContextAvailableCipherAlgorithms));
+        }
+        if (not defaultContextAvailableDigestAlgorithms.ContainsAny (defaultContextStandardDigestAlgorithms)) {
+            Stroika::Frameworks::Test::WarnTestIssue ("defaultContextAvailableDigestAlgorithms missing standard algorithms: {}"_f(
+                defaultContextStandardDigestAlgorithms - defaultContextAvailableDigestAlgorithms));
+        }
+        // for openssl v3 could also check with legacy provider loaded...
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, AllSSLEncryptionRoundtrip)
+    {
+        using namespace Cryptography::Encoding;
+        using namespace Cryptography::Encoding::Algorithm;
+        Debug::TraceContextBumper ctx{"...AllSSLEncryptionRoundtrip"};
+
+#if qStroika_HasComponent_OpenSSL
+        using namespace Stroika::Foundation::Cryptography::Encoding;
+
+        auto roundTripTester_ = [] (const OpenSSLCryptoParams& cryptoParams, BLOB src) -> void {
+            BLOB encodedData = OpenSSLInputStream::New (cryptoParams, Direction::eEncrypt, src.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+            BLOB decodedData =
+                OpenSSLInputStream::New (cryptoParams, Direction::eDecrypt, encodedData.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+            EXPECT_EQ (src, decodedData);
+        };
+
+        const char        kKey1_[]        = "Mr Key";
+        const char        kKey2_[]        = "One Very Very Very Long key 123";
+        static const BLOB kPassphrases_[] = {
+            BLOB::FromRaw (kKey1_, std::size (kKey1_) - 1),
+            BLOB::FromRaw (kKey2_, std::size (kKey2_) - 1),
+        };
+
+        constexpr char kSrc1_[] = "This is a very good test of a very good test";
+        constexpr char kSrc2_[] = "";
+        constexpr char kSrc3_[] = "We eat wiggly worms. That was a very good time to eat the worms. They are awesome!";
+        constexpr char kSrc4_[] = "0123456789";
+
+        static const BLOB kTestMessages_[] = {BLOB::FromRaw (kSrc1_, std::size (kSrc1_) - 1), BLOB::FromRaw (kSrc2_, std::size (kSrc2_) - 1),
+                                              BLOB::FromRaw (kSrc3_, std::size (kSrc3_) - 1), BLOB::FromRaw (kSrc4_, std::size (kSrc4_) - 1)};
+
+        static const Set<String> kLastSeenAllFailingCiphers_ = {"AES-128-OCB"sv,
+                                                                "AES-128-XTS"sv,
+                                                                "AES-192-OCB"sv,
+                                                                "AES-256-OCB"sv,
+                                                                "AES-256-XTS"sv,
+                                                                "ARIA-128-CCM"sv,
+                                                                "ARIA-128-GCM"sv,
+                                                                "ARIA-192-CCM"sv,
+                                                                "ARIA-192-GCM"sv,
+                                                                "ARIA-256-CCM"sv,
+                                                                "ARIA-256-GCM"sv,
+// It appears these failures ONLY happen on X86 and x64 systems --LGP 2021-12-10
+// no idea why these work on windows, but fail on Unix... --LGP 2021-09-14
+#if qStroika_Platform_POSIX && (defined(__x86__) || defined(__x86_64__))
+                                                                "AES-256-CBC-HMAC-SHA256"sv,
+                                                                "AES-256-CBC-HMAC-SHA1"sv,
+                                                                "AES-128-CBC-HMAC-SHA256"sv,
+                                                                "AES-128-CBC-HMAC-SHA1"sv,
+#endif
+#if OPENSSL_VERSION_MAJOR == 4
+                                                                "ChaCha20-Poly1305"sv,
+#endif
+                                                                "id-aes128-CCM"sv,
+                                                                "id-aes128-GCM"sv,
+                                                                "id-aes128-wrap"sv,
+                                                                "id-aes192-CCM",
+                                                                "id-aes192-GCM"sv,
+                                                                "id-aes192-wrap"sv,
+                                                                "id-aes256-CCM"sv,
+                                                                "id-aes256-GCM"sv,
+                                                                "id-aes256-wrap"sv,
+                                                                "id-smime-alg-CMS3DESwrap"sv};
+
+        Set<String> providers2Try{OpenSSL::LibraryContext::kDefaultProvider};
+        if constexpr (OPENSSL_VERSION_NUMBER >= 0x30000000L) {
+            providers2Try += OpenSSL::LibraryContext::kLegacyProvider;
+        }
+        // the legacy provider's module as this configuration's OpenSSL build put it, beside Tests (Builds/<configuration>/lib/
+        // ossl-modules) - absent where the configuration uses the system's OpenSSL, which finds its own, or the test runs
+        // away from its build
+        filesystem::path configurationModules     = Execution::GetEXEDir ().parent_path () / "lib" / "ossl-modules";
+        bool             haveConfigurationModules = filesystem::is_directory (configurationModules);
+        if (haveConfigurationModules) {
+            OpenSSL::LibraryContext::sDefault.SetProviderModuleDirectory (configurationModules);
+        }
+        for (String provider : providers2Try) {
+            Debug::TraceContextBumper ctxp{Stroika_Foundation_Debug_OptionalizeTraceArgs ("trying provider", "provider={}"_f, provider)};
+            shared_ptr<OpenSSL::LibraryContext::TemporarilyAddProvider> providerAdder;
+            try {
+#if qCompilerAndStdLib_Sanitizer_ASAN_With_OpenSSL3_LoadLegacyProvider_Buggy
+                if (not(Debug::kBuiltWithAddressSanitizer and provider == OpenSSL::LibraryContext::kLegacyProvider)) {
+                    providerAdder = make_shared<OpenSSL::LibraryContext::TemporarilyAddProvider> (&OpenSSL::LibraryContext::sDefault, provider);
+                }
+#else
+                providerAdder = make_shared<OpenSSL::LibraryContext::TemporarilyAddProvider> (&OpenSSL::LibraryContext::sDefault, provider);
+#endif
+            }
+            catch (...) {
+                if (provider == OpenSSL::LibraryContext::kLegacyProvider) {
+                    if (haveConfigurationModules) {
+                        ADD_FAILURE () << "Loading provider={} from {}: {}"_f(provider, configurationModules, current_exception ());
                     }
                     else {
-                        for (unsigned int i = Pick (5); i > 0; --i) {
-                            Binding m = Pick (3) == 0   ? Leaf (Binding::Kind::eAttribute)
-                                        : Pick (6) == 0 ? Binding{.fKind = Binding::Kind::ePresenceMarker, .fType = VariantValue::eBoolean}
-                                                        : Make (depth - 1, true);
-                            if (Pick (4) == 0) {
-                                m.fName = NewName (); // a name of its own, not its key
+                        DbgTrace ("Skipping provider={}, due to exception: {}"_f, provider, Characters::ToString (current_exception ()));
+                    }
+                }
+                else {
+                    Stroika::Frameworks::Test::WarnTestIssue ("Skipping provider={}, due to exception: {}"_f(provider, current_exception ()));
+                }
+                continue;
+            }
+            unsigned int                  nCipherTests{};
+            unsigned int                  nFailures{};
+            MultiSet<String>              failingCiphers;
+            Set<String>                   skippedCiphers; // never tested, so neither failing nor passing
+            [[maybe_unused]] const size_t totalDigestAlgorithms = OpenSSL::LibraryContext::sDefault.availableDigestAlgorithms ().size ();
+            for (CipherAlgorithm ci : OpenSSL::LibraryContext::sDefault.availableCipherAlgorithms ()) {
+                // No idea why, but we get a hard fail (uncatchable exception from ASAN) - if we test these on raspi with ASAN (maybe rethrow of execpt caught to print it?) -- LGP 2023-11-07
+#ifdef __arm__
+                constexpr bool kArm_ = true;
+#else
+                constexpr bool kArm_ = false;
+#endif
+                DISABLE_COMPILER_MSC_WARNING_START (4127) // warning C4127: conditional expression is constant - VS2022 (19.44), not VS2026 (19.51)
+                if (kArm_ and Debug::kBuiltWithAddressSanitizer and
+                    (
+                        // clang-format off
+                        ci.name () == "id-aes128-GCM" or ci.name () == "id-aes192-GCM" or ci.name () == "id-aes256-GCM"
+                        or ci.name () == "AES-128-XTS" or  ci.name () == "AES-256-XTS"
+                        or ci.name () == "id-aes128-CCM" or ci.name () == "id-aes192-CCM" or ci.name () == "id-aes256-CCM" 
+                        or ci.name () == "id-aes128-wrap" or ci.name () == "id-aes192-wrap" or ci.name () == "id-aes256-wrap" 
+                        or ci.name () == "AES-128-OCB" or  ci.name () == "AES-192-OCB" or ci.name () == "AES-256-OCB"
+                        or ci.name () == "ARIA-128-GCM" or ci.name () == "ARIA-192-GCM" or ci.name () == "ARIA-256-GCM"
+                        or ci.name () == "ARIA-128-CCM" or ci.name () == "ARIA-192-CCM" or ci.name () == "ARIA-256-CCM"
+                        or ci.name () == "id-smime-alg-CMS3DESwrap"
+                        // clang-format on
+                        )) {
+                    DbgTrace ("Skipping ci='{}' on raspi/asan"_f, ci.name ());
+                    skippedCiphers.Add (ci.name ());
+                    continue;
+                }
+                DISABLE_COMPILER_MSC_WARNING_END (4127)
+                for (DigestAlgorithm di : OpenSSL::LibraryContext::sDefault.availableDigestAlgorithms ()) {
+                    DbgTrace ("Testing ci={}, di={}"_f, ci, di);
+                    size_t nFailsForThisCipherDigestCombo{};
+                    for (BLOB passphrase : kPassphrases_) {
+                        for (BLOB inputMessage : kTestMessages_) {
+                            ++nFailsForThisCipherDigestCombo;
+                            ++nCipherTests;
+                            try {
+#if USE_NOISY_TRACE_IN_THIS_MODULE_
+                                Debug::TraceContextBumper ctx{"roundtriptesting", "ci={}, di={}"_f, ci, di};
+#endif
+                                OpenSSLCryptoParams cryptoParams{ci, OpenSSL::EVP_BytesToKey{ci, di, passphrase}};
+                                roundTripTester_ (cryptoParams, inputMessage);
                             }
-                            b.fMembers.Append (Binding::Member{NewName (), m});
+                            catch (...) {
+                                if (di.name () == "SHAKE128" or di.name () == "SHAKE256") {
+                                    // Since openssl 3.4.0 - these appear to fail in the digest itself - not sure we care - so ignore at least in this regression test...
+                                    // ignore --LGP 2024-11-18
+                                    continue;
+                                }
+                                nFailures++;
+                                failingCiphers.Add (Characters::ToString (ci));
+                                DbgTrace ("For Test ({}, {}): Ignoring exception: {}"_f, ci, di, current_exception ());
+                                if (not kLastSeenAllFailingCiphers_.Contains (ci.name ())) {
+                                    DbgTrace ("***new failure"_f);
+                                }
+                            }
                         }
                     }
-                    if (Pick (3) == 0) {
-                        b.fUndeclaredMembers = Binding::UndeclaredMembers::eSkip; // still complete
+                    if (nFailsForThisCipherDigestCombo != 0 and nFailsForThisCipherDigestCombo != std::size (kPassphrases_) * std::size (kTestMessages_)) {
+                        // maybe this cipher/digest combo fails only on some inputs
+                        Stroika::Frameworks::Test::WarnTestIssue ("Cipher {}, Digest {} failed {} times (not {})"_f(
+                            ci, di, nFailsForThisCipherDigestCombo, std::size (kPassphrases_) * std::size (kTestMessages_)));
                     }
-                    return b;
                 }
-                default: {
-                    Binding item = Make (depth - 1, false);
-                    if (not member or Pick (2) == 0) {
-                        item.fName = NewName (); // wrapped in the member's element, each item an element of this name
-                    }
-                    return Binding{.fType = VariantValue::eArray, .fItems = make_shared<Binding> (item)};
+            }
+            /*
+             *  If any tests fail, check:
+             *      (1) is this a new failure, or one we've examined before
+             *             report new failures as a warning (generally cuz new version of openssl and maybe algorithm deprecated).
+             *      (2) is this a standard algorithm failing (usually more serious, but sometimes even these get deprecated
+             *          in new openssl releases).
+             */
+            if (not skippedCiphers.empty ()) {
+                SkipTestPart ("{} ciphers not tested on arm with ASAN (see kArm_), for provider {}"_f(skippedCiphers.size (), provider));
+            }
+            if (nFailures != 0) {
+                Set<String> allCiphers{
+                    OpenSSL::LibraryContext::sDefault.availableCipherAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); })};
+                Set<String> passingCiphers = allCiphers - failingCiphers.Elements () - skippedCiphers;
+                // A skipped cipher cannot fail, so do not report a known-failing one as fixed ("remove-failures") just for being skipped
+                Set<String> expectedFailingCiphers = kLastSeenAllFailingCiphers_ - skippedCiphers;
+                if (expectedFailingCiphers != Set<String>{failingCiphers.Elements ()}) {
+                    // Look at why each failed - but if innocuous, then add to list of known failures. This generally comes up only
+                    // when we upgrade to new major openssl release.
+                    Stroika::Frameworks::Test::WarnTestIssue (
+                        "For provider={}, nCipherTests={}, nFailures={}, new-failures={}, remove-failures={}, "
+                        "failingCiphers={}, passing-ciphrs={}"_f(provider, nCipherTests, nFailures, Set<String>{failingCiphers.Elements ()} - expectedFailingCiphers,
+                                                                 expectedFailingCiphers - failingCiphers.Elements (), failingCiphers, passingCiphers));
+                }
+                static const Set<String> kStandardCipherAlgorithmNames{
+                    OpenSSL::LibraryContext::sDefault.standardCipherAlgorithms ().Map<Set<String>> ([] (auto i) { return i.name (); })};
+                if (failingCiphers.Elements () ^ kStandardCipherAlgorithmNames) {
+                    Stroika::Frameworks::Test::WarnTestIssue ("For provider={}, some standard ciphers failed: {}"_f(
+                        provider, failingCiphers.Elements () ^ kStandardCipherAlgorithmNames));
                 }
             }
         }
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
 
-        // a string of what XML spells in more than one way, or a parser would change unless spelled with care: entities, characters
-        // outside ASCII and the BMP, and TAB, LF and CR (in an attribute, each read as a space unless written as a reference)
-        String RandomString ()
-        {
-            static constexpr char32_t kChars_[] = {
-                U'a', U'Z', U'0', U' ', U'-', U'&', U'<', U'>', U'"', char32_t (39), U';', char32_t (0xE9), char32_t (0x4E2D), char32_t (0x1F600), char32_t (9), char32_t (10), char32_t (13)};
-            u32string s;
-            for (unsigned int i = Pick (7); i > 0; --i) {
-                s += kChars_[Pick (size (kChars_))];
-            }
-            return String{s};
-        }
-        VariantValue Value (const Binding& b)
-        {
-            switch (*b.fType) {
-                case VariantValue::eString:
-                    return VariantValue{RandomString ()};
-                case VariantValue::eBoolean:
-                    return VariantValue{Pick (2) == 0};
-                case VariantValue::eInteger:
-                    return VariantValue{
-                        uniform_int_distribution<long long>{numeric_limits<long long>::min (), numeric_limits<long long>::max ()}(fRandom)};
-                case VariantValue::eUnsignedInteger:
-                    return VariantValue{uniform_int_distribution<unsigned long long>{0, numeric_limits<unsigned long long>::max ()}(fRandom)};
-                case VariantValue::eFloat: {
-                    static const double kSome_[] = {0.0,
-                                                    -1.5,
-                                                    1e300,
-                                                    numeric_limits<double>::max (),
-                                                    numeric_limits<double>::denorm_min (),
-                                                    numeric_limits<double>::infinity ()};
-                    return VariantValue{Pick (2) == 0 ? kSome_[Pick (size (kSome_))] : uniform_real_distribution<double>{-1e10, 1e10}(fRandom)};
-                }
-                case VariantValue::eDate:
-                    return VariantValue{Time::Date{chrono::year{static_cast<int> (1900 + Pick (300))}, chrono::month{1 + Pick (12)},
-                                                   chrono::day{1 + Pick (28)}}};
-                case VariantValue::eDateTime: {
-                    Time::Date d{chrono::year{static_cast<int> (1900 + Pick (300))}, chrono::month{1 + Pick (12)}, chrono::day{1 + Pick (28)}};
-                    return VariantValue{
-                        Time::DateTime{d, Time::TimeOfDay{Pick (86400)}, Pick (2) == 0 ? Time::Timezone::kUTC : Time::Timezone{-5 * 60}}};
-                }
-                case VariantValue::eBLOB: {
-                    vector<byte> bytes;
-                    for (unsigned int i = Pick (12); i > 0; --i) {
-                        bytes.push_back (static_cast<byte> (Pick (256)));
-                    }
-                    return VariantValue{Memory::BLOB{bytes}};
-                }
-                case VariantValue::eMap: {
-                    Mapping<String, VariantValue> m;
-                    for (const Binding::Member& i : b.fMembers) {
-                        switch (Pick (8)) {
-                            case 0:
-                                break; // absent
-                            case 1:
-                                m.Add (i.fKey, VariantValue{}); // null
-                                break;
-                            default:
-                                m.Add (i.fKey, Value (*i.fBinding));
-                                break;
-                        }
-                    }
-                    return VariantValue{m};
-                }
-                case VariantValue::eArray: {
-                    Sequence<VariantValue> items;
-                    for (unsigned int i = Pick (4); i > 0; --i) {
-                        items.Append (Value (*b.fItems));
-                    }
-                    return VariantValue{items};
-                }
-                default:
-                    AssertNotReached ();
-                    return VariantValue{};
-            }
-        }
-        // what v reads back as: v, less what is written as nothing - a null member, an empty array of repeated elements, and text
-        // (Kind::eText) written as none
-        static VariantValue Expected (const VariantValue& v, const Binding& b)
-        {
-            switch (v.GetType ()) {
-                case VariantValue::eMap: {
-                    Mapping<String, VariantValue> m;
-                    for (const auto& i : v.As<Mapping<String, VariantValue>> ()) {
-                        const Binding& mb = *b.MemberBinding (i.fKey);
-                        if (i.fValue.GetType () == VariantValue::eNull or
-                            (mb.fType == VariantValue::eArray and not mb.fItems->fName and i.fValue.As<Sequence<VariantValue>> ().empty ()) or
-                            (mb.fKind == Binding::Kind::eText and i.fValue.As<String> ().empty ())) {
-                            continue;
-                        }
-                        m.Add (i.fKey, Expected (i.fValue, mb));
-                    }
-                    // a presence marker absent - or null, or false: each written as nothing - reads back false
-                    for (const Binding::Member& i : b.fMembers) {
-                        if (i.fBinding->fKind == Binding::Kind::ePresenceMarker and not m.ContainsKey (i.fKey)) {
-                            m.Add (i.fKey, VariantValue{false});
-                        }
-                    }
-                    return VariantValue{m};
-                }
-                case VariantValue::eArray: {
-                    Sequence<VariantValue> items;
-                    for (const VariantValue& i : v.As<Sequence<VariantValue>> ()) {
-                        items.Append (Expected (i, *b.fItems));
-                    }
-                    return VariantValue{items};
-                }
-                default:
-                    return v;
-            }
-        }
-    };
-
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_CompleteBinding_)
+namespace {
+    GTEST_TEST (Foundation_Cryptography, OpenSSLDeriveKeyTests_)
     {
-        using DataExchange::Variant::XML::Reader;
-        using DataExchange::Variant::XML::Writer;
-        using DataExchange::XML::NameWithNamespace;
-        using IO::Network::URI;
-        using VVMap = Mapping<String, VariantValue>;
-        auto leaf = [] (VariantValue::Type t, Binding::Kind kind = Binding::Kind::eElement) { return Binding{.fKind = kind, .fType = t}; };
-        auto incomplete = [] (const Binding& b, const char* why) {
-            EXPECT_FALSE (b.IsComplete ()) << why;
-            String s = b.ToString ();
-            EXPECT_TRUE (s.Contains ("Incomplete: "sv) and s.Contains (String{why})) << s.AsUTF8<string> ();
+        using namespace Cryptography::Encoding;
+        using namespace Cryptography::Encoding::Algorithm;
+        Debug::TraceContextBumper ctx{"...OpenSSLDeriveKeyTests_"};
+
+#if qStroika_HasComponent_OpenSSL
+        using Characters::String;
+        using namespace Stroika::Foundation::Cryptography::Encoding;
+
+        auto checkNoSalt = [] (CipherAlgorithm cipherAlgorithm, DigestAlgorithm digestAlgorithm, const String& password, const DerivedKey& expected) {
+            unsigned int nRounds = 1; // command-line tool uses this
+            DerivedKey   dk      = OpenSSL::EVP_BytesToKey{cipherAlgorithm, digestAlgorithm, password, nRounds};
+            DbgTrace ("dk={}; expected={}"_f, Characters::ToString (dk), Characters::ToString (expected));
+            EXPECT_TRUE (dk == expected);
         };
-        auto roundTrip = [] (const VariantValue& v, const Binding& b) { return Reader{b}.Read (Writer{{.fBinding = b}}.WriteAsString (v)); };
-        // UPnP's <stateVariable sendEvents="yes">, every value's type declared
-        const Binding stateVariable{
-            .fName    = "stateVariable"sv,
-            .fType    = VariantValue::eMap,
-            .fMembers = {{"sendEvents"sv, leaf (VariantValue::eBoolean, Binding::Kind::eAttribute)},
-                         {"name"sv, leaf (VariantValue::eString)},
-                         {"allowedValueList"sv,
-                          Binding{.fType  = VariantValue::eArray,
-                                  .fItems = make_shared<Binding> (Binding{.fName = "allowedValue"sv, .fType = VariantValue::eInteger})}}}};
+        auto checkWithSalt = [] (CipherAlgorithm cipherAlgorithm, DigestAlgorithm digestAlgorithm, const String& password, const BLOB& salt,
+                                 const DerivedKey& expected) {
+            unsigned int nRounds = 1; // command-line tool uses this
+            DerivedKey   dk      = OpenSSL::EVP_BytesToKey{cipherAlgorithm, digestAlgorithm, password, nRounds, salt};
+            DbgTrace ("dk={}; expected={}"_f, dk, expected);
+            EXPECT_TRUE (dk == expected);
+        };
+
+        // openssl rc4 -P -k mypass -md md5 -nosalt
+        //      key=A029D0DF84EB5549C641E04A9EF389E5
+        checkNoSalt (OpenSSL::CipherAlgorithms::kRC4, OpenSSL::DigestAlgorithms::kMD5, "mypass",
+                     DerivedKey{BLOB::FromHex ("A029D0DF84EB5549C641E04A9EF389E5"), BLOB{}});
+
+        // openssl rc4 -P -k mypass  -md md5 -S 0102030405060708
+        //  salt=0102030405060708
+        //  key=56BDFF04895C5D16F5E3F68737000092
+        checkWithSalt (OpenSSL::CipherAlgorithms::kRC4, OpenSSL::DigestAlgorithms::kMD5, "mypass", BLOB::FromHex ("0102030405060708"),
+                       DerivedKey{BLOB::FromHex ("56BDFF04895C5D16F5E3F68737000092"), BLOB{}});
+
+        // openssl blowfish -P -k mypass -md sha1 -nosalt
+        //      key=E727D1464AE12436E899A726DA5B2F11
+        //      iv =D8381B26923E0415
+        checkNoSalt (OpenSSL::CipherAlgorithms::kBlowfish, OpenSSL::DigestAlgorithms::kSHA1, "mypass",
+                     DerivedKey{BLOB::FromHex ("E727D1464AE12436E899A726DA5B2F11"), BLOB::FromHex ("D8381B26923E0415")});
+
+        // openssl aes-256-cbc -P -k mypass -md md5 -nosalt
+        //      key=A029D0DF84EB5549C641E04A9EF389E5A10CE9C4682486F8622F2F18E7291367
+        //      iv =541F477059FAEFD57328A0B0D22F2A20
+        checkNoSalt (OpenSSL::CipherAlgorithms::kAES_256_CBC, OpenSSL::DigestAlgorithms::kMD5, "mypass",
+                     DerivedKey{BLOB::FromHex ("A029D0DF84EB5549C641E04A9EF389E5A10CE9C4682486F8622F2F18E7291367"),
+                                BLOB::FromHex ("541F477059FAEFD57328A0B0D22F2A20")});
+
+        // openssl aes-128-ofb -P -k mypass -md sha1 -S 1122334455667788
+        //      salt=1122334455667788
+        //      key=36237DC4B90DD237329731E85EE5BB5A
+        //      iv =35F1A763D974A002DB1721B8F25498E6
+        checkWithSalt (OpenSSL::CipherAlgorithms::kAES_128_OFB, OpenSSL::DigestAlgorithms::kSHA1, "mypass", BLOB::FromHex ("1122334455667788"),
+                       DerivedKey{BLOB::FromHex ("36237DC4B90DD237329731E85EE5BB5A"), BLOB::FromHex ("35F1A763D974A002DB1721B8F25498E6")});
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, OpenSSLEncryptDecryptTests_)
+    {
+        using namespace Cryptography::Encoding;
+        using namespace Cryptography::Encoding::Algorithm;
+        Debug::TraceContextBumper ctx{"...OpenSSLEncryptDecryptTests_"};
+
+#if qStroika_HasComponent_OpenSSL
+        using Characters::String;
+        using namespace Stroika::Foundation::Cryptography::Encoding;
+
+        auto checkNoSalt = [] (CipherAlgorithm cipherAlgorithm, DigestAlgorithm digestAlgorithm, const String& password, const BLOB& src,
+                               const BLOB& expected) {
+            if (OpenSSL::LibraryContext::sDefault.availableCipherAlgorithms ().Contains (cipherAlgorithm)) {
+                unsigned int nRounds = 1; // command-line tool uses this
+                OpenSSLCryptoParams cryptoParams{cipherAlgorithm, OpenSSL::EVP_BytesToKey{cipherAlgorithm, digestAlgorithm, password, nRounds}};
+                DbgTrace ("dk={}"_f, OpenSSL::EVP_BytesToKey{cipherAlgorithm, digestAlgorithm, password, nRounds});
+                BLOB encodedData = OpenSSLInputStream::New (cryptoParams, Direction::eEncrypt, src.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+                BLOB decodedData =
+                    OpenSSLInputStream::New (cryptoParams, Direction::eDecrypt, encodedData.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+                DbgTrace ("src={}; encodedData={}; expected={}; decodedData={}"_f, Characters::ToString (src), encodedData, expected, decodedData);
+                EXPECT_EQ (encodedData, expected);
+                EXPECT_EQ (src, decodedData);
+            }
+        };
+
+        //  echo apples and pears| od -t x1 --width=64
+        //      0000000 61 70 70 6c 65 73 20 61 6e 64 20 70 65 61 72 73 0d 0a
+        //
+        //  echo apples and pears| openssl rc4 -md md5 -e -k abc -nosalt -P
+        //      key=900150983CD24FB0D6963F7D28E17F72
+        //
+        //  echo apples and pears| openssl rc4 -md md5 -e -k abc -nosalt | openssl rc4 -md md5 -d -k abc -nosalt
+        //      apples and pears
+        //
+        //  echo apples and pears| openssl rc4 -md md5 -e -k abc -nosalt | od -t x1 --width=64
+        //      0000000 4a 94 99 ac 55 f7 a2 8b 1b ca 75 62 f6 9a cf de 41 9d
+        //
+        checkNoSalt (OpenSSL::CipherAlgorithms::kRC4, OpenSSL::DigestAlgorithms::kMD5, "abc",
+                     BLOB::FromHex ("61 70 70 6c 65 73 20 61 6e 64 20 70 65 61 72 73 0d 0a"),
+                     BLOB::FromHex ("4a 94 99 ac 55 f7 a2 8b 1b ca 75 62 f6 9a cf de 41 9d"));
+
+        //  echo hi mom| od -t x1 --width=64
+        //      0000000 68 69 20 6d 6f 6d 0d 0a
+        //  echo hi mom| openssl bf -e -k aaa -nosalt | openssl bf -d -k aaa -nosalt
+        //      hi mom
+        //  echo hi mom| openssl bf -md md5 -k aaa -nosalt | od -t x1 --width=64
+        //      0000000 29 14 4a db 4e ce 20 45 09 56 e8 13 65 2f e8 d6
+        checkNoSalt (OpenSSL::CipherAlgorithms::kBlowfish, OpenSSL::DigestAlgorithms::kMD5, "aaa",
+                     BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a"), BLOB::FromHex ("29 14 4a db 4e ce 20 45 09 56 e8 13 65 2f e8 d6"sv));
+
+        //  echo hi mom| od -t x1 --width=64
+        //      0000000 68 69 20 6d 6f 6d 0d 0a
+        //   echo hi mom| openssl aes-128-cbc -md md5 -k aaa -nosalt | od -t x1 --width=64
+        //      0000000 6b 95 c9 eb 68 5e c3 7f 4f e4 86 99 55 1d 05 53
+        checkNoSalt (OpenSSL::CipherAlgorithms::kAES_128_CBC, OpenSSL::DigestAlgorithms::kMD5, "aaa",
+                     BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a"sv), BLOB::FromHex ("6b 95 c9 eb 68 5e c3 7f 4f e4 86 99 55 1d 05 53"));
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, OpenSSLCryptoParams_CustomInitializer_)
+    {
+        // OpenSSLCryptoParams (function<void (EVP_CIPHER_CTX*, Direction)>) lets a caller set up the cipher context itself.
+        // Its definition was compiled out by a stale #if (qHas_OpenSSL) from 2015 until 2026-09, so calling it failed to link.
+        Debug::TraceContextBumper ctx{"...OpenSSLCryptoParams_CustomInitializer_"};
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::Encoding;
+        using namespace Cryptography::Encoding::Algorithm;
+        CipherAlgorithm     alg = OpenSSL::CipherAlgorithms::kAES_128_CBC;
+        OpenSSLCryptoParams builtin{alg, OpenSSL::EVP_BytesToKey{alg, OpenSSL::DigestAlgorithms::kMD5, Characters::String{"aaa"}, 1}};
+        unsigned int        calls = 0;
+        OpenSSLCryptoParams custom{[&] (::EVP_CIPHER_CTX* c, Direction d) {
+            ++calls;
+            builtin.fInitializer (c, d);
+        }};
+        // same key and data as OpenSSLEncryptDecryptTests_: echo hi mom| openssl aes-128-cbc -md md5 -k aaa -nosalt
+        BLOB src     = BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a");
+        BLOB encoded = OpenSSLInputStream::New (custom, Direction::eEncrypt, src.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+        EXPECT_EQ (encoded, BLOB::FromHex ("6b 95 c9 eb 68 5e c3 7f 4f e4 86 99 55 1d 05 53"));
+        EXPECT_EQ (OpenSSLInputStream::New (custom, Direction::eDecrypt, encoded.As<Streams::InputStream::Ptr<byte>> ()).ReadAll (), src);
+        EXPECT_TRUE (calls >= 2) << calls; // the custom initializer really ran, once per direction
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, AESTest_)
+    {
+        using namespace Cryptography::Encoding;
+        using namespace Cryptography::Encoding::Algorithm;
+        Debug::TraceContextBumper ctx{"...AESTest_"};
+
         {
-            // complete, and so read back exactly - each value of the type it was written as
-            EXPECT_TRUE (stateVariable.IsComplete ()) << stateVariable.ToString ().AsUTF8<string> ();
-            EXPECT_TRUE (stateVariable.ToString ().Contains (", Complete}"sv));
-            VariantValue v{VVMap{{"sendEvents"sv, VariantValue{true}},
-                                 {"name"sv, VariantValue{"Status"sv}},
-                                 {"allowedValueList"sv, VariantValue{Sequence<VariantValue>{VariantValue{1}, VariantValue{2}}}}}};
-            VariantValue back = roundTrip (v, stateVariable);
-            EXPECT_TRUE (SameTyped_ (back, v)) << Characters::ToString (back).AsUTF8<string> ();
-            EXPECT_EQ (back.As<VVMap> ().Lookup ("sendEvents"sv)->GetType (), VariantValue::eBoolean);
-            // an empty object and an empty array read back as themselves, not as ""
-            const Binding empty{
-                .fName    = "e"sv,
-                .fType    = VariantValue::eMap,
-                .fMembers = {{"o"sv, Binding{.fType = VariantValue::eMap}},
-                             {"a"sv, Binding{.fType  = VariantValue::eArray,
-                                             .fItems = make_shared<Binding> (Binding{.fName = "i"sv, .fType = VariantValue::eString})}}}};
-            VariantValue nothing{VVMap{{"o"sv, VariantValue{VVMap{}}}, {"a"sv, VariantValue{Sequence<VariantValue>{}}}}};
-            EXPECT_TRUE (SameTyped_ (roundTrip (nothing, empty), nothing));
-            // a null member is written as none, so reads back absent
-            VariantValue withNull{VVMap{{"name"sv, VariantValue{}}}};
-            EXPECT_TRUE (SameTyped_ (roundTrip (withNull, stateVariable), VariantValue{VVMap{}}));
-            // a member keyed as the default shape's array items are named is just a member, given a complete Binding
-            const Binding arrayKey{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"Array"sv, leaf (VariantValue::eString)}}};
-            VariantValue  a{VVMap{{"Array"sv, VariantValue{"x"sv}}}};
-            EXPECT_TRUE (SameTyped_ (roundTrip (a, arrayKey), a));
-            // an attribute and an element may have the same name
-            const Binding sameName{.fName = "a"sv,
-                                   .fType = VariantValue::eMap,
-                                   .fMembers = {{"id"sv, Binding{.fKind = Binding::Kind::eAttribute, .fName = "x"sv, .fType = VariantValue::eInteger}},
-                                                {"x"sv, leaf (VariantValue::eString)}}};
-            EXPECT_TRUE (sameName.IsComplete ()) << sameName.ToString ().AsUTF8<string> ();
-            VariantValue s{VVMap{{"id"sv, VariantValue{7}}, {"x"sv, VariantValue{"seven"sv}}}};
-            EXPECT_TRUE (SameTyped_ (roundTrip (s, sameName), s)) << Characters::ToString (roundTrip (s, sameName)).AsUTF8<string> ();
+            /**
+             *      echo -n "This is a very good test of a very good test" | od -t x1 --width=100
+             *          0000000 2d 6e 20 22 54 68 69 73 20 69 73 20 61 20 76 65 72 79 20 67 6f 6f 64 20 74 65 73 74 20 6f 66 20 61 20 76 65 72 79 20 67 6f 6f 64 20 74 65 73 74 22 20 0d 0a
+             *
+             *      echo -n "This is a very good test of a very good test" | openssl enc -k password -e -aes-256-cbc -nosalt | od -t x1 --width=100
+             *          0000000 62 d2 eb f6 ee 92 4f 7f 1d 5e 70 d0 dc 90 cc 3a b2 37 f5 d6 2c e4 42 d9 34 50 5b 6c fc 89 5b da c9 ab 29 5b ef d2 87 b6 07 0f df 55 f5 43 21 7b 0c cc 4a 2f d6 d8 25 d7 73 ed a9 1c 48 15 96 cd
+             */
+            const BLOB srcText =
+                BLOB::FromHex ("2d 6e 20 22 54 68 69 73 20 69 73 20 61 20 76 65 72 79 20 67 6f 6f 64 20 74 65 73 74 20 6f 66 20 61 "
+                               "20 76 65 72 79 20 67 6f 6f 64 20 74 65 73 74 22 20 0d 0a");
+            const BLOB encResult =
+                BLOB::FromHex ("62 d2 eb f6 ee 92 4f 7f 1d 5e 70 d0 dc 90 cc 3a b2 37 f5 d6 2c e4 42 d9 34 50 5b 6c fc 89 5b da c9 "
+                               "ab 29 5b ef d2 87 b6 07 0f df 55 f5 43 21 7b 0c cc 4a 2f d6 d8 25 d7 73 ed a9 1c 48 15 96 cd");
+#if qStroika_HasComponent_OpenSSL
+            const OpenSSL::DerivedKey kDerivedKey =
+                OpenSSL::EVP_BytesToKey{OpenSSL::CipherAlgorithms::kAES_256_CBC (), OpenSSL::DigestAlgorithms::kMD5, "password"};
+            // HORRIBLE MESS OF AN API! -
+            // @todo - FIX
+            EXPECT_TRUE (EncodeAES (kDerivedKey, srcText, AESOptions::e256_CBC) == encResult);
+            EXPECT_TRUE (DecodeAES (kDerivedKey, encResult, AESOptions::e256_CBC) == srcText);
+#else
+            GTEST_SKIP () << "built without OpenSSL";
+#endif
         }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, SelfSignedCert)
+    {
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::PKI;
+        using Time::DateTime;
+        using Traversal::Range;
+        Debug::TraceContextBumper ctx{"::SelfSignedCert"};
+        DateTime                  now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
+        Range<DateTime>           validDates{now, now + Time::Duration{"P1Y"sv}, Traversal::eFullyClosed};
+        auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{
+            .fValidDates = validDates, .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}});
+        DbgTrace ("pk={}"_f, pk);
+        DbgTrace ("cert={}"_f, cert);
+        EXPECT_EQ (cert.GetSubject ().fCommonName, "localhost"sv);
+        EXPECT_EQ (cert.GetSubject ().fCountry, "US"sv);
+        EXPECT_EQ (cert.GetSubject ().fOrganization, "MyCompany Inc."sv);
+        EXPECT_EQ (cert.GetValidDates ().GetLowerBound (), now);
+        EXPECT_TRUE (cert.GetValidDates ().Contains (now));
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, SelfSignedCertCommonNameOnly)
+    {
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::PKI;
+        Debug::TraceContextBumper ctx{"::SelfSignedCertCommonNameOnly"};
+        auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}});
+        EXPECT_EQ (cert.GetSubject ().fCommonName, "localhost"sv);
+        EXPECT_TRUE (cert.GetSubject ().fCountry.empty ());
+        EXPECT_TRUE (cert.GetSubject ().fOrganization.empty ());
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, PEMFileIO)
+    {
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::PKI;
+        using Time::DateTime;
+        using Traversal::Range;
+        Debug::TraceContextBumper ctx{"::PEMFileIO"};
+
         {
-            // the Writer writes only values of the type declared - a value is data, so it throws
-            auto write = [&] (const VariantValue& v) { return Writer{{.fBinding = stateVariable}}.WriteAsString (v); };
-            EXPECT_THROW (write (VariantValue{VVMap{{"name"sv, VariantValue{3}}}}), BadFormatException);
-            EXPECT_THROW (write (VariantValue{VVMap{{"other"sv, VariantValue{"x"sv}}}}), BadFormatException);
-            EXPECT_THROW (write (VariantValue{VVMap{{"sendEvents"sv, VariantValue{"yes"sv}}}}), BadFormatException);
-            // ... and the Reader reads only documents of that type: an element or attribute not declared, a leaf not of its type
-            Reader r{stateVariable};
-            EXPECT_THROW (r.Read (String{"<stateVariable><other>x</other></stateVariable>"sv}), BadFormatException);
-            EXPECT_THROW (r.Read (String{"<stateVariable other=\"x\"></stateVariable>"sv}), BadFormatException);
-            EXPECT_THROW (r.Read (String{"<stateVariable sendEvents=\"yes\"></stateVariable>"sv}), BadFormatException);
-            EXPECT_THROW (r.Read (String{"<stateVariable><allowedValueList><allowedValue>x</allowedValue></allowedValueList></stateVariable>"sv}),
-                          BadFormatException);
-            EXPECT_THROW (r.Read (String{"<stateVariable><name><b>x</b></name></stateVariable>"sv}), BadFormatException);
-            // ... nor a member repeated that its Binding declares as one value - not silently made an array
-            EXPECT_THROW (r.Read (String{"<stateVariable><name>a</name><name>b</name></stateVariable>"sv}), BadFormatException);
-            // but someone else's document of that type reads, as XML Schema reads it - whitespace around a number dropped, 1 a boolean
-            VariantValue read =
-                r.Read (String{"<stateVariable sendEvents=\"1\"><allowedValueList><allowedValue> 3 </allowedValue></allowedValueList></stateVariable>"sv});
-            EXPECT_TRUE (SameTyped_ (read, VariantValue{VVMap{{"sendEvents"sv, VariantValue{true}},
-                                                              {"allowedValueList"sv, VariantValue{Sequence<VariantValue>{VariantValue{3LL}}}}}}))
-                << Characters::ToString (read).AsUTF8<string> ();
-        }
-        {
-            // Variant/XML/ReadMe.md's example, verbatim
-            Binding b{.fName    = "stateVariable"sv,
-                      .fType    = VariantValue::eMap,
-                      .fMembers = {{"sendEvents"sv, Binding{.fKind = Binding::Kind::eAttribute, .fType = VariantValue::eBoolean}},
-                                   {"name"sv, Binding{.fType = VariantValue::eString}}}};
-            EXPECT_TRUE (b.IsComplete ()) << b.ToString ().AsUTF8<string> ();
-        }
-        {
-            // the same document read with no fType, and with it - Binding::fType's table
-            const String  xml{"<a><n>3</n><o></o><l></l></a>"sv};
-            const Binding loose{.fName = "a"sv};
-            const Binding typed{
-                .fName    = "a"sv,
-                .fType    = VariantValue::eMap,
-                .fMembers = {{"n"sv, leaf (VariantValue::eInteger)},
-                             {"o"sv, Binding{.fType = VariantValue::eMap}},
-                             {"l"sv, Binding{.fType  = VariantValue::eArray,
-                                             .fItems = make_shared<Binding> (Binding{.fName = "i"sv, .fType = VariantValue::eString})}}}};
-            EXPECT_TRUE (SameTyped_ (Reader{loose}.Read (xml),
-                                     VariantValue{VVMap{{"n"sv, VariantValue{"3"sv}}, {"o"sv, VariantValue{""sv}}, {"l"sv, VariantValue{""sv}}}}));
-            EXPECT_TRUE (SameTyped_ (
-                Reader{typed}.Read (xml),
-                VariantValue{VVMap{{"n"sv, VariantValue{3LL}}, {"o"sv, VariantValue{VVMap{}}}, {"l"sv, VariantValue{Sequence<VariantValue>{}}}}}));
-            // a member it does not name: read, or thrown on
-            EXPECT_NO_THROW (Reader{loose}.Read (String{"<a><x>1</x></a>"sv}));
-            EXPECT_THROW (Reader{typed}.Read (String{"<a><x>1</x></a>"sv}), BadFormatException);
-            // a null member: an empty element, or none
-            VariantValue nullN{VVMap{{"n"sv, VariantValue{}}}};
-            EXPECT_EQ (Writer{{.fBinding = loose}}.WriteAsString (nullN), "<a>\n    <n></n>\n</a>\n"sv);
-            EXPECT_EQ (Writer{{.fBinding = typed}}.WriteAsString (nullN), "<a></a>\n"sv);
-        }
-        {
-            // a declared array its Binding gives no fItems takes the default items in scope, as the Writer does - here its own
-            // element repeated: so an array however few elements there are
-            const Binding repeated{.fName              = "a"sv,
-                                   .fType              = VariantValue::eMap,
-                                   .fMembers           = {{"k"sv, Binding{.fType = VariantValue::eArray}}},
-                                   .fDefaultArrayItems = make_shared<Binding> (Binding::kRepeatedArrayItems)};
-            for (const Sequence<VariantValue>& items :
-                 {Sequence<VariantValue>{VariantValue{"x"sv}}, Sequence<VariantValue>{VariantValue{"x"sv}, VariantValue{"y"sv}}}) {
-                VariantValue v{VVMap{{"k"sv, VariantValue{items}}}};
-                try {
-                    EXPECT_TRUE (SameTyped_ (roundTrip (v, repeated), v)) << items.size ();
-                }
-                catch (const std::exception& e) {
-                    ADD_FAILURE () << items.size () << " item(s): " << e.what ();
-                }
+            DateTime        now = DateTime{DateTime::Now ().As<time_t> ()}; // whole seconds, as a certificate's dates are
+            Range<DateTime> validDates{now, now + Time::Duration{"P1Y"sv}, Traversal::eFullyClosed};
+
+            String commonName = "localhost"sv;
+            String company    = "MyCompany Inc."sv;
+            auto [pk, cert]   = Certificate::New (Certificate::SelfSignedCertParams{
+                .fValidDates = validDates, .fSubject = {.fCountry = "US"sv, .fOrganization = company, .fCommonName = commonName}});
+
+            PEMFile::Ptr pem = PEMFile::New ({pk, cert});
+            DbgTrace ("pem={}"_f, pem);
+
+            {
+                PEMFile::Ptr newPEMFile = PEMFile::New (pem.GetData ()); // force 'write' of old PEM file as data, and construct just from the PEM data bytes
+                Certificate::Ptr certOut = newPEMFile.GetByType<Certificate::Ptr> ().FirstValue (nullptr);
+                PrivateKey::Ptr  pkeyOut = newPEMFile.GetByType<PrivateKey::Ptr> ().FirstValue (nullptr);
+                DbgTrace ("read from file: cert={}"_f, certOut);
+                DbgTrace ("read from file: pkey={}"_f, pkeyOut);
+                EXPECT_NE (pkeyOut, nullptr);
+                EXPECT_EQ (certOut.GetSubject ().fCommonName, commonName);
+                EXPECT_EQ (certOut.GetSubject ().fOrganization, company);
+                EXPECT_EQ (certOut.GetValidDates (), validDates);
             }
         }
-        {
-            // undeclared members, as XSD's xs:any says: rejected (the default where fType is declared), skipped unread, or kept
-            const Binding rejecting{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"n"sv, leaf (VariantValue::eInteger)}}};
-            Binding       skipping      = rejecting;
-            skipping.fUndeclaredMembers = Binding::UndeclaredMembers::eSkip;
-            Binding keeping             = rejecting;
-            keeping.fUndeclaredMembers  = Binding::UndeclaredMembers::eKeep;
-            // a vendor's elements and attributes - one with mixed content, which could not be read into a VariantValue at all
-            const String vendor{"<a xmlns:v=\"urn:v\" v:x=\"1\" y=\"2\"><n>3</n><v:note>a <b>vendor</b>'s</v:note><other k=\"v\">t</other></a>"sv};
-            EXPECT_THROW (Reader{rejecting}.Read (vendor), BadFormatException);
-            EXPECT_TRUE (SameTyped_ (Reader{skipping}.Read (vendor), VariantValue{VVMap{{"n"sv, VariantValue{3LL}}}}));
-            EXPECT_THROW (Reader{keeping}.Read (vendor), BadFormatException); // kept, so read - and mixed content cannot be
-            EXPECT_TRUE (SameTyped_ (Reader{keeping}.Read (String{"<a y=\"2\"><n>3</n><other>t</other></a>"sv}),
-                                     VariantValue{VVMap{{"n"sv, VariantValue{3LL}}, {"y"sv, VariantValue{"2"sv}}, {"other"sv, VariantValue{"t"sv}}}}));
-            // writing, a member it does not declare would not read back - unless kept
-            auto         write = [] (const VariantValue& v, const Binding& b) { return Writer{{.fBinding = b}}.WriteAsString (v); };
-            VariantValue extra{VVMap{{"n"sv, VariantValue{3}}, {"other"sv, VariantValue{"t"sv}}}};
-            EXPECT_THROW (write (extra, rejecting), BadFormatException);
-            EXPECT_THROW (write (extra, skipping), BadFormatException);
-            EXPECT_EQ (write (extra, keeping), "<a>\n    <n>3</n>\n    <other>t</other>\n</a>\n"sv);
-            // skipping still round-trips every value of its type - keeping does not, so is not complete
-            EXPECT_TRUE (skipping.IsComplete ()) << skipping.ToString ().AsUTF8<string> ();
-            incomplete (keeping, "keeps the members it does not declare");
+
+        try {
+            // @todo COULD add to PATH so we find the (our built) ThirdPartyComponents openssl (maybe - if we built it)
+            // and use that one preferentially... - then maybe dont need bash trick...
+            // --LGP 2025-01-04
+
+            // Use ProcessRunner and external openssl to create self-signed cert
+            // openssl req -new -x509 -days 365 -nodes -out cert.pem -keyout cert.pem
+            IO::FileSystem::ScopedTmpFile f{"cert.pem"};
+            using namespace Execution;
+            String commonName = "localhost"sv;
+            String company    = "MyCompany Inc."sv;
+            // use bash cuz openssl not in my path, but is installed in msys (windows)
+            // split path into dir/filename and only use filename cuz something getting confused about
+            // finding filenames with paths (from here, not directly on commandline but PITA to debug and not the point of this test)
+            ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash,
+                                      "openssl req -new -x509 -days 365 -nodes -out {} -keyout {}"_f(
+                                          static_cast<filesystem::path> (f).filename (), static_cast<filesystem::path> (f).filename ())},
+                          {.fWorkingDirectory = static_cast<filesystem::path> (f).parent_path ()}}
+                .Run ("US\nMA\nSudbury\n{}\n\n{}\nlewis@sophists.com\n"_f(company, commonName));
+            PEMFile::Ptr     pem  = PEMFile::New (f);
+            Certificate::Ptr cert = pem.GetByType<Certificate::Ptr> ().FirstValue (nullptr);
+            PrivateKey::Ptr  pkey = pem.GetByType<PrivateKey::Ptr> ().FirstValue (nullptr);
+            DbgTrace ("read from file: cert={}"_f, cert);
+            DbgTrace ("read from file: pkey={}"_f, pkey);
+            EXPECT_NE (pkey, nullptr);
+            EXPECT_EQ (cert.GetSubject ().fCommonName, commonName);
+            EXPECT_EQ (cert.GetSubject ().fOrganization, company);
         }
-        {
-            // an array can skip what is not its item, too - a vendor's element among UPnP's <service>s, say - where its Binding
-            // says so; by default that is rejected, an array having no member to read it into
-            const Binding item{.fName = "i"sv, .fType = VariantValue::eInteger};
-            const Binding rejecting{.fName = "a"sv,
-                                    .fType = VariantValue::eMap,
-                                    .fMembers = {{"list"sv, Binding{.fType = VariantValue::eArray, .fItems = make_shared<Binding> (item)}}}};
-            const Binding skipping{.fName    = "a"sv,
-                                   .fType    = VariantValue::eMap,
-                                   .fMembers = {{"list"sv, Binding{.fType              = VariantValue::eArray,
-                                                                   .fUndeclaredMembers = Binding::UndeclaredMembers::eSkip,
-                                                                   .fItems             = make_shared<Binding> (item)}}}};
-            const String  vendor{"<a xmlns:v=\"urn:v\"><list v:x=\"1\"><i>1</i><v:note>a <b>vendor</b>'s</v:note><i>2</i></list></a>"sv};
-            EXPECT_THROW (Reader{rejecting}.Read (vendor), BadFormatException);
-            EXPECT_TRUE (SameTyped_ (Reader{skipping}.Read (vendor),
-                                     VariantValue{VVMap{{"list"sv, VariantValue{Sequence<VariantValue>{VariantValue{1LL}, VariantValue{2LL}}}}}}));
-            EXPECT_TRUE (skipping.IsComplete ()) << skipping.ToString ().AsUTF8<string> ();
+        catch (...) {
+            Stroika::Frameworks::Test::WarnTestIssue ("openssl commandline tool failure (installed?): {}"_f(current_exception ()));
         }
-        {
-            // a presence marker: an empty element, true by being there - as UPnP's <retval/>
-            const Binding argument{.fName    = "argument"sv,
-                                   .fType    = VariantValue::eMap,
-                                   .fMembers = {{"name"sv, leaf (VariantValue::eString)},
-                                                {"retval"sv, leaf (VariantValue::eBoolean, Binding::Kind::ePresenceMarker)}}};
-            EXPECT_TRUE (argument.IsComplete ()) << argument.ToString ().AsUTF8<string> ();
-            VariantValue yes{VVMap{{"name"sv, VariantValue{"r"sv}}, {"retval"sv, VariantValue{true}}}};
-            VariantValue no{VVMap{{"name"sv, VariantValue{"r"sv}}, {"retval"sv, VariantValue{false}}}};
-            EXPECT_EQ (Writer{{.fBinding = argument}}.WriteAsString (yes), "<argument>\n    <name>r</name>\n    <retval></retval>\n</argument>\n"sv);
-            EXPECT_EQ (Writer{{.fBinding = argument}}.WriteAsString (no), "<argument>\n    <name>r</name>\n</argument>\n"sv);
-            EXPECT_TRUE (SameTyped_ (roundTrip (yes, argument), yes));
-            EXPECT_TRUE (SameTyped_ (roundTrip (no, argument), no)); // absent: false
-            EXPECT_TRUE (SameTyped_ (Reader{argument}.Read (String{"<argument><retval/><name>r</name></argument>"sv}), yes));
-            // ... and only empty
-            EXPECT_THROW (Reader{argument}.Read (String{"<argument><retval>no</retval></argument>"sv}), BadFormatException);
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"f"sv, leaf (VariantValue::eString, Binding::Kind::ePresenceMarker)}}},
-                        "a presence marker (ePresenceMarker) that is not a Boolean");
-        }
-        {
-            // each way a Binding can fall short of complete - and ToString says why
-            const auto kString = leaf (VariantValue::eString);
-            incomplete (Binding{.fType = VariantValue::eMap}, "not named");
-            incomplete (Binding{.fName = "a"sv}, "a: declares no fType");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv}}}, "a/x: no Binding");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv, Binding{}}}}, "a/x: declares no fType");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eArray}, "no fItems");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eArray, .fItems = make_shared<Binding> (kString)},
-                        "not an object's member");
-            incomplete (Binding{.fName  = "a"sv,
-                                .fType  = VariantValue::eArray,
-                                .fItems = make_shared<Binding> (
-                                    Binding{.fName = "i"sv, .fType = VariantValue::eArray, .fItems = make_shared<Binding> (kString)})},
-                        "a[]: an array of repeated elements");
-            incomplete (Binding{.fName    = "a"sv,
-                                .fType    = VariantValue::eMap,
-                                .fMembers = {{"x"sv, kString}, {"y"sv, Binding{.fName = "x"sv, .fType = VariantValue::eString}}}},
-                        "local name too");
-            incomplete (Binding{.fName    = "a"sv,
-                                .fType    = VariantValue::eMap,
-                                .fMembers = {{"t"sv, leaf (VariantValue::eString, Binding::Kind::eText)}, {"x"sv, kString}}},
-                        "mixed content");
-            incomplete (Binding{.fName    = "a"sv,
-                                .fType    = VariantValue::eMap,
-                                .fMembers = {{"t"sv, leaf (VariantValue::eString, Binding::Kind::eText)},
-                                             {"u"sv, leaf (VariantValue::eString, Binding::Kind::eText)}}},
-                        "a second text member");
-            incomplete (Binding{.fName    = "a"sv,
-                                .fType    = VariantValue::eMap,
-                                .fMembers = {{"x"sv, Binding{.fKind = Binding::Kind::eAttribute, .fType = VariantValue::eMap}}}},
-                        "not a leaf");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"my key"sv, kString}}}, "not an XML name");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv, kString}, {"x"sv, kString}}},
-                        "listed twice");
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eString, .fMembers = {{"x"sv, kString}}},
-                        "a leaf (String) with fMembers");
-            // an attribute in a namespace needs a prefix in scope - declared where it is, or on an element it is inside
-            const URI kNS{"urn:x"sv};
-            const Binding attrInNS{.fKind = Binding::Kind::eAttribute, .fName = NameWithNamespace{kNS, "x"sv}, .fType = VariantValue::eString};
-            incomplete (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv, attrInNS}}}, "no prefix in scope");
-            EXPECT_TRUE (
-                (Binding{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"x"sv, attrInNS}}, .fNamespacePrefixes = {{kNS, "p"sv}}}.IsComplete ()));
-        }
-        {
-            // a Float reads as the JSON Reader reads a number: the nearest double - 0 where too small for one, with its sign - and
-            // none at all where too large for one; nan and inf, as the Writer writes them, as such
-            const Binding floatMember{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"f"sv, leaf (VariantValue::eFloat)}}};
-            auto          read = [&] (const string& text) {
-                return Reader{floatMember}.Read (String{"<a><f>"s + text + "</f></a>"s}).As<VVMap> ()["f"sv].As<double> ();
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, BasicSSLStream)
+    {
+#if qStroika_HasComponent_OpenSSL
+        Debug::TraceContextBumper ctx{"::BasicSSLStream"};
+        using namespace Cryptography::SSL;
+        using namespace Cryptography::PKI;
+        using namespace IO::Network;
+        using namespace Streams;
+        using namespace Execution;
+        auto [pk, cert] = Certificate::New (Certificate::SelfSignedCertParams{
+            .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}});
+
+        // Test doesn't matter if we do the read/write stuff in the client to the server or server to the client (could do both)
+        bool writesInClient = false;
+
+        // Test it doesn't matter which socket we treat as the 'client' and which we treat as the 'server'
+        bool swapSockets = false;
+
+#if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
+        ConnectionOrientedStreamSocket::Ptr fromRawSocketBWA = nullptr;
+        ConnectionOrientedStreamSocket::Ptr toRawSocketBWA   = nullptr;
+        auto                                pkBWA            = pk;
+        auto                                certBWA          = cert;
+#endif
+
+        auto runTest = [&] () {
+            // both pairs equal - and can use EITHER as from and either as 'to'
+            auto [fromRawSocket, toRawSocket] = ConnectionOrientedStreamSocket::NewPair (SocketAddress::INET);
+
+#if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
+            fromRawSocketBWA = fromRawSocket;
+            toRawSocketBWA   = toRawSocket;
+#endif
+
+            if (swapSockets) {
+                swap (fromRawSocket, toRawSocket);
+            }
+
+            auto doReaderSide = [] (Cryptography::SSL::SocketStream::Ptr p) {
+                auto readingStream = BinaryToText::Reader::New (p);
+                auto readData      = readingStream.ReadAll (); // waits for writer side to close
+                EXPECT_EQ (readData, "Hello"sv);
             };
-            EXPECT_EQ (read ("0.1"), 0.1);
-            EXPECT_EQ (read ("1.7976931348623157e308"), numeric_limits<double>::max ());
-            EXPECT_EQ (read ("1e-400"), 0.0);
-            EXPECT_TRUE (signbit (read ("-1e-400")));
-            EXPECT_EQ (read ("-inf"), -numeric_limits<double>::infinity ());
-            EXPECT_TRUE (isnan (read ("nan")));
-            EXPECT_THROW (read ("1e400"), BadFormatException);
-            EXPECT_THROW (read ("x"), BadFormatException);
-        }
-        {
-            // the claim itself - every value of a complete Binding's type reads back exactly - over random complete Bindings, and
-            // random values of each
-            CompleteBindings_ g{20261015};
-            for (unsigned int i = 0; i < 300; ++i) {
-                Binding b = g.Make (3, false);
-                b.fName   = "root"sv;
-                ASSERT_TRUE (b.IsComplete ()) << b.ToString ().AsUTF8<string> ();
-                for (unsigned int j = 0; j < 4; ++j) {
-                    VariantValue v   = g.Value (b);
-                    String       xml = Writer{{.fBinding = b}}.WriteAsString (v);
-                    try {
-                        VariantValue back = Reader{b}.Read (xml);
-                        EXPECT_TRUE (SameTyped_ (back, CompleteBindings_::Expected (v, b)))
-                            << "Binding: " << b.ToString ().AsUTF8<string> () << endl
-                            << "value:   " << Characters::ToString (v).AsUTF8<string> () << endl
-                            << "read:    " << Characters::ToString (back).AsUTF8<string> () << endl
-                            << "xml:     " << xml.AsUTF8<string> ();
-                    }
-                    catch (const std::exception& e) {
-                        ADD_FAILURE () << "read threw " << e.what () << endl
-                                       << "Binding: " << b.ToString ().AsUTF8<string> () << endl
-                                       << "xml:     " << xml.AsUTF8<string> ();
-                    }
-                }
-            }
-        }
-    }
+            auto doWriterSide = [] (Cryptography::SSL::SocketStream::Ptr p) {
+                auto writingStream = TextToBinary::Writer::New (p);
+                writingStream.Write ("Hello"sv);
+                writingStream.Flush ();
+                writingStream.Close (); // so ReadAll in doReaderSide doesn't block waiting for more data
+            };
 
-    /*
-     *  Variant::XML::Reader::Options: which provider's parser reads, and a schema the document must hold to
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_ReaderOptions_)
-    {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Reader;
-        using VVMap = Mapping<String, VariantValue>;
-        Sequence<const DataExchange::XML::Providers::IXMLProvider*> providers{nullptr}; // nullptr: Stroika's default
-#if qStroika_HasComponent_libxml2
-        providers += &DataExchange::XML::Providers::LibXML2::kDefaultProvider;
+            // wrap sockets in SSL::SocketStream, and try basic reads/writes through SSL
+            // Note these must run in separate threads for the SSL negotiation to work
+            Thread::CleanupPtr clientThread{Thread::CleanupPtr::eDirectlyWait,
+                                            Thread::New (
+                                                [&] () {
+                                                    ClientContext::Options clientOptions;
+#if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
+                                                    auto p = Cryptography::SSL::SocketStream::New (fromRawSocketBWA, clientOptions);
+#else
+                                                    auto p = Cryptography::SSL::SocketStream::New (fromRawSocket, clientOptions);
 #endif
-#if qStroika_HasComponent_xerces
-        providers += &DataExchange::XML::Providers::Xerces::kDefaultProvider;
+                                                    if (writesInClient) {
+                                                        doWriterSide (p);
+                                                    }
+                                                    else {
+                                                        doReaderSide (p);
+                                                    }
+                                                },
+                                                Thread::eAutoStart, "client"sv)};
+            Thread::CleanupPtr serverThread{Thread::CleanupPtr::eDirectlyWait,
+                                            Thread::New (
+                                                [&] () {
+#if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
+                                                    ServerContext::Options serverOptions{.fCertificate = make_tuple (pkBWA, certBWA)};
+                                                    auto p = Cryptography::SSL::SocketStream::New (toRawSocketBWA, serverOptions);
+#else
+                                                    ServerContext::Options serverOptions{.fCertificate = make_tuple (pk, cert)};
+                                                    auto p = Cryptography::SSL::SocketStream::New (toRawSocket, serverOptions);
 #endif
-        // each provider reads it alike
-        const Binding typed{.fName = "a"sv, .fType = VariantValue::eMap, .fMembers = {{"n"sv, Binding{.fType = VariantValue::eInteger}}}};
-        for (const DataExchange::XML::Providers::IXMLProvider* p : providers) {
-            EXPECT_EQ ((Reader{{.fBinding = typed, .fXMLOptions = {.fProvider = p}}}.Read (String{"<a><n>3</n></a>"sv})),
-                       (VariantValue{VVMap{{"n"sv, VariantValue{3}}}}));
-        }
-#if qStroika_Foundation_DataExchange_XML_SupportSchema
-        // validated as it is read: a document the schema refuses throws - here one an untyped Binding would have read
-        constexpr string_view kXSD = R"(<xs:schema xmlns:xs="http://www.w3.org/2001/XMLSchema">
-  <xs:element name="a"><xs:complexType><xs:sequence><xs:element name="n" type="xs:int"/></xs:sequence></xs:complexType></xs:element>
-</xs:schema>)";
-        const Memory::BLOB    kSchemaData{as_bytes (span{kXSD})};
-        const Binding         untyped{.fName = "a"sv};
-        for (const DataExchange::XML::Providers::IXMLProvider* p : providers) {
-            const DataExchange::XML::Options kXMLOptions_{.fProvider = p};
-            Reader validating{{.fBinding         = untyped,
-                               .fXMLOptions      = kXMLOptions_,
-                               .fValidateAgainst = DataExchange::XML::Schema::New (kSchemaData, nullptr, kXMLOptions_)}};
-            EXPECT_EQ (validating.Read (String{"<a><n>3</n></a>"sv}), (VariantValue{VVMap{{"n"sv, VariantValue{"3"sv}}}}));
-            EXPECT_NO_THROW (Reader{untyped}.Read (String{"<a><m>3</m></a>"sv})); // not validated: read
-            EXPECT_ANY_THROW (validating.Read (String{"<a><m>3</m></a>"sv}));     // validated: refused
-        }
+                                                    if (writesInClient) {
+                                                        doReaderSide (p);
+                                                    }
+                                                    else {
+                                                        doWriterSide (p);
+                                                    }
+                                                },
+                                                Thread::eAutoStart, "server"sv)};
+
+            Thread::WaitForDone ({clientThread, serverThread});
+            DbgTrace ("Test run completed"_f);
+        };
+
+        // try all 4 combinations
+        writesInClient = false;
+        swapSockets    = false;
+        runTest ();
+
+        writesInClient = false;
+        swapSockets    = true;
+        runTest ();
+
+        writesInClient = true;
+        swapSockets    = false;
+        runTest ();
+
+        writesInClient = true;
+        swapSockets    = true;
+        runTest ();
+#else
+        GTEST_SKIP () << "built without OpenSSL";
 #endif
     }
+}
 
-    /*
-     *  Variant::XML::Reader::Options::fLenient: what the Binding cannot hold is passed over, not thrown - each case here
-     *  refused reading strictly, and read leniently as the option says
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_ReaderLenient_)
+#if qStroika_HasComponent_OpenSSL
+namespace {
+    GTEST_TEST (Foundation_Cryptography, SSLStreamHandshakeSeesAnAbort_)
     {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Reader;
-        using DataExchange::Variant::XML::Writer;
-        using VVMap = Mapping<String, VariantValue>;
-        const Binding b{.fName = "a"sv,
-                        .fType = VariantValue::eMap,
-                        .fMembers = {{"s"sv, Binding{.fType = VariantValue::eString}},
-                                     {"n"sv, Binding{.fType = VariantValue::eInteger}},
-                                     {"m"sv, Binding{.fKind = Binding::Kind::ePresenceMarker, .fType = VariantValue::eBoolean}},
-                                     {"list"sv, Binding{.fType = VariantValue::eArray,
-                                                        .fItems = make_shared<Binding> (Binding{.fName = "i"sv, .fType = VariantValue::eInteger})}}}};
-        ASSERT_TRUE (b.IsComplete ()) << b.ToString ().AsUTF8<string> ();
-        const Reader strict{b};
-        const Reader lenient{{.fBinding = b, .fLenient = true}};
-        auto         withM = [] (VVMap m, bool marker = false) {
-            m.Add ("m"sv, VariantValue{marker}); // a presence marker absent is false
-            return VariantValue{m};
-        };
-        const pair<string_view, VariantValue> kCases[] = {
-            {"<a><s>x</s><s>y</s></a>"sv, withM (VVMap{{"s"sv, VariantValue{"y"sv}}})},       // given twice: the last
-            {"<a><s>x <b>y</b> z</s></a>"sv, withM (VVMap{{"s"sv, VariantValue{"x  z"sv}}})}, // markup inside a leaf: skipped
-            {"<a><m>yes</m></a>"sv, withM (VVMap{}, true)},                                   // a presence marker with text: there
-            {"<a><list>stray<i>1</i></list></a>"sv, withM (VVMap{{"list"sv, VariantValue{Sequence<VariantValue>{VariantValue{1LL}}}}})}, // text in an array
-            {"<a>stray<s>x</s></a>"sv, withM (VVMap{{"s"sv, VariantValue{"x"sv}}})},            // text in an object
-            {"<a><n>4x</n><s>x</s></a>"sv, withM (VVMap{{"s"sv, VariantValue{"x"sv}}})},        // not of its declared type: absent
-            {"<a v=\"1\"><u>w</u><s>x</s></a>"sv, withM (VVMap{{"s"sv, VariantValue{"x"sv}}})}, // an attribute, an element, undeclared
-        };
-        for (const auto& [xmlText, expected] : kCases) {
-            const String xml{xmlText};
-            EXPECT_THROW (strict.Read (xml), BadFormatException) << xml.AsUTF8<string> ();
+        Debug::TraceContextBumper                        ctx{"SSLStreamHandshakeSeesAnAbort_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                // blocks: the handshake waits for the server's reply, and nothing on the server's end ever answers
+                (void)Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+            },
+            [&] () {
+                // called only if the abort did not end the handshake: closing the server's end makes it fail, which ends it
+                server.Close ();
+            });
+    }
+    GTEST_TEST (Foundation_Cryptography, SSLStreamReadSeesAnAbort_)
+    {
+        Debug::TraceContextBumper                        ctx{"SSLStreamReadSeesAnAbort_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it sends nothing till the test ends
+        Execution::WaitableEvent      testOver;
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           testOver.Wait ();
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        Stroika::Frameworks::Test::ExpectAbortEnds (
+            [&] () {
+                auto stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+                byte buf[10];
+                (void)stream.ReadBlocking (span{buf}); // blocks: the server's side sends nothing
+            },
+            [&] () {
+                // called only if the abort did not end the read: the server's thread ends and closes its stream, so the read
+                // sees the end of the stream, and returns
+                testOver.Set ();
+            });
+        testOver.Set ();
+    }
+    // A TLS stream's write to a connection the peer has closed throws - and raises no SIGPIPE, whose default action would end
+    // this program (which leaves SIGPIPE's action as it is). Its writes reach the socket through OpenSSL, not the socket's own
+    // Write. The first writes can succeed, till the peer's reset arrives.
+    GTEST_TEST (Foundation_Cryptography, SSLStreamWriteToAPeerThatClosedThrows_)
+    {
+        Debug::TraceContextBumper                        ctx{"SSLStreamWriteToAPeerThatClosedThrows_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it closes its end once connected
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           (void)Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           server.Close ();
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        serverThread.Join ();
+        const byte   kData_[1024]{};
+        unsigned int failures = 0;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; failures < 3 and Time::GetTickCount () < giveUpAt;) {
             try {
-                VariantValue read = lenient.Read (xml);
-                EXPECT_TRUE (SameTyped_ (read, expected)) << xml.AsUTF8<string> () << " read as " << Characters::ToString (read).AsUTF8<string> ();
+                stream.Write (span{kData_});
             }
-            catch (const std::exception& e) {
-                ADD_FAILURE () << xml.AsUTF8<string> () << ": " << e.what ();
+            catch (const exception&) {
+                ++failures;
             }
+            Execution::Sleep (1ms);
         }
-        // what the Writer writes reads the same either way
-        const VariantValue v{VVMap{{"s"sv, VariantValue{"x"sv}},
-                                   {"n"sv, VariantValue{3LL}},
-                                   {"m"sv, VariantValue{true}},
-                                   {"list"sv, VariantValue{Sequence<VariantValue>{VariantValue{1LL}}}}}};
-        const String       written = Writer{{.fBinding = b}}.WriteAsString (v);
-        EXPECT_TRUE (SameTyped_ (strict.Read (written), v)) << written.AsUTF8<string> ();
-        EXPECT_TRUE (SameTyped_ (lenient.Read (written), v)) << written.AsUTF8<string> ();
+        EXPECT_EQ (failures, 3u);
     }
-
-    /*
-     *  Variant::XML's round trip is of values, not documents: a String comes back the same code points, however the Writer
-     *  spelled each one - so it must spell each as a parser reads it back - and a character XML 1.0 cannot hold at all, the
-     *  Writer throws on, rather than write a document no parser reads
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_RoundTripCharacters_)
+    // A TLS stream keeps open the socket it was made from: each end here lets go of its socket once its stream has it
+    GTEST_TEST (Foundation_Cryptography, SSLStreamKeepsItsSocket_)
     {
-        using DataExchange::Variant::XML::Binding;
-        using DataExchange::Variant::XML::Reader;
-        using DataExchange::Variant::XML::Writer;
-        using VVMap = Mapping<String, VariantValue>;
-        const Binding kElement{.fName = "a"sv};
-        const Binding kAttribute{.fName = "a"sv, .fMembers = {{"t"sv, Binding{.fKind = Binding::Kind::eAttribute}}}};
-        const Binding kText{.fName = "a"sv, .fMembers = {{"t"sv, Binding{.fKind = Binding::Kind::eText}}}};
-        auto          member = [] (const String& s) { return VariantValue{VVMap{{"t"sv, VariantValue{s}}}}; };
-        auto          write  = [] (const VariantValue& v, const Binding& b) { return Writer{{.fBinding = b}}.WriteAsString (v); };
-        // what a parser changes, unless written so it cannot: a character outside the BMP (two code units in a 16-bit wchar_t),
-        // a CR (line ends are normalized to LF), and in an attribute a TAB, LF or CR (each normalized to a space)
-        for (const String& s : {String{U"a\U0001F600b"sv}, String{"a\rb"sv}, String{"a\r\nb"sv}, String{"a\tb\nc"sv}, String{" a\t\tb "sv}}) {
-            for (const Binding& b : {kElement, kAttribute, kText}) {
-                const String xml = write (member (s), b);
-                try {
-                    EXPECT_EQ (Reader{b}.Read (xml), member (s)) << xml.AsUTF8<string> ();
-                }
-                catch (const std::exception& e) {
-                    ADD_FAILURE () << xml.AsUTF8<string> () << ": " << e.what ();
-                }
-            }
-        }
-        // ... and however a character is spelled, it reads the same
-        for (const String& xml : {String{U"<a><t>\U0001F600</t></a>"sv}, String{"<a><t>&#128512;</t></a>"sv}, String{"<a><t>&#x1F600;</t></a>"sv}}) {
-            EXPECT_EQ (Reader{kElement}.Read (xml), member (String{U"\U0001F600"sv})) << xml.AsUTF8<string> ();
-        }
-        // a character XML 1.0 cannot hold at all - a C0 control but TAB, LF and CR, or U+FFFE, U+FFFF - not even as a reference: so
-        // the Writer throws, as on any value it cannot write
-        for (char32_t c : {U'\x01', U'\x1F', U'\xFFFE', U'\xFFFF'}) {
-            for (const Binding& b : {kElement, kAttribute, kText}) {
-                EXPECT_THROW (write (member (String{u32string_view{&c, 1}}), b), BadFormatException) << static_cast<unsigned int> (c);
-            }
-        }
-        // a text member (Binding::Kind::eText) is an element's text beside its attributes, not beside child elements - that is
-        // mixed content, which the Reader cannot read back: so the Writer throws, rather than drop the elements. Either alone
-        // round-trips - the whitespace a pretty-printed document has between elements being no text
-        const Binding kTextAndElement{.fName = "a"sv, .fMembers = {{"t"sv, Binding{.fKind = Binding::Kind::eText}}, {"e"sv}}};
-        EXPECT_THROW (write (VariantValue{VVMap{{"t"sv, VariantValue{"x"sv}}, {"e"sv, VariantValue{"y"sv}}}}, kTextAndElement), BadFormatException);
-        for (const VariantValue& v : {VariantValue{VVMap{{"t"sv, VariantValue{"x"sv}}}}, VariantValue{VVMap{{"e"sv, VariantValue{"y"sv}}}}}) {
-            const String xml = write (v, kTextAndElement);
-            EXPECT_EQ (Reader{kTextAndElement}.Read (xml), v) << xml.AsUTF8<string> ();
-        }
-        // ... and the Reader throws on mixed content there too, as with no text member
-        EXPECT_THROW (Reader{kTextAndElement}.Read (String{"<a>x<e>y</e></a>"sv}), BadFormatException);
+        Debug::TraceContextBumper                        ctx{"SSLStreamKeepsItsSocket_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it echoes what it reads
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           server      = nullptr;
+                                                           byte buf[10];
+                                                           stream.Write (stream.ReadBlocking (span{buf}));
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        client                               = nullptr;
+        const byte kData_[]{byte{1}, byte{2}, byte{3}};
+        stream.Write (span{kData_});
+        byte       buf[10];
+        span<byte> received = stream.ReadBlocking (span{buf});
+        EXPECT_TRUE (equal (received.begin (), received.end (), begin (kData_), end (kData_)));
     }
-
-    /*
-     *  Read with no Binding, an element's members are in the order the document gives them - so a document read and written
-     *  back keeps its order
-     */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_MemberOrder_)
+    // A TLS stream's non-blocking read reads the socket: it returns what has come, and nullopt only while nothing has
+    GTEST_TEST (Foundation_Cryptography, SSLStreamReadNonBlocking_)
     {
-        using DataExchange::Variant::XML::Reader;
-        using DataExchange::Variant::XML::Writer;
-        Characters::StringBuilder xml{"<doc>\n    <zebra>1</zebra>\n    <apple>\n        <b>x</b>\n        <a>y</a>\n    </apple>\n    <mango>3</mango>\n"sv};
-        // more members than a table holds with no index (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
-        for (int i = 12; i > 0; --i) {
-            xml << "    <k{}>{}</k{}>\n"_f(i, i, i);
+        Debug::TraceContextBumper                        ctx{"SSLStreamReadNonBlocking_"};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        const byte kData_[]{byte{1}, byte{2}, byte{3}};
+        // the server's side, on its own thread (each side's handshake waits for the other's): it sends kData_ when told to
+        Execution::WaitableEvent      send;
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           send.Wait ();
+                                                           stream.Write (span{kData_});
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        byte                          buf[10];
+        EXPECT_FALSE (stream.ReadNonBlocking (span{buf}).has_value ()) << "nothing was sent yet";
+        send.Set ();
+        optional<span<byte>> received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not received and Time::GetTickCount () < giveUpAt;) {
+            received = stream.ReadNonBlocking (span{buf});
+            Execution::Sleep (10ms);
         }
-        xml << "</doc>\n"sv;
-        EXPECT_EQ (Writer{}.WriteAsString (Reader{}.Read (xml.str ())), xml.str ());
+        ASSERT_TRUE (received.has_value ()) << "what the server sent was never read";
+        EXPECT_TRUE (equal (received->begin (), received->end (), begin (kData_), end (kData_)));
     }
 }
 #endif
-
-namespace {
-    /// @TODO MOVE ELSEWHERE
-    template <typename T>
-    void Test3_VariantValue_Helper_MinMax_ ()
-    {
-        {
-            VariantValue v   = numeric_limits<T>::lowest ();
-            VariantValue vs  = v.As<String> ();
-            VariantValue vrt = vs.As<T> ();
-            EXPECT_EQ (v, vrt);
-        }
-        {
-            VariantValue v   = numeric_limits<T>::min ();
-            VariantValue vs  = v.As<String> ();
-            VariantValue vrt = vs.As<T> ();
-            EXPECT_EQ (v, vrt);
-        }
-        {
-            VariantValue v   = numeric_limits<T>::max ();
-            VariantValue vs  = v.As<String> ();
-            VariantValue vrt = vs.As<T> ();
-            EXPECT_EQ (v, vrt);
-        }
-    }
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test3_VariantValue)
-    {
-        using Characters::String;
-        {
-            VariantValue v;
-            EXPECT_TRUE (v.empty ());
-            v = String{"hi"};
-            EXPECT_TRUE (v == "hi");
-        }
-        Test3_VariantValue_Helper_MinMax_<int> ();
-        Test3_VariantValue_Helper_MinMax_<unsigned int> ();
-        Test3_VariantValue_Helper_MinMax_<long> ();
-        Test3_VariantValue_Helper_MinMax_<unsigned long> ();
-        Test3_VariantValue_Helper_MinMax_<long long> ();
-        Test3_VariantValue_Helper_MinMax_<unsigned long long> ();
-        Test3_VariantValue_Helper_MinMax_<float> ();
-        Test3_VariantValue_Helper_MinMax_<double> ();
-        Test3_VariantValue_Helper_MinMax_<long double> ();
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, ValueReaderReadFromString)
-    {
-        using Characters::Character;
-        using Characters::String;
-
-        auto roundTripCheck = [] (const VariantValue& vv) {
-            String       inputAsJSON = Variant::JSON::Writer{}.WriteAsString (vv);
-            VariantValue v           = Variant::JSON::Reader{}.Read (inputAsJSON);
-            EXPECT_EQ (v, vv);
-        };
-        roundTripCheck (VariantValue{3});
-        roundTripCheck (VariantValue{"x"});
-        roundTripCheck (
-            VariantValue (Mapping<String, VariantValue>{pair<String, VariantValue>{"a", 3}, pair<String, VariantValue>{"n", "34"}}));
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, CompressionTests_)
-    {
-        if constexpr (not Compression::Deflate::kSupported) {
-            SkipTestPart ("Deflate not built in");
-        }
-        if constexpr (not Compression::GZip::kSupported) {
-            SkipTestPart ("GZip not built in");
-        }
-        if constexpr (not Compression::ZStd::kSupported) {
-            SkipTestPart ("ZStd not built in");
-        }
-        auto RoundTripCompressTest_ = [] (const Memory::BLOB& b) {
-            // Compression::Deflate
-            if constexpr (Compression::Deflate::kSupported) {
-                Memory::BLOB compressed = Compression::Deflate::Compress::New ().Transform (b);
-                EXPECT_EQ (b, Compression::Deflate::Decompress::New ().Transform (compressed));
-#if qStroika_HasComponent_zlib
-                {
-                    DISABLE_COMPILER_MSC_WARNING_START (4996);
-                    DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-                    DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-                    EXPECT_EQ (Compression::Zip::Reader{}.Compress (b), Compression::Deflate::Compress::New ().Transform (b));
-                    EXPECT_EQ (Compression::Zip::Reader{}.Decompress (compressed), Compression::Deflate::Decompress::New ().Transform (compressed));
-                    DISABLE_COMPILER_MSC_WARNING_END (4996);
-                    DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-                    DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-                }
-#endif
-            }
-            // Compression::GZip
-            if constexpr (Compression::GZip::kSupported) {
-                Memory::BLOB compressed = Compression::GZip::Compress::New ().Transform (b);
-                EXPECT_EQ (b, Compression::GZip::Decompress::New ().Transform (compressed));
-            }
-            // Compression::ZStd
-            if constexpr (Compression::ZStd::kSupported) {
-                Memory::BLOB compressed = Compression::ZStd::Compress::New ().Transform (b);
-                EXPECT_EQ (b, Compression::ZStd::Decompress::New ().Transform (compressed));
-            }
-        };
-        RoundTripCompressTest_ (Memory::BLOB::FromHex ("aa1234abcd01010102030405"));
-        RoundTripCompressTest_ (Memory::BLOB::FromHex ("aa1234abcd01010102030405"sv));
-        {
-            Memory::BLOB bigBlob = Memory::BLOB::FromHex ("00112233445566778899aabbccddeeff");
-            Assert (bigBlob.size () == 16);
-            while (bigBlob.size () < 256 * 1024) {
-                bigBlob = bigBlob + bigBlob;
-            }
-            RoundTripCompressTest_ (bigBlob);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Write2JSONSThenRead2JSONsWithSharedStream_)
-    {
-        static VariantValue kTestVariant_{Mapping<String, VariantValue>{pair<String, VariantValue>{"a", 3}, pair<String, VariantValue>{"b", 99}}};
-        auto WriteJSON_ = [] (const Streams::OutputStream::Ptr<byte>& out) {
-            using namespace DataExchange::Variant::JSON;
-            const Writer::Options kOptions_{false};
-            Writer{kOptions_}.Write (kTestVariant_, out);
-        };
-        auto ReadJSON_ = [] (const Streams::InputStream::Ptr<byte>& in) {
-            using namespace DataExchange::Variant::JSON;
-            EXPECT_TRUE (kTestVariant_ == Reader{}.Read (in));
-        };
-        {
-            Streams::MemoryStream::Ptr<byte> memStream = Streams::MemoryStream::New<byte> ();
-            WriteJSON_ (memStream);
-            ReadJSON_ (memStream);
-            WriteJSON_ (memStream);
-            ReadJSON_ (memStream);
-            EXPECT_TRUE (memStream.IsAtEOF ()); // mem-stream is at EOF because we checked - it reads/advances read pointer
-        }
-        {
-            Streams::SharedMemoryStream::Ptr<byte> sharedMemStream = Streams::SharedMemoryStream::New<byte> ();
-            WriteJSON_ (sharedMemStream);
-            ReadJSON_ (sharedMemStream);
-            WriteJSON_ (sharedMemStream);
-            ReadJSON_ (sharedMemStream);
-            EXPECT_TRUE (not sharedMemStream.AvailableToRead ().has_value ()); // would be at EOF, but not KNOWN at EOF til writing side closed.
-            sharedMemStream.CloseWrite ();
-            EXPECT_TRUE (sharedMemStream.IsAtEOF ()); // now at EOF because input closed
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONWriterNumberPrecision)
-    {
-        {
-            Variant::JSON::Writer w{};
-            EXPECT_EQ (w.WriteAsString (VariantValue{numbers::pi}), "3.141592653589793"); // by default the fewest digits that read back
-            // so a float survives VariantValue -> JSON -> VariantValue
-            for (double d : {numbers::pi, 0.1, 1e-7, 12345678901234567890.123, 5e-324, 1.7976931348623157e308}) {
-                EXPECT_EQ (Variant::JSON::Reader{}.Read (w.WriteAsString (VariantValue{d})).As<double> (), d) << d;
-            }
-        }
-        {
-            using namespace Characters;
-            Variant::JSON::Writer w{
-                Variant::JSON::Writer::Options{.fFloatOptions = {.fPrecision = Characters::Number::Precision::MaxSignificantDigits (10)}}};
-            EXPECT_EQ (w.WriteAsString (VariantValue{numbers::pi}), "3.141592654"); // so try 10 digits (not tricky case cuz number is 3.14159265 then 358 so not truncate but round))
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONWriterLargeDocument_)
-    {
-        // A document many times the size of the pieces the Writer writes in: the same text to a byte stream as to a Character
-        // stream - each non-ASCII character whole, wherever a piece ends. And each parser reads it back: written again, the
-        // same text
-        Debug::TraceContextBumper ctx{"JSONWriterLargeDocument_"};
-        Sequence<VariantValue>    items;
-        for (int i = 0; i < 2000; ++i) {
-            items += VariantValue{Mapping<String, VariantValue>{{"n", i}, {"text", String{u"\u00e9\u6c34"}.Repeat (i % 5) + "\"{}\""_f(i)}}};
-        }
-        const VariantValue                              document{items};
-        vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
-#if __has_include("boost/json.hpp")
-        algorithms.push_back (Variant::JSON::eBoost);
-#endif
-        for (bool pretty : {true, false}) {
-            const Variant::JSON::Writer::Options options{.fPrettyPrint = pretty};
-            const Variant::JSON::Writer          writer{options};
-            String                               asString = writer.WriteAsString (document);
-            Memory::BLOB                         asBLOB   = writer.WriteAsBLOB (document);
-            EXPECT_GT (asBLOB.size (), 64'000u);
-            // a byte stream's document ends with a line end, when pretty
-            EXPECT_EQ (String::FromUTF8 (Memory::SpanBytesCast<span<const char8_t>> (asBLOB.As<span<const byte>> ())),
-                       pretty ? asString + options.fLineTermination : asString);
-            for (auto algorithm : algorithms) {
-                Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = algorithm}};
-                EXPECT_EQ (writer.WriteAsString (reader.Read (asBLOB)), asString);
-                EXPECT_EQ (writer.WriteAsString (reader.Read (asString)), asString);
-            }
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, ReadAsBLOBVsReadAsString_)
-    {
-        using namespace Characters::Literals;
-        using namespace Memory::Literals;
-        // Saw assertion error cuz not seekable here, but doesn't seem to happen anymore - not sure what was happening? --LGP 2024-05-22
-        // I THINK an issue with code in DataExchange::JSON::Reader::BoostRep_::Read - but cannot see anything wrong and cannot repro issue
-        VariantValue readAsString = DataExchange::Variant::JSON::Reader{}.Read (R"({
-                                                                                "foo" : [ "bar", "baz" ]
-                                                                                ,"" : 0
-                                                                                ,"a/b" : 1
-                                                                                ,"c%d" : 2
-                                                                                ,"e^f" : 3
-                                                                                ,"g|h" : 4
-                                                                                ,"i\\j" : 5
-                                                                                ,"k\"l": 6
-                                                                                ," ": 7
-                                                                                ,"m~n" : 8
-                                                                                })"_k);
-        VariantValue readAsBLOB   = DataExchange::Variant::JSON::Reader{}.Read (R"({
-                                                                                "foo" : [ "bar", "baz" ]
-                                                                                ,"" : 0
-                                                                                ,"a/b" : 1
-                                                                                ,"c%d" : 2
-                                                                                ,"e^f" : 3
-                                                                                ,"g|h" : 4
-                                                                                ,"i\\j" : 5
-                                                                                ,"k\"l": 6
-                                                                                ," ": 7
-                                                                                ,"m~n" : 8
-                                                                                })"_blob);
-        EXPECT_EQ (readAsString, readAsBLOB);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONPointer_)
-    {
-        using namespace Characters::Literals;
-        using namespace Memory::Literals;
-        // test case from https://datatracker.ietf.org/doc/html/rfc6901
-        static VariantValue kTestVariant_ = DataExchange::Variant::JSON::Reader{}.Read (R"({
-                                                                                "foo" : [ "bar", "baz" ]
-                                                                                ,"" : 0
-                                                                                ,"a/b" : 1
-                                                                                ,"c%d" : 2
-                                                                                ,"e^f" : 3
-                                                                                ,"g|h" : 4
-                                                                                ,"i\\j" : 5
-                                                                                ,"k\"l": 6
-                                                                                ," ": 7
-                                                                                ,"m~n" : 8
-                                                                                })"_blob);
-        EXPECT_EQ (JSON::PointerType{""}.Apply (kTestVariant_), kTestVariant_);
-        EXPECT_EQ (JSON::PointerType{"/foo"}.Apply (kTestVariant_), (VariantValue{Sequence<VariantValue>{"bar", "baz"}}));
-        EXPECT_EQ (JSON::PointerType{"/foo/0"}.Apply (kTestVariant_), (VariantValue{"bar"}));
-        EXPECT_EQ (JSON::PointerType{"/"}.Apply (kTestVariant_), (VariantValue{0}));
-        EXPECT_EQ (JSON::PointerType{"/a~1b"}.Apply (kTestVariant_), (VariantValue{1}));
-        EXPECT_EQ (JSON::PointerType{"/c%d"}.Apply (kTestVariant_), (VariantValue{2}));
-        EXPECT_EQ (JSON::PointerType{"/e^f"}.Apply (kTestVariant_), (VariantValue{3}));
-        EXPECT_EQ (JSON::PointerType{"/g|h"}.Apply (kTestVariant_), (VariantValue{4}));
-        EXPECT_EQ (JSON::PointerType{"/i\\j"}.Apply (kTestVariant_), (VariantValue{5}));
-        EXPECT_EQ (JSON::PointerType{"/k\"l"}.Apply (kTestVariant_), (VariantValue{6}));
-        EXPECT_EQ (JSON::PointerType{"/ "}.Apply (kTestVariant_), (VariantValue{7}));
-        EXPECT_EQ (JSON::PointerType{"/m~0n"}.Apply (kTestVariant_), (VariantValue{8}));
-    }
-}
-namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONPPatch1_)
-    {
-        using namespace Memory::Literals;
-        // test case from https://datatracker.ietf.org/doc/html/rfc6901
-        static VariantValue kTestVariant_ = DataExchange::Variant::JSON::Reader{}.Read (R"({
-                                                                                "foo" : [ "bar", "baz" ]
-                                                                                ,"" : 0
-                                                                                ,"a/b" : 1
-                                                                                ,"c%d" : 2
-                                                                                ,"e^f" : 3
-                                                                                ,"g|h" : 4
-                                                                                ,"i\\j" : 5
-                                                                                ,"k\"l": 6
-                                                                                ," ": 7
-                                                                                ,"m~n" : 8
-                                                                                })"_blob);
-
-        using namespace DataExchange::JSON::Patch;
-        {
-            OperationItemType o{.op = OperationType::eAdd, .path = JSON::PointerType{"/foo/-"sv}, .value = "newItem"sv};
-            VariantValue      vv = o.Apply (kTestVariant_);
-            EXPECT_EQ (JSON::PointerType{"/foo"sv}.Apply (vv), (VariantValue{Sequence<VariantValue>{"bar"sv, "baz"sv, "newItem"sv}}));
-            EXPECT_EQ (JSON::PointerType{"/ "}.Apply (vv), (VariantValue{7})); // only changed what we wanted to
-        }
-        {
-            OperationItemType o{.op = OperationType::eAdd, .path = JSON::PointerType{"/foo/0"sv}, .value = "newItem"sv};
-            VariantValue      vv = o.Apply (kTestVariant_);
-
-            DbgTrace ("1={}"_f, JSON::PointerType{"/foo"sv}.Apply (vv));
-            DbgTrace ("2={}"_f, (VariantValue{Sequence<VariantValue>{
-                                    "newItem"sv,
-                                    "bar"sv,
-                                    "baz"sv,
-                                }}));
-            EXPECT_EQ (JSON::PointerType{"/foo"sv}.Apply (vv), (VariantValue{Sequence<VariantValue>{"newItem"sv, "bar"sv, "baz"sv}}));
-            EXPECT_EQ (JSON::PointerType{"/ "}.Apply (vv), (VariantValue{7})); // only changed what we wanted to
-        }
-    }
-}
 #endif
 
 int main (int argc, const char* argv[])

@@ -97,13 +97,19 @@ order, for a small diff - then a follow-up commit, before the release, renumbers
 (`Tests/Scripts/RenumberRegressionTests`; then delete `IntermediateFiles/*/Tests/<NN>` for each number moved, as objects are
 kept by number and a move keeps the sources' timestamps).
 
+**Point at a test by name, never by number** - numbers change when tests are renumbered: a whole test by its area, as
+`Tests/Tests-Description.txt` names it (`Foundation::Execution::Threads`, "the Threads test"), one test by its gtest name
+(`Foundation_Execution_Threads.SynchronizedSequence_CopyReadElsewhereWhileWritten_`, which `--gtest_filter` takes). A number only
+where a command or a path needs one.
+
 **Bug fixes: test-first is good practice, not a rule**: write the regression test and watch it FAIL on the unchanged
 code, then fix - a test written after the fix only proves the fixed code does what it does. Skip it for good reason, and
 say so. Choose assertions that observe what was actually broken (a defect that shows only walking backward needs a test
 that walks backward).
 
 Reading results:
-- Build `Debug` when the only question is "does it compile"; Release only when timing matters (Tests/52).
+- Build `Debug` when the only question is "does it compile"; Release only when timing matters (the performance
+  test, `Foundation::PERFORMANCE`).
 - Report warnings as well as errors for every verification build, even a one-test rebuild: the builds are otherwise
   warning-clean, so any warning is new.
 - `run-tests`' exit code proves nothing (`TEST_FAILURES_CAUSE_FAILED_MAKE=0`), and gtest's `[  FAILED  ]` misses harness
@@ -214,7 +220,7 @@ seconds.
 **`Build/Scripts/FormatCode` takes a directory then filenames**, so you can format only what you
 changed rather than sitting through the ~20 minute whole-tree run:
 ```bash
-Build/Scripts/FormatCode Tests/52 Test.cpp
+Build/Scripts/FormatCode Tests/53 Test.cpp
 Build/Scripts/FormatCode Library/Sources/Stroika/Foundation/Containers/Concrete Collection_Array.inl Collection_LinkedList.inl
 ```
 One directory per invocation — a second dir/file pair in the same call is silently treated as more
@@ -281,7 +287,7 @@ gitignored, so they surface as untracked files and `git add -A` will happily com
   one build is fine; for configurations in parallel, use separate trees.
 - **Windows shells.** Git Bash has no `make`; MSYS2 and Cygwin both do, and `~` is a different directory in each. A build
   run through `bash.exe -lc` from another shell starts with `PATHEXT` empty, so Stroika's `FindExecutableInPath` finds no
-  `.exe` and Tests/38 fails: `export PATHEXT=".COM;.EXE;.BAT;.CMD"` first. A fresh `./configure` also needs `COMSPEC` and
+  `.exe` and the ProcessRunner test fails: `export PATHEXT=".COM;.EXE;.BAT;.CMD"` first. A fresh `./configure` also needs `COMSPEC` and
   `ProgramFiles(x86)` set, or vcvarsall silently runs nothing; the second is not a valid shell name, so pass it with
   `env "ProgramFiles(x86)=C:\Program Files (x86)" ./configure ...`. Python is `python3`: in MSYS2 and Cygwin their own
   `/usr/bin/python3`, which Stroika's Python scripts run (`Documentation/Installing-Required-Tools.md`).
@@ -562,7 +568,7 @@ still compile". Say which one you did.
   (Build/Scripts/CheckSelfContainedHeaders checks).
 - **String literals**: narrow where one initializes a `String` (`"..."sv` in library code), and a format literal too:
   `"..."_f` and `L"..."_f` compile to the same thing (since Stroika v3.0d25, each widened at compile time), so `L"..."_f`
-  only where the text is not ASCII, or a test exercises the wide form on purpose (Tests/02). Leave `\u`/`\x` escapes, and
+  only where the text is not ASCII, or a test exercises the wide form on purpose (`Foundation::Characters`). Leave `\u`/`\x` escapes, and
   genuinely wide targets (`wchar_t` APIs, `EnumName` tables), alone. Opportunistic, not a sweep.
 - **Comments state the invariant, not today's callers** - a reason anchored to a call site rots when it changes - and
   describe cost qualitatively ("cheap"), not with measurements ("~1ns"), which date. Numbers go in commits or issues.

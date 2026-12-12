@@ -510,7 +510,7 @@ void Thread::Ptr::Rep_::NotifyOfInterruptionFromAnyThread_ ()
      *  The thread may already be done - or finish while we are in here. Abort () sets fAbortRequested_ BEFORE it checks
      *  IsDone (), and the target thread can see that flag (any CheckForInterruption) and run to completion at any moment
      *  after, so Abort's IsDone () check is only an optimization. So everything below must be harmless on a finished thread.
-     *  (This was a Require (not IsDone_ ()), which failed sporadically in Test40 on every platform 2024-2026).
+     *  (This was a Require (not IsDone_ ()), which failed sporadically in the Threads test on every platform 2024-2026).
      */
     Require (fAbortRequested_);
     //TraceContextBumper ctx{"Thread::Rep_::NotifyOfAbortFromAnyThread_"};

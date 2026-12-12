@@ -394,7 +394,7 @@ Test.cpp:372:31: warning: value computed is not used [-Wunused-value]
 
 /**
  *  clang 15 mis-evaluates Memory::ISpan's requires-expression (a generic lambda that deduces span<T1, E1>) in some contexts:
- *  in String's constructors it takes ISpan<Character> to be true, so String{Sequence<Character>} (Tests/02) finds no
+ *  in String's constructors it takes ISpan<Character> to be true, so String{Sequence<Character>} (the Characters test) finds no
  *  constructor - "'!Memory::ISpan<Character>' evaluated to false". The concept alone, as a static_assert, gets the same
  *  cases right, so it depends on context. So on clang 15, ISpan is a plain type trait instead. clang 16 and later get it
  *  right (verified 2026-09-29, clang 16-22, libc++ and libstdc++, by forcing this to 0).
@@ -1557,9 +1557,10 @@ Response.h:373:30: error: no match for ‘operator==’ (operand types are ‘un
  *  1 only for the versions checked; any other library or version - a newer libstdc++ too - is 0, the safe guess. Memory::SharedByValue
  *  relies on it only in ThreadSanitizer builds, which see no fences: there it checks for a sole owner through a copy, which (only
  *  where this is 1) synchronizes with the release of a copy just dropped on another thread - so a wrong 1 is a real race there.
- *  Tests/40's SynchronizedSequence_CopyReadElsewhereWhileWritten_ reports that race under ThreadSanitizer. A libstdc++ outside the
- *  versions checked makes that test warn (a REGRESSION TEST ISSUE) in every build - and in a ThreadSanitizer build g++ warns of the
- *  fence SharedByValue then uses (-Wtsan), and the test reports the race: check its ext/atomicity.h, and raise the 16.
+ *  Foundation_Execution_Threads.SynchronizedSequence_CopyReadElsewhereWhileWritten_ reports that race under ThreadSanitizer. A
+ *  libstdc++ outside the versions checked makes that test warn (a REGRESSION TEST ISSUE) in every build - and in a ThreadSanitizer
+ *  build g++ warns of the fence SharedByValue then uses (-Wtsan), and the test reports the race: check its ext/atomicity.h, and
+ *  raise the 16.
  */
 #ifndef qCompilerAndStdLib_shared_ptr_copy_is_acquire
 #if defined(_GLIBCXX_RELEASE)
@@ -1573,7 +1574,7 @@ Response.h:373:30: error: no match for ‘operator==’ (operand types are ‘un
  *  g++ (11 to 16) with -fsanitize=undefined will not evaluate, in a constant expression, a comparison of a static's address
  *  (an inline variable template's, or a function's static) with nullptr - though no object's address is null; without it
  *  g++ evaluates it, as clang and MSVC do. Seen as EnumNameText::View () compares its pointer (into
- *  Private_::kLongEnumIdentifier_<V>) with nullptr, and as libstdc++ 12's debug-mode span (p, n) checks p (Tests/48):
+ *  Private_::kLongEnumIdentifier_<V>) with nullptr, and as libstdc++ 12's debug-mode span (p, n) checks p (the Memory test):
  *
  *      Enumeration.inl:196:27: error: '(((const char8_t*)(& Stroika::Foundation::Common::Private_::kLongEnumIdentifier_<...>
  *          .std::array<char8_t, 72>::_M_elems)) == 0)' is not a constant expression
@@ -1879,7 +1880,7 @@ int main ()
  *
  *      istringstream{"4.9406564584124654e-324"} >> d      failbit, d == denorm_min        (libstdc++, MSVC: no failbit)
  *
- *  Tests/02 StdLib_num_get_subnormal_ checks the library itself: with this define 0, it says whether the bug is still there.
+ *  Foundation_Characters.StdLib_num_get_subnormal_ checks the library itself: with this define 0, it says whether the bug is still there.
  */
 #ifndef qCompilerAndStdLib_num_get_subnormal_failbit_Buggy
 
@@ -1935,7 +1936,7 @@ int main ()
  *
  *  https://github.com/llvm/llvm-project/issues/196469 - clang 19 was fine. Fixed for init-captures by llvm commit 369b87ec540d
  *  (2026-10-22), on main - so clang 24 - and not in release/23.x as of 2026-11-10. Seen with clang 20 and 22, with libc++
- *  (Tests/45's test server, ubuntu-26.04-clang++-22-debug); a probe with libstdc++ 16 did not leak.
+ *  (the Transfer test's server, ubuntu-26.04-clang++-22-debug); a probe with libstdc++ 16 did not leak.
  */
 #ifndef qCompilerAndStdLib_lambda_initcapture_in_dmi_aggregate_init_leaks_Buggy
 #if defined(__clang__) and not defined(__APPLE__)
@@ -2579,7 +2580,7 @@ SUMMARY: AddressSanitizer: access-violation (<unknown module>)
 
 /*
  *  NOT a bug - locale data, which each platform chooses: macOS's en_US locale formats time 24-hour, with no AM/PM - %X as
- *  "00:01:41", %c as "Sun Apr  5 00:01:41 1903" (glibc's: "12:01:41 AM", "Sun 05 Apr 1903 12:01:41 AM"). Tests/50 expects each
+ *  "00:01:41", %c as "Sun Apr  5 00:01:41 1903" (glibc's: "12:01:41 AM", "Sun 05 Apr 1903 12:01:41 AM"). The Time test expects each
  *  platform's own. Gated on the platform, whose locale files these are, not on its compiler.
  */
 #ifndef qCompilerAndStdLib_locale_en_US_time_24_hour
@@ -2789,7 +2790,7 @@ SUMMARY: AddressSanitizer: access-violation (<unknown module>)
  *      in ({'a', '\xFF', 'b'})     returns partial, 1 of 3 bytes consumed       (libstdc++: error)
  *
  *  It never means a character the input ends inside of: that is ok, its first bytes kept in the mbstate_t.
- *  Tests/02 SDKStringFollowsGlobalLocale_: SDK2Wide ({'a', '\xFF', 'b'}, eIgnoreErrors) gave L"a\xFFFD", losing the 'b'.
+ *  Foundation_Characters.SDKStringFollowsGlobalLocale_: SDK2Wide ({'a', '\xFF', 'b'}, eIgnoreErrors) gave L"a\xFFFD", losing the 'b'.
  */
 #ifndef qCompilerAndStdLib_codecvt_in_partial_for_invalid_Buggy
 

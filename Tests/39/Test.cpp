@@ -1,358 +1,664 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Execution::Signals
+//  TEST    Foundation::Execution::ProcessRunner
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <cstdlib>
+#include <fstream>
+#include <functional>
 #include <iostream>
-#include <limits>
 #if qStroika_Platform_POSIX
-#include <sys/resource.h>
-#include <sys/wait.h>
 #include <unistd.h>
+#elif qStroika_Platform_Windows
+#include <Windows.h>
 #endif
 
-#include "Stroika/Foundation/Debug/Assertions.h"
-#include "Stroika/Foundation/Debug/Sanitizer.h"
+#include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_Array.h"
 #include "Stroika/Foundation/Debug/Trace.h"
-#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#include "Stroika/Foundation/Execution/ProcessRunner.h"
+#if qStroika_Platform_POSIX
+#include "Stroika/Foundation/Execution/Platform/POSIX/SignalBlock.h"
 #include "Stroika/Foundation/Execution/SignalHandlers.h"
+#endif
+#include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
-#include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/IO/FileSystem/FileUtils.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
+#include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/MemoryStream.h"
+#include "Stroika/Foundation/Streams/SharedMemoryStream.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
+using std::byte;
+
 using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::Execution;
 
 using namespace Stroika::Frameworks;
 
-using Containers::Mapping;
-using Containers::Set;
-
 #if qStroika_HasComponent_googletest
-namespace {
-    void Test1_Direct_ ()
-    {
-        Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        {
-            // a direct handler is a noexcept function pointer - so a lambda without captures, and what it sets a lock-free atomic
-            static atomic<bool> sCalled;
-            sCalled = false;
-            SignalHandlerRegistry::sThe.SetSignalHandlers (
-                SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { sCalled = true; }, SignalHandler::eInSignalHandler});
-            [[maybe_unused]] auto&& cleanup2 = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-            ::raise (SIGINT);
-            EXPECT_TRUE (sCalled);
-        }
-    }
-}
 
 namespace {
-    void Test2_Safe_ ()
+    GTEST_TEST (Foundation_Execution_ProcessRunner, SETUP)
     {
-        SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
-        SignalHandlerRegistry::SafeSignalsManager::AssertEstablished ();
-        // safe signal handlers all run through another thread, so this amounts to thread sync
-        {
-            Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-            {
-                atomic<bool> called{false};
-                SignalHandlerRegistry::sThe.SetSignalHandlers (
-                    SIGINT, SignalHandler{[&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }, SignalHandler::eOnSafeThread});
-                ::raise (SIGINT);
-                Execution::Sleep (0.5s); // delivery could be delayed because signal is pushed to another thread
-                EXPECT_TRUE (called);
-            }
-        }
-        {
-            Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-            {
-                Synchronized<bool> called = false;
-                SignalHandlerRegistry::sThe.SetSignalHandlers (
-                    SIGINT, SignalHandler ([&called] ([[maybe_unused]] SignalID signal) -> void { called = true; }, SignalHandler::eOnSafeThread));
-                ::raise (SIGINT);
-                Execution::Sleep (0.5s); // delivery could be delayed because signal is pushed to another thread
-                EXPECT_TRUE (called.load ());
+        static const Iterable<String> kCmds_{"awk"_k, "bash"_k, "echo"_k, "grep"_k, "make"_k};
+        //system ("echo hi mom");
+        for (auto i : kCmds_) {
+            if (not FindExecutableInPath (i.As<filesystem::path> ())) {
+                // If running under debugger, consider adding:
+                //      Visual Studio (Windows):
+                //          PATH=%PATH%;C:\tools\msys64\usr\bin\;c:\tools\msys64\mingw64\bin\ (or similar)
+                //          to Debugging/Environment settings for debugger
+                Stroika::Frameworks::Test::WarnTestIssue ("{} not found in path ({})"_f(i, kPath ()));
             }
         }
     }
 }
 
 namespace {
-    void Test3_StandardCrashHandlersByDefault_ ()
+    GTEST_TEST (Foundation_Execution_ProcessRunner, EchoHiMom)
     {
-        // SetStandardCrashHandlerSignals () with its defaults: DefaultCrashSignalHandler, a direct handler, on each crash signal
-        Set<SignalID> crashSignals = SignalHandlerRegistry::GetStandardCrashSignals ();
-        crashSignals.Remove (SIGABRT); // SetStandardCrashHandlerSignals leaves it alone
-        Mapping<SignalID, Set<SignalHandler>> saved;
-        for (SignalID s : crashSignals) {
-            saved.Add (s, SignalHandlerRegistry::sThe.GetSignalHandlers (s));
-        }
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept {
-            for (const auto& [s, handlers] : saved) {
-                SignalHandlerRegistry::sThe.SetSignalHandlers (s, handlers);
-            }
-        });
-        SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals ();
-        for (SignalID s : crashSignals) {
-            Set<SignalHandler> handlers = SignalHandlerRegistry::sThe.GetSignalHandlers (s);
-            EXPECT_EQ (handlers.size (), 1u);
-            EXPECT_TRUE (handlers.All ([] (const SignalHandler& h) { return h.GetType () == SignalHandler::eInSignalHandler; }));
-        }
-    }
-}
-
-namespace {
-    void Test4_SafeHandlersGoWithTheirManager_ ()
-    {
-        // destroying the SafeSignalsManager removes the safe handlers it runs, and a signal left with no handler reverts to its
-        // default - rather than keep a handler whose signals would be lost, with no thread to run them
-        Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT);
+        Debug::TraceContextBumper ctx{"EchoHiMom"}; // quickie simple test
         {
-            SignalHandlerRegistry::SafeSignalsManager safeSignals;
-            SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}, SignalHandler::eOnSafeThread});
-            EXPECT_EQ (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).size (), 1u);
+            ProcessRunner pr{"echo hi mom"};
+            String        out = get<0> (pr.Run (""));
+            EXPECT_EQ (out.Trim (), "hi mom");
         }
-        EXPECT_TRUE (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).empty ());
-        auto installed = ::signal (SIGINT, SIG_DFL); // reads what the OS calls on SIGINT (setting what it should already be)
-        EXPECT_EQ (installed, SIG_DFL);
+        {
+            ProcessRunner pr{"echo hi mom"};
+            auto [stdOutStr, stdErrStr] = pr.Run (""); // structured binding example
+            EXPECT_EQ (stdOutStr.Trim (), "hi mom");
+            EXPECT_EQ (stdErrStr, "");
+        }
+        {
+            // bash should work fine on windows, as long as in path (msys or cygwin) - see earlier checks (SETUP)
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eBash, "echo hi mom"}};
+            String        out = get<0> (pr.Run (""));
+            EXPECT_EQ (out.Trim (), "hi mom");
+        }
+#if qStroika_Platform_Windows
+        {
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eWindowsCMD, "echo hi mom"}};
+            String        out = get<0> (pr.Run (""));
+            EXPECT_EQ (out.Trim (), "hi mom");
+        }
+#endif
     }
 }
 
 namespace {
-    void Test5_HandlerStaysInstalled_ ()
+    GTEST_TEST (Foundation_Execution_ProcessRunner, EchoPATH)
     {
-        // a handler stays installed once called - the Windows CRT resets a signal to SIG_DFL before calling its handler, so
-        // without Stroika putting it back, SIGINT's second arrival ends the program
-        Set<SignalHandler>      saved   = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        static atomic<int>      sCalls;
-        sCalls = 0;
-        SignalHandlerRegistry::sThe.SetSignalHandlers (
-            SIGINT, SignalHandler{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ++sCalls; }, SignalHandler::eInSignalHandler});
-        ::raise (SIGINT);
-        ::raise (SIGINT);
-        EXPECT_EQ (sCalls, 2);
+        Debug::TraceContextBumper ctx{"EchoPATH"}; // quickie simple test
+
+#if qStroika_Platform_POSIX
+        {
+            // not sure why this fails on WINDOZE?? --LGP 2024-12-07
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eBash, "echo $PATH"}};
+            String        out = get<0> (pr.Run (""));
+            DbgTrace ("out='{}'"_f, out.Trim ());
+            EXPECT_TRUE (not out.Trim ().empty ());
+        }
+#endif
+#if qStroika_Platform_Windows
+        {
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eWindowsCMD, "echo %PATH%"}};
+            String        out = get<0> (pr.Run (""));
+            DbgTrace ("out='{}'"_f, out.Trim ());
+            EXPECT_TRUE (not out.Trim ().empty ());
+        }
+#endif
     }
 }
 
 namespace {
-    void Test6_ConcurrentAddsAllKept_ ()
+    GTEST_TEST (Foundation_Execution_ProcessRunner, EchoUSER)
     {
-        // AddSignalHandler from several threads at once keeps every handler added
-        SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
-        Set<SignalHandler>                        saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT);
-        static constexpr unsigned int kThreads_       = 4;
-        static constexpr unsigned int kAddsPerThread_ = 50;
-        Thread::Ptr                   threads[kThreads_];
-        for (Thread::Ptr& t : threads) {
-            t = Thread::New (
-                [] () {
-                    for (unsigned int i = 0; i < kAddsPerThread_; ++i) {
-                        SignalHandlerRegistry::sThe.AddSignalHandler (
-                            SIGINT, SignalHandler{function<void (SignalID)>{[] (SignalID) {}}, SignalHandler::eOnSafeThread});
-                    }
-                },
-                Thread::eAutoStart);
+        Debug::TraceContextBumper ctx{"EchoUSER"}; // quickie simple test
+        {
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eBash, "echo $USER"}};
+            String        out = get<0> (pr.Run (""));
+            DbgTrace ("out='{}'"_f, out.Trim ());
+            //EXPECT_TRUE (not out.Trim ().empty ());   not always set, set by login, so if user logged in, but for test shells, maybe not? (bash -c vs -l)
         }
-        for (const Thread::Ptr& t : threads) {
-            t.Join ();
+#if qStroika_Platform_Windows
+        {
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eWindowsCMD, "echo %USERNAME%"}};
+            String        out = get<0> (pr.Run (""));
+            DbgTrace ("out='{}'"_f, out.Trim ());
+            EXPECT_TRUE (not out.Trim ().empty ());
         }
-        EXPECT_EQ (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).size (), kThreads_ * kAddsPerThread_);
+#endif
     }
 }
 
 namespace {
-    void Test7_RemovedSafeHandlerNotRunningNorCalled_ ()
+    GTEST_TEST (Foundation_Execution_ProcessRunner, RunInBackgroundDetached)
     {
-        // Once RemoveSignalHandler returns, the safe handler removed is not running, and is not called again - even for a signal
-        // that arrived before - so what it uses may then go
-        SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
-        Set<SignalHandler>                        saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        // Two handlers, called in an order not promised: the first called takes a while, so the other waits its turn
-        static atomic<int>  sCalls[2];
-        static atomic<int>  sFirst;
-        static atomic<bool> sFirstRunning;
-        static atomic<bool> sMarkerCalled;
-        sCalls[0] = sCalls[1] = 0;
-        sFirst                = -1;
-        sFirstRunning = sMarkerCalled = false;
-        auto handler                  = [] (int me) {
-            return SignalHandler{function<void (SignalID)>{[me] (SignalID) {
-                                     ++sCalls[me];
-                                     if (int none = -1; sFirst.compare_exchange_strong (none, me)) {
-                                         sFirstRunning = true;
-                                         Execution::Sleep (1s);
-                                         sFirstRunning = false;
-                                     }
-                                 }},
-                                 SignalHandler::eOnSafeThread};
+        Debug::TraceContextBumper        ctx{"RunInBackgroundDetached"};
+        Time::TimePointSeconds           startTime = Time::GetTickCount ();
+        ProcessRunner::BackgroundProcess bpr =
+            ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, "sleep 60"}, ProcessRunner::Options{.fDetached = true}}.RunInBackground ();
+        bpr.WaitForStarted ();
+        Time::TimePointSeconds startedBy = Time::GetTickCount ();
+        EXPECT_TRUE (bpr.GetChildProcessID ().has_value ());
+        EXPECT_TRUE ((startedBy - startTime) < Time::DurationSeconds{10}); // should be quick
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildHoldsNoOtherHandle)
+    {
+        // A child gets its stdin, stdout and stderr - no other handle of this process, inheritable or not. Here, a pipe's
+        // inheritable write end: a child holding it would keep its read end from reaching end-of-file until the child exits
+        // (a detached one: whenever it likes) - as one holding this process's own stdout keeps a reader of that waiting.
+        Debug::TraceContextBumper ctx{"ChildHoldsNoOtherHandle"};
+        // how long, once this process closes the pipe's write end, reading its other end takes to reach end-of-file - with a
+        // child started (start) while the write end was open
+        auto timeToEndOfFile = [] (const std::function<ProcessRunner::BackgroundProcess ()>& start) {
+#if qStroika_Platform_Windows
+            HANDLE              readEnd{};
+            HANDLE              writeEnd{};
+            SECURITY_ATTRIBUTES inheritable{.nLength = sizeof (SECURITY_ATTRIBUTES), .bInheritHandle = true};
+            Verify (::CreatePipe (&readEnd, &writeEnd, &inheritable, 0));
+#else
+            int fds[2]; // both ends inheritable: no O_CLOEXEC
+            Verify (::pipe (fds) == 0);
+#endif
+            start ().WaitForStarted ();
+            Time::TimePointSeconds closedAt = Time::GetTickCount ();
+#if qStroika_Platform_Windows
+            ::CloseHandle (writeEnd);
+            byte  b{};
+            DWORD n{};
+            (void)::ReadFile (readEnd, &b, 1, &n, nullptr); // returns at end-of-file (ERROR_BROKEN_PIPE)
+            ::CloseHandle (readEnd);
+#else
+            ::close (fds[1]);
+            byte b{};
+            EXPECT_EQ (::read (fds[0], &b, 1), 0); // end-of-file
+            ::close (fds[0]);
+#endif
+            return Time::GetTickCount () - closedAt;
         };
-        SignalHandler handlers[2] = {handler (0), handler (1)};
-        SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, Set<SignalHandler>{handlers[0], handlers[1]});
-        ::raise (SIGINT);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not sFirstRunning and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms);
+        EXPECT_LT (
+            timeToEndOfFile ([] () {
+                return ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, "sleep 20"}, ProcessRunner::Options{.fDetached = true}}.RunInBackground ();
+            }),
+            10s)
+            << "a detached child";
+        {
+            Streams::MemoryStream::Ptr<byte>           out = Streams::MemoryStream::New<byte> ();
+            optional<ProcessRunner::BackgroundProcess> bp;
+            EXPECT_LT (timeToEndOfFile ([&] () {
+                           bp = ProcessRunner{"sleep 20"}.RunInBackground (nullptr, out);
+                           return *bp;
+                       }),
+                       10s)
+                << "a child whose output this process reads";
+            bp->Terminate ();
         }
-        ASSERT_TRUE (sFirstRunning);
-        int first = sFirst;
-        int other = 1 - first;
-        SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, handlers[other]); // its call is still to come, for that SIGINT
-        // a marker, so the next SIGINT is handled, and when it is called that first SIGINT is done with
-        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}, SignalHandler::eOnSafeThread};
-        SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, marker);
-        SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, handlers[first]); // it is running now
-        EXPECT_FALSE (sFirstRunning);
-        ::raise (SIGINT);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not sMarkerCalled and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms);
-        }
-        ASSERT_TRUE (sMarkerCalled);
-        EXPECT_EQ (sCalls[other], 0);
-        EXPECT_EQ (sCalls[first], 1);
-    }
-
-    void Test9_SafeHandlerRemovesItself_ ()
-    {
-        // A safe handler may remove itself: RemoveSignalHandler, from it, does not wait - the handler running is its caller's -
-        // and the handler is not called again
-        SignalHandlerRegistry::SafeSignalsManager safeSignals; // first, so last to go
-        Set<SignalHandler>                        saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT);
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, saved); });
-        static atomic<int>      sCalls;
-        static atomic<bool>     sMarkerCalled;
-        static optional<SignalHandler> sSelf;
-        sCalls        = 0;
-        sMarkerCalled = false;
-        sSelf         = SignalHandler{function<void (SignalID)>{[] (SignalID) {
-                                  ++sCalls;
-                                  SignalHandlerRegistry::sThe.RemoveSignalHandler (SIGINT, *sSelf);
-                                      }},
-                                      SignalHandler::eOnSafeThread};
-        SignalHandlerRegistry::sThe.SetSignalHandlers (SIGINT, *sSelf);
-        ::raise (SIGINT);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; sCalls == 0 and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms);
-        }
-        ASSERT_EQ (sCalls, 1);
-        // a marker, so the next SIGINT is handled - and when the marker is called, the self-removed handler has returned
-        SignalHandler marker{function<void (SignalID)>{[] (SignalID) { sMarkerCalled = true; }}, SignalHandler::eOnSafeThread};
-        SignalHandlerRegistry::sThe.AddSignalHandler (SIGINT, marker);
-        ::raise (SIGINT);
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not sMarkerCalled and Time::GetTickCount () < giveUpAt;) {
-            Execution::Sleep (10ms);
-        }
-        ASSERT_TRUE (sMarkerCalled) << "the safe handler removing itself never returned";
-        EXPECT_EQ (sCalls, 1);
-        EXPECT_FALSE (SignalHandlerRegistry::sThe.GetSignalHandlers (SIGINT).Contains (*sSelf));
     }
 }
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, Terminate)
+    {
+        // Terminate () ends a running child - here, long before it would end itself
+        Debug::TraceContextBumper        ctx{"Terminate"};
+        ProcessRunner::BackgroundProcess bp = ProcessRunner{"sleep 60"}.RunInBackground ();
+        bp.WaitForStarted ();
+        bp.Terminate ();
+        EXPECT_NO_THROW (bp.WaitForDone (10s)) << "still running 10 seconds after Terminate ()";
+#if qStroika_Platform_POSIX
+        if (optional<ProcessRunner::ProcessResultType> r = bp.GetProcessResult ()) {
+            EXPECT_TRUE (r->fTerminatedByUncaughtSignalNumber == SIGTERM) << Characters::ToString (*r).AsNarrowSDKString ();
+        }
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, AbortWhileChildRuns_)
+    {
+        // The last BackgroundProcess going aborts its runner thread, and waits for it: that ends the child, rather than wait
+        // for it to exit - here, a child that closed its output (so the runner waits for its exit, not its output)
+        Debug::TraceContextBumper ctx{"AbortWhileChildRuns_"};
+        Time::TimePointSeconds    startedAt = Time::GetTickCount ();
+        optional<pid_t>           childPID;
+        {
+#if qStroika_Platform_POSIX
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eBash, "exec sleep 60 >/dev/null 2>&1"}};
+#else
+            ProcessRunner pr{"sleep 60"};
+#endif
+            ProcessRunner::BackgroundProcess bp = pr.RunInBackground ();
+            bp.WaitForStarted ();
+            childPID = bp.GetChildProcessID ();
+            Execution::Sleep (500ms); // for the runner to be waiting for it
+        }
+        EXPECT_LT (Time::GetTickCount () - startedAt, 30s) << "waited for the child to exit";
+#if qStroika_Platform_POSIX
+        ASSERT_TRUE (childPID.has_value ());
+        EXPECT_TRUE (::kill (*childPID, 0) != 0 and errno == ESRCH) << "the child runs on (or is unreaped)";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, EchoHiMomThroughIntraStroikaPipe)
+    {
+        Debug::TraceContextBumper        ctx{"EchoHiMomThroughIntraStroikaPipe"};
+        Streams::MemoryStream::Ptr<byte> myStdOut = Streams::MemoryStream::New<byte> ();
+        ProcessRunner                    pr1{"echo hi mom"};
+        ProcessRunner                    pr2{"cat"};
+
+        Streams::MemoryStream::Ptr<byte> pipe   = Streams::MemoryStream::New<byte> ();
+        Streams::MemoryStream::Ptr<byte> pr2Out = Streams::MemoryStream::New<byte> ();
+        pr1.Run (nullptr, pipe); // use RunInBackground to have this running WHILE p2 running
+        pr2.Run (pipe, pr2Out);
+
+        String out = String::FromUTF8 (pr2Out.As<string> ());
+        EXPECT_EQ (out.Trim (), "hi mom");
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, CatMemoryBLOB2BLOB)
+    {
+        Debug::TraceContextBumper        ctx{"CatMemoryBLOB2BLOB"};
+        ProcessRunner                    pr{"cat"};
+        Memory::BLOB                     kData_{Memory::BLOB::FromRaw ("this is a test")};
+        Streams::MemoryStream::Ptr<byte> processStdIn  = Streams::MemoryStream::New<byte> (kData_);
+        Streams::MemoryStream::Ptr<byte> processStdOut = Streams::MemoryStream::New<byte> ();
+        pr.Run (processStdIn, processStdOut);
+        EXPECT_EQ (processStdOut.ReadAll (), kData_);
+    }
+}
+
+namespace {
+    namespace LargeDataSentThroughPipe_Test5_ {
+        namespace Private_ {
+            const Memory::BLOB k1K_   = Memory::BLOB::FromRaw ("0123456789abcdef").Repeat (1024 / 16);
+            const Memory::BLOB k1MB_  = k1K_.Repeat (1024);
+            const Memory::BLOB k16MB_ = k1MB_.Repeat (16);
+
+            void SingleProcessLargeDataSend_ ()
+            {
+                Memory::BLOB testBLOB = (Debug::IsRunningUnderValgrind () && qStroika_Foundation_Debug_AssertionsChecked) ? k1K_ : k16MB_;
+                Streams::MemoryStream::Ptr<byte> myStdIn  = Streams::MemoryStream::New<byte> (testBLOB);
+                Streams::MemoryStream::Ptr<byte> myStdOut = Streams::MemoryStream::New<byte> ();
+                ProcessRunner                    pr{"cat"};
+                pr.Run (myStdIn, myStdOut);
+                EXPECT_EQ (myStdOut.ReadAll (), testBLOB);
+            }
+        }
+    }
+    GTEST_TEST (Foundation_Execution_ProcessRunner, LargeDataSentThroughPipe)
+    {
+        Debug::TraceContextBumper ctx{"LargeDataSentThroughPipe"};
+        LargeDataSentThroughPipe_Test5_::Private_::SingleProcessLargeDataSend_ ();
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, LargeDataSentThroughPipeBackgroundProcess)
+    {
+        Debug::TraceContextBumper ctx{"LargeDataSentThroughPipeBackgroundProcess"};
+        const Memory::BLOB        k1K_   = Memory::BLOB::FromRaw ("0123456789abcdef").Repeat (1024 / 16);
+        const Memory::BLOB        k1MB_  = k1K_.Repeat (1024);
+        const Memory::BLOB        k16MB_ = k1MB_.Repeat (16);
+
+        auto SingleProcessLargeDataSend_ = [&] () {
+            Assert (k1MB_.size () == 1024 * 1024);
+            Streams::SharedMemoryStream::Ptr<byte> myStdIn =
+                Streams::SharedMemoryStream::New<byte> (); // note must use SharedMemoryStream cuz we want to distinguish EOF from no data written yet
+            Streams::SharedMemoryStream::Ptr<byte> myStdOut = Streams::SharedMemoryStream::New<byte> ();
+            ProcessRunner                          pr{"cat"};
+            ProcessRunner::BackgroundProcess       bg = pr.RunInBackground (myStdIn, myStdOut);
+            Execution::Sleep (1);
+            EXPECT_TRUE (not myStdOut.AvailableToRead ().has_value ()); // sb no data available, but NOT EOF
+            Memory::BLOB testBLOB = (Debug::IsRunningUnderValgrind () && qStroika_Foundation_Debug_AssertionsChecked) ? k1K_ : k16MB_;
+            myStdIn.Write (testBLOB);
+            try {
+                // Test waits can fail under some circumstances
+                bg.WaitForDone (1ms); // this must fail because we haven't closed stdin
+                EXPECT_TRUE (false);
+            }
+            catch (...) {
+                // good - ignore
+            }
+            myStdIn.CloseWrite (); // so cat process can finish
+            bg.WaitForDone ();
+            myStdOut.CloseWrite (); // one process done, no more writes to this stream
+            EXPECT_EQ (myStdOut.ReadAll (), testBLOB);
+        };
+
+        SingleProcessLargeDataSend_ ();
+    }
+}
+
+namespace {
+    // A child that ends its input before taking all of it - exiting early, as head can: the rest is not sent, and the run ends
+    // with the child's own result, here success - as Python's and Go's do. The child's end is not met with SIGPIPE (this program
+    // leaves its default action, which would end it), nor with writing the rest forever (the timeout ends that, failing the test)
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEndsItsInputEarly_)
+    {
+        Debug::TraceContextBumper ctx{"ChildEndsItsInputEarly_"};
+        const Memory::BLOB k4MB_ = Memory::BLOB::FromRaw ("0123456789abcdef").Repeat (4 * 1024 * 1024 / 16); // more than a pipe holds
+        ProcessRunner      pr{CommandLine{CommandLine::WrapInShell::eBash, "exit 0"}};
+        pr.Run (Streams::MemoryStream::New<byte> (k4MB_), nullptr, nullptr, 60s);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, TestFailureHandling)
+    {
+        Debug::TraceContextBumper ctx{"TestFailureHandling"};
+        try {
+            ProcessRunner pr{"mount /fasdkfjasdfjasdkfjasdklfjasldkfjasdfkj /dadsf/a/sdf/asdf//"};
+            pr.Run ();
+            EXPECT_TRUE (false);
+        }
+        catch (...) {
+            DbgTrace ("got failure msg: {}"_f, current_exception ());
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, FailedRunThrowsAndCarriesExitStatus)
+    {
+        Debug::TraceContextBumper ctx{"FailedRunThrowsAndCarriesExitStatus"};
+        /*
+         *  https://github.com/SophistSolutions/Stroika/issues/148 (STK-11)
+         *
+         *  Distinct from TestFailureHandling above, which runs a command that cannot even START (and so
+         *  proves only that *something* threw). The interesting case is a process that launches perfectly
+         *  well and then exits non-zero: that must throw too, rather than silently returning as if it had
+         *  worked, and the exception must carry the status so a caller can tell WHY.
+         */
+        {
+            ProcessRunner pr{"bash -c \"exit 3\""};
+            try {
+                (void)pr.Run (""sv);
+                ADD_FAILURE () << "a non-zero exit must throw";
+            }
+            catch (const ProcessRunner::Exception& e) {
+                EXPECT_TRUE (e.fExitStatus.has_value ());
+                if (e.fExitStatus) {
+                    EXPECT_EQ (static_cast<int> (*e.fExitStatus), 3);
+                }
+                EXPECT_FALSE (e.fTermSignal.has_value ()); // exited, was not killed
+            }
+        }
+        {
+            // and stderr must reach the exception - that is what makes such a failure diagnosable at all
+            ProcessRunner pr{"bash -c \"echo some-error-text 1>&2; exit 4\""};
+            try {
+                (void)pr.Run (""sv);
+                ADD_FAILURE () << "a non-zero exit must throw";
+            }
+            catch (const ProcessRunner::Exception& e) {
+                if (e.fExitStatus) {
+                    EXPECT_EQ (static_cast<int> (*e.fExitStatus), 4);
+                }
+                EXPECT_TRUE (e.fStderrFragment.has_value ());
+                if (e.fStderrFragment) {
+                    EXPECT_TRUE (e.fStderrFragment->Contains ("some-error-text"sv));
+                }
+            }
+        }
+        {
+            // ... and a process that exits zero must NOT throw (guards against over-eager failure detection)
+            ProcessRunner pr{"bash -c \"exit 0\""};
+            EXPECT_NO_THROW (pr.Run (""sv));
+        }
+        {
+            // a timed Run fails the same way (#1261: a Debug build asserted instead)
+            ProcessRunner pr{"bash -c \"echo some-error-text 1>&2; exit 3\""};
+            try {
+                (void)pr.Run (""sv, {}, Time::DurationSeconds{60});
+                ADD_FAILURE () << "a non-zero exit must throw";
+            }
+            catch (const ProcessRunner::Exception& e) {
+                EXPECT_TRUE (e.fExitStatus and static_cast<int> (*e.fExitStatus) == 3);
+                EXPECT_TRUE (e.fStderrFragment and e.fStderrFragment->Contains ("some-error-text"sv));
+            }
+        }
+        {
+            // BackgroundProcess::Join () of a program that fails throws, as Run () does, and GetProcessResult () still has
+            // the result; WaitForDone () then GetProcessResult () read it without throwing
+            ProcessRunner::BackgroundProcess bp = ProcessRunner{"bash -c \"exit 5\""}.RunInBackground ();
+            try {
+                bp.Join (Time::DurationSeconds{60});
+                ADD_FAILURE () << "Join () of a non-zero exit must throw";
+            }
+            catch (const ProcessRunner::Exception& e) {
+                EXPECT_TRUE (e.fExitStatus and static_cast<int> (*e.fExitStatus) == 5);
+            }
+            optional<ProcessRunner::ProcessResultType> r = bp.GetProcessResult ();
+            EXPECT_TRUE (r and r->fExitStatus and static_cast<int> (*r->fExitStatus) == 5);
+            ProcessRunner::BackgroundProcess bp2 = ProcessRunner{"bash -c \"exit 6\""}.RunInBackground ();
+            EXPECT_NO_THROW (bp2.WaitForDone (Time::DurationSeconds{60}));
+            r = bp2.GetProcessResult ();
+            EXPECT_TRUE (r and r->fExitStatus and static_cast<int> (*r->fExitStatus) == 6);
+        }
+#if qStroika_Platform_POSIX
+        {
+            // ... as does a timed Run of a program killed by a signal
+            ProcessRunner pr{"bash -c \"kill -TERM $$\""};
+            try {
+                (void)pr.Run (""sv, {}, Time::DurationSeconds{60});
+                ADD_FAILURE () << "death by a signal must throw";
+            }
+            catch (const ProcessRunner::Exception& e) {
+                EXPECT_TRUE (e.fTermSignal == SIGTERM);
+            }
+        }
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, AutomaticWrapInBashOrCmdShellForPipesInShell)
+    {
+        Debug::TraceContextBumper ctx{"AutomaticWrapInBashOrCmdShellForPipesInShell"};
+        const String              kCmdLine_ = "echo a | grep a"sv;
+        {
+            Streams::MemoryStream::Ptr<byte> processStdOut = Streams::MemoryStream::New<byte> ();
+            ProcessRunner                    pr{kCmdLine_}; // automatically translated to cmd /c or bash -c
+            pr.Run (nullptr, processStdOut);
+            EXPECT_EQ (Streams::BinaryToText::Reader::New (processStdOut).ReadAll ().Trim (), "a");
+        }
+        {
+            ProcessRunner pr{kCmdLine_};
+            auto          result = get<0> (pr.Run (""sv)); // input ignored by echo a
+            EXPECT_EQ (result.Trim (), "a");
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, MakeVersionViaAwkPipe)
+    {
+        Debug::TraceContextBumper ctx{"MakeVersionViaAwkPipe"};
+        // Needs real make and awk, which a minimal environment (e.g. a bare test container) may lack.
+        if (not FindExecutableInPath ("make") or not FindExecutableInPath ("awk")) {
+            Stroika::Frameworks::Test::WarnTestIssue ("MakeVersionViaAwkPipe skipped: needs make and awk, which are not both in path ({})"_f(kPath ()));
+            GTEST_SKIP () << "needs make and awk, which are not both in PATH";
+        }
+        {
+            // using bash appears to work on all supported platforms
+            ProcessRunner pr{CommandLine{CommandLine::WrapInShell::eBash, "\"{}\" -version | \"{}\" 'NR == 1 {{print $3}}'"_f("make"_k, "awk"_k)}};
+            auto [stdOutStr, stdErrStr] = pr.Run (""sv);
+            EXPECT_TRUE (not stdOutStr.empty ());
+            EXPECT_TRUE (stdErrStr.empty ());
+        }
+        {
+            // can use full path or just plain name (if in path) for make/awk
+            // EXCEPT small issue on cygwin version of awk - which is symbolic link, and cygwin symbolic links dont work when run under DOS, so
+            // map the filename in that case
+            String awk2Use = "awk"_k;
+#if qStroika_Platform_Windows
+            if (auto op = FindExecutableInPath ("awk")) {
+                if (IO::FileSystem::is_cygwin_symlink (*op)) {
+                    awk2Use = String{IO::FileSystem::read_cygwin_symlink (*op)};
+                }
+            }
+#endif
+
+            ProcessRunner pr{"\"{}\" -version | \"{}\" 'NR == 1 {{print $3}}'"_f("make"_k, awk2Use)};
+            try {
+                auto [stdOutStr, stdErrStr] = pr.Run (""sv);
+                EXPECT_TRUE (not stdOutStr.empty ());
+                EXPECT_TRUE (stdErrStr.empty ());
+            }
+            catch (...) {
+                // note: awk fails on cygwin, because its run under CMD (above) and awk is a symbolic link (which cmd
+                // appears to not handle properly)
+                // --LGP 2024-12-27
+                Stroika::Frameworks::Test::WarnTestIssue ("exception during ProcessRunner {}: {}"_f(pr.GetCommandLine (), current_exception ()));
+            }
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution_ProcessRunner, MacOS_Mystery_Crasher_)
+    {
+        Debug::TraceContextBumper ctx{"MacOS_Mystery_Crasher_"};
+        try {
+            // @todo COULD add to PATH so we find the (our built) ThirdPartyComponents openssl (maybe - if we built it)
+            // and use that one preferentially... - then maybe dont need bash trick...
+            // --LGP 2025-01-04
+
+            // Use ProcessRunner and external openssl to create self-signed cert
+            // openssl req -new -x509 -days 365 -nodes -out cert.pem -keyout cert.pem
+            IO::FileSystem::ScopedTmpFile f{"cert.pem"};
+            using namespace Execution;
+            String commonName = "localhost"sv;
+            String company    = "MyCompany Inc."sv;
+            // use bash cuz openssl not in my path, but is installed in msys (windows)
+            // split path into dir/filename and only use filename cuz something getting confused about
+            // finding filenames with paths (from here, not directly on commandline but PITA to debug and not the point of this test)
+            ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash,
+                                      "openssl req -new -x509 -days 365 -nodes -out {} -keyout {}"_f(
+                                          static_cast<filesystem::path> (f).filename (), static_cast<filesystem::path> (f).filename ())},
+                          {.fWorkingDirectory = static_cast<filesystem::path> (f).parent_path ()}}
+                .Run ("US\nMA\nSudbury\n{}\n\n{}\nlewis@sophists.com\n"_f(company, commonName));
+        }
+        catch (...) {
+            Stroika::Frameworks::Test::WarnTestIssue ("openssl commandline tool failure (installed?): {}"_f(current_exception ()));
+        }
+    }
+}
+
+#if qStroika_Platform_Windows
+namespace {
+    // A child's environment block is sorted by name, ignoring case, as Windows requires - whatever order the Mapping given
+    // iterates in. cmd's set lists the variables in the block's order.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEnvironmentSorted_)
+    {
+        Debug::TraceContextBumper     ctx{"ChildEnvironmentSorted_"};
+        Mapping<SDKString, SDKString> environment = Containers::Concrete::Mapping_Array<SDKString, SDKString>{}; // in the order added
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_c"), SDKSTR ("3"));
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_B"), SDKSTR ("2"));
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_a"), SDKSTR ("1"));
+        if (optional<SDKString> systemRoot = kRawEnvironment ().Lookup (SDKSTR ("SystemRoot"))) {
+            environment.Add (SDKSTR ("SystemRoot"), *systemRoot);
+        }
+        auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eWindowsCMD, "set STROIKA_ORDER_TEST_"},
+                                        ProcessRunner::Options{.fEnvironment = environment}}
+                              .Run (""sv);
+        EXPECT_EQ (out.Tokenize ({'\r', '\n'}),
+                   (Containers::Sequence<String>{"STROIKA_ORDER_TEST_a=1", "STROIKA_ORDER_TEST_B=2", "STROIKA_ORDER_TEST_c=3"}));
+    }
+}
+#endif
 
 #if qStroika_Platform_POSIX
 namespace {
-    // Overflows any stack: each call's volatile frame stays on it, and the limit - never reached - stops the compiler from
-    // treating this as endless recursion
-    volatile int sRecursionLimit_ = numeric_limits<int>::max ();
-    int          Recurse_ (int depth)
+    // A program starts with SIGPIPE's default action and no signal blocked, however this process treats them - an ignored
+    // signal, and the forking thread's blocked ones, would otherwise carry over across exec. Each shell here signals itself: at
+    // the signal's default action that ends it; ignored or blocked, it would go on to echo.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildStartsWithDefaultSignalState_)
     {
-        volatile char frame[1024];
-        frame[0] = static_cast<char> (depth);
-        return depth < sRecursionLimit_ ? Recurse_ (depth + 1) + frame[0] : frame[0];
-    }
-    void Test8_CrashHandlerRunsAfterStackOverflow_ ()
-    {
-        // A thread opts in to an alternate signal stack (InstallAlternateSignalStack) - none is made for it otherwise - and its
-        // signal handlers then run there, so a crash handler runs after a stack overflow too
-        auto hasAlternateStack = [] (bool install) {
-            stack_t     current{};
-            Thread::Ptr t = Thread::New (
-                [&] () {
-                    if (install) {
-                        SignalHandlerRegistry::InstallAlternateSignalStack ();
-                    }
-                    Verify (::sigaltstack (nullptr, &current) == 0);
-                },
-                Thread::eAutoStart);
-            t.Join ();
-            return (current.ss_flags & SS_DISABLE) == 0;
-        };
-        EXPECT_TRUE (hasAlternateStack (true));
-        if (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer or Debug::IsRunningUnderValgrind ()) {
-            return; // each may give a thread its own alternate stack, and handles a stack overflow itself
-        }
-        EXPECT_FALSE (hasAlternateStack (false)); // a thread that does not ask pays nothing
-#if qStroika_Platform_MacOS
-        // The overflow below happens in a fork child, and on macOS a fork child does not keep its parent's alternate signal stack
-        // (Linux's does): with no stack for the handler, the kernel kills the child with SIGILL
-        return;
-#endif
-        Set<SignalID>                         overflowSignals{SIGSEGV, SIGBUS}; // SIGBUS on macOS
-        Mapping<SignalID, Set<SignalHandler>> saved;
-        for (SignalID s : overflowSignals) {
-            saved.Add (s, SignalHandlerRegistry::sThe.GetSignalHandlers (s));
-        }
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept {
-            for (const auto& [s, handlers] : saved) {
-                SignalHandlerRegistry::sThe.SetSignalHandlers (s, handlers);
+        Debug::TraceContextBumper ctx{"ChildStartsWithDefaultSignalState_"};
+        // each shell started both ways: by posix_spawn where it can, and - given a umask - by fork and exec
+        auto expectKilledBy = [] (const String& script, SignalID signal) {
+            for (optional<mode_t> umask : {optional<mode_t>{}, optional<mode_t>{022}}) {
+                try {
+                    auto [out, err] =
+                        ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, script}, ProcessRunner::Options{.fChildUMask = umask}}.Run (""sv);
+                    ADD_FAILURE () << "the shell (umask set: " << umask.has_value () << ") survived its own signal " << signal
+                                   << ", and printed: " << out.AsNarrowSDKString ();
+                }
+                catch (const ProcessRunner::Exception& e) {
+                    EXPECT_EQ (e.fTermSignal, optional<SignalID>{signal});
+                }
             }
-        });
-        SignalHandler exit42{+[] ([[maybe_unused]] SignalID signal) noexcept -> void { ::_exit (42); }, SignalHandler::eInSignalHandler};
-        SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (exit42, overflowSignals);
-        // A stack overflow ends the process it happens in, so it happens in a forked copy of this one: fork copies only the calling
-        // thread - this, the main thread - with its alternate signal stack, so that is the thread that opts in
-        SignalHandlerRegistry::InstallAlternateSignalStack ();
-        pid_t child = ::fork ();
-        ASSERT_NE (child, -1);
-        if (child == 0) {
-            // the child overflows its (main thread's) stack - at most 1MB, so the overflow comes quickly even with no stack limit
-            rlimit stackLimit{};
-            (void)::getrlimit (RLIMIT_STACK, &stackLimit);
-            stackLimit.rlim_cur = min<rlim_t> (stackLimit.rlim_cur, 1024 * 1024);
-            (void)::setrlimit (RLIMIT_STACK, &stackLimit);
-            (void)Recurse_ (0);
-            ::_exit (1);
+        };
+        {
+            Containers::Set<SignalHandler> saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGPIPE);
+            SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
+            [[maybe_unused]] auto&& restore = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, saved); });
+            expectKilledBy ("kill -PIPE $$; echo survived"sv, SIGPIPE);
         }
-        int status{};
-        Verify (::waitpid (child, &status, 0) == child);
-        EXPECT_TRUE (WIFEXITED (status) and WEXITSTATUS (status) == 42)
-            << "wait status " << status << " (killed by signal " << (WIFSIGNALED (status) ? WTERMSIG (status) : 0) << ")";
+        {
+            Platform::POSIX::ScopedBlockCurrentThreadSignal blockTERM{SIGTERM};
+            expectKilledBy ("kill -TERM $$; echo survived"sv, SIGTERM);
+        }
     }
-}
-#endif
-
-namespace {
-    GTEST_TEST (Foundation_Execution_Signals, all)
+    // A child given a umask starts with it
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildUMask_)
     {
-        Test1_Direct_ ();
-        Test2_Safe_ ();
-        Test3_StandardCrashHandlersByDefault_ ();
-        Test4_SafeHandlersGoWithTheirManager_ ();
-        Test5_HandlerStaysInstalled_ ();
-        Test6_ConcurrentAddsAllKept_ ();
-        Test7_RemovedSafeHandlerNotRunningNorCalled_ ();
-        Test9_SafeHandlerRemovesItself_ ();
-#if qStroika_Platform_POSIX
-        Test8_CrashHandlerRunsAfterStackOverflow_ ();
-#endif
+        Debug::TraceContextBumper ctx{"ChildUMask_"};
+        auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, "umask"}, ProcessRunner::Options{.fChildUMask = 077}}.Run (""sv);
+        EXPECT_EQ (out.Trim (), "0077");
+    }
+    // A child given Options::fEnvironment starts with it: a Mapping, as its whole environment; a Sequence of directories, as its
+    // PATH - where a program named without a directory is looked for, too. Each started both ways, as above.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEnvironment_)
+    {
+        Debug::TraceContextBumper    ctx{"ChildEnvironment_"};
+        IO::FileSystem::ScopedTmpDir dir{"ChildEnvironment_"};
+        const filesystem::path       probe = static_cast<filesystem::path> (dir) / "stroika-child-environment-probe";
+        ofstream{probe} << "#!/bin/sh\necho found\n";
+        filesystem::permissions (probe, filesystem::perms::owner_all);
+        Sequence<filesystem::path> path = kPath ();
+        path += static_cast<filesystem::path> (dir);
+        for (optional<mode_t> umask : {optional<mode_t>{}, optional<mode_t>{022}}) {
+            auto [out, err] =
+                ProcessRunner{CommandLine{Sequence<String>{"/bin/sh", "-c", "printf %s \"$STROIKA_TEST_VARIABLE\""}},
+                              ProcessRunner::Options{.fEnvironment = Mapping<String, String>{{"STROIKA_TEST_VARIABLE", "given"}}, .fChildUMask = umask}}
+                    .Run (""sv);
+            EXPECT_EQ (out, "given") << "umask set: " << umask.has_value ();
+            try {
+                auto [probeOut, probeErr] = ProcessRunner{CommandLine{Sequence<String>{String{probe.filename ()}}},
+                                                          ProcessRunner::Options{.fEnvironment = path, .fChildUMask = umask}}
+                                                .Run (""sv);
+                EXPECT_EQ (probeOut.Trim (), "found") << "umask set: " << umask.has_value ();
+            }
+            catch (...) {
+                ADD_FAILURE () << "the program in a directory only the child's PATH names did not run (umask set: {}): {}"_f(
+                    umask.has_value (), current_exception ());
+            }
+        }
     }
 }
+#endif
 #endif
 
 int main (int argc, const char* argv[])
 {
     Test::Setup (argc, argv);
+
 #if qStroika_HasComponent_googletest
     return RUN_ALL_TESTS ();
 #else

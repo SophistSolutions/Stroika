@@ -50,7 +50,7 @@ namespace Stroika::Foundation::Containers::Factory {
         if constexpr (totally_ordered<T>) {
             if constexpr (OPTIMIZE_FOR_LOOKUP_SPEED_OVER_UPDATE_SPEED) {
                 /*
-                 *  The default, and measurement says it is the right one - see the Tests/52 probes
+                 *  The default, and measurement says it is the right one - see the performance test's probes
                  *  ("Contains () each PRESENT/ABSENT, Collection_Array<...> vs sorted default").
                  *  Recorded HERE, rather than in a TODO, so it does not get re-litigated. All
                  *  3.0d24, Windows x86_64 release, 500 elements, versus Collection_Array:

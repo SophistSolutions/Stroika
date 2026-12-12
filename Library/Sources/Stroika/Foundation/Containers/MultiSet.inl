@@ -294,7 +294,7 @@ namespace Stroika::Foundation::Containers {
          *          Collection<T>::AddAll () and KeyedCollection<T,KEY>::AddAll (). Tried and NOT viable -
          *          recorded so it is not re-attempted:
          *
-         *          Measured cost of not having it: ~1.10x versus filling from a vector (Tests/52
+         *          Measured cost of not having it: ~1.10x versus filling from a vector (the performance test's
          *          "MultiSet<int>::AddAll (): vector source vs STROIKA source"), ie about 10%.
          *
          *          Why it cannot be done the way the others do it: MultiSet<T> derives from

@@ -695,7 +695,7 @@ namespace Stroika::Foundation::Containers {
              *  does NOT have to be handed over one element at a time: buffer a chunk and pass that as a span,
              *  so the rep sees one call per CHUNK instead of one per element.
              *
-             *  Measured (g++-15 release, 1000 elements, Tests/52 "vector source vs LIST source"): a list
+             *  Measured (g++-15 release, 1000 elements, the performance test's "vector source vs LIST source"): a list
              *  source cost 49x a vector one for int and 9.8x for String. The String number is the
              *  interesting one - it says the dominant cost is NOT the virtual dispatch but the backend
              *  growing its buffer incrementally, reallocating and moving every element already there, where

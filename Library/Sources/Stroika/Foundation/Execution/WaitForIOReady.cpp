@@ -373,7 +373,7 @@ namespace {
      *  fallback writes through a Stroika socket - so without suppressing interruption it can throw
      *  Thread::AbortException here, and a throw out of a stop_callback is std::terminate, both by this
      *  function's noexcept and by the standard's own rules for stop_callback. That is not theoretical: it
-     *  terminated Tests/40 in 4 runs out of 6 before the suppression below was added.
+     *  terminated the Threads test in 4 runs out of 6 before the suppression below was added.
      *
      *  It also cannot block for long: EventFD::Set () writes at most one byte, and only when not already set, so it
      *  cannot stall on a full buffer - and its lock is only ever held for one such non-blocking syscall.

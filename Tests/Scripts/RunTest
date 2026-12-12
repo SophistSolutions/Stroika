@@ -132,7 +132,7 @@ else
 	if [ -n "$REMOTE_DOCKER_IMAGE" ] ; then
 		# Same path inside the container, so ./$BASE_, the .supp files and PerformanceDump.txt all line up.
 		# --user: as REMOTE's own user, like a native run - as root, a test that checks permissions behaves
-		# differently, and whatever it writes (eg Test36's trivialdb dirs) is root-owned and cannot be cleaned
+		# differently, and whatever it writes (eg the Database test's trivialdb dirs) is root-owned and cannot be cleaned
 		# up below. That uid has no home in the image, hence HOME. $(id ...) is evaluated on REMOTE.
 		REMOTE_CMD_="docker run --rm --network host --user \$(id -u):\$(id -g) $REMOTE_DOCKER_ARGS -v $DIR_:$DIR_ -w $DIR_ -e TMPDIR=$DIR_ -e HOME=$DIR_ $REMOTE_DOCKER_IMAGE $CMD_"
 	else

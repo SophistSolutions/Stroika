@@ -1,1355 +1,589 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Frameworks::WebServer
-#include "Stroika/Foundation/StroikaPreComp.h"
+//  TEST    Frameworks::SystemPerformance
+#include "Stroika/Frameworks/StroikaPreComp.h"
 
+#include <atomic>
+#include <bit>
 #include <fstream>
 #include <iostream>
-#include <thread>
+#include <iterator>
+#include <map>
+#include <sstream>
+#include <vector>
+
+#if qStroika_Platform_Windows
+#include <WinSock2.h>
+
+#include <WS2tcpip.h> // before iphlpapi.h: its netioapi.h declares MIB_IF_ROW2 only after ws2ipdef.h
+
+#include <iphlpapi.h>
+#endif
 
 #include "Stroika/Foundation/Common/GUID.h"
-#include "Stroika/Foundation/Common/Property.h"
-#include "Stroika/Foundation/Containers/KeyedCollection.h"
-#include "Stroika/Foundation/Containers/Set.h"
-#include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
-#include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
-#include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
-#include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
-#include "Stroika/Foundation/DataExchange/JSON/Patch.h"
-#include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
-#include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
-#include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
-#include "Stroika/Foundation/Execution/Finally.h"
-#include "Stroika/Foundation/Execution/Module.h"
-#include "Stroika/Foundation/Execution/RequiredComponentMissingException.h"
+#include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/Process.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
-#include "Stroika/Foundation/Execution/Synchronized.h"
-#include "Stroika/Foundation/Execution/ThreadPool.h"
+#include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
-#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
-#include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
-#include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
-#include "Stroika/Foundation/Streams/BinaryToText.h"
-#include "Stroika/Foundation/Streams/MemoryStream.h"
+#include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
+#include "Stroika/Foundation/Time/Realtime.h"
 
-#include "Stroika/Frameworks/Test/ArchtypeClasses.h"
+#include "Stroika/Frameworks/SystemPerformance/Capturer.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/CPU.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Filesystem.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Memory.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Network.h"
+#include "Stroika/Frameworks/SystemPerformance/Instruments/Process.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
-#include "Stroika/Frameworks/WebServer/ConnectionManager.h"
-#include "Stroika/Frameworks/WebServer/DefaultFaultInterceptor.h"
-#include "Stroika/Frameworks/WebServer/FileSystemRequestHandler.h"
-#include "Stroika/Frameworks/WebServer/Router.h"
-
-using std::byte;
 
 using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Containers;
-using namespace Stroika::Foundation::Characters;
-using namespace Stroika::Foundation::DataExchange;
-using namespace Stroika::Foundation::Execution;
-using namespace Stroika::Foundation::Memory;
-
 using namespace Stroika::Frameworks;
-using namespace Stroika::Frameworks::WebServer;
-
-using Common::GUID;
-using Debug::TraceContextBumper;
-using IO::Network::HTTP::ClientErrorException;
-using Memory::BLOB;
-using Time::Duration;
-
-namespace {
-    namespace TestDeflateEnc1_ {
-        const BLOB kDecoded = "TEST"_blob;
-        // Produced with echo -n TEST | openssl zlib -e | od -t x1
-        const BLOB kEncoded = "\x78\x9c\x0b\x71\x0d\x0e\x01\x00\x03\x1d\x01\x41"_blob;
-    }
-}
-
-namespace {
-    /*
-     *  It's often helpful to structure together, routes, special interceptors, with your connection manager, to package up
-     *  all the logic /options for HTTP interface.
-     *
-     *  This particular organization also makes it easy to save instance variables with the webserver (like a pointer to a handler)
-     *  and access them from the Route handler functions.
-     */
-    struct MyWebServer_ {
-
-        /**
-         *  Routes specify the 'handlers' for the various web urls your webserver will support.
-         */
-        const Sequence<Route> kRoutes_;
-
-        /**
-         *  The connectionMgr specifies parameters that govern the behavior of your webserver.
-         *  For example, caching settings go here, thread pool settings, network bindings, and so on.
-         */
-        ConnectionManager fConnectionMgr_;
-
-        optional<HTTP ::TransferEncoding> fUseTransferEncoding_;
-
-        MyWebServer_ (uint16_t portNumber, optional<HTTP::TransferEncoding> transferEncoding)
-            : kRoutes_{Route{""_RegEx, [this] (Request& req, Response& res) { DefaultPage_ (req, res); }},
-                       Route{"test-chunked-transfer.*"_RegEx, [] (Request& req, Response& res) { TestOptionalTransferChunking_ (req, res); }},
-                       Route{HTTP::MethodsRegEx::kPost, "SetAppState"_RegEx, [this] (Message& message) { SetAppState_ (message); }},
-                       Route{HTTP::MethodsRegEx::kPost, "SetAppState2"_RegEx, [this] (Message& message) { SetAppState2_ (message); }},
-                       Route{"FRED"_RegEx,
-                             [] (Request&, Response& response) {
-                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                                 response.write ("FRED");
-                             }},
-                       Route{"TEST"_RegEx,
-                             [] (Request&, Response& response) {
-                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                                 response.write (TestDeflateEnc1_::kDecoded);
-                             }}}
-            , fConnectionMgr_{SocketAddresses (InternetAddresses_Any (), portNumber), kRoutes_}
-            , fUseTransferEncoding_{transferEncoding}
-        {
-        }
-        // Can declare arguments as Request*,Response*
-        void DefaultPage_ (Request&, Response& response)
-        {
-            //constexpr bool kUseTransferCoding_ = true;
-            //            constexpr bool kUseTransferCoding_ = false;
-            //          if (kUseTransferCoding_) {
-            //            response.rwHeaders ().transferEncoding = HTTP::TransferEncoding::kChunked;
-            //      }
-            if (fUseTransferEncoding_) {
-                response.rwHeaders ().transferEncoding = *fUseTransferEncoding_;
-            }
-            response.contentType = DataExchange::InternetMediaTypes::kHTML;
-            response.writeln ("<html><body>"sv);
-            response.writeln ("<p>Hi Mom</p>"sv);
-            response.writeln ("<ul>"sv);
-            response.writeln ("Run the service (under the debugger if you wish)"sv);
-            response.writeln ("<li>curl http://localhost:8080/ OR</li>"sv);
-            response.writeln ("<li>curl http://localhost:8080/FRED OR      (to see error handling)</li>"sv);
-            response.writeln ("<li>curl -H \"Content-Type: application/json\" -X POST -d '{\"AppState\":\"Start\"}' http://localhost:8080/SetAppState</li>"sv);
-            response.writeln ("<li>curl http://localhost:8080/Files/index.html -v</li>"sv);
-            response.writeln ("</ul>"sv);
-            response.writeln ("</body></html>"sv);
-        }
-        static void TestOptionalTransferChunking_ (Request& request, Response& response)
-        {
-            if (request.url ().LookupQueryArg ("useChunked"sv) == "true"sv) {
-                response.automaticTransferChunkSize = 25;
-            }
-            else if (request.url ().LookupQueryArg ("useChunked"sv) == "false"sv) {
-                response.automaticTransferChunkSize = Response::kNoChunkedTransfer;
-            }
-            else {
-                // default behavior...
-            }
-            DbgTrace ("response.automaticTransferChunkSize={}"_f, response.automaticTransferChunkSize ());
-            response.contentType = DataExchange::InternetMediaTypes::kHTML;
-            response.writeln ("<html><body>"sv);
-            response.writeln ("<p>Hi Mom</p>"sv);
-            response.writeln ("<ul>"sv);
-            response.writeln ("Run the service (under the debugger if you wish)"sv);
-            response.writeln ("<li>curl http://localhost:8080/ OR</li>"sv);
-            response.writeln ("<li>curl http://localhost:8080/FRED OR      (to see error handling)</li>"sv);
-            response.writeln ("<li>curl -H \"Content-Type: application/json\" -X POST -d '{\"AppState\":\"Start\"}' http://localhost:8080/SetAppState</li>"sv);
-            response.writeln ("<li>curl http://localhost:8080/Files/index.html -v</li>"sv);
-            response.writeln ("</ul>"sv);
-            response.writeln ("</body></html>"sv);
-        }
-        void SetAppState_ (Message& message)
-        {
-            if (fUseTransferEncoding_) {
-                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
-            }
-            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kHTML;
-            String argsAsString               = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
-            message.rwResponse ().writeln ("<html><body><p>Hi SetAppState ("sv + argsAsString + ")</p></body></html>");
-        }
-        void SetAppState2_ (Message& message)
-        {
-            if (fUseTransferEncoding_) {
-                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
-            }
-            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-            String argsAsString               = DataExchange::Variant::JSON::Reader{}
-                                                    .Read (message.rwRequest ().GetBody ())
-                                                    .As<Mapping<String, DataExchange::VariantValue>> ()
-                                                    .LookupChecked ("AppState", Execution::Exception<runtime_error>{"oops"})
-                                                    .As<String> ();
-            message.rwResponse ().write (argsAsString);
-        }
-    };
-}
+using namespace Stroika::Frameworks::SystemPerformance;
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Frameworks_WebServer, SimpleStartStopServerTest)
-    {
-        TraceContextBumper ctx{"SimpleStartStopServerTest"};
-        const auto         portNumber = 8082;
-        const auto         quitAfter  = 1s;
-        MyWebServer_       myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
-        WaitableEvent{}.WaitQuietly (quitAfter);             // leave it running for a bit
-    }
-}
-
-namespace {
-    GTEST_TEST (Frameworks_WebServer, SimpleCurlTestTalk2Server)
-    {
-        TraceContextBumper          ctx{"SimpleCurlTestTalk2Server"};
-        const IO::Network::PortType portNumber = 8082;
-        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
-        try {
-            auto                            c = IO::Network::Transfer::Connection::New ();
-            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}});
-            EXPECT_TRUE (r.GetSucceeded ());
-            EXPECT_GT (r.GetData ().size (), 1u);
-            String response = r.GetDataTextInputStream ().ReadAll ();
-            //DbgTrace ("response={}"_f, response);
-            EXPECT_TRUE (response.StartsWith ("<html>"));
-            EXPECT_TRUE (response.EndsWith ("</html>\r\n"));
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Frameworks_WebServer, SimpleCurlTestWithChunkedEncodingResponse)
-    {
-        TraceContextBumper          ctx{"SimpleCurlTestWithChunkedEncodingResponse"};
-        const IO::Network::PortType portNumber = 8082;
-        MyWebServer_ myWebServer{portNumber, HTTP::TransferEncoding::kChunked}; // listen and dispatch while this object exists
-        try {
-            auto                            c = IO::Network::Transfer::Connection::New ();
-            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}});
-            EXPECT_TRUE (r.GetSucceeded ());
-            EXPECT_GT (r.GetData ().size (), 1u);
-            //DbgTrace ("headers={}"_f, r.GetHeaders ());
-            //DbgTrace ("data=byte[{}]{}"_f, r.GetData ().size (), r.GetData ());
-            String response = r.GetDataTextInputStream ().ReadAll ();
-            //DbgTrace ("response={}"_f, response);
-            EXPECT_TRUE (response.StartsWith ("<html>"));
-            EXPECT_TRUE (response.EndsWith ("</html>\r\n"));
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Frameworks_WebServer, TestPOST)
-    {
-        TraceContextBumper          ctx{"TestPOST"};
-        const IO::Network::PortType portNumber = 8082;
-        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
-        try {
-            auto c = IO::Network::Transfer::Connection::New ();
-            using namespace DataExchange;
-            using DataExchange::VariantValue;
-            auto                            arg    = VariantValue{Mapping<String, VariantValue>{{"AppState", "Start"}}};
-            auto                            toJson = [] (const VariantValue& v) { return Variant::JSON::Writer{}.WriteAsBLOB (v); };
-            IO::Network::Transfer::Response r = c.POST (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/SetAppState2"sv},
-                                                        TypedBLOB{toJson (arg), DataExchange::InternetMediaTypes::kJSON});
-            EXPECT_TRUE (r.GetSucceeded ());
-            EXPECT_GT (r.GetData ().size (), 1u);
-            String response = r.GetDataTextInputStream ().ReadAll ();
-            //DbgTrace ("response={}"_f, response);
-            EXPECT_EQ (response, "Start");
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Frameworks_WebServer, TestEncContent)
-    {
-        TraceContextBumper ctx{"TestEncContent"};
-        // @todo add tests with different flags about allowed compression - and add asserts about returned content-encoding headers.
-        /// @todo - add tests with different Accept-Encoding headers
-
-        if constexpr (Compression::Deflate::kSupported) { // without zlib the server just sends the body uncompressed
-            EXPECT_EQ (Compression::Deflate::Compress::New ().Transform (TestDeflateEnc1_::kDecoded), TestDeflateEnc1_::kEncoded);
-        }
-        const IO::Network::PortType portNumber = 8082;
-        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
-        try {
-            auto                            c = IO::Network::Transfer::Connection::New ();
-            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/TEST"sv});
-            EXPECT_TRUE (r.GetSucceeded ());
-            EXPECT_GT (r.GetData ().size (), 1u);
-            String response = r.GetDataTextInputStream ().ReadAll ();
-            //DbgTrace ("response={}"_f, response);
-            EXPECT_EQ (response, "TEST");
-            // @todo enhance this test so we force accept-encoding none, and force accept-endcing : deflate, and check raw
-            // result???
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Frameworks_WebServer, TestChunkedTransfer_)
-    {
-        TraceContextBumper ctx{"TestChunkedTransfer_"};
-
-        // @todo add tests with different flags about allowed compression - and add asserts about returned content-encoding headers.
-        const IO::Network::PortType portNumber = 8082;
-        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
-        try {
-            auto c = IO::Network::Transfer::Connection::New ();
-            {
-                IO::Network::Transfer::Response r =
-                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer"sv});
-                EXPECT_TRUE (r.GetSucceeded ());
-                EXPECT_GT (r.GetData ().size (), 100u);
-                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
-            }
-            {
-                c = IO::Network::Transfer::Connection::New ();
-                IO::Network::Transfer::Response r =
-                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer", "useChunked=true"sv});
-                EXPECT_TRUE (r.GetSucceeded ());
-                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
-                EXPECT_TRUE (r.GetHeaders ().LookupOne (String{IO::Network::HTTP::HeaderName::kTransferEncoding}).value_or (String{}).Contains ("chunked"));
-                EXPECT_GT (r.GetData ().size (), 100u);
-            }
-            {
-                IO::Network::Transfer::Response r =
-                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer", "useChunked=false"sv});
-                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
-                EXPECT_TRUE (r.GetSucceeded ());
-                EXPECT_EQ (r.GetHeaders ().LookupOne (String{IO::Network::HTTP::HeaderName::kTransferEncoding}), nullopt);
-                EXPECT_GT (r.GetData ().size (), 100u);
-            }
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-}
-
-namespace {
-    // a server on loopback with routes, and a request to it with headers - its response
-    constexpr IO::Network::PortType kRouterTestPort_ = 8082;
-    IO::Network::Transfer::Response Ask_ (const String& method, const String& path, const Mapping<String, String>& headers)
-    {
-        auto c = IO::Network::Transfer::Connection::New ();
-        c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
-        IO::Network::Transfer::Request r;
-        r.fMethod               = method;
-        r.fAuthorityRelativeURL = URI{path};
-        r.fOverrideHeaders      = IO::Network::HTTP::Headers{headers};
-        return c.Send (r);
-    }
-    const Route kFRED_{"FRED"_RegEx, [] (Request&, Response& response) {
-                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                           response.write ("FRED");
-                       }};
-
     /*
-     *  A handler given the handled flag - and the request and response, and the URL's matches - leaves it to the handler: one that
-     *  declines (handled = false) has the next route matching the request handle it. Before Stroika v3.0d25 that overload did
-     *  not compile.
+     *  A Capturer's callback that throws stops neither the other callbacks, nor the capturing: it ended the capturing thread's
+     *  loop, so no measurements came after it at all.
      */
-    GTEST_TEST (Frameworks_WebServer, Router_HandledFlag_)
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_CallbackThrows_)
     {
-        TraceContextBumper ctx{"Router_HandledFlag_"};
-        auto               writeText = [] (Response& response, const String& text) {
-            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-            response.write (text);
-        };
-        ConnectionManager server{
-            SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
-            Sequence<Route>{Route{"decline"_RegEx, [] (Request&, Response&, const Sequence<String>&, bool& handled) { handled = false; }},
-                            Route{"decline"_RegEx, [&] (Request&, Response& response) { writeText (response, "the next route"sv); }},
-                            Route{"take/(.+)"_RegEx, [&] (Request&, Response& response, const Sequence<String>& matches, bool& handled) {
-                                      writeText (response, matches[0]);
-                                      handled = true;
-                                  }}}};
-        try {
-            EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/decline"sv, {}).GetDataTextInputStream ().ReadAll (), "the next route"sv);
-            EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/take/abc"sv, {}).GetDataTextInputStream ().ReadAll (), "abc"sv);
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-
-    /*
-     *  An unexpected exception from a handler answers 500 - with its text, which may name files, hosts or a query, only given
-     *  eShowSensitiveData (DefaultFaultInterceptor)
-     */
-    GTEST_TEST (Frameworks_WebServer, FaultHidesExceptionText_)
-    {
-        TraceContextBumper ctx{"FaultHidesExceptionText_"};
-        const Route        throws{"throws"_RegEx, [] (Request&, Response&) {
-                               static const Execution::Exception<runtime_error> kException_{"INTERNAL-DETAIL"sv};
-                               Execution::Throw (kException_);
-                                  }};
-        try {
-            {
-                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
-                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
-                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
-                String body = r.GetDataTextInputStream ().ReadAll ();
-                EXPECT_FALSE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
-            }
-            {
-                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
-                server.defaultFaultInterceptor    = DefaultFaultInterceptor{eShowSensitiveData};
-                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
-                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
-                String body = r.GetDataTextInputStream ().ReadAll ();
-                EXPECT_TRUE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
-            }
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-
-    /*
-     *  A CORS preflight asking for headers, with CORSOptions::fAllowedHeaders a list: Access-Control-Allow-Headers gives those of
-     *  them allowed - and is not sent if none is. Before Stroika v3.0d25 that test was inverted: none sent when some were allowed.
-     */
-    GTEST_TEST (Frameworks_WebServer, CORS_AllowedHeaders_)
-    {
-        TraceContextBumper ctx{"CORS_AllowedHeaders_"};
-        using namespace IO::Network::HTTP;
-        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                 ConnectionManager::Options{.fCORS = CORSOptions{.fAllowedHeaders = Set<String>{"X-Custom"sv}}}};
-        try {
-            auto preflight = [] (const String& requestHeaders) {
-                return Ask_ (Methods::kOptions, "/FRED"sv,
-                             {{String{HeaderName::kOrigin}, "http://example.com"sv},
-                              {"Access-Control-Request-Method"sv, String{Methods::kGet}},
-                              {String{HeaderName::kAccessControlRequestHeaders}, requestHeaders}})
-                    .GetHeaders ();
-            };
-            EXPECT_EQ (preflight ("X-Custom"sv).LookupOne (String{HeaderName::kAccessControlAllowHeaders}), "X-Custom"sv);
-            EXPECT_EQ (preflight ("X-Other"sv).LookupOne (String{HeaderName::kAccessControlAllowHeaders}), nullopt);
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-
-    /*
-     *  CORS with credentials (Fetch, "CORS protocol and credentials"): an origin allowed by name is answered with itself and
-     *  Access-Control-Allow-Credentials: true - on an ordinary response as on a preflight; any origin allowed (*) gets *, and never
-     *  Allow-Credentials, which browsers refuse beside *; with credentials not allowed, Allow-Credentials is never sent (its only
-     *  value is true). Before Stroika v3.0d25 an ordinary response never sent it, a preflight sent true beside *, and false.
-     */
-    GTEST_TEST (Frameworks_WebServer, CORS_Credentials_)
-    {
-        TraceContextBumper ctx{"CORS_Credentials_"};
-        using namespace IO::Network::HTTP;
-        const String kOrigin_{"http://example.com"sv};
-        auto         ask = [&] (const CORSOptions& cors, const String& method) {
-            ConnectionManager       server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                           ConnectionManager::Options{.fCORS = cors}};
-            Mapping<String, String> headers{{String{HeaderName::kOrigin}, kOrigin_}};
-            if (method == Methods::kOptions) {
-                headers.Add ("Access-Control-Request-Method"sv, String{Methods::kGet});
-            }
-            Mapping<String, String> r = Ask_ (method, "/FRED"sv, headers).GetHeaders ().As<Mapping<String, String>> ();
-            return make_pair (r.Lookup (String{HeaderName::kAccessControlAllowOrigin}), r.Lookup (String{HeaderName::kAccessControlAllowCredentials}));
-        };
-        try {
-            const CORSOptions kByName_{.fAllowCredentials = true, .fAllowedOrigins = Set<String>{kOrigin_}};
-            const CORSOptions kAny_{.fAllowCredentials = true, .fAllowedOrigins = Set<String>{CORSOptions::kAccessControlWildcard}};
-            const CORSOptions kByNameNoCredentials_{.fAllowCredentials = false, .fAllowedOrigins = Set<String>{kOrigin_}};
-            for (const String& method : {String{Methods::kGet}, String{Methods::kOptions}}) {
-                EXPECT_EQ (ask (kByName_, method), make_pair (optional<String>{kOrigin_}, optional<String>{"true"sv})) << method.AsNarrowSDKString ();
-                EXPECT_EQ (ask (kAny_, method), make_pair (optional<String>{String{CORSOptions::kAccessControlWildcard}}, optional<String>{}))
-                    << method.AsNarrowSDKString ();
-                EXPECT_EQ (ask (kByNameNoCredentials_, method), make_pair (optional<String>{kOrigin_}, optional<String>{}))
-                    << method.AsNarrowSDKString ();
-            }
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-
-    /*
-     *  A server that has fallen behind - every handler thread busy, and the queue full - answers a further request 503 (Service
-     *  Unavailable) at once, and still serves those it took. Before Stroika v3.0d26 that request was never answered, its
-     *  connection left open.
-     */
-    GTEST_TEST (Frameworks_WebServer, BusyServerAnswers503_)
-    {
-        TraceContextBumper ctx{"BusyServerAnswers503_"};
-        WaitableEvent      handlerEntered;
-        WaitableEvent      releaseHandlers;
-        // one handler thread, so a queue of one: the first request runs, the second waits, the third finds no room
-        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
-                                 Sequence<Route>{Route{"slow"_RegEx,
-                                                       [&] (Request&, Response& response) {
-                                                           handlerEntered.Set ();
-                                                           releaseHandlers.Wait ();
-                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                                                           response.write ("done"sv);
-                                                       }}},
-                                 ConnectionManager::Options{.fMaxConcurrentlyHandledConnections = 1}};
-        auto              askStatus = [] () {
-            auto c = IO::Network::Transfer::Connection::New ();
-            c.SetTimeout (10s); // a request never answered fails the test, not hangs it
-            c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
-            IO::Network::Transfer::Request r;
-            r.fMethod               = IO::Network::HTTP::Methods::kGet;
-            r.fAuthorityRelativeURL = URI{"/slow"sv};
-            return c.Send (r).GetStatus ();
-        };
-        try {
-            (void)IO::Network::Transfer::Connection::New (); // here, not in a client task: so a build with no HTTP client says so at once
-            ThreadPool              clients{ThreadPool::Options{.fThreadCount = 2}};
-            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { releaseHandlers.Set (); }); // before ~clients waits for them
-            auto                    first   = clients.AddTaskWithResult (askStatus);
-            handlerEntered.Wait (10s);
-            auto second = clients.AddTaskWithResult (askStatus);
-            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; server.statistics ().fConnections.fNumberOfActiveConnections < 2;) {
-                ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the second request never reached the server's queue";
-                Execution::Sleep (10ms);
-            }
-            EXPECT_EQ (askStatus (), IO::Network::HTTP::StatusCodes::kServiceUnavailable);
-            EXPECT_EQ (server.statistics ().fConnections.fRequestsRejected, 1u);
-            releaseHandlers.Set ();
-            EXPECT_EQ (first.GetResult (10s), IO::Network::HTTP::StatusCodes::kOK);
-            EXPECT_EQ (second.GetResult (10s), IO::Network::HTTP::StatusCodes::kOK);
-        }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
-        }
-    }
-
-    // a connection to the test server, on loopback
-    IO::Network::ConnectionOrientedStreamSocket::Ptr ConnectToTestServer_ ()
-    {
-        auto s = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET);
-        s.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kRouterTestPort_});
-        return s;
-    }
-
-    // what the server sent on s before closing it - or nullopt if s is still open after 10 seconds
-    optional<string> ReadUntilClosed_ (const IO::Network::ConnectionOrientedStreamSocket::Ptr& s)
-    {
-        string received;
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
-            byte buf[1024];
-            try {
-                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
-                    if (r->empty ()) {
-                        return received; // end of stream
-                    }
-                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
-                    continue;
-                }
-            }
-            catch (...) {
-                return received; // reset: closed too
-            }
+        Debug::TraceContextBumper ctx{"Capturer_CallbackThrows_"};
+        atomic<unsigned int>      calls{0}; // before the capturer, so it outlives the capturing thread's calls
+        Capturer                  capturer;
+        capturer.AddMeasurementsCallback (
+            [] ([[maybe_unused]] const MeasurementSet& ms) { Execution::Throw (Execution::Exception<>{"a test's callback, throwing"sv}); });
+        capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) { ++calls; });
+        capturer.AddCaptureSet (CaptureSet{100ms}); // no instruments: just a MeasurementSet each 100ms, for the callbacks
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; calls < 3 and Time::GetTickCount () < giveUpAt;) {
             Execution::Sleep (50ms);
         }
-        return nullopt;
+        EXPECT_GE (calls.load (), 3u) << "the capturing stopped after a callback threw";
     }
 
-    // what the server sent on s, once it ends with suffix - or nullopt if s closes first, or 10 seconds pass
-    optional<string> ReadUntilEndsWith_ (const IO::Network::ConnectionOrientedStreamSocket::Ptr& s, string_view suffix)
+    /*
+     *  Copies of an Instrument share its capture context - what its averages are measured from - and may capture at once, on
+     *  two threads: that context is internally synchronized (@see Instrument::ICaptureContext). Before Stroika v3.0d26 each
+     *  copy locked only its own pointer to it, so two captures at once raced on it (as ThreadSanitizer reports).
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, InstrumentCopiesCaptureAtOnce_)
     {
-        string received;
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
-            byte buf[1024];
-            try {
-                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
-                    if (r->empty ()) {
-                        return nullopt; // closed
-                    }
-                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
-                    if (received.ends_with (suffix)) {
-                        return received;
-                    }
-                    continue;
+        Debug::TraceContextBumper    ctx{"InstrumentCopiesCaptureAtOnce_"};
+        Instruments::CPU::Instrument cpu;
+        Instrument                   copy       = cpu; // shares cpu's capture context
+        constexpr unsigned int       kCaptures_ = 200;
+        Execution::Thread::Ptr       other      = Execution::Thread::New (
+            [&] () {
+                for (unsigned int i = 0; i < kCaptures_; ++i) {
+                    (void)copy.Capture ();
                 }
+            },
+            Execution::Thread::eAutoStart);
+        for (unsigned int i = 0; i < kCaptures_; ++i) {
+            (void)cpu.Capture ();
+        }
+        other.Join ();
+    }
+
+    /*
+     *  RemoveMeasurementsCallback, given the ID AddMeasurementsCallback returned: once it returns, that callback is not called
+     *  again - while another goes on being called, as the capturing goes on.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_RemoveMeasurementsCallback_)
+    {
+        Debug::TraceContextBumper ctx{"Capturer_RemoveMeasurementsCallback_"};
+        atomic<unsigned int>      calls{0}; // these before the capturer, so they outlive the capturing thread's calls
+        atomic<unsigned int>      othersCalls{0};
+        Capturer                  capturer;
+        Capturer::MeasurementsCallbackID id = capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) { ++calls; });
+        capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) { ++othersCalls; });
+        capturer.AddCaptureSet (CaptureSet{100ms}); // its first capture is made on this thread, before this returns
+        EXPECT_GE (calls.load (), 1u);
+        capturer.RemoveMeasurementsCallback (id);
+        unsigned int callsThen       = calls;
+        unsigned int othersCallsThen = othersCalls;
+        Execution::Sleep (500ms); // five more captures
+        EXPECT_EQ (calls.load (), callsThen) << "called after RemoveMeasurementsCallback returned";
+        EXPECT_GT (othersCalls.load (), othersCallsThen) << "no capture since - so the test shows nothing";
+    }
+
+    /*
+     *  RemoveMeasurementsCallback waits for a call of that callback under way, on the capturing thread - but, called from within
+     *  the callback, not for itself; either way, the callback is not called again
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_RemoveCallbackWhileItRuns_)
+    {
+        Debug::TraceContextBumper ctx{"Capturer_RemoveCallbackWhileItRuns_"};
+        // these before the capturer, so they outlive the capturing thread's calls
+        atomic<unsigned int>                       blockerCalls{0};
+        atomic<unsigned int>                       selfRemoverCalls{0};
+        Execution::WaitableEvent                   blocking;
+        Execution::WaitableEvent                   letGo;
+        optional<Capturer::MeasurementsCallbackID> selfRemover;
+        Capturer                                   capturer;
+        Capturer::MeasurementsCallbackID blocker = capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) {
+            if (++blockerCalls == 2) { // the first is AddCaptureSet's, on this thread: the second, the capturing thread's
+                blocking.Set ();
+                (void)letGo.WaitQuietly (30s);
             }
-            catch (...) {
-                return nullopt; // reset: closed too
-            }
-            Execution::Sleep (10ms);
-        }
-        return nullopt;
-    }
-
-#if qStroika_HasComponent_OpenSSL
-    // the test server's TLS: a self-signed certificate for localhost, made once
-    Cryptography::SSL::ServerContext::Options TestServerTLS_ ()
-    {
-        using namespace Cryptography::PKI;
-        static const tuple<PrivateKey::Ptr, Certificate::Ptr> kCertificate_ =
-            Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}});
-        return Cryptography::SSL::ServerContext::Options{.fCertificate = kCertificate_};
-    }
-
-    // a TLS connection to the test server - its certificate not checked (the client checks none)
-    Streams::InputOutputStream::Ptr<byte> ConnectTLSToTestServer_ ()
-    {
-        return Cryptography::SSL::SocketStream::New (ConnectToTestServer_ (), Cryptography::SSL::ClientContext::Options{});
-    }
-
-    // what the server sent on in, once done (it) says so - or nullopt if in closes first, or 10 seconds pass
-    optional<string> ReadTLSUntil_ (const Streams::InputStream::Ptr<byte>& in, const function<bool (const string&)>& done)
-    {
-        string received;
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
-            byte buf[1024];
-            try {
-                if (optional<span<byte>> r = in.ReadNonBlocking (span{buf})) {
-                    if (r->empty ()) {
-                        return nullopt; // closed
-                    }
-                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
-                    if (done (received)) {
-                        return received;
-                    }
-                    continue;
-                }
-            }
-            catch (...) {
-                return nullopt; // reset: closed too
-            }
-            Execution::Sleep (10ms);
-        }
-        return nullopt;
-    }
-
-    // how many times what occurs in s
-    size_t CountOf_ (const string& s, string_view what)
-    {
-        size_t n = 0;
-        for (size_t i = s.find (what); i != string::npos; i = s.find (what, i + what.size ())) {
-            ++n;
-        }
-        return n;
-    }
-#endif
-
-    /*
-     *  A server given Options::fTLS speaks HTTPS: requests one after the other on one connection, and requests pipelined - sent
-     *  in one write, so decrypted together: the second, already read off the socket, wakes no poller.
-     */
-    GTEST_TEST (Frameworks_WebServer, HTTPS_)
-    {
-#if qStroika_HasComponent_OpenSSL
-        TraceContextBumper    ctx{"HTTPS_"};
-        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                     ConnectionManager::Options{.fTLS = TestServerTLS_ ()}};
-        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv;
-        {
-            Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
-            for (int i = 0; i < 2; ++i) {
-                tls.Write (as_bytes (span<const char>{kRequest_}));
-                optional<string> response = ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); });
-                ASSERT_TRUE (response) << "no answer to request " << i;
-                EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
-            }
-        }
-        {
-            Streams::InputOutputStream::Ptr<byte> tls       = ConnectTLSToTestServer_ ();
-            string                                pipelined = string{kRequest_} + string{kRequest_};
-            tls.Write (as_bytes (span<const char>{pipelined}));
-            optional<string> responses =
-                ReadTLSUntil_ (tls, [] (const string& s) { return CountOf_ (s, "HTTP/1.1 200") == 2 and s.ends_with ("FRED"); });
-            ASSERT_TRUE (responses) << "the second of two pipelined requests was not answered";
-        }
-#else
-        GTEST_SKIP () << "built without OpenSSL";
-#endif
-    }
-
-    /*
-     *  A client that begins its TLS handshake and stops has its connection closed Options::fClientStallTimeout later - and the
-     *  server goes on serving.
-     */
-    GTEST_TEST (Frameworks_WebServer, HTTPS_HandshakeStall_)
-    {
-#if qStroika_HasComponent_OpenSSL
-        TraceContextBumper ctx{"HTTPS_HandshakeStall_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                  ConnectionManager::Options{.fClientStallTimeout = 1s, .fTLS = TestServerTLS_ ()}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr stalled = ConnectToTestServer_ ();
-        stalled.Write (as_bytes (span<const char>{"\x16"sv})); // a TLS record's first byte (a handshake), and never the rest
-        EXPECT_TRUE (ReadUntilClosed_ (stalled).has_value ()) << "the stalled handshake's connection was left open";
-        Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
-        tls.Write (as_bytes (span<const char>{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_TRUE (ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); }).has_value ())
-            << "the server stopped serving";
-#else
-        GTEST_SKIP () << "built without OpenSSL";
-#endif
-    }
-
-    /*
-     *  A server restarts at once on its port, though it was stopped with a client connected: it closed that connection first,
-     *  which leaves its end in TIME_WAIT for a minute or so - and meanwhile POSIX refuses to bind the port without SO_REUSEADDR.
-     *  Before Stroika v3.0d26 the restart failed there: address already in use.
-     */
-    GTEST_TEST (Frameworks_WebServer, ServerRestartsAtOnce_)
-    {
-        TraceContextBumper ctx{"ServerRestartsAtOnce_"};
-        auto               start = [] () {
-            return make_unique<ConnectionManager> (SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_});
-        };
-        auto server = start ();
-        auto client = ConnectToTestServer_ ();
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; server->statistics ().fConnections.fNumberOfOpenConnections < 1;) {
-            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the server never took the connection";
-            Execution::Sleep (10ms);
-        }
-        server.reset (); // closes the client's connection - first
-        client.Close ();
-        EXPECT_NO_THROW (start ());
-    }
-
-    /*
-     *  The server closes a connection idle past Options::fIdleConnectionTimeout - one that never sent a request, and one kept
-     *  alive after one. Before Stroika v3.0d26 a connection stayed open until its client closed it, or the ConnectionManager went.
-     */
-    GTEST_TEST (Frameworks_WebServer, IdleConnectionsClosed_)
-    {
-        TraceContextBumper ctx{"IdleConnectionsClosed_"};
-        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
-        ConnectionManager                   server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                                   ConnectionManager::Options{.fIdleConnectionTimeout = 1s}};
-        ConnectionOrientedStreamSocket::Ptr silent    = ConnectToTestServer_ ();
-        ConnectionOrientedStreamSocket::Ptr keptAlive = ConnectToTestServer_ ();
-        keptAlive.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_EQ (ReadUntilClosed_ (silent), string{});
-        optional<string> response = ReadUntilClosed_ (keptAlive);
-        ASSERT_TRUE (response) << "the kept-alive connection is still open";
-        EXPECT_TRUE (String::FromLatin1 (*response).Contains ("keep-alive"sv, eCaseInsensitive)) << *response; // so closed idle, not after its response
-        EXPECT_TRUE (response->ends_with ("FRED")) << *response;
-        EXPECT_EQ (server.statistics ().fConnections.fNumberOfOpenConnections, 0u);
-    }
-
-    /*
-     *  A request that does not ask to keep its connection - "Connection: close", or HTTP/1.0 without "Connection: keep-alive" -
-     *  is answered, and its connection closed at once, not left for the idle timeout. Before Stroika v3.0d26 both were kept
-     *  alive: the request line's CRLF stayed on its HTTP version ("1.1\r\n"), which then matched neither 1.0 nor 1.1.
-     */
-    GTEST_TEST (Frameworks_WebServer, ConnectionCloseHonored_)
-    {
-        TraceContextBumper ctx{"ConnectionCloseHonored_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        for (string_view request : {"GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv, "GET /FRED HTTP/1.0\r\n\r\n"sv}) {
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-            client.Write (as_bytes (span<const char>{request}));
-#else
-            client.Write (as_bytes (span{request}));
-#endif
-            optional<string> response = ReadUntilClosed_ (client);
-            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
-            EXPECT_TRUE (String::FromLatin1 (*response).Contains ("Connection: close"sv, eCaseInsensitive)) << *response;
-            EXPECT_TRUE (response->ends_with ("FRED")) << *response;
-        }
-    }
-
-    /*
-     *  A request whose header arrives in pieces - over a slow link, or from a client that writes its request line and its
-     *  header lines separately - is answered. Before Stroika v3.0d26 the pieces before the last were lost: the server read
-     *  them, found the header incomplete, and on the next piece began a new request with it.
-     */
-    GTEST_TEST (Frameworks_WebServer, RequestHeaderInPieces_)
-    {
-        TraceContextBumper ctx{"RequestHeaderInPieces_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        for (string_view piece : {"GET /FRED HT"sv, "TP/1.1\r\nHost: local"sv, "host\r\n"sv, "\r\n"sv}) {
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-            client.Write (as_bytes (span<const char>{piece}));
-#else
-            client.Write (as_bytes (span{piece}));
-#endif
-            Execution::Sleep (100ms); // so the server reads each piece on its own
-        }
-        optional<string> response = ReadUntilEndsWith_ (client, "FRED"sv);
-        ASSERT_TRUE (response) << "no answer to a request whose header came in pieces";
-        EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
-    }
-
-    /*
-     *  A request line whose URL has no path - only a query or fragment mark - is answered 400 (Bad Request): a request-target
-     *  is "/...", "*" or an absolute URI.
-     */
-    GTEST_TEST (Frameworks_WebServer, RequestURLWithoutPath_)
-    {
-        TraceContextBumper ctx{"RequestURLWithoutPath_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        for (string_view request : {"GET ? HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv,
-                                    "GET # HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}) {
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-            client.Write (as_bytes (span<const char>{request}));
-#else
-            client.Write (as_bytes (span{request}));
-#endif
-            optional<string> response = ReadUntilClosed_ (client);
-            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
-            EXPECT_TRUE (response->starts_with ("HTTP/1.1 400")) << *response;
-        }
-    }
-
-    /*
-     *  A server given SocketAddress::kAnyPort listens on ports the OS chose - one for each address - and its bindings say them,
-     *  as bound: a request to one is answered.
-     */
-    GTEST_TEST (Frameworks_WebServer, BindingsAsBound_)
-    {
-        TraceContextBumper ctx{"BindingsAsBound_"};
-        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort), Sequence<Route>{kFRED_}};
-        Traversal::Iterable<IO::Network::SocketAddress> bound = server.bindings ();
-        EXPECT_EQ (bound.size (), SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort).size ());
-        EXPECT_TRUE (bound.All ([] (const IO::Network::SocketAddress& a) { return a.GetPort () != 0; }))
-            << Characters::ToString (bound).AsNarrowSDKString ();
-        optional<IO::Network::SocketAddress> v4 = bound.First ([] (const IO::Network::SocketAddress& a) {
-            return a.GetInternetAddress ().GetAddressFamily () == IO::Network::InternetAddress::AddressFamily::V4;
         });
-        ASSERT_TRUE (v4) << Characters::ToString (bound).AsNarrowSDKString ();
-        auto client = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET);
-        client.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, v4->GetPort ()});
-        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv;
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-        client.Write (as_bytes (span<const char>{kRequest_}));
-#else
-        client.Write (as_bytes (span{kRequest_}));
-#endif
-        optional<string> response = ReadUntilClosed_ (client);
-        ASSERT_TRUE (response) << "the server left the connection open";
-        EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+        selfRemover                              = capturer.AddMeasurementsCallback ([&] ([[maybe_unused]] const MeasurementSet& ms) {
+            ++selfRemoverCalls;
+            capturer.RemoveMeasurementsCallback (*selfRemover); // from within itself: does not wait for itself
+        });
+        capturer.AddCaptureSet (CaptureSet{100ms}); // its first capture is made on this thread, before this returns
+        blocking.Wait (30s);
+        atomic<bool>           removed{false};
+        Execution::Thread::Ptr remover = Execution::Thread::New (
+            [&] () {
+                capturer.RemoveMeasurementsCallback (blocker);
+                removed = true;
+            },
+            Execution::Thread::eAutoStart);
+        Execution::Sleep (300ms);
+        EXPECT_FALSE (removed) << "RemoveMeasurementsCallback returned while that callback ran";
+        letGo.Set ();
+        remover.WaitForDone (30s);
+        EXPECT_TRUE (removed);
+        unsigned int blockerCallsThen = blockerCalls;
+        Execution::Sleep (500ms); // five more captures
+        EXPECT_EQ (blockerCalls.load (), blockerCallsThen);
+        EXPECT_EQ (selfRemoverCalls.load (), 1u);
     }
+}
 
-    /*
-     *  A malformed request - its request line, a header line, its HTTP version, or its Content-Length - is answered 400 (Bad
-     *  Request), and its connection closed.
-     */
-    GTEST_TEST (Frameworks_WebServer, MalformedRequest_)
+namespace {
+    // an Instrument that only counts its captures (its copies too: a CaptureSet holds a copy)
+    Instrument CountingInstrument_ (const Characters::String& name, atomic<unsigned int>& count)
     {
-        TraceContextBumper ctx{"MalformedRequest_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        for (string_view request : {"GARBAGE\r\nHost: localhost\r\n\r\n"sv, "GET /FRED HTTP/1.1\r\nHost localhost\r\n\r\n"sv,
-                                    "GET /FRED HTTP/\r\nHost: localhost\r\n\r\n"sv, "GET /FRED HTTP/one\r\nHost: localhost\r\n\r\n"sv,
-                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n"sv,
-                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5, 6\r\n\r\n"sv}) {
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
-            client.Write (as_bytes (span<const char>{request}));
-#else
-            client.Write (as_bytes (span{request}));
-#endif
-            optional<string> response = ReadUntilClosed_ (client);
-            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
-            EXPECT_TRUE (response->starts_with ("HTTP/1.1 400")) << request << " -> " << *response;
-            EXPECT_TRUE (String::FromLatin1 (*response).Contains ("Connection: close"sv, eCaseInsensitive)) << *response;
-        }
-    }
-
-    /*
-     *  A client that resets its connection with its request's body unread - the server reading the rest of it, so the
-     *  connection's next request starts after it - has the connection closed, and the server goes on serving.
-     */
-    GTEST_TEST (Frameworks_WebServer, ClientResetMidBody_)
-    {
-        TraceContextBumper ctx{"ClientResetMidBody_"};
-        WaitableEvent      handlerEntered;
-        WaitableEvent      clientGone;
-        Route              ignoreBody{IO::Network::HTTP::MethodsRegEx::kPost, "IGNORE"_RegEx, [&] (Request&, Response& response) {
-                             handlerEntered.Set ();
-                             clientGone.Wait (10s);
-                             Execution::Sleep (100ms); // so its reset has come
-                             response.write ("IGNORED");
-                                      }};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_, ignoreBody}};
-        {
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-            client.SetLinger (0); // so closing it resets the connection (RST)
-            client.Write (as_bytes (span{"POST /IGNORE HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nabc"sv})); // and never the rest
-            handlerEntered.Wait (10s);
-            client.Close ();
-            clientGone.Set ();
-        }
-        IO::Network::ConnectionOrientedStreamSocket::Ptr next = ConnectToTestServer_ ();
-        next.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_TRUE (ReadUntilEndsWith_ (next, "FRED"sv).has_value ()) << "the server stopped serving";
-    }
-
-    /*
-     *  A request whose header has not all come Options::fRequestHeaderTimeout after it began has its connection closed, with
-     *  no response.
-     */
-    GTEST_TEST (Frameworks_WebServer, RequestHeaderTimeout_)
-    {
-        TraceContextBumper ctx{"RequestHeaderTimeout_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                  ConnectionManager::Options{.fRequestHeaderTimeout = 1s}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        Time::TimePointSeconds                           start  = Time::GetTickCount ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: local"sv})); // and never the rest
-        EXPECT_EQ (ReadUntilClosed_ (client), string{}) << "the connection was left open, its request's header incomplete";
-        EXPECT_GE ((Time::GetTickCount () - start).count (), 0.9) << "closed before its header's timeout";
-    }
-
-    /*
-     *  A request whose body stops coming has its connection closed Options::fClientStallTimeout after the last of it came, and
-     *  the thread handling it freed.
-     */
-    GTEST_TEST (Frameworks_WebServer, ClientStall_RequestBody_)
-    {
-        TraceContextBumper ctx{"ClientStall_RequestBody_"};
-        atomic<bool>       handlerDone{false};
-        Route              readBody{IO::Network::HTTP::MethodsRegEx::kPost, "BODY"_RegEx, [&] (Request& request, Response&) {
-                           [[maybe_unused]] auto&& done = Finally ([&] () noexcept { handlerDone = true; });
-                           (void)request.GetBody ();
-                                    }};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{readBody},
-                                  ConnectionManager::Options{.fClientStallTimeout = 1s}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"POST /BODY HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nabc"sv})); // and never the rest
-        EXPECT_TRUE (ReadUntilClosed_ (client).has_value ()) << "the connection was left open, its request's body stalled";
-        EXPECT_TRUE (handlerDone) << "the handler is still reading the body";
-    }
-
-    /*
-     *  A response its client stops taking has its connection closed Options::fClientStallTimeout after the client last took
-     *  some, and the thread handling it freed.
-     */
-    GTEST_TEST (Frameworks_WebServer, ClientStall_Response_)
-    {
-        TraceContextBumper ctx{"ClientStall_Response_"};
-        atomic<bool>       handlerDone{false};
-        atomic<bool>       wroteAll{false};
-        Route              big{"BIG"_RegEx, [&] (Request&, Response& response) {
-                      [[maybe_unused]] auto&&   done = Finally ([&] () noexcept { handlerDone = true; });
-                      static const vector<byte> kMegabyte_ (1024 * 1024);
-                      for (int i = 0; i < 256; ++i) { // far more than the sockets' buffers hold
-                          response.write (span{kMegabyte_});
-                      }
-                      wroteAll = true;
-                               }};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{big},
-                                  ConnectionManager::Options{.fClientStallTimeout = 1s}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /BIG HTTP/1.1\r\nHost: localhost\r\n\r\n"sv})); // and never read the response
-        // FAILURE:
-        //      3.0d26x (3.0d25-194) Ubuntu 22.04 regression run, g++-debug-sanitize_undefined: the handler had not ended at 10 seconds
-        //      (normally ~3), and the test took 123 seconds. The host was thrashing those two minutes (swap full; systemd-oomd killed
-        //      the desktop session as it ended). Not reproduced: 20 runs alone, 10 of the whole test, same binary -- 2026-11-13
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not handlerDone;) {
-            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the handler is still writing a response its client stopped taking";
-            Execution::Sleep (10ms);
-        }
-        EXPECT_FALSE (wroteAll);
-    }
-
-    /*
-     *  A request's Keep-Alive: max=N limits its connection to N requests: the Nth is answered "Connection: close", and the
-     *  connection closed.
-     */
-    GTEST_TEST (Frameworks_WebServer, KeepAliveMax_)
-    {
-        TraceContextBumper ctx{"KeepAliveMax_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=2\r\n\r\n"sv}));
-        optional<string> first = ReadUntilEndsWith_ (client, "FRED"sv);
-        ASSERT_TRUE (first);
-        EXPECT_TRUE (String::FromLatin1 (*first).Contains ("Connection: keep-alive"sv, eCaseInsensitive)) << *first;
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=2\r\n\r\n"sv}));
-        optional<string> second = ReadUntilClosed_ (client);
-        ASSERT_TRUE (second) << "the connection was left open after its last request";
-        EXPECT_TRUE (String::FromLatin1 (*second).Contains ("Connection: close"sv, eCaseInsensitive)) << *second;
-        EXPECT_TRUE (second->ends_with ("FRED")) << *second;
-    }
-
-    /*
-     *  A request's Keep-Alive: timeout=T limits how long its connection may stay idle after it: closed sooner than
-     *  Options::fIdleConnectionTimeout would.
-     */
-    GTEST_TEST (Frameworks_WebServer, KeepAliveTimeout_)
-    {
-        TraceContextBumper ctx{"KeepAliveTimeout_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                  ConnectionManager::Options{.fIdleConnectionTimeout = 6s}}; // swept every 3 seconds
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: timeout=1\r\n\r\n"sv}));
-        ASSERT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
-        Time::TimePointSeconds answered = Time::GetTickCount ();
-        EXPECT_EQ (ReadUntilClosed_ (client), string{}) << "the connection was left open";
-        EXPECT_LT ((Time::GetTickCount () - answered).count (), 5.0) << "closed only by the server's own idle timeout";
-    }
-
-    /*
-     *  A kept-alive response says when its connection will be closed idle (Keep-Alive: timeout=, from
-     *  Options::fIdleConnectionTimeout), and - a request's Keep-Alive having set max= - how many requests it may yet serve. A
-     *  response closing its connection says neither.
-     */
-    GTEST_TEST (Frameworks_WebServer, KeepAliveAdvertised_)
-    {
-        TraceContextBumper ctx{"KeepAliveAdvertised_"};
-        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                  ConnectionManager::Options{.fIdleConnectionTimeout = 30s}};
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        optional<string> first = ReadUntilEndsWith_ (client, "FRED"sv);
-        ASSERT_TRUE (first);
-        EXPECT_TRUE (String::FromLatin1 (*first).Contains ("Keep-Alive: timeout=30\r\n"sv, eCaseInsensitive)) << *first;
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=3\r\n\r\n"sv}));
-        optional<string> second = ReadUntilEndsWith_ (client, "FRED"sv);
-        ASSERT_TRUE (second);
-        EXPECT_TRUE (String::FromLatin1 (*second).Contains ("Keep-Alive: timeout=30, max=2\r\n"sv, eCaseInsensitive)) << *second;
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
-        optional<string> last = ReadUntilClosed_ (client);
-        ASSERT_TRUE (last);
-        EXPECT_FALSE (String::FromLatin1 (*last).Contains ("Keep-Alive:"sv, eCaseInsensitive)) << *last;
-    }
-
-    /*
-     *  Options::fAutomaticTransferChunkSize says when a response turns to chunked transfer: once its body is longer than that -
-     *  never, for Response::kNoChunkedTransfer. Before Stroika v3.0d26 the option did nothing: every response turned at
-     *  Response::kAutomaticTransferChunkSize_Default.
-     */
-    GTEST_TEST (Frameworks_WebServer, AutomaticTransferChunkSize_)
-    {
-        TraceContextBumper ctx{"AutomaticTransferChunkSize_"};
-        constexpr size_t   kSmallBody_ = Response::kAutomaticTransferChunkSize_Default / 4;
-        constexpr size_t   kBigBody_   = Response::kAutomaticTransferChunkSize_Default * 4;
-        // is the response to a GET of a body this long chunked - from a server with this fAutomaticTransferChunkSize
-        auto chunked = [] (size_t bodyLength, optional<size_t> chunkSize) {
-            ConnectionManager                                server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
-                                                                    Sequence<Route>{Route{"body"_RegEx,
-                                                                                          [=] (Request&, Response& response) {
-                                                               response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                                                               const string body (bodyLength, 'x');
-                                                               response.write (as_bytes (span{body}));
-                                                                                          }}},
-                                                                    ConnectionManager::Options{.fAutomaticTransferChunkSize = chunkSize}};
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-            client.Write (as_bytes (span{"GET /body HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
-            optional<string> response = ReadUntilClosed_ (client);
-            EXPECT_TRUE (response) << "the server left the connection open";
-            return String::FromLatin1 (response.value_or (string{})).Contains ("Transfer-Encoding: chunked"sv, eCaseInsensitive);
-        };
-        EXPECT_FALSE (chunked (kSmallBody_, nullopt));
-        EXPECT_TRUE (chunked (kSmallBody_, kSmallBody_ / 4));
-        EXPECT_TRUE (chunked (kBigBody_, nullopt));
-        EXPECT_FALSE (chunked (kBigBody_, Response::kNoChunkedTransfer));
-    }
-
-    /*
-     *  Interceptors added from two threads at once are all in the chain a new connection gets.
-     */
-    GTEST_TEST (Frameworks_WebServer, AddInterceptorConcurrently_)
-    {
-        TraceContextBumper     ctx{"AddInterceptorConcurrently_"};
-        ConnectionManager      server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        atomic<unsigned int>   called{0};
-        constexpr unsigned int kPerThread_ = 100;
-        WaitableEvent          go;
-        auto                   addMany = [&] (ConnectionManager::InterceptorAddRelativeTo where) {
-            go.Wait (); // so the two threads add at once
-            for (unsigned int i = 0; i < kPerThread_; ++i) {
-                server.AddInterceptor (Interceptor{[&] (Message&) { ++called; }}, where);
+        struct Rep_ : Instrument::IRep {
+            atomic<unsigned int>& fCount;
+            Rep_ (atomic<unsigned int>& count)
+                : fCount{count}
+            {
+            }
+            virtual MeasurementSet Capture () override
+            {
+                ++fCount;
+                MeasurementSet none; // not MeasurementSet{}: that copy-list-initializes its Range, whose default constructor is explicit
+                return none;
+            }
+            virtual unique_ptr<IRep> Clone () const override
+            {
+                return make_unique<Rep_> (fCount);
+            }
+            virtual shared_ptr<Instrument::ICaptureContext> GetContext () const override
+            {
+                return nullptr;
+            }
+            virtual void SetContext ([[maybe_unused]] const shared_ptr<Instrument::ICaptureContext>& context) override
+            {
             }
         };
-        Thread::Ptr appender  = Thread::New ([&] () { addMany (ConnectionManager::eAppend); }, Thread::eAutoStart);
-        Thread::Ptr prepender = Thread::New ([&] () { addMany (ConnectionManager::ePrepend); }, Thread::eAutoStart);
-        go.Set ();
-        appender.Join ();
-        prepender.Join ();
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
-        EXPECT_EQ (called.load (), 2 * kPerThread_) << "interceptors added at once were lost from the chain";
+        return Instrument{InstrumentNameType{name}, make_unique<Rep_> (count), {}, {}, DataExchange::ObjectVariantMapper{}};
     }
-
-    /*
-     *  An InterceptorChain holds no lock while its interceptors run, nor across a comparison: so an interceptor can read
-     *  and change the chain running it, and a chain equals itself. Before Stroika v3.0d26 each locked the chain a second
-     *  time (in Debug builds, an assertion; with a writer waiting between, on Windows, a deadlock).
-     */
-    GTEST_TEST (Frameworks_WebServer, InterceptorChain_UsedFromItsOwnInterceptor_)
+    // does count reach n within 10s
+    bool Reaches_ (const atomic<unsigned int>& count, unsigned int n)
     {
-        TraceContextBumper ctx{"InterceptorChain_UsedFromItsOwnInterceptor_"};
-        InterceptorChain   chain;
-        size_t             seen = 0;
-        chain.interceptors      = Sequence<Interceptor>{Interceptor{[&] (Message&) {
-            seen               = chain.interceptors ().size (); // reads the chain running it
-            chain.interceptors = Sequence<Interceptor>{};       // and changes it, for the next message
-        }}};
-        EXPECT_TRUE (chain == chain);
-        Message m{Request{Streams::MemoryStream::New<byte> ()}, Response{nullptr, Streams::MemoryStream::New<byte> ()}};
-        chain.HandleMessage (m);
-        EXPECT_EQ (seen, 1u);
-        EXPECT_EQ (chain.interceptors ().size (), 0u);
-    }
-
-    /*
-     *  An interceptor added among the early ones (ePrependsToEarly) can be removed - and is then not called.
-     */
-    GTEST_TEST (Frameworks_WebServer, RemoveEarlyInterceptor_)
-    {
-        TraceContextBumper   ctx{"RemoveEarlyInterceptor_"};
-        ConnectionManager    server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        atomic<unsigned int> called{0};
-        Interceptor          counter{[&] (Message&) { ++called; }};
-        server.AddInterceptor (counter, ConnectionManager::ePrependsToEarly);
-        server.RemoveInterceptor (counter);
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
-        EXPECT_EQ (called.load (), 0u);
-    }
-
-    /*
-     *  RemoveInterceptor does not wait for a call of the interceptor under way - the connection making it goes on - and a
-     *  connection accepted after it returns does not call it.
-     */
-    GTEST_TEST (Frameworks_WebServer, RemoveInterceptorWhileItRuns_)
-    {
-        TraceContextBumper   ctx{"RemoveInterceptorWhileItRuns_"};
-        atomic<unsigned int> calls{0}; // these before the server, so they outlive its threads' calls
-        WaitableEvent        running;
-        WaitableEvent        letGo;
-        ConnectionManager    server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        Interceptor          blocker{[&] (Message&) {
-            ++calls;
-            running.Set ();
-            (void)letGo.WaitQuietly (30s);
-        }};
-        server.AddInterceptor (blocker, ConnectionManager::eAppend);
-        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        running.Wait (30s);
-        Time::TimePointSeconds start = Time::GetTickCount ();
-        server.RemoveInterceptor (blocker);
-        EXPECT_LT (Time::GetTickCount () - start, 15s) << "RemoveInterceptor waited for the call under way";
-        letGo.Set ();
-        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
-        IO::Network::ConnectionOrientedStreamSocket::Ptr later = ConnectToTestServer_ ();
-        later.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-        EXPECT_TRUE (ReadUntilEndsWith_ (later, "FRED"sv).has_value ());
-        EXPECT_EQ (calls.load (), 1u);
-    }
-
-    /*
-     *  An interceptor may remove itself, from inside its own call - without deadlock - and a connection accepted after does not
-     *  call it.
-     */
-    GTEST_TEST (Frameworks_WebServer, InterceptorRemovesItself_)
-    {
-        TraceContextBumper    ctx{"InterceptorRemovesItself_"};
-        atomic<unsigned int>  calls{0}; // these before the server, so they outlive its threads' calls
-        optional<Interceptor> self;
-        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
-        self = Interceptor{[&] (Message&) {
-            ++calls;
-            server.RemoveInterceptor (*self);
-        }};
-        server.AddInterceptor (*self, ConnectionManager::eAppend);
-        for (int i = 0; i < 2; ++i) {
-            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
-            client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-            EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; count < n and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (20ms);
         }
-        EXPECT_EQ (calls.load (), 1u);
+        return count >= n;
     }
 
     /*
-     *  At Options::fMaxConnections, a new connection makes room by closing the one idle longest. Before Stroika v3.0d26 the
-     *  limit was not enforced.
+     *  Capture sets due at the same time each run: the capturing thread's queue, keyed by when each is due, kept only one of them
      */
-    GTEST_TEST (Frameworks_WebServer, MaxConnections_ClosesLongestIdle_)
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_SetsDueTogether_)
     {
-        TraceContextBumper ctx{"MaxConnections_ClosesLongestIdle_"};
-        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
-        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
-                                 ConnectionManager::Options{.fMaxConnections = 2}};
-        auto              served = [] (const ConnectionOrientedStreamSocket::Ptr& s) {
-            s.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-            return ReadUntilEndsWith_ (s, "FRED"sv).has_value ();
-        };
-        ConnectionOrientedStreamSocket::Ptr older = ConnectToTestServer_ ();
-        ASSERT_TRUE (served (older));
-        Execution::Sleep (100ms); // so older has been idle longer
-        ConnectionOrientedStreamSocket::Ptr newer = ConnectToTestServer_ ();
-        ASSERT_TRUE (served (newer));
-        ConnectionOrientedStreamSocket::Ptr third = ConnectToTestServer_ ();
-        EXPECT_TRUE (served (third)) << "the connection beyond the limit was not served";
-        EXPECT_EQ (ReadUntilClosed_ (older), string{}) << "the connection idle longest was not closed";
-        EXPECT_TRUE (served (newer)) << "the other idle connection was closed too";
+        Debug::TraceContextBumper ctx{"Capturer_SetsDueTogether_"};
+        atomic<unsigned int>      a{0}; // these before the capturer, so they outlive the capturing thread's calls
+        atomic<unsigned int>      b{0};
+        Capturer                  capturer;
+        capturer.AddCaptureSet (CaptureSet{100ms, {CountingInstrument_ ("a"sv, a)}});
+        capturer.AddCaptureSet (CaptureSet{100ms, {CountingInstrument_ ("b"sv, b)}});
+        EXPECT_TRUE (Reaches_ (a, 3) and Reaches_ (b, 3)) << "a: " << a.load () << ", b: " << b.load ();
     }
 
     /*
-     *  At Options::fMaxConnections with every connection handling a request, a new one is answered 503 (Service Unavailable)
-     *  and closed. Before Stroika v3.0d26 the limit was not enforced.
+     *  A capture set added while the capturing thread waits for another, due much later, runs on its own schedule: it waited
+     *  for the other
      */
-    GTEST_TEST (Frameworks_WebServer, MaxConnections_AllBusyAnswers503_)
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_AddedWhileWaiting_)
     {
-        TraceContextBumper ctx{"MaxConnections_AllBusyAnswers503_"};
-        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
-        atomic<unsigned int> handlersEntered{0};
-        WaitableEvent        releaseHandlers;
-        // more handler threads than fMaxConnections: so the limit, not the handler queue, is what refuses the third
-        ConnectionManager       server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
-                                       Sequence<Route>{Route{"slow"_RegEx,
-                                                             [&] (Request&, Response& response) {
-                                                           ++handlersEntered;
-                                                           releaseHandlers.Wait ();
-                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-                                                           response.write ("done"sv);
-                                                             }}},
-                                       ConnectionManager::Options{.fMaxConnections = 2, .fMaxConcurrentlyHandledConnections = 4}};
-        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { releaseHandlers.Set (); }); // before ~server waits for them
-        auto                    slow    = [] () {
-            ConnectionOrientedStreamSocket::Ptr s = ConnectToTestServer_ ();
-            s.Write (as_bytes (span{"GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
-            return s;
-        };
-        ConnectionOrientedStreamSocket::Ptr a = slow ();
-        ConnectionOrientedStreamSocket::Ptr b = slow ();
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; handlersEntered < 2;) {
-            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the two requests never reached their handlers";
-            Execution::Sleep (10ms);
+        Debug::TraceContextBumper ctx{"Capturer_AddedWhileWaiting_"};
+        atomic<unsigned int>      a{0}; // these before the capturer, so they outlive the capturing thread's calls
+        atomic<unsigned int>      b{0};
+        Capturer                  capturer;
+        capturer.AddCaptureSet (CaptureSet{1h, {CountingInstrument_ ("a"sv, a)}});
+        Execution::Sleep (100ms); // so the capturing thread is waiting for it
+        capturer.AddCaptureSet (CaptureSet{100ms, {CountingInstrument_ ("b"sv, b)}});
+        EXPECT_TRUE (Reaches_ (b, 3)) << "b: " << b.load ();
+    }
+
+    /*
+     *  Setting captureSets starts capturing them, and setting none stops it: the capturing thread never saw a set
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Capturer_SetCaptureSets_)
+    {
+        Debug::TraceContextBumper ctx{"Capturer_SetCaptureSets_"};
+        atomic<unsigned int>      a{0}; // before the capturer, so it outlives the capturing thread's calls
+        Capturer                  capturer;
+        capturer.captureSets = Containers::Collection<CaptureSet>{CaptureSet{100ms, {CountingInstrument_ ("a"sv, a)}}};
+        EXPECT_TRUE (Reaches_ (a, 3)) << "a: " << a.load ();
+        capturer.captureSets = Containers::Collection<CaptureSet>{};
+        Execution::Sleep (50ms); // for a capture under way as it was set
+        unsigned int aThen = a;
+        Execution::Sleep (500ms); // five periods
+        EXPECT_EQ (a.load (), aThen) << "still capturing a set no longer there";
+    }
+}
+
+namespace {
+    using Instruments::Network::InterfaceInfo;
+    using Instruments::Network::IOStatistics;
+    using NetworkInfo_ = Instruments::Network::Info;
+
+    // An interface's counters, and the host's TCP ones - read here, as the OS gives them, not as the instrument reads them
+    struct InterfaceCounts_ {
+        uint64_t fBytesReceived;
+        uint64_t fPacketsReceived;
+        uint64_t fBytesSent;
+        uint64_t fPacketsSent;
+    };
+    struct TCPCounts_ {
+        uint64_t fSegments; // received and sent
+        uint64_t fRetransmitted;
+    };
+#if qStroika_Platform_Linux
+    // by interface name - its fInterfaceID
+    map<string, InterfaceCounts_> ReadInterfaceCounts_ ()
+    {
+        map<string, InterfaceCounts_> result;
+        ifstream                      in{"/proc/net/dev"};
+        for (string line; getline (in, line);) {
+            size_t colon = line.find (':'); // none in the two heading lines
+            if (colon == string::npos) {
+                continue;
+            }
+            string name = line.substr (0, colon);
+            name.erase (0, name.find_first_not_of (' '));
+            istringstream fields{line.substr (colon + 1)};
+            uint64_t      f[16]{}; // 8 received counts (bytes, packets, errs, drop, ...), then 8 sent (bytes, packets, ...)
+            for (uint64_t& i : f) {
+                fields >> i;
+            }
+            if (fields) {
+                result[name] = InterfaceCounts_{f[0], f[1], f[8], f[9]};
+            }
         }
-        optional<string> answer = ReadUntilClosed_ (ConnectToTestServer_ ());
-        ASSERT_TRUE (answer) << "the connection beyond the limit was left open";
-        EXPECT_TRUE (answer->starts_with ("HTTP/1.1 503")) << *answer;
-        EXPECT_EQ (server.statistics ().fConnections.fRequestsRejected, 1u);
-        releaseHandlers.Set ();
-        EXPECT_TRUE (ReadUntilEndsWith_ (a, "done"sv).has_value ());
-        EXPECT_TRUE (ReadUntilEndsWith_ (b, "done"sv).has_value ());
+        return result;
+    }
+    optional<TCPCounts_> ReadTCPCounts_ ()
+    {
+        ifstream       in{"/proc/net/snmp"};
+        vector<string> names; // the first "Tcp:" line names the second's values
+        for (string line; getline (in, line);) {
+            if (not line.starts_with ("Tcp:")) {
+                continue;
+            }
+            istringstream  words{line};
+            vector<string> w{istream_iterator<string>{words}, istream_iterator<string>{}};
+            if (names.empty ()) {
+                names = w;
+                continue;
+            }
+            auto value = [&] (const char* name) { return stoull (w.at (find (names.begin (), names.end (), name) - names.begin ())); };
+            return TCPCounts_{value ("InSegs") + value ("OutSegs"), value ("RetransSegs")};
+        }
+        return nullopt;
+    }
+#elif qStroika_Platform_Windows
+    // by fInterfaceID - its GUID, which names it to GetIfEntry2 (the instrument looks it up by its index)
+    map<string, InterfaceCounts_> ReadInterfaceCounts_ ()
+    {
+        map<string, InterfaceCounts_> result;
+        for (const IO::Network::Interface& i : IO::Network::SystemInterfacesMgr{}.GetAll ()) {
+            ::GUID      guid = bit_cast<::GUID> (Common::GUID{i.fInterfaceID});
+            MIB_IF_ROW2 row{};
+            if (::ConvertInterfaceGuidToLuid (&guid, &row.InterfaceLuid) == NO_ERROR and ::GetIfEntry2 (&row) == NO_ERROR) {
+                result[i.fInterfaceID.AsNarrowSDKString ()] =
+                    InterfaceCounts_{row.InOctets, row.InUcastPkts + row.InNUcastPkts, row.OutOctets, row.OutUcastPkts + row.OutNUcastPkts};
+            }
+        }
+        return result;
+    }
+    optional<TCPCounts_> ReadTCPCounts_ ()
+    {
+        optional<TCPCounts_> result;
+        for (ULONG family : {AF_INET, AF_INET6}) {
+            MIB_TCPSTATS2 stats{};
+            if (::GetTcpStatisticsEx2 (&stats, family) == NO_ERROR) {
+                TCPCounts_ r = result.value_or (TCPCounts_{});
+                result       = TCPCounts_{r.fSegments + stats.dw64InSegs + stats.dw64OutSegs, r.fRetransmitted + stats.dwRetransSegs};
+            }
+        }
+        return result;
+    }
+#endif
+
+    // Packets out, none back - so the interface they leave by sends more than it receives: UDP to the discard port of an address
+    // kept for documentation (RFC 5737), out the default route - where there is one
+    void SendSomePacketsOut_ ()
+    {
+        using namespace IO::Network;
+        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
+        const std::byte           kData[]{std::byte{'x'}};
+        for (int i = 0; i < 200; ++i) {
+            s.SendTo (kData, SocketAddress{InternetAddress{192, 0, 2, 1}, 9});
+        }
     }
 
     /*
-     *  Connection::stats, asked on another thread - as ConnectionManager::statistics () asks it - while the connection's own
-     *  thread changes its socket (sets an option; shuts it down, closes it): stats reports the socket as the connection was
-     *  made, without using it.
+     *  An interface's totals are the OS's own - received as received, sent as sent: between those it gives just before and
+     *  just after the capture. Before Stroika v3.0d26 Linux's packet totals were swapped, and Windows gave no totals.
      */
-    GTEST_TEST (Frameworks_WebServer, ConnectionStatsWhileItsSocketChanges_)
+    GTEST_TEST (Frameworks_SystemPerformance, Network_InterfaceTotals_)
     {
-        TraceContextBumper ctx{"ConnectionStatsWhileItsSocketChanges_"};
-        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
-        auto [serverSide, clientSide]            = ConnectionOrientedStreamSocket::NewPair ();
-        WebServer::Connection connection{serverSide, WebServer::Connection::Options{}};
-        const auto            socketID = serverSide.GetNativeSocket ();
-        atomic<bool>          stop{false};
-        atomic<unsigned int>  wrongIDs{0};
-        std::thread           statsReader{[&connection, socketID, &stop, &wrongIDs] () {
-            while (not stop) {
-                if (connection.stats ().fSocketID != socketID) {
-                    ++wrongIDs;
+        Debug::TraceContextBumper        ctx{"Network_InterfaceTotals_"};
+        Instruments::Network::Instrument instrument;
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        map<string, InterfaceCounts_> before = ReadInterfaceCounts_ ();
+        NetworkInfo_                  info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        map<string, InterfaceCounts_> after  = ReadInterfaceCounts_ ();
+        ASSERT_TRUE (info.fInterfaces);
+        unsigned int nChecked = 0;
+        for (const InterfaceInfo& i : *info.fInterfaces) {
+            string name = i.fInterface.fInterfaceID.AsNarrowSDKString ();
+            if (not before.contains (name) or not after.contains (name)) {
+                continue; // came or went during the capture
+            }
+            const IOStatistics& s       = i.fIOStatistics;
+            auto                between = [&] (const char* what, optional<uint64_t> v, uint64_t InterfaceCounts_::* field) {
+                ASSERT_TRUE (v) << name << ": " << what;
+                EXPECT_LE (before.at (name).*field, *v) << name << ": " << what;
+                EXPECT_LE (*v, after.at (name).*field) << name << ": " << what;
+            };
+            between ("bytes received", s.fTotalBytesReceived, &InterfaceCounts_::fBytesReceived);
+            between ("packets received", s.fTotalPacketsReceived, &InterfaceCounts_::fPacketsReceived);
+            between ("bytes sent", s.fTotalBytesSent, &InterfaceCounts_::fBytesSent);
+            between ("packets sent", s.fTotalPacketsSent, &InterfaceCounts_::fPacketsSent);
+            EXPECT_TRUE (s.fTotalErrors) << name;
+            EXPECT_TRUE (s.fTotalPacketsDropped) << name;
+            ++nChecked;
+        }
+        EXPECT_GE (nChecked, 1u) << "not even the loopback interface";
+#else
+        (void)instrument.CaptureOneMeasurement<NetworkInfo_> ();
+#endif
+    }
+
+    /*
+     *  The TCP counts are the host's: only the summary has them, and its totals are the OS's. Before Stroika v3.0d26, on
+     *  Windows, each interface held the host's TCP rates, and the summary their sum - the host's times the number of interfaces.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_TCPIsHostWide_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_TCPIsHostWide_"};
+        Instruments::Network::Instrument instrument;
+        (void)instrument.CaptureOneMeasurement<NetworkInfo_> (); // so the capture below has rates
+        Execution::Sleep (1100ms);
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        optional<TCPCounts_> before = ReadTCPCounts_ ();
+        NetworkInfo_         info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        optional<TCPCounts_> after  = ReadTCPCounts_ ();
+#else
+        NetworkInfo_ info = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+#endif
+        if (info.fInterfaces) {
+            for (const InterfaceInfo& i : *info.fInterfaces) {
+                const IOStatistics& s = i.fIOStatistics;
+                EXPECT_FALSE (s.fTotalTCPSegments or s.fTCPSegmentsPerSecond) << i.fInterface.fInterfaceID;
+                EXPECT_FALSE (s.fTotalTCPRetransmittedSegments or s.fTCPRetransmittedSegmentsPerSecond) << i.fInterface.fInterfaceID;
+            }
+        }
+#if qStroika_Platform_Linux or qStroika_Platform_Windows
+        ASSERT_TRUE (before and after);
+        ASSERT_TRUE (info.fSummaryIOStatistics);
+        const IOStatistics& s = *info.fSummaryIOStatistics;
+        ASSERT_TRUE (s.fTotalTCPSegments and s.fTotalTCPRetransmittedSegments);
+        EXPECT_LE (before->fSegments, *s.fTotalTCPSegments);
+        EXPECT_LE (*s.fTotalTCPSegments, after->fSegments);
+        EXPECT_LE (before->fRetransmitted, *s.fTotalTCPRetransmittedSegments);
+        EXPECT_LE (*s.fTotalTCPRetransmittedSegments, after->fRetransmitted);
+        EXPECT_TRUE (s.fTCPSegmentsPerSecond and s.fTCPRetransmittedSegmentsPerSecond);
+#endif
+    }
+
+    /*
+     *  A rate is its total's change since the capture before, over the time between them - sent from sent, received from
+     *  received. Before Stroika v3.0d26, on Linux, an interface's received packet rate came from the packets sent.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Network_RatesFromTotals_)
+    {
+        Debug::TraceContextBumper        ctx{"Network_RatesFromTotals_"};
+        Instruments::Network::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Time::TimePointSeconds           start1 = Time::GetTickCount ();
+        NetworkInfo_                     first  = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        Time::TimePointSeconds           end1   = Time::GetTickCount ();
+        IgnoreExceptionsForCall (SendSomePacketsOut_ ()); // so an interface's sent and received rates differ
+        Execution::Sleep (1200ms);
+        Time::TimePointSeconds start2 = Time::GetTickCount ();
+        NetworkInfo_           second = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        Time::TimePointSeconds end2   = Time::GetTickCount ();
+        // each capture read its totals at some moment while it ran, so the time between them is in [shortest, longest]
+        double shortest = (start2 - end1).count ();
+        double longest  = (end2 - start1).count ();
+        auto agree = [&] (const Characters::String& whose, const char* what, optional<uint64_t> total1, optional<uint64_t> total2, optional<double> rate) {
+            if (total1 and total2 and rate and *total1 <= *total2) {
+                double change = static_cast<double> (*total2 - *total1);
+                EXPECT_LE (*rate * shortest, change * 1.000001 + 0.001) << whose << ": " << what;
+                EXPECT_GE (*rate * longest, change * 0.999999 - 0.001) << whose << ": " << what;
+            }
+        };
+        if (first.fInterfaces and second.fInterfaces) {
+            Containers::Mapping<Characters::String, IOStatistics> firstByID;
+            for (const InterfaceInfo& i : *first.fInterfaces) {
+                firstByID.Add (i.fInterface.fInterfaceID, i.fIOStatistics);
+            }
+            for (const InterfaceInfo& i : *second.fInterfaces) {
+                if (optional<IOStatistics> was = firstByID.Lookup (i.fInterface.fInterfaceID)) {
+                    const IOStatistics&       now = i.fIOStatistics;
+                    const Characters::String& id  = i.fInterface.fInterfaceID;
+                    agree (id, "bytes received", was->fTotalBytesReceived, now.fTotalBytesReceived, now.fBytesPerSecondReceived);
+                    agree (id, "bytes sent", was->fTotalBytesSent, now.fTotalBytesSent, now.fBytesPerSecondSent);
+                    agree (id, "packets received", was->fTotalPacketsReceived, now.fTotalPacketsReceived, now.fPacketsPerSecondReceived);
+                    agree (id, "packets sent", was->fTotalPacketsSent, now.fTotalPacketsSent, now.fPacketsPerSecondSent);
                 }
             }
-        }};
-        for (Time::TimePointSeconds until = Time::GetTickCount () + 1s; Time::GetTickCount () < until;) {
-            serverSide.SetTCPNoDelay (true); // takes the socket's write lock, as Shutdown and Close do
         }
-        stop = true;
-        statsReader.join ();
-        EXPECT_EQ (wrongIDs, 0u);
+        if (first.fSummaryIOStatistics and second.fSummaryIOStatistics) {
+            const IOStatistics& was = *first.fSummaryIOStatistics;
+            const IOStatistics& now = *second.fSummaryIOStatistics;
+            agree ("summary"sv, "TCP segments", was.fTotalTCPSegments, now.fTotalTCPSegments, now.fTCPSegmentsPerSecond);
+            agree ("summary"sv, "TCP segments retransmitted", was.fTotalTCPRetransmittedSegments, now.fTotalTCPRetransmittedSegments,
+                   now.fTCPRetransmittedSegmentsPerSecond);
+        }
     }
-}
-
-namespace {
-    // An output stream whose client has gone: each Write fails, as a socket's does once its peer has reset the connection
-    struct ClientGoneStream_ final : Streams::OutputStream::IRep<byte> {
-        bool         fOpen_{true};
-        virtual bool IsSeekable () const override
-        {
-            return false;
-        }
-        virtual void CloseWrite () override
-        {
-            fOpen_ = false;
-        }
-        virtual bool IsOpenWrite () const override
-        {
-            return fOpen_;
-        }
-        virtual Streams::SeekOffsetType GetWriteOffset () const override
-        {
-            return 0;
-        }
-        virtual Streams::SeekOffsetType SeekWrite (Streams::Whence, Streams::SignedSeekOffsetType) override
-        {
-            AssertNotReached (); // not seekable
-            return 0;
-        }
-        virtual void Write (span<const byte>) override
-        {
-            ThrowError (errc::connection_reset);
-        }
-        virtual void Flush () override
-        {
-        }
-    };
 
     /*
-     *  A response small enough to stay in Response's buffer until End meets its gone client only in End's final Flush - and
-     *  End then leaves it aborted, as it promises for any failure (#1269).
+     *  A capture sooner than fMinimumAveragingInterval after the totals the rates are averaged from gives no rates, and leaves
+     *  those totals: so captures closer together than that still give rates, once it has passed - the third of these at the
+     *  latest, 1.2 s after the first (which of them, depends on how long each capture takes).
      */
-    GTEST_TEST (Frameworks_WebServer, Response_EndWhenClientGone_)
+    GTEST_TEST (Frameworks_SystemPerformance, Network_FrequentCapturesStillGetRates_)
     {
-        TraceContextBumper ctx{"Response_EndWhenClientGone_"};
-        Response           response{IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET),
-                                    Streams::OutputStream::Ptr<byte>{MakeSharedPtr<ClientGoneStream_> ()}};
-        response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
-        response.write ("a small body"_k);
-        EXPECT_ANY_THROW (response.End ());
-        EXPECT_TRUE (response.responseCompleted ());
-        EXPECT_TRUE (response.responseAborted ());
+        Debug::TraceContextBumper        ctx{"Network_FrequentCapturesStillGetRates_"};
+        Instruments::Network::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        NetworkInfo_                     info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+        bool                             gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
+            gaveRates = gaveRates or (info.fSummaryIOStatistics and info.fSummaryIOStatistics->fBytesPerSecondReceived);
+        }
+        if (info.fSummaryIOStatistics and info.fSummaryIOStatistics->fTotalBytesReceived) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+        }
     }
 }
 
 namespace {
     /*
-     *  A FileSystemRequestHandler's fallback file - served for a path with no file - gets its own cache rule, not the rule for
-     *  the path asked for: index.html, served for a missing assets/x.js, is not cached as an immutable x.js (#1253).
+     *  Each instrument's rates, as the Network one's (@see Network_FrequentCapturesStillGetRates_): captures closer together
+     *  than fMinimumAveragingInterval still give rates, once it has passed.
+     *
+     *  Before Stroika v3.0d26 the CPU instrument measured that interval in the CPU time counted, summed over all cores (on Linux,
+     *  in clock ticks): so on Linux even a capture soon after the one before gave rates, averaged over that little time.
      */
-    GTEST_TEST (Frameworks_WebServer, FileSystemRequestHandler_FallbackFileCacheRule_)
+    GTEST_TEST (Frameworks_SystemPerformance, CPU_FrequentCapturesStillGetRates_)
     {
-        TraceContextBumper           ctx{"FileSystemRequestHandler_FallbackFileCacheRule_"};
-        IO::FileSystem::ScopedTmpDir site{"FileSystemRequestHandler_FallbackFileCacheRule_"};
-        filesystem::create_directory (filesystem::path{site} / "assets");
-        ofstream{filesystem::path{site} / "index.html"} << "the index";
-        ofstream{filesystem::path{site} / "assets" / "app-1a2b.js"} << "the app";
-        const CacheControl                      kNoCache{.fCacheability = CacheControl::eNoCache};
-        const FileSystemRequestHandler::Options kOptions{
-            .fCacheControlSettings = Sequence<pair<RegularExpression, CacheControl>>{{"assets/.+"_RegEx, CacheControl::kImmutable},
-                                                                                     {RegularExpression::kAny, kNoCache}},
-            .fFallbackFile         = "index.html"};
-        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
-                                 Sequence<Route>{Route{RegularExpression::kAny, FileSystemRequestHandler{site, kOptions}}}};
-        try {
-            auto check = [] (const String& path, const String& expectedBody, const CacheControl& expectedCacheControl) {
-                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, path, {});
-                EXPECT_EQ (r.GetDataTextInputStream ().ReadAll (), expectedBody) << path;
-                EXPECT_EQ (r.GetHeaders ().cacheControl (), expectedCacheControl) << path;
-            };
-            check ("/assets/app-1a2b.js"sv, "the app"sv, CacheControl::kImmutable);
-            check ("/assets/app-9z8y.js"sv, "the index"sv, kNoCache); // no such file: the fallback, with its own rule
-            check ("/devices"sv, "the index"sv, kNoCache);
+        Debug::TraceContextBumper ctx{"CPU_FrequentCapturesStillGetRates_"};
+        // a process's first CPU capture can be slow (a Debug build reads the CPU configuration then): so none timed below is
+        (void)Instruments::CPU::Instrument{}.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        Instruments::CPU::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Time::TimePointSeconds       start = Time::GetTickCount ();
+        Instruments::CPU::Info       info  = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        Execution::Sleep (600ms);
+        info = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+        if (Time::GetTickCount () - start < 1s) { // else this machine is too slow to tell
+            EXPECT_FALSE (info.fTotalCPUUsage.has_value ()) << "a rate averaged over less than 1 s";
         }
-        catch (const RequiredComponentMissingException&) {
-            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        bool gaveRates = info.fTotalCPUUsage.has_value ();
+        for (int i = 0; i < 3; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
+            gaveRates = gaveRates or info.fTotalCPUUsage.has_value ();
+        }
+#if qStroika_Platform_Linux or qStroika_Platform_Windows // elsewhere it gives no CPU usage at all
+        EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+#endif
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Filesystem_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper           ctx{"Filesystem_FrequentCapturesStillGetRates_"};
+        Instruments::Filesystem::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        (void)instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
+        bool hadIOTotals = false;
+        bool gaveRates   = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            Instruments::Filesystem::Info info = instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
+            for (const auto& fs : info.fMountedFilesystems) {
+                if (fs.fValue.fCombinedIOStats and fs.fValue.fCombinedIOStats->fBytesTransferred) {
+                    hadIOTotals = true;
+                    gaveRates   = gaveRates or fs.fValue.fCombinedIOStats->fQLength.has_value ();
+                }
+            }
+        }
+        if (hadIOTotals) { // else no volume has any (as in a container, which has no device node for a volume)
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave a queue length";
+        }
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Memory_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper       ctx{"Memory_FrequentCapturesStillGetRates_"};
+        Instruments::Memory::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Instruments::Memory::Info       info = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
+        EXPECT_FALSE (info.fPaging.fMinorPageFaultsPerSecond.has_value ()) << "a rate from the first capture, with nothing to average from";
+        bool gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            Execution::Sleep (600ms);
+            info      = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
+            gaveRates = gaveRates or info.fPaging.fMinorPageFaultsPerSecond.has_value ();
+        }
+        if (info.fPaging.fMinorPageFaultsSinceBoot) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
+        }
+    }
+
+    GTEST_TEST (Frameworks_SystemPerformance, Process_FrequentCapturesStillGetRates_)
+    {
+        Debug::TraceContextBumper     ctx{"Process_FrequentCapturesStillGetRates_"};
+        const Execution::pid_t        self = Execution::GetCurrentProcessID ();
+        Instruments::Process::Options options;
+        options.fRestrictToPIDs = Containers::Set<Execution::pid_t>{self};
+        Instruments::Process::Instrument instrument{options}; // averaging over at least 1s (Options::fMinimumAveragingInterval)
+        Instruments::Process::Info       info      = instrument.CaptureOneMeasurement<Instruments::Process::Info> ();
+        bool                             gaveRates = false;
+        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+            for (Time::TimePointSeconds until = Time::GetTickCount () + 600ms; Time::GetTickCount () < until;) {
+                // busy, so this process has CPU time to average
+            }
+            info = instrument.CaptureOneMeasurement<Instruments::Process::Info> ();
+            if (optional<Instruments::Process::ProcessType> p = info.Lookup (self)) {
+                gaveRates = gaveRates or p->fAverageCPUTimeUsed.has_value ();
+            }
+        }
+        if (optional<Instruments::Process::ProcessType> p = info.Lookup (self); p and p->fTotalCPUTimeEverUsed) { // else the platform gives no totals
+            EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
         }
     }
 }

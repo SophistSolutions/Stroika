@@ -163,7 +163,7 @@ namespace Stroika::Foundation::Containers::Concrete {
                  *  [1, 2, 6, 7] produced [1, 3, 4, 5, 2, 6, 7]. It applied to a single-element Insert () just
                  *  as much as to a span. Nothing caught it because this branch is only reached for
                  *  0 < at < size () - both ends are special-cased above - and no test inserted into the
-                 *  middle of a linked-list-backed Sequence until Tests/21 grew one.
+                 *  middle of a linked-list-backed Sequence until the Sequence test grew one.
                  */
                 size_t remaining = at;
                 for (typename DataStructureImplType_::ForwardIterator it{&fData_}; not it.AtEnd (); ++it) {

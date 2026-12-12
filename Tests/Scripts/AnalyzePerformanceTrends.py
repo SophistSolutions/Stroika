@@ -4,7 +4,7 @@
     Tests/Scripts/AnalyzePerformanceTrends.py [CURRENT.txt]
 
 (on Windows invoke via 'py' - plain 'python'/'python3' resolve to the Microsoft Store alias and fail.
-CURRENT.txt is a PerformanceDump.txt, or the stdout of 'Test52 --show -x 15'.)
+CURRENT.txt is a PerformanceDump.txt, or the performance test's stdout, run with --show -x 15.)
 
 WHY THIS IS MORE TRUSTWORTHY THAN COMPARING TWO DUMPS: a PERFORMANCE_SCORE is comparison/baseline
 measured in the same run on the same box, so it is self-normalising - the machine cancels out. What it

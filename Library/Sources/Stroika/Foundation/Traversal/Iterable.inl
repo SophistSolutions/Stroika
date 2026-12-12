@@ -442,7 +442,7 @@ namespace Stroika::Foundation::Traversal {
         /*
          *  FAST PATH - when BOTH sides can be seen as contiguous runs of T, compare them as spans instead of
          *  advancing two Stroika iterators in lockstep. Per-element virtual iteration measures ~6ns for int
-         *  and ~12ns for String ('Test52 --show --orderby-probe', the "non-copying consumer shape" entries);
+         *  and ~12ns for String (the performance test, run with --show --orderby-probe, the "non-copying consumer shape" entries);
          *  a span walk pays none of it, which is a 46x/13x saving on a comparison that copies nothing. And
          *  where T is trivially comparable, dropping the predicate lets the standard library collapse the
          *  whole thing to a memcmp.

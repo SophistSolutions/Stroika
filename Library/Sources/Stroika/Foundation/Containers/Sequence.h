@@ -739,7 +739,7 @@ namespace Stroika::Foundation::Containers {
      *
      *          o   OrderBy () MUST copy - it returns a new sorted Sequence and does not touch the
      *              receiver - so an in-place hook can only remove the INTERMEDIATE vector, never the
-     *              copy itself. Measured (Test52, Release, N=1000): OrderBy () costs 10.78us against a
+     *              copy itself. Measured (the performance test, Release, N=1000): OrderBy () costs 10.78us against a
      *              floor of 10.31us for 'memcpy the vector + std::stable_sort', ie it is already within
      *              4.6% of the best achievable, and the intermediate copy specifically is 1.1% of it.
      *              The old 1.85x was real when that copy walked Iterable<T>'s virtuals at ~11.7ns per

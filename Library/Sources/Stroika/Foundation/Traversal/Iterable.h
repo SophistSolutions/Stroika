@@ -1223,7 +1223,7 @@ namespace Stroika::Foundation::Traversal {
          *          it keeps working when the unspecified overload starts choosing for itself.
          *
          *  \note   Measurements so far say sequential, which is why the unspecified overload picks it: ePar
-         *          cost 2.08x on Sequence<int> and 1.81x on Iterable<int> (run 'Test52 --show --orderby-probe').
+         *          cost 2.08x on Sequence<int> and 1.81x on Iterable<int> (the performance test, run with --show --orderby-probe).
          *          That is N=1000, one machine, int elements - parallel should win at some larger N, but the
          *          crossover is UNMEASURED, so there is no honest threshold to code yet. A size sweep is what
          *          would replace this eSeq with a real heuristic.
@@ -1828,7 +1828,7 @@ namespace Stroika::Foundation::Traversal {
          *  Lets an algorithm take a bulk-memory fast path (memcpy, std::ranges over a span, ...) instead of
          *  walking the Iterable one element at a time through virtual calls. That difference is not small:
          *  measured at ~0.06ns/element to copy an int through a span versus ~11ns/element through
-         *  Iterable<T>'s iterators ('Test52 --show', the As<vector<int>> entry).
+         *  Iterable<T>'s iterators (the performance test's --show, the As<vector<int>> entry).
          *
          *  Defaults to nullopt, so this is purely additive - a backend that does not override it keeps
          *  working, just without the fast path. Every caller must therefore have a working slow path.

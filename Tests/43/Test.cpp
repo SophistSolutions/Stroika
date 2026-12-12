@@ -1,70 +1,44 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::IO::Network
+//  TEST    Foundation::Execution::Other
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <cstring>
-#include <filesystem>
+#include <atomic>
+#include <cstdio>
+#include <cstdlib>
 #include <iostream>
+#include <mutex>
+#include <optional>
+#include <thread>
 
-#if qStroika_Platform_POSIX
-#include <cstddef>
-#include <fcntl.h>
-#include <ifaddrs.h>
-#include <net/if.h>
-#include <netinet/in.h>
-#include <sys/resource.h>
-#include <sys/select.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#if qStroika_Platform_Linux
-#include <net/if_arp.h>
-#include <netpacket/packet.h>
-#elif qStroika_Platform_MacOS
-#include <net/if_dl.h>
-#endif
-#elif qStroika_Platform_Windows
-#include <WinSock2.h>
-
-#include <WS2tcpip.h>
-#include <iphlpapi.h>
-#endif
-
-#include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Mapping.h"
-#include "Stroika/Foundation/Containers/Sequence.h"
-#include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/Common/Locale.h"
+#include "Stroika/Foundation/Common/SystemConfiguration.h"
+#include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
+#include "Stroika/Foundation/DataExchange/OptionsFile.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
-#include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Debug/Trace.h"
-#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Async.h"
+#include "Stroika/Foundation/Execution/CPUAffinity.h"
+#include "Stroika/Foundation/Execution/CallbackRegistry.h"
+#include "Stroika/Foundation/Execution/CommandLine.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#include "Stroika/Foundation/Execution/Function.h"
+#include "Stroika/Foundation/Execution/IntervalTimer.h"
+#include "Stroika/Foundation/Execution/LazyInitialized.h"
+#include "Stroika/Foundation/Execution/Logger.h"
 #include "Stroika/Foundation/Execution/Module.h"
+#include "Stroika/Foundation/Execution/ModuleGetterSetter.h"
+#include "Stroika/Foundation/Execution/PIDLoop.h"
+#include "Stroika/Foundation/Execution/ProcessRunner.h"
+#include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
-#include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
-#include "Stroika/Foundation/Execution/WaitForIOReady.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
-#include "Stroika/Foundation/IO/Network/CIDR.h"
-#include "Stroika/Foundation/IO/Network/ConnectionOrientedMasterSocket.h"
-#include "Stroika/Foundation/IO/Network/ConnectionOrientedStreamSocket.h"
-#include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
-#include "Stroika/Foundation/IO/Network/DNS.h"
-#include "Stroika/Foundation/IO/Network/Interface.h"
-#include "Stroika/Foundation/IO/Network/InterfaceIndex.h"
-#include "Stroika/Foundation/IO/Network/LinkMonitor.h"
-#include "Stroika/Foundation/IO/Network/Listener.h"
-#include "Stroika/Foundation/IO/Network/Neighbors.h"
-#include "Stroika/Foundation/IO/Network/SocketStream.h"
-#include "Stroika/Foundation/IO/Network/SystemFirewall.h"
-#include "Stroika/Foundation/IO/Network/URI.h"
-#include "Stroika/Foundation/Memory/Optional.h"
-#include "Stroika/Foundation/Memory/StackBuffer.h"
-#include "Stroika/Foundation/Streams/BinaryToText.h"
-#include "Stroika/Foundation/Streams/TextToBinary.h"
+#include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
@@ -72,2058 +46,1376 @@
 using std::byte;
 
 using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Characters::Literals;
-using namespace Stroika::Foundation::IO;
-using namespace Stroika::Foundation::IO::Network;
+using namespace Stroika::Foundation::Characters;
+using namespace Stroika::Foundation::Containers;
+using namespace Stroika::Foundation::Execution;
 
 using namespace Stroika::Frameworks;
 
+namespace {
+    // given kArgumentsChild_ then kNotInCodePage_, main runs as CommandLineFromMain_'s child (ArgumentsChild_). No narrow
+    // code page but UTF-8 holds that argument whole - and Windows gives main its arguments converted to the code page
+    constexpr string_view kArgumentsChild_ = "--Stroika-Tests-CommandLine-Child"sv;
+    const String          kNotInCodePage_{u"Zo\u00EB-\u03A9-\U0001F600"};
+}
+
 #if qStroika_HasComponent_googletest
+// must be tested before main, so cannot call directly below
 namespace {
-    namespace Test1_URI_ {
-        namespace Private_ {
-            void TestHostParsing_ ()
-            {
-                Debug::TraceContextBumper ctx{"Test1_URI_::Private_::TestHostParsing_"};
-                using UniformResourceIdentification::Host;
-                EXPECT_EQ ((Host{Network::V4::kLocalhost}.As<String> (Host::ePCTEncoded)), "127.0.0.1"sv);
-                EXPECT_EQ ((Host{InternetAddress{169, 254, 0, 1}}.As<String> (Host::ePCTEncoded)), "169.254.0.1"sv);
-                EXPECT_EQ ((Host{InternetAddress{"fe80::44de:4247:5b76:ddc9"}}.As<String> (Host::ePCTEncoded)), "[fe80::44de:4247:5b76:ddc9]"sv);
-                EXPECT_EQ ((Host::Parse ("[fe80::44de:4247:5b76:ddc9]"sv).AsInternetAddress ()), (InternetAddress{"fe80::44de:4247:5b76:ddc9"sv}));
-                EXPECT_EQ ((Host{"www.sophists.com"}.As<String> (Host::ePCTEncoded)), "www.sophists.com"sv);
-                EXPECT_EQ ((Host{"hello mom"}.As<String> (Host::ePCTEncoded)), "hello%20mom"sv);
-                // each UTF-8 byte of a character that is not ASCII is one %xx
-                EXPECT_EQ ((Host{u"zo\u00EB"}.As<String> (Host::ePCTEncoded)), "zo%c3%ab"sv);
-                EXPECT_EQ ((Host::Parse ("zo%c3%ab")), (Host{u"zo\u00EB"}));
-                EXPECT_EQ ((Host::Parse ("hello%20mom")), (Host{"hello mom"}));
-                {
-                    // negative tests - must throw
-                    try {
-                        (void)Host::Parse ("%%%");
-                        EXPECT_TRUE (false); // must throw
-                    }
-                    catch (const runtime_error&) {
-                    }
-                    try {
-                        (void)Host::Parse (L"%a");
-                        EXPECT_TRUE (false); // must throw
-                    }
-                    catch (const runtime_error&) {
-                    }
-                    try {
-                        (void)Host::Parse (L"%ag");
-                        EXPECT_TRUE (false); // must throw
-                    }
-                    catch (const runtime_error&) {
-                    }
-                }
-            }
-            void SimpleURITests_ ()
-            {
-                using IO::Network::UniformResourceIdentification::SchemeType;
-                Debug::TraceContextBumper ctx{"Test1_URI_::Private_::SimpleURITests_"};
-                {
-                    IO::Network::URI uri = IO::Network::URI::Parse ("http://localhost:1234");
-                    EXPECT_TRUE (uri.GetAuthority ()->GetHost ()->AsRegisteredName () == "localhost");
-                    EXPECT_TRUE (uri.GetAuthority ()->GetPort () == 1234);
-                    EXPECT_TRUE (uri.As<String> () == "http://localhost:1234");
-                }
-                {
-                    IO::Network::URI uri = IO::Network::URI::Parse ("localhost:1234");
-                    EXPECT_TRUE (not uri.GetAuthority ().has_value ()); // treated as a scheme
-                    EXPECT_TRUE (uri.As<String> () == "localhost:1234");
-                }
-                {
-                    IO::Network::URI uri = IO::Network::URI::Parse ("http://www.ics.uci.edu/pub/ietf/uri/#Related");
-                    EXPECT_TRUE (uri.GetAuthority ()->GetHost ()->AsRegisteredName () == "www.ics.uci.edu");
-                    DbgTrace ("X={}"_f, uri);
-                    EXPECT_EQ (uri.As<String> (), "http://www.ics.uci.edu/pub/ietf/uri/#Related");
-                }
-                {
-                    IO::Network::URI uri = IO::Network::URI::Parse ("/uri/#Related");
-                    EXPECT_TRUE (not uri.GetAuthority ().has_value ());
-                    EXPECT_EQ (uri.As<String> (), "/uri/#Related");
-                }
-                {
-                    // This behavior appears to meet the needs of my URL::eStroikaPre20a50BackCompatMode tests - so may work for Stroika - just replace its use with URI -- LGP 2019-04-04
-                    // AT LEAST CLOSE - I THINK I CAN COME UP WITH CHEATSHEET TO MAP NAMES (like GetRElPath to GetPath () - but does it handle leading slash same?)
-                    IO::Network::URI uri = IO::Network::URI::Parse ("dyn:/StyleSheet.css?ThemeName=Cupertino");
-                    EXPECT_TRUE (*uri.GetScheme () == SchemeType{"dyn"sv});
-                    EXPECT_TRUE (not uri.GetAuthority ().has_value ());
-                    EXPECT_TRUE (uri.GetPath () == "/StyleSheet.css");
-                    EXPECT_TRUE (uri.GetQuery<String> () == "ThemeName=Cupertino");
-                    EXPECT_TRUE (uri.GetQuery ()->operator() ("ThemeName") == "Cupertino");
-                }
-                {
-                    IO::Network::URI uri = IO::Network::URI::Parse ("HTTPS://www.MICROSOFT.com/Path");
-                    EXPECT_TRUE (uri.Normalize ().As<String> () == "https://www.microsoft.com/Path");
-                }
-                {
-                    URI base{"http://www.sophists.com"};
-                    EXPECT_TRUE (base.Combine (URI{"/blag/foo.icon"}).As<String> () == "http://www.sophists.com/blag/foo.icon");
-                }
-                {
-                    URI base{"http://www.sophists.com/"};
-                    EXPECT_TRUE (base.Combine (URI{"/blag/foo.icon"}).As<String> () == "http://www.sophists.com/blag/foo.icon");
-                }
-            }
-            void Test_Reference_Resolution_Examples_From_RFC_3986_ ()
-            {
-                Debug::TraceContextBumper ctx{"Test1_URI_::Private_::Test_Reference_Resolution_Examples_From_RFC_3986_"};
-                // tests from https://tools.ietf.org/html/rfc3986#section-5.4
-                URI base = URI::Parse ("http://a/b/c/d;p?q");
+    int TestAtomicInitializedCoorectly_ ();
+    static int sIgnoredTestValue_ = TestAtomicInitializedCoorectly_ (); // if using static constructors, this will be called before sAtomicBoolNotInitializedTilAfterStaticInitizers_
 
-                // https://tools.ietf.org/html/rfc3986#section-5.4.1
-                EXPECT_TRUE (base.Combine (URI::Parse ("g:h")).As<String> () == "g:h");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g")).As<String> () == "http://a/b/c/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("./g")).As<String> () == "http://a/b/c/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("/g")).As<String> () == "http://a/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("//g")).As<String> () == "http://g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("?y")).As<String> () == "http://a/b/c/d;p?y");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g?y")).As<String> () == "http://a/b/c/g?y");
-                EXPECT_TRUE (base.Combine (URI::Parse ("#s")).As<String> () == "http://a/b/c/d;p?q#s");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g#s")).As<String> () == "http://a/b/c/g#s");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g?y#s")).As<String> () == "http://a/b/c/g?y#s");
-                EXPECT_TRUE (base.Combine (URI::Parse (";x")).As<String> () == "http://a/b/c/;x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g;x")).As<String> () == "http://a/b/c/g;x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("")).As<String> () == "http://a/b/c/d;p?q");
-                EXPECT_TRUE (base.Combine (URI::Parse (".")).As<String> () == "http://a/b/c/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("./")).As<String> () == "http://a/b/c/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("..")).As<String> () == "http://a/b/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../")).As<String> () == "http://a/b/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../g")).As<String> () == "http://a/b/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../..")).As<String> () == "http://a/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../../")).As<String> () == "http://a/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../../g")).As<String> () == "http://a/g");
-
-                // https://tools.ietf.org/html/rfc3986#section-5.4.2 Abnormal Examples
-                EXPECT_TRUE (base.Combine (URI::Parse ("../../../g")).As<String> () == "http://a/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("../../../../g")).As<String> () == "http://a/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("/./g")).As<String> () == "http://a/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("/../g")).As<String> () == "http://a/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g.")).As<String> () == "http://a/b/c/g.");
-                EXPECT_TRUE (base.Combine (URI::Parse (".g")).As<String> () == "http://a/b/c/.g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g..")).As<String> () == "http://a/b/c/g..");
-                EXPECT_TRUE (base.Combine (URI::Parse ("..g")).As<String> () == "http://a/b/c/..g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("./../g")).As<String> () == "http://a/b/g");
-                EXPECT_TRUE (base.Combine (URI::Parse ("./g/.")).As<String> () == "http://a/b/c/g/");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g/./h")).As<String> () == "http://a/b/c/g/h");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g/../h")).As<String> () == "http://a/b/c/h");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g;x=1/./y")).As<String> () == "http://a/b/c/g;x=1/y");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g;x=1/../y")).As<String> () == "http://a/b/c/y");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g?y/./x")).As<String> () == "http://a/b/c/g?y/./x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g?y/../x")).As<String> () == "http://a/b/c/g?y/../x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g#s/./x")).As<String> () == "http://a/b/c/g#s/./x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("g#s/../x")).As<String> () == "http://a/b/c/g#s/../x");
-                EXPECT_TRUE (base.Combine (URI::Parse ("http:g")).As<String> () == "http:g"); // strict interpretation "for strict parsers"
-            }
-            void TestEmptyURI_ ()
-            {
-                Debug::TraceContextBumper ctx{"TestEmptyURI_"};
-                {
-                    URI u{};
-                    EXPECT_EQ (u.As<String> (), "");
-                }
-                {
-                    URI u{""};
-                    EXPECT_EQ (u.As<String> (), "");
-                }
-                {
-                    URI u{" "};
-                    EXPECT_EQ (u.As<String> (URI::ePCTEncoded), "%20"); // @todo REVIEW SPEC- urlparse(' ').geturl () produces space, but I think this makes more sense
-                    EXPECT_EQ (u.As<String> (URI::eDecoded), " ");
-                    EXPECT_EQ (u.GetPath (), " ");
-                }
-            }
-            void TestSamplesFromPythonURLParseDocs_ ()
-            {
-                Debug::TraceContextBumper ctx{"TestSamplesFromPythonURLParseDocs_"};
-                using namespace IO::Network::UniformResourceIdentification;
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urlparse
-                     *      o = urlparse('http://www.cwi.nl:80/%7Eguido/Python.html')
-                     *      o.scheme
-                     *      o.port
-                     *      o.geturl ()
-                     */
-                    auto o = URI{"http://www.cwi.nl:80/%7Eguido/Python.html"};
-                    EXPECT_TRUE (o.GetScheme () == SchemeType{"http"});
-                    EXPECT_TRUE (o.GetAuthority ()->GetPort () == 80);
-                    // NOTE - here python emits '%7Eguido' instead of '~guido'. However, according to
-                    // https://tools.ietf.org/html/rfc3986#section-2.3, '~' - %7E - is an unreserved character, and
-                    // so Stroika does NOT encode it.
-                    EXPECT_TRUE (o.As<string> () == "http://www.cwi.nl:80/~guido/Python.html");
-                }
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urlparse
-                     *      o = urlparse('//www.cwi.nl:80/%7Eguido/Python.html')
-                     *      o.scheme
-                     *      o.netloc
-                     *      o.path
-                     *      o.query
-                     *      o.fragment
-                     */
-                    auto o = URI{"//www.cwi.nl:80/%7Eguido/Python.html"};
-                    EXPECT_TRUE (o.GetScheme () == nullopt);
-                    EXPECT_TRUE (o.GetAuthority () == Authority::Parse ("www.cwi.nl:80"));
-                    EXPECT_TRUE (o.GetPath () == "/~guido/Python.html");
-                    EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
-                    EXPECT_TRUE (o.As<string> () == "//www.cwi.nl:80/~guido/Python.html");
-                }
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urlparse
-                     *      o = urlparse('www.cwi.nl/%7Eguido/Python.html')
-                     *      o.scheme
-                     *      o.netloc
-                     *      o.path
-                     *      o.query
-                     *      o.fragment
-                     */
-                    auto o = URI{"www.cwi.nl/%7Eguido/Python.html"};
-                    EXPECT_TRUE (o.GetScheme () == nullopt);
-                    EXPECT_TRUE (o.GetAuthority () == nullopt);
-                    EXPECT_TRUE (o.GetPath () == "www.cwi.nl/~guido/Python.html"); // again, differ from python because our getPath returns decoded string
-                    EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
-                    EXPECT_TRUE (o.As<string> () == "www.cwi.nl/~guido/Python.html"); // again, differ from python because %7E (~) is unreserved character
-                }
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urlparse
-                     *      o = urlparse('help/Python.html')
-                     *      o.scheme
-                     *      o.netloc
-                     *      o.path
-                     *      o.query
-                     *      o.fragment
-                     */
-                    auto o = URI{"help/Python.html"};
-                    EXPECT_TRUE (o.GetScheme () == nullopt);
-                    EXPECT_TRUE (o.GetAuthority () == nullopt);
-                    EXPECT_TRUE (o.GetPath () == "help/Python.html");
-                    EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
-                    EXPECT_TRUE (o.As<string> () == "help/Python.html");
-                }
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urljoin
-                     *      urljoin('http://www.cwi.nl/%7Eguido/Python.html', 'FAQ.html')
-                     */
-                    auto o = URI{"http://www.cwi.nl/%7Eguido/Python.html"}.Combine (URI{"FAQ.html"});
-                    EXPECT_TRUE (o.As<string> () == "http://www.cwi.nl/~guido/FAQ.html"); // again, differ from python because %7E (~) is unreserved character
-                }
-                {
-                    /*
-                     *  From https://docs.python.org/2/library/urlparse.html
-                     *      from urlparse import urljoin
-                     *      urljoin('http://www.cwi.nl/%7Eguido/Python.html', '//www.python.org/%7Eguido')
-                     */
-                    auto o = URI{"http://www.cwi.nl/%7Eguido/Python.html"}.Combine (URI{"//www.python.org/%7Eguido"});
-                    EXPECT_TRUE (o.As<string> () == "http://www.python.org/~guido"); // again, differ from python because %7E (~) is unreserved character
-                }
-            }
-            void Test_PatternUsedInHealthFrame_ ()
-            {
-                Debug::TraceContextBumper ctx{"Test_PatternUsedInHealthFrame_"};
-                using namespace IO::Network::UniformResourceIdentification;
-                {
-                    auto o = URI{"dyn:/Reminders/Home.htm"};
-                    EXPECT_TRUE (o.GetScheme () == SchemeType{"dyn"});
-                    EXPECT_TRUE (o.GetPath () == "/Reminders/Home.htm");
-                }
-                {
-                    auto o = URI{"dyn:/StyleSheet.css?ThemeName=Cupertino"};
-                    EXPECT_TRUE (o.GetScheme () == SchemeType{"dyn"});
-                    EXPECT_TRUE (o.GetPath () == "/StyleSheet.css");
-                    EXPECT_TRUE ((*o.GetQuery<Query> ()) ("ThemeName") == "Cupertino");
-                }
-            }
-            void Test_RegressionDueToBugInCompareURIsC20Spaceship_ ()
-            {
-                Debug::TraceContextBumper ctx{"Test_RegressionDueToBugInCompareURIsC20Spaceship_"};
-                URI                       fred = URI{"http://abc.com/bar"};
-                if (fred) {
-                    // make sure operator bool working
-                }
-                else {
-                    EXPECT_TRUE (false);
-                }
-                for (URI u : {URI{"http://httpbin.org/get"}, URI{"http://www.google.com"}, fred, URI{"http://www.cnn.com"}}) {
-                    auto schemeAndAuthority = fred.GetSchemeAndAuthority ();
-                    URI  fURL_              = u;
-                    URI  newURL             = u;
-                    newURL.SetScheme (schemeAndAuthority.GetScheme ());
-                    newURL.SetAuthority (schemeAndAuthority.GetAuthority ());
-                    auto b1 = (fURL_ == newURL);
-                    auto b2 = (fURL_ < newURL);
-                    auto b3 = (fURL_ > newURL);
-                    auto b4 = (fURL_ != newURL);
-                    EXPECT_TRUE (b1 != b4);
-                    EXPECT_TRUE (b2 != b3 or b1);
-                }
-            }
-            void Test_UPNPBadURIIPv6_ ()
-            {
-                // Test case for fix: https://github.com/SophistSolutions/Stroika/issues/1089 (STK-957)
-                {
-                    using namespace IO::Network::UniformResourceIdentification;
-                    // Sub-problem where original bug lies
-                    try {
-                        optional<Authority> authority = Authority::Parse ("[fe80::354f:9016:fed2:8b9b]:2869"sv);
-                        EXPECT_TRUE (authority->GetPort () == 2869);
-                        EXPECT_TRUE (authority->GetHost () == InternetAddress{"fe80::354f:9016:fed2:8b9b"sv});
-                    }
-                    catch (...) {
-                        EXPECT_TRUE (false); // not reached - valid parse
-                    }
-                }
-                try {
-                    auto uri = URI::Parse ("http://[fe80::354f:9016:fed2:8b9b]:2869/upnphost/udhisapi.dll?content=uuid:4becec11-428e-46e0-801b-9b293cf1d2c7"sv);
-                    EXPECT_TRUE (uri.GetAuthority ()->GetPort () == 2869);
-                    EXPECT_TRUE (uri.GetAuthority ()->GetHost () == InternetAddress{"fe80::354f:9016:fed2:8b9b"sv});
-                    EXPECT_TRUE (uri.GetAbsPath () == "/upnphost/udhisapi.dll"sv);
-                }
-                catch (...) {
-                    EXPECT_TRUE (false); // not reached - valid parse
-                }
-                try {
-                    auto uri = URI::Parse ("http://[fe80::354f:9016:fed2:8b9b"sv);
-                    EXPECT_TRUE (false); // not reached - invalid URL
-                }
-                catch (...) {
-                    // GOOD - sb exception
-                }
-            }
-            void Test_SetScheme_ ()
-            {
-                URI u;
-                u.SetScheme (URI::SchemeType{"http"});
-            }
-            void Test_roundtrip_IPV6NumericHostname_ ()
-            {
-                String v                 = "http://[::1]:{}/"_f(9080);
-                URI    ShowAsExternalURI = v;
-                EXPECT_EQ (ShowAsExternalURI.As<String> (), "http://[::1]:9080/");
-            }
-            void TestNotPCTEncodingColonOnURLPath_ ()
-            {
-                // From https://www.ietf.org/rfc/rfc2396.txt pchar         = unreserved | escaped | ":" | "@" | "&" | "=" | "+" | "$" | ","
-                {
-                    // uri='https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent'
-                    URI u{"https://generativelanguage.googleapis.com/v1/models/gemini-pro:generateContent"sv};
-                    EXPECT_EQ (u.GetAuthorityRelativeResource (), "/v1/models/gemini-pro:generateContent"sv); // Don't PCT-encode the :
-                }
-                {
-                    URI u{"https://generativelanguage.googleapis.com/v1/models/gemini-pro&generateContent"sv};
-                    EXPECT_EQ (u.GetAuthorityRelativeResource (), "/v1/models/gemini-pro&generateContent"sv); // &
-                }
-                {
-                    URI u{"https://generativelanguage.googleapis.com/v1/models/gemini-pro+generateContent"sv};
-                    EXPECT_EQ (u.GetAuthorityRelativeResource (), "/v1/models/gemini-pro+generateContent"sv); // +
-                }
-                {
-                    URI u{"https://generativelanguage.googleapis.com/v1/models/gemini-pro$generateContent"sv};
-                    EXPECT_EQ (u.GetAuthorityRelativeResource (), "/v1/models/gemini-pro$generateContent"sv); // $
-                }
-            }
-        }
+    atomic<bool> sAtomicBoolNotInitializedTilAfterStaticInitizers_{true}; // for calls before start of or after end of main ()
+    int          TestAtomicInitializedCoorectly_ ()
+    {
+        EXPECT_TRUE (sAtomicBoolNotInitializedTilAfterStaticInitizers_);
+        return 1;
     }
 }
 
-GTEST_TEST (Foundation_IO_Network, Test1_URI_)
-{
-    Debug::TraceContextBumper ctx{"Test1_URI_::DoTests"};
-    using namespace Test1_URI_;
-    Private_::TestHostParsing_ ();
-    Private_::SimpleURITests_ ();
-    Private_::Test_Reference_Resolution_Examples_From_RFC_3986_ ();
-    Private_::TestEmptyURI_ ();
-    Private_::TestSamplesFromPythonURLParseDocs_ ();
-    Private_::Test_PatternUsedInHealthFrame_ ();
-    Private_::Test_RegressionDueToBugInCompareURIsC20Spaceship_ ();
-    Private_::Test_UPNPBadURIIPv6_ ();
-    Private_::Test_SetScheme_ ();
-    Private_::Test_roundtrip_IPV6NumericHostname_ ();
-    Private_::TestNotPCTEncodingColonOnURLPath_ ();
-}
-
-/*
- *  URI::ToString masks what is likely secret by default - the password in its user info, its query's and fragment's values -
- *  and shows it all given eShowSensitiveData, through what holds a URI too (Characters::SensitiveData)
- */
-GTEST_TEST (Foundation_IO_Network, URI_ToStringMasksSecrets_)
-{
-    using Characters::eShowSensitiveData;
-    URI u{"http://user:password@host:8080/p?apiKey=k&page=2#f"};
-    EXPECT_EQ (u.ToString (), "http://user:*@host:8080/p?apiKey=*&page=*#*");
-    EXPECT_EQ (Characters::ToString (u), u.ToString ());
-    EXPECT_EQ (u.ToString (eShowSensitiveData), "http://user:password@host:8080/p?apiKey=k&page=2#f");
-    EXPECT_EQ (URI{"http://user@host/"}.ToString (), "http://user@host/"); // a user name alone is no secret
-    EXPECT_EQ (URI{"http://host/p?flag"}.ToString (), "http://host/p?*");
-    EXPECT_EQ (u.GetAuthority ()->GetUserInfo ()->ToString (), "user:*");
-    EXPECT_EQ (u.GetAuthority ()->GetUserInfo ()->ToString (eShowSensitiveData), "user:password");
-    URI::Query q{"apiKey=k&page=2"sv};
-    EXPECT_TRUE (q.ToString ().Contains ("{apiKey: *}"sv)) << q.ToString ();
-    EXPECT_TRUE (q.ToString (eShowSensitiveData).Contains ("{apiKey: k}"sv)) << q.ToString (eShowSensitiveData);
-    EXPECT_FALSE (Characters::ToString (Containers::Sequence<URI>{u}).Contains ("password"sv));
-    EXPECT_TRUE (Characters::ToString (Containers::Sequence<URI>{u}, eShowSensitiveData).Contains ("password"sv));
-    EXPECT_TRUE (Characters::ToString (optional<URI>{u}, eShowSensitiveData).Contains ("password"sv));
-}
-
-/*
- *  A Query keeps its fields in order, so editing one - AddField, RemoveFieldIfAny - changes the query string only there (a
- *  signed URL, or a cache keyed by URL, depends on it); comparing ignores the order
- */
-GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsFieldOrder_)
-{
-    URI        u{"http://host/p?q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"};
-    URI::Query q = *u.GetQuery ();
-    EXPECT_EQ (q.ComputeQueryString (), *u.GetQuery<String> ());
-    q.AddField ("page"sv, "3"sv); // keeps its place
-    q.RemoveFieldIfAny ("debug"sv);
-    q.AddField ("token"sv, "abc"sv); // a new field goes last
-    u.SetQuery (q);
-    EXPECT_EQ (u.As<String> (), "http://host/p?q=stroika&page=3&sort=desc&lang=en&id=42&format=json&utm_source=mail&token=abc"sv);
-    EXPECT_TRUE ((URI::Query{"a=1&b=2"sv} == URI::Query{"b=2&a=1"sv}));
-}
-
-/*
- *  A Query's field names are decoded as its values are ('+' a space, %XX a byte), and a field with no '=' (?flag) is there,
- *  with the empty value - so a query read and written back keeps them
- */
-GTEST_TEST (Foundation_IO_Network, URI_QueryDecodesNamesAndKeepsFieldsWithoutValues_)
-{
-    URI::Query q{"a%20b=1&flag&c+d=2&&e=%41"sv};
-    EXPECT_EQ (q ("a b"sv), "1"sv);
-    EXPECT_TRUE (q.HasField ("flag"sv));
-    EXPECT_EQ (q ("flag"sv), ""sv);
-    EXPECT_EQ (q ("c d"sv), "2"sv);
-    EXPECT_EQ (q ("e"sv), "A"sv);
-    EXPECT_EQ (q.GetMap ().size (), 4u); // "&&": no field between
-    EXPECT_EQ (q.ComputeQueryString (), "a+b=1&flag=&c+d=2&e=A"sv);
-}
-
-GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)
-{
-    Debug::TraceContextBumper trcCtx{"Test2_InternetAddress_"};
-    {
-        EXPECT_TRUE ((InternetAddress{169, 254, 0, 1}).As<String> () == "169.254.0.1");
-        EXPECT_TRUE ((InternetAddress{1, 2, 3, 4}).As<String> () == "1.2.3.4");
-        EXPECT_TRUE ((InternetAddress{"1.2.3.4"}).As<String> () == "1.2.3.4");
-        EXPECT_TRUE ((InternetAddress{"1.2.3.4"}).As<String> () == "1.2.3.4");
-    }
-    {
-        EXPECT_TRUE ((InternetAddress{1, 2, 3, 4}.As<array<uint8_t, 4>> ()[0] == 1));
-        EXPECT_TRUE ((InternetAddress{1, 2, 3, 4}.As<array<uint8_t, 4>> ()[2] == 3));
-    }
-    {
-        // a bare integer is no address (an interface index, say), so it never converts to one silently
-        static_assert (not convertible_to<uint32_t, InternetAddress>);
-        static_assert (constructible_from<InternetAddress, IO::Network::in_addr_t>);
-        EXPECT_EQ (InternetAddress{IO::Network::in_addr_t{0}}, V4::kAddrAny);
-    }
-    {
-        auto testRoundtrip = [] (const String& s) {
-            InternetAddress iaddr1{s};
-            InternetAddress iaddr2{s.As<wstring> ()};
-            InternetAddress iaddr3{s.AsASCII ()};
-            EXPECT_TRUE (iaddr1 == iaddr2);
-            EXPECT_TRUE (iaddr2 == iaddr3);
-            EXPECT_TRUE (iaddr1.As<String> () == s);
-            EXPECT_TRUE (iaddr2.As<String> () == s);
-            EXPECT_TRUE (iaddr3.As<String> () == s);
-        };
-        testRoundtrip ("192.168.131.3");
-        testRoundtrip ("::");
-        testRoundtrip ("fec0:0:0:ffff::1");
-        testRoundtrip ("fe80::44de:4247:5b76:ddc9");
-    }
-    {
-        struct Tester {
-            InternetAddress addr;
-            bool            isLocalHost;
-            bool            isLinkLocal;
-            bool            isMulticast;
-            bool            isPrivate;
-        };
-        const InternetAddress kSamplePrivateAddr_{"192.168.244.121"};
-        const InternetAddress kSSDPAddr_{239, 255, 255, 250};
-        const InternetAddress kSomeIPV4LinkLocalAddr_{"169.254.0.1"};
-        const InternetAddress kSomeIPV6LinkLocalAddr_{"fe80::44de:4247:5b76:ddc9"};
-        const Tester          kTests_[] = {
-            //  ADDR                                    localhost   linklocal   multicast   privateaddr
-            {V4::kAddrAny, false, false, false, false},
-            {V6::kAddrAny, false, false, false, false},
-            {V4::kLocalhost, true, false, false, false},
-            {V6::kLocalhost, true, false, false, false},
-            {kSSDPAddr_, false, false, true, false},
-            {kSomeIPV4LinkLocalAddr_, false, true, false, false},
-            {kSomeIPV6LinkLocalAddr_, false, true, false, false},
-            {kSamplePrivateAddr_, false, false, false, true},
-            {InternetAddress{10, 0, 0, 0}, false, false, false, true},
-            {InternetAddress{10, 255, 255, 255}, false, false, false, true},
-            {InternetAddress{172, 16, 0, 1}, false, false, false, true},
-            {InternetAddress{172, 16, 0, 3}, false, false, false, true},
-            {InternetAddress{172, 31, 255, 255}, false, false, false, true},
-            {InternetAddress{192, 168, 0, 0}, false, false, false, true},
-            {InternetAddress{192, 168, 255, 255}, false, false, false, true},
-        };
-        for (auto i : kTests_) {
-            DbgTrace ("i.addr={}"_f, i.addr);
-            EXPECT_TRUE (i.addr.IsLocalhostAddress () == i.isLocalHost);
-            EXPECT_TRUE (i.addr.IsLinkLocalAddress () == i.isLinkLocal);
-            EXPECT_TRUE (i.addr.IsMulticastAddress () == i.isMulticast);
-            EXPECT_TRUE (i.addr.IsPrivateAddress () == i.isPrivate);
-        }
-    }
-    {
-        EXPECT_TRUE (InternetAddress (V4::kLocalhost.As<in_addr> ()) == V4::kLocalhost);
-        EXPECT_TRUE (InternetAddress (V4::kLocalhost.As<in_addr> (InternetAddress::ByteOrder::Host)) != V4::kLocalhost or
-                     ntohl (0x01020304) == 0x01020304); // if big-endian machine, net byte order equals host byte order
-    }
-    {
-        EXPECT_TRUE (InternetAddress{"192.168.99.1"}.AsAddressFamily (InternetAddress::AddressFamily::V6) ==
-                     InternetAddress{"2002:C0A8:6301::"});
-        EXPECT_TRUE (InternetAddress{"2002:C0A8:6301::"}.AsAddressFamily (InternetAddress::AddressFamily::V4) ==
-                     InternetAddress{"192.168.99.1"});
-    }
-}
-
-#if qStroika_Platform_POSIX
 namespace {
-    namespace Test3_NetworkInterfaceList_Private_ {
-        // what getifaddrs () reports - the system's own answer, which SystemInterfacesMgr::GetAll () must agree with
-        struct IFAddr_ {
-            Characters::String     fInterface;
-            InternetAddress        fAddress;
-            optional<unsigned int> fPrefixLength;
-        };
-        // the prefix length a netmask encodes - read as the ADDRESS's family (macOS can leave the netmask's own sa_family 0,
-        // and its sa_len short)
-        optional<unsigned int> PrefixLength_ (const sockaddr* netmask, int family)
+    GTEST_TEST (Foundation_Execution, AsyncRunAll_)
+    {
+        Debug::TraceContextBumper ctx{"AsyncRunAll_"};
+#if !qCompilerAndStdLib_tsubst_pack_expansion_Buggy
         {
-            if (netmask == nullptr) {
-                return nullopt;
-            }
-            sockaddr_storage ss{};
-#if qStroika_Platform_MacOS
-            ::memcpy (&ss, netmask, min<size_t> (netmask->sa_len, sizeof (ss)));
+            auto results = RunAll ([] () { return 1; }, [] () { return 2; }, [] () { return 3; });
+            EXPECT_EQ (results, make_tuple (1, 2, 3));
+        }
+        {
+            tuple<int> results = RunAll ([] () -> void {}, [] () { return 3; });
+            EXPECT_EQ (results, make_tuple (3));
+        }
+        {
+            int a = 0;
+            int b = 1;
+            int c = 2;
+            RunAll ([&] () { a = 3; }, [&] () { b = 4; }, [&] () { c = 5; });
+            EXPECT_EQ (a, 3);
+            EXPECT_EQ (b, 4);
+            EXPECT_EQ (c, 5);
+        }
+        {
+            static const auto kExcept_ = Execution::Exception{"Test exception"sv};
+            auto              thrower  = [] () { Execution::Throw (kExcept_); };
+            EXPECT_THROW (RunAll (thrower, [] () { return 3; }), Execution::Exception<>);
+        }
 #else
-            ::memcpy (&ss, netmask, family == AF_INET ? sizeof (sockaddr_in) : sizeof (sockaddr_in6));
+        GTEST_SKIP () << "RunAll not tested with this compiler (qCompilerAndStdLib_tsubst_pack_expansion_Buggy)";
 #endif
-            const uint8_t* p = family == AF_INET ? reinterpret_cast<const uint8_t*> (&reinterpret_cast<const sockaddr_in*> (&ss)->sin_addr)
-                                                 : reinterpret_cast<const uint8_t*> (&reinterpret_cast<const sockaddr_in6*> (&ss)->sin6_addr);
-            size_t       n    = family == AF_INET ? 4 : 16;
-            unsigned int bits = 0;
-            for (size_t i = 0; i < n; ++i) {
-                for (int b = 7; b >= 0; --b) {
-                    if (not(p[i] & (1 << b))) {
-                        return bits;
-                    }
-                    ++bits;
-                }
-            }
-            return bits;
-        }
-        // every interface name getifaddrs () lists (with or without an address), and every IPv4/IPv6 address on each
-        // every interface's 6-byte link-layer (MAC) address, as getifaddrs () reports it (on Linux, Ethernet ones only - the
-        // ones Stroika reports there), formatted as Stroika formats it (aa:bb:cc:dd:ee:ff)
-        Containers::Mapping<Characters::String, Characters::String> GetHardwareAddresses_ ()
-        {
-            ifaddrs* ifa = nullptr;
-            EXPECT_EQ (::getifaddrs (&ifa), 0);
-            [[maybe_unused]] auto&& cleanup = Execution::Finally ([ifa] () noexcept { ::freeifaddrs (ifa); });
-            Containers::Mapping<Characters::String, Characters::String> result;
-            for (const ifaddrs* p = ifa; p != nullptr; p = p->ifa_next) {
-                if (p->ifa_addr == nullptr) {
-                    continue;
-                }
-                uint8_t mac[6];
-                bool    found = false;
-#if qStroika_Platform_Linux
-                if (p->ifa_addr->sa_family == AF_PACKET) {
-                    sockaddr_ll ll{};
-                    ::memcpy (&ll, p->ifa_addr, sizeof (ll));
-                    if (ll.sll_hatype == ARPHRD_ETHER and ll.sll_halen == 6) {
-                        ::memcpy (mac, ll.sll_addr, 6);
-                        found = true;
-                    }
-                }
-#elif qStroika_Platform_MacOS
-                if (p->ifa_addr->sa_family == AF_LINK) {
-                    // a sockaddr_dl is often longer than the struct (name + address can exceed sdl_data) - so copy by sa_len
-                    alignas (sockaddr_dl) uint8_t buf[sizeof (sockaddr_storage)]{};
-                    ::memcpy (buf, p->ifa_addr, min<size_t> (p->ifa_addr->sa_len, sizeof (buf)));
-                    const sockaddr_dl* sdl = reinterpret_cast<const sockaddr_dl*> (buf);
-                    if (sdl->sdl_alen == 6 and offsetof (sockaddr_dl, sdl_data) + sdl->sdl_nlen + 6 <= sizeof (buf)) {
-                        ::memcpy (mac, LLADDR (sdl), 6);
-                        found = true;
-                    }
-                }
-#endif
-                if (found) {
-                    char txt[18];
-                    (void)::snprintf (txt, sizeof (txt), "%02x:%02x:%02x:%02x:%02x:%02x", mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
-                    result.Add (Characters::String::FromSDKString (p->ifa_name), Characters::String{txt});
-                }
-            }
-            return result;
-        }
-        pair<Containers::Set<Characters::String>, Containers::Sequence<IFAddr_>> GetIFAddrs_ ()
-        {
-            ifaddrs* ifa = nullptr;
-            EXPECT_EQ (::getifaddrs (&ifa), 0);
-            [[maybe_unused]] auto&&             cleanup = Execution::Finally ([ifa] () noexcept { ::freeifaddrs (ifa); });
-            Containers::Set<Characters::String> names;
-            Containers::Sequence<IFAddr_>       addrs;
-            for (const ifaddrs* p = ifa; p != nullptr; p = p->ifa_next) {
-                Characters::String name = Characters::String::FromSDKString (p->ifa_name);
-#if qStroika_Platform_Linux
-                if (optional<size_t> colon = name.Find (':')) {
-                    name = name.SubString (0, *colon); // an IPv4 address's label (eth0:1): the address is its device's, eth0's
-                }
-#endif
-                names.Add (name);
-                if (p->ifa_addr != nullptr and p->ifa_addr->sa_family == AF_INET) {
-                    sockaddr_in a{};
-                    ::memcpy (&a, p->ifa_addr, sizeof (a));
-                    addrs += IFAddr_{name, InternetAddress{a.sin_addr}, PrefixLength_ (p->ifa_netmask, AF_INET)};
-                }
-                else if (p->ifa_addr != nullptr and p->ifa_addr->sa_family == AF_INET6) {
-                    sockaddr_in6 a{};
-                    ::memcpy (&a, p->ifa_addr, sizeof (a));
-                    addrs += IFAddr_{name, InternetAddress{a.sin6_addr}, PrefixLength_ (p->ifa_netmask, AF_INET6)};
-                }
-            }
-            return {names, addrs};
-        }
-    }
-}
-#endif
-
-GTEST_TEST (Foundation_IO_Network, Test3_NetworkInterfaceList_)
-{
-    Debug::TraceContextBumper       trcCtx{"Test3_NetworkInterfaceList_"};
-    Containers::Sequence<Interface> interfaces{SystemInterfacesMgr{}.GetAll ()};
-    for ([[maybe_unused]] const Interface& iFace : interfaces) {
-        DbgTrace ("iFace: {}"_f, iFace);
-    }
-#if qStroika_Platform_POSIX
-    using namespace Test3_NetworkInterfaceList_Private_;
-    auto find = [&] (const Characters::String& name) -> optional<Interface> {
-        return interfaces.First ([&] (const Interface& i) { return i.fInterfaceID == name; });
-    };
-    auto [names, addrs] = GetIFAddrs_ ();
-    // every interface the system lists - including one with no address at all
-    for (const Characters::String& n : names) {
-        EXPECT_TRUE (find (n).has_value ()) << "missing interface " << n.AsNarrowSDKString ();
-    }
-    // every address it lists, on the same interface, with the same prefix
-    for (const IFAddr_& a : addrs) {
-        if (optional<Interface> i = find (a.fInterface)) {
-            EXPECT_TRUE (i->fBindings.fAddresses.Contains (a.fAddress))
-                << "missing address " << Characters::ToString (a.fAddress).AsNarrowSDKString () << " on " << a.fInterface.AsNarrowSDKString ();
-            EXPECT_TRUE (i->fBindings.fAddressRanges.Contains (CIDR{a.fAddress, a.fPrefixLength}))
-                << "missing or wrong range for " << Characters::ToString (CIDR{a.fAddress, a.fPrefixLength}).AsNarrowSDKString () << " on "
-                << a.fInterface.AsNarrowSDKString ();
-        }
-    }
-    // and nothing else - no address the system does not have (an IPv6 address read from too few bytes, say)
-    for (const Interface& i : interfaces) {
-        for (const InternetAddress& ia : i.fBindings.fAddresses) {
-            EXPECT_TRUE (addrs.Any ([&] (const IFAddr_& a) { return a.fInterface == i.fInterfaceID and a.fAddress == ia; }))
-                << "bogus address " << Characters::ToString (ia).AsNarrowSDKString () << " on " << i.fInterfaceID.AsNarrowSDKString ();
-        }
-    }
-#endif
-    // an interface's bindings are its own addresses - not the multicast groups it has joined
-    for (const Interface& i : interfaces) {
-        for (const InternetAddress& ia : i.fBindings.fAddresses) {
-            EXPECT_FALSE (ia.IsMulticastAddress ())
-                << "multicast address " << Characters::ToString (ia).AsNarrowSDKString () << " on " << i.fInterfaceID.AsNarrowSDKString ();
-        }
-        for (const CIDR& r : i.fBindings.fAddressRanges) {
-            EXPECT_FALSE (r.GetBaseInternetAddress ().IsMulticastAddress ())
-                << "multicast range " << Characters::ToString (r).AsNarrowSDKString () << " on " << i.fInterfaceID.AsNarrowSDKString ();
-        }
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_HardwareAddresses_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_HardwareAddresses_"};
-#if qStroika_Platform_Linux or qStroika_Platform_MacOS
-    using namespace Test3_NetworkInterfaceList_Private_;
-    Containers::Mapping<Characters::String, Characters::String> expected = GetHardwareAddresses_ ();
-    // each interface's hardware address is the one the system reports for it - and none where it reports none
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        EXPECT_EQ (i.fHardwareAddress, expected.Lookup (i.fInterfaceID)) << i.fInterfaceID.AsNarrowSDKString ();
-    }
-#endif
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_InterfaceTypeAndHostInternal_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_InterfaceTypeAndHostInternal_"};
-    // what Interface::fType, fHostInternal and fVLANInfo promise, whatever interfaces this machine has
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        DbgTrace ("{}: type={}, hostInternal={}, VLAN={}"_f, i.fInterfaceID, i.fType, i.fHostInternal, i.fVLANInfo);
-        const auto id = i.fInterfaceID.AsNarrowSDKString ();
-        if constexpr (qStroika_Platform_Linux or qStroika_Platform_MacOS or qStroika_Platform_Windows) {
-            EXPECT_TRUE (i.fType.has_value ()) << id;
-        }
-        if (i.fType == Interface::Type::eLoopback) {
-            EXPECT_TRUE (i.fHostInternal == true) << id << ": loopback";
-        }
-        if (i.fGateways) {
-            EXPECT_TRUE (i.fHostInternal == false) << id << ": holds a default gateway, so leads off the host";
-        }
-        if (i.fWirelessInfo) {
-            EXPECT_TRUE (i.fType == Interface::Type::eWiFi) << id << ": has wireless info";
-        }
-        if (i.fVLANInfo) {
-            EXPECT_LE (i.fVLANInfo->fID, 4094) << id;
-            EXPECT_TRUE (i.fVLANInfo->fParentInterfaceID != i.fInterfaceID) << id << ": tagged on itself";
-        }
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_WirelessInfo_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_WirelessInfo_"};
-    // what Interface::WirelessInfo promises, for each Wi-Fi interface this machine has (none: nothing checked) - each one's
-    // connection printed, as what else it should say depends on the network. The interfaces whose details could not be had
-    // (@see Test3_InterfaceDetailFailures_) are noted.
-    Containers::Set<Characters::String> detailsFailed;
-    SystemInterfacesMgr mgr{SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>& interfaceID, const exception_ptr&) {
-        if (interfaceID) {
-            detailsFailed += *interfaceID;
-        }
-    }}};
-    for (const Interface& i : mgr.GetAll ()) {
-        const auto id = i.fInterfaceID.AsNarrowSDKString ();
-#if qStroika_Platform_Linux
-        // nl80211 knows each Wi-Fi interface with a cfg80211 driver (one with a phy80211 link in sysfs) - so each has a
-        // WirelessInfo, unless asking nl80211 about it failed
-        if (i.fType == Interface::Type::eWiFi and filesystem::exists (filesystem::path{"/sys/class/net"} / id / "phy80211") and
-            not detailsFailed.Contains (i.fInterfaceID)) {
-            EXPECT_TRUE (i.fWirelessInfo.has_value ()) << id << ": a cfg80211 Wi-Fi interface, with no WirelessInfo, and no failure reported";
-        }
-#endif
-        if (not i.fWirelessInfo) {
-            continue;
-        }
-        const Interface::WirelessInfo& w = *i.fWirelessInfo;
-        cout << "\tWi-Fi " << id << ": " << Characters::ToString (w).AsUTF8<string> () << ", transmit "
-             << Characters::ToString (i.fTransmitSpeedBaud).AsUTF8<string> () << " and receive "
-             << Characters::ToString (i.fReceiveLinkSpeedBaud).AsUTF8<string> () << " bits/second" << endl;
-        // a client of an access point says how far its connection has got
-        if (w.fBSSType == Interface::WirelessInfo::BSSType::eInfrastructure) {
-            EXPECT_TRUE (w.fState.has_value ()) << id;
-        }
-        if (w.fSignalStrength) {
-            EXPECT_TRUE (-120 <= *w.fSignalStrength and *w.fSignalStrength <= 0) << id << ": " << *w.fSignalStrength << " dBm";
-        }
-        if (w.fSignalQuality) {
-            EXPECT_TRUE (0 <= *w.fSignalQuality and *w.fSignalQuality <= 100) << id << ": " << *w.fSignalQuality;
-        }
-#if qStroika_Platform_Linux or qStroika_Platform_MacOS
-        // the quality is the strength's, on Windows' line: -100 dBm is 0, -50 dBm 100
-        if (w.fSignalStrength) {
-            EXPECT_EQ (w.fSignalQuality, clamp ((*w.fSignalStrength + 100) * 2, 0.0, 100.0)) << id;
-        }
-#endif
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_InterfaceDetailFailures_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_InterfaceDetailFailures_"};
-    // a failure to get an interface's optional details (its Wi-Fi details) does not fail the listing: it goes to
-    // Options::fOnDetailFailure, with the interface's ID as the listing gives it (none where it concerns them all) - and a
-    // callback that rethrows fails the listing. Whether anything fails depends on the machine (from Windows 11 24H2: has this
-    // program location access?), so each failure is printed - and where none does, there is nothing more to check.
-    using Report = pair<optional<Interface::SystemIDType>, exception_ptr>;
-    Containers::Sequence<Report> reports;
-    const InterfacesByID         interfaces = SystemInterfacesMgr{
-        SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>& interfaceID, const exception_ptr& failure) {
-            reports += Report{interfaceID, failure};
-        }}}.GetAll ();
-    for (const Report& r : reports) {
-        const string id = r.first ? r.first->AsNarrowSDKString () : string{"every interface"};
-        cout << "\tdetails of " << id << " left out: " << Characters::ToString (r.second).AsUTF8<string> () << endl;
-        EXPECT_TRUE (r.second != nullptr) << id;
-        if (r.first) {
-            optional<Interface> i = interfaces.Lookup (*r.first);
-            EXPECT_TRUE (i and i->fType == Interface::Type::eWiFi) << id << ": not a Wi-Fi interface of the listing";
-        }
-    }
-
-    // a callback that rethrows fails the listing, with the failure it was told of - where it is told of one
-    optional<Characters::String> reported;
-    optional<Characters::String> thrown;
-    try {
-        (void)SystemInterfacesMgr{SystemInterfacesMgr::Options{.fOnDetailFailure = [&] (const optional<Interface::SystemIDType>&, const exception_ptr& failure) {
-            reported = Characters::ToString (failure);
-            rethrow_exception (failure);
-        }}}.GetAll ();
-    }
-    catch (...) {
-        thrown = Characters::ToString (current_exception ());
-        cout << "\twith a callback that rethrows, GetAll threw: " << thrown->AsUTF8<string> () << endl;
-    }
-    EXPECT_EQ (thrown, reported);
-    if (reports.empty () == reported.has_value ()) {
-        Stroika::Frameworks::Test::WarnTestIssue (
-            "Test3_InterfaceDetailFailures_: {} failure(s) in one listing, {} in the next"_f(reports.size (), reported ? "some" : "none"));
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_LocalAddressToReach_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_LocalAddressToReach_"};
-    // reaching loopback is done from loopback
-    EXPECT_EQ (GetLocalAddressToReach (SocketAddress{V4::kLocalhost}), V4::kLocalhost);
-    // and reaching one of this machine's own addresses, from an address of that same interface - usually that very address,
-    // but Linux reaches a secondary address (a second one in a subnet the interface is already on) from the interface's
-    // primary one, as 'ip route get' says (not link-local ones: those need a scope id)
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        for (const InternetAddress& a : i.fBindings.fAddresses) {
-            if (not a.IsLinkLocalAddress ()) {
-                optional<InternetAddress> from = GetLocalAddressToReach (SocketAddress{a});
-                EXPECT_TRUE (from and i.fBindings.fAddresses.Contains (*from))
-                    << Characters::ToString (a).AsNarrowSDKString () << " on " << i.fInterfaceID.AsNarrowSDKString () << ", reached from "
-                    << Characters::ToString (from).AsNarrowSDKString ();
-            }
-        }
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIDs_)
-{
-    // fInterfaceID is the OS's own identity for an interface (unique among those there at one moment): checked
-    // against the OS's own list of its interfaces, with their indexes - not against how Interface.cpp derives it. (On Linux,
-    // an IPv4 address with a label - eth0:1 - still belongs to its device, eth0.)
-    Debug::TraceContextBumper                               trcCtx{"Test3_InterfaceIDs_"};
-    Containers::Mapping<Characters::String, InterfaceIndex> osInterfaces; // the OS's ID -> index
-#if qStroika_Platform_POSIX
-    struct if_nameindex* all = ::if_nameindex ();
-    ASSERT_NE (all, nullptr) << "if_nameindex () failed"; // else the comparison below would be with nothing, and prove nothing
-    for (const struct if_nameindex* p = all; p->if_index != 0; ++p) {
-        osInterfaces.Add (Characters::String::FromSDKString (p->if_name), InterfaceIndex{p->if_index});
-    }
-    ::if_freenameindex (all);
-#elif qStroika_Platform_Windows
-    Memory::StackBuffer<std::byte> buf;
-    for (ULONG size = 16 * 1024;;) {
-        buf.GrowToSize_uninitialized (size);
-        DWORD r = ::GetAdaptersAddresses (AF_UNSPEC, 0, nullptr, reinterpret_cast<IP_ADAPTER_ADDRESSES*> (buf.data ()), &size);
-        if (r == ERROR_BUFFER_OVERFLOW) {
-            continue;
-        }
-        ASSERT_EQ (r, static_cast<DWORD> (NO_ERROR));
-        for (const IP_ADAPTER_ADDRESSES* a = reinterpret_cast<IP_ADAPTER_ADDRESSES*> (buf.data ()); a != nullptr; a = a->Next) {
-            osInterfaces.Add (Characters::String::FromNarrowSDKString (a->AdapterName),
-                              InterfaceIndex{static_cast<unsigned int> (a->IfIndex != 0 ? a->IfIndex : a->Ipv6IfIndex)});
-        }
-        break;
-    }
-#endif
-    InterfacesByID interfaces = SystemInterfacesMgr{}.GetAll ();
-    for (const Interface& i : interfaces) {
-        optional<InterfaceIndex> osIndex = osInterfaces.Lookup (i.fInterfaceID);
-        EXPECT_TRUE (osIndex.has_value ()) << "not one of the OS's interfaces: " << i.fInterfaceID.AsNarrowSDKString ();
-        EXPECT_EQ (i.fIndex, osIndex) << i.fInterfaceID.AsNarrowSDKString ();
-    }
-    for (const auto& kv : osInterfaces) {
-        EXPECT_TRUE (interfaces.Contains (kv.fKey)) << "missing interface " << kv.fKey.AsNarrowSDKString ();
-    }
-#if qStroika_Platform_Windows
-    // the adapter's GUID as AdapterName spells it - upper case, in braces - which is how LinkMonitor names an interface (from
-    // the GUID the OS gives it)
-    for (const Interface& i : interfaces) {
-        const Characters::String& id = i.fInterfaceID;
-        EXPECT_TRUE (id.size () == 38 and id.StartsWith ("{"sv) and id.EndsWith ("}"sv) and id == id.ToUpperCase ()) << id.AsNarrowSDKString ();
-    }
-#endif
-    // and found by its ID
-    if (optional<Interface> any = interfaces.First ()) {
-        optional<Interface> found = SystemInterfacesMgr{}.GetById (any->fInterfaceID);
-        EXPECT_TRUE (found and found->fInterfaceID == any->fInterfaceID) << any->fInterfaceID.AsNarrowSDKString ();
     }
 }
 
 namespace {
-    // can a socket join a multicast group on an interface given as an ARG?
-    template <typename ARG>
-    concept JoinsOn_ = requires (ConnectionlessSocket::Ptr s, ARG a) { s.JoinMulticastGroup (InternetAddress{}, a); };
+    // Execution::Function is deprecated (since Stroika v3.0d25) - and tested until it goes
+    DISABLE_COMPILER_MSC_WARNING_START (4996);
+    DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+    GTEST_TEST (Foundation_Execution, Function_)
+    {
+        Debug::TraceContextBumper ctx{"Function_"};
+        // Make sure Function<> works as well as std::function
+        {
+            Function<int (bool)> f = [] ([[maybe_unused]] bool b) -> int { return 3; };
+            EXPECT_TRUE (f (true) == 3);
+            function<int (bool)> ff = f;
+            EXPECT_TRUE (ff (true) == 3);
+        }
+        // Make sure Function<> serves its one purpose - being comparable
+        {
+            Function<int (bool)> f1 = [] ([[maybe_unused]] bool b) -> int { return 3; };
+            Function<int (bool)> f2 = [] ([[maybe_unused]] bool b) -> int { return 3; };
+
+            EXPECT_TRUE (f1 != f2);
+            EXPECT_TRUE (f1 < f2 or f2 < f1); // SEE qCompilerAndStdLib_SpaceshipOperator_x86_Optimizer_Sometimes_Buggy
+            Function<int (bool)> f3 = f1;
+            EXPECT_TRUE (f3 == f1);
+            EXPECT_TRUE (f3 != f2);
+        }
+        {
+            // https://github.com/SophistSolutions/Stroika/issues/1092 (STK-960)
+            // In WTF, really in Execution::IntervalTime code - was getting two functions added with same function pointer.
+            // Workaround for https://github.com/SophistSolutions/Stroika/issues/1092 (STK-960) addresses that. But not sure why this doesn't trigger
+            // with old code?
+            Function<int ()> f1 = [] () { return 1; };
+            Function<int ()> f2 = [] () { return -1; };
+            EXPECT_TRUE (f1 != f2);
+        }
+    }
+    DISABLE_COMPILER_MSC_WARNING_END (4996);
+    DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 }
 
-GTEST_TEST (Foundation_IO_Network, Test3_InterfaceIndex_)
-{
-    Debug::TraceContextBumper trcCtx{"Test3_InterfaceIndex_"};
+namespace {
+    GTEST_TEST (Foundation_Execution, CommandLine_)
     {
-        // made only explicitly, from the number - so no other number passes for one by accident - which it gives back
-        static_assert (constructible_from<InterfaceIndex, unsigned int>);
-        static_assert (not convertible_to<unsigned int, InterfaceIndex>);
-        static_assert (not convertible_to<int, InterfaceIndex>);
-        static_assert (not convertible_to<InterfaceIndex, unsigned int>);
-        // a socket joins on an interface's index, never on a plain number - which would else become an address (0.0.0.3)
-        static_assert (JoinsOn_<InterfaceIndex> and not JoinsOn_<unsigned int> and not JoinsOn_<int>);
-        constexpr InterfaceIndex k3{3};
-        static_assert (k3.GetNumber () == 3);
-        static_assert (k3 == InterfaceIndex{3} and k3 != InterfaceIndex{4} and k3 < InterfaceIndex{4});
-        EXPECT_EQ (Characters::ToString (k3), "3"sv);
-        EXPECT_EQ ("index {}"_f(k3), "index 3"sv);
-        // where there may be none: an optional, compared with an index as with another optional
-        optional<InterfaceIndex> none;
-        EXPECT_NE (none, k3);
-        EXPECT_EQ (optional<InterfaceIndex>{k3}, k3);
-    }
-    {
-        Interface gone;
-#if qStroika_Platform_Windows
-        gone.fInterfaceID = Common::GUID::GenerateNew ().As<Characters::String> (); // as an adapter's GUID, but no adapter's
-#else
-        gone.fInterfaceID = "stroika-nosuch"sv;
-#endif
-        // with a real interface's index, as if one had since taken the index it had - joining on it still fails: it is looked
-        // up by its fInterfaceID
-        if (optional<Interface> real = SystemInterfacesMgr{}.GetAll ().First ([] (const Interface& i) { return i.fIndex.has_value (); })) {
-            gone.fIndex = real->fIndex;
-        }
-        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        EXPECT_THROW (s.JoinMulticastGroup (InternetAddress{"239.255.255.250"sv}, gone), system_error);
-    }
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        EXPECT_TRUE (i.fIndex and i.fIndex->GetNumber () != 0) << i.fInterfaceID.AsNarrowSDKString (); // the OS numbers them from 1
+        Debug::TraceContextBumper ctx{"CommandLine_"};
 #if qStroika_Platform_POSIX
-        EXPECT_EQ (i.fIndex, InterfaceIndex{::if_nametoindex (i.fInterfaceID.AsNarrowSDKString ().c_str ())}) << i.fInterfaceID.AsNarrowSDKString ();
+        {
+            // argv in the "C" locale - every program's until it installs another - is UTF-8, as file names are (#1266: it
+            // threw on anything but ASCII, often on main's first line)
+            Common::ScopedUseLocale useC{locale::classic ()};
+            const char*             argv[] = {"prog", "/photos/Zo\xC3\xAB"};
+            Sequence<String>        l      = CommandLine{2, argv}.GetArguments ();
+            EXPECT_EQ (l.size (), 2u);
+            EXPECT_EQ (l[1], String{u"/photos/Zo\u00EB"});
+        }
 #endif
+        {
+            String           cmdLine = "/bin/sh -c \"a b c\"";
+            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
+            EXPECT_TRUE (l.size () == 3);
+            EXPECT_TRUE (l[0] == "/bin/sh");
+            EXPECT_TRUE (l[1] == "-c");
+            EXPECT_TRUE (l[2] == "a b c");
+        }
+        {
+            String           cmdLine = "";
+            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
+            EXPECT_TRUE (l.size () == 0);
+        }
+        {
+            String           cmdLine = "/bin/sh -c \'a b c\'";
+            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
+            EXPECT_TRUE (l.size () == 3);
+            EXPECT_TRUE (l[0] == "/bin/sh");
+            EXPECT_TRUE (l[1] == "-c");
+            EXPECT_TRUE (l[2] == "a b c");
+        }
+        {
+            String           cmdLine = "/bin/sh\t b c     -d";
+            Sequence<String> l       = CommandLine{cmdLine}.GetArguments ();
+            EXPECT_EQ (l.size (), 4u);
+            EXPECT_EQ (l[0], "/bin/sh");
+            EXPECT_EQ (l[1], "b");
+            EXPECT_EQ (l[2], "c");
+            EXPECT_EQ (l[3], "-d");
+        }
+
+        {
+            const CommandLine::Option kMongoConnectionStringOpt_{.fLongName = "mongoConnectionString"sv, .fSupportsArgument = true};
+            EXPECT_EQ (CommandLine{"test --mongoConnectionString b"}.ApplyOptions ({kMongoConnectionStringOpt_}).GetArgument (kMongoConnectionStringOpt_),
+                       "b"sv);
+            // a long name matches whole: neither a shorter nor a longer one is that option
+            EXPECT_FALSE (CommandLine{"test --mongoXXX b"}.ApplyOptionsQuietly ({kMongoConnectionStringOpt_}).has_value ());
+            EXPECT_FALSE (CommandLine{"test --mongoConnectionStringXXX b"}.ApplyOptionsQuietly ({kMongoConnectionStringOpt_}).has_value ());
+        }
     }
 }
 
-GTEST_TEST (Foundation_IO_Network, Test3_MulticastInterface_)
-{
-    // the interface multicasts go out of is the one set (read back with getsockopt); and a group joined on an interface - by
-    // index, by one of its addresses, or as an Interface (even one whose fIndex is stale) - is joined on THAT interface: leaving
-    // it by the interface's index fails otherwise.
-    // Only running, non-loopback interfaces - loopback's multicast support varies by OS.
-    Debug::TraceContextBumper    trcCtx{"Test3_MulticastInterface_"};
-    static const InternetAddress kSSDPGroupV4_{"239.255.255.250"sv};
-    static const InternetAddress kSSDPGroupV6_{"ff02::c"sv};
-    unsigned int                 nChecked = 0;
-    // join group on onInterface; a join the environment refuses is only a warning - but EINVAL or EADDRNOTAVAIL is a malformed
-    // or misdirected request: our bug
-    auto tryJoin = [] (const ConnectionlessSocket::Ptr& s, const InternetAddress& group, const auto& onInterface, const Characters::String& where) -> bool {
-        try {
-            s.JoinMulticastGroup (group, onInterface);
-            return true;
+namespace {
+    GTEST_TEST (Foundation_Execution, CommandLineApplyOptions_)
+    {
+        Debug::TraceContextBumper ctx{"CommandLineApplyOptions_"};
+        using StandardCommandLineOptions::kHelp;
+        using StandardCommandLineOptions::kVersion;
+        auto fails = [] (const String& cmdLine, const Iterable<CommandLine::Option>& options) {
+            return not CommandLine{cmdLine}.ApplyOptionsQuietly (options).has_value ();
+        };
+        {
+            // ArchiveUtility's options: an option's separate-word argument is not a positional word (before Stroika v3.0d26,
+            // GetArgument (kArchiveO) of this command line gave xdir)
+            const CommandLine::Option                   kOutDirO{.fLongName = "outputDirectory"sv, .fSupportsArgument = true};
+            const CommandLine::Option                   kListO{.fLongName = "list"sv};
+            const CommandLine::Option                   kArchiveO{.fRequired = true, .fHelpArgName = "ARCHIVE-FILE"sv};
+            const CommandLine::Option                   kFilesO{.fRepeatable = true, .fHelpArgName = "FILE"sv};
+            const initializer_list<CommandLine::Option> kAll{kHelp, kListO, kOutDirO, kArchiveO, kFilesO};
+            for (const String& cl : {"a --outputDirectory xdir --list foo.7z f1 f2"_k, "a --outputDirectory=xdir --list foo.7z f1 f2"_k,
+                                     "a foo.7z --list f1 --outputDirectory xdir f2"_k}) {
+                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
+                EXPECT_EQ (args.GetArgument (kOutDirO), "xdir"sv);
+                EXPECT_TRUE (args.Has (kListO));
+                EXPECT_FALSE (args.Has (kHelp));
+                EXPECT_EQ (args.GetArgument (kArchiveO), "foo.7z"sv);
+                EXPECT_EQ (args.GetArguments (kFilesO), (Sequence<String>{"f1"_k, "f2"_k}));
+                EXPECT_EQ (args.GetArgument (kFilesO), "f1"sv);
+            }
+            CommandLine::OptionValues noFiles = CommandLine{"a --list foo.7z"}.ApplyOptions (kAll);
+            EXPECT_FALSE (noFiles.Has (kFilesO));
+            EXPECT_EQ (noFiles.GetArguments (kFilesO), Sequence<String>{});
+            EXPECT_EQ (noFiles.GetArgument (kOutDirO), nullopt);
+            EXPECT_EQ (noFiles.GetArgument (kListO), nullopt); // given, but takes no argument
+
+            // the usage line: [X] optional, X required, ... repeatable
+            String usage = CommandLine::GenerateUsage ("a"sv, kAll);
+            EXPECT_TRUE (usage.StartsWith ("Usage: a [-h|--help] [--list] [--outputDirectory=ARG] ARCHIVE-FILE [FILE]...\n"sv)) << usage;
         }
-        catch (...) {
-            bool ourBug = false;
+        {
+            // HTMLViewCompiler's options: two required positional options (before Stroika v3.0d26, the second was never found)
+            const CommandLine::Option                   kNameO{.fSingleCharName = 'n', .fSupportsArgument = true};
+            const CommandLine::Option                   kInO{.fRequired = true, .fHelpArgName = "IN"sv};
+            const CommandLine::Option                   kOutO{.fRequired = true, .fHelpArgName = "OUT"sv};
+            const initializer_list<CommandLine::Option> kAll{kHelp, kVersion, kNameO, kInO, kOutO};
+            for (const String& cl : {"x in.swsp out.cpp"_k, "x -n G in.swsp out.cpp"_k, "x in.swsp -n G out.cpp"_k, "x in.swsp out.cpp -n G"_k}) {
+                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
+                EXPECT_EQ (args.GetArgument (kInO), "in.swsp"sv);
+                EXPECT_EQ (args.GetArgument (kOutO), "out.cpp"sv);
+            }
+            EXPECT_TRUE (fails ("x in.swsp", kAll));                   // OUT is required
+            EXPECT_TRUE (fails ("x in.swsp out.cpp more", kAll));      // a positional word with no positional option left to take it
+            EXPECT_TRUE (fails ("x in.swsp out.cpp -n", kAll));        // -n's argument missing
+            EXPECT_TRUE (fails ("x -n A -n B in.swsp out.cpp", kAll)); // -n is not repeatable
+            EXPECT_TRUE (fails ("x -q in.swsp out.cpp", kAll));        // no option -q
+            {
+                auto r = CommandLine{"x in.swsp"}.ApplyOptionsQuietly (kAll);
+                ASSERT_FALSE (r.has_value ());
+                EXPECT_TRUE (Characters::ToString (r.error ()).Contains ("OUT"sv)) << Characters::ToString (r.error ());
+            }
+            {
+                auto r = CommandLine{"x in.swsp out.cpp -n"}.ApplyOptionsQuietly (kAll);
+                ASSERT_FALSE (r.has_value ());
+                EXPECT_TRUE (Characters::ToString (r.error ()).Contains (" -n "sv)) << Characters::ToString (r.error ()); // names the option
+            }
+
+            // --help and --version work with a required option missing (kHelp and kVersion fWaivesRequired) - but an argument
+            // naming no option is still an error
+            for (const String& cl : {"x --help"_k, "x -h"_k, "x in.swsp --help"_k}) {
+                CommandLine::OptionValues args = CommandLine{cl}.ApplyOptions (kAll);
+                EXPECT_TRUE (args.Has (kHelp));
+                EXPECT_FALSE (args.Has (kOutO));
+            }
+            EXPECT_TRUE (CommandLine{"x --version"}.ApplyOptions (kAll).Has (kVersion));
+            EXPECT_TRUE (fails ("x --help --bogus", kAll));
+        }
+        {
+            const CommandLine::Option kFlagO{.fLongName = "flag"sv};
+            const CommandLine::Option kRunO{.fSingleCharName = 'r', .fLongName = "run"sv, .fSupportsArgument = true, .fRepeatable = true};
+            const CommandLine::Option kMaybeO{.fLongName = "maybe"sv, .fSupportsArgument = true, .fIfSupportsArgumentThenRequired = false};
+            const initializer_list<CommandLine::Option> kAll{kFlagO, kRunO, kMaybeO};
+            CommandLine::OptionValues args = CommandLine{"x -r a --run=b --RUN c --flag"}.ApplyOptions (kAll); // long names: case-insensitive by default
+            EXPECT_EQ (args.GetArguments (kRunO), (Sequence<String>{"a"_k, "b"_k, "c"_k}));
+            EXPECT_TRUE (args.Has (kFlagO));
+            EXPECT_FALSE (args.Has (kMaybeO));
+            EXPECT_TRUE (fails ("x --flag=yes", kAll)); // --flag takes no argument
+            EXPECT_TRUE (fails ("x --flag --flag", kAll));
+            EXPECT_TRUE (fails ("x -r", kAll));
+            EXPECT_TRUE (fails ("x positional", kAll)); // no positional option at all
+            CommandLine::OptionValues maybe = CommandLine{"x --maybe"}.ApplyOptions (kAll);
+            EXPECT_TRUE (maybe.Has (kMaybeO));
+            EXPECT_EQ (maybe.GetArgument (kMaybeO), nullopt);
+            EXPECT_EQ (CommandLine{"x --maybe=v"}.ApplyOptions (kAll).GetArgument (kMaybeO), "v"sv);
+            // an optional argument is given only after = (as getopt): the next word is never taken as it
+            EXPECT_TRUE (fails ("x --maybe v", kAll)); // v is positional, and there is no positional option
+            EXPECT_TRUE (CommandLine{"x --maybe --flag"}.ApplyOptions (kAll).Has (kFlagO));
+            String usage = CommandLine::GenerateUsage ("x"sv, kAll);
+            EXPECT_TRUE (usage.StartsWith ("Usage: x [--flag] [-r ARG|--run=ARG]... [--maybe[=ARG]]\n"sv)) << usage;
+        }
+        {
+            // GenerateUsage: the usage line, then a line for each option with help text - its names and argument, as GNU and
+            // argparse show them - the text aligned
+            const CommandLine::Option kNameO{
+                .fSingleCharName = 'n', .fLongName = "name"sv, .fSupportsArgument = true, .fHelpArgName = "NAME"sv, .fHelpOptionText = "the name"sv};
+            const CommandLine::Option kRunO{.fSingleCharName = 'r', .fSupportsArgument = true, .fRepeatable = true, .fHelpOptionText = "run it"sv};
+            const CommandLine::Option kMaybeO{
+                .fLongName = "maybe"sv, .fSupportsArgument = true, .fIfSupportsArgumentThenRequired = false, .fHelpOptionText = "perhaps"sv};
+            const CommandLine::Option kQuietO{.fLongName = "quiet"sv};
+            const CommandLine::Option kFileO{.fRequired = true, .fHelpArgName = "FILE"sv, .fHelpOptionText = "the file"sv};
+            EXPECT_EQ (CommandLine::GenerateUsage ("x"sv, {kHelp, kNameO, kRunO, kMaybeO, kQuietO, kFileO}),
+                       "Usage: x [-h|--help] [-n NAME|--name=NAME] [-r ARG]... [--maybe[=ARG]] [--quiet] FILE\n"
+                       "  -h, --help         Print out this help.\n"
+                       "  -n, --name=NAME    the name\n"
+                       "  -r ARG             run it\n"
+                       "  --maybe[=ARG]      perhaps\n"
+                       "  FILE               the file\n"sv);
+        }
+        {
+            // a bare -- ends the options: every word after it is positional (a second -- too), so a file can be named -f
+            const CommandLine::Option                   kFlagO{.fSingleCharName = 'f'};
+            const CommandLine::Option                   kFilesO{.fRepeatable = true, .fHelpArgName = "FILE"sv};
+            const initializer_list<CommandLine::Option> kAll{kFlagO, kFilesO};
+            CommandLine::OptionValues                   args = CommandLine{"x -f a -- -f -- b"}.ApplyOptions (kAll);
+            EXPECT_TRUE (args.Has (kFlagO));
+            EXPECT_EQ (args.GetArguments (kFilesO), (Sequence<String>{"a"_k, "-f"_k, "--"_k, "b"_k}));
+            EXPECT_FALSE (CommandLine{"x --"}.ApplyOptions (kAll).Has (kFilesO));
+            EXPECT_TRUE (fails ("x -- -f", {kFlagO})); // -f after -- is positional, and there is no positional option
+        }
+        {
+            // a bare - is a positional word (eg stdin), and a word after an option that takes an argument is that argument,
+            // whatever it looks like
+            const CommandLine::Option                   kOutO{.fSingleCharName = 'o', .fSupportsArgument = true};
+            const CommandLine::Option                   kFileO{.fHelpArgName = "FILE"sv};
+            const initializer_list<CommandLine::Option> kAll{kOutO, kFileO};
+            CommandLine::OptionValues                   args = CommandLine{"x -o -weird -"}.ApplyOptions (kAll);
+            EXPECT_EQ (args.GetArgument (kOutO), "-weird"sv);
+            EXPECT_EQ (args.GetArgument (kFileO), "-"sv);
+            EXPECT_EQ (CommandLine{"x -o -- f"}.ApplyOptions (kAll).GetArgument (kOutO), "--"sv); // an option's argument, even --
+        }
+        {
+            // GetArgument<T> reads the argument as a T - and throws InvalidCommandLineArgument, naming the option, if it is not one
+            const CommandLine::Option                   kPortO{.fSingleCharName = 'p', .fLongName = "port"sv, .fSupportsArgument = true};
+            const CommandLine::Option                   kRunForO{.fLongName = "run-for"sv, .fSupportsArgument = true};
+            const CommandLine::Option                   kScaleO{.fLongName = "scale"sv, .fSupportsArgument = true, .fRepeatable = true};
+            const CommandLine::Option                   kFileO{.fHelpArgName = "FILE"sv};
+            const initializer_list<CommandLine::Option> kAll{kPortO, kRunForO, kScaleO, kFileO};
+            CommandLine::OptionValues args = CommandLine{"x --port 8080 --run-for PT1M30S --scale 1.5 --scale=-2 a.txt"}.ApplyOptions (kAll);
+            EXPECT_EQ (args.GetArgument<uint16_t> (kPortO), 8080);
+            EXPECT_EQ (args.GetArgument<Time::Duration> (kRunForO), Time::Duration{90.0});
+            EXPECT_EQ (args.GetArguments<double> (kScaleO), (Sequence<double>{1.5, -2.0}));
+            EXPECT_EQ (args.GetArgument<filesystem::path> (kFileO), filesystem::path{"a.txt"});
+            EXPECT_EQ (args.GetArgument<String> (kFileO), "a.txt"sv);
+            EXPECT_EQ (CommandLine{"x"}.ApplyOptions (kAll).GetArgument<uint16_t> (kPortO), nullopt);
+            EXPECT_EQ (CommandLine{"x"}.ApplyOptions (kAll).GetArguments<double> (kScaleO), Sequence<double>{});
+            // what read throws, as "message|argument"
+            auto failure = [&] (const String& cmdLine, const function<void (const CommandLine::OptionValues&)>& read) -> String {
+                try {
+                    read (CommandLine{cmdLine}.ApplyOptions (kAll));
+                }
+                catch (const InvalidCommandLineArgument& e) {
+                    return e.As<String> () + "|"sv + e.fArgument;
+                }
+                return "(nothing thrown)"sv;
+            };
+            auto port = [&] (const CommandLine::OptionValues& a) { a.GetArgument<uint16_t> (kPortO); };
+            EXPECT_EQ (failure ("x --port abc", port), "Command line argument (-p|--port): \"abc\" is not an integer|abc"sv);
+            EXPECT_EQ (failure ("x -p 80x", port), "Command line argument (-p|--port): \"80x\" is not an integer|80x"sv); // the whole word
+            EXPECT_EQ (failure ("x --port 70000", port), "Command line argument (-p|--port): \"70000\" is out of range (0 to 65535)|70000"sv);
+            EXPECT_EQ (failure ("x --port -1", port), "Command line argument (-p|--port): \"-1\" is out of range (0 to 65535)|-1"sv);
+            auto runFor = [&] (const CommandLine::OptionValues& a) { a.GetArgument<Time::Duration> (kRunForO); };
+            EXPECT_EQ (failure ("x --run-for 10", runFor), "Command line argument --run-for: \"10\" is not an ISO-8601 duration (as PT10S)|10"sv);
+            EXPECT_EQ (failure ("x --run-for=", runFor), "Command line argument --run-for: \"\" is not an ISO-8601 duration (as PT10S)|"sv);
+            EXPECT_EQ (failure ("x --scale 1 --scale z", [&] (const CommandLine::OptionValues& a) { a.GetArguments<double> (kScaleO); }),
+                       "Command line argument --scale: \"z\" is not a number|z"sv);
+            EXPECT_EQ (failure ("x 12z", [&] (const CommandLine::OptionValues& a) { a.GetArgument<int> (kFileO); }),
+                       "Command line argument FILE: \"12z\" is not an integer|12z"sv);
+        }
+        {
+            // an option not given takes its argument from its fEnvironmentVariable, if set - PATH is, wherever the tests run
+            const String              kUnset = "STROIKA_TEST42_SURELY_NOT_SET"sv;
+            const CommandLine::Option kPathO{.fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv};
+            const CommandLine::Option kUnsetO{.fLongName = "unset"sv, .fSupportsArgument = true, .fEnvironmentVariable = kUnset};
+            const initializer_list<CommandLine::Option> kAll{kPathO, kUnsetO};
+            ASSERT_TRUE (kEnvironment->Lookup ("PATH"sv).has_value ());
+            ASSERT_FALSE (kEnvironment->Lookup (kUnset).has_value ());
+            CommandLine::OptionValues args = CommandLine{"x"}.ApplyOptions (kAll);
+            EXPECT_TRUE (args.Has (kPathO));
+            EXPECT_EQ (args.GetArgument (kPathO), kEnvironment->Lookup ("PATH"sv));
+            EXPECT_FALSE (args.Has (kUnsetO));
+            EXPECT_EQ (CommandLine{"x --path=here"}.ApplyOptions (kAll).GetArgument (kPathO), "here"sv); // the command line wins
+            // it satisfies fRequired; and when it is not set, the error names it
+            const CommandLine::Option kRequiredPathO{.fLongName = "path"sv, .fSupportsArgument = true, .fRequired = true, .fEnvironmentVariable = "PATH"sv};
+            EXPECT_TRUE (CommandLine{"x"}.ApplyOptionsQuietly ({kRequiredPathO}).has_value ());
+            const CommandLine::Option kRequiredUnsetO{.fLongName = "unset"sv, .fSupportsArgument = true, .fRequired = true, .fEnvironmentVariable = kUnset};
+            EXPECT_EQ (CommandLine{"x"}.ApplyOptionsQuietly ({kRequiredUnsetO}).error ().As<String> (),
+                       "Required command line argument --unset=ARG was not provided, nor environment variable STROIKA_TEST42_SURELY_NOT_SET set"sv);
+            // its value not a T: the error names the variable
             try {
-                throw;
+                (void)args.GetArgument<int> (kPathO);
+                ADD_FAILURE () << "no exception";
             }
-            catch (const system_error& e) {
-                ourBug = Execution::IsA (e, errc::invalid_argument) or Execution::IsA (e, errc::address_not_available);
+            catch (const InvalidCommandLineArgument& e) {
+                EXPECT_TRUE (e.As<String> ().StartsWith ("Environment variable PATH (for --path): "sv)) << e.As<String> ();
             }
-            catch (...) {
-            }
-            Characters::String msg = "could not join {} on {} (as {}): {}"_f(group, where, onInterface, current_exception ());
-            EXPECT_FALSE (ourBug) << msg.AsNarrowSDKString ();
-            if (not ourBug) {
-                Stroika::Frameworks::Test::WarnTestIssue (("Test3_MulticastInterface_: "sv + msg).AsNarrowSDKString ().c_str ());
-            }
-            return false;
+            // and the help line shows the variable
+            EXPECT_TRUE (CommandLine::GenerateUsage ("x"sv, kAll).Contains ("  --unset=ARG    [env: STROIKA_TEST42_SURELY_NOT_SET]\n"sv))
+                << CommandLine::GenerateUsage ("x"sv, kAll);
         }
-    };
-    // join group on interface i (named as onInterface), then leave by i's index
-    auto joinThenLeaveByIndex = [&] (SocketAddress::FamilyType family, const InternetAddress& group, const Interface& i, const auto& onInterface) {
-        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (family, Socket::DGRAM);
-        if (tryJoin (s, group, onInterface, i.fInterfaceID)) {
-            EXPECT_NO_THROW (s.LeaveMulticastGroup (group, *i.fIndex))
-                << Characters::ToString (group).AsNarrowSDKString () << " joined on "
-                << Characters::ToString (onInterface).AsNarrowSDKString () << " is not joined on " << i.fInterfaceID.AsNarrowSDKString ();
-            ++nChecked;
-        }
-    };
-    auto multicastIndexOf = [] (const ConnectionlessSocket::Ptr& s) {
-        unsigned int got = 0;
-        socklen_t    len = sizeof (got);
-        EXPECT_EQ (::getsockopt (s.GetNativeSocket (), IPPROTO_IPV6, IPV6_MULTICAST_IF, reinterpret_cast<char*> (&got), &len), 0);
-        return InterfaceIndex{got};
-    };
-    bool anyV4 = false;
-    bool anyV6 = false;
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        if (i.fType == Interface::Type::eLoopback or not(i.fStatus and i.fStatus->Contains (Interface::Status::eRunning)) or not i.fIndex) {
-            continue;
-        }
-        bool      hasV4 = false;
-        bool      hasV6 = false;
-        Interface stale = i; // as if read before its index changed: an Interface is joined on by its fInterfaceID, not fIndex
-        stale.fIndex    = InterfaceIndex{i.fIndex->GetNumber () + 1000};
-        for (const InternetAddress& a : i.fBindings.fAddresses) {
-            if (a.GetAddressFamily () == InternetAddress::AddressFamily::V4) {
-                hasV4                       = true;
-                anyV4                       = true;
-                ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-                s.SetMulticastInterface (a);
-                in_addr   got{};
-                socklen_t len = sizeof (got);
-                EXPECT_EQ (::getsockopt (s.GetNativeSocket (), IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<char*> (&got), &len), 0);
-                EXPECT_EQ (InternetAddress{got}, a) << i.fInterfaceID.AsNarrowSDKString ();
-                ++nChecked;
-                joinThenLeaveByIndex (SocketAddress::INET, kSSDPGroupV4_, i, a);
+        {
+            // an option not given (nor its fEnvironmentVariable set) takes its fDefaultArgument - and GetArgumentValue reads an
+            // option that must have an argument (it has a default, or is fRequired) as the T itself
+            const CommandLine::Option kPortO{.fLongName = "port"sv, .fSupportsArgument = true, .fDefaultArgument = "8080"sv, .fHelpOptionText = "listen port"sv};
+            const CommandLine::Option kPathO{
+                .fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv, .fDefaultArgument = "nowhere"sv};
+            const CommandLine::Option                   kFileO{.fRequired = true, .fHelpArgName = "FILE"sv};
+            const initializer_list<CommandLine::Option> kAll{kPortO, kPathO, kFileO};
+            CommandLine::OptionValues                   args = CommandLine{"x a.txt"}.ApplyOptions (kAll);
+            EXPECT_EQ (args.GetArgumentValue<uint16_t> (kPortO), 8080);
+            EXPECT_FALSE (args.Has (kPortO)); // not given: the program can tell
+            EXPECT_EQ (CommandLine{"x --port 80 a.txt"}.ApplyOptions (kAll).GetArgumentValue<uint16_t> (kPortO), 80);
+            EXPECT_EQ (args.GetArgument (kPathO), kEnvironment->Lookup ("PATH"sv)); // the environment variable comes before the default
+            EXPECT_EQ (args.GetArgumentValue<filesystem::path> (kFileO), filesystem::path{"a.txt"});
+            // a default that is not a T is named as one
+            const CommandLine::Option kBadO{.fLongName = "bad"sv, .fSupportsArgument = true, .fDefaultArgument = "80x"sv};
+            try {
+                (void)CommandLine{"x"}.ApplyOptions ({kBadO}).GetArgumentValue<int> (kBadO);
+                ADD_FAILURE () << "no exception";
             }
-            else if (a.GetAddressFamily () == InternetAddress::AddressFamily::V6) {
-                hasV6 = true;
-                anyV6 = true;
-                if (not a.IsLinkLocalAddress ()) { // a link-local address can be on more than one interface
-                    ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET6, Socket::DGRAM);
-                    s.SetMulticastInterface (a); // looked up - IPv6 names an interface by index
-                    EXPECT_EQ (multicastIndexOf (s), *i.fIndex) << Characters::ToString (a).AsNarrowSDKString ();
-                    ++nChecked;
-                    joinThenLeaveByIndex (SocketAddress::INET6, kSSDPGroupV6_, i, a);
+            catch (const InvalidCommandLineArgument& e) {
+                EXPECT_EQ (e.As<String> (), "Default argument for --bad: \"80x\" is not an integer"sv);
+            }
+            // and the help line shows it, after any environment variable
+            String usage = CommandLine::GenerateUsage ("x"sv, kAll);
+            EXPECT_TRUE (usage.Contains ("  --port=ARG    listen port [default: 8080]\n"sv)) << usage;
+            EXPECT_TRUE (usage.Contains ("  --path=ARG    [env: PATH] [default: nowhere]\n"sv)) << usage;
+        }
+        {
+            // an option with fAllowedValues takes only those words - from the command line or its fEnvironmentVariable - each
+            // read as listed (matched ignoring case, unless fAllowedValuesCaseSensitive says otherwise)
+            const CommandLine::Option kSwitchO{
+                .fLongName = "switch"sv, .fSupportsArgument = true, .fAllowedValues = {"on"sv, "off"sv}, .fHelpOptionText = "the light"sv};
+            const CommandLine::Option kModeO{.fLongName                   = "mode"sv,
+                                             .fSupportsArgument           = true,
+                                             .fDefaultArgument            = "a"sv,
+                                             .fAllowedValues              = {"A"sv, "a"sv},
+                                             .fAllowedValuesCaseSensitive = eWithCase};
+            const CommandLine::Option kLevelO{.fAllowedValues = {"error"sv, "warning"sv, "info"sv}, .fHelpArgName = "LEVEL"sv};
+            const initializer_list<CommandLine::Option> kAll{kSwitchO, kModeO, kLevelO};
+            CommandLine::OptionValues                   args = CommandLine{"x --switch=OFF WARNING"}.ApplyOptions (kAll);
+            EXPECT_EQ (args.GetArgument (kSwitchO), "off"sv); // as listed
+            EXPECT_EQ (args.GetArgument (kLevelO), "warning"sv);
+            EXPECT_EQ (args.GetArgument (kModeO), "a"sv);                                          // the default
+            EXPECT_EQ (CommandLine{"x --mode A"}.ApplyOptions (kAll).GetArgument (kModeO), "A"sv); // eWithCase: A is not a
+            EXPECT_FALSE (CommandLine{"x"}.ApplyOptions (kAll).Has (kSwitchO));
+            // any other word is refused, naming those allowed - as "message|argument"
+            auto error = [] (const String& cmdLine, const Iterable<CommandLine::Option>& options) -> String {
+                auto r = CommandLine{cmdLine}.ApplyOptionsQuietly (options);
+                if (r) {
+                    return "(no error)"sv;
+                }
+                return r.error ().As<String> () + "|"sv + r.error ().fArgument;
+            };
+            EXPECT_EQ (error ("x --switch maybe", kAll), "Command line argument --switch: \"maybe\" is not one of: on, off|maybe"sv);
+            EXPECT_EQ (error ("x --mode B", kAll), "Command line argument --mode: \"B\" is not one of: A, a|B"sv);
+            EXPECT_EQ (error ("x verbose", kAll), "Command line argument LEVEL: \"verbose\" is not one of: error, warning, info|verbose"sv);
+            // an environment variable's too - PATH is set wherever the tests run, and never to x
+            const CommandLine::Option kPathO{
+                .fLongName = "path"sv, .fSupportsArgument = true, .fEnvironmentVariable = "PATH"sv, .fAllowedValues = {"x"sv}};
+            EXPECT_EQ (CommandLine{"x --path X"}.ApplyOptions ({kPathO}).GetArgument (kPathO), "x"sv);
+            EXPECT_TRUE (error ("x", {kPathO}).StartsWith ("Environment variable PATH (for --path): \""sv)) << error ("x", {kPathO});
+            // and the help line lists them, after any default
+            EXPECT_EQ (CommandLine::GenerateUsage ("x"sv, kAll), "Usage: x [--switch=ARG] [--mode=ARG] [LEVEL]\n"
+                                                                 "  --switch=ARG    the light [possible values: on, off]\n"
+                                                                 "  --mode=ARG      [default: a] [possible values: A, a]\n"
+                                                                 "  LEVEL           [possible values: error, warning, info]\n"sv);
+        }
+    }
+}
+
+namespace {
+    namespace CommandLineEnum_ {
+        enum class Level {
+            eError,
+            eWarning,
+            eInfo
+        };
+        constexpr Common::EnumBounds<Level> EnumBoundsOf (Level)
+        {
+            return {Level::eError, Level::eInfo};
+        }
+        Common::StroikaNaming EnumNamingRule (Level); // "Error", "Warning", "Info"
+    }
+    GTEST_TEST (Foundation_Execution, CommandLineEnumArgument_)
+    {
+        Debug::TraceContextBumper ctx{"CommandLineEnumArgument_"};
+        using CommandLineEnum_::Level;
+        // an enum argument, read by its names (kDefaultNames) - ignoring case, unless fAllowedValuesCaseSensitive says otherwise
+        const CommandLine::Option kLevelO{.fLongName = "level"sv, .fSupportsArgument = true, .fRepeatable = true, .fDefaultArgument = "info"sv};
+        EXPECT_TRUE (CommandLine{"x --level warning"}.ApplyOptions ({kLevelO}).GetArgument<Level> (kLevelO) == Level::eWarning);
+        EXPECT_TRUE (CommandLine{"x"}.ApplyOptions ({kLevelO}).GetArgumentValue<Level> (kLevelO) == Level::eInfo); // the default
+        EXPECT_TRUE (CommandLine{"x --level=Error --level INFO"}.ApplyOptions ({kLevelO}).GetArguments<Level> (kLevelO) ==
+                     (Sequence<Level>{Level::eError, Level::eInfo}));
+        const CommandLine::Option kExactO{.fLongName = "level"sv, .fSupportsArgument = true, .fAllowedValuesCaseSensitive = Characters::eWithCase};
+        EXPECT_TRUE (CommandLine{"x --level Warning"}.ApplyOptions ({kExactO}).GetArgument<Level> (kExactO) == Level::eWarning);
+        // any other word throws, naming the names
+        auto error = [] (const String& cmdLine, const CommandLine::Option& o) -> String {
+            try {
+                (void)CommandLine{cmdLine}.ApplyOptions ({o}).GetArgument<Level> (o);
+                return "(no error)"sv;
+            }
+            catch (const InvalidCommandLineArgument& e) {
+                return e.As<String> () + "|"sv + e.fArgument;
+            }
+        };
+        EXPECT_EQ (error ("x --level verbose", kLevelO), "Command line argument --level: \"verbose\" is not one of: Error, Warning, Info|verbose"sv);
+        EXPECT_EQ (error ("x --level warning", kExactO), "Command line argument --level: \"warning\" is not one of: Error, Warning, Info|warning"sv);
+        // fAllowedValues from the same names: ApplyOptions checks them, and the help line lists them
+        const CommandLine::Option kCheckedO{.fLongName         = "level"sv,
+                                            .fSupportsArgument = true,
+                                            .fAllowedValues    = CommandLine::Option::AllowedValues<Level> (),
+                                            .fHelpOptionText   = "how much"sv};
+        EXPECT_EQ (kCheckedO.fAllowedValues, (Sequence<String>{"Error"sv, "Warning"sv, "Info"sv}));
+        EXPECT_TRUE (CommandLine{"x --level WARNING"}.ApplyOptions ({kCheckedO}).GetArgument<Level> (kCheckedO) == Level::eWarning);
+        EXPECT_FALSE (CommandLine{"x --level verbose"}.ApplyOptionsQuietly ({kCheckedO}));
+        String usage = CommandLine::GenerateUsage ("x"sv, {kCheckedO});
+        EXPECT_TRUE (usage.Contains ("how much [possible values: Error, Warning, Info]"sv)) << usage;
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, CommandLineFromMain_)
+    {
+        Debug::TraceContextBumper ctx{"CommandLineFromMain_"};
+        // main's own arguments reach a CommandLine whole (#1267): so run this program again, with an argument no narrow code
+        // page holds - its child exits 0 only if it got that argument
+        ProcessRunner pr{CommandLine{Sequence<String>{String{GetEXEPath ()}, String{kArgumentsChild_}, kNotInCodePage_}}};
+        EXPECT_NO_THROW (pr.Run ());
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, IsAddressReadOnlyApplicationLifetime_)
+    {
+        Debug::TraceContextBumper ctx{"IsAddressReadOnlyApplicationLifetime_"};
+        static const char         kStaticConst[] = "static const";
+        static char               sWritable[]    = "writable static";
+        char                      onStack[]      = "on the stack";
+        const string              onHeap (100, 'x');
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+        auto bytes = [] (string_view s) { return as_bytes (span<const char>{s}); };
+#else
+        auto bytes = [] (string_view s) { return as_bytes (span{s}); };
+#endif
+        optional<bool> literal = IsAddressReadOnlyApplicationLifetime (bytes ("a literal"sv));
+        if (literal == nullopt) {
+            GTEST_SKIP () << "this platform cannot tell (only Linux, MacOS and Windows can)";
+        }
+        // a literal, and a constant array, are in the program's read-only image; nothing writable or not lasting is
+        EXPECT_TRUE (*literal);
+        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (kStaticConst)), true);
+        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (sWritable)), false);
+        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (onStack)), false);
+        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (bytes (onHeap)), false);
+        EXPECT_EQ (IsAddressReadOnlyApplicationLifetime (span<const byte>{}), false);
+    }
+}
+
+namespace {
+    // whether Finally takes a function of type F - asked in a template, where a call refused makes a requires-expression false
+    template <typename F>
+    concept IFinallyTakes_ = requires (F f) { Finally (std::move (f)); };
+
+    GTEST_TEST (Foundation_Execution, Finally)
+    {
+        Debug::TraceContextBumper ctx{"Finally"};
+        {
+            unsigned int cnt = 0;
+            {
+                [[maybe_unused]] auto&& c = Finally ([&cnt] () noexcept { cnt--; });
+                ++cnt;
+            }
+            EXPECT_EQ (cnt, 0u);
+        }
+        {
+            // a cleanup runs in a destructor, so must be noexcept: one that may throw is refused when compiled
+            [[maybe_unused]] auto noThrow  = [] () noexcept {};
+            [[maybe_unused]] auto mayThrow = [] () {};
+            static_assert (IFinallyTakes_<decltype (noThrow)> and not IFinallyTakes_<decltype (mayThrow)>);
+            static_assert (Common::INoThrowInvocable<void (*) () noexcept> and not Common::INoThrowInvocable<void (*) ()>);
+        }
+        {
+            // so a cleanup that may throw says what becomes of its exceptions - here, dropped
+            bool ran               = false;
+            auto cleanupThatThrows = [&ran] () {
+                ran = true;
+                throw runtime_error{"from a cleanup"};
+            };
+            {
+                [[maybe_unused]] auto&& c = Finally ([&] () noexcept { IgnoreExceptionsForCall (cleanupThatThrows ()); });
+            }
+            EXPECT_TRUE (ran);
+        }
+    }
+}
+
+namespace {
+    namespace Test4_ConstantProperty_ {
+        namespace Private_ {
+            namespace T1_ {
+                static const String                      x{"3"};
+                const Execution::LazyInitialized<String> kX = [] () { return x; };
+                void                                     DoIt ()
+                {
+                    const String a = kX;
+                }
+            }
+            namespace T2_ {
+                const Execution::LazyInitialized<String> kX = [] () { return "6"; };
+                void                                     DoIt ()
+                {
+                    const String a = kX;
+                    EXPECT_TRUE (a == "6"); // Before Stroika 2.1b12 there was a bug that ConstantProperty stored teh constant in a static variable not data member!
+                }
+            }
+            namespace T3_ {
+                // @todo get constexpr working - see docs for Execution::LazyInitialized
+                //constexpr Execution::LazyInitialized<int> kX = [] () { return 3; };
+                const Execution::LazyInitialized<int> kX = [] () { return 3; };
+                void                                  DoIt ()
+                {
+                    const int a [[maybe_unused]] = kX;
+                }
+            }
+            namespace T4_ {
+                const Execution::LazyInitialized<int> kX = [] () { return 4; };
+                void                                  DoIt ()
+                {
+                    const int a [[maybe_unused]] = kX;
+                    EXPECT_TRUE (a == 4); // Before Stroika 2.1b12 there was a bug that ConstantProperty stored teh constant in a static variable not data member!
                 }
             }
         }
-        if (hasV4) {
-            joinThenLeaveByIndex (SocketAddress::INET, kSSDPGroupV4_, i, *i.fIndex);
-            joinThenLeaveByIndex (SocketAddress::INET, kSSDPGroupV4_, i, i);
-            joinThenLeaveByIndex (SocketAddress::INET, kSSDPGroupV4_, i, stale);
-            ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-            s.SetMulticastInterface (i); // one of its IPv4 addresses
-            in_addr   got{};
-            socklen_t len = sizeof (got);
-            EXPECT_EQ (::getsockopt (s.GetNativeSocket (), IPPROTO_IP, IP_MULTICAST_IF, reinterpret_cast<char*> (&got), &len), 0);
-            EXPECT_TRUE (i.fBindings.fAddresses.Contains (InternetAddress{got})) << i.fInterfaceID.AsNarrowSDKString ();
-            ++nChecked;
-        }
-        if (hasV6) {
-            ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET6, Socket::DGRAM);
-            s.SetMulticastInterface (*i.fIndex);
-            EXPECT_EQ (multicastIndexOf (s), *i.fIndex) << i.fInterfaceID.AsNarrowSDKString ();
-            ++nChecked;
-            joinThenLeaveByIndex (SocketAddress::INET6, kSSDPGroupV6_, i, *i.fIndex);
-            joinThenLeaveByIndex (SocketAddress::INET6, kSSDPGroupV6_, i, i);
-            joinThenLeaveByIndex (SocketAddress::INET6, kSSDPGroupV6_, i, stale);
-            ConnectionlessSocket::Ptr s6 = ConnectionlessSocket::New (SocketAddress::INET6, Socket::DGRAM);
-            s6.SetMulticastInterface (i); // its current index
-            EXPECT_EQ (multicastIndexOf (s6), *i.fIndex) << i.fInterfaceID.AsNarrowSDKString ();
-            ++nChecked;
-        }
+
     }
-    // and 'the OS picks the interface' - kAddrAny - as SSDP's responder joins
-    if (anyV4) {
-        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        if (tryJoin (s, kSSDPGroupV4_, V4::kAddrAny, "any interface"sv)) {
-            EXPECT_NO_THROW (s.LeaveMulticastGroup (kSSDPGroupV4_, V4::kAddrAny));
-            ++nChecked;
-        }
-    }
-#if qStroika_Platform_MacOS
-    anyV6 = false; // macOS (as of 26.5) cannot pick the interface for a link-local-scope group like ff02::c (EADDRNOTAVAIL)
-#endif
-    if (anyV6) {
-        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET6, Socket::DGRAM);
-        if (tryJoin (s, kSSDPGroupV6_, V6::kAddrAny, "any interface"sv)) {
-            EXPECT_NO_THROW (s.LeaveMulticastGroup (kSSDPGroupV6_, V6::kAddrAny));
-            ++nChecked;
-        }
-    }
-    if (nChecked == 0) {
-        Stroika::Frameworks::Test::WarnTestIssue ("Test3_MulticastInterface_: no running, non-loopback interface - nothing checked");
+    GTEST_TEST (Foundation_Execution, ConstantProperty_)
+    {
+        Debug::TraceContextBumper ctx{"ConstantProperty_"};
+        using namespace Test4_ConstantProperty_;
+        Private_::T1_::DoIt ();
+        Private_::T2_::DoIt ();
+        Private_::T3_::DoIt ();
     }
 }
 
-GTEST_TEST (Foundation_IO_Network, Test3_PacketInfo_)
-{
-    // ReceiveFrom says where a datagram arrived - the interface, the address it was sent to, and the hop limit it arrived with -
-    // once SetReceivePacketInfo (true); not asked for, it says nothing. Over loopback, so the interface is loopback's, and no
-    // router lowers the hop limit the sender set.
-    Debug::TraceContextBumper trcCtx{"Test3_PacketInfo_"};
-    for (const InternetAddress& localhost : {V4::kLocalhost, V6::kLocalhost}) {
-        SocketAddress::FamilyType family =
-            localhost.GetAddressFamily () == InternetAddress::AddressFamily::V4 ? SocketAddress::INET : SocketAddress::INET6;
-        ConnectionlessSocket::Ptr receiver = ConnectionlessSocket::New (family, Socket::DGRAM);
+namespace {
+    namespace Test5_ModuleGetterSetter_ {
+        namespace Private_ {
+            using namespace DataExchange;
+            using namespace Execution;
+            using namespace Time;
+            static const Duration kMinTime_ = 1s;
+            struct MyData_ {
+                bool               fEnabled = false;
+                optional<DateTime> fLastSynchronizedAt;
+            };
+            struct ModuleGetterSetter_Implementation_MyData_ {
+                ModuleGetterSetter_Implementation_MyData_ ()
+                    : fOptionsFile_{"MyModule",
+                                    [] () -> ObjectVariantMapper {
+                                        ObjectVariantMapper mapper;
+                                        mapper.AddClass<MyData_> ({
+                                            {"Enabled", &MyData_::fEnabled},
+                                            {"Last-Synchronized-At", &MyData_::fLastSynchronizedAt},
+                                        });
+                                        return mapper;
+                                    }(),
+                                    OptionsFile::kDefaultUpgrader, OptionsFile::mkFilenameMapper ("Put-Your-App-Name-Here")}
+                    , fActualCurrentConfigData_{fOptionsFile_.Read<MyData_> (MyData_{})}
+                {
+                    Set (fActualCurrentConfigData_); // assure derived data (and changed fields etc) up to date
+                }
+                MyData_ Get () const
+                {
+                    return fActualCurrentConfigData_;
+                }
+                void Set (const MyData_& v)
+                {
+                    fActualCurrentConfigData_ = v;
+                    fOptionsFile_.Write (v);
+                }
+
+            private:
+                OptionsFile fOptionsFile_;
+                MyData_     fActualCurrentConfigData_; // automatically initialized just in time, and externally synchronized
+            };
+
+            using Execution::ModuleGetterSetter;
+            ModuleGetterSetter<MyData_, ModuleGetterSetter_Implementation_MyData_> sModuleConfiguration_;
+
+            void TestUse1_ ()
+            {
+                if (sModuleConfiguration_.Get ().fEnabled) {
+                    auto n     = sModuleConfiguration_.Get ();
+                    n.fEnabled = false;
+                    sModuleConfiguration_.Set (n);
+                }
+            }
+            void TestUse2_ ()
+            {
+                sModuleConfiguration_.Update ([] (MyData_ data) {
+                    MyData_ result = data;
+                    if (result.fLastSynchronizedAt.has_value () and *result.fLastSynchronizedAt + kMinTime_ > DateTime::Now ()) {
+                        result.fLastSynchronizedAt = DateTime::Now ();
+                    }
+                    return result;
+                });
+            }
+            void TestUse3_ ()
+            {
+                if (sModuleConfiguration_.Update ([] (const MyData_& data) -> optional<MyData_> {
+                        if (data.fLastSynchronizedAt.has_value () and *data.fLastSynchronizedAt + kMinTime_ > DateTime::Now ()) {
+                            MyData_ result             = data;
+                            result.fLastSynchronizedAt = DateTime::Now ();
+                            return result;
+                        }
+                        return {};
+                    })) {
+                    // e.g. trigger someone to wakeup and used changes?
+                }
+            }
+        }
+    }
+    GTEST_TEST (Foundation_Execution, ModuleGetterSetter_)
+    {
+        Debug::TraceContextBumper ctx{"ModuleGetterSetter_"};
+        using namespace Test5_ModuleGetterSetter_;
+        Execution::Logger::Activator logMgrActivator; // needed for OptionsFile test
+        Private_::TestUse1_ ();
+        Private_::TestUse2_ ();
+        Private_::TestUse3_ ();
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, Environment)
+    {
+        Debug::TraceContextBumper ctx{"Environment"};
+        Mapping<String, String>   env = Execution::kEnvironment;
+        EXPECT_TRUE (env.ContainsKey ("PATH"));
+#if qStroika_Platform_Windows
+        // Windows names are case-insensitive: a native process sees "Path" (a POSIX shell's child, PATH)
+        EXPECT_TRUE (env.ContainsKey ("path"));
+        EXPECT_TRUE (Execution::kRawEnvironment ().ContainsKey (SDKSTR ("path")));
+#endif
+        DbgTrace ("env={}"_f, env);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, CPUAffinity)
+    {
+        Debug::TraceContextBumper ctx{"CPUAffinity"};
+        /*
+         *  NB: this test MUTATES the affinity of the running test process, so everything below is wrapped
+         *  in a Finally that puts it back. Leaving the process pinned would not fail anything here - it
+         *  would quietly serialize every test that runs after this one, which is a far worse failure mode
+         *  than an assertion.
+         */
+        optional<LogicalCPUCoreSet> originally = GetCPUAffinity ();
+        [[maybe_unused]] auto&&     cleanup    = Execution::Finally ([&] () noexcept {
+            if (originally and not originally->empty ()) {
+                (void)SetCPUAffinityQuietly (*originally);
+            }
+        });
+
+        if constexpr (kCPUAffinitySupported) {
+            // we should be able to see what we are allowed to run on, and it must be self-consistent
+            EXPECT_TRUE (originally.has_value ());
+            if (originally) {
+                DbgTrace ("initial affinity={}, logical cores={}"_f, *originally, Common::GetNumberOfLogicalCPUCores ());
+                EXPECT_FALSE (originally->empty ()); // we are running, so at least one core is permitted
+                for (unsigned int c : *originally) {
+                    EXPECT_TRUE (c < Common::GetNumberOfLogicalCPUCores ());
+                }
+            }
+
+            // pin to one core, and check that the mask we read back is exactly that one core
+            optional<unsigned int> pinnedTo = PinToOneLogicalCPUCoreQuietly ();
+            EXPECT_TRUE (pinnedTo.has_value ());
+            if (pinnedTo) {
+                EXPECT_TRUE (originally->Contains (*pinnedTo)); // must have chosen from what we held
+                optional<LogicalCPUCoreSet> now = GetCPUAffinity ();
+                EXPECT_TRUE (now.has_value ());
+                if (now) {
+                    EXPECT_TRUE (*now == LogicalCPUCoreSet{*pinnedTo});
+                }
+            }
+
+            // A core number no platform could represent must fail cleanly - false, not an abort. Deliberately
+            // an absurd value rather than 'cores + 1000': the mask ceiling is 32 on Windows x86, 64 on x64
+            // and 1024 with glibc, so a modest overshoot passes on some platforms and not others. The first
+            // version of this test used +1000, which slipped under glibc's 1024 and tripped an assertion on
+            // Windows x86 debug - green on 4 of 5 CI platforms.
+            EXPECT_FALSE (SetCPUAffinityQuietly (LogicalCPUCoreSet{1u << 20}));
+        }
+        else {
+            // macOS and friends: every entry point must be a well-behaved no-op, not a crash and not a lie
+            EXPECT_FALSE (originally.has_value ());
+            EXPECT_FALSE (PinToOneLogicalCPUCoreQuietly ().has_value ());
+            EXPECT_FALSE (SetCPUAffinityQuietly (LogicalCPUCoreSet{0}));
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, ThrowIfNullCheck)
+    {
+        Debug::TraceContextBumper ctx{"ThrowIfNullCheck"};
+        auto                      throwFailureCalls = [] () -> void {
+            {
+                void* p = nullptr;
+                ThrowIfNull (p);
+            }
+            {
+                //static_assert (equality_comparable_with<nullopt_t, optional<int>>);
+                optional<int> p;
+                ThrowIfNull (p);
+            }
+        };
+
+        IgnoreExceptionsForCall (throwFailureCalls ());
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Execution, kInnerOuterExceptionStackHandlingWhile)
+    {
+        Debug::TraceContextBumper     ctx{"kInnerOuterExceptionStackHandlingWhile"};
+        constexpr Execution::Activity kActivityOuter_{"OUTER"sv};
+        Execution::DeclareActivity    declareActivity{&kActivityOuter_};
+        constexpr Execution::Activity kActivityINNER_{"INNER"sv};
+        Execution::DeclareActivity    declareActivity2{&kActivityINNER_};
         try {
-            receiver.Bind (SocketAddress{localhost, 0});
+            Execution::Throw (Execution::Exception<runtime_error>{"oops"});
         }
         catch (...) {
-            Stroika::Frameworks::Test::WarnTestIssue (
-                "Test3_PacketInfo_: no {} here: {}"_f(localhost, current_exception ()).AsNarrowSDKString ().c_str ());
-            continue;
+            DbgTrace ("error={}"_f, current_exception ());
         }
-        const SocketAddress       to     = *receiver.GetLocalAddress ();
-        ConnectionlessSocket::Ptr sender = ConnectionlessSocket::New (family, Socket::DGRAM);
-        constexpr int             kHopLimit{37};
-        if (family == SocketAddress::INET) {
-            sender.setsockopt (IPPROTO_IP, IP_TTL, kHopLimit);
-        }
-        else {
-            sender.setsockopt (IPPROTO_IPV6, IPV6_UNICAST_HOPS, kHopLimit);
-        }
-        const std::byte                            kHi[]{std::byte{'h'}, std::byte{'i'}};
-        std::byte                                  buf[16];
-        optional<ConnectionlessSocket::PacketInfo> info = ConnectionlessSocket::PacketInfo{InterfaceIndex{1}}; // so nullopt shows a reset
-        // not asked for
-        EXPECT_FALSE (receiver.GetReceivePacketInfo ());
-        sender.SendTo (kHi, to);
-        EXPECT_EQ (receiver.ReceiveFrom (buf, 0, nullptr, &info, 5s).size (), size (kHi));
-        EXPECT_FALSE (info.has_value ()) << Characters::ToString (localhost).AsNarrowSDKString ();
-        // asked for
-        receiver.SetReceivePacketInfo (true);
-        EXPECT_TRUE (receiver.GetReceivePacketInfo ());
-        sender.SendTo (kHi, to);
-        SocketAddress from;
-        EXPECT_EQ (receiver.ReceiveFrom (buf, 0, &from, &info, 5s).size (), size (kHi));
-        EXPECT_EQ (from.GetInternetAddress (), localhost);
-        ASSERT_TRUE (info.has_value ()) << Characters::ToString (localhost).AsNarrowSDKString ();
-        EXPECT_EQ (info->fDestination, localhost);
-        EXPECT_EQ (info->fHopLimit, kHopLimit) << Characters::ToString (*info).AsNarrowSDKString ();
-        optional<Interface> loopback =
-            SystemInterfacesMgr{}.GetAll ().First ([&] (const Interface& i) { return i.fBindings.fAddresses.Contains (localhost); });
-        if (loopback and loopback->fIndex) {
-            EXPECT_EQ (info->fInterfaceIndex, *loopback->fIndex) << Characters::ToString (*info).AsNarrowSDKString ();
-        }
-        else {
-            EXPECT_NE (info->fInterfaceIndex.GetNumber (), 0u) << Characters::ToString (*info).AsNarrowSDKString ();
-        }
-        // and stopped
-        receiver.SetReceivePacketInfo (false);
-        EXPECT_FALSE (receiver.GetReceivePacketInfo ());
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test3_ReceiveFromNegativeTimeout_)
-{
-    // A timeout below zero - what is left of a deadline once it has passed - waits for nothing: with no packet there, it times
-    // out at once, rather than waiting for ever
-    Debug::TraceContextBumper trcCtx{"Test3_ReceiveFromNegativeTimeout_"};
-    ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-    s.Bind (SocketAddress{V4::kLocalhost, 0});
-    std::byte              buf[16];
-    Time::TimePointSeconds start = Time::GetTickCount ();
-    try {
-        (void)s.ReceiveFrom (buf, 0, nullptr, -1s);
-        ADD_FAILURE () << "a packet arrived, though none was sent";
-    }
-    catch (const system_error& e) {
-        EXPECT_TRUE (e.code () == errc::timed_out) << e.what ();
-    }
-    EXPECT_LT (Time::GetTickCount () - start, 5s);
-}
-
-/*
- *  A firewall rule for a protocol without ports - ICMP's - registers, and unregisters. Changing the firewall needs an
- *  administrator, and a firewall service: where a plain TCP rule cannot be registered either, nothing is tested.
- */
-GTEST_TEST (Foundation_IO_Network, SystemFirewall_RuleWithoutPorts_)
-{
-#if qStroika_Platform_Windows
-    Debug::TraceContextBumper ctx{"SystemFirewall_RuleWithoutPorts_"};
-    SystemFirewall::Manager   m;
-    auto                      ruleFor = [] (const String& name, NET_FW_IP_PROTOCOL_ protocol, const String& ports) {
-        return SystemFirewall::Rule{.fName        = name,
-                                    .fDescription = "Stroika's Tests/43 - removed as it ends"sv,
-                                    .fGroup       = "Stroika-Test43"sv,
-                                    .fApplication = Execution::GetEXEPath (),
-                                    .fProfileMask = NET_FW_PROFILE2_ALL,
-                                    .fDirection   = NET_FW_RULE_DIR_IN,
-                                    .fProtocol    = protocol,
-                                    .fLocalPorts  = ports,
-                                    .fRemotePorts = {},
-                                    .fAction      = NET_FW_ACTION_ALLOW,
-                                    .fEnabled     = true};
-    };
-    const SystemFirewall::Rule tcp     = ruleFor ("Stroika-Test43-TCP"sv, NET_FW_IP_PROTOCOL_TCP, "40999"sv);
-    const SystemFirewall::Rule icmp    = ruleFor ("Stroika-Test43-ICMP"sv, static_cast<NET_FW_IP_PROTOCOL_> (1) /* ICMPv4 */, {});
-    [[maybe_unused]] auto&&    cleanup = Execution::Finally ([&] () noexcept {
-        IgnoreExceptionsForCall ((void)m.Unregister (tcp.fName));
-        IgnoreExceptionsForCall ((void)m.Unregister (icmp.fName));
-    });
-    try {
-        (void)m.Register (tcp);
-    }
-    catch (...) {
-        Stroika::Frameworks::Test::WarnTestIssue (
-            "SystemFirewall_RuleWithoutPorts_: no rule can be registered here: {}"_f(Characters::ToString (current_exception ())));
-        GTEST_SKIP ();
-    }
-    EXPECT_TRUE (m.Register (icmp));
-    EXPECT_FALSE (m.Register (icmp)); // there already, unchanged
-    EXPECT_TRUE (m.Lookup (icmp.fName).has_value ());
-    EXPECT_TRUE (m.Unregister (icmp.fName));
-    EXPECT_FALSE (m.Lookup (icmp.fName).has_value ());
-    EXPECT_FALSE (m.Unregister (icmp.fName));
-#else
-    GTEST_SKIP () << "Windows only";
-#endif
-}
-
-GTEST_TEST (Foundation_IO_Network, Test4_DNS_)
-{
-    Debug::TraceContextBumper ctx{"Test4_DNS_::DoTests_"};
-    {
-        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.sophists.com");
-        EXPECT_TRUE (e.fCanonicalName.Contains (".sophists.com"));
-        EXPECT_TRUE (e.fAddressList.size () >= 1);
-    }
-    {
-        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.google.com");
-        EXPECT_TRUE (e.fAddressList.size () >= 1);
-    }
-    {
-        DNS::HostEntry e = DNS::sThe.GetHostEntry ("www.cnn.com");
-        EXPECT_TRUE (e.fAddressList.size () >= 1);
-    }
-    {
-        optional<String> aaa = DNS::sThe.ReverseLookup (InternetAddress{23, 56, 90, 167});
-        DbgTrace ("reverselookup {}"_f, Memory::NullCoalesce (aaa));
     }
 }
 
 namespace {
     /*
-     *  An address a reverse lookup takes seconds over, on Windows - none answers, and its NetBIOS fallback asks the address
-     *  itself, about 9s: .250 in this machine's first IPv4 network, where usually nothing is. Elsewhere, or where a name server
-     *  answers for it, the lookup returns at once - and a test using it passes without proving anything.
+     *  An IntervalTimer removed - its Adder destroyed - while its callback runs: once removed, the callback is not running, and
+     *  it is never called again.
      */
-    optional<InternetAddress> AddressNoneAnswers_ ()
+    GTEST_TEST (Foundation_Execution, IntervalTimer_RemovedWhileRunning_)
     {
-        for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-            if (i.fType == Interface::Type::eLoopback) {
-                continue;
+        Debug::TraceContextBumper         ctx{"IntervalTimer_RemovedWhileRunning_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        atomic<unsigned int>              calls{0};
+        atomic<bool>                      running{false};
+        WaitableEvent                     started;
+        optional<IntervalTimer::Adder>    adder{in_place,
+                                                [&] () {
+                                                 running = true;
+                                                 ++calls;
+                                                 started.Set ();
+                                                 Execution::Sleep (500ms); // long enough to be removed while running
+                                                 running = false;
+                                                },
+                                                Time::Duration{50ms}};
+        started.Wait (10s);
+        adder.reset (); // while its callback runs
+        EXPECT_FALSE (running.load ()) << "the callback was still running after its timer was removed";
+        unsigned int callsThen = calls;
+        Execution::Sleep (1s); // twenty of its intervals
+        EXPECT_EQ (calls.load (), callsThen) << "the callback was called again after its timer was removed";
+    }
+
+    /*
+     *  A callback that removes its own timer - destroys its Adder - does not wait for itself to finish (which would be
+     *  forever), and is not called again. Also when it is the last timer - whose removal, before v3.0d25, stopped the timer
+     *  thread: the very thread removing it.
+     */
+    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackRemovesItself_)
+    {
+        Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackRemovesItself_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        for (bool last : {false, true}) {
+            optional<IntervalTimer::Adder> keepRunning;
+            if (not last) {
+                keepRunning.emplace ([] () {}, Time::Duration{1h});
             }
-            for (const CIDR& r : i.fBindings.fAddressRanges) {
-                InternetAddress base = r.GetBaseInternetAddress ();
-                if (base.GetAddressFamily () == InternetAddress::AddressFamily::V4 and r.GetNumberOfSignificantBits () <= 24) {
-                    auto octets = base.As<InternetAddress::IPv4AddressOctets> ();
-                    octets[3]   = 250;
-                    return InternetAddress{octets};
-                }
+            atomic<unsigned int>           calls{0};
+            WaitableEvent                  removed;
+            mutex                          adderMutex; // this thread makes the Adder; the callback, on the timer's thread, destroys it
+            optional<IntervalTimer::Adder> adder;
+            {
+                lock_guard lk{adderMutex};
+                adder.emplace (
+                    [&] () {
+                        ++calls;
+                        lock_guard lk{adderMutex};
+                        adder.reset ();
+                        removed.Set ();
+                    },
+                    Time::Duration{50ms});
             }
+            EXPECT_TRUE (removed.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered) << (last ? "the last timer" : "not the last timer");
+            Execution::Sleep (500ms); // ten of its intervals
+            EXPECT_EQ (calls.load (), 1u) << (last ? "the last timer" : "not the last timer");
         }
-        return nullopt;
     }
-}
 
-GTEST_TEST (Foundation_IO_Network, DNS_LookupEndsWhenAborted_)
-{
-    Debug::TraceContextBumper ctx{"DNS_LookupEndsWhenAborted_"};
-    // aborting a thread blocked in a lookup ends the lookup at once (with Thread::AbortException)
-    optional<InternetAddress> address = AddressNoneAnswers_ ();
-    if (not address) {
-        GTEST_SKIP () << "no IPv4 network";
-    }
-    Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)DNS::sThe.ReverseLookupQuietly (*address); }, Execution::Thread::eAutoStart);
-    Execution::Sleep (100ms);
-    Time::TimePointSeconds start = Time::GetTickCount ();
-    t.AbortAndWaitForDone ();
-    DbgTrace ("lookup of {} ended {} after its abort"_f, *address, Time::GetTickCount () - start);
-    EXPECT_LT (Time::GetTickCount () - start, 1s);
-}
-
-GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
-{
-    Debug::TraceContextBumper ctx{"DNS_LookupTimesOut_"};
-    // a lookup gives up after fTimeout: with errc::timed_out
-    optional<InternetAddress> address = AddressNoneAnswers_ ();
-    if (not address) {
-        GTEST_SKIP () << "no IPv4 network";
-    }
-    DNS::Ptr               dns   = DNS::NativePlatform::New ({{.fTimeout = 100ms}});
-    Time::TimePointSeconds start = Time::GetTickCount ();
-    DNS::Expected<String>  name  = dns.ReverseLookupQuietly (*address);
-    Time::DurationSeconds  took  = Time::GetTickCount () - start;
-    DbgTrace ("lookup of {} ended after {}"_f, *address, took);
-    EXPECT_LT (took, 1s);
-    if (name) {
-        // a name server answered for it (@see AddressNoneAnswers_): no failure, but no timeout was seen
-        Stroika::Frameworks::Test::WarnTestIssue ("DNS_LookupTimesOut_: {} has a name here ({}) - nothing checked"_f(*address, *name));
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, DNS_Quietly_)
-{
-    Debug::TraceContextBumper ctx{"DNS_Quietly_"};
-    // a ...Quietly lookup gives its answer, or why not - and the throwing one throws that why
-    DNS::Expected<Containers::Sequence<InternetAddress>> addresses = DNS::sThe.GetHostAddressesQuietly ("127.0.0.1"sv);
-    ASSERT_TRUE (addresses);
-    EXPECT_EQ (*addresses, Containers::Sequence<InternetAddress>{V4::kLocalhost});
-    DNS::Expected<InternetAddress> v6 = DNS::sThe.GetHostAddressQuietly ("127.0.0.1"sv, InternetAddress::AddressFamily::V6);
-    ASSERT_FALSE (v6);
-    EXPECT_TRUE (Execution::IsA (v6.error (), errc::no_such_device));
-    EXPECT_THROW (DNS::sThe.GetHostAddress ("127.0.0.1"sv, InternetAddress::AddressFamily::V6), system_error);
-}
-
-#if qStroika_HasComponent_cares
-GTEST_TEST (Foundation_IO_Network, DNS_CAres_)
-{
-    Debug::TraceContextBumper ctx{"DNS_CAres_"};
-    // c-ares answers a numeric address itself, asking no server
-    EXPECT_EQ (DNS::CAres::New ().GetHostAddresses ("127.0.0.1"sv), Containers::Sequence<InternetAddress>{V4::kLocalhost});
-    // asking only a server that never answers (192.0.2.1 - TEST-NET-1, RFC 5737), a lookup gives up after fTimeout, and ends at
-    // once when its thread is aborted. Where the network refuses at once instead (an ICMP error), these pass without proving
-    // anything.
-    DNS::CAres::Options o;
-    o.fServers = Containers::Sequence<InternetAddress>{InternetAddress{192, 0, 2, 1}};
-    o.fTimeout = 200ms;
+    /*
+     *  A callback removes its own timer, then adds one, as another thread removes the last other timer. That thread, finding no
+     *  timers left, stopped the timer thread - waiting for it, holding the lock adding a timer takes - so the callback, on that
+     *  thread, waited for the lock, and the lock's holder for the callback: a deadlock (before v3.0d25).
+     */
+    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackAddsAsLastOtherGoes_)
     {
-        DNS::Ptr                      dns   = DNS::CAres::New (o);
-        Time::TimePointSeconds        start = Time::GetTickCount ();
-        DNS::Expected<DNS::HostEntry> e     = dns.GetHostEntryQuietly ("www.example.com"sv);
-        DbgTrace ("lookup asking a silent server ended after {}"_f, Time::GetTickCount () - start);
-        EXPECT_FALSE (e);
-        EXPECT_LT (Time::GetTickCount () - start, 1s);
-    }
-    o.fTimeout = Time::kInfinity;
-    {
-        DNS::Ptr               dns = DNS::CAres::New (o);
-        Execution::Thread::Ptr t =
-            Execution::Thread::New ([&] () { (void)dns.GetHostEntryQuietly ("www.example.com"sv); }, Execution::Thread::eAutoStart);
-        Execution::Sleep (100ms);
-        Time::TimePointSeconds start = Time::GetTickCount ();
-        t.AbortAndWaitForDone ();
-        EXPECT_LT (Time::GetTickCount () - start, 1s);
-    }
-}
-#endif
-
-GTEST_TEST (Foundation_IO_Network, DNS_AddressLiteral_)
-{
-    Debug::TraceContextBumper ctx{"DNS_AddressLiteral_"};
-    // an address looked up as a literal comes back as itself - an IPv6 one whole: before Stroika v3.0d26 only its first 8 bytes
-    // came back, so ::1 came back as ::
-    for (const InternetAddress& a : {V4::kLocalhost, V6::kLocalhost, InternetAddress{"fd7a:115c:a1e0::6701:612c"sv}}) {
-        EXPECT_EQ (DNS::sThe.GetHostAddresses (a.As<String> ()), Containers::Sequence<InternetAddress>{a})
-            << Characters::ToString (a).AsNarrowSDKString ();
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test5_CIDR_)
-{
-    Debug::TraceContextBumper ctx{"Test5_CIDR_::DoTests_"};
-    {
-        CIDR cidr{"10.70.0.0/15"};
-        auto cidr2 = CIDR{InternetAddress{"10.70.0.0"}, 15};
-        EXPECT_TRUE (cidr == cidr2);
-        EXPECT_TRUE (Characters::ToString (cidr) == "10.70.0.0/15");
-        EXPECT_TRUE (cidr.GetNumberOfSignificantBits () == 15);
-        EXPECT_TRUE ((cidr.GetRange () == Traversal::DiscreteRange<InternetAddress>{InternetAddress{10, 70, 0, 0}, InternetAddress{10, 71, 255, 255}}));
-    }
-    {
-        auto cidr = CIDR{InternetAddress{"192.168.56.1"}, 24};
-        EXPECT_TRUE (Characters::ToString (cidr) == "192.168.56.0/24");
-    }
-    {
-        auto cidr = CIDR{InternetAddress{"172.28.240.1"}, 20};
-        EXPECT_TRUE (Characters::ToString (cidr) == "172.28.240.0/20");
-    }
-    {
-        auto cidr = CIDR{InternetAddress{"172.17.185.1"}, 28};
-        EXPECT_TRUE (Characters::ToString (cidr) == "172.17.185.0/28");
-    }
-    {
-        // fix for https://github.com/SophistSolutions/Stroika/issues/1041 (STK-909)
-        auto cidr = CIDR{V6::kAddrAny, 64};
-        EXPECT_TRUE (Characters::ToString (cidr) == "in6addr_any/64");
-        EXPECT_TRUE (CIDR{cidr.As<String> ()} == cidr); // can roundtrip numeric form
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, Test6_Neighbors_)
-{
-    Debug::TraceContextBumper ctx{"Test6_Neighbors_::DoTests_"};
-    {
-        IO::Network::NeighborsMonitor monitor;
-        Time::TimePointSeconds        timeoutAt = (Time::GetTickCount () + Time::Duration{3s});
-        while (Time::GetTickCount () < timeoutAt) {
-            // Note - this try/catch is ONLY needed to workaround bug with MSFT WSL (windows subsystem for linux), and when thats fixed we can remove the try/catch -- LGP 2020-03-20
-            try {
-                for (NeighborsMonitor::Neighbor n : monitor.GetNeighbors ()) {
-                    DbgTrace ("discovered {}"_f, n);
-                }
-            }
-            catch ([[maybe_unused]] const filesystem::filesystem_error& e) {
-#if qStroika_Platform_Linux
-                if (Execution::IsA (e, errc::no_such_file_or_directory)) {
-                    Stroika::Frameworks::Test::WarnTestIssue ("Ignoring NeighborsMonitor exeption on linux cuz probably WSL failure: {}"_f(
-                        current_exception ())); // hopefully fixed soon on WSL - arp -a --LGP 2020-03-19
-                    GTEST_SKIP () << "NeighborsMonitor unavailable (probably WSL)";
-                }
-#endif
-                Execution::ReThrow ();
-            }
-        }
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, GetAddressFamily_)
-{
-    Debug::TraceContextBumper ctx{"GetAddressFamily_"};
-    // a socket reports the family it was created with - UDP and TCP, IPv4 and IPv6, not yet bound
-    for (auto [family, name] :
-         initializer_list<pair<SocketAddress::FamilyType, string_view>>{{SocketAddress::INET, "IPv4"sv}, {SocketAddress::INET6, "IPv6"sv}}) {
-        optional<ConnectionlessSocket::Ptr> udp;
-        try {
-            udp = ConnectionlessSocket::New (family, Socket::DGRAM);
-        }
-        catch (const system_error&) {
-            SkipTestPart (string{"no "} + string{name} + " sockets on this host");
-            continue;
-        }
-        EXPECT_EQ (udp->GetAddressFamily (), family) << name << " UDP";
-        EXPECT_EQ (ConnectionOrientedStreamSocket::New (family).GetAddressFamily (), family) << name << " TCP";
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, InternetAddresses_Any_Bind_)
-{
-    Debug::TraceContextBumper ctx{"InternetAddresses_Any_Bind_"};
-    // a socket binds each of InternetAddresses_Any () - so a server bound to them all starts. Before Stroika v3.0d26, where
-    // the OS refuses IPv6 sockets (Linux booted with ipv6.disable=1), [::] was among them, and no such server started (#1245)
-    for (const InternetAddress& a : InternetAddresses_Any ()) {
-        EXPECT_NO_THROW (ConnectionlessSocket::New (SocketAddress{a, 0}.GetAddressFamily (), Socket::DGRAM).Bind (SocketAddress{a, 0}))
-            << Characters::ToString (a).AsNarrowSDKString ();
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, MulticastOptions_)
-{
-    Debug::TraceContextBumper ctx{"MulticastOptions_"};
-    // set each multicast option, then read it back - on an IPv4 and an IPv6 UDP socket
-    for (auto [family, name] :
-         initializer_list<pair<SocketAddress::FamilyType, string_view>>{{SocketAddress::INET, "IPv4"sv}, {SocketAddress::INET6, "IPv6"sv}}) {
-        optional<ConnectionlessSocket::Ptr> s;
-        try {
-            s = ConnectionlessSocket::New (family, Socket::DGRAM);
-        }
-        catch (const system_error&) {
-            SkipTestPart (string{"no "} + string{name} + " UDP socket on this host");
-            continue;
-        }
-        for (bool loop : {false, true}) {
-            s->SetMulticastLoopMode (loop);
-            EXPECT_EQ (s->GetMulticastLoopMode (), loop) << name;
-        }
-        for (uint8_t ttl : {uint8_t{3}, uint8_t{1}, uint8_t{64}}) {
-            s->SetMulticastTTL (ttl);
-            EXPECT_EQ (s->GetMulticastTTL (), ttl) << name;
-        }
-    }
-}
-
-GTEST_TEST (Foundation_IO_Network, LinkMonitor_)
-{
-    // LinkMonitors share one backend - on POSIX, a thread waiting on the OS's address-change notifications (on Windows an OS
-    // registration, so no thread) - started by the first to add a callback, and stopped when the last goes away
-    Debug::TraceContextBumper ctx{"LinkMonitor_"};
-    namespace Thread = Execution::Thread;
-    auto addCallback = [] (LinkMonitor& lm) -> bool {
-        try {
-            lm.AddCallback ([] (const LinkMonitor::Event&) {});
-            return true;
-        }
-        catch (...) {
-            Stroika::Frameworks::Test::WarnTestIssue (
-                ("LinkMonitor_: cannot monitor links here: {}"_f(current_exception ())).AsNarrowSDKString ().c_str ());
-            return false;
-        }
-    };
-#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-    const Containers::Set<Thread::IDType> before{Thread::GetStatistics ().fRunningThreads};
-    auto                                  newThreads = [&] () {
-        return Thread::GetStatistics ().fRunningThreads.Where ([&] (Thread::IDType id) { return not before.Contains (id); }).size ();
-    };
-#endif
-    {
-        LinkMonitor lm1;
-        LinkMonitor lm2;
-        LinkMonitor lm3;
-        if (not(addCallback (lm1) and addCallback (lm2) and addCallback (lm3))) {
-            return;
-        }
-#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-        EXPECT_LE (newThreads (), 1u) << "three LinkMonitors share one backend";
-#endif
-        // a callback removed by the ID AddCallback gave it; removing it again, or one never added, does nothing
-        LinkMonitor::CallbackID id = lm1.AddCallback ([] (const LinkMonitor::Event&) {});
-        lm1.RemoveCallback (id);
-        lm1.RemoveCallback (id);
-        lm1.RemoveCallback (LinkMonitor::CallbackID{});
-    }
-#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
-    for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 5s; newThreads () != 0 and Time::GetTickCount () < giveUpAt;) {
-        Execution::Sleep (10ms);
-    }
-    EXPECT_EQ (newThreads (), 0u) << "the backend stops when the last LinkMonitor goes";
-#endif
-    // and many come and go at once, from several threads - so starting and stopping the backend race each other
-    Containers::Sequence<Thread::Ptr> churners;
-    for (int t = 0; t < 4; ++t) {
-        churners += Thread::New (
-            [] () {
-                for (int i = 0; i < 25; ++i) {
-                    LinkMonitor lm;
-                    lm.AddCallback ([] (const LinkMonitor::Event&) {});
-                }
-            },
-            Thread::eAutoStart, "LinkMonitor_ churn {}"_f(t));
-    }
-    for (const Thread::Ptr& t : churners) {
-        t.Join (5min);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_IO_Network, SocketStream)
-    {
-        Debug::TraceContextBumper ctx{"::SocketStream"};
-        using namespace IO::Network;
-        using namespace Streams;
-
-        // both pairs equal - and can use EITHER as from and either as 'to'
-        auto [writeRawSocket, readRawSocket] = ConnectionOrientedStreamSocket::NewPair (SocketAddress::INET);
-
-        auto writeStrm = SocketStream::New (writeRawSocket); // these are both input/output streams, but we only use one side for this test
-        auto readStrm  = SocketStream::New (readRawSocket);
-
-        // completely symmetric up til now, so pick which to write to and which to read from
-        auto textWriter = TextToBinary::Writer::New (writeStrm);
-        auto textReader = BinaryToText::Reader::New (readStrm);
-
-        textWriter.Write ("Hello");
-        textWriter.Flush ();
-        EXPECT_TRUE (writeRawSocket.IsOpen () and readRawSocket.IsOpen ());
-
-        textWriter.Close (); // this only closes part of the source (enuf but not all) - sends socket shutdown (one sided)
-        EXPECT_TRUE (not textWriter.IsOpen ());
-        EXPECT_TRUE (not writeStrm.IsOpenWrite ());
-        EXPECT_TRUE (writeStrm.IsOpenRead ());
-        EXPECT_TRUE (writeRawSocket.IsOpen ()); // only closed when both ends of socket-stream closed
-
-        // even though write socket is open, its send side is 'shutdown' so this read will complete
-        auto readData = textReader.ReadAll ();
-        EXPECT_EQ (readData, "Hello");
-
-        // now CAN (no need) either close the writeStrm or writeRawSocket, in either order
-        writeRawSocket.Close ();
-        writeStrm.Close ();
-        EXPECT_TRUE (not textWriter.IsOpen ());
-        EXPECT_TRUE (not writeStrm.IsOpenWrite ());
-        EXPECT_TRUE (not writeStrm.IsOpenRead ());
-        EXPECT_TRUE (not writeRawSocket.IsOpen ());
-
-        // reading streams and sockets still wide open
-        // could close them, but no need (done automatically when we return and last reference goes out of scope)
-        EXPECT_TRUE (textReader.IsOpen ());
-        EXPECT_TRUE (readStrm.IsOpenWrite ());
-        EXPECT_TRUE (readStrm.IsOpenRead ());
-        EXPECT_TRUE (readRawSocket.IsOpen ());
-        auto moreData = textReader.ReadAll (); // fine, but will be empty
-        EXPECT_TRUE (moreData.empty ());
-    }
-}
-
-namespace {
-    // ConnectionOrientedMasterSocket::BindFlags: each test binds listeners on loopback, at a port the OS picked
-    namespace ListenerBind_ {
-        using ConnectionOrientedMasterSocket::BindFlags;
-        ConnectionOrientedMasterSocket::Ptr Listen_ (const SocketAddress& addr, BindFlags flags = {})
+        Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackAddsAsLastOtherGoes_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        IntervalTimer::Manager&           manager = IntervalTimer::Manager::sThe;
+        IntervalTimer::TimerID            other   = manager.AddRepeating ([] () {}, Time::Duration{1h});
+        WaitableEvent                     oursRemoved;
+        WaitableEvent                     added;
+        mutex                             oursMutex; // this thread sets ours; the callback, on the timer's thread, reads it
+        optional<IntervalTimer::TimerID>  ours;
         {
-            ConnectionOrientedMasterSocket::Ptr s = ConnectionOrientedMasterSocket::New (SocketAddress::INET, Socket::STREAM);
-            s.Bind (addr, flags);
-            s.Listen (32);
-            return s;
-        }
-        SocketAddress FreshAddress_ ()
-        {
-            return *Listen_ (SocketAddress{V4::kLocalhost, 0}).GetLocalAddress ();
-        }
-        // a listener on addr takes a connection and closes it first - so its end waits in TIME_WAIT - then itself closes
-        void LeaveOldConnections_ (const SocketAddress& addr)
-        {
-            ConnectionOrientedMasterSocket::Ptr l = Listen_ (addr);
-            ConnectionOrientedStreamSocket::Ptr c = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-            c.Connect (addr);
-            l.Accept ().Close ();
-            Execution::Sleep (100ms); // the server's close arrives first
-            c.Close ();
-            l.Close ();
-        }
-        // the error a bind attempt threw - or nullopt if it bound
-        optional<error_code> BindError_ (const SocketAddress& addr, BindFlags flags)
-        {
-            try {
-                Listen_ (addr, flags);
-                return nullopt;
-            }
-            catch (const system_error& e) {
-                return e.code ();
-            }
-        }
-    }
-
-    // A listener binds at once though an earlier one's connections are still closing - so a server restarts at once. Before
-    // Stroika v3.0d26, POSIX refused (address in use) for a minute or so: Bind set no SO_REUSEADDR unless asked.
-    GTEST_TEST (Foundation_IO_Network, ListenerBind_DespiteOldConnections_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerBind_DespiteOldConnections_"};
-        using namespace ListenerBind_;
-        SocketAddress addr = FreshAddress_ ();
-        LeaveOldConnections_ (addr);
-        EXPECT_NO_THROW (Listen_ (addr));
-    }
-
-    // fBindDespiteOldConnections = false: POSIX refuses while old connections close; Windows cannot - it always binds
-    GTEST_TEST (Foundation_IO_Network, ListenerBind_NotDespiteOldConnections_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerBind_NotDespiteOldConnections_"};
-        using namespace ListenerBind_;
-        SocketAddress addr = FreshAddress_ ();
-        LeaveOldConnections_ (addr);
-        optional<error_code> e = BindError_ (addr, BindFlags{.fBindDespiteOldConnections = false});
-        ASSERT_TRUE (e.has_value ());
-#if qStroika_Platform_Windows
-        EXPECT_EQ (*e, errc::operation_not_supported) << e->message ();
-#else
-        EXPECT_EQ (*e, errc::address_in_use) << e->message ();
-#endif
-    }
-
-    // A live listener that did not consent to share keeps its address - from one that did not ask, and from one that did
-    GTEST_TEST (Foundation_IO_Network, ListenerBind_NotShared_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerBind_NotShared_"};
-        using namespace ListenerBind_;
-        SocketAddress                       addr  = FreshAddress_ ();
-        ConnectionOrientedMasterSocket::Ptr first = Listen_ (addr);
-        EXPECT_TRUE (BindError_ (addr, BindFlags{}).has_value ());
-        EXPECT_TRUE (BindError_ (addr, BindFlags{.fShareWithCooperatingSockets = true}).has_value ());
-    }
-
-    // Listeners that ALL consent share the address, and between them take every connection (which one gets each: the OS's choice)
-    GTEST_TEST (Foundation_IO_Network, ListenerBind_Shared_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerBind_Shared_"};
-        using namespace ListenerBind_;
-        SocketAddress                       addr   = FreshAddress_ ();
-        ConnectionOrientedMasterSocket::Ptr first  = Listen_ (addr, BindFlags{.fShareWithCooperatingSockets = true});
-        ConnectionOrientedMasterSocket::Ptr second = Listen_ (addr, BindFlags{.fShareWithCooperatingSockets = true});
-        EXPECT_TRUE (BindError_ (addr, BindFlags{}).has_value ()); // one that did not consent cannot join them
-        constexpr unsigned int                                    kConnections_ = 24;
-        unsigned int                                              byFirst{};
-        unsigned int                                              bySecond{};
-        Containers::Sequence<ConnectionOrientedStreamSocket::Ptr> clients;
-        Containers::Sequence<ConnectionOrientedStreamSocket::Ptr> accepted;
-        Execution::WaitForIOReady<ConnectionOrientedMasterSocket::Ptr> ready{Containers::Sequence<ConnectionOrientedMasterSocket::Ptr>{first, second}};
-        for (unsigned int i = 0; i < kConnections_; ++i) {
-            ConnectionOrientedStreamSocket::Ptr c = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-            c.Connect (addr);
-            clients += c;
-            for (const ConnectionOrientedMasterSocket::Ptr& l : ready.Wait (10s)) {
-                accepted += l.Accept ();
-                ++(l.GetNativeSocket () == first.GetNativeSocket () ? byFirst : bySecond);
-                break;
-            }
-        }
-        DbgTrace ("{} connections: {} to the first listener, {} to the second"_f, kConnections_, byFirst, bySecond);
-        EXPECT_EQ (byFirst + bySecond, kConnections_);
-#if qStroika_Platform_Linux
-        EXPECT_TRUE (byFirst > 0 and bySecond > 0) << byFirst << " / " << bySecond; // Linux spreads them
-#endif
-    }
-
-    // A combination the OS cannot honor throws
-    GTEST_TEST (Foundation_IO_Network, ListenerBind_NotSupported_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerBind_NotSupported_"};
-        using namespace ListenerBind_;
-#if qStroika_Platform_Windows
-        constexpr BindFlags kNotSupported_{.fBindDespiteOldConnections = false}; // Windows always binds despite them
-#else
-        constexpr BindFlags kNotSupported_{.fBindDespiteOldConnections = false, .fShareWithCooperatingSockets = true}; // SO_REUSEPORT does
-#endif
-        optional<error_code> e = BindError_ (FreshAddress_ (), kNotSupported_);
-        ASSERT_TRUE (e.has_value ());
-        EXPECT_EQ (*e, errc::operation_not_supported) << e->message ();
-    }
-
-    // ConnectionlessSocket::BindFlags: sharing an address takes BOTH sockets' consent
-    GTEST_TEST (Foundation_IO_Network, UDPBind_)
-    {
-        Debug::TraceContextBumper ctx{"UDPBind_"};
-        using ConnectionlessSocket::BindFlags;
-        auto bound = [] (const SocketAddress& addr, BindFlags flags = {}) {
-            ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-            s.Bind (addr, flags);
-            return s;
-        };
-        auto binds = [&] (const SocketAddress& addr, BindFlags flags) {
-            try {
-                bound (addr, flags);
-                return true;
-            }
-            catch (const system_error&) {
-                return false;
-            }
-        };
-        SocketAddress addr = *bound (SocketAddress{V4::kLocalhost, 0}).GetLocalAddress ();
-        {
-            ConnectionlessSocket::Ptr first = bound (addr);
-            EXPECT_FALSE (binds (addr, BindFlags{}));
-            EXPECT_FALSE (binds (addr, BindFlags{.fShareWithCooperatingSockets = true}));
-        }
-        {
-            ConnectionlessSocket::Ptr first  = bound (addr, BindFlags{.fShareWithCooperatingSockets = true});
-            ConnectionlessSocket::Ptr second = bound (addr, BindFlags{.fShareWithCooperatingSockets = true});
-            EXPECT_FALSE (binds (addr, BindFlags{}));
-        }
-    }
-
-    // Code written before Stroika v3.0d26 - Socket::BindFlags - still compiles, and converts to each kind's BindFlags
-    GTEST_TEST (Foundation_IO_Network, DeprecatedBindFlags_)
-    {
-        Debug::TraceContextBumper ctx{"DeprecatedBindFlags_"};
-        DISABLE_COMPILER_MSC_WARNING_START (4996);
-        DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-        DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-        ConnectionOrientedMasterSocket::BindFlags listening = Socket::BindFlags{.fSO_REUSEADDR = false};
-        EXPECT_TRUE (listening.fBindDespiteOldConnections); // always now
-        EXPECT_FALSE (listening.fShareWithCooperatingSockets);
-        ConnectionlessSocket::BindFlags udp = Socket::BindFlags{.fSO_REUSEADDR = true};
-        EXPECT_TRUE (udp.fShareWithCooperatingSockets);
-        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        s.Bind (SocketAddress{V4::kLocalhost, 0}, Socket::BindFlags{.fSO_REUSEADDR = true});
-        DISABLE_COMPILER_MSC_WARNING_END (4996);
-        DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
-        DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-    }
-
-#if qStroika_Platform_Linux
-    // Out of file descriptors, Accept fails and leaves its connection queued: the Listener pauses between tries, rather than
-    // spinning at full CPU, and takes the connection once a descriptor frees.
-    // Linux only: macOS's accept drops the connection instead (seen with macOS 26), leaving nothing to spin on, or to take later.
-    GTEST_TEST (Foundation_IO_Network, ListenerOutOfDescriptors_)
-    {
-        Debug::TraceContextBumper ctx{"ListenerOutOfDescriptors_"};
-        if (Debug::kBuiltWithUndefinedBehaviorSanitizer) {
-            GTEST_SKIP () << "the undefined behavior sanitizer's vptr check opens a pipe, and fails out of descriptors";
-        }
-        if (Debug::IsRunningUnderValgrind ()) {
-            GTEST_SKIP () << "valgrind emulates RLIMIT_NOFILE: an accept over it takes the connection and closes it";
-        }
-        SocketAddress addr = ListenerBind_::FreshAddress_ ();
-        Execution::Synchronized<vector<ConnectionOrientedStreamSocket::Ptr>> acceptedConnections; // kept open: none closes behind the test's back
-        Execution::WaitableEvent accepted;
-        Listener                 listener{addr, [&] (const ConnectionOrientedStreamSocket::Ptr& s) {
-                              acceptedConnections.rwget ()->push_back (s);
-                              accepted.Set ();
-                                          }};
-
-        // first, one connection accepted as usual, so the listening thread is waiting: its first wait opens a descriptor of its
-        // own, which must not take the one this test leaves for the client
-        ConnectionOrientedStreamSocket::Ptr first = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        first.Connect (addr);
-        ASSERT_NO_THROW (accepted.Wait (5s));
-        accepted.Reset ();
-
-        // lower the process's descriptor limit to just above those open, and use up all but one
-        ::rlimit saved{};
-        ASSERT_EQ (::getrlimit (RLIMIT_NOFILE, &saved), 0);
-        int lowestFree = ::open ("/dev/null", O_RDONLY);
-        ASSERT_GE (lowestFree, 0);
-        ::close (lowestFree);
-        ::rlimit lowered = saved;
-        lowered.rlim_cur = lowestFree + 8;
-        vector<int> hogs;
-        auto        release = [&] () {
-            for (int fd : hogs) {
-                ::close (fd);
-            }
-            hogs.clear ();
-            ::setrlimit (RLIMIT_NOFILE, &saved);
-        };
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { release (); });
-        ASSERT_EQ (::setrlimit (RLIMIT_NOFILE, &lowered), 0);
-        for (int fd; (fd = ::open ("/dev/null", O_RDONLY)) >= 0;) {
-            hogs.push_back (fd);
-        }
-        ASSERT_EQ (errno, EMFILE);
-        ASSERT_FALSE (hogs.empty ());
-        ::close (hogs.back ());
-        hogs.pop_back ();
-
-        // the client takes the last descriptor, so the Listener's Accept fails (EMFILE)
-        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        client.Connect (addr);
-        auto cpuTime = [] () {
-            ::rusage u{};
-            ::getrusage (RUSAGE_SELF, &u);
-            return Time::DurationSeconds{u.ru_utime.tv_sec + u.ru_stime.tv_sec + (u.ru_utime.tv_usec + u.ru_stime.tv_usec) / 1e6};
-        };
-        Time::DurationSeconds  cpuBefore = cpuTime ();
-        Time::TimePointSeconds startedAt = Time::GetTickCount ();
-        Execution::Sleep (1s);
-        Time::DurationSeconds cpuUsed = cpuTime () - cpuBefore;
-        Time::DurationSeconds elapsed = Time::GetTickCount () - startedAt;
-        EXPECT_FALSE (accepted.PeekIsSet ());
-        EXPECT_LT (cpuUsed, elapsed / 4) << "spun: " << cpuUsed.count () << " s of CPU in " << elapsed.count () << " s";
-
-        release (); // a descriptor frees: the Listener takes the waiting connection
-        EXPECT_NO_THROW (accepted.Wait (5s));
-    }
-#endif
-
-    GTEST_TEST (Foundation_IO_Network, SocketReadSeesAnAbortBeforeIt_)
-    {
-        Debug::TraceContextBumper           ctx{"SocketReadSeesAnAbortBeforeIt_"};
-        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
-        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        client.Connect (*listener.GetLocalAddress ());
-        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
-        Stroika::Frameworks::Test::ExpectAbortEnds (
-            [&] () {
-                byte buf[10];
-                (void)server.Read (span{buf}); // blocks: the client sends nothing
-            },
-            [&] () {
-                // called only if the abort did not end the read: closing the client's end makes the read see the end of the
-                // stream, and return
-                client.Close ();
-            });
-    }
-#if qStroika_Platform_POSIX
-    // not on Windows: there a send to a peer on loopback that never reads takes even 64MB at once, so it cannot be made to block
-    GTEST_TEST (Foundation_IO_Network, SocketWriteSeesAnAbortBeforeIt_)
-    {
-        Debug::TraceContextBumper           ctx{"SocketWriteSeesAnAbortBeforeIt_"};
-        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
-        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        client.Connect (*listener.GetLocalAddress ());
-        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
-        Stroika::Frameworks::Test::ExpectAbortEnds (
-            [&] () {
-                vector<byte> lots (64 * 1024 * 1024); // 64MB of zeros: more than both sides' socket buffers hold
-                server.Write (span{lots});            // blocks: the buffers fill, and the client never reads
-            },
-            [&] () {
-                // called only if the abort did not end the write: closing the client's end makes the write fail, which ends it
-                client.Close ();
-            });
-    }
-#endif
-    // A write to a connection the peer has closed throws - and raises no SIGPIPE, whose default action would end this program
-    // (which leaves SIGPIPE's action as it is). The first writes can succeed, till the peer's reset arrives.
-    GTEST_TEST (Foundation_IO_Network, SocketWriteToAPeerThatClosedThrows_)
-    {
-        Debug::TraceContextBumper           ctx{"SocketWriteToAPeerThatClosedThrows_"};
-        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
-        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        client.Connect (*listener.GetLocalAddress ());
-        listener.Accept ().Close ();
-        const std::byte kData_[1024]{};
-        unsigned int    failures = 0;
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; failures < 3 and Time::GetTickCount () < giveUpAt;) {
-            try {
-                client.Write (span{kData_});
-            }
-            catch (const system_error&) {
-                ++failures;
-            }
-            Execution::Sleep (1ms);
-        }
-        EXPECT_EQ (failures, 3u);
-    }
-    GTEST_TEST (Foundation_IO_Network, SocketReceiveFromSeesAnAbortBeforeIt_)
-    {
-        Debug::TraceContextBumper ctx{"SocketReceiveFromSeesAnAbortBeforeIt_"};
-        ConnectionlessSocket::Ptr receiver = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        receiver.Bind (SocketAddress{V4::kLocalhost, 0});
-        // read here, not in the stop lambda below: stop runs while the io lambda's thread is still using receiver
-        const SocketAddress       to     = *receiver.GetLocalAddress ();
-        ConnectionlessSocket::Ptr sender = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-        for (bool askPacketInfo : {false, true}) { // ReceiveFrom receives in two ways - without packetInfo, and with it: test both
-            Stroika::Frameworks::Test::ExpectAbortEnds (
+            lock_guard lk{oursMutex};
+            ours = manager.AddOneShot (
                 [&] () {
-                    byte                                       buf[16];
-                    optional<ConnectionlessSocket::PacketInfo> info;
-                    // blocks: nothing is sent to receiver, and ReceiveFrom has no timeout
-                    (void)receiver.ReceiveFrom (buf, 0, nullptr, askPacketInfo ? &info : nullptr);
+                    {
+                        lock_guard lk{oursMutex};
+                        manager.Remove (*ours); // itself: only the other is left
+                    }
+                    oursRemoved.Set ();
+                    // not interruptibly, as a callback at work: meanwhile the other thread removes the last timer, and so may stop
+                    // this one
+                    this_thread::sleep_for (500ms);
+                    manager.AddOneShot ([] () {}, Time::Duration{1h});
+                    added.Set ();
                 },
-                [&] () {
-                    // called only if the abort did not end the receive: a datagram to receive lets it return
-                    const byte kHi[]{byte{'h'}, byte{'i'}};
-                    sender.SendTo (kHi, to);
-                });
+                Time::Duration{100ms});
         }
-    }
-#if qStroika_Platform_POSIX
-    // not on Windows: there a connection to a full queue is refused at once (listen's docs), so a Connect cannot be made to wait
-    GTEST_TEST (Foundation_IO_Network, SocketConnectSeesAnAbortBeforeIt_)
-    {
-        Debug::TraceContextBumper ctx{"SocketConnectSeesAnAbortBeforeIt_"};
-        // a listener whose queue of connections not yet accepted is full: Linux and BSD then drop a new connection's first
-        // packet (SYN), so its Connect waits - till the queue has room, and the client tries again
-        ConnectionOrientedMasterSocket::Ptr listener = ConnectionOrientedMasterSocket::New (SocketAddress::INET, Socket::STREAM);
-        listener.Bind (SocketAddress{V4::kLocalhost, 0});
-        listener.Listen (1);
-        const SocketAddress                         addr = *listener.GetLocalAddress ();
-        vector<ConnectionOrientedStreamSocket::Ptr> queued;
-        while (true) {
-            ConnectionOrientedStreamSocket::Ptr c = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-            try {
-                c.Connect (addr, 500ms); // the client tries again only after a second
-            }
-            catch (...) {
-                break; // full
-            }
-            queued.push_back (c);
-            if (queued.size () > 100) {
-                Stroika::Frameworks::Test::WarnTestIssue ("SocketConnectSeesAnAbortBeforeIt_: the listener's queue never filled");
-                return;
-            }
-        }
-        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        Stroika::Frameworks::Test::ExpectAbortEnds (
+        Thread::Ptr remover = Thread::New (
             [&] () {
-                client.Connect (addr); // blocks: the listener's queue is full, and this Connect has no timeout
-            },
-            [&] () {
-                // called only if the abort did not end the connect: accepting the queued connections makes room in the queue,
-                // so the client's next try connects
-                for (size_t i = 0; i < queued.size (); ++i) {
-                    (void)listener.Accept ();
+                if (oursRemoved.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered) {
+                    manager.Remove (other);
                 }
-            });
+            },
+            Thread::eAutoStart);
+        if (added.WaitQuietly (10s) != WaitableEvent::WaitStatus::eTriggered) {
+            // deadlocked: neither thread can finish, nor then can the Activator's destructor - so end the run here, not hang
+            ADD_FAILURE () << "deadlock: a callback adding a timer as another thread removed the last other one";
+            fflush (stdout);
+            fflush (stderr);
+            _Exit (EXIT_FAILURE);
+        }
+        remover.Join ();
     }
-#endif
-#if qStroika_Platform_Windows
-    // Windows' test of a Connect that waits. On Windows a connection to a full listen queue is refused at once (listen's docs),
-    // so - unlike SocketConnectSeesAnAbortBeforeIt_ on POSIX - this one has to connect to an address that never answers.
-    GTEST_TEST (Foundation_IO_Network, SocketConnectToAnAddressThatNeverAnswersSeesAnAbort_)
+
+    /*
+     *  A one-shot can be removed: before it is called, so it never is; while it is called - Remove waiting for that call to end;
+     *  and after, removing nothing (Remove returning false).
+     */
+    GTEST_TEST (Foundation_Execution, IntervalTimer_RemoveOneShot_)
     {
-        Debug::TraceContextBumper ctx{"SocketConnectToAnAddressThatNeverAnswersSeesAnAbort_"};
-        // 192.0.2.1 is in TEST-NET-1, reserved for documentation (RFC 5737): no host has it, so nothing answers a connection
-        // to it, and a connect waits till the OS gives up - unless the network says at once that it cannot reach the address
-        const SocketAddress addr{InternetAddress{192, 0, 2, 1}, 80};
+        Debug::TraceContextBumper         ctx{"IntervalTimer_RemoveOneShot_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        IntervalTimer::Manager&           manager = IntervalTimer::Manager::sThe;
+        auto isThere = [&] (IntervalTimer::TimerID t) { return manager.GetAllRegisteredTasks ().Contains (t); };
+        // before it is called
+        atomic<unsigned int>   calls{0};
+        IntervalTimer::TimerID notYet = manager.AddOneShot ([&] () { ++calls; }, Time::Duration{200ms});
+        EXPECT_TRUE (manager.Remove (notYet));
+        // while it is called
+        atomic<bool>           running{false};
+        WaitableEvent          started;
+        IntervalTimer::TimerID now = manager.AddOneShot (
+            [&] () {
+                running = true;
+                started.Set ();
+                Execution::Sleep (300ms); // long enough to be removed while running
+                running = false;
+            },
+            Time::Duration{10ms});
+        EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
+        EXPECT_TRUE (manager.Remove (now));
+        EXPECT_FALSE (running.load ()) << "the one-shot was still running after it was removed";
+        // after it was called
+        WaitableEvent          called;
+        IntervalTimer::TimerID done = manager.AddOneShot ([&] () { called.Set (); }, Time::Duration{10ms});
+        EXPECT_TRUE (called.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; isThere (done) and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (10ms); // until its call has ended: the timer thread then drops it
+        }
+        EXPECT_FALSE (manager.Remove (done));
+        Execution::Sleep (500ms); // past the time of the one removed before it was called
+        EXPECT_EQ (calls.load (), 0u) << "the one-shot removed before it was called was called";
+    }
+
+    /*
+     *  An Adder given a Manager adds its timer to that one - not to Manager::sThe - and removes it from there.
+     */
+    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderGivenManager_)
+    {
+        Debug::TraceContextBumper         ctx{"IntervalTimer_AdderGivenManager_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        IntervalTimer::Manager            other{Memory::MakeSharedPtr<IntervalTimer::Manager::DefaultRep> ()};
         {
-            ConnectionOrientedStreamSocket::Ptr probe = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-            const Time::TimePointSeconds        start = Time::GetTickCount ();
-            try {
-                probe.Connect (addr, 1s);
-            }
-            catch (...) {
-                // timed out - as expected - or refused at once; the time it took says which
-            }
-            if (Time::GetTickCount () - start < 500ms) {
-                GTEST_SKIP () << "this network answers a connection to 192.0.2.1 at once, so a Connect to it cannot be made to wait";
-            }
+            IntervalTimer::Adder adder{other, [] () {}, Time::Duration{1h}};
+            EXPECT_EQ (other.GetAllRegisteredTasks ().size (), 1u);
+            EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 0u);
         }
-        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        Stroika::Frameworks::Test::ExpectAbortEnds (
-            [&] () {
-                client.Connect (addr); // blocks: nothing answers, and this Connect has no timeout
-            },
-            [&] () {
-                // called only if the abort did not end the connect: nothing can end it sooner than the OS giving up on the
-                // address, so this lets that happen
-            });
-    }
-#endif
-    GTEST_TEST (Foundation_IO_Network, SocketAcceptSeesAnAbortBeforeIt_)
-    {
-        Debug::TraceContextBumper           ctx{"SocketAcceptSeesAnAbortBeforeIt_"};
-        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
-        const SocketAddress                 addr     = *listener.GetLocalAddress ();
-        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        Stroika::Frameworks::Test::ExpectAbortEnds (
-            [&] () {
-                (void)listener.Accept (); // blocks: no one connects
-            },
-            [&] () {
-                // called only if the abort did not end the accept: a connection to accept lets it return
-                client.Connect (addr);
-            });
-        // and one that takes a connection leaves both sockets blocking, as they were
-        ConnectionOrientedStreamSocket::Ptr client2 = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        client2.Connect (addr);
-        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
-#if qStroika_Platform_POSIX
-        EXPECT_EQ (::fcntl (listener.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
-        EXPECT_EQ (::fcntl (server.GetNativeSocket (), F_GETFL) & O_NONBLOCK, 0);
-#endif
+        EXPECT_EQ (other.GetAllRegisteredTasks ().size (), 0u);
     }
 
-#if qStroika_Platform_POSIX
-    // A socket numbered FD_SETSIZE (1024) or more - in a process with that many files open, where its limit allows that (docker's
-    // does) - connects with a timeout, and says what it can read, as any other: no wait uses select (), whose fd_set holds only
-    // FD_SETSIZE descriptors - for such a socket, FD_SET writes past it
-    GTEST_TEST (Foundation_IO_Network, SocketNumberedAboveFD_SETSIZE_)
+    /*
+     *  An Adder moved into another: the one assigned to removes its own timer, and takes over the moved one's - not adding it
+     *  again - which goes when the Adder now holding it does (the one moved from removes nothing).
+     */
+    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderMoveAssign_)
     {
-        Debug::TraceContextBumper           ctx{"SocketNumberedAboveFD_SETSIZE_"};
-        ConnectionOrientedMasterSocket::Ptr listener = ListenerBind_::Listen_ (SocketAddress{V4::kLocalhost, 0});
-        SocketAddress                       addr     = *listener.GetLocalAddress ();
-
-        // room above FD_SETSIZE, and every descriptor below it taken - so the next sockets are numbered FD_SETSIZE or more
-        constexpr rlim_t kNeeded_ = FD_SETSIZE + 16;
-        ::rlimit         saved{};
-        ASSERT_EQ (::getrlimit (RLIMIT_NOFILE, &saved), 0);
-        if (saved.rlim_cur != RLIM_INFINITY and saved.rlim_cur < kNeeded_) {
-            ::rlimit raised = saved;
-            raised.rlim_cur = kNeeded_;
-            if (::setrlimit (RLIMIT_NOFILE, &raised) != 0) {
-                GTEST_SKIP () << "the open-files limit (soft " << saved.rlim_cur << ", hard " << saved.rlim_max << ") cannot be raised to " << kNeeded_;
+        Debug::TraceContextBumper         ctx{"IntervalTimer_AdderMoveAssign_"};
+        IntervalTimer::Manager::Activator intervalTimerMgrActivator;
+        {
+            IntervalTimer::Adder a{[] () {}, Time::Duration{1h}};
+            {
+                IntervalTimer::Adder b{[] () {}, Time::Duration{2h}};
+                EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 2u);
+                a = move (b);
+                EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 1u);
             }
+            EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 1u) << "the Adder moved from removed the timer";
+            optional<IntervalTimer::RegisteredTask> t = IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().First ();
+            EXPECT_TRUE (t and t->fFrequency == Time::Duration{2h}) << "not the timer moved in"; // (b's: 2 hours, a's 1)
         }
-        vector<int>             fillers;
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
-            for (int fd : fillers) {
-                ::close (fd);
-            }
-            ::setrlimit (RLIMIT_NOFILE, &saved);
+        EXPECT_EQ (IntervalTimer::Manager::sThe.GetAllRegisteredTasks ().size (), 0u);
+    }
+}
+
+namespace {
+    /*
+     *  CallbackRegistry: each callback called in the order added; a removed one never again; one that throws stops none of
+     *  the others; and an ID from another registry, or one already removed, removes nothing.
+     */
+    GTEST_TEST (Foundation_Execution, CallbackRegistry_)
+    {
+        Debug::TraceContextBumper    ctx{"CallbackRegistry_"};
+        CallbackRegistry<void (int)> callbacks;
+        vector<int>                  calls;
+        auto                         first = callbacks.Add ([&] (int i) { calls.push_back (i); });
+        callbacks.Add ([] (int) { Execution::Throw (Execution::Exception<>{"a callback, throwing"sv}); });
+        auto last = callbacks.Add ([&] (int i) { calls.push_back (10 * i); });
+        EXPECT_NE (first, last);
+        callbacks.Call (1);
+        EXPECT_EQ (calls, (vector<int>{1, 10}));
+        callbacks.Remove (first);
+        callbacks.Call (2);
+        EXPECT_EQ (calls, (vector<int>{1, 10, 20}));
+        CallbackRegistry<void (int)> other;
+        callbacks.Remove (other.Add ([] (int) {})); // not one of callbacks'
+        callbacks.Remove (first);                   // already removed
+        callbacks.Remove ({});                      // names none
+        callbacks.Call (3);
+        EXPECT_EQ (calls, (vector<int>{1, 10, 20, 30}));
+    }
+
+    /*
+     *  With a callback running on another thread: Add does not wait for it; Remove does - so once Remove returns, the callback
+     *  is not running, and it is never called again.
+     */
+    GTEST_TEST (Foundation_Execution, CallbackRegistry_Threads_)
+    {
+        Debug::TraceContextBumper ctx{"CallbackRegistry_Threads_"};
+        CallbackRegistry<void ()> callbacks;
+        atomic<unsigned int>      calls{0};
+        atomic<bool>              running{false};
+        WaitableEvent             started;
+        WaitableEvent             letGo;
+        auto                      id     = callbacks.Add ([&] () {
+            ++calls;
+            running = true;
+            started.Set ();
+            letGo.WaitQuietly (10s);
+            running = false;
         });
-        while (fillers.empty () or fillers.back () < FD_SETSIZE - 1) {
-            int fd = ::open ("/dev/null", O_RDONLY);
-            ASSERT_GE (fd, 0);
-            fillers.push_back (fd);
-        }
+        Thread::Ptr               caller = Thread::New ([&] () { callbacks.Call (); }, Thread::eAutoStart);
+        EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
 
-        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
-        ASSERT_GE (client.GetNativeSocket (), FD_SETSIZE);
-        client.Connect (addr, 10s);
-        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
-        ASSERT_GE (server.GetNativeSocket (), FD_SETSIZE);
-        EXPECT_FALSE (server.AvailableToRead ().has_value ()); // nothing sent yet
-        const std::byte kSent_[]{std::byte{1}, std::byte{2}, std::byte{3}};
-        client.Write (span{kSent_});
-        optional<size_t> available;
-        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s;
-             not(available = server.AvailableToRead ()).has_value () and Time::GetTickCount () < giveUpAt;) {
+        // the callback waits for this thread - so an Add waiting for it would take its 10 seconds
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        callbacks.Add ([] () {});
+        EXPECT_LT ((Time::GetTickCount () - start).count (), 1.0) << "Add waited for a running callback";
+
+        atomic<bool> removed{false};
+        Thread::Ptr  remover = Thread::New (
+            [&] () {
+                callbacks.Remove (id);
+                removed = true;
+            },
+            Thread::eAutoStart);
+        Execution::Sleep (200ms); // for Remove to be waiting
+        EXPECT_FALSE (removed.load ()) << "Remove did not wait for the running callback";
+        letGo.Set ();
+        remover.Join ();
+        EXPECT_FALSE (running.load ()) << "the callback was still running after Remove returned";
+        caller.Join ();
+        callbacks.Call ();
+        EXPECT_EQ (calls.load (), 1u) << "the callback was called after Remove returned";
+    }
+
+    /*
+     *  A callback that removes itself does not wait for itself to finish (which would be forever), and is not called again; nor
+     *  is one it removes that comes after it, in the very Call that removed it.
+     */
+    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveFromCallback_)
+    {
+        Debug::TraceContextBumper     ctx{"CallbackRegistry_RemoveFromCallback_"};
+        CallbackRegistry<void ()>     callbacks;
+        unsigned int                  selfCalls  = 0;
+        unsigned int                  laterCalls = 0;
+        CallbackRegistry<void ()>::ID self;
+        CallbackRegistry<void ()>::ID later;
+        self  = callbacks.Add ([&] () {
+            ++selfCalls;
+            callbacks.Remove (self);
+            callbacks.Remove (later);
+        });
+        later = callbacks.Add ([&] () { ++laterCalls; });
+        callbacks.Call ();
+        callbacks.Call ();
+        EXPECT_EQ (selfCalls, 1u);
+        EXPECT_EQ (laterCalls, 0u) << "called in the very Call that removed it";
+    }
+
+    /*
+     *  RemoveAll waits for a callback running on another thread, and the rest of that Call calls none; called from within a
+     *  callback, it does not wait for that one, and none is called again.
+     */
+    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveAll_)
+    {
+        Debug::TraceContextBumper ctx{"CallbackRegistry_RemoveAll_"};
+        {
+            CallbackRegistry<void ()> callbacks;
+            atomic<unsigned int>      calls{0};
+            atomic<bool>              running{false};
+            WaitableEvent             started;
+            callbacks.Add ([&] () {
+                ++calls;
+                running = true;
+                started.Set ();
+                Execution::Sleep (200ms); // so RemoveAll, on this test's thread, finds it running
+                running = false;
+            });
+            callbacks.Add ([&] () { ++calls; });
+            Thread::Ptr caller = Thread::New ([&] () { callbacks.Call (); }, Thread::eAutoStart);
+            EXPECT_TRUE (started.WaitQuietly (10s) == WaitableEvent::WaitStatus::eTriggered);
+            callbacks.RemoveAll ();
+            EXPECT_FALSE (running.load ()) << "a callback was still running after RemoveAll returned";
+            caller.Join ();
+            callbacks.Call ();
+            EXPECT_EQ (calls.load (), 1u) << "a callback was called after RemoveAll returned";
+        }
+        {
+            CallbackRegistry<void ()> callbacks;
+            unsigned int              calls = 0;
+            callbacks.Add ([&] () {
+                ++calls;
+                callbacks.RemoveAll ();
+            });
+            callbacks.Add ([&] () { ++calls; });
+            callbacks.Call ();
+            callbacks.Call ();
+            EXPECT_EQ (calls, 1u);
+        }
+    }
+}
+
+namespace {
+    /*
+     *  ProgressMonitor::Updater: a subtask's task info lasts as long as its Updater - the copies handed to the code doing its
+     *  work change nothing when they go
+     */
+    GTEST_TEST (Foundation_Execution, ProgressMonitor_SubTaskInfo_)
+    {
+        Debug::TraceContextBumper ctx{"ProgressMonitor_SubTaskInfo_"};
+        using TaskInfo = ProgressMonitor::CurrentTaskInfo;
+        String                   lastNotified; // the task name the latest progress notification saw
+        ProgressMonitor          monitor{[&] (const ProgressMonitor& pm) { lastNotified = pm.GetCurrentTaskInfo ().fName; }};
+        ProgressMonitor::Updater top = monitor;
+        top.SetCurrentTaskInfo (TaskInfo{"top"_k});
+        auto doWork = [] (ProgressMonitor::Updater progress) { progress.SetProgress (1.0f); }; // given a copy, as usual
+        {
+            ProgressMonitor::Updater sub{top, 0.0f, 0.5f, TaskInfo{"sub"_k}};
+            EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "sub"sv);
+            doWork (sub);
+            EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "sub"sv) << "a copy restored the task info";
+        }
+        EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "top"sv);
+        EXPECT_EQ (lastNotified, "top"sv) << "restoring the task info notified no one";
+        {
+            ProgressMonitor::Updater sub{top, 0.5f, 1.0f, TaskInfo{"kept"_k}, false};
+        }
+        EXPECT_EQ (monitor.GetCurrentTaskInfo ().fName, "kept"sv);
+    }
+
+    /*
+     *  ProgressMonitor: its callbacks run holding no lock of the monitor's - so one may add another, called from the next change on
+     */
+    GTEST_TEST (Foundation_Execution, ProgressMonitor_CallbackAddsCallback_)
+    {
+        Debug::TraceContextBumper ctx{"ProgressMonitor_CallbackAddsCallback_"};
+        atomic<unsigned int>      firstCalls{0};
+        atomic<unsigned int>      addedCalls{0};
+        ProgressMonitor           monitor;
+        monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm) {
+            if (firstCalls++ == 0) {
+                monitor.AddOnProgressCallback ([&] ([[maybe_unused]] const ProgressMonitor& pm2) { ++addedCalls; });
+            }
+        });
+        ProgressMonitor::Updater updater = monitor;
+        updater.SetProgress (0.5f);
+        updater.SetProgress (0.75f);
+        EXPECT_EQ (firstCalls.load (), 2u);
+        EXPECT_EQ (addedCalls.load (), 1u);
+    }
+}
+
+namespace {
+    /*
+     *  PIDLoop: brings a simple process to its set point, then to a new one
+     */
+    GTEST_TEST (Foundation_Execution, PIDLoop_)
+    {
+        Debug::TraceContextBumper ctx{"PIDLoop_"};
+        atomic<double>            processVariable{0}; // the output moves it by its value: P = 0.5 halves the error each period
+        PIDLoop<double> loop{PIDLoop<double>::eAutoStart, PIDLoop<double>::ControlParams{0.5, 0, 0}, 1ms,
+                             [&] () { return processVariable.load (); }, [&] (double o) { processVariable = processVariable + o; }};
+        auto            reaches = [&] (double target) {
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt; Execution::Sleep (1ms)) {
+                if (abs (processVariable - target) < 0.01) {
+                    return true;
+                }
+            }
+            return false;
+        };
+        loop.SetSetPoint (10);
+        EXPECT_TRUE (reaches (10));
+        loop.SetSetPoint (-5);
+        EXPECT_EQ (loop.GetSetPoint (), -5);
+        EXPECT_TRUE (reaches (-5));
+        EXPECT_EQ (Characters::ToString (loop.GetControlParams ()), "{P: 0.5, I: 0, D: 0}"sv);
+    }
+}
+
+namespace {
+    struct CountingAppender_ : Logger::IAppenderRep {
+        atomic<unsigned int> fCount{0};
+        virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+        {
+            ++fCount;
+        }
+    };
+    struct ThrowingAppender_ : Logger::IAppenderRep {
+        virtual void Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+        {
+            throw runtime_error{"thrown by the appender"};
+        }
+    };
+
+    /*
+     *  Logger: an appender that throws costs no other appender a message - nor, buffered, the bookkeeping thread its life
+     */
+    GTEST_TEST (Foundation_Execution, Logger_AppenderThrows_)
+    {
+        Logger::Activator logMgrActivator;
+        auto              counter = make_shared<CountingAppender_> ();
+        Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{make_shared<ThrowingAppender_> (), counter});
+        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { Logger::sThe.SetAppenders (counter); }); // Shutdown flushes
+        EXPECT_NO_THROW (Logger::sThe.Log (Logger::eError, "unbuffered"_f));
+        EXPECT_EQ (counter->fCount, 1u);
+        Logger::sThe.SetBufferingEnabled (true);
+        Logger::sThe.Log (Logger::eError, "buffered 1"_f);
+        Logger::sThe.Log (Logger::eError, "buffered 2"_f);
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 5s; counter->fCount < 3 and Time::GetTickCount () < giveUpAt;) {
             Execution::Sleep (10ms);
         }
-        EXPECT_EQ (available, std::size (kSent_));
+        EXPECT_EQ (counter->fCount, 3u);
+        Logger::sThe.SetBufferingEnabled (false);
     }
-#endif
-}
+    /*
+     *  Logger: SetAppenders does not wait for a Log () under way - the appender it drops may still get the message being logged -
+     *  nor deadlock when an appender drops itself, from inside its Log ()
+     */
+    GTEST_TEST (Foundation_Execution, Logger_AppenderDroppedWhileLogging_)
+    {
+        Logger::Activator logMgrActivator;
+        struct BlockingAppender_ : Logger::IAppenderRep {
+            atomic<unsigned int> fCount{0};
+            WaitableEvent        fRunning;
+            WaitableEvent        fLetGo;
+            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+            {
+                ++fCount;
+                fRunning.Set ();
+                (void)fLetGo.WaitQuietly (30s);
+            }
+        };
+        auto blocking = make_shared<BlockingAppender_> ();
+        Logger::sThe.SetAppenders (blocking);
+        Thread::Ptr logging = Thread::New ([] () { Logger::sThe.Log (Logger::eError, "while it is dropped"_f); }, Thread::eAutoStart);
+        blocking->fRunning.Wait (30s);
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
+        EXPECT_LT (Time::GetTickCount () - start, 15s) << "SetAppenders waited for the Log () under way";
+        blocking->fLetGo.Set ();
+        logging.WaitForDone (30s);
+        Logger::sThe.Log (Logger::eError, "after it went"_f);
+        EXPECT_EQ (blocking->fCount, 1u);
 
+        struct SelfDroppingAppender_ : Logger::IAppenderRep {
+            atomic<unsigned int> fCount{0};
+            virtual void         Log ([[maybe_unused]] Logger::Priority logLevel, [[maybe_unused]] const String& message) override
+            {
+                ++fCount;
+                Logger::sThe.SetAppenders (Collection<shared_ptr<Logger::IAppenderRep>>{});
+            }
+        };
+        auto selfDropping = make_shared<SelfDroppingAppender_> ();
+        Logger::sThe.SetAppenders (selfDropping);
+        Logger::sThe.Log (Logger::eError, "drops itself"_f);
+        Logger::sThe.Log (Logger::eError, "after it went"_f);
+        EXPECT_EQ (selfDropping->fCount, 1u);
+    }
+
+    /*
+     *  Logger: configured from several threads at once, while one logs duplicates - it neither deadlocks, nor leaves a bookkeeping
+     *  thread running once it shuts down
+     */
+    GTEST_TEST (Foundation_Execution, Logger_ConfiguredFromThreads_)
+    {
+#if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
+        const Containers::Set<Thread::IDType> before{Thread::GetStatistics ().fRunningThreads};
+        {
+            Logger::Activator logMgrActivator;
+            Logger::sThe.SetAppenders (make_shared<CountingAppender_> ());
+            // for a time, not a count: a restart of the bookkeeping thread costs up to sConditionVariableWaitChunkTime where
+            // there is no stop_token (libc++ 15)
+            Time::TimePointSeconds stopAt    = Time::GetTickCount () + 2s;
+            Thread::Ptr            buffering = Thread::New (
+                [stopAt] () {
+                    for (int i = 0; Time::GetTickCount () < stopAt; ++i) {
+                        Logger::sThe.SetBufferingEnabled (i % 2 == 0);
+                    }
+                },
+                Thread::eAutoStart);
+            Thread::Ptr suppressing = Thread::New (
+                [stopAt] () {
+                    for (int i = 0; Time::GetTickCount () < stopAt; ++i) {
+                        Logger::sThe.SetSuppressDuplicates (Time::Duration{i % 2 == 0 ? 1s : 2s});
+                    }
+                },
+                Thread::eAutoStart);
+            Thread::Ptr logging = Thread::New (
+                [] () {
+                    while (true) {
+                        Logger::sThe.Log (Logger::eError, "the same, again and again"_f);
+                        Thread::CheckForInterruption ();
+                    }
+                },
+                Thread::eAutoStart);
+            EXPECT_NO_THROW (buffering.WaitForDone (60s)) << "deadlocked?";
+            EXPECT_NO_THROW (suppressing.WaitForDone (60s)) << "deadlocked?";
+            logging.AbortAndWaitForDone ();
+        }
+        size_t leftRunning = Thread::GetStatistics ().fRunningThreads.Where ([&] (Thread::IDType id) { return not before.Contains (id); }).size ();
+        EXPECT_EQ (leftRunning, 0u);
+#else
+        GTEST_SKIP () << "needs thread statistics (qStroika_Foundation_Execution_Thread_SupportThreadStatistics)";
 #endif
+    }
+}
+#endif
+
+namespace {
+    // CommandLineFromMain_'s child: exits 0 only if this program's arguments come through whole
+    int ArgumentsChild_ (int argc, const char* argv[])
+    {
+        if (CommandLine{argc, argv}.GetArguments ()[2] != kNotInCodePage_) {
+            return 1;
+        }
+        // any other argv is taken as given
+        vector<const char*> copy{argv, argv + argc};
+        if (CommandLine{argc, copy.data ()}.GetArguments ()[2] != String::FromNarrowSDKString (argv[2])) {
+            return 2;
+        }
+        if constexpr (qStroika_Foundation_Execution_CommandLine_SupportsThisProcess) {
+            if (CommandLine::ThisProcess ().GetArguments () != CommandLine{argc, argv}.GetArguments ()) {
+                return 3;
+            }
+        }
+        return 0;
+    }
+}
 
 int main (int argc, const char* argv[])
 {
+    if (argc == 3 and argv[1] == kArgumentsChild_) {
+        return ArgumentsChild_ (argc, argv);
+    }
     Test::Setup (argc, argv);
 #if qStroika_HasComponent_googletest
     return RUN_ALL_TESTS ();

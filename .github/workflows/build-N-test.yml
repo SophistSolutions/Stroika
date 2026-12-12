@@ -777,8 +777,8 @@ jobs:
           ${{ runner.temp }}/codeql_databases/cpp/diagnostic
     # CodeQL's front end can quit a whole file, silently, on a construct it cannot handle - and an analysis of almost nothing
     # still passes (it did from at least 2026-09 to 2026-11, failing 816 compiler invocations). So more than a few failures
-    # fails the job. A few are CodeQL's own: as of 2.27.6, Tests/11, 23 and 32 end "exiting with code 4" after only its
-    # internal warnings.
+    # fails the job. A few are CodeQL's own: as of 2.27.6, the Association, SortedAssociation and Reader/Writers tests end
+    # "exiting with code 4" after only its internal warnings.
     - name: Check CodeQL extracted the build
       run: |
         python3 - "${RUNNER_TEMP}/codeql-results/cpp.sarif" <<'EOF'

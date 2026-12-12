@@ -24,7 +24,7 @@
  *  @see Common::GetSystemConfiguration_CPU - fuller topology, sockets and per-core details
  *
  *  The motivating use is measurement. A benchmark that migrates between cores mid-run measures the
- *  migration as well as the code: pinning Tests/52 to one core took its run-to-run spread from 8.3%
+ *  migration as well as the code: pinning the performance test to one core took its run-to-run spread from 8.3%
  *  median (39% worst) to 2.6% (17% worst) - about 3x tighter - while moving the scores themselves not at
  *  all (median ratio 0.992x across 34 tests). So this buys precision, not speed. Pinning ordinary
  *  application code is usually a pessimization, since it denies the scheduler every other core.

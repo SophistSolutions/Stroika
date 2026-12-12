@@ -233,7 +233,7 @@ namespace Stroika::Foundation::Containers {
          *  SOURCE-SIDE fast path - see Set<T>::AddAll (ITERABLE_OF_ADDABLE) for the mechanism and why
          *  borrowing the source's buffer is safe. _IRep::Add () takes one item and returns whether it
          *  actually added, so this cannot batch the destination and the span walk has to accumulate the
-         *  count this method returns. Measured ~1.11x penalty for a Stroika source (Tests/52
+         *  count this method returns. Measured ~1.11x penalty for a Stroika source (the performance test's
          *  "KeyedCollection<int,int>::AddAll ()"), which is what this recovers - modest next to Set's
          *  1.42x, because a key extraction (often through a std::function) per element makes the
          *  destination work a bigger share of the total.

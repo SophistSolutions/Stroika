@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Compare a Test52 performance dump against the checked-in historical results.
+"""Compare a performance dump (the performance test's) against the checked-in historical results.
 
     Tests/Scripts/ComparePerformanceDumps.py CURRENT.txt HISTORICAL.txt [HISTORICAL2.txt ...]
 
 (on Windows invoke via 'py' - plain 'python'/'python3' resolve to the Microsoft Store alias and fail.
-CURRENT.txt is a PerformanceDump.txt, or the stdout of 'Test52 --show -x 15'; the historical files are
+CURRENT.txt is a PerformanceDump.txt, or the performance test's stdout, run with --show -x 15; the historical files are
 under Tests/HistoricalPerformanceRegressionTestResults/.)
 
 CAVEAT, learned the hard way: comparing two dumps from DIFFERENT machines is mostly not meaningful. The

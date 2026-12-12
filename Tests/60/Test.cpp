@@ -1,252 +1,570 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Containers::SequencedMapping
-//      \note Code-Status:  <a href="Code-Status.md#Alpha">Alpha</a>
+//  TEST    Frameworks::WebService
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
-#include <vector>
 
-#include "Stroika/Foundation/Characters/String.h"
-#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
-#include "Stroika/Foundation/Containers/Mapping.h"
-#include "Stroika/Foundation/Containers/SequencedMapping.h"
+#include "Stroika/Foundation/Common/GUID.h"
+#include "Stroika/Foundation/Common/Property.h"
+#include "Stroika/Foundation/Containers/KeyedCollection.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
+#include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
+#include "Stroika/Foundation/DataExchange/JSON/Patch.h"
+#include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
+#include "Stroika/Foundation/DataExchange/TypedBLOB.h"
+#include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
+#include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
+#include "Stroika/Foundation/DataExchange/XML/Common.h"
+#if qStroika_HasComponent_libxml2
+#include "Stroika/Foundation/DataExchange/XML/Providers/LibXML2.h"
+#endif
+#if qStroika_HasComponent_xerces
+#include "Stroika/Foundation/DataExchange/XML/Providers/Xerces.h"
+#endif
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Module.h"
+#include "Stroika/Foundation/Execution/RequiredComponentMissingException.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
+#include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
+#include "Stroika/Foundation/IO/Network/HTTP/Methods.h"
+#include "Stroika/Foundation/IO/Network/HTTP/Status.h"
+#include "Stroika/Foundation/IO/Network/InternetAddress.h"
+#include "Stroika/Foundation/IO/Network/SocketAddress.h"
+#include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
+#include "Stroika/Foundation/IO/Network/Transfer/ConnectionPool.h"
+#include "Stroika/Foundation/Streams/MemoryStream.h"
 
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
+#include "Stroika/Frameworks/WebServer/ConnectionManager.h"
+#include "Stroika/Frameworks/WebServer/FileSystemRequestHandler.h"
+#include "Stroika/Frameworks/WebServer/Router.h"
+#include "Stroika/Frameworks/WebService/SOAP.h"
+#include "Stroika/Frameworks/WebService/Server/ObjectRequestHandler.h"
+#include "Stroika/Frameworks/WebService/Server/VariantValue.h"
 
-#include "../TestCommon/CommonTests_Mapping.h"
+using std::byte;
 
 using namespace Stroika::Foundation;
 using namespace Stroika::Foundation::Containers;
+using namespace Stroika::Foundation::Characters;
+using namespace Stroika::Foundation::DataExchange;
+using namespace Stroika::Foundation::Execution;
+using namespace Stroika::Foundation::Memory;
 
 using namespace Stroika::Frameworks;
+using namespace Stroika::Frameworks::WebServer;
+using namespace Stroika::Frameworks::WebService;
+using namespace Stroika::Frameworks::WebService::Server;
 
-using Characters::String;
-using Test::ArchtypeClasses::AsIntsEqualsComparer;
-using Test::ArchtypeClasses::OnlyCopyableMoveable;
-using Test::ArchtypeClasses::OnlyCopyableMoveableAndTotallyOrdered;
+using Common::GUID;
+using IO::Network::HTTP::ClientErrorException;
+using Memory::BLOB;
+using Time::Duration;
 
-using Concrete::SequencedMapping_HashTable;
+namespace {
+    namespace TestDeflateEnc1_ {
+        const BLOB kDecoded = "TEST"_blob;
+        // Produced with echo -n TEST | openssl zlib -e | od -t x1
+        const BLOB kEncoded = "\x78\x9c\x0b\x71\x0d\x0e\x01\x00\x03\x1d\x01\x41"_blob;
+    }
+}
+
+namespace {
+    // simple object to create keyed collection of, to test
+    struct ObjMapperableObj_ {
+        GUID id;
+
+        static const inline ObjectVariantMapper kMapper = [] () {
+            ObjectVariantMapper mapper;
+            mapper.AddCommonType<GUID> ();
+            mapper.AddClass<ObjMapperableObj_> ({
+                {"id", &ObjMapperableObj_::id},
+            });
+            return mapper;
+        }();
+    };
+
+    /*
+     */
+    struct MyObjectWebServiceWebServer_ {
+
+        using MyKeyedCollection_ = KeyedCollection<
+            ObjMapperableObj_, GUID,
+            KeyedCollectionSupport::DefaultTraits<ObjMapperableObj_, GUID, decltype ([] (const ObjMapperableObj_& t) -> GUID { return t.id; })>>;
+
+        static const inline ObjectVariantMapper kMapper = [] () {
+            ObjectVariantMapper mapper;
+            mapper += ObjMapperableObj_::kMapper;
+            mapper.AddCommonType<MyKeyedCollection_> ();
+            mapper.AddCommonType<Sequence<ObjMapperableObj_>> ();
+            mapper.AddCommonType<GUID> ();
+            mapper.AddCommonType<Sequence<GUID>> ();
+            return mapper;
+        }();
+
+        static inline Synchronized<MyKeyedCollection_> sData_;
+
+        const Sequence<Route> kRoutes_;
+        ConnectionManager     fConnectionMgr_;
+
+        MyObjectWebServiceWebServer_ (uint16_t portNumber)
+            : kRoutes_{
+
+                  Route{"api/objs/?"_RegEx, ObjectRequestHandler::Factory{{kMapper},
+                                                                          [] () -> Sequence<GUID> {
+                                                                              return sData_.cget ().cref ().Map<Sequence<GUID>> (
+                                                                                  [] (const ObjMapperableObj_& r) { return r.id; });
+                                                                          }}}
+
+                  ,
+                  Route{"api/objs-context/?"_RegEx,
+                        ObjectRequestHandler::Factory{{kMapper},
+                                                      [] ([[maybe_unused]] const ObjectRequestHandler::Context& c) -> Sequence<GUID> {
+                                                          return sData_.cget ().cref ().Map<Sequence<GUID>> (
+                                                              [] (const ObjMapperableObj_& r) { return r.id; });
+                                                      }}}
+
+                  // PATCH could be implemented using ObjectRequestHandler::Factory, but it adds little value, and good to show
+                  // mixing direct RequestHandlers with ObjectRequestHandler based ones
+                  ,
+                  Route{IO::Network::HTTP::MethodsRegEx::kPatch, "api/objs/(.+)"_RegEx,
+                        [] (Message& m, const String& id) {
+                            using DataExchange::VariantValue;
+                            using JSON::Patch::OperationItemsType;
+                            OperationItemsType patch = ClientErrorException::TreatExceptionsAsClientError ([&] () {
+                                return OperationItemsType::kMapper.ToObject<OperationItemsType> (m.rwRequest ().GetBodyVariantValue ());
+                            });
+                            // automatic / generic patch implemented using the VariantValue representation - if that's good enuf for your purposes, easy to use
+                            ObjMapperableObj_ obj2Patch =
+                                sData_.cget ().cref ().LookupChecked (id, ClientErrorException{"obj with that ID not found"sv});
+                            VariantValue obj2PatchVV = patch.Apply (kMapper.FromObject (obj2Patch));
+                            obj2Patch                = kMapper.ToObject<ObjMapperableObj_> (obj2PatchVV);
+                            sData_.rwget ().rwref ().Add (obj2Patch);
+                            m.rwResponse ().status = IO::Network::HTTP::StatusCodes::kNoContent;
+                        }}
+
+                  ,
+                  Route{IO::Network::HTTP::MethodsRegEx::kPost, "api/objs/?"_RegEx,
+                        // redo so can POST raw data and arguments as query-args!
+                        // break ObjectRequestHandler into parts/phases so can be used directly from regular message handler
+                        ObjectRequestHandler::Factory{{kMapper},
+                                                      [] (const ObjMapperableObj_& r) -> GUID {
+                                                          ObjMapperableObj_ rr = r;
+                                                          rr.id                = GUID::GenerateNew ();
+                                                          sData_.rwget ().rwref ().Add (rr);
+                                                          return rr.id;
+                                                      }}}
+
+                  ,
+                  Route{IO::Network::HTTP::MethodsRegEx::kPost, "api/objs-context/?"_RegEx,
+                        ObjectRequestHandler::Factory{{kMapper},
+                                                      [] (const ObjMapperableObj_& r, [[maybe_unused]] const ObjectRequestHandler::Context& c) -> GUID {
+                                                          ObjMapperableObj_ rr = r;
+                                                          rr.id                = GUID::GenerateNew ();
+                                                          sData_.rwget ().rwref ().Add (rr);
+                                                          return rr.id;
+                                                      }}}
+
+              }
+
+            , fConnectionMgr_{SocketAddresses (InternetAddresses_Any (), portNumber), kRoutes_}
+        {
+        }
+    };
+}
 
 #if qStroika_HasComponent_googletest
 namespace {
-    template <typename CONCRETE_CONTAINER>
-    void DoTestForConcreteContainer_ ()
+    GTEST_TEST (Frameworks_WebService, TestVariantValueSupport)
     {
-        using namespace CommonTests::MappingTests;
-        if constexpr (constructible_from<CONCRETE_CONTAINER>) {
-            SimpleMappingTest_All_ (DEFAULT_TESTING_SCHEMA<CONCRETE_CONTAINER>{});
-            SimpleMappingTest_WithDefaultEqComparer_ (DEFAULT_TESTING_SCHEMA<CONCRETE_CONTAINER>{});
-        }
+        using namespace WebService::Server::VariantValue;
+        // @todo - move this to some framework-specific regtests...
+        using VariantValue = DataExchange::VariantValue;
+        Sequence<VariantValue> tmp =
+            OrderParamValues (Iterable<String>{"page", "xxx"}, PickoutParamValuesFromURL (URI{"http://www.sophist.com?page=5"}));
+        Assert (tmp.size () == 2);
+        Assert (tmp[0].ConvertTo (VariantValue::eInteger) == 5);
+        Assert (tmp[1] == nullptr);
     }
-    template <typename CONCRETE_CONTAINER, typename FACTORY, typename VALUE_EQUALS_COMPARER_TYPE>
-    void DoTestForConcreteContainer_ (FACTORY factory, VALUE_EQUALS_COMPARER_TYPE valueEqualsComparer)
-    {
-        using namespace CommonTests::MappingTests;
-        SimpleMappingTest_All_ (DEFAULT_TESTING_SCHEMA<CONCRETE_CONTAINER, FACTORY, VALUE_EQUALS_COMPARER_TYPE>{factory, valueEqualsComparer});
-    }
+}
 
-    // for key types std::hash does not know
-    template <typename T>
-    struct AsIntsHasher_ {
-        size_t operator() (const T& v) const
+namespace {
+    GTEST_TEST (Frameworks_WebService, TestWebServiceObjectRequestHandler1)
+    {
+        if constexpr (Compression::Deflate::kSupported) { // without zlib the server just sends the body uncompressed
+            EXPECT_EQ (Compression::Deflate::Compress::New ().Transform (TestDeflateEnc1_::kDecoded), TestDeflateEnc1_::kEncoded);
+        }
+        const IO::Network::PortType  portNumber = 8083;
+        MyObjectWebServiceWebServer_ myWebServer{portNumber}; // listen and dispatch while this object exists
+        try {
+            auto c = IO::Network::Transfer::Connection::New ();
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+
+        // @todo do some calls to test api...
+        //
+        //
+
+        //IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/TEST"sv});
+        //EXPECT_TRUE (r.GetSucceeded ());
+        //EXPECT_GT (r.GetData ().size (), 1u);
+        //String response = r.GetDataTextInputStream ().ReadAll ();
+        ////DbgTrace ("response={}"_f, response);
+        //EXPECT_EQ (response, "TEST");
+        //// @todo enhance this test so we force accept-encoding none, and force accept-encoding : deflate, and check raw
+        //// result???
+    }
+}
+
+namespace {
+    GTEST_TEST (Frameworks_WebService, DurationPrecision)
+    {
+        Debug::TraceContextBumper ctx{"DurationPrecision"};
+        using DataExchange::VariantValue;
         {
-            return hash<size_t>{}(static_cast<size_t> (v));
+            ObjectVariantMapper m;
+            m.AddCommonType<Duration> ();
+            VariantValue vv = m.FromObject (Duration{numbers::pi});
+            EXPECT_EQ (Variant::JSON::Writer{}.WriteAsString (vv), "\"PT3.14159S\"");
         }
-    };
-
-    // m's keys, in iteration order
-    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    vector<KEY_TYPE> Keys_ (const Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& m)
-    {
-        vector<KEY_TYPE> result;
-        for (const auto& kvp : m) {
-            result.push_back (kvp.fKey);
+        {
+            ObjectVariantMapper m;
+            m.AddCommonType<Duration> (Number::Precision::MaxSignificantDigits (2));
+            VariantValue vv = m.FromObject (Duration{numbers::pi});
+            EXPECT_EQ (Variant::JSON::Writer{}.WriteAsString (vv), "\"PT3.1S\"");
         }
-        return result;
-    }
-    using V_ = vector<String>;
-}
-
-namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, FACTORY_DEFAULT)
-    {
-        Debug::TraceContextBumper ctx{"{}::FACTORY_DEFAULT"};
-        DoTestForConcreteContainer_<SequencedMapping<size_t, size_t>> ();
-        // std::hash knows neither key type: the default backend hashes every key alike
-        DoTestForConcreteContainer_<SequencedMapping<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>> ();
-        DoTestForConcreteContainer_<SequencedMapping<OnlyCopyableMoveable, OnlyCopyableMoveable>> (
-            [] () { return SequencedMapping<OnlyCopyableMoveable, OnlyCopyableMoveable>{AsIntsEqualsComparer<OnlyCopyableMoveable>{}}; },
-            AsIntsEqualsComparer<OnlyCopyableMoveable>{});
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, SequencedMapping_HashTable)
+    GTEST_TEST (Frameworks_WebService, WriteResponseIsCompactJSON)
     {
-        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable"};
-        DoTestForConcreteContainer_<SequencedMapping_HashTable<size_t, size_t>> ();
-        DoTestForConcreteContainer_<SequencedMapping_HashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>> (
-            [] () {
-                return SequencedMapping_HashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>{
-                    AsIntsHasher_<OnlyCopyableMoveableAndTotallyOrdered>{}, equal_to<OnlyCopyableMoveableAndTotallyOrdered>{}};
-            },
-            equal_to<OnlyCopyableMoveableAndTotallyOrdered>{});
-        DoTestForConcreteContainer_<SequencedMapping_HashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>> (
-            [] () {
-                return SequencedMapping_HashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>{AsIntsHasher_<OnlyCopyableMoveable>{},
-                                                                                              AsIntsEqualsComparer<OnlyCopyableMoveable>{}};
-            },
-            AsIntsEqualsComparer<OnlyCopyableMoveable>{});
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, Contract_Order_)
-    {
-        Debug::TraceContextBumper     ctx{"{}::Contract_Order_"};
-        SequencedMapping<String, int> m;
-        m.Add ("zebra", 1);
-        m.Add ("apple", 2);
-        m.Add ("mango", 3);
-        EXPECT_EQ (Keys_ (m), (V_{"zebra", "apple", "mango"})); // the order added: not sorted, nor hashed
-
-        // adding a key already present changes its value in place: it keeps its position
-        EXPECT_FALSE (m.Add ("apple", 20));
-        EXPECT_EQ (Keys_ (m), (V_{"zebra", "apple", "mango"}));
-        EXPECT_EQ (m["apple"], 20);
-        EXPECT_FALSE (m.Add ("zebra", 10, AddReplaceMode::eAddIfMissing));
-        EXPECT_EQ (Keys_ (m), (V_{"zebra", "apple", "mango"}));
-        EXPECT_EQ (m["zebra"], 1);
-
-        // removing leaves the others in their order; added back, a key goes last
-        m.Remove ("apple");
-        EXPECT_EQ (Keys_ (m), (V_{"zebra", "mango"}));
-        m.Add ("apple", 2);
-        EXPECT_EQ (Keys_ (m), (V_{"zebra", "mango", "apple"}));
-        EXPECT_TRUE (m.RemoveIf ("zebra"));
-        EXPECT_FALSE (m.RemoveIf ("zebra"));
-        m.Add ("kiwi", 4);
-        m.Add ("fig", 5);
-        m.Add ("lime", 6);
-        EXPECT_EQ (Keys_ (m), (V_{"mango", "apple", "kiwi", "fig", "lime"}));
-        EXPECT_EQ (m.RemoveAll ([] (const KeyValuePair<String, int>& kvp) { return kvp.fValue % 2 == 0; }), 3u);
-        EXPECT_EQ (Keys_ (m), (V_{"mango", "fig"}));
-
-        // RetainAll keeps the order of those kept, not of its argument's keys (this many keys rebuilds the mapping)
-        m.Add ("kiwi", 4);
-        m.Add ("apple", 2);
-        m.Add ("lime", 6);
-        m.RetainAll (initializer_list<String>{"lime", "apple", "lime", "mango", "pear"});
-        EXPECT_EQ (Keys_ (m), (V_{"mango", "apple", "lime"}));
-
-        // updating through an iterator moves nothing
-        for (Iterator<KeyValuePair<String, int>> i = m.begin (); i != m.end (); ++i) {
-            m.Update (i, i->fValue * 100, &i);
+        // A VariantValue answer, of either type WriteResponse supports, is the value as compact JSON
+        Debug::TraceContextBumper ctx{"WriteResponseIsCompactJSON"};
+        using DataExchange::VariantValue;
+        const VariantValue v{Mapping<String, VariantValue>{{"a", 1}, {"b", VariantValue{Sequence<VariantValue>{2, 3}}}}};
+        for (const InternetMediaType& t : {InternetMediaTypes::kJSON, InternetMediaTypes::kText_PLAIN}) {
+            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
+            Response                         response{nullptr, out};
+            WebService::Server::VariantValue::WriteResponse (response, WebServiceMethodDescription{.fResponseType = t}, v);
+            response.End ();
+            String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
+            EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (v)))
+                << Characters::ToString (sent);
         }
-        EXPECT_EQ (Keys_ (m), (V_{"mango", "apple", "lime"}));
-        EXPECT_EQ (m["lime"], 600);
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, Contract_CopiesAndConstruction_)
+    GTEST_TEST (Frameworks_WebService, ObjectRequestHandlerAnswersCompactJSON)
     {
-        Debug::TraceContextBumper ctx{"{}::Contract_CopiesAndConstruction_"};
-        // an initializer_list's order - a key given twice keeps its first place, with its last value
-        SequencedMapping<String, int> m{{"b", 1}, {"a", 2}, {"c", 3}, {"b", 4}};
-        EXPECT_EQ (Keys_ (m), (V_{"b", "a", "c"}));
-        EXPECT_EQ (m["b"], 4);
-
-        // a copy keeps the order; copy on write: each changes on its own
-        SequencedMapping<String, int> m2 = m;
-        m2.Remove ("b");
-        m2.Add ("d", 5);
-        EXPECT_EQ (Keys_ (m), (V_{"b", "a", "c"}));
-        EXPECT_EQ (Keys_ (m2), (V_{"a", "c", "d"}));
-
-        // a Mapping assigned from a SequencedMapping shares its rep, and so iterates in its order
-        Mapping<String, int> asMapping = m2;
-        EXPECT_EQ (Keys_ (asMapping), (V_{"a", "c", "d"}));
-        asMapping.RemoveAll ();
-        asMapping.Add ("y", 1);
-        asMapping.Add ("x", 2);
-        EXPECT_EQ (Keys_ (asMapping), (V_{"y", "x"}));
-        // and a SequencedMapping made from a Mapping takes the Mapping's order
-        EXPECT_EQ (Keys_ (SequencedMapping<String, int>{asMapping}), (V_{"y", "x"}));
-
-        // an iterable's order, and an iterator range's
-        vector<KeyValuePair<String, int>> v{{"q", 1}, {"e", 2}, {"w", 3}};
-        EXPECT_EQ (Keys_ (SequencedMapping<String, int>{v}), (V_{"q", "e", "w"}));
-        EXPECT_EQ (Keys_ (SequencedMapping<String, int>{v.begin (), v.end ()}), (V_{"q", "e", "w"}));
-
-        // a concrete one, given as the archetype, keeps its rep - and the order
-        SequencedMapping<String, int> fromConcrete = SequencedMapping_HashTable<String, int>{{"n", 1}, {"m", 2}};
-        EXPECT_EQ (Keys_ (fromConcrete), (V_{"n", "m"}));
-
-        // Where () and Map () give SequencedMappings, in this one's order
-        SequencedMapping<String, int> m3{{"k1", 1}, {"k2", 2}, {"k3", 3}, {"k4", 4}};
-        SequencedMapping<String, int> evens = m3.Where ([] (const KeyValuePair<String, int>& kvp) { return kvp.fValue % 2 == 0; });
-        EXPECT_EQ (Keys_ (evens), (V_{"k2", "k4"}));
-        EXPECT_EQ (Keys_ (m3.Where ([] (const String& k) { return k != "k2"; })), (V_{"k1", "k3", "k4"}));
-        SequencedMapping<String, int> doubled =
-            m3.Map ([] (const KeyValuePair<String, int>& kvp) { return KeyValuePair<String, int>{kvp.fKey, kvp.fValue * 2}; });
-        EXPECT_EQ (Keys_ (doubled), (V_{"k1", "k2", "k3", "k4"}));
-        EXPECT_EQ (doubled["k3"], 6);
+        // With the default Options, an ObjectRequestHandler answers its result as compact JSON
+        Debug::TraceContextBumper ctx{"ObjectRequestHandlerAnswersCompactJSON"};
+        ObjectVariantMapper       mapper;
+        mapper.AddCommonType<Sequence<int>> ();
+        const Sequence<int>              answer{1, 2, 3};
+        ObjectRequestHandler::Factory    handler{{mapper}, [&] () -> Sequence<int> { return answer; }};
+        Request                          request{Streams::MemoryStream::New<byte> ()};
+        Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
+        Response                         response{nullptr, out};
+        handler.SendResponse (request, response, answer);
+        response.End ();
+        String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
+        EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (mapper.FromObject (answer))))
+            << Characters::ToString (sent);
     }
 }
 
+#if qStroika_Foundation_DataExchange_XML_SupportDOM
 namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, Contract_Equality_)
+    /*
+     *  SOAP's messages: a call, its answer, and a fault (with and without detail) - each read back as written, with values XML
+     *  must quote, one not ASCII, and an empty one - and each read as what it is not, refused.
+     */
+    /*
+     *  What Serialize writes holds against SOAP 1.1's own envelope schema - which is the only thing that can say so, our
+     *  own reader being as lenient as it must be. The schema declares just what was argued about by eye: a Fault's
+     *  children unqualified, encodingStyle qualified, and what a Body may hold. As published it also forbids
+     *  encodingStyle on the Envelope, where SOAP 1.1's prose and examples - and so much of the world - put it, so
+     *  EnvelopeSchema is by default corrected to allow it; both are checked here.
+     */
+    GTEST_TEST (Frameworks_WebService, SOAP_ValidatesAgainstItsSchema_)
     {
-        Debug::TraceContextBumper     ctx{"{}::Contract_Equality_"};
-        SequencedMapping<String, int> ab{{"a", 1}, {"b", 2}};
-        SequencedMapping<String, int> ba{{"b", 2}, {"a", 1}};
-        // equality is Mapping's: the same keys, each with the same value, in any order
-        EXPECT_EQ (ab, ba);
-        EXPECT_NE (ab, (SequencedMapping<String, int>{{"a", 1}, {"b", 3}}));
-        EXPECT_EQ ((Mapping<String, int>{ab}), (Mapping<String, int>{{"b", 2}, {"a", 1}}));
-        // SequentialEquals compares the order too
-        EXPECT_FALSE (ab.SequentialEquals (ba));
-        EXPECT_TRUE (ab.SequentialEquals (SequencedMapping<String, int>{{"a", 1}, {"b", 2}}));
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, Contract_WithKeyEqualsComparer_)
-    {
-        Debug::TraceContextBumper ctx{"{}::Contract_WithKeyEqualsComparer_"};
-        // a comparer with no hasher known to agree: still in order - more keys than a table holds with no index too
-        // (DataStructures::InsertionOrderedHashTable::kMaxUnindexed)
-        SequencedMapping<String, int> m{String::EqualsComparer{Characters::eCaseInsensitive}};
-        const V_                      keys{"Zebra", "apple", "Mango", "kiwi", "Fig", "lime", "date", "Yam", "cherry", "Banana"};
-        int                           n = 0;
-        for (const String& k : keys) {
-            m.Add (k, ++n);
+        Debug::TraceContextBumper ctx{"SOAP_ValidatesAgainstItsSchema_"};
+        const SOAP::Options       kValidating_{.fValidateReadAgainst = SOAP::EnvelopeSchema ()};
+        const SOAP::Options       kValidatingAsPublished_{.fValidateReadAgainst = SOAP::EnvelopeSchema ({}, false)};
+        // a call, its answer, a fault, and a fault carrying XML of someone else's - each, as written by default, holding to both
+        const SOAP::Request kRequest_{
+            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, "IBM & <co>"sv}, {"Qty"sv, "100"sv}}};
+        const SOAP::Response kResponse_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
+        const SOAP::Fault kFault_{.fFaultCode = SOAP::Fault::kClient, .fFaultString = "bad"sv};
+        const SOAP::Fault kFaultWithDetail_{
+            .fFaultCode = SOAP::Fault::kServer, .fFaultString = "later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
+        for (const SOAP::Options& validating : {kValidating_, kValidatingAsPublished_}) {
+            {
+                SOAP::Request back;
+                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kRequest_), &back, validating));
+                EXPECT_EQ (back, kRequest_);
+            }
+            {
+                SOAP::Response back;
+                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kResponse_), &back, validating));
+                EXPECT_EQ (back, kResponse_);
+            }
+            for (const SOAP::Fault& f : {kFault_, kFaultWithDetail_}) {
+                SOAP::Fault back;
+                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (f), &back, validating)) << f.ToString ().AsNarrowSDKString ();
+                EXPECT_EQ (back, f);
+            }
         }
-        EXPECT_EQ (Keys_ (m), keys);
-        EXPECT_FALSE (m.Add ("ZEBRA", 100)); // the same key: in place, as first spelled
-        EXPECT_EQ (Keys_ (m), keys);
-        EXPECT_EQ (m["zebra"], 100);
-        EXPECT_TRUE (m.ContainsKey ("BANANA"));
-        m.Remove ("MANGO");
-        EXPECT_EQ (Keys_ (m), (V_{"Zebra", "apple", "kiwi", "Fig", "lime", "date", "Yam", "cherry", "Banana"}));
-        EXPECT_EQ (Keys_ (SequencedMapping<String, int>{String::EqualsComparer{Characters::eCaseInsensitive}, {{"b", 1}, {"A", 2}, {"B", 3}}}),
-                   (V_{"b", "A"}));
+        // ... by default with no encodingStyle at all, as the WS-I Basic Profile requires
+        EXPECT_EQ (SOAP::Serialize (kRequest_).As<string> ().find ("encodingStyle"), string::npos);
+        EXPECT_EQ (SOAP::Serialize (kResponse_).As<string> ().find ("encodingStyle"), string::npos);
+        EXPECT_EQ (SOAP::Serialize (kFault_).As<string> ().find ("encodingStyle"), string::npos);
+        // where encodingStyle goes is the writer's choice (Options::fEncodingStyleAttribute): each is written where asked, holds
+        // against the corrected schema, and - all but on the Envelope - against the published one too
+        for (SOAP::EncodingStyleAttribute where :
+             {SOAP::EncodingStyleAttribute::eOnBody, SOAP::EncodingStyleAttribute::eOnEnvelope, SOAP::EncodingStyleAttribute::eOmitted}) {
+            const Memory::BLOB written       = SOAP::Serialize (kRequest_, SOAP::Options{.fEncodingStyleAttribute = where});
+            const string       text          = written.As<string> ();
+            const size_t       encodingStyle = text.find ("encodingStyle");
+            const size_t       body          = text.find ("<s:Body");
+            switch (where) {
+                case SOAP::EncodingStyleAttribute::eOnBody:
+                    EXPECT_TRUE (encodingStyle != string::npos and encodingStyle > body) << text;
+                    break;
+                case SOAP::EncodingStyleAttribute::eOnEnvelope:
+                    EXPECT_TRUE (encodingStyle < body) << text;
+                    break;
+                case SOAP::EncodingStyleAttribute::eOmitted:
+                    EXPECT_EQ (encodingStyle, string::npos) << text;
+                    break;
+            }
+            SOAP::Request back;
+            EXPECT_NO_THROW (SOAP::DeSerialize (written, &back, kValidating_)) << text;
+            EXPECT_EQ (back, kRequest_);
+            if (where == SOAP::EncodingStyleAttribute::eOnEnvelope) {
+                EXPECT_THROW (SOAP::DeSerialize (written, &back, kValidatingAsPublished_), BadFormatException) << text;
+            }
+            else {
+                EXPECT_NO_THROW (SOAP::DeSerialize (written, &back, kValidatingAsPublished_)) << text;
+            }
+        }
+        // an envelope as SOAP 1.1's examples write one - s:encodingStyle on the Envelope, whose anyAttribute is ##other as
+        // published, so that an attribute of SOAP's own namespace is not allowed there: the published schema refuses it, the
+        // corrected one does not, and it is READ by default - as a message from any stack that does the same must be
+        constexpr string_view kEncodingStyleOnEnvelope_ =
+            "<?xml version=\"1.0\"?>\r\n"
+            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
+            "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
+            "<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>bad</faultstring></s:Fault></s:Body></s:Envelope>\r\n"sv;
+        SOAP::Fault onEnvelope;
+        EXPECT_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, kValidatingAsPublished_), BadFormatException);
+        EXPECT_NO_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, kValidating_));
+        EXPECT_NO_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, SOAP::Options{}));
+        EXPECT_EQ (onEnvelope, kFault_) << "and means the same as what is written by default";
+        // and something that is NOT a SOAP envelope is caught by either schema, not merely tolerated
+        constexpr string_view kNotSOAP_ = "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\"><Nonsense/></Envelope>"sv;
+        SOAP::Request         ignored;
+        EXPECT_ANY_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kNotSOAP_})}, &ignored, kValidating_));
+        EXPECT_ANY_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kNotSOAP_})}, &ignored, kValidatingAsPublished_));
     }
-}
 
-namespace {
-    GTEST_TEST (Foundation_Containers_SequencedMapping, CLEANUP)
+    /*
+     *  A fault's code is written as a QName, so it must be an XML name (Fault::fFaultCode). SOAP's own codes, and dotted ones,
+     *  are written and hold to the schema. One that is not a name, from another stack, is read leniently - as its longest
+     *  leading part that is a name, or Server - so it can be written back; checked, it is refused.
+     */
+    GTEST_TEST (Frameworks_WebService, SOAP_FaultCodes_)
     {
-        EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check
+        Debug::TraceContextBumper ctx{"SOAP_FaultCodes_"};
+        const SOAP::Options       kValidating_{.fValidateReadAgainst = SOAP::EnvelopeSchema ()};
+        for (const String& code : {SOAP::Fault::kVersionMismatch, SOAP::Fault::kMustUnderstand, SOAP::Fault::kClient, SOAP::Fault::kServer,
+                                   String{"Client.Authentication"sv}}) {
+            const SOAP::Fault f{.fFaultCode = code, .fFaultString = "bad"sv};
+            SOAP::Fault       back;
+            EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (f), &back, kValidating_)) << code.AsNarrowSDKString ();
+            EXPECT_EQ (back, f);
+        }
+        auto faultWithCode = [] (string_view code) {
+            const string message = string{"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">"
+                                          "<s:Body><s:Fault><faultcode>"} +
+                                   string{code} + "</faultcode><faultstring>bad</faultstring></s:Fault></s:Body></s:Envelope>";
+            return Memory::BLOB{as_bytes (span{message})};
+        };
+        for (const auto& [sent, readAs] : std::initializer_list<std::pair<string_view, string_view>>{
+                 {"s:Server Error"sv, "Server"sv}, {"s:Client.Auth Failure"sv, "Client.Auth"sv}, {"s:1Bad"sv, "Server"sv}, {"Client"sv, "Client"sv}}) {
+            SOAP::Fault back;
+            SOAP::DeSerialize (faultWithCode (sent), &back);
+            EXPECT_EQ (back.fFaultCode, String{readAs}) << sent;
+            SOAP::Fault again;
+            EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (back), &again, kValidating_)) << sent; // written back, it holds
+            EXPECT_EQ (again, back);
+        }
+        SOAP::Fault ignored;
+        EXPECT_THROW (SOAP::DeSerialize (faultWithCode ("s:Server Error"sv), &ignored, kValidating_), BadFormatException);
+    }
+
+    /*
+     *  Every message, through each XML provider, and across them - what one writes another reads. Nothing exercised
+     *  SOAP through Xerces until this, which is how it went unnoticed that Xerces could not read back the envelope it
+     *  had just written: its GetName () gave the QUALIFIED name, so "s:Envelope" never matched the "Envelope" this
+     *  code looks for, and every prefixed message - which is to say every message - was "not a SOAP message".
+     *  @see XML::NameWithNamespace, and Tests/34's DOM_GetNameIsTheLocalName_, which holds the providers to it.
+     */
+    GTEST_TEST (Frameworks_WebService, SOAP_EachXMLProvider_)
+    {
+        Debug::TraceContextBumper                                               ctx{"SOAP_EachXMLProvider_"};
+        Containers::Sequence<const DataExchange::XML::Providers::IXMLProvider*> providers{nullptr}; // nullptr: whichever is default
+#if qStroika_HasComponent_libxml2
+        providers += &DataExchange::XML::Providers::LibXML2::kDefaultProvider;
+#endif
+#if qStroika_HasComponent_xerces
+        providers += &DataExchange::XML::Providers::Xerces::kDefaultProvider;
+#endif
+        EXPECT_GE (providers.size (), 2u) << "this build configured no XML provider at all?";
+        const String        kAwkward_{u"R&D <\"caf\u00e9\"> 'x'"sv};
+        const SOAP::Request kRequest_{
+            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, kAwkward_}, {"Empty"sv, String{}}}};
+        const SOAP::Response kResponse_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
+        const SOAP::Fault kFault_{.fFaultCode = SOAP::Fault::kServer, .fFaultString = "later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
+        for (const DataExchange::XML::Providers::IXMLProvider* writeWith : providers) {
+            for (const DataExchange::XML::Providers::IXMLProvider* readWith : providers) {
+                const SOAP::Options kW_{.fXMLOptions = {.fProvider = writeWith}};
+                const SOAP::Options kR_{.fXMLOptions = {.fProvider = readWith}};
+                {
+                    SOAP::Request back;
+                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kRequest_, kW_), &back, kR_));
+                    EXPECT_EQ (back, kRequest_) << back.ToString ().AsNarrowSDKString ();
+                }
+                {
+                    SOAP::Response back;
+                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kResponse_, kW_), &back, kR_));
+                    EXPECT_EQ (back, kResponse_) << back.ToString ().AsNarrowSDKString ();
+                }
+                {
+                    SOAP::Fault back;
+                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kFault_, kW_), &back, kR_));
+                    EXPECT_EQ (back, kFault_) << back.ToString ().AsNarrowSDKString ();
+                }
+            }
+        }
+    }
+
+    GTEST_TEST (Frameworks_WebService, SOAP_RoundTrip_)
+    {
+        Debug::TraceContextBumper ctx{"SOAP_RoundTrip_"};
+        const String              kAwkward_{u"R&D <\"caf\u00e9\"> 'x'"sv};
+        const SOAP::Request       request{
+            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, kAwkward_}, {"Empty"sv, String{}}}};
+        {
+            SOAP::Request back;
+            SOAP::DeSerialize (SOAP::Serialize (request), &back);
+            EXPECT_EQ (back, request) << back.ToString ().AsNarrowSDKString ();
+        }
+        for (const SOAP::Response& response :
+             {SOAP::Response{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, kAwkward_}}},
+              SOAP::Response{.fNamespace = "urn:example:stock"sv, .fMethod = "Buy"sv}}) {
+            SOAP::Response back;
+            SOAP::DeSerialize (SOAP::Serialize (response), &back);
+            EXPECT_EQ (back, response) << back.ToString ().AsNarrowSDKString ();
+        }
+        for (const SOAP::Fault& fault :
+             {SOAP::Fault{.fFaultCode = SOAP::Fault::kClient, .fFaultString = kAwkward_},
+              SOAP::Fault{.fFaultCode = "Server.Busy"sv, .fFaultString = "try later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv}}) {
+            SOAP::Fault back;
+            SOAP::DeSerialize (SOAP::Serialize (fault), &back);
+            EXPECT_EQ (back, fault) << back.ToString ().AsNarrowSDKString ();
+        }
+        SOAP::Response notAResponse;
+        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (SOAP::Fault{}), &notAResponse), DataExchange::BadFormatException);
+        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (request), &notAResponse), DataExchange::BadFormatException);
+        SOAP::Request notARequest;
+        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (SOAP::Fault{}), &notARequest), DataExchange::BadFormatException);
+        EXPECT_THROW (SOAP::DeSerialize (BLOB{as_bytes (span{"not XML"sv})}, &notARequest), DataExchange::BadFormatException);
+    }
+
+    /*
+     *  SOAP end to end, over loopback: a client's Invoke, and a server's HandleRequest answering it - with its handler's Response,
+     *  or the Fault it throws; and a Client fault for a body that is not a SOAP call. Invoke over a connection of its own, of the
+     *  caller's, and leased from a pool.
+     */
+    GTEST_TEST (Frameworks_WebService, SOAP_InvokeAndHandleRequest_)
+    {
+        Debug::TraceContextBumper ctx{"SOAP_InvokeAndHandleRequest_"};
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+        GTEST_SKIP () << "no HTTP client built in (neither libcurl nor WinHTTP) - Invoke sends through one";
+#endif
+        constexpr IO::Network::PortType kPort_ = 8084; // on loopback only
+        const IO::Network::URI          url{"http://127.0.0.1:{}/stock"_f(kPort_)};
+        const SOAP::Fault kBusy_{.fFaultCode = "Server.Busy"sv, .fFaultString = "try later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
+        const SOAP::Request kGetPrice_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, "IBM"sv}}};
+        const SOAP::Response kPrice_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "34.5"sv}}};
+        const SOAP::Request  kBuy_{.fNamespace = "urn:example:stock"sv, .fMethod = "Buy"sv};
+        optional<ConnectionManager> server;
+        try {
+            server.emplace (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kPort_},
+                            Sequence<Route>{Route{IO::Network::HTTP::MethodsRegEx::kPost, "stock"_RegEx, [&] (Message& m) {
+                                                      SOAP::HandleRequest (m, [&] (const SOAP::Request& r) {
+                                                          if (r.fMethod == "GetPrice"sv) {
+                                                              return SOAP::Response{.fNamespace = r.fNamespace,
+                                                                                    .fMethod    = r.fMethod,
+                                                                                    .fArguments = {{"Price"sv, "34.5"sv}}};
+                                                          }
+                                                          Execution::Throw (SOAP::FaultException{kBusy_});
+                                                      });
+                                                  }}});
+        }
+        catch (...) {
+            Stroika::Frameworks::Test::WarnTestIssue (
+                "SOAP_InvokeAndHandleRequest_ skipped - could not run its web server here: {}"_f(current_exception ()).AsNarrowSDKString ().c_str ());
+            return;
+        }
+        // answered
+        EXPECT_EQ (SOAP::Invoke (url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_);
+        // faulted
+        try {
+            SOAP::Invoke (url, "\"urn:example:stock#Buy\""sv, kBuy_);
+            ADD_FAILURE () << "Buy was not refused";
+        }
+        catch (const SOAP::FaultException& e) {
+            EXPECT_EQ (e.GetFault (), kBusy_) << e.GetFault ().ToString ().AsNarrowSDKString ();
+        }
+        // over the caller's connection: one kept for several calls, set up as it wants - and still good after a fault's answer -
+        // and connections leased from a pool
+        IO::Network::Transfer::Connection::Ptr mine = IO::Network::Transfer::Connection::New ();
+        mine.SetTimeout (30s);
+        for (int i = 0; i < 2; ++i) {
+            EXPECT_EQ (SOAP::Invoke (mine, url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_) << i;
+            EXPECT_THROW (SOAP::Invoke (mine, url, "\"urn:example:stock#Buy\""sv, kBuy_), SOAP::FaultException) << i;
+        }
+        IO::Network::Transfer::ConnectionPool pool{IO::Network::Transfer::ConnectionPool::Options{2}};
+        for (int i = 0; i < 3; ++i) {
+            EXPECT_EQ (SOAP::Invoke (pool.New (url), url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_) << i;
+        }
+        // not a SOAP call
+        IO::Network::Transfer::Connection::Ptr c = IO::Network::Transfer::Connection::New ();
+        c.SetSchemeAndAuthority (url.GetSchemeAndAuthority ());
+        IO::Network::Transfer::Request hello;
+        hello.fMethod               = IO::Network::HTTP::Methods::kPost;
+        hello.fAuthorityRelativeURL = IO::Network::URI{"/stock"sv};
+        hello.SetTypedBLOB (TypedBLOB{.fData = BLOB{as_bytes (span{"<hello/>"sv})}, .fType = SOAP::kContentType});
+        IO::Network::Transfer::Response answer = c.Send (hello);
+        EXPECT_EQ (answer.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
+        SOAP::Fault fault;
+        SOAP::DeSerialize (answer.GetData (), &fault);
+        EXPECT_EQ (fault.fFaultCode, SOAP::Fault::kClient);
     }
 }
+#endif
 #endif
 
 int main (int argc, const char* argv[])

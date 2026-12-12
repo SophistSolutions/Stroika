@@ -61,7 +61,7 @@
             "name": "(lldb-UNIX) Launch EXE",
             "type": "lldb-dap",
             "request": "launch",
-            "program": "${workspaceFolder}/Builds/Debug/Tests/Test41",
+            "program": "${workspaceFolder}/Builds/Debug/Tests/Test42",
             "args": []
         },
         {

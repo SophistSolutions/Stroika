@@ -25,7 +25,7 @@
  *  KEPT IN THE TREE rather than fetched at build time the way ThirdPartyComponents are (LGP 2026-10-13). That machinery
  *  is for versioned source that then gets built, and everything it fetches carries a configure feature flag so it can be
  *  swapped, disabled, or pointed at a system copy - none of which a frozen 2001 standards document of 6K has any use
- *  for: there is no later version to want, and never will be. Tests/34 keeps three third-party .xsd files the same way.
+ *  for: there is no later version to want, and never will be. The XML test keeps three third-party .xsd files the same way.
  *  The line is source-we-compile versus data-we-embed.
  *
  *  Embedded as BYTES rather than written as a C++ string literal because that notice carries a copyright sign: MSVC is

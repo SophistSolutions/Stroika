@@ -83,7 +83,7 @@ namespace Stroika::Foundation::Containers {
          *
          *  Note this does NOT make the backend's own work cheaper - a sorted multiset still pays
          *  per-element tree insertion - so the win is large for array-backed reps and small for
-         *  node-based ones. See the Tests/52 "add many at once" entries.
+         *  node-based ones. See the performance test's "add many at once" entries.
          */
         if constexpr (contiguous_iterator<remove_cvref_t<ITERATOR_OF_ADDABLE>> and
                       sized_sentinel_for<remove_cvref_t<ITERATOR_OF_ADDABLE2>, remove_cvref_t<ITERATOR_OF_ADDABLE>> and
@@ -140,7 +140,7 @@ namespace Stroika::Foundation::Containers {
          *
          *  \note   Batching only helps where the BACKEND has a bulk insert. A sorted multiset - the default
          *          Collection<T> for an ordered T - still pays per-element tree insertion, so expect this to
-         *          matter for the array-backed reps and to be nearly free elsewhere. See the Tests/52
+         *          matter for the array-backed reps and to be nearly free elsewhere. See the performance test's
          *          "AddAll from vector vs from list" probes.
          */
         if constexpr (derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, Iterable<value_type>>) {

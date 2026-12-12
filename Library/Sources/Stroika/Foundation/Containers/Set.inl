@@ -185,7 +185,7 @@ namespace Stroika::Foundation::Containers {
          *  needs no rep-interface change whatsoever.
          *
          *  So filling from a Stroika container costs two virtual calls per element (advance + Add) where
-         *  filling from a vector costs one, and this removes the first. Measured (Tests/52 "Set<int>::AddAll
+         *  filling from a vector costs one, and this removes the first. Measured (the performance test's "Set<int>::AddAll
          *  (): vector source vs STROIKA source"): a Sequence<int> source cost 1.42x a vector<int> one, with
          *  the destination doing identical tree-insertion work on both sides - so that gap is exactly what
          *  this recovers.
