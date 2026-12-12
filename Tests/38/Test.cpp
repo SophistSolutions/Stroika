@@ -464,7 +464,7 @@ namespace {
 
 // Three real frames with findable names, for BackTrace_SkipFrames_: external linkage (so even dladdr-based symbolizers can
 // name them), dont_inline, and each does something after its call so it cannot become a tail call
-namespace Stroika_Test37_BackTraceFrames {
+namespace Stroika_ExceptionsTest_BackTraceFrames {
     volatile size_t     sSink;
     dont_inline wstring Level1 ()
     {
@@ -488,7 +488,7 @@ namespace Stroika_Test37_BackTraceFrames {
 
 // A frame with internal linkage, for BackTrace_NamesInternalFunctions_: no dynamic symbol table holds it, -rdynamic or not
 namespace {
-    namespace Test37_BackTraceInternalFrames_ {
+    namespace BackTraceInternalFrames_ {
         volatile size_t     sSink_;
         dont_inline wstring InAnonymousNamespace_ ()
         {
@@ -561,7 +561,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"BackTrace_SkipFrames_"};
         // fSkipFrames = 0 starts at Capture's caller: Capture's own frames skipped, and nothing more
-        wstring bt    = Stroika_Test37_BackTraceFrames::Level3 ();
+        wstring bt    = Stroika_ExceptionsTest_BackTraceFrames::Level3 ();
         auto    lines = Characters::String{bt}.AsLines ().Where ([] (const Characters::String& l) { return l != "..."sv; });
         if (not lines.Any ([] (const Characters::String& l) { return l.Contains ("Level3"); })) {
             GTEST_SKIP () << "BackTrace does not show Level3 in this build (no symbol names, or the walk stopped early)";
@@ -574,7 +574,7 @@ namespace {
 #if qStroika_Platform_POSIX
         // A frame with no name (a Release build's own functions) shows its module and offset (BackTrace.h) - never an
         // empty "N# ;"
-        wstring bt    = Stroika_Test37_BackTraceFrames::Level3 ();
+        wstring bt    = Stroika_ExceptionsTest_BackTraceFrames::Level3 ();
         auto    lines = Characters::String{bt}.AsLines ().Where ([] (const Characters::String& l) { return l != "..."sv; });
         if (lines.empty ()) {
             GTEST_SKIP () << "BackTrace::Capture () returns nothing in this build";
@@ -595,7 +595,7 @@ namespace {
         }
         // libbacktrace reads the program's whole symbol table and debug information (BackTrace.h): a function with internal
         // linkage is named too - in Release as in Debug - where the dynamic symbol table names none
-        wstring bt = Test37_BackTraceInternalFrames_::InAnonymousNamespace_ ();
+        wstring bt = BackTraceInternalFrames_::InAnonymousNamespace_ ();
         EXPECT_TRUE (Characters::String{bt}.Contains ("InAnonymousNamespace_")) << Characters::String{bt}.AsUTF8<string> ();
 #else
         GTEST_SKIP () << "only with libbacktrace (Linux, where the compiler finds it) is a function with internal linkage named";
@@ -624,7 +624,7 @@ namespace {
                 public:
                     virtual const char* name () const noexcept override
                     {
-                        return "Stroika-Test37-third-party-ish";
+                        return "Stroika-ExceptionsTest-third-party-ish";
                     }
                     virtual string message (int ev) const override
                     {

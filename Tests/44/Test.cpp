@@ -1237,8 +1237,8 @@ GTEST_TEST (Foundation_IO_Network, SystemFirewall_RuleWithoutPorts_)
     SystemFirewall::Manager   m;
     auto                      ruleFor = [] (const String& name, NET_FW_IP_PROTOCOL_ protocol, const String& ports) {
         return SystemFirewall::Rule{.fName        = name,
-                                    .fDescription = "Stroika's Tests/43 - removed as it ends"sv,
-                                    .fGroup       = "Stroika-Test43"sv,
+                                    .fDescription = "Stroika's IO::Network test - removed as it ends"sv,
+                                    .fGroup       = "Stroika-NetworkTest"sv,
                                     .fApplication = Execution::GetEXEPath (),
                                     .fProfileMask = NET_FW_PROFILE2_ALL,
                                     .fDirection   = NET_FW_RULE_DIR_IN,
@@ -1248,8 +1248,8 @@ GTEST_TEST (Foundation_IO_Network, SystemFirewall_RuleWithoutPorts_)
                                     .fAction      = NET_FW_ACTION_ALLOW,
                                     .fEnabled     = true};
     };
-    const SystemFirewall::Rule tcp     = ruleFor ("Stroika-Test43-TCP"sv, NET_FW_IP_PROTOCOL_TCP, "40999"sv);
-    const SystemFirewall::Rule icmp    = ruleFor ("Stroika-Test43-ICMP"sv, static_cast<NET_FW_IP_PROTOCOL_> (1) /* ICMPv4 */, {});
+    const SystemFirewall::Rule tcp     = ruleFor ("Stroika-NetworkTest-TCP"sv, NET_FW_IP_PROTOCOL_TCP, "40999"sv);
+    const SystemFirewall::Rule icmp    = ruleFor ("Stroika-NetworkTest-ICMP"sv, static_cast<NET_FW_IP_PROTOCOL_> (1) /* ICMPv4 */, {});
     [[maybe_unused]] auto&&    cleanup = Execution::Finally ([&] () noexcept {
         IgnoreExceptionsForCall ((void)m.Unregister (tcp.fName));
         IgnoreExceptionsForCall ((void)m.Unregister (icmp.fName));

@@ -418,7 +418,7 @@ namespace {
      *  SOAP through Xerces until this, which is how it went unnoticed that Xerces could not read back the envelope it
      *  had just written: its GetName () gave the QUALIFIED name, so "s:Envelope" never matched the "Envelope" this
      *  code looks for, and every prefixed message - which is to say every message - was "not a SOAP message".
-     *  @see XML::NameWithNamespace, and Tests/34's DOM_GetNameIsTheLocalName_, which holds the providers to it.
+     *  @see XML::NameWithNamespace, and Foundation_DataExchange_XML.DOM_GetNameIsTheLocalName_, which holds the providers to it.
      */
     GTEST_TEST (Frameworks_WebService, SOAP_EachXMLProvider_)
     {

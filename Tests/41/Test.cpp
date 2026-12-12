@@ -259,7 +259,7 @@ namespace {
 
                 //  Sample the clock alongside the wait. A 1s wait taking 30s looks the same whether the
                 //  WAIT misbehaved or the whole PROCESS stopped running - and CI runners do stop, ~30s at
-                //  a stretch (see Tests/40 notes in TODO.md). The max gap tells the two apart.
+                //  a stretch. The max gap tells the two apart.
                 Time::DurationSeconds  maxClockGap_{};
                 Time::TimePointSeconds expectedEndAt = startTestAt + kWaitOnAbortFor;
                 {

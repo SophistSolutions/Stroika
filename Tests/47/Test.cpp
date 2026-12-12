@@ -272,7 +272,7 @@ namespace {
     GTEST_TEST (Foundation_IO_FileSystem, CreateTmpFile_NotTheSameNameEachRun_)
     {
         Debug::TraceContextBumper ctx{"CreateTmpFile_NotTheSameNameEachRun_"};
-        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-CreateTmpFile";
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-CreateTmpFile";
         filesystem::remove_all (folder);
         filesystem::create_directories (folder / "a");
         filesystem::create_directories (folder / "b");
@@ -320,7 +320,7 @@ namespace {
     GTEST_TEST (Foundation_IO_FileSystem, CreateTmpFile_ThrowsWhyItFailed_)
     {
         Debug::TraceContextBumper ctx{"CreateTmpFile_ThrowsWhyItFailed_"};
-        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-CreateTmpFile-Fails";
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-CreateTmpFile-Fails";
         filesystem::remove_all (folder);
         filesystem::create_directories (folder);
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
@@ -345,7 +345,7 @@ namespace {
     GTEST_TEST (Foundation_IO_FileSystem, ThroughTmpFileWriter_WriteThenCommit_)
     {
         Debug::TraceContextBumper ctx{"ThroughTmpFileWriter_WriteThenCommit_"};
-        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-ThroughTmpFileWriter";
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-ThroughTmpFileWriter";
         filesystem::remove_all (folder);
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
             error_code ec;
@@ -370,7 +370,7 @@ namespace {
     GTEST_TEST (Foundation_IO_FileSystem, ThroughTmpFileWriter_ThrowsWhereItCannotCreateItsTmpFile_)
     {
         Debug::TraceContextBumper ctx{"ThroughTmpFileWriter_ThrowsWhereItCannotCreateItsTmpFile_"};
-        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Test46-ThroughTmpFileWriter-Fails";
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-ThroughTmpFileWriter-Fails";
         filesystem::remove_all (folder);
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
             error_code ec;

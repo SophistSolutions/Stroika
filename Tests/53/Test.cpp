@@ -3494,7 +3494,7 @@ namespace {
              *
              *  It was 1.5, picked from 4 standalone Release runs that read 0.97-1.07, and it flapped: the
              *  same entry reads 1.69-1.77 inside 'make run-tests', ie in the run that actually gates. That
-             *  is not machine load, it is measurement CONTEXT - Test52 runs after 30+ other test binaries,
+             *  is not machine load, it is measurement CONTEXT - the performance test runs after 30+ other test binaries,
              *  so heap and cache state are nothing like a fresh process, and both sides here total only
              *  ~15-25ms, which is small enough for that to move the ratio ~2x on its own. Bare metal,
              *  docker, and github-actions runners each shift it again, and by different amounts.
