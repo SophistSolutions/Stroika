@@ -79,6 +79,19 @@ namespace {
         EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check
     }
 }
+
+namespace {
+    GTEST_TEST (Foundation_Containers_Queue, Queue_Array_reserve_)
+    {
+        Queue_Array<int> q;
+        q.reserve (10);
+        q.Enqueue (1);
+        EXPECT_EQ (q.size (), 1u);
+        Queue_Array<int> mapped = Queue<int>{1, 2, 3}.Map<Queue_Array<int>> ([] (int i) { return 2 * i; }); // reserves first
+        EXPECT_EQ (mapped.Dequeue (), 2);
+        EXPECT_EQ (mapped.size (), 2u);
+    }
+}
 #endif
 
 int main (int argc, const char* argv[])

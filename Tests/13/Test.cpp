@@ -205,6 +205,19 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_Collection, Collection_Array_reserve_)
+    {
+        Collection_Array<int> c;
+        c.reserve (10);
+        c.Add (1);
+        EXPECT_EQ (c.size (), 1u);
+        Collection_Array<int> mapped = Collection<int>{1, 2, 3}.Map<Collection_Array<int>> ([] (int i) { return 2 * i; }); // reserves first
+        EXPECT_EQ (mapped.size (), 3u);
+        EXPECT_TRUE (mapped.Contains (4));
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_Collection, CLEANUP)
     {
         EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check

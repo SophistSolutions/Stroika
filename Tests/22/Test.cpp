@@ -180,6 +180,18 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_Set, Set_Array_reserve_)
+    {
+        Set_Array<int> s;
+        s.reserve (10);
+        s.Add (1);
+        EXPECT_EQ (s.size (), 1u);
+        Set_Array<int> mapped = Set<int>{1, 2, 3}.Map<Set_Array<int>> ([] (int i) { return 2 * i; }); // reserves first
+        EXPECT_EQ (mapped, (Set<int>{2, 4, 6}));
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_Set, CLEANUP)
     {
         EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check

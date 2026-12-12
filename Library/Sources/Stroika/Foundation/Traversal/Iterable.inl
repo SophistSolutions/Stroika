@@ -736,9 +736,9 @@ namespace Stroika::Foundation::Traversal {
              *          then Apply () walks it all again. Performance only - generator Iterables are
              *          re-traversable, so the result is correct, just computed twice.
              *
-             *          Not reachable from in-tree code today: no Stroika container has reserve (), and no
-             *          in-tree caller does Map<vector<...>> (). It bites user code mapping into a
-             *          std::vector. The clean fix wants a PeekSize () - declined for now, see issue #1162.
+             *          Reached for a target with reserve () - a std::vector, and the Stroika containers backed by
+             *          an array (Sequence_Array, Collection_Array, Mapping_Array, ...). The clean fix wants a
+             *          PeekSize () - declined for now, see issue #1162.
              */
             if constexpr (not kOptionalExtractor_ and requires (RESULT_CONTAINER p) { p.reserve (3u); }) {
                 c.reserve (this->size ());

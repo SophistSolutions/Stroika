@@ -134,6 +134,9 @@ namespace Stroika::Foundation::Containers::Concrete {
     private:
         DataStructureImplType_                      fData_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+
+    private:
+        friend class Private_::ArrayBasedContainer<Collection_Array, Collection<T>, false>;
     };
 
     /*
