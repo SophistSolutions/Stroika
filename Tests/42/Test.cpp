@@ -412,8 +412,10 @@ namespace {
     GTEST_TEST (Foundation_Execution_ThreadSafetyBuiltinObject, WaitableSynchronized_)
     {
         Debug::TraceContextBumper traceCtx{"WaitableSynchronized_"};
-        // waiting adds the condition variable, and a count of the threads waiting (padded), and nothing more - no second mutex
-        static_assert (sizeof (WaitableSynchronized<int>) <= sizeof (Synchronized<int>) + sizeof (condition_variable_any) + sizeof (void*));
+        // waiting adds the condition variable, and a count of the threads waiting, and nothing more - no second mutex: the
+        // condition variable, with up to its alignment's padding before it, and the count, padded to that alignment
+        static_assert (sizeof (WaitableSynchronized<int>) <=
+                       sizeof (Synchronized<int>) + sizeof (condition_variable_any) + 2 * alignof (condition_variable_any));
         // and costs a Synchronized without it nothing: its WriteLock is its ReadLock and the write lock it holds
         static_assert (sizeof (Synchronized<int>::WriteLock) <= sizeof (Synchronized<int>::ReadLock) + sizeof (unique_lock<mutex>));
         using Lock_ = WaitableSynchronized<int>::WriteLock;
