@@ -13,6 +13,7 @@
 #endif
 
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/Containers/Concrete/Mapping_Array.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
@@ -556,6 +557,29 @@ namespace {
         }
     }
 }
+
+#if qStroika_Platform_Windows
+namespace {
+    // A child's environment block is sorted by name, ignoring case, as Windows requires - whatever order the Mapping given
+    // iterates in. cmd's set lists the variables in the block's order.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEnvironmentSorted_)
+    {
+        Debug::TraceContextBumper     ctx{"ChildEnvironmentSorted_"};
+        Mapping<SDKString, SDKString> environment = Containers::Concrete::Mapping_Array<SDKString, SDKString>{}; // in the order added
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_c"), SDKSTR ("3"));
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_B"), SDKSTR ("2"));
+        environment.Add (SDKSTR ("STROIKA_ORDER_TEST_a"), SDKSTR ("1"));
+        if (optional<SDKString> systemRoot = kRawEnvironment ().Lookup (SDKSTR ("SystemRoot"))) {
+            environment.Add (SDKSTR ("SystemRoot"), *systemRoot);
+        }
+        auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eWindowsCMD, "set STROIKA_ORDER_TEST_"},
+                                        ProcessRunner::Options{.fEnvironment = environment}}
+                              .Run (""sv);
+        EXPECT_EQ (out.Tokenize ({'\r', '\n'}),
+                   (Containers::Sequence<String>{"STROIKA_ORDER_TEST_a=1", "STROIKA_ORDER_TEST_B=2", "STROIKA_ORDER_TEST_c=3"}));
+    }
+}
+#endif
 
 #if qStroika_Platform_POSIX
 namespace {

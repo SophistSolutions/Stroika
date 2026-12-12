@@ -288,11 +288,6 @@ namespace {
     struct String2ContigArrayCStrs_ {
         StackBuffer<CHAR_T>                       fBytesBuffer;
         StackBuffer<CHAR_T*, 10 * sizeof (void*)> fPtrsBuffer;
-        String2ContigArrayCStrs_ (const Mapping<basic_string<CHAR_T>, basic_string<CHAR_T>>& data)
-            : String2ContigArrayCStrs_{data.template Map<Iterable<basic_string<CHAR_T>>> (
-                  [] (auto kvp) -> basic_string<CHAR_T> { return kvp.fKey + SDKSTR ("=") + kvp.fValue; })}
-        {
-        }
         String2ContigArrayCStrs_ (const Iterable<basic_string<CHAR_T>>& data)
         {
             StackBuffer<size_t> argsIdx;
@@ -547,7 +542,43 @@ namespace {
         r.Add (SDKSTR ("PATH"), path);
         return r;
     }
+    // the environment Options::fEnvironment gives the child - nullopt: this process's
+    optional<Mapping<SDKString, SDKString>> ChildEnvironment_ (const ProcessRunner::Options& options)
+    {
+        if (options.fEnvironment) {
+            return visit ([] (const auto& e) { return getEnv_ (e); }, *options.fEnvironment);
+        }
+        return nullopt;
+    }
+    // the strings of an environment block: "name=value" for each variable
+    Iterable<SDKString> EnvironmentStrings_ (const Iterable<KeyValuePair<SDKString, SDKString>>& environment)
+    {
+        return environment.Map<Iterable<SDKString>> (
+            [] (const KeyValuePair<SDKString, SDKString>& kvp) { return kvp.fKey + SDKSTR ("=") + kvp.fValue; });
+    }
 }
+
+#if qStroika_Platform_Windows
+namespace {
+    /*
+     *  An environment's variables in the order Windows requires of a child's environment block: "All strings in the
+     *  environment block must be sorted alphabetically by name. The sort is case-insensitive, Unicode order, without regard to
+     *  locale." (https://learn.microsoft.com/en-us/windows/win32/procthread/changing-environment-variables) - so ordinal,
+     *  ignoring case, as Windows matches names (@see kRawEnvironment).
+     */
+    Iterable<KeyValuePair<SDKString, SDKString>> SortedAsWindowsRequires_ (const Mapping<SDKString, SDKString>& environment)
+    {
+        return environment.OrderBy ([] (const KeyValuePair<SDKString, SDKString>& lhs, const KeyValuePair<SDKString, SDKString>& rhs) {
+#if qStroika_Foundation_Characters_SDKUseswchar_t
+            return ::CompareStringOrdinal (lhs.fKey.c_str (), static_cast<int> (lhs.fKey.size ()), rhs.fKey.c_str (),
+                                           static_cast<int> (rhs.fKey.size ()), TRUE) == CSTR_LESS_THAN;
+#else
+            return String::LessComparer{eCaseInsensitive}(String::FromSDKString (lhs.fKey), String::FromSDKString (rhs.fKey));
+#endif
+        });
+    }
+}
+#endif
 
 ProcessRunner::ProcessRunner (const String& commandLine, const Options& o)
     : ProcessRunner{commandLine.ContainsAny ({'\'', '\"', '<', '>', '|', '$', '{', '}'}) ? CommandLine{kDefaultShell, commandLine} : CommandLine{commandLine}, o}
@@ -1351,17 +1382,8 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
 
             unique_ptr<String2ContigArrayCStrs_<SDKChar>> envBuffer;
             LPVOID                                        lpEnvironment = nullptr;
-            if (options.fEnvironment) {
-                if (auto oep = get_if<Sequence<filesystem::path>> (&options.fEnvironment.value ())) {
-                    envBuffer = make_unique<String2ContigArrayCStrs_<SDKChar>> (getEnv_ (*oep));
-                }
-                else if (auto om = get_if<Mapping<String, String>> (&options.fEnvironment.value ())) {
-                    envBuffer = make_unique<String2ContigArrayCStrs_<SDKChar>> (getEnv_ (*om));
-                }
-                else if (auto oms = get_if<Mapping<SDKString, SDKString>> (&options.fEnvironment.value ())) {
-                    envBuffer = make_unique<String2ContigArrayCStrs_<SDKChar>> (getEnv_ (*oms));
-                }
-                AssertNotNull (envBuffer);
+            if (optional<Mapping<SDKString, SDKString>> childEnvironment = ChildEnvironment_ (options)) {
+                envBuffer = make_unique<String2ContigArrayCStrs_<SDKChar>> (EnvironmentStrings_ (SortedAsWindowsRequires_ (*childEnvironment)));
                 lpEnvironment = envBuffer->fBytesBuffer.data (); // need to adjust createProcFlags for type used...
                 if constexpr (same_as<SDKChar, wchar_t>) {
                     createProcFlags |= CREATE_UNICODE_ENVIRONMENT;
