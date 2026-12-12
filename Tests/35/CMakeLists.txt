@@ -1,5 +1,5 @@
 # the test files Test.cpp includes, embedded
-StroikaEmbedFiles (Test34
+StroikaEmbedFiles (Test35
     TestFiles/personal.xml
     TestFiles/personal.xsd
     TestFiles/HealthFrameWorks_v3.xml
