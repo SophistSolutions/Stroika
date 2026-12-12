@@ -494,28 +494,25 @@ namespace {
                     return *r;
                 }
             }
-            // after OnBeforeFetch, which may add the cache's revalidation headers (If-None-Match, If-Modified-Since); names compare
-            // as HTTP's do, so a header added below replaces the request's of that name in any case
-            Mapping<String, String> useHeadersMap{kHeaderNameEqualsComparer, useRequest.fOverrideHeaders.As<Mapping<String, String>> ()};
-            {
-                // We must have an empty 'accept-encoding' to prevent being sent stuff in gzip/deflate format, which WinHTTP
-                // appears to not decode (and neither do I).
-                useHeadersMap.Add (HeaderName::kAcceptEncoding, String{});
+            // after OnBeforeFetch, which may add the cache's revalidation headers (If-None-Match, If-Modified-Since); each header
+            // set below replaces the request's of that name, in any case (Headers compares names as HTTP does, ignoring case)
+            if (auto ua = useRequest.fOverrideHeaders.LookupOne (HeaderName::kUserAgent)) {
+                userAgent = *ua; // the session's, not a header line
+                useRequest.fOverrideHeaders.Remove (HeaderName::kUserAgent);
             }
-            {
-                if (useHeadersMap.Lookup (HeaderName::kUserAgent, &userAgent)) {
-                    useHeadersMap.Remove (HeaderName::kUserAgent);
-                }
-            }
+            // We must have an empty 'accept-encoding' to prevent being sent stuff in gzip/deflate format, which WinHTTP
+            // appears to not decode (and neither do I) - so it is added, empty, below.
+            useRequest.fOverrideHeaders.acceptEncoding = nullopt;
             if (fOptions_.fAuthentication and
                 fOptions_.fAuthentication->GetOptions () == Connection::Options::Authentication::Options::eProactivelySendAuthentication) {
-                useHeadersMap.Add (HeaderName::kAuthorization, fOptions_.fAuthentication->GetAuthToken ());
+                useRequest.fOverrideHeaders.authorization = fOptions_.fAuthentication->GetAuthToken ();
             }
+            // the request's header lines, in order: one name's lines must keep theirs (RFC 9110, 5.3)
+            Sequence<KeyValuePair<String, String>> headerLines = useRequest.fOverrideHeaders.As<> ();
+            headerLines.Append ({HeaderName::kAcceptEncoding, String{}});
             StringBuilder useHeaderStrBuf;
-            {
-                for (auto i = useHeadersMap.begin (); i != useHeadersMap.end (); ++i) {
-                    useHeaderStrBuf += i->fKey + ": "sv + i->fValue + "\r\n"sv;
-                }
+            for (const KeyValuePair<String, String>& i : headerLines) {
+                useHeaderStrBuf += i.fKey + ": "sv + i.fValue + "\r\n"sv;
             }
             const wstring useHeaders = useHeaderStrBuf.As<wstring> (); // kept till the send is done
 

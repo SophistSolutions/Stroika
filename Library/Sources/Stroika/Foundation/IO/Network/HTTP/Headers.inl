@@ -33,14 +33,20 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     template <>
     inline Iterable<KeyValuePair<String, String>> Headers::As () const
     {
-        return As<Collection<KeyValuePair<String, String>>> ();
+        return As<Sequence<KeyValuePair<String, String>>> ();
     }
     inline bool Headers::operator== (const Headers& rhs) const
     {
-        using ExtrasComparer = Collection<KeyValuePair<String, String>>::SequentialEqualsComparer<>;
+        // each side's lines sorted by name - stably, so one name's lines keep their order - so only the order of one name's lines matters
+        auto byName = [] (const Sequence<KeyValuePair<String, String>>& lines) {
+            return lines.OrderBy ([] (const KeyValuePair<String, String>& l, const KeyValuePair<String, String>& r) {
+                return kHeaderNameInOrderComparer (l.fKey, r.fKey);
+            });
+        };
+        using ExtrasComparer = Iterable<KeyValuePair<String, String>>::SequentialEqualsComparer<>;
         // clang-format off
         return 
-            ExtrasComparer{}(fExtraHeaders_, rhs.fExtraHeaders_)
+            ExtrasComparer{}(byName (fExtraHeaders_), byName (rhs.fExtraHeaders_))
             and fCacheControl_ == rhs.fCacheControl_ 
             and fContentLength_ == rhs.fContentLength_ 
             and fContentType_ == rhs.fContentType_ 

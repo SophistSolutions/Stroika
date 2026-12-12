@@ -7,6 +7,7 @@
 #include <iostream>
 
 #include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -344,6 +345,93 @@ namespace {
         EXPECT_TRUE (masked.Contains ("visible"sv)) << masked;
         String shown = h.ToString (eShowSensitiveData);
         EXPECT_TRUE (shown.Contains ("TOKEN"sv) and shown.Contains ("COOKIE"sv)) << shown;
+    }
+
+    /*
+     *  Header lines keep the order added - lines of one name must (RFC 9110, 5.3): of two Set-Cookie lines for one cookie, a
+     *  client keeps the later. As<> () gives the well-known headers (held as properties) first, then the others.
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_KeepOrderAdded_)
+    {
+        using Containers::Sequence;
+        Headers h;
+        h.Add ("X-Zeta"sv, "1"sv);
+        h.Add ("WWW-Authenticate"sv, "Negotiate"sv);
+        h.Add ("WWW-Authenticate"sv, "NTLM"sv);
+        h.Add ("Set-Cookie"sv, "session=old; Path=/"sv);
+        h.Add ("Set-Cookie"sv, "session=new; Path=/"sv);
+        h.Add ("Link"sv, "<b>; rel=next"sv);
+        h.Add ("Link"sv, "<a>; rel=prev"sv);
+        EXPECT_EQ (h.As<> ().Map<Sequence<String>> ([] (const KeyValuePair<String, String>& i) { return i.fKey + ": "sv + i.fValue; }),
+                   (Sequence<String>{"Set-Cookie: session=old; Path=/", "Set-Cookie: session=new; Path=/", "X-Zeta: 1",
+                                     "WWW-Authenticate: Negotiate", "WWW-Authenticate: NTLM", "Link: <b>; rel=next", "Link: <a>; rel=prev"}));
+        EXPECT_EQ (h.LookupAll ("Set-Cookie"sv), (Sequence<String>{"session=old; Path=/", "session=new; Path=/"}));
+        EXPECT_EQ (h.LookupAll ("WWW-Authenticate"sv), (Sequence<String>{"Negotiate", "NTLM"}));
+        EXPECT_EQ (h.setCookie ().cookieDetails ().Map<Sequence<String>> ([] (const Cookie& c) { return c.fValue; }),
+                   (Sequence<String>{"old", "new"}));
+        EXPECT_EQ ((h.As<Mapping<String, String>> ().LookupValue ("set-cookie"sv)), "session=new; Path=/"sv); // one line per name: the last
+
+        // so comparing them minds the order of one name's lines, but not the order of different names'
+        auto headers = [] (initializer_list<pair<String, String>> lines) {
+            Headers r;
+            for (const auto& i : lines) {
+                r.Add (i);
+            }
+            return r;
+        };
+        EXPECT_EQ (headers ({{"A", "1"}, {"B", "2"}}), headers ({{"B", "2"}, {"A", "1"}}));
+        EXPECT_NE (headers ({{"Link", "<a>"}, {"Link", "<b>"}}), headers ({{"Link", "<b>"}, {"Link", "<a>"}}));
+    }
+
+    /*
+     *  A cookie's attribute names match whatever their case (RFC 6265, 5.2) - so a server's "path=/; httponly" sets Path and
+     *  HttpOnly - and of an attribute given twice, the last counts (RFC 6265, 5.3)
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Cookie_AttributeNamesIgnoreCase_)
+    {
+        Cookie c = Cookie::Parse ("k=v; path=/; httponly"sv);
+        EXPECT_EQ (c.fPath, "/"sv);
+        EXPECT_TRUE (c.fHttpOnly);
+        EXPECT_FALSE (c.fOtherAttributes.has_value ());
+        Cookie twice = Cookie::Parse ("k=v; Domain=a.example; DOMAIN=b.example; max-age=5; SECURE; expires=Wed, 09 Jun 2021 10:18:14 GMT"sv);
+        EXPECT_EQ (twice.fDomain, "b.example"sv);
+        EXPECT_EQ (twice.fMaxAge, 5);
+        EXPECT_TRUE (twice.fSecure);
+        EXPECT_TRUE (twice.fExpires.has_value ());
+        EXPECT_TRUE (Cookie::Parse ("k=v; "sv).GetAttributes ().empty ()); // a trailing separator is no attribute
+        Cookie written{"k", "v"};
+        written.fOtherAttributes = Mapping<String, String>{{"secure", ""}};
+        EXPECT_EQ (written.As<String> (), "k=v; secure"sv); // a valueless attribute, whatever its case
+    }
+
+    /*
+     *  A CookieList keeps its cookies in order, which matters among cookies of one name (RFC 6265, 5.3 and 5.4): two are equal
+     *  when they differ only in the order of cookies of different names. A cookie's name is case-sensitive.
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, CookieList_InOrder_)
+    {
+        using Containers::Sequence;
+        CookieList l = CookieList::Parse ("sid=long; theme=dark; sid=short"sv);
+        EXPECT_EQ (l.cookieDetails ().Map<Sequence<String>> ([] (const Cookie& c) { return c.fKey + "="sv + c.fValue; }),
+                   (Sequence<String>{"sid=long", "theme=dark", "sid=short"}));
+        EXPECT_EQ (l.EncodeForCookieHeader (), "sid=long; theme=dark; sid=short"sv);
+        EXPECT_EQ (l.cookies ().LookupValue ("sid"sv), "short"sv); // one per name: the last
+        EXPECT_EQ (l, CookieList::Parse ("theme=dark; sid=long; sid=short"sv));
+        EXPECT_NE (l, CookieList::Parse ("sid=short; theme=dark; sid=long"sv));
+        EXPECT_EQ (CookieList::Parse ("sid=1; SID=2"sv).cookies ().size (), 2u);
+    }
+
+    /*
+     *  Remove (name, value) removes Set-Cookie's line of that value, as it does another header's
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_RemoveSetCookieLine_)
+    {
+        Headers h;
+        h.Add ("Set-Cookie"sv, "a=1"sv);
+        h.Add ("Set-Cookie"sv, "b=2"sv);
+        EXPECT_EQ (h.Remove ("Set-Cookie"sv, "a=1"sv), 1u);
+        EXPECT_EQ (h.LookupAll ("Set-Cookie"sv).size (), 1u);
+        EXPECT_EQ (h.LookupOne ("Set-Cookie"sv), "b=2"sv);
     }
 }
 

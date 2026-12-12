@@ -764,6 +764,57 @@ namespace {
     }
 
     /*
+     *  A response's header lines go out in the order added - lines of one name must (RFC 9110, 5.3): of two Set-Cookie lines for
+     *  one cookie, the browser keeps the later.
+     */
+    GTEST_TEST (Frameworks_WebServer, ResponseHeadersInOrderAdded_)
+    {
+        TraceContextBumper ctx{"ResponseHeadersInOrderAdded_"};
+        auto               addHeaders = [] (Request&, Response& response) {
+            response.rwHeaders ().Add ("Set-Cookie"sv, "session=old"sv);
+            response.rwHeaders ().Add ("Set-Cookie"sv, "session=new"sv);
+            response.rwHeaders ().Add ("WWW-Authenticate"sv, "Negotiate"sv);
+            response.rwHeaders ().Add ("WWW-Authenticate"sv, "NTLM"sv);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write ("FRED");
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"ordered"_RegEx, addHeaders}}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /ordered HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        EXPECT_LT (response->find ("session=old"), response->find ("session=new")) << *response;
+        EXPECT_LT (response->find ("Negotiate"), response->find ("NTLM")) << *response;
+    }
+
+    /*
+     *  A request's header lines go out in the order added - every line of a name, as lines of one name must keep their order
+     *  (RFC 9110, 5.3)
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestHeadersInOrderAdded_)
+    {
+        TraceContextBumper ctx{"RequestHeadersInOrderAdded_"};
+        auto               echo = [] (Request& request, Response& response) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write (String::Join (request.headers ().LookupAll ("X-Repeated"sv)));
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"echo"_RegEx, echo}}};
+        try {
+            auto c = IO::Network::Transfer::Connection::New ();
+            c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
+            IO::Network::Transfer::Request r;
+            r.fMethod               = IO::Network::HTTP::Methods::kGet;
+            r.fAuthorityRelativeURL = URI{"/echo"sv};
+            r.fOverrideHeaders.Add ("X-Repeated"sv, "b"sv);
+            r.fOverrideHeaders.Add ("X-Repeated"sv, "a"sv);
+            EXPECT_EQ (c.Send (r).GetDataTextInputStream ().ReadAll (), "b, a"sv);
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    /*
      *  A request whose header arrives in pieces - over a slow link, or from a client that writes its request line and its
      *  header lines separately - is answered. Before Stroika v3.0d26 the pieces before the last were lost: the server read
      *  them, found the header incomplete, and on the next piece began a new request with it.

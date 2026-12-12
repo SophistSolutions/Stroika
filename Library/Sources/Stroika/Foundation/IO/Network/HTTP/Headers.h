@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Containers/Association.h"
 #include "Stroika/Foundation/Containers/Collection.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaType.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
@@ -34,6 +35,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     using Containers::Association;
     using Containers::Collection;
     using Containers::Mapping;
+    using Containers::Sequence;
     using Containers::Set;
     using DataExchange::InternetMediaType;
     using Traversal::Iterable;
@@ -163,9 +165,10 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
-         * Some HTTP headers can appear multiple times (such as Set-Cookie). Return all with the given name.
+         *  Every line of the given name, in the order added. Some headers can appear more than once (such as Set-Cookie and
+         *  WWW-Authenticate), and the order of one name's lines matters (RFC 9110, 5.3) - so a Sequence.
          */
-        nonvirtual Collection<String> LookupAll (const String& name) const;
+        nonvirtual Sequence<String> LookupAll (const String& name) const;
 
     public:
         /**
@@ -355,6 +358,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cookie
          * 
          *  if the list is empty, this corresponds to no header present
+         *
+         *  The cookies are in order: the browser lists cookies of one name longest path first (RFC 6265, 5.4), and servers commonly
+         *  take the first (@see CookieList).
          */
         Common::Property<CookieList> cookie;
 
@@ -412,6 +418,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * Encoded in HTTP as a SEQUENCE of separate HTTP Headers;
          * empty list amounts to no headers present
          *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
+         *
+         *  The cookies are in the order added, one Set-Cookie line each: the browser processes the lines in order, and a later
+         *  cookie with the same name, domain and path replaces an earlier one (RFC 6265, 5.3; @see CookieList).
          */
         Common::Property<CookieList> setCookie;
 
@@ -437,20 +446,21 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
-         *  Returns the combined set of headers (list Key:Value pairs). Note this may not be returned in
-         *  the same order and exactly losslessly identically to what was passed in.
-         * 
-         *  \note - if Mapping<String,String> is the target type, and if setCookie headers are present, some maybe omitted in the
-         *          resulting Mapping<>
-         * 
+         *  Returns the header lines (Key:Value pairs): first the well-known ones held as properties (Host and Date - control
+         *  data - leading, as RFC 9110 5.3 suggests), each as its property writes it - so not always exactly as added; then the
+         *  others, in the order added. Lines of one name keep the order added (RFC 9110, 5.3): of two Set-Cookie lines for one
+         *  cookie, a client keeps the later.
+         *
          *  Supported T types:
-         *      o   Association<String,String>
-         *      o   Mapping<String,String>
-         *      o   Collection<KeyValuePair<String,String>>
-         *      o   Iterable<KeyValuePair<String,String>>
+         *      o   Sequence<KeyValuePair<String,String>> - the default: the lines in that order, as a message sends them
+         *      o   Iterable<KeyValuePair<String,String>> - the same lines, in the same order
+         *      o   Collection<KeyValuePair<String,String>> - the same lines, in no order
+         *      o   Association<String,String> - the same lines, by name (compared as kHeaderNameEqualsComparer does)
+         *      o   Mapping<String,String> - one line per name: of lines of one name (such as Set-Cookie's), the last
          */
-        template <Common::IAnyOf<Association<String, String>, Mapping<String, String>, Collection<KeyValuePair<String, String>>, Iterable<KeyValuePair<String, String>>> T =
-                      Iterable<KeyValuePair<String, String>>>
+        template <Common::IAnyOf<Sequence<KeyValuePair<String, String>>, Iterable<KeyValuePair<String, String>>,
+                                 Collection<KeyValuePair<String, String>>, Association<String, String>, Mapping<String, String>>
+                      T = Sequence<KeyValuePair<String, String>>>
         nonvirtual T As () const;
 
     public:
@@ -463,6 +473,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
+         *  Equal when both hold the same headers: the order of lines of different names does not matter, but the order of one
+         *  name's lines does (RFC 9110, 5.3) - among Set-Cookie's lines, only the order of cookies of one name (@see CookieList).
          */
         nonvirtual bool operator== (const Headers& rhs) const;
 
@@ -480,11 +492,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         // Could have properties lookup once when loading and store here. Or could have
         // them dynamically lookup in fExtraHeaders_. Just put the ones here in special variables
         // that are very commonly checked for, so their check/update will be a bit quicker.
-        Collection<KeyValuePair<String, String>> fExtraHeaders_;
-        optional<String>                         fAuthorization_;
-        optional<ContentEncodings>               fAcceptEncodings_; // request header only
-        optional<CacheControl>                   fCacheControl_;
-        optional<ContentEncodings>               fContentEncoding_;
+        // The others are a Sequence: in the order added, which lines of one name must keep (RFC 9110, 5.3).
+        Sequence<KeyValuePair<String, String>> fExtraHeaders_;
+        optional<String>                       fAuthorization_;
+        optional<ContentEncodings>             fAcceptEncodings_; // request header only
+        optional<CacheControl>                 fCacheControl_;
+        optional<ContentEncodings>             fContentEncoding_;
         optional<uint64_t> fContentLength_; // must access through property to access extended property handlers (except root getter/setter)
         optional<InternetMediaType> fContentType_;
         optional<CookieList>        fCookieList_; // store optional cuz often missing, and faster init
@@ -498,13 +511,15 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
     template <>
-    Association<String, String> Headers::As () const;
+    Sequence<KeyValuePair<String, String>> Headers::As () const;
     template <>
-    Mapping<String, String> Headers::As () const;
+    Iterable<KeyValuePair<String, String>> Headers::As () const;
     template <>
     Collection<KeyValuePair<String, String>> Headers::As () const;
     template <>
-    Iterable<KeyValuePair<String, String>> Headers::As () const;
+    Association<String, String> Headers::As () const;
+    template <>
+    Mapping<String, String> Headers::As () const;
 
 }
 

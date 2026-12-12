@@ -341,18 +341,19 @@ namespace {
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_COOKIEFILE, "/dev/null"));
             }
 
-            // names compare as HTTP's do, ignoring case: the request's headers replace the silenced ones, and the Authorization
-            // added below replaces the request's
-            Mapping<String, String> overrideHeaders{kHeaderNameEqualsComparer};
-            if (fOptions_.fAssumeLowestCommonDenominatorHTTPServer) {
-                // silenced, unless the request sets them itself
-                overrideHeaders.Add (HeaderName::kExpect, String{});
-                overrideHeaders.Add (HeaderName::kTransferEncoding, String{});
-            }
-            overrideHeaders.AddAll (useRequest.fOverrideHeaders.As<Mapping<String, String>> ());
             if (fOptions_.fAuthentication and
                 fOptions_.fAuthentication->GetOptions () == Connection::Options::Authentication::Options::eProactivelySendAuthentication) {
-                overrideHeaders.Add (String::FromStringConstant (HeaderName::kAuthorization), fOptions_.fAuthentication->GetAuthToken ());
+                useRequest.fOverrideHeaders.authorization = fOptions_.fAuthentication->GetAuthToken (); // replacing the request's
+            }
+            // the request's header lines, in order: one name's lines must keep theirs (RFC 9110, 5.3)
+            Sequence<KeyValuePair<String, String>> overrideHeaders = useRequest.fOverrideHeaders.As<> ();
+            if (fOptions_.fAssumeLowestCommonDenominatorHTTPServer) {
+                // silenced, unless the request sets them itself (LookupOne compares names as HTTP does, ignoring case)
+                for (string_view name : {HeaderName::kExpect, HeaderName::kTransferEncoding}) {
+                    if (not useRequest.fOverrideHeaders.LookupOne (name)) {
+                        overrideHeaders.Append ({name, String{}});
+                    }
+                }
             }
 
             if (useRequest.fMethod == HTTP::Methods::kGet) {

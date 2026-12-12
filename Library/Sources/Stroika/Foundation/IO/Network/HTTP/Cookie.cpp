@@ -5,7 +5,6 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/StringBuilder.h"
-#include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 
 #include "Cookie.h"
@@ -19,6 +18,11 @@ using namespace Stroika::Foundation::IO::Network::HTTP;
 using namespace Stroika::Foundation::Streams;
 
 using Traversal::Iterable;
+
+namespace {
+    // an attribute's name matches whatever its case (RFC 6265, 5.2) - unlike a cookie's name, matched exactly
+    constexpr auto kAttributeNameEqualsComparer_ = String::EqualsComparer{eCaseInsensitive};
+}
 
 /*
  ********************************************************************************
@@ -75,22 +79,22 @@ void Cookie::AddAttribute (const String& key, const String& value)
 {
     using Time::DateTime;
     // ordered so most likely first
-    if (key == kPathAttributeLabel) {
+    if (kAttributeNameEqualsComparer_ (key, kPathAttributeLabel)) {
         fPath = value;
     }
-    else if (key == kDomainAttributeLabel) {
+    else if (kAttributeNameEqualsComparer_ (key, kDomainAttributeLabel)) {
         fDomain = value;
     }
-    else if (key == kExpiresAttributeLabel) {
+    else if (kAttributeNameEqualsComparer_ (key, kExpiresAttributeLabel)) {
         fExpires = DateTime::Parse (value, DateTime::kHTTPDateFormat);
     }
-    else if (key == kMaxAgeAttributeLabel) {
+    else if (kAttributeNameEqualsComparer_ (key, kMaxAgeAttributeLabel)) {
         fMaxAge = Number::ParseQuietly<int> (value).value_or (0);
     }
-    else if (key == kSecureAttributeLabel) {
+    else if (kAttributeNameEqualsComparer_ (key, kSecureAttributeLabel)) {
         fSecure = true;
     }
-    else if (key == kHttpOnlyAttributeLabel) {
+    else if (kAttributeNameEqualsComparer_ (key, kHttpOnlyAttributeLabel)) {
         fHttpOnly = true;
     }
     else {
@@ -111,8 +115,9 @@ String Cookie::As<String> () const
     sb << fKey << "="sv << fValue;
     for (const KeyValuePair<String, String>& kvp : GetAttributes ()) {
         sb << "; "sv << kvp.fKey;
-        static const Set<String> kNoValueAttributes_{kSecureAttributeLabel, kHttpOnlyAttributeLabel};
-        if (not kNoValueAttributes_.Contains (kvp.fKey)) {
+        bool valueless = kAttributeNameEqualsComparer_ (kvp.fKey, kSecureAttributeLabel) or
+                         kAttributeNameEqualsComparer_ (kvp.fKey, kHttpOnlyAttributeLabel);
+        if (not valueless) {
             sb << "="sv << kvp.fValue;
         }
     }
@@ -167,7 +172,7 @@ Cookie Cookie::Parse (Streams::InputStream::Ptr<Character> src)
     skipUpTo ('=', &key);
     String value;
     skipUpTo (';', &value);
-    Mapping<String, String> attributes;
+    Cookie result{key, value};
     while (not src.IsAtEOF ()) {
         skipWS ();
         String k2;
@@ -176,11 +181,11 @@ Cookie Cookie::Parse (Streams::InputStream::Ptr<Character> src)
         if (prevChar () == '=') {
             skipUpTo (';', &val2);
         }
-        if (not key.empty ()) {
-            attributes.Add (k2, val2);
+        if (not k2.empty ()) {
+            result.AddAttribute (k2, val2); // in order, so of an attribute given twice the last counts (RFC 6265, 5.3)
         }
     }
-    return Cookie{key, value, attributes};
+    return result;
 }
 
 Cookie Cookie::Parse (const String& src)
@@ -201,13 +206,13 @@ CookieList::CookieList ()
               },
               [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Mapping<String, String>& basicCookies) {
                   CookieList* thisObj      = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookies);
-                  thisObj->fCookieDetails_ = basicCookies.Map<Iterable<Cookie>> ([] (const auto& i) { return Cookie{i.fKey, i.fValue}; });
+                  thisObj->fCookieDetails_ = basicCookies.Map<Sequence<Cookie>> ([] (const auto& i) { return Cookie{i.fKey, i.fValue}; });
               }}
-    , cookieDetails{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Collection<Cookie> {
+    , cookieDetails{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Cookie> {
                         const CookieList* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookieDetails);
                         return thisObj->fCookieDetails_;
                     },
-                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Collection<Cookie>& cookies) {
+                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Sequence<Cookie>& cookies) {
                         CookieList* thisObj      = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookieDetails);
                         thisObj->fCookieDetails_ = cookies;
                     }}
@@ -221,9 +226,9 @@ String CookieList::EncodeForCookieHeader () const
 
 CookieList CookieList::Parse (const String& cookieValueArg)
 {
-    Collection<Cookie> results;
+    Sequence<Cookie> results;
     for (const auto& keyValuePair : cookieValueArg.Tokenize ({';'})) {
-        results += Cookie::Parse (keyValuePair);
+        results.Append (Cookie::Parse (keyValuePair));
     }
     return results;
 }

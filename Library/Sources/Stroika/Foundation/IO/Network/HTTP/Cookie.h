@@ -12,6 +12,7 @@
 #include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Containers/Collection.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 
@@ -25,9 +26,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     using Common::KeyValuePair;
     using Containers::Collection;
     using Containers::Mapping;
+    using Containers::Sequence;
 
     /**
      *  \brief object representing an HTTP cookie - from https://tools.ietf.org/html/rfc6265
+     *
+     *  A cookie's name (fKey) is case-sensitive: RFC 6265 matches it exactly. Its attribute names are not: Parse and AddAttribute
+     *  read "path" as Path, "httponly" as HttpOnly (RFC 6265, 5.2).
      */
     struct Cookie : KeyValuePair<String, String> {
         /**
@@ -89,7 +94,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         /**
          *  \brief Add an attribute, as a Set-Cookie header writes one: one of the above (Path, Secure...) sets its field; any other goes in fOtherAttributes
          *
-         *  The one-string form takes name=value, or a name alone (a valueless attribute, such as Secure).
+         *  The one-string form takes name=value, or a name alone (a valueless attribute, such as Secure). The name matches one of the
+         *  above whatever its case (RFC 6265, 5.2). An attribute added again replaces the earlier one.
          */
         nonvirtual void AddAttribute (const String& aEqualsBAttributePair);
         nonvirtual void AddAttribute (const String& key, const String& value); ///< \brief Add an attribute, as a Set-Cookie header writes one: one of the above (Path, Secure...) sets its field; any other goes in fOtherAttributes
@@ -104,6 +110,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         /**
          *  Parse (decode) an http cookie into an object - a Set-Cookie header's value, as As<String> () writes.
          *      @see https://tools.ietf.org/html/rfc6265#section-4.1.1
+         *
+         *  Its attributes are added in order (AddAttribute), so of an attribute given twice, the last counts (RFC 6265, 5.3).
          *
          *  \pre src.IsSeekable () for InputStream overload
          */
@@ -125,6 +133,15 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     /**
      *  This corresponds to the value of the Cookie, or Set-Cookie in an HTTP Request header
+     *
+     *  The cookies are a Sequence because their order matters among cookies of the same name; between cookies of different names
+     *  it means nothing:
+     *      o   Set-Cookie: the browser processes the lines in order, and a later cookie with the same name, domain and path replaces
+     *          an earlier one (RFC 6265, 5.3).
+     *      o   Cookie: the browser lists cookies of one name longest path first (RFC 6265, 5.4), and servers commonly take the first.
+     *
+     *  Cookie names compare case-sensitively (RFC 6265 matches a cookie's name exactly).
+     *
      *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Cookie
      *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
      */
@@ -137,7 +154,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         CookieList (const CookieList& src);
         CookieList (CookieList&& src);
         CookieList (const Mapping<String, String>& basicCookies);
-        CookieList (const Collection<Cookie>& cookieDetails);
+        CookieList (const Sequence<Cookie>& cookieDetails);
+        [[deprecated ("Since Stroika v3.0d26 use Sequence<Cookie>")]] CookieList (const Collection<Cookie>& cookieDetails);
 
     public:
         /**
@@ -148,15 +166,17 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
-         *  This representation omits the cookie attributes.
+         *  This representation omits the cookie attributes, and holds one cookie of each name: of cookies of one name, the last.
+         *  A Mapping, as the order of different names' cookies means nothing - but of one name's it does: for a Cookie header, the
+         *  cookie a server usually wants is the first of its name (the longest path's), so read that from cookieDetails.
          */
         Common::Property<Mapping<String, String>> cookies; // key-value-pair, as would appear in HTTP Cookie: header
 
     public:
         /**
-         *  This representation includes any cookie attributes.
+         *  This representation includes any cookie attributes, and every cookie, in order.
          */
-        Common::Property<Collection<Cookie>> cookieDetails; // key-value-pair, as would appear in HTTP Cookie: header
+        Common::Property<Sequence<Cookie>> cookieDetails;
 
     public:
         /**
@@ -168,7 +188,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     public:
         /**
          *  Parse (decode) the string as a CookieList. The input format can be the value of a Cookie: HTTP header (which can produce multiple cooklies)
-         *  or a Set-Cookie: HTTP header (in which case it produces a single entry cookie list, possibly containing attributes)
+         *  or a Set-Cookie: HTTP header (in which case it produces a single entry cookie list, possibly containing attributes).
+         *  The cookies are in the order read.
          */
         static CookieList Parse (const String& cookieValueArg);
 
@@ -180,11 +201,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
+         *  Equal when both hold the same cookies: the order of cookies of one name matters, that of different names' does not.
          */
         nonvirtual bool operator== (const CookieList& rhs) const;
 
     private:
-        Collection<Cookie> fCookieDetails_; // redundant representation
+        Sequence<Cookie> fCookieDetails_; // redundant representation
     };
 
 }

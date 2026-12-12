@@ -40,7 +40,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     {
         this->cookies = basicCookies;
     }
-    inline CookieList::CookieList (const Collection<Cookie>& cookieDetails)
+    inline CookieList::CookieList (const Sequence<Cookie>& cookieDetails)
         : CookieList{}
     {
         fCookieDetails_ = cookieDetails;
@@ -61,7 +61,22 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     }
     inline bool CookieList::operator== (const CookieList& rhs) const
     {
-        return Traversal::Iterable<Cookie>::SequentialEqualsComparer<>{}(fCookieDetails_, rhs.fCookieDetails_);
+        // each side's cookies sorted by name - stably, so cookies of one name keep their order - so only that order matters
+        auto byName = [] (const Sequence<Cookie>& cookies) {
+            return cookies.OrderBy ([] (const Cookie& l, const Cookie& r) { return l.fKey < r.fKey; });
+        };
+        return Traversal::Iterable<Cookie>::SequentialEqualsComparer<>{}(byName (fCookieDetails_), byName (rhs.fCookieDetails_));
+    }
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    inline CookieList::CookieList (const Collection<Cookie>& cookieDetails)
+        : CookieList{Sequence<Cookie>{cookieDetails}}
+    {
     }
 
 }

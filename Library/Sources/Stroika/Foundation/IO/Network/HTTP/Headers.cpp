@@ -499,7 +499,7 @@ optional<String> Headers::LookupOne (const String& name) const
     }
 }
 
-Collection<String> Headers::LookupAll (const String& name) const
+Sequence<String> Headers::LookupAll (const String& name) const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (kHeaderNameEqualsComparer (name, HeaderName::kCacheControl) or kHeaderNameEqualsComparer (name, HeaderName::kContentLength) or
@@ -508,20 +508,21 @@ Collection<String> Headers::LookupAll (const String& name) const
         kHeaderNameEqualsComparer (name, HeaderName::kIfNoneMatch) or kHeaderNameEqualsComparer (name, HeaderName::kTransferEncoding) or
         kHeaderNameEqualsComparer (name, HeaderName::kVary)) {
         auto o = this->LookupOne (name);
-        return o ? Collection<String>{*o} : Collection<String>{};
+        return o ? Sequence<String>{*o} : Sequence<String>{};
     }
     else if (kHeaderNameEqualsComparer (name, HeaderName::kSetCookie)) {
         // return each 'set' cookie as a separate header value
         if (fSetCookieList_.has_value ()) {
-            return fSetCookieList_->cookieDetails ().Map<Iterable<String>> ([] (const Cookie& i) { return i.As<String> (); });
+            return fSetCookieList_->cookieDetails ().Map<Sequence<String>> ([] (const Cookie& i) { return i.As<String> (); });
         }
-        return Collection<String>{};
+        return Sequence<String>{};
     }
     else {
-        Collection<String> result;
-        // should switch to new non-existent class Association here - and use that...more efficient -
-        if (auto ri = fExtraHeaders_.Find ([&] (const auto& i) { return kHeaderNameEqualsComparer (name, i.fKey); })) {
-            result += ri->fValue;
+        Sequence<String> result;
+        for (const auto& i : fExtraHeaders_) {
+            if (kHeaderNameEqualsComparer (name, i.fKey)) {
+                result.Append (i.fValue);
+            }
         }
         return result;
     }
@@ -555,7 +556,7 @@ void Headers::Add (const String& headerName, const String& value)
     if (UpdateBuiltin_ (AddOrSet::eAdd, headerName, value)) {
         return;
     }
-    fExtraHeaders_.Add ({headerName, value});
+    fExtraHeaders_.Append ({headerName, value});
 }
 
 void Headers::AddAll (const Headers& headers)
@@ -723,13 +724,14 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
             case AddOrSet::eRemove: {
                 if (fSetCookieList_ != nullopt) {
                     if (value) {
-                        // then remove a specific one
-                        Collection<Cookie> cookieDetails = fSetCookieList_->cookieDetails ();
-                        auto               removeMe      = Cookie::Parse (*value);
-                        bool               r             = cookieDetails.RemoveIf (removeMe);
+                        // then remove each cookie equal to that line
+                        Sequence<Cookie> cookieDetails = fSetCookieList_->cookieDetails ();
+                        Cookie           removeMe      = Cookie::Parse (*value);
+                        size_t           nRemoved      = cookieDetails.RemoveAll ([&] (const Cookie& i) { return i == removeMe; });
                         if (nRemovals != nullptr) {
-                            *nRemovals = r ? 1 : 0;
+                            *nRemovals = nRemoved;
                         }
+                        fSetCookieList_ = cookieDetails.empty () ? optional<CookieList>{} : CookieList{cookieDetails};
                     }
                     else {
                         fSetCookieList_ = nullopt; // then remove all
@@ -737,8 +739,8 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
                 }
             } break;
             case AddOrSet::eAdd: {
-                Collection<Cookie> cookieDetails = fSetCookieList_ ? fSetCookieList_->cookieDetails () : Collection<Cookie>{};
-                cookieDetails += Cookie::Parse (*value);
+                Sequence<Cookie> cookieDetails = fSetCookieList_ ? fSetCookieList_->cookieDetails () : Sequence<Cookie>{};
+                cookieDetails.Append (Cookie::Parse (*value));
                 fSetCookieList_ = cookieDetails;
             } break;
             case AddOrSet::eSet: {
@@ -767,9 +769,9 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
 void Headers::SetExtras_ (const String& headerName, const optional<String>& value)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-    fExtraHeaders_.RemoveIf ([=] (const auto& i) { return kHeaderNameEqualsComparer (i.fKey, headerName); });
+    fExtraHeaders_.RemoveAll ([=] (const auto& i) { return kHeaderNameEqualsComparer (i.fKey, headerName); });
     if (value) {
-        fExtraHeaders_.Add ({headerName, *value});
+        fExtraHeaders_.Append ({headerName, *value});
     }
 }
 
@@ -782,69 +784,77 @@ void Headers::Set (const String& headerName, const optional<String>& value)
 }
 
 template <>
+Sequence<KeyValuePair<String, String>> Headers::As () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    Sequence<KeyValuePair<String, String>>           results;
+    // control data first, as RFC 9110 (5.3) suggests
+    if (fHost_) {
+        results.Append ({HeaderName::kHost, *fHost_});
+    }
+    if (fDate_) {
+        results.Append ({HeaderName::kDate, fDate_->Format (Time::DateTime::kHTTPDateFormat)});
+    }
+    if (fAcceptEncodings_) {
+        results.Append ({HeaderName::kAcceptEncoding, fAcceptEncodings_->As<String> ()});
+    }
+    if (fAuthorization_) {
+        results.Append ({HeaderName::kAuthorization, *fAuthorization_});
+    }
+    if (fCacheControl_) {
+        results.Append ({HeaderName::kCacheControl, fCacheControl_->As<String> ()});
+    }
+    if (auto cl = this->contentLength ()) {
+        results.Append ({HeaderName::kContentLength, "{}"_f(static_cast<long long> (*cl))});
+    }
+    if (fContentEncoding_) {
+        results.Append ({HeaderName::kContentEncoding, fContentEncoding_->As<String> ()});
+    }
+    if (fContentType_) {
+        results.Append ({HeaderName::kContentType, fContentType_->As<String> ()});
+    }
+    if (fCookieList_) {
+        results.Append ({HeaderName::kCookie, fCookieList_->EncodeForCookieHeader ()});
+    }
+    if (auto et = ETag ()) {
+        results.Append ({HeaderName::kETag, et->As<String> ()});
+    }
+    if (fIfNoneMatch_) {
+        results.Append ({HeaderName::kIfNoneMatch, fIfNoneMatch_->As<String> ()});
+    }
+    if (fSetCookieList_) {
+        // fSetCookieList_ produces multiple set-headers
+        for (const auto& i : fSetCookieList_->cookieDetails ()) {
+            results.Append ({HeaderName::kSetCookie, i.As<String> ()});
+        }
+    }
+    if (auto tc = this->transferEncoding ()) {
+        results.Append ({HeaderName::kTransferEncoding, tc->As<String> ()});
+    }
+    if (fVary_) {
+        results.Append ({HeaderName::kVary, String::Join (*fVary_)});
+    }
+    results.AppendAll (fExtraHeaders_);
+    return results;
+}
+
+template <>
+Collection<KeyValuePair<String, String>> Headers::As () const
+{
+    return Collection<KeyValuePair<String, String>>{As<Sequence<KeyValuePair<String, String>>> ()};
+}
+
+template <>
 Association<String, String> Headers::As () const
 {
-    return As<Collection<KeyValuePair<String, String>>> ().As<Association<String, String>> (kHeaderNameEqualsComparer);
+    return As<Sequence<KeyValuePair<String, String>>> ().As<Association<String, String>> (kHeaderNameEqualsComparer);
 }
 
 template <>
 Mapping<String, String> Headers::As () const
 {
     // NOTE - CAN be lossy conversion to Mapping, losing Set-Cookie's
-    return As<Collection<KeyValuePair<String, String>>> ().As<Mapping<String, String>> (kHeaderNameEqualsComparer);
-}
-
-template <>
-Collection<KeyValuePair<String, String>> Headers::As () const
-{
-    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    Collection<KeyValuePair<String, String>>         results = fExtraHeaders_;
-    if (fAcceptEncodings_) {
-        results.Add ({HeaderName::kAcceptEncoding, fAcceptEncodings_->As<String> ()});
-    }
-    if (fAuthorization_) {
-        results.Add ({HeaderName::kAuthorization, *fAuthorization_});
-    }
-    if (fCacheControl_) {
-        results.Add ({HeaderName::kCacheControl, fCacheControl_->As<String> ()});
-    }
-    if (auto cl = this->contentLength ()) {
-        results.Add ({HeaderName::kContentLength, "{}"_f(static_cast<long long> (*cl))});
-    }
-    if (fContentEncoding_) {
-        results.Add ({HeaderName::kContentEncoding, fContentEncoding_->As<String> ()});
-    }
-    if (fContentType_) {
-        results.Add ({HeaderName::kContentType, fContentType_->As<String> ()});
-    }
-    if (fCookieList_) {
-        results.Add ({HeaderName::kCookie, fCookieList_->EncodeForCookieHeader ()});
-    }
-    if (fDate_) {
-        results.Add ({HeaderName::kDate, fDate_->Format (Time::DateTime::kHTTPDateFormat)});
-    }
-    if (auto et = ETag ()) {
-        results.Add ({HeaderName::kETag, et->As<String> ()});
-    }
-    if (fHost_) {
-        results.Add ({HeaderName::kHost, *fHost_});
-    }
-    if (fIfNoneMatch_) {
-        results.Add ({HeaderName::kIfNoneMatch, fIfNoneMatch_->As<String> ()});
-    }
-    if (fSetCookieList_) {
-        // fSetCookieList_ produces multiple set-headers
-        for (const auto& i : fSetCookieList_->cookieDetails ()) {
-            results.Add ({HeaderName::kSetCookie, i.As<String> ()});
-        }
-    }
-    if (auto tc = this->transferEncoding ()) {
-        results.Add ({HeaderName::kTransferEncoding, tc->As<String> ()});
-    }
-    if (fVary_) {
-        results.Add ({HeaderName::kVary, String::Join (*fVary_)});
-    }
-    return results;
+    return As<Sequence<KeyValuePair<String, String>>> ().As<Mapping<String, String>> (kHeaderNameEqualsComparer);
 }
 
 String Headers::ToString (SensitiveData sensitiveData) const
