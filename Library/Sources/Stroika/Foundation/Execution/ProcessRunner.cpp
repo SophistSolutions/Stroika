@@ -165,10 +165,10 @@ extern char** environ;
 namespace {
     /*
      *  Starts the program as the fork path does: its stdin, stdout and stderr the descriptors given, and none other of this
-     *  process's; in directory cwd; in a session of its own if detached; with SIGPIPE at its default action, and no signal
-     *  blocked (@see the fork path, for why). A program that cannot be started is posix_spawnp's error, thrown.
+     *  process's; with environment envp; in directory cwd; in a session of its own if detached; with SIGPIPE at its default
+     *  action, and no signal blocked (@see the fork path, for why). A program that cannot be started is posix_spawnp's error, thrown.
      */
-    pid_t SpawnChild_ (const char* exe, char* const argv[], const char* cwd, const int (&childStdIO)[3], bool detached)
+    pid_t SpawnChild_ (const char* exe, char* const argv[], char* const envp[], const char* cwd, const int (&childStdIO)[3], bool detached)
     {
         auto check = [] (int r) {
             if (r != 0) [[unlikely]] {
@@ -218,7 +218,7 @@ namespace {
         check (::posix_spawnattr_setflags (&attributes, flags));
 
         pid_t pid{};
-        check (::posix_spawnp (&pid, exe, &actions, &attributes, argv, environ));
+        check (::posix_spawnp (&pid, exe, &actions, &attributes, argv, envp));
         return pid;
     }
 }
@@ -859,6 +859,30 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     thisEXEPath_cstr = execDataArgs.fBytesBuffer.data ();
     thisEXECArgv     = execDataArgs.fPtrsBuffer.data ();
 
+    /*
+     *  The child's environment, if Options::fEnvironment gives it one. Then a program named without a directory is looked for
+     *  in the child's PATH, as env (1) would run it - and then, as posix_spawnp and execvp look, in this process's.
+     */
+    optional<Mapping<SDKString, SDKString>>    childEnvironment = ChildEnvironment_ (options);
+    unique_ptr<String2ContigArrayCStrs_<char>> childEnvironmentBlock;
+    char**                                     childEnviron = nullptr; // nullptr: this process's
+    filesystem::path                           childEXEPath;
+    if (childEnvironment) {
+        childEnvironmentBlock = make_unique<String2ContigArrayCStrs_<char>> (EnvironmentStrings_ (*childEnvironment));
+        childEnviron          = childEnvironmentBlock->fPtrsBuffer.data ();
+        if (string_view{thisEXEPath_cstr}.find ('/') == string_view::npos) {
+            Sequence<filesystem::path> childPath;
+            if (optional<SDKString> p = childEnvironment->Lookup (SDKSTR ("PATH"))) {
+                childPath = String::FromSDKString (*p).Tokenize ({':'}).Map<Sequence<filesystem::path>> (
+                    [] (const String& dir) { return dir.As<filesystem::path> (); });
+            }
+            if (optional<filesystem::path> exe = FindExecutableInPath (thisEXEPath_cstr, childPath + kPath ())) {
+                childEXEPath     = *exe;
+                thisEXEPath_cstr = childEXEPath.c_str ();
+            }
+        }
+    }
+
     const bool spawn = qPosixSpawnCanSetUpChild_ and not umask; // @see qPosixSpawnCanSetUpChild_
 
     /*
@@ -879,7 +903,8 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
     pid_t childPID{};
 #if qPosixSpawnCanSetUpChild_
     if (spawn) {
-        childPID = SpawnChild_ (thisEXEPath_cstr, thisEXECArgv, useCWD.c_str (), {jStdin[0], jStdout[1], jStderr[1]}, options.fDetached);
+        childPID = SpawnChild_ (thisEXEPath_cstr, thisEXECArgv, childEnviron == nullptr ? environ : childEnviron, useCWD.c_str (),
+                                {jStdin[0], jStdout[1], jStderr[1]}, options.fDetached);
     }
     else
 #endif
@@ -959,6 +984,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                     sigset_t noSignals;
                     (void)sigemptyset (&noSignals); // not ::sigemptyset - a macro on macOS
                     (void)::sigprocmask (SIG_SETMASK, &noSignals, nullptr);
+                }
+                if (childEnviron != nullptr) {
+                    environ = childEnviron; // which execvp passes
                 }
                 [[maybe_unused]] int r = ::execvp (thisEXEPath_cstr, thisEXECArgv);
 #if USE_NOISY_TRACE_IN_THIS_MODULE_

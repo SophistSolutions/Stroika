@@ -4,6 +4,7 @@
 //  TEST    Foundation::Execution::ProcessRunner
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <fstream>
 #include <functional>
 #include <iostream>
 #if qStroika_Platform_POSIX
@@ -620,6 +621,35 @@ namespace {
         Debug::TraceContextBumper ctx{"ChildUMask_"};
         auto [out, err] = ProcessRunner{CommandLine{CommandLine::WrapInShell::eBash, "umask"}, ProcessRunner::Options{.fChildUMask = 077}}.Run (""sv);
         EXPECT_EQ (out.Trim (), "0077");
+    }
+    // A child given Options::fEnvironment starts with it: a Mapping, as its whole environment; a Sequence of directories, as its
+    // PATH - where a program named without a directory is looked for, too. Each started both ways, as above.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEnvironment_)
+    {
+        Debug::TraceContextBumper    ctx{"ChildEnvironment_"};
+        IO::FileSystem::ScopedTmpDir dir{"ChildEnvironment_"};
+        const filesystem::path       probe = static_cast<filesystem::path> (dir) / "stroika-child-environment-probe";
+        ofstream{probe} << "#!/bin/sh\necho found\n";
+        filesystem::permissions (probe, filesystem::perms::owner_all);
+        Sequence<filesystem::path> path = kPath ();
+        path += static_cast<filesystem::path> (dir);
+        for (optional<mode_t> umask : {optional<mode_t>{}, optional<mode_t>{022}}) {
+            auto [out, err] =
+                ProcessRunner{CommandLine{Sequence<String>{"/bin/sh", "-c", "printf %s \"$STROIKA_TEST_VARIABLE\""}},
+                              ProcessRunner::Options{.fEnvironment = Mapping<String, String>{{"STROIKA_TEST_VARIABLE", "given"}}, .fChildUMask = umask}}
+                    .Run (""sv);
+            EXPECT_EQ (out, "given") << "umask set: " << umask.has_value ();
+            try {
+                auto [probeOut, probeErr] = ProcessRunner{CommandLine{Sequence<String>{String{probe.filename ()}}},
+                                                          ProcessRunner::Options{.fEnvironment = path, .fChildUMask = umask}}
+                                                .Run (""sv);
+                EXPECT_EQ (probeOut.Trim (), "found") << "umask set: " << umask.has_value ();
+            }
+            catch (...) {
+                ADD_FAILURE () << "the program in a directory only the child's PATH names did not run (umask set: {}): {}"_f(
+                    umask.has_value (), current_exception ());
+            }
+        }
     }
 }
 #endif

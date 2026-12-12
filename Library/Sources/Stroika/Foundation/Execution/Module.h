@@ -145,6 +145,7 @@ namespace Stroika::Foundation::Execution {
      *      \endcode
      */
     optional<filesystem::path> FindExecutableInPath (const filesystem::path& fn);
+    optional<filesystem::path> FindExecutableInPath (const filesystem::path& fn, const Containers::Sequence<filesystem::path>& searchPath); ///< \brief Same, looking in the directories of searchPath, in place of kPath's
 
 }
 

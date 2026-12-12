@@ -153,6 +153,9 @@ namespace Stroika::Foundation::Execution {
             /**
              *  If provided, child executed with this replacing its 'environment'; Variant 'Sequence<path>' means just the PATH part replaced.
              *  If Mapping<String,...> converted to SDKString codepage, and if SDKString provided, used as-is.
+             *
+             *  On POSIX, a program named without a directory is then looked for in the child's PATH (as env (1) runs one), and
+             *  then in this process's. On Windows, CreateProcess looks for it in this process's PATH.
              */
             optional<variant<Sequence<filesystem::path>, Mapping<String, String>, Mapping<Characters::SDKString, Characters::SDKString>>> fEnvironment;
 

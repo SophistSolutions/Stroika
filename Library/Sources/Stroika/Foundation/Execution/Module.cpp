@@ -375,6 +375,11 @@ const LazyInitialized<Mapping<String, String>> Execution::kEnvironment{[] () -> 
 
 optional<filesystem::path> Execution::FindExecutableInPath (const filesystem::path& fn)
 {
+    return FindExecutableInPath (fn, kPath ());
+}
+
+optional<filesystem::path> Execution::FindExecutableInPath (const filesystem::path& fn, const Sequence<filesystem::path>& searchPath)
+{
     auto checkExists = [] (const filesystem::path& exe) {
         // better to use 'access' api?
         return filesystem::exists (exe) and filesystem::is_regular_file (exe) and
@@ -398,7 +403,7 @@ optional<filesystem::path> Execution::FindExecutableInPath (const filesystem::pa
     }
     else {
         // if not absolute, try relative to each element of the path (and CWD? not for now??)
-        for (filesystem::path d : kPath ()) {
+        for (filesystem::path d : searchPath) {
             filesystem::path exe = d / fn;
             if (checkExists (exe)) {
                 return exe;
