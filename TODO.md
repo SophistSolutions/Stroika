@@ -29,8 +29,9 @@ Generally will track stuff here between releases
      String.inl's FromStringConstant has the @todo and the design question (a UTF-8 rep cannot index directly).
    - **SequencedAssociation, and the order-keeping callers moved onto it and SequencedMapping** (LGP 2026-12-12) - #1349's
      follow-ups (its comment lists them): a SequencedAssociation archetype (an Association whose order is its contract); then
-     INI's Profile and FormURLEncoded (their order fixes are written, set aside for this), HTTP::Headers' lines,
-     URI::Query::GetMap (), VariantValue's object.
+     onto SequencedAssociation (repeated keys) FormURLEncoded and HTTP::Headers' lines, and onto SequencedMapping INI's
+     Profile, URI::Query::GetMap () and VariantValue's object. INI's and FormURLEncoded's order fixes are written, set aside
+     for this.
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
 

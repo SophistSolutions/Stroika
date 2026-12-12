@@ -36,7 +36,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      * 
      *  Directory and its contents destroyed on destruction (exceptions caught internally and DbgTraced, but otherwise ignored).
      * 
-     *  note references AppTmpFileManager::sThe
+     *  \note references AppTmpFileManager::sThe
      */
     class ScopedTmpDir {
     public:
@@ -57,7 +57,7 @@ namespace Stroika::Foundation::IO::FileSystem {
      * 
      *  The file is removed on destruction (exceptions caught internally and DbgTraced, but otherwise ignored).
      * 
-     *  note references AppTmpFileManager::sThe
+     *  \note references AppTmpFileManager::sThe
      */
     class ScopedTmpFile {
     public:
