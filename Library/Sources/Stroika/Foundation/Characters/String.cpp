@@ -1052,6 +1052,9 @@ optional<pair<size_t, size_t>> String::Find (const RegularExpression& regEx, siz
 
 Containers::Sequence<size_t> String::FindEach (const String& string2SearchFor, CompareOptions co) const
 {
+    if (string2SearchFor.empty ()) {
+        return {}; // as documented - Find ("", i) gives 0 whatever i, so the loop below would never end
+    }
     vector<size_t> result;
     for (optional<size_t> i = Find (string2SearchFor, 0, co); i; i = Find (string2SearchFor, *i, co)) {
         result.push_back (*i);

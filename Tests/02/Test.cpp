@@ -762,6 +762,8 @@ namespace {
             }
             EXPECT_EQ (String{"01-23-45-67-89"}.FindEach ("-"), Containers::Sequence<size_t> ({2, 5, 8, 11}));
             EXPECT_EQ (String{"AAAA"}.FindEach ("AA"), Containers::Sequence<size_t> ({0, 2}));
+            EXPECT_EQ (String{"abc"}.FindEach (""), Containers::Sequence<size_t>{}); // an empty string: nothing found
+            EXPECT_EQ (String{}.FindEach (""), Containers::Sequence<size_t>{});
         }
         void Test17_ReplaceAll_ ()
         {
