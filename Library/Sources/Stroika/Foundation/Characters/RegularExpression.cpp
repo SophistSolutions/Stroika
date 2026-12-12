@@ -60,8 +60,7 @@ String RegularExpressionMatch::GetFullMatch () const
 
 pair<size_t, size_t> RegularExpressionMatch::GetFullMatchPosition () const
 {
-    Require (fFullMatchPosition_.has_value ());
-    return *fFullMatchPosition_;
+    return fFullMatchPosition_;
 }
 
 Containers::Sequence<String> RegularExpressionMatch::GetSubMatches () const
@@ -71,6 +70,5 @@ Containers::Sequence<String> RegularExpressionMatch::GetSubMatches () const
 
 Containers::Sequence<optional<pair<size_t, size_t>>> RegularExpressionMatch::GetSubMatchPositions () const
 {
-    Require (fFullMatchPosition_.has_value ());
     return fSubMatchPositions_;
 }

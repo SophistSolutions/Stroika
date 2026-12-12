@@ -156,8 +156,6 @@ namespace Stroika::Foundation::Characters {
     public:
         /**
          *  \brief The full match's {start, end} in the String searched: SubString (start, end) of that String is GetFullMatch ().
-         *
-         *  \pre made with positions - as FindEachMatch () makes it - not by a DEPRECATED constructor
          */
         nonvirtual pair<size_t, size_t> GetFullMatchPosition () const;
 
@@ -171,25 +169,14 @@ namespace Stroika::Foundation::Characters {
         /**
          *  \brief Each submatch's {start, end} in the String searched, in the order of GetSubMatches () - nullopt for a group that
          *         took no part in the match.
-         *
-         *  \pre made with positions - as FindEachMatch () makes it - not by a DEPRECATED constructor
          */
         nonvirtual Containers::Sequence<optional<pair<size_t, size_t>>> GetSubMatchPositions () const;
 
     private:
         String                                               fFullMatch_;
-        optional<pair<size_t, size_t>>                       fFullMatchPosition_; // nullopt only when made by a DEPRECATED constructor
+        pair<size_t, size_t>                                 fFullMatchPosition_;
         Containers::Sequence<String>                         fSubMatches_;
         Containers::Sequence<optional<pair<size_t, size_t>>> fSubMatchPositions_;
-
-    public:
-        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d26 - give the positions too, as FindEachMatch does")]]
-        RegularExpressionMatch (const String& fullMatch, const Containers::Sequence<String>& subMatches = {})
-            : fFullMatch_{fullMatch}
-            , fSubMatches_{subMatches}
-        {
-        }
     };
 
     inline namespace Literals {
