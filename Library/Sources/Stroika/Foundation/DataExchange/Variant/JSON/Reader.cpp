@@ -15,7 +15,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Support/ReserveTweaks.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -35,7 +35,7 @@ using namespace Stroika::Foundation::Memory;
 using namespace Stroika::Foundation::Streams;
 using namespace Stroika::Foundation::Traversal;
 
-using Containers::Concrete::Mapping_InsertionOrderedHashTable;
+using Containers::Concrete::SequencedMapping_HashTable;
 using Memory::MakeSharedPtr;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
@@ -46,9 +46,9 @@ namespace {
     /*
      *  An object's members, as each parser reads them: in the order the document gives them, so a document read and written back
      *  keeps its order (a key given twice is its last value, in its first place). Built directly - an Add with no virtual call -
-     *  then moved into a Mapping_InsertionOrderedHashTable
+     *  then moved into a SequencedMapping_HashTable
      */
-    using ObjectMembers_ = Mapping_InsertionOrderedHashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<>;
+    using ObjectMembers_ = SequencedMapping_HashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<>;
 
     /*
      * Parse strategy:
@@ -319,7 +319,7 @@ namespace {
                     Assert (curName == nullopt);
                     if (nextChar == '}') {
                         in.AdvanceOne (); // finished object
-                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (result)}};
+                        return VariantValue{SequencedMapping_HashTable<String, VariantValue>{move (result)}};
                     }
                     else if (nextChar == '\"') [[likely]] {
                         curName = Reader_String_ (in); // starting a new data member (with a string)
@@ -335,7 +335,7 @@ namespace {
                     Assert (curName == nullopt);
                     if (nextChar == '}') {
                         in.AdvanceOne (); // finished object
-                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (result)}};
+                        return VariantValue{SequencedMapping_HashTable<String, VariantValue>{move (result)}};
                     }
                     else if (nextChar == ',') [[likely]] {
                         in.AdvanceOne (); // consume it, and look for name next (start of next object member)
@@ -721,7 +721,7 @@ namespace {
                     case Context_::eArray:
                         return VariantValue{move (t.PeekAccumVector_ ())};
                     case Context_::eMap:
-                        return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (t.PeekAccumObj_ ())}};
+                        return VariantValue{SequencedMapping_HashTable<String, VariantValue>{move (t.PeekAccumObj_ ())}};
                     case Context_::eSimple:
                         return t.PeekSimpleValue_ ();
                     default:

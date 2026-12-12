@@ -6,7 +6,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Common/StdCompat.h"
 #include "Stroika/Foundation/Containers/Adapters/Adder.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
@@ -994,6 +994,12 @@ namespace Stroika::Foundation::DataExchange {
             }},
             typeid (tuple<T1, T2, T3>)};
     }
+    template <typename KEY_TYPE, typename VALUE_TYPE>
+    inline ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Containers::SequencedMapping<KEY_TYPE, VALUE_TYPE>*)
+    {
+        // a JSON object, as for Mapping - its members in the SequencedMapping's order
+        return MakeCommonSerializer_MappingWithStringishKey<Containers::SequencedMapping<KEY_TYPE, VALUE_TYPE>> ();
+    }
     template <typename T>
     inline ObjectVariantMapper::TypeMappingDetails ObjectVariantMapper::MakeCommonSerializer_ (const Set<T>*)
     {
@@ -1198,12 +1204,24 @@ namespace Stroika::Foundation::DataExchange {
             FromObjectMapperType<KEY_TYPE>   keyMapper{mapper.FromObjectMapper<KEY_TYPE> ()};
             FromObjectMapperType<VALUE_TYPE> valueMapper{mapper.FromObjectMapper<VALUE_TYPE> ()};
             using namespace Containers::Concrete;
-            SortedMapping_stdmap<String, VariantValue>::STDMAP<> m; // use std::map instead of Mapping<> as slight speed tweak to avoid virtual call adding
-            for (const Common::KeyValuePair<KEY_TYPE, VALUE_TYPE>& i : *fromObjOfTypeT) {
-                m.insert ({mapper.FromObject<KEY_TYPE> (keyMapper, i.fKey).template As<String> (),
-                           mapper.FromObject<VALUE_TYPE> (valueMapper, i.fValue)});
+            if constexpr (derived_from<ACTUAL_CONTAINTER_TYPE, Containers::SequencedMapping<KEY_TYPE, VALUE_TYPE>>) {
+                // in its order - its contract; built directly (an Add with no virtual call), then moved into a SequencedMapping_HashTable
+                SequencedMapping_HashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<> m;
+                m.reserve (fromObjOfTypeT->size ());
+                for (const Common::KeyValuePair<KEY_TYPE, VALUE_TYPE>& i : *fromObjOfTypeT) {
+                    m.Add (mapper.FromObject<KEY_TYPE> (keyMapper, i.fKey).template As<String> (),
+                           mapper.FromObject<VALUE_TYPE> (valueMapper, i.fValue));
+                }
+                return VariantValue{SequencedMapping_HashTable<String, VariantValue>{move (m)}};
             }
-            return VariantValue{SortedMapping_stdmap<String, VariantValue>{move (m)}};
+            else {
+                SortedMapping_stdmap<String, VariantValue>::STDMAP<> m; // use std::map instead of Mapping<> as slight speed tweak to avoid virtual call adding
+                for (const Common::KeyValuePair<KEY_TYPE, VALUE_TYPE>& i : *fromObjOfTypeT) {
+                    m.insert ({mapper.FromObject<KEY_TYPE> (keyMapper, i.fKey).template As<String> (),
+                               mapper.FromObject<VALUE_TYPE> (valueMapper, i.fValue)});
+                }
+                return VariantValue{SortedMapping_stdmap<String, VariantValue>{move (m)}};
+            }
         };
         ToObjectMapperType<ACTUAL_CONTAINTER_TYPE> toObjectMapper = [] (const ObjectVariantMapper& mapper, const VariantValue& d,
                                                                         ACTUAL_CONTAINTER_TYPE* intoObjOfTypeT) -> void {
@@ -1246,7 +1264,7 @@ namespace Stroika::Foundation::DataExchange {
             else {
                 using value_type = typename RANGE_TYPE::value_type;
                 FromObjectMapperType<value_type> valueMapper{mapper.FromObjectMapper<value_type> ()};
-                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> m; // lower bound, upper, openness - as a class's fields are
+                Containers::Concrete::SequencedMapping_HashTable<String, VariantValue> m; // lower bound, upper, openness - as a class's fields are
                 m.reserve (3);
                 m.Add (lowerBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetLowerBound ()));
                 m.Add (upperBoundLabel, mapper.FromObject<value_type> (valueMapper, fromObjOfTypeT->GetUpperBound ()));
@@ -1344,7 +1362,7 @@ namespace Stroika::Foundation::DataExchange {
                 if (options.fBeforeFrom) [[unlikely]] {
                     return options.fBeforeFrom (mapper, fromObjOfTypeT).template As<Mapping<String, VariantValue>> ();
                 }
-                Containers::Concrete::Mapping_InsertionOrderedHashTable<String, VariantValue> r;
+                Containers::Concrete::SequencedMapping_HashTable<String, VariantValue> r;
                 r.reserve (fields.size ());
                 return r;
             }();

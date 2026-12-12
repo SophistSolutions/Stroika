@@ -14,7 +14,7 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/Port.h"
@@ -662,7 +662,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
-        Containers::Concrete::Mapping_InsertionOrderedHashTable<String, String> fMap_; // keeps the fields in order
+        Containers::Concrete::SequencedMapping_HashTable<String, String> fMap_; // keeps the fields in order
     };
 
     namespace Private_ {

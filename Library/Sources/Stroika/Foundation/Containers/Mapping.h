@@ -70,7 +70,8 @@ namespace Stroika::Foundation::Containers {
     /**
      * \brief A Mapping uniquely associates two elements: a key and a value (use Assocation to allow multiple values associated with a given key).
      *
-     *  @see    SortedMapping<Key,T>
+     *  @see    SequencedMapping<Key,T> - a Mapping that iterates in the order its keys were added
+     *  @see    SortedMapping<Key,T> - a Mapping that iterates in its keys' order
      *
      *  \note   Design Note:
      *      \note   We used Iterable<KeyValuePair<Key,T>> instead of Iterable<pair<Key,T>> because it makes for
@@ -81,8 +82,8 @@ namespace Stroika::Foundation::Containers {
      *  \em Concrete Implementations:
      *      o   @see Concrete::Mapping_Array<>
      *      o   @see Concrete::Mapping_HashTable<>
-     *      o   @see Concrete::Mapping_InsertionOrderedHashTable<>
      *      o   @see Concrete::Mapping_LinkedList<>
+     *      o   @see Concrete::SequencedMapping_HashTable<>
      *      o   @see Concrete::SortedMapping_SkipList<>
      *      o   @see Concrete::SortedMapping_stdmap<>
      *
@@ -476,7 +477,7 @@ namespace Stroika::Foundation::Containers {
          *  Remove all items from this container UNLESS they are in the argument set to RetainAll().
          *
          *  This restricts the 'Keys' list of Mapping to the argument data, but preserving
-         *  any associations.
+         *  any associations. Those kept keep their order (as a SequencedMapping promises).
          *
          *  \note   Java comparison
          *          mapping.keySet.retainAll (collection);

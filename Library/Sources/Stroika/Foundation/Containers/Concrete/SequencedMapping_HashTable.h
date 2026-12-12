@@ -1,16 +1,18 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-#ifndef _Stroika_Foundation_Containers_Concrete_Mapping_InsertionOrderedHashTable_h_
-#define _Stroika_Foundation_Containers_Concrete_Mapping_InsertionOrderedHashTable_h_
 
+// Moved #includes outside #include guard to avoid deadly embrace
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Common/Compare.h"
 #include "Stroika/Foundation/Containers/DataStructures/InsertionOrderedHashTable.h"
-#include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Private/ArraySupport.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/Cryptography/Digest/HashBase.h"
+
+#ifndef _Stroika_Foundation_Containers_Concrete_SequencedMapping_HashTable_h_
+#define _Stroika_Foundation_Containers_Concrete_SequencedMapping_HashTable_h_
 
 /**
  *  \file
@@ -21,22 +23,8 @@
 namespace Stroika::Foundation::Containers::Concrete {
 
     /**
-     *  \brief   Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE> is a Mapping that iterates in the order its keys were
-     *           added, with hashed lookup (a DataStructures::InsertionOrderedHashTable).
-     *
-     *  Iteration - and so Keys (), MappedValues (), and anything else walking the Mapping - goes in the order the keys were
-     *  first added:
-     *      o   Adding a key not present appends it.
-     *      o   \note AddReplaceMode::eAddReplaces (Add's default) on a key already present replaces its value IN PLACE: the
-     *          key keeps its position. AddReplaceMode::eAddIfMissing leaves the key, and its value, alone.
-     *      o   Remove leaves the others in their order.
-     *      o   A copy keeps the order; so does CloneEmpty () - and so Where () and Map () - followed by adds in order.
-     *
-     *  Mapping's own contract promises no order: this backend promises it, so code relying on it holds a
-     *  Mapping_InsertionOrderedHashTable, or a Mapping it knows was built as one.
-     *
-     *  Use it where a reader expects a Mapping to come back in the order it was written - a JSON object, a configuration
-     *  file - as JavaScript objects, Python dicts and serde_json's preserve_order keep it.
+     *  \brief   SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE> is a SequencedMapping - iterating in the order its keys were
+     *           added - with hashed lookup (a DataStructures::InsertionOrderedHashTable).
      *
      * \note Runtime performance/complexity:
      *      o   Lookup (), ContainsKey (), Add () and RemoveIf (): O(1) on average (hashed)
@@ -50,11 +38,11 @@ namespace Stroika::Foundation::Containers::Concrete {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    class Mapping_InsertionOrderedHashTable
-        : public Private_::ArrayBasedContainer<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>, Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>, true> {
+    class SequencedMapping_HashTable
+        : public Private_::ArrayBasedContainer<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>, SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>, true> {
     private:
         using inherited =
-            Private_::ArrayBasedContainer<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>, Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>, true>;
+            Private_::ArrayBasedContainer<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>, SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>, true>;
 
     public:
         using KeyEqualsCompareFunctionType = typename inherited::KeyEqualsCompareFunctionType;
@@ -64,48 +52,48 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     public:
         /**
-         *  \brief The DataStructures::InsertionOrderedHashTable a Mapping_InsertionOrderedHashTable holds: build one directly - an Add with no
-         *         virtual call - and move it into a Mapping_InsertionOrderedHashTable
+         *  \brief The DataStructures::InsertionOrderedHashTable a SequencedMapping_HashTable holds: build one directly - an Add with no
+         *         virtual call - and move it into a SequencedMapping_HashTable
          */
         template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASHER = hash<KEY_TYPE>, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER = equal_to<KEY_TYPE>>
         using INSERTION_ORDERED_HASHTABLE = DataStructures::InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE, KEY_HASHER, KEY_EQUALS_COMPARER>;
 
     public:
         /**
-         *  \brief An empty Mapping_InsertionOrderedHashTable, hashing keys with std::hash and comparing them with std::equal_to
+         *  \brief An empty SequencedMapping_HashTable, hashing keys with std::hash and comparing them with std::equal_to
          *
-         *  \see docs on Mapping<> constructor - except that a key hasher comes with each key equals comparer, and
-         *       Mapping_InsertionOrderedHashTable (INSERTION_ORDERED_HASHTABLE<>&& src) is added. A constructor given elements adds
+         *  \see docs on SequencedMapping<> constructor - except that a key hasher comes with each key equals comparer, and
+         *       SequencedMapping_HashTable (INSERTION_ORDERED_HASHTABLE<>&& src) is added. A constructor given elements adds
          *       them in the order given, so iterates them in that order.
          */
-        Mapping_InsertionOrderedHashTable ()
+        SequencedMapping_HashTable ()
             requires (Cryptography::Digest::IHashFunction<std::hash<KEY_TYPE>, KEY_TYPE> and IEqualsComparer<std::equal_to<KEY_TYPE>, KEY_TYPE>);
         template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-        Mapping_InsertionOrderedHashTable (DataStructures::InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE, KEY_HASHER, KEY_EQUALS_COMPARER>&& src); ///< \brief Takes the elements - and their order - of a table built directly
+        SequencedMapping_HashTable (DataStructures::InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE, KEY_HASHER, KEY_EQUALS_COMPARER>&& src); ///< \brief Takes the elements - and their order - of a table built directly
         template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-        explicit Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer); ///< \brief Empty, hashing keys with keyHasher and comparing them with keyEqualsComparer
-        Mapping_InsertionOrderedHashTable (Mapping_InsertionOrderedHashTable&&) noexcept = default; ///< \brief Takes the elements, and their order
-        Mapping_InsertionOrderedHashTable (const Mapping_InsertionOrderedHashTable&) noexcept = default; ///< \brief Shares the elements (copy on write) - and so their order
-        Mapping_InsertionOrderedHashTable (const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src)
+        explicit SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer); ///< \brief Empty, hashing keys with keyHasher and comparing them with keyEqualsComparer
+        SequencedMapping_HashTable (SequencedMapping_HashTable&&) noexcept = default; ///< \brief Takes the elements, and their order
+        SequencedMapping_HashTable (const SequencedMapping_HashTable&) noexcept = default; ///< \brief Shares the elements (copy on write) - and so their order
+        SequencedMapping_HashTable (const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src)
 #if not qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-            requires (default_initializable<Mapping_InsertionOrderedHashTable>)
+            requires (default_initializable<SequencedMapping_HashTable>)
 #endif
         ; ///< \brief src's elements, in its order (a key given twice keeps its first place, with its last value)
         template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
             requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE>)
-        Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer,
-                                           const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src); ///< \brief src's elements, in its order, with this hasher and comparer
+        SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer,
+                                    const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src); ///< \brief src's elements, in its order, with this hasher and comparer
         template <IIterableOfTo<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERABLE_OF_ADDABLE>
             requires (
 #if qCompilerAndStdLib_default_initializable_broken_Buggy
-                is_default_constructible_v<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
+                is_default_constructible_v<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
 #else
-                default_initializable<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
+                default_initializable<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
 #endif
-                and not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
-        explicit Mapping_InsertionOrderedHashTable (ITERABLE_OF_ADDABLE&& src)
+                and not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
+        explicit SequencedMapping_HashTable (ITERABLE_OF_ADDABLE&& src)
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
-            : Mapping_InsertionOrderedHashTable{}
+            : SequencedMapping_HashTable{}
         {
             if constexpr (Common::IHasSizeMethod<ITERABLE_OF_ADDABLE>) {
                 this->reserve (src.size ());
@@ -116,11 +104,11 @@ namespace Stroika::Foundation::Containers::Concrete {
 #endif
         ; ///< \brief src's elements, in its iteration order
         template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER, IIterableOfTo<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERABLE_OF_ADDABLE>
-        Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer, ITERABLE_OF_ADDABLE&& src)
+        SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer, ITERABLE_OF_ADDABLE&& src)
             requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE> and
-                      not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
+                      not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
 #if qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
-            : Mapping_InsertionOrderedHashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
+            : SequencedMapping_HashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
         {
             if constexpr (Common::IHasSizeMethod<ITERABLE_OF_ADDABLE>) {
                 this->reserve (src.size ());
@@ -131,14 +119,13 @@ namespace Stroika::Foundation::Containers::Concrete {
 #endif
         ; ///< \brief src's elements, in its iteration order, with this hasher and comparer
         template <IInputIterator<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERATOR_OF_ADDABLE>
-        Mapping_InsertionOrderedHashTable (ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
+        SequencedMapping_HashTable (ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
 #if not qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-            requires (default_initializable<Mapping_InsertionOrderedHashTable>)
+            requires (default_initializable<SequencedMapping_HashTable>)
 #endif
         ; ///< \brief The elements from start to end, in that order
         template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER, IInputIterator<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERATOR_OF_ADDABLE>
-        Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer, ITERATOR_OF_ADDABLE&& start,
-                                           ITERATOR_OF_ADDABLE&& end)
+        SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer, ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
             requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE>)
         ; ///< \brief The elements from start to end, in that order, with this hasher and comparer
 
@@ -146,11 +133,11 @@ namespace Stroika::Foundation::Containers::Concrete {
         /**
          *  \brief Takes rhs's elements, and their order
          */
-        nonvirtual Mapping_InsertionOrderedHashTable& operator= (Mapping_InsertionOrderedHashTable&&) noexcept = default;
-        nonvirtual Mapping_InsertionOrderedHashTable& operator= (const Mapping_InsertionOrderedHashTable&) = default; ///< \brief Shares rhs's elements (copy on write) - and so their order
+        nonvirtual SequencedMapping_HashTable& operator= (SequencedMapping_HashTable&&) noexcept = default;
+        nonvirtual SequencedMapping_HashTable& operator= (const SequencedMapping_HashTable&) = default; ///< \brief Shares rhs's elements (copy on write) - and so their order
 
     private:
-        using IImplRepBase_ = Private_::ArrayBasedContainerIRep<typename Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::_IRep>;
+        using IImplRepBase_ = Private_::ArrayBasedContainerIRep<typename SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::_IRep>;
         template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (Cryptography::Digest::IHashFunction<KEY_TYPE>) KEY_HASHER,
                   qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
         class Rep_;
@@ -169,6 +156,6 @@ namespace Stroika::Foundation::Containers::Concrete {
  ******************************* Implementation Details *************************
  ********************************************************************************
  */
-#include "Mapping_InsertionOrderedHashTable.inl"
+#include "SequencedMapping_HashTable.inl"
 
-#endif /*_Stroika_Foundation_Containers_Concrete_Mapping_InsertionOrderedHashTable_h_ */
+#endif /*_Stroika_Foundation_Containers_Concrete_SequencedMapping_HashTable_h_ */

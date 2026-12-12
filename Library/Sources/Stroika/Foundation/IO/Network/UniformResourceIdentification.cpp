@@ -388,7 +388,7 @@ String Query::ToString (SensitiveData sensitiveData) const
     // could use ComputeQueryString, Characters::ToString (ComputeQueryString), or Characters::ToString (fMap_)
     // Chose this representation because it shows most characters 'decoded' (%xy)
     if (sensitiveData == eMaskSensitiveData) {
-        Containers::Concrete::Mapping_InsertionOrderedHashTable<String, String> masked; // in fMap_'s order
+        Containers::Concrete::SequencedMapping_HashTable<String, String> masked; // in fMap_'s order
         for (const auto& i : fMap_) {
             masked.Add (i.fKey, "*"sv);
         }

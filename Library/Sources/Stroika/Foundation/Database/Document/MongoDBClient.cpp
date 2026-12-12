@@ -37,8 +37,8 @@ DISABLE_COMPILER_MSC_WARNING_END (4166)
 #include "Stroika/Foundation/Characters/CString/Utilities.h"
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/Number.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/Sequence_stdvector.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
 #include "Stroika/Foundation/Database/Exception.h"
@@ -58,8 +58,8 @@ using namespace Stroika::Foundation::Debug;
 using namespace Stroika::Foundation::Execution;
 using namespace Stroika::Foundation::Memory;
 
-using Containers::Concrete::Mapping_InsertionOrderedHashTable;
 using Containers::Concrete::Sequence_stdvector;
+using Containers::Concrete::SequencedMapping_HashTable;
 
 using Database::Document::EngineProperties;
 using Database::Document::Filter;
@@ -158,13 +158,13 @@ namespace {
                 return cvt2String_ (value.get_string ());
             case bsoncxx::type::k_document: {
                 // a BSON document's members are ordered: kept in that order, built directly (an Add with no virtual call), then moved
-                // into a Mapping_InsertionOrderedHashTable
-                Mapping_InsertionOrderedHashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<> vvResult;
-                const bsoncxx::types::b_document&                                                      thisDoc = value.get_document ();
+                // into a SequencedMapping_HashTable
+                SequencedMapping_HashTable<String, VariantValue>::INSERTION_ORDERED_HASHTABLE<> vvResult;
+                const bsoncxx::types::b_document&                                               thisDoc = value.get_document ();
                 for (auto di : thisDoc.value) {
                     vvResult.Add (String::FromUTF8 (span{di.key ()}), BSON2VV_ (di));
                 }
-                return VariantValue{Mapping_InsertionOrderedHashTable<String, VariantValue>{move (vvResult)}};
+                return VariantValue{SequencedMapping_HashTable<String, VariantValue>{move (vvResult)}};
             }
             case bsoncxx::type::k_array: {
                 vector<VariantValue>           vvResult;

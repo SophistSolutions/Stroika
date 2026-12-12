@@ -57,3 +57,4 @@
 [57]	Frameworks::WebServer
 [58]	Frameworks::WebService
 [59]	Frameworks::NetworkMonitor
+[60]	Foundation::Containers::SequencedMapping

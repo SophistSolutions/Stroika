@@ -38,6 +38,7 @@ or change All sequeunce default constructors by replacing the factory
   - [MultiSet_Factory.h](MultiSet_Factory.h)
   - [Queue_Factory.h](Queue_Factory.h)
   - [Sequence_Factory.h](Sequence_Factory.h)
+  - [SequencedMapping_Factory.h](SequencedMapping_Factory.h)
   - [Set_Factory.h](Set_Factory.h)
   - [SortedAssociation_Factory.h](SortedAssociation_Factory.h)
   - [SortedCollection_Factory.h](SortedCollection_Factory.h)

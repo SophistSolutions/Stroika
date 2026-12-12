@@ -10,7 +10,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Containers/Set.h"
@@ -38,7 +38,7 @@ using namespace Stroika::Foundation::DataExchange::XML;
 using namespace Stroika::Foundation::DataExchange::Variant::XML;
 
 using Characters::Character;
-using Containers::Concrete::Mapping_InsertionOrderedHashTable;
+using Containers::Concrete::SequencedMapping_HashTable;
 using Memory::MakeSharedPtr;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
@@ -177,9 +177,9 @@ namespace {
             optional<String> fItemName;    // what the items of an array it wraps are called, where it may wrap one
             const Binding*   fItemBinding{nullptr}; // ... and their Binding
             StringBuilder<>  fText;
-            Mapping_InsertionOrderedHashTable<String, VariantValue> fChildren; // in document order, so a document read and written back keeps it
-            Set<String>            fRepeated;                                  // a name seen more than once, so fChildren holds its array
-            Sequence<VariantValue> fArrayItems;                                // its children named fItemName
+            SequencedMapping_HashTable<String, VariantValue> fChildren;   // in document order, so a document read and written back keeps it
+            Set<String>                                      fRepeated;   // a name seen more than once, so fChildren holds its array
+            Sequence<VariantValue>                           fArrayItems; // its children named fItemName
         };
         vector<Frame_>         fStack;
         String                 fRootKey;

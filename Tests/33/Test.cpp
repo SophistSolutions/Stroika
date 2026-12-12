@@ -11,6 +11,7 @@
 #include "Stroika/Foundation/Containers/Bijection.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Containers/SortedMultiSet.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
@@ -1258,6 +1259,23 @@ namespace {
                    R"({"zebra" : 1,"apple" : 2,"mango" : 3,"kiwi" : 4,"banana" : 5,"lime" : 6,"yam" : 7,"fig" : 8,"date" : 9,"cherry" : 10})"sv);
         EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Range<int>{1, 10, Traversal::eFullyClosed})),
                    R"({"LowerBound" : 1,"UpperBound" : 10,"Openness" : "[]"})"sv);
+    }
+
+    /*
+     *  A SequencedMapping is written in its order - a Mapping sorted by key - and read in the document's order
+     */
+    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, SequencedMappingOrder_)
+    {
+        Debug::TraceContextBumper ctx{"SequencedMappingOrder_"};
+        ObjectVariantMapper       mapper;
+        mapper.AddCommonType<Mapping<String, int>> ();
+        mapper.AddCommonType<SequencedMapping<String, int>> ();
+        const Variant::JSON::Writer   writer{{.fPrettyPrint = false}};
+        SequencedMapping<String, int> m{{"zebra"_k, 1}, {"apple"_k, 2}, {"mango"_k, 3}};
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (m)), R"({"zebra" : 1,"apple" : 2,"mango" : 3})"sv);
+        EXPECT_EQ (writer.WriteAsString (mapper.FromObject (Mapping<String, int>{m})), R"({"apple" : 2,"mango" : 3,"zebra" : 1})"sv);
+        auto r = mapper.ToObject<SequencedMapping<String, int>> (Variant::JSON::Reader{}.Read (R"({"kiwi" : 4,"fig" : 5,"apple" : 6})"_k));
+        EXPECT_TRUE (r.SequentialEquals (SequencedMapping<String, int>{{"kiwi"_k, 4}, {"fig"_k, 5}, {"apple"_k, 6}}));
     }
 }
 

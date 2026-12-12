@@ -359,26 +359,23 @@ namespace Stroika::Foundation::Containers {
         }
         else {
             // Algorithm COMP COMPLEXITY apx= O(Items-N) * O(LOG(THIS_LEN-N)) - assuming tree style org for map, or O(1) if hashtable - bad estimate ignores cost of adds
-            // Fall thru, and just recreate the mapping
-            Mapping result = Mapping{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
-            size_t  nAdds{0};
-            for (auto key2Keep : items) {
+            // Fall thru, and just recreate the mapping: the keys to keep (in a clone of this rep, so looked up as fast as this one's),
+            // then this one's elements among them - in this one's order, not items' (as a SequencedMapping promises)
+            Mapping keep{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
+            for (const auto& key2Keep : items) {
                 if (auto l = this->Lookup (key2Keep)) {
-                    result.Add (key2Keep, *l);
-                    ++nAdds;
+                    keep.Add (key2Keep, *l);
                 }
             }
             // if nothing changed, we can just make no changes
-            if (thisSize != nAdds) {
+            if (thisSize != keep.size ()) {
+                Mapping result{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
+                for (const value_type& kvp : *this) {
+                    if (keep.ContainsKey (kvp.fKey)) {
+                        result.Add (kvp);
+                    }
+                }
                 *this = result;
-            }
-            else {
-                if constexpr (equality_comparable<MAPPED_VALUE_TYPE>) {
-                    Assert (*this == result); // so why assign?
-                }
-                else {
-                    // @todo assert keys equal...
-                }
             }
         }
     }

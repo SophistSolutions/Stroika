@@ -9,14 +9,14 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     /*
      ********************************************************************************
-     ********* Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ **********
+     ********* SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_ **********
      ********************************************************************************
      */
 
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (Cryptography::Digest::IHashFunction<KEY_TYPE>) KEY_HASHER,
               qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (IEqualsComparer<KEY_TYPE>) KEY_EQUALS_COMPARER>
-    class Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_
+    class SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Rep_
         : public Private_::ArrayBasedContainerRepImpl<Rep_<KEY_HASHER, KEY_EQUALS_COMPARER>, IImplRepBase_>,
           public Memory::UseBlockAllocationIfAppropriate<Rep_<KEY_HASHER, KEY_EQUALS_COMPARER>> {
     private:
@@ -169,20 +169,20 @@ namespace Stroika::Foundation::Containers::Concrete {
 
     /*
      ********************************************************************************
-     ************* Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE> ************
+     ************* SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE> ************
      ********************************************************************************
      */
 
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable ()
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable ()
         requires (Cryptography::Digest::IHashFunction<std::hash<KEY_TYPE>, KEY_TYPE> and IEqualsComparer<std::equal_to<KEY_TYPE>, KEY_TYPE>)
-        : Mapping_InsertionOrderedHashTable{std::hash<KEY_TYPE>{}, std::equal_to<KEY_TYPE>{}}
+        : SequencedMapping_HashTable{std::hash<KEY_TYPE>{}, std::equal_to<KEY_TYPE>{}}
     {
         AssertRepValidType_ ();
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (
         DataStructures::InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE, KEY_HASHER, KEY_EQUALS_COMPARER>&& src)
         : inherited{Memory::MakeSharedPtr<Rep_<KEY_HASHER, KEY_EQUALS_COMPARER>> (move (src))}
     {
@@ -190,23 +190,21 @@ namespace Stroika::Foundation::Containers::Concrete {
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <Cryptography::Digest::IHashFunction<KEY_TYPE> KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher,
-                                                                                                              KEY_EQUALS_COMPARER&& keyEqualsComparer)
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer)
         : inherited{Memory::MakeSharedPtr<Rep_<remove_cvref_t<KEY_HASHER>, remove_cvref_t<KEY_EQUALS_COMPARER>>> (
               forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer))}
     {
         AssertRepValidType_ ();
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (
-        const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src)
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src)
 #if not qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-        requires (default_initializable<Mapping_InsertionOrderedHashTable>)
+        requires (default_initializable<SequencedMapping_HashTable>)
 #endif
-        : Mapping_InsertionOrderedHashTable{}
+        : SequencedMapping_HashTable{}
     {
 #if qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-        static_assert (default_initializable<Mapping_InsertionOrderedHashTable>);
+        static_assert (default_initializable<SequencedMapping_HashTable>);
 #endif
         this->reserve (src.size ());
         this->AddAll (src);
@@ -215,9 +213,9 @@ namespace Stroika::Foundation::Containers::Concrete {
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER>
         requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE>)
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (
         KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer, const initializer_list<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& src)
-        : Mapping_InsertionOrderedHashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
+        : SequencedMapping_HashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
     {
         this->reserve (src.size ());
         this->AddAll (src);
@@ -228,13 +226,13 @@ namespace Stroika::Foundation::Containers::Concrete {
     template <IIterableOfTo<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERABLE_OF_ADDABLE>
         requires (
 #if qCompilerAndStdLib_default_initializable_broken_Buggy
-            is_default_constructible_v<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
+            is_default_constructible_v<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
 #else
-            default_initializable<Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
+            default_initializable<SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>
 #endif
-            and not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (ITERABLE_OF_ADDABLE&& src)
-        : Mapping_InsertionOrderedHashTable{}
+            and not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (ITERABLE_OF_ADDABLE&& src)
+        : SequencedMapping_HashTable{}
     {
         if constexpr (Common::IHasSizeMethod<ITERABLE_OF_ADDABLE>) {
             this->reserve (src.size ());
@@ -246,12 +244,11 @@ namespace Stroika::Foundation::Containers::Concrete {
 #if not qCompilerAndStdLib_RequiresNotMatchInlineOutOfLineForTemplateClassBeingDefined_Buggy
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER, IIterableOfTo<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERABLE_OF_ADDABLE>
-    inline Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher,
-                                                                                                              KEY_EQUALS_COMPARER&& keyEqualsComparer,
-                                                                                                              ITERABLE_OF_ADDABLE&& src)
+    inline SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer,
+                                                                                                ITERABLE_OF_ADDABLE&& src)
         requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE> and
-                  not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
-        : Mapping_InsertionOrderedHashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
+                  not derived_from<remove_cvref_t<ITERABLE_OF_ADDABLE>, SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>>)
+        : SequencedMapping_HashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
     {
         if constexpr (Common::IHasSizeMethod<ITERABLE_OF_ADDABLE>) {
             this->reserve (src.size ());
@@ -262,15 +259,14 @@ namespace Stroika::Foundation::Containers::Concrete {
 #endif
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <IInputIterator<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERATOR_OF_ADDABLE>
-    Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (ITERATOR_OF_ADDABLE&& start,
-                                                                                                       ITERATOR_OF_ADDABLE&& end)
+    SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
 #if not qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-        requires (default_initializable<Mapping_InsertionOrderedHashTable>)
+        requires (default_initializable<SequencedMapping_HashTable>)
 #endif
-        : Mapping_InsertionOrderedHashTable{}
+        : SequencedMapping_HashTable{}
     {
 #if qCompilerAndStdLib_requires_breaks_sometimes_but_static_assert_ok_Buggy
-        static_assert (default_initializable<Mapping_InsertionOrderedHashTable>);
+        static_assert (default_initializable<SequencedMapping_HashTable>);
 #endif
         if constexpr (random_access_iterator<remove_cvref_t<ITERATOR_OF_ADDABLE>>) {
             if (start != end) {
@@ -282,12 +278,10 @@ namespace Stroika::Foundation::Containers::Concrete {
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename KEY_HASHER, IEqualsComparer<KEY_TYPE> KEY_EQUALS_COMPARER, IInputIterator<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>> ITERATOR_OF_ADDABLE>
-    Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::Mapping_InsertionOrderedHashTable (KEY_HASHER&& keyHasher,
-                                                                                                       KEY_EQUALS_COMPARER&& keyEqualsComparer,
-                                                                                                       ITERATOR_OF_ADDABLE&& start,
-                                                                                                       ITERATOR_OF_ADDABLE&& end)
+    SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::SequencedMapping_HashTable (KEY_HASHER&& keyHasher, KEY_EQUALS_COMPARER&& keyEqualsComparer,
+                                                                                         ITERATOR_OF_ADDABLE&& start, ITERATOR_OF_ADDABLE&& end)
         requires (Cryptography::Digest::IHashFunction<KEY_HASHER, KEY_TYPE>)
-        : Mapping_InsertionOrderedHashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
+        : SequencedMapping_HashTable{forward<KEY_HASHER> (keyHasher), forward<KEY_EQUALS_COMPARER> (keyEqualsComparer)}
     {
         if constexpr (random_access_iterator<remove_cvref_t<ITERATOR_OF_ADDABLE>>) {
             if (start != end) {
@@ -298,7 +292,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         AssertRepValidType_ ();
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    inline void Mapping_InsertionOrderedHashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::AssertRepValidType_ () const
+    inline void SequencedMapping_HashTable<KEY_TYPE, MAPPED_VALUE_TYPE>::AssertRepValidType_ () const
     {
         if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
             typename inherited::template _SafeReadRepAccessor<IImplRepBase_> tmp{this}; // for side-effect of AssertMember

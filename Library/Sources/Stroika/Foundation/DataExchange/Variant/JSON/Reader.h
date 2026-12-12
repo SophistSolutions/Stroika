@@ -80,7 +80,7 @@ namespace Stroika::Foundation::DataExchange::Variant::JSON {
      *
      *  \note   Any JSON object can be represented as as VariantValue object, and unambiguously mapped back to the same JSON.
      *
-     *  \note   An object's members read in the order the document gives them (into a Mapping_InsertionOrderedHashTable), so a
+     *  \note   An object's members read in the order the document gives them (into a SequencedMapping_HashTable), so a
      *          document read and written back keeps its order - as JavaScript objects and Python dicts keep it. A key given twice
      *          reads as its last value, in its first place. Each parser (ReaderOptions::Algorithm) reads them so.
      *

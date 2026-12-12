@@ -25,6 +25,7 @@
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/MultiSet.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Containers/SortedCollection.h"
 #include "Stroika/Foundation/Containers/SortedKeyedCollection.h"
@@ -717,7 +718,7 @@ namespace Stroika::Foundation::DataExchange {
          *  \note furtherDerivedClass operations to type performed AFTER the argument ones here, so that they can change values
          *        (either map to or from object) done in the base 'class' or set of properties being extended.
          *
-         *  \note FromObject gives the fields in the order fieldDescriptions lists them (a Mapping_InsertionOrderedHashTable), so JSON
+         *  \note FromObject gives the fields in the order fieldDescriptions lists them (a SequencedMapping_HashTable), so JSON
          *        written from a struct follows its declaration, where fieldDescriptions does; AddSubClass's come after its base
          *        class's. Where ClassMapperOptions::fBeforeFrom gives the map, they are added to that map, in whatever order it keeps.
          */
@@ -850,6 +851,7 @@ namespace Stroika::Foundation::DataExchange {
          *      o   Optional<T>
          *      o   Range<T,TRAITS>
          *      o   Sequence<T>
+         *      o   SequencedMapping<KEY_TYPE, VALUE_TYPE>
          *      o   Set<T>
          *      o   SortedCollection<T>
          *      o   SortedKeyedCollection<T, KEY_TYPE, TRAITS>
@@ -984,7 +986,9 @@ namespace Stroika::Foundation::DataExchange {
          *  This works on Any Mapping<KEY,VALUE>, where the Key can be Mapped to / from a String, using
          *  an already defined type-mapper (from KEY_TYPE to/from String) or be of type String.
          *
-         *  It produces a (JSON) output of { 'field1': value1, 'field2' : value2 ... } representation of the mapping.
+         *  It produces a (JSON) output of { 'field1': value1, 'field2' : value2 ... } representation of the mapping: sorted by
+         *  the keys' Strings, but in the container's own order for a SequencedMapping. Read back, the container is given the
+         *  members in the VariantValue's order (for one read from JSON, the document's).
          *
          *  @see MakeCommonSerializer_MappingAsArrayOfKeyValuePairs
          */
@@ -1086,6 +1090,8 @@ namespace Stroika::Foundation::DataExchange {
         static TypeMappingDetails MakeCommonSerializer_ (const Traversal::Range<T, TRAITS>*, ARGS&&... args);
         template <typename T>
         static TypeMappingDetails MakeCommonSerializer_ (const Sequence<T>*);
+        template <typename KEY_TYPE, typename VALUE_TYPE>
+        static TypeMappingDetails MakeCommonSerializer_ (const Containers::SequencedMapping<KEY_TYPE, VALUE_TYPE>*);
         template <typename T>
         static TypeMappingDetails MakeCommonSerializer_ (const Set<T>*);
         template <typename T>

@@ -16,8 +16,8 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_Array.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_HashTable.h"
-#include "Stroika/Foundation/Containers/Concrete/Mapping_InsertionOrderedHashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_LinkedList.h"
+#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -42,8 +42,8 @@ using Test::ArchtypeClasses::OnlyCopyableMoveableAndTotallyOrdered;
 
 using Concrete::Mapping_Array;
 using Concrete::Mapping_HashTable;
-using Concrete::Mapping_InsertionOrderedHashTable;
 using Concrete::Mapping_LinkedList;
+using Concrete::SequencedMapping_HashTable;
 using Concrete::SortedMapping_SkipList;
 using Concrete::SortedMapping_stdmap;
 
@@ -180,32 +180,32 @@ namespace {
         }
     }
 
-    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable)
+    GTEST_TEST (Foundation_Containers_Mapping, SequencedMapping_HashTable)
     {
-        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable"};
+        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable"};
         using InsertionOrdered_::AsIntsHasher;
-        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<size_t, size_t>> ();
-        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>> (
+        DoTestForConcreteContainer_<SequencedMapping_HashTable<size_t, size_t>> ();
+        DoTestForConcreteContainer_<SequencedMapping_HashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>> (
             [] () {
-                return Mapping_InsertionOrderedHashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>{
+                return SequencedMapping_HashTable<OnlyCopyableMoveableAndTotallyOrdered, OnlyCopyableMoveableAndTotallyOrdered>{
                     AsIntsHasher<OnlyCopyableMoveableAndTotallyOrdered>{}, equal_to<OnlyCopyableMoveableAndTotallyOrdered>{}};
             },
             equal_to<OnlyCopyableMoveableAndTotallyOrdered>{});
-        DoTestForConcreteContainer_<Mapping_InsertionOrderedHashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>> (
+        DoTestForConcreteContainer_<SequencedMapping_HashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>> (
             [] () {
-                return Mapping_InsertionOrderedHashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>{
-                    AsIntsHasher<OnlyCopyableMoveable>{}, AsIntsEqualsComparer<OnlyCopyableMoveable>{}};
+                return SequencedMapping_HashTable<OnlyCopyableMoveable, OnlyCopyableMoveable>{AsIntsHasher<OnlyCopyableMoveable>{},
+                                                                                              AsIntsEqualsComparer<OnlyCopyableMoveable>{}};
             },
             AsIntsEqualsComparer<OnlyCopyableMoveable>{});
     }
 
-    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Order_)
+    GTEST_TEST (Foundation_Containers_Mapping, SequencedMapping_HashTable_Order_)
     {
-        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Order_"};
+        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable_Order_"};
         using Characters::String;
         using InsertionOrdered_::Keys;
         using V = vector<String>;
-        Mapping_InsertionOrderedHashTable<String, int> m;
+        SequencedMapping_HashTable<String, int> m;
         m.Add ("zebra", 1);
         m.Add ("apple", 2);
         m.Add ("mango", 3);
@@ -229,12 +229,12 @@ namespace {
         EXPECT_EQ (Keys (m), (V{"zebra", "mango", "kiwi"}));
 
         // copy on write: each copy keeps the order it had, and changes on its own
-        Mapping_InsertionOrderedHashTable<String, int> m2 = m;
+        SequencedMapping_HashTable<String, int> m2 = m;
         m2.Remove ("zebra");
         m2.Add ("fig", 5);
         EXPECT_EQ (Keys (m), (V{"zebra", "mango", "kiwi"}));
         EXPECT_EQ (Keys (m2), (V{"mango", "kiwi", "fig"}));
-        Mapping<String, int> asMapping = m2; // the archetype shares the rep - and its order
+        Mapping<String, int> asMapping = m2; // a Mapping shares the rep - and its order
         EXPECT_EQ (Keys (asMapping), (V{"mango", "kiwi", "fig"}));
 
         // CloneEmpty () keeps the backend: so RemoveAll () then adds, and Where (), keep order
@@ -254,7 +254,7 @@ namespace {
         EXPECT_EQ (m["kiwi"], 400);
 
         // an initializer_list with a key twice: the second value replaces the first, in its place
-        Mapping_InsertionOrderedHashTable<String, int> m3{{"b", 1}, {"a", 2}, {"b", 3}};
+        SequencedMapping_HashTable<String, int> m3{{"b", 1}, {"a", 2}, {"b", 3}};
         EXPECT_EQ (Keys (m3), (V{"b", "a"}));
         EXPECT_EQ (m3["b"], 3);
 
@@ -267,10 +267,10 @@ namespace {
         EXPECT_EQ (Keys (m3), (V{"b", "a", "c"}));
 
         // built directly as the data structure (no virtual call an add), then moved in
-        Mapping_InsertionOrderedHashTable<String, int>::INSERTION_ORDERED_HASHTABLE<> ht;
+        SequencedMapping_HashTable<String, int>::INSERTION_ORDERED_HASHTABLE<> ht;
         ht.Add ("y", 1);
         ht.Add ("x", 2);
-        Mapping_InsertionOrderedHashTable<String, int> m4{move (ht)};
+        SequencedMapping_HashTable<String, int> m4{move (ht)};
         EXPECT_EQ (Keys (m4), (V{"y", "x"}));
         EXPECT_EQ (m4["x"], 2);
         EXPECT_EQ (ht.size (), 0u); // moved from, it is empty - and usable
@@ -278,13 +278,13 @@ namespace {
         EXPECT_EQ (ht.size (), 1u);
     }
 
-    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Large_)
+    GTEST_TEST (Foundation_Containers_Mapping, SequencedMapping_HashTable_Large_)
     {
-        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Large_"};
+        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable_Large_"};
         using InsertionOrdered_::Keys;
-        constexpr int                               kN = 5000;
-        Mapping_InsertionOrderedHashTable<int, int> m;
-        vector<int>                                 order;
+        constexpr int                        kN = 5000;
+        SequencedMapping_HashTable<int, int> m;
+        vector<int>                          order;
         for (int i = 0; i < kN; ++i) {
             int key = (i * 7919) % kN; // 7919 is prime: every key in [0, kN) once, scrambled
             m.Add (key, -key);
@@ -313,22 +313,22 @@ namespace {
         EXPECT_EQ (Keys (m), order);
     }
 
-    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_AgainstModel_)
+    GTEST_TEST (Foundation_Containers_Mapping, SequencedMapping_HashTable_AgainstModel_)
     {
-        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_AgainstModel_"};
-        // the model: a vector in insertion order, changed as Mapping_InsertionOrderedHashTable promises to change
+        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable_AgainstModel_"};
+        // the model: a vector in insertion order, changed as SequencedMapping_HashTable promises to change
         using KVP      = KeyValuePair<int, int>;
         auto modelFind = [] (vector<KVP>& model, int key) {
             return find_if (model.begin (), model.end (), [=] (const KVP& kvp) { return kvp.fKey == key; });
         };
-        constexpr int kKeys = 40; // so the table grows past, and shrinks back below, kMaxUnindexed
-        mt19937       rng{1224};  // fixed, so a failure repeats
-        auto          randomBelow = [&] (size_t n) { return uniform_int_distribution<size_t>{0, n - 1}(rng); };
-        Mapping_InsertionOrderedHashTable<int, int> m;
-        vector<KVP>                                 model;
+        constexpr int                        kKeys = 40; // so the table grows past, and shrinks back below, kMaxUnindexed
+        mt19937                              rng{1224};  // fixed, so a failure repeats
+        auto                                 randomBelow = [&] (size_t n) { return uniform_int_distribution<size_t>{0, n - 1}(rng); };
+        SequencedMapping_HashTable<int, int> m;
+        vector<KVP>                          model;
         // a copy of m - sharing its rep until one changes - checked against the model as it was, so each change to m copies on write
-        optional<Mapping_InsertionOrderedHashTable<int, int>> snapshot;
-        vector<KVP>                                           snapshotModel;
+        optional<SequencedMapping_HashTable<int, int>> snapshot;
+        vector<KVP>                                    snapshotModel;
         for (int step = 0; step < 4000; ++step) {
             int key = static_cast<int> (randomBelow (kKeys));
             switch (randomBelow (12)) {
@@ -388,8 +388,8 @@ namespace {
                 } break;
                 case 10: {
                     // a copy changes on its own
-                    Mapping_InsertionOrderedHashTable<int, int> aCopy      = m;
-                    vector<KVP>                                 aCopyModel = model;
+                    SequencedMapping_HashTable<int, int> aCopy      = m;
+                    vector<KVP>                          aCopyModel = model;
                     aCopy.Add (kKeys, step);
                     aCopyModel.push_back (KVP{kKeys, step});
                     aCopy.RemoveIf (key);
@@ -427,15 +427,15 @@ namespace {
         }
     }
 
-    GTEST_TEST (Foundation_Containers_Mapping, Mapping_InsertionOrderedHashTable_Lifetimes_)
+    GTEST_TEST (Foundation_Containers_Mapping, SequencedMapping_HashTable_Lifetimes_)
     {
-        Debug::TraceContextBumper ctx{"{}::Mapping_InsertionOrderedHashTable_Lifetimes_"};
+        Debug::TraceContextBumper ctx{"{}::SequencedMapping_HashTable_Lifetimes_"};
         // each key and value destroyed exactly once: a removed one at once (a tombstone holds none), the rest by compaction,
         // copy on write, and the destructor
         using T                 = OnlyCopyableMoveable;
         const size_t liveBefore = T::GetTotalLiveCount ();
         {
-            Mapping_InsertionOrderedHashTable<T, T> m{InsertionOrdered_::AsIntsHasher<T>{}, AsIntsEqualsComparer<T>{}};
+            SequencedMapping_HashTable<T, T> m{InsertionOrdered_::AsIntsHasher<T>{}, AsIntsEqualsComparer<T>{}};
             for (size_t i = 0; i < 100; ++i) {
                 m.Add (i, i);
             }
@@ -444,7 +444,7 @@ namespace {
                 m.Remove (i);
             }
             EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 100);
-            Mapping_InsertionOrderedHashTable<T, T> aCopy = m;
+            SequencedMapping_HashTable<T, T> aCopy = m;
             aCopy.Add (1000, 1000); // copies the entries - tombstones too - before adding
             EXPECT_EQ (T::GetTotalLiveCount (), liveBefore + 202);
             for (size_t i = 1; i < 100; i += 4) {
@@ -583,7 +583,7 @@ namespace {
         };
         mTest (Mapping<int, int>{});
         mTest (Mapping_HashTable<int, int>{});
-        mTest (Mapping_InsertionOrderedHashTable<int, int>{});
+        mTest (SequencedMapping_HashTable<int, int>{});
         mTest (Mapping_LinkedList<int, int>{});
         mTest (Mapping_Array<int, int>{});
         mTest (SortedMapping_SkipList<int, int>{});
@@ -611,6 +611,12 @@ namespace {
             Mapping<string, int> m = mOrig;
             m.RetainAll (initializer_list<string>{"id"});
             EXPECT_TRUE (m.Keys ().SetEquals (initializer_list<string>{"id"}));
+        }
+        {
+            // a key given twice counts once: "c" goes
+            Mapping<string, int> m{{"a", 1}, {"b", 2}, {"c", 3}};
+            m.RetainAll (initializer_list<string>{"a", "a", "b"});
+            EXPECT_TRUE (m.Keys ().SetEquals (initializer_list<string>{"a", "b"}));
         }
     }
 }

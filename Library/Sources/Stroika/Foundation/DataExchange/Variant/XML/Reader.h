@@ -31,7 +31,7 @@ namespace Stroika::Foundation::DataExchange::Variant::XML {
      *  silently. A Binding says the rest: which members are attributes, what they are named, which are arrays however few
      *  elements a document has - and (Binding::fType) what type each value is.
      *
-     *  An object's members are in the order the document gives them (a Mapping_InsertionOrderedHashTable) - its attributes
+     *  An object's members are in the order the document gives them (a SequencedMapping_HashTable) - its attributes
      *  first, in no particular order (XML gives them none), then its child elements - so a document read with no Binding and
      *  written back keeps its order.
      *
