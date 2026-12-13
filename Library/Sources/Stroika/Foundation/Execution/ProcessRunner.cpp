@@ -780,9 +780,8 @@ namespace {
 
 #if qStroika_Platform_POSIX
 // @todo Good Candidate for REWRITE - this is a MESS!
-void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_>&            runneeDetails,
-                                           [[maybe_unused]] const optional<filesystem::path>& executable, const CommandLine& cmdLine,
-                                           const ProcessRunner::Options& options, const InputStream::Ptr<byte>& in,
+void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_>& runneeDetails, const optional<filesystem::path>& executable,
+                                           const CommandLine& cmdLine, const ProcessRunner::Options& options, const InputStream::Ptr<byte>& in,
                                            const OutputStream::Ptr<byte>& out, const OutputStream::Ptr<byte>& err)
 {
     optional<mode_t>   umask  = options.fChildUMask;
@@ -856,7 +855,8 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
 
     String2ContigArrayCStrs_<char> execDataArgs{
         cmdLine.GetArguments ().Map<Iterable<string>> ([] (auto si) { return si.AsNarrowSDKString (); })};
-    thisEXEPath_cstr = execDataArgs.fBytesBuffer.data ();
+    // the program run: executable, if given - else args[0], which is in either case the name the program sees as its argv[0]
+    thisEXEPath_cstr = executable ? executable->c_str () : execDataArgs.fBytesBuffer.data ();
     thisEXECArgv     = execDataArgs.fPtrsBuffer.data ();
 
     /*

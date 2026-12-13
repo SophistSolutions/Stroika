@@ -396,8 +396,8 @@ namespace Stroika::Foundation::Execution {
 
     private:
 #if qStroika_Platform_POSIX
-        static void Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_>&            runneeDetails,
-                                           [[maybe_unused]] const optional<filesystem::path>& executable, const CommandLine& cmdLine,
+        static void Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_>& runneeDetails,
+                                           const optional<filesystem::path>& executable, const CommandLine& cmdLine,
                                            const ProcessRunner::Options& options, const Streams::InputStream::Ptr<byte>& in,
                                            const Streams::OutputStream::Ptr<byte>& out, const Streams::OutputStream::Ptr<byte>& err);
 #elif qStroika_Platform_Windows

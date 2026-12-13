@@ -559,6 +559,46 @@ namespace {
     }
 }
 
+namespace {
+    // The program run is the executable given, where one is: args[0] is then only the name the program sees as its argv[0] -
+    // here, one naming no program at all
+    GTEST_TEST (Foundation_Execution_ProcessRunner, ExecutableGivenRuns_)
+    {
+        Debug::TraceContextBumper ctx{"ExecutableGivenRuns_"};
+#if qStroika_Platform_POSIX
+        // One named without a directory is looked for in the PATH - the child's, where Options::fEnvironment gives one. Each
+        // started both ways: by posix_spawn where it can, and - given a umask - by fork and exec.
+        IO::FileSystem::ScopedTmpDir dir{"ExecutableGivenRuns_"};
+        const filesystem::path       probe = static_cast<filesystem::path> (dir) / "stroika-executable-probe";
+        ofstream{probe} << "#!/bin/sh\necho found\n";
+        filesystem::permissions (probe, filesystem::perms::owner_all);
+        Sequence<filesystem::path> path = kPath ();
+        path += static_cast<filesystem::path> (dir);
+        for (optional<mode_t> umask : {optional<mode_t>{}, optional<mode_t>{022}}) {
+            auto run = [&] (const filesystem::path& executable, const Sequence<String>& args, const ProcessRunner::Options& options) {
+                try {
+                    return get<0> (ProcessRunner{executable, CommandLine{args}, options}.Run (""sv)).Trim ();
+                }
+                catch (...) {
+                    ADD_FAILURE () << "{} did not run (umask set: {}): {}"_f(executable, umask.has_value (), current_exception ());
+                    return String{};
+                }
+            };
+            // sh -c's script prints its $0 - sh's argv[0]
+            Sequence<String> shArgs{"stroika-no-such-program", "-c", "printf %s \"$0\""};
+            EXPECT_EQ (run ("/bin/sh", shArgs, {.fChildUMask = umask}), "stroika-no-such-program");
+            EXPECT_EQ (run ("sh", shArgs, {.fChildUMask = umask}), "stroika-no-such-program");
+            EXPECT_EQ (run (probe.filename (), {"stroika-no-such-program"}, {.fEnvironment = path, .fChildUMask = umask}), "found");
+        }
+#elif qStroika_Platform_Windows
+        optional<filesystem::path> cmd = FindExecutableInPath ("cmd.exe");
+        ASSERT_TRUE (cmd.has_value ());
+        auto [out, err] = ProcessRunner{*cmd, CommandLine{Sequence<String>{"stroika-no-such-program", "/c", "echo", "found"}}}.Run (""sv);
+        EXPECT_EQ (out.Trim (), "found");
+#endif
+    }
+}
+
 #if qStroika_Platform_Windows
 namespace {
     // A child's environment block is sorted by name, ignoring case, as Windows requires - whatever order the Mapping given
