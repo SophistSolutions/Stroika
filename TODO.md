@@ -34,6 +34,16 @@ Generally will track stuff here between releases
      for this.
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
+   - **Callers of the policy-free Iterable::Apply that need order, or share state** (LGP 2026-12-13): that overload's doc leaves
+     it free to choose any policy - parallel, or unsequenced (SIMD) - though today it runs eSeq (the @todo in Iterable.inl's
+     Apply); about 42 callers pass it a lambda, some depending on order (JSON Patch applies its operations in turn; String's
+     Join appends with separators, counting for the last pair) or writing unsynchronized state. Look at each: one that needs
+     order passes eSeq; one that only shares state - a counter - takes an atomic, or eSeq where that is simpler; not a lock,
+     which the unsequenced policies forbid. Find them with
+     `grep -rn -E '(\.|->|\b)Apply \(\[' Library/Sources Tools Samples | grep -v SequencePolicy`, plus lambdas passed by name.
+   - **Execution::SequencePolicy: consider ePreferParallel / eParallelCapable in place of ePar** (LGP 2026-12-13) - a caller
+     saying its function may run in parallel, the implementation choosing whether to; and then perhaps making eSeq the default
+     (the policy-free Apply runs eSeq today, but its doc leaves it free to choose).
 
 ## Watching
 
