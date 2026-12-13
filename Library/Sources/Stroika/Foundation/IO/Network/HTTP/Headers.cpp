@@ -369,7 +369,7 @@ Headers::Headers (const Iterable<pair<String, String>>& src)
     : Headers{}
 {
     for (const auto& kv : src) {
-        Set (kv.first, kv.second);
+        Add (kv.first, kv.second); // every line - a name repeated too
     }
 }
 
@@ -377,7 +377,7 @@ Headers::Headers (const Iterable<KeyValuePair<String, String>>& src)
     : Headers{}
 {
     for (const auto& kv : src) {
-        Set (kv.fKey, kv.fValue);
+        Add (kv.fKey, kv.fValue); // every line - a name repeated too
     }
 }
 
@@ -543,6 +543,18 @@ size_t Headers::Remove (const String& headerName, const String& value)
 void Headers::Add (const String& headerName, const String& value)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    // a list-valued header held in one field: a second line adds to its list - the lines combine (RFC 9110, 5.3; Cookie's with
+    // "; ", RFC 9113, 8.2.3) - not replaces it
+    for (string_view listHeader : {HeaderName::kAcceptEncoding, HeaderName::kCacheControl, HeaderName::kContentEncoding,
+                                   HeaderName::kCookie, HeaderName::kIfNoneMatch, HeaderName::kTransferEncoding, HeaderName::kVary}) {
+        if (kHeaderNameEqualsComparer (headerName, listHeader)) {
+            if (optional<String> prev = LookupOne (headerName)) {
+                Set (headerName, *prev + (listHeader == HeaderName::kCookie ? "; "sv : ", "sv) + value);
+                return;
+            }
+            break;
+        }
+    }
     if (UpdateBuiltin_ (AddOrSet::eAdd, headerName, value)) {
         return;
     }
@@ -636,7 +648,7 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fContentEncoding_ != nullopt) ? 1 : 0;
         }
-        this->contentEncoding = value ? ContentEncoding{*value} : optional<ContentEncoding>{};
+        this->contentEncoding = value ? ContentEncodings::Parse (*value) : optional<ContentEncodings>{};
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kContentLength)) {
@@ -658,6 +670,7 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
             *nRemovals = (value == nullopt and fCookieList_ != nullopt) ? 1 : 0;
         }
         fCookieList_ = value ? CookieList::Parse (*value) : optional<CookieList>{};
+        return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kDate)) {
         optional<Time::DateTime> useDT;
@@ -734,7 +747,8 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
                 fSetCookieList_ = cookieDetails;
             } break;
             case AddOrSet::eSet: {
-                fSetCookieList_ = value ? CookieList::Parse (*value) : optional<CookieList>{};
+                // one cookie - its attributes after ';' (RFC 6265, 4.1) - not a Cookie line's list of cookies
+                fSetCookieList_ = value ? CookieList{Sequence<Cookie>{Cookie::Parse (*value)}} : optional<CookieList>{};
             } break;
         }
         return true;
@@ -750,7 +764,8 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fVary_ != nullopt) ? 1 : 0;
         }
-        fVary_ = value ? Containers::Set<String>{value->Tokenize ({','})} : optional<Containers::Set<String>>{};
+        // a list's commas may have spaces or tabs around them (RFC 9110, 5.6.1)
+        fVary_ = value ? Containers::Set<String>{value->Tokenize ({',', ' ', '\t'})} : optional<Containers::Set<String>>{};
         return true;
     }
     return false;

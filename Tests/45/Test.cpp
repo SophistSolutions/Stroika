@@ -433,6 +433,44 @@ namespace {
         EXPECT_EQ (h.LookupAll ("Set-Cookie"sv).size (), 1u);
         EXPECT_EQ (h.LookupOne ("Set-Cookie"sv), "b=2"sv);
     }
+
+    /*
+     *  Set ("Set-Cookie", v) sets one cookie - its attributes after ';' - not a Cookie line's list of cookies; and Headers built
+     *  from lines keeps every line, a name repeated too
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_SetCookieLineIsOneCookie_)
+    {
+        Headers h;
+        h.Set ("Set-Cookie"sv, "sid=1; Path=/"sv);
+        EXPECT_EQ (h.LookupAll ("Set-Cookie"sv), (Sequence<String>{"sid=1; Path=/"}));
+        Headers fromLines{Sequence<KeyValuePair<String, String>>{{"Set-Cookie", "a=1; Path=/"}, {"Set-Cookie", "b=2"}, {"X-Zeta", "1"}, {"X-Zeta", "2"}}};
+        EXPECT_EQ (fromLines.LookupAll ("Set-Cookie"sv), (Sequence<String>{"a=1; Path=/", "b=2"}));
+        EXPECT_EQ (fromLines.LookupAll ("X-Zeta"sv), (Sequence<String>{"1", "2"}));
+    }
+
+    /*
+     *  A list-valued header Headers holds in one field takes each line's list: a second line adds to it, as RFC 9110 (5.3)
+     *  combines the lines (Cookie's with "; ", RFC 9113, 8.2.3) - and a Cookie line is kept once, not again among the others
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_ListValuedLinesCombine_)
+    {
+        Headers h;
+        h.Add ("Cache-Control"sv, "no-cache"sv);
+        h.Add ("Cache-Control"sv, "max-age=5"sv);
+        EXPECT_TRUE (h.cacheControl () == CacheControl::Parse ("no-cache, max-age=5"sv));
+        h.Set ("Vary"sv, "Accept-Encoding,  Origin"sv); // a list's commas may have spaces around them
+        EXPECT_TRUE (h.vary () == (Containers::Set<String>{"Accept-Encoding", "Origin"}));
+        h.Set ("Vary"sv, "Accept-Encoding"sv);
+        h.Add ("Vary"sv, "Origin"sv);
+        EXPECT_TRUE (h.vary () == (Containers::Set<String>{"Accept-Encoding", "Origin"}));
+        h.Set ("Content-Encoding"sv, "gzip, br"sv);
+        ASSERT_TRUE (h.contentEncoding ());
+        EXPECT_EQ (h.contentEncoding ()->size (), 2u);
+        h.Add ("Cookie"sv, "a=1"sv);
+        h.Add ("Cookie"sv, "b=2"sv);
+        EXPECT_EQ (h.LookupAll ("Cookie"sv), (Sequence<String>{"a=1; b=2"}));
+        EXPECT_EQ ((h.As<Sequence<KeyValuePair<String, String>>> ().Where ([] (const auto& l) { return l.fKey == "Cookie"sv; }).size ()), 1u);
+    }
 }
 
 namespace {
