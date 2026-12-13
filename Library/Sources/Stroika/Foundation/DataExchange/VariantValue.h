@@ -228,7 +228,7 @@ namespace Stroika::Foundation::DataExchange {
             eDateTime,
             eString,
             eArray,
-            eMap, // Mapping<String,VariantValue>
+            eMap, // Mapping<String,VariantValue> - its members in the order of the Mapping it was made from
         };
         friend constexpr Common::EnumBounds<Type> EnumBoundsOf (Type)
         {
@@ -281,6 +281,11 @@ namespace Stroika::Foundation::DataExchange {
          *        or 0 (with its sign), as static_cast<double> makes it. Before Stroika v3.0d26 it was held as a long double.
          *
          *  \note No constructor takes an optional: FromOptional () makes a VariantValue from one.
+         *
+         *  \note An object (eMap) keeps the Mapping it is made from, sharing it, so its members iterate in that Mapping's order -
+         *        a SequencedMapping's, the order added, as JSON::Reader and ObjectVariantMapper build them - and
+         *        As<Mapping<String, VariantValue>> () gives that Mapping back. It adds no order of its own: one made from a hashed
+         *        Mapping has none.
          */
         VariantValue () noexcept;
         VariantValue (nullopt_t) noexcept;
