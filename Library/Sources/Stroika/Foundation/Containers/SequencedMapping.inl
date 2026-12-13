@@ -146,5 +146,32 @@ namespace Stroika::Foundation::Containers {
                 forward<INCLUDE_PREDICATE> (includeIfTrue), RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
     }
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    template <typename CONTAINER_OF_KEYS>
+    inline auto SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const CONTAINER_OF_KEYS& includeKeys) const -> SequencedMapping
+    {
+        return Where ([=] (const KEY_TYPE& key) -> bool { return includeKeys.Contains (key); });
+    }
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    inline auto SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const initializer_list<KEY_TYPE>& includeKeys) const -> SequencedMapping
+    {
+        Iterable<KEY_TYPE> ik{includeKeys};
+        return Where ([=] (const KEY_TYPE& key) -> bool { return ik.Contains (key); });
+    }
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+    void SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::RetainAll (const ITERABLE_OF_KEY_TYPE& items)
+    {
+        // the keys to keep, in a clone of this rep - so compared, and looked up, as this one's
+        SequencedMapping keep{CloneEmptyRep_ ()};
+        for (const auto& key : items) {
+            if (auto v = this->Lookup (key)) {
+                keep.Add (key, *v);
+            }
+        }
+        if (keep.size () != this->size ()) {
+            *this = Where ([&] (const KEY_TYPE& key) -> bool { return keep.ContainsKey (key); }); // in this one's order, as Where's
+        }
+    }
 
 }

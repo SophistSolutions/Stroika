@@ -291,6 +291,31 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_Association, EqualsAndRetainAll_)
+    {
+        Debug::TraceContextBumper ctx{"{}::EqualsAndRetainAll_"};
+        // equal: the same key-value pairs, each as many times - their values compared, not only their keys
+        EXPECT_NE ((Association<int, int>{{1, 1}, {2, 2}}), (Association<int, int>{{1, 2}, {2, 1}}));
+        EXPECT_EQ ((Association<int, int>{{1, 1}, {2, 2}, {1, 3}}), (Association<int, int>{Association_Array<int, int>{{1, 3}, {2, 2}, {1, 1}}}));
+        // RetainAll given more keys than elements (so rebuilding the association): a key given twice is kept once
+        Association<int, int> m{{1, 10}, {2, 20}};
+        m.RetainAll (initializer_list<int>{1, 1, 3});
+        EXPECT_EQ (m, (Association<int, int>{{1, 10}}));
+    }
+    GTEST_TEST (Foundation_Containers_Association, WithKeys_KeepsKeyComparer_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WithKeys_KeepsKeyComparer_"};
+        using Characters::String;
+        // the result is a clone of this one's rep, so its keys compare as this one's do
+        Association<String, int> a{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Apple", 1}, {"kiwi", 2}}};
+        for (Association<String, int> r : {a.WithKeys ({"Apple"}), a.WithKeys (Iterable<String>{"Apple"})}) {
+            EXPECT_TRUE (r.ContainsKey ("APPLE"));
+            EXPECT_FALSE (r.ContainsKey ("kiwi"));
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_Association, CTORWithComparerAndContainer)
     {
         Debug::TraceContextBumper ctx{"{}::CTORWithComparerAndContainer"};

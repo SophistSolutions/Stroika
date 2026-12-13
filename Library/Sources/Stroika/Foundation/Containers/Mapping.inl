@@ -360,7 +360,7 @@ namespace Stroika::Foundation::Containers {
         else {
             // Algorithm COMP COMPLEXITY apx= O(Items-N) * O(LOG(THIS_LEN-N)) - assuming tree style org for map, or O(1) if hashtable - bad estimate ignores cost of adds
             // Fall thru, and just recreate the mapping: the keys to keep (in a clone of this rep, so looked up as fast as this one's),
-            // then this one's elements among them - in this one's order, not items' (as a SequencedMapping promises)
+            // then this one's elements among them - so each keeps its key as stored, not as items spells it
             Mapping keep{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
             for (const auto& key2Keep : items) {
                 if (auto l = this->Lookup (key2Keep)) {
@@ -369,6 +369,8 @@ namespace Stroika::Foundation::Containers {
             }
             // if nothing changed, we can just make no changes
             if (thisSize != keep.size ()) {
+                // the same as this->RemoveAll ([&] (const value_type& kvp) { return not keep.ContainsKey (kvp.fKey); }), but generally
+                // faster: an Add is cheap in any backend, where an erase in an array or a linked list costs up to its size
                 Mapping result{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
                 for (const value_type& kvp : *this) {
                     if (keep.ContainsKey (kvp.fKey)) {
@@ -425,7 +427,7 @@ namespace Stroika::Foundation::Containers {
     inline auto Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const initializer_list<key_type>& includeKeys) const -> ArchetypeContainerType
     {
         Iterable<key_type> ik{includeKeys};
-        return inherited::Where ([=] (const ArgByValueType<value_type>& kvp) { return ik.Contains (kvp.fKey); }, ArchetypeContainerType{});
+        return Where ([=] (const ArgByValueType<value_type>& kvp) { return ik.Contains (kvp.fKey); }); // a clone of this rep, as Where's
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename CONTAINER_OF_Key_T>

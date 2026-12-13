@@ -119,6 +119,20 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_Mapping, WithKeys_KeepsKeyComparer_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WithKeys_KeepsKeyComparer_"};
+        using Characters::String;
+        // the result is a clone of this one's rep, so its keys compare as this one's do
+        Mapping<String, int> m{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Apple", 1}, {"kiwi", 2}}};
+        for (Mapping<String, int> r : {m.WithKeys ({"Apple"}), m.WithKeys (Iterable<String>{"Apple"})}) {
+            EXPECT_TRUE (r.ContainsKey ("APPLE"));
+            EXPECT_FALSE (r.ContainsKey ("kiwi"));
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_Mapping, FACTORY_DEFAULT)
     {
         Debug::TraceContextBumper ctx{"{}::FACTORY_DEFAULT"};

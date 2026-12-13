@@ -477,7 +477,7 @@ namespace Stroika::Foundation::Containers {
          *  Remove all items from this container UNLESS they are in the argument set to RetainAll().
          *
          *  This restricts the 'Keys' list of Mapping to the argument data, but preserving
-         *  any associations. Those kept keep their order (as a SequencedMapping promises).
+         *  any associations.
          *
          *  \note   Java comparison
          *          mapping.keySet.retainAll (collection);

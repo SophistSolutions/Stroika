@@ -799,7 +799,8 @@ namespace Stroika::Foundation::Traversal {
          *
          *  This returns either an Iterable<T>, or a concrete container (provided template argument). If returning
          *  just an Iterable<T>, then the result is lazy evaluated. If a concrete container is provided, its fully constructed
-         *  when Where returns.
+         *  when Where returns - the elements added to it in this one's iteration order, so a container that keeps the order its
+         *  elements were added in (a Sequence, a SequencedMapping) keeps this one's.
          *
          *  \par Example Usage
          *      \code
@@ -871,7 +872,7 @@ namespace Stroika::Foundation::Traversal {
          *          from 'this' Iterable<>'.
          * 
          *          The overloads returning RESULT_CONTAINER DO however immediately construct RESULT_CONTAINER, and fill it in the the result
-         *          of traversal before Map () returns.
+         *          of traversal before Map () returns - added in this one's iteration order, as Where's.
          * 
          *  \note   This can be used to filter data, but if that is the only goal, 'Where' is a better choice. If the argument function
          *          returns optional<THE RETURN TYPE> - then only accumulate those that are returned with has_value () (so also can be used to filter).

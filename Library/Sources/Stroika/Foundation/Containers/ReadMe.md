@@ -99,7 +99,7 @@ For example, a Stack\<T>, or Set\<T>, or Sequence\<T>. Unlike std c++ container 
 - [Association\<KEY_TYPE, VALUE_TYPE>](Association.h)
   - Allows for the association of two elements: a key and one or more associated values
   - Similar to Mapping<> - except multi-valued (like std::multimap)
-  - Supported backends: [Array](Concrete/Association_Array.h), [LinkedList](Concrete/Association_LinkedList.h), [SkipList](Concrete/SortedAssociation_SkipList.h), [std::multimap](Concrete/SortedAssociation_stdmultimap.h)
+  - Supported backends: [Array](Concrete/Association_Array.h), [Array, insertion-ordered](Concrete/SequencedAssociation_Array.h), [LinkedList](Concrete/Association_LinkedList.h), [SkipList](Concrete/SortedAssociation_SkipList.h), [std::multimap](Concrete/SortedAssociation_stdmultimap.h)
 - [Bijection\<DOMAIN_TYPE, RANGE_TYPE>](Bijection.h)
   - Bijection allows for the bijective (1-1) association of two elements
   - Supported backends: [LinkedList](Concrete/Bijection_LinkedList.h)
@@ -130,6 +130,9 @@ For example, a Stack\<T>, or Set\<T>, or Sequence\<T>. Unlike std c++ container 
 - [Sequence\<T>](Sequence.h)
   - A generalization of a vector: a container whose elements are keyed by the natural numbers.
   - Supported backends: [Array](Concrete/Sequence_Array.h), [DoublyLinkedList](Concrete/Sequence_DoublyLinkedList.h), [LinkedList](Concrete/Sequence_LinkedList.h), [std::vector](Concrete/Sequence_stdvector.h)
+- [SequencedAssociation\<KEY_TYPE, VALUE_TYPE>](SequencedAssociation.h)
+  - See Association; but iterates in the order its elements were added - its order is its contract, as a SortedAssociation's is its keys' order
+  - Supported backends: [Array](Concrete/SequencedAssociation_Array.h)
 - [SequencedMapping\<KEY_TYPE, VALUE_TYPE>](SequencedMapping.h)
   - See Mapping; but iterates in the order its keys were added - its order is its contract, as a SortedMapping's is its keys' order
   - Supported backends: [HashTable](Concrete/SequencedMapping_HashTable.h)

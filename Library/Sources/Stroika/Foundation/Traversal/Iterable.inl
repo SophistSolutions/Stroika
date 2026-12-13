@@ -601,11 +601,13 @@ namespace Stroika::Foundation::Traversal {
         else {
             Require (emptyResult.empty ());
             RESULT_CONTAINER result = forward<RESULT_CONTAINER> (emptyResult);
-            this->Apply ([&result, &includeIfTrue] (ArgByValueType<T> arg) {
-                if (includeIfTrue (arg)) {
-                    Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&result, arg);
-                }
-            });
+            this->Apply (
+                [&result, &includeIfTrue] (ArgByValueType<T> arg) {
+                    if (includeIfTrue (arg)) {
+                        Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&result, arg);
+                    }
+                },
+                Execution::SequencePolicy::eSeq); // one thread, in iteration order (as documented)
             return result;
         }
     }
@@ -743,16 +745,18 @@ namespace Stroika::Foundation::Traversal {
             if constexpr (not kOptionalExtractor_ and requires (RESULT_CONTAINER p) { p.reserve (3u); }) {
                 c.reserve (this->size ());
             }
-            this->Apply ([&c, &elementMapper] (ArgByValueType<T> arg) {
-                if constexpr (kOptionalExtractor_) {
-                    if (auto oarg = elementMapper (arg)) {
-                        Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&c, *oarg);
+            this->Apply (
+                [&c, &elementMapper] (ArgByValueType<T> arg) {
+                    if constexpr (kOptionalExtractor_) {
+                        if (auto oarg = elementMapper (arg)) {
+                            Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&c, *oarg);
+                        }
                     }
-                }
-                else {
-                    Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&c, elementMapper (arg));
-                }
-            });
+                    else {
+                        Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&c, elementMapper (arg));
+                    }
+                },
+                Execution::SequencePolicy::eSeq); // one thread, in iteration order (as documented)
             return c;
         }
     }
@@ -1311,10 +1315,12 @@ namespace Stroika::Foundation::Traversal {
     inline size_t Iterable<T>::Count (const function<bool (ArgByValueType<T>)>& includeIfTrue) const
     {
         size_t cnt{};
-        Apply ([&] (ArgByValueType<T> a) {
-            if (includeIfTrue (a))
-                ++cnt;
-        });
+        Apply (
+            [&] (ArgByValueType<T> a) {
+                if (includeIfTrue (a))
+                    ++cnt;
+            },
+            Execution::SequencePolicy::eSeq); // cnt is not synchronized
         Ensure (cnt == Where (includeIfTrue).size ());
         return cnt;
     }

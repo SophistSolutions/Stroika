@@ -56,7 +56,8 @@ namespace Stroika::Foundation::Containers {
     /**
      *  \brief An Association pairs key values with (possibly multiple or none) mapped_type values. Like Mapping<>, but allowing multiple items associated with 'key'
      * 
-     *  @see    SortedAssociation<Key,T>
+     *  @see    SequencedAssociation<Key,T> - an Association that iterates in the order its elements were added
+     *  @see    SortedAssociation<Key,T> - an Association that iterates in its keys' order
      *
      *  @aliases MultiMap
      * 
@@ -72,6 +73,7 @@ namespace Stroika::Foundation::Containers {
      *  \em Concrete Implementations:
      *      o   @see Concrete::Association_Array<>
      *      o   @see Concrete::Association_LinkedList<>
+     *      o   @see Concrete::SequencedAssociation_Array<>
      *      o   @see Concrete::SortedAssociation_stdmap<>
      *      o   @see Concrete::SortedAssociation_SkipList<>
      *

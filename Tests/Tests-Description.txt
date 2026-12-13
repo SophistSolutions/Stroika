@@ -58,3 +58,4 @@
 [58]	Frameworks::UPnP
 [59]	Frameworks::WebServer
 [60]	Frameworks::WebService
+[61]	Foundation::Containers::SequencedAssociation

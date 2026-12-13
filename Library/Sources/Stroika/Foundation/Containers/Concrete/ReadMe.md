@@ -35,6 +35,7 @@ This folder contains all the Stroika Library Foundation::Containers::Concrete so
   - [Sequence_DoublyLinkedList](Sequence_DoublyLinkedList.h)
   - [Sequence_LinkedList](Sequence_LinkedList.h)
   - [Sequence_stdvector](Sequence_stdvector.h)
+  - [SequencedAssociation_Array](SequencedAssociation_Array.h)
   - [SequencedMapping_HashTable](SequencedMapping_HashTable.h)
   - [Set_Array](Set_Array.h)
   - [Set_LinkedList](Set_LinkedList.h)

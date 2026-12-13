@@ -32,7 +32,7 @@ namespace Stroika::Foundation::Containers {
      *          goes last. Update (iterator, value) changes a value in place.
      *      o   A copy keeps the order - so does a Mapping assigned from a SequencedMapping, which shares its representation.
      *      o   Built from an iterable, an iterator range or an initializer_list, a SequencedMapping takes their order (a key given
-     *          twice keeps its first place, with its last value). Where () and Map () give one in this one's order.
+     *          twice keeps its first place, with its last value). Where (), Map () and WithKeys () give one in this one's order.
      *
      *  Choose it over a Mapping where the order is seen - by a person, or by a peer: a file, a query string, a document read and
      *  written back; and over a SortedMapping where that order is the writer's, not the keys'.
@@ -40,12 +40,16 @@ namespace Stroika::Foundation::Containers {
      *  @aliases LinkedHashMap and SequencedMap (Java), dict (Python 3.7 and later), IndexMap (Rust)
      *
      *  @see    Mapping<Key,T>
+     *  @see    SequencedAssociation<Key,T> - a key may hold several values
      *  @see    SortedMapping<Key,T>
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      *
      *  \note   See <a href="./ReadMe.md">ReadMe.md</a> for common features of all Stroika containers (especially
      *          constructors, iterators, etc)
+     *
+     *  \note   TODO: no re-ordering or access by position yet (an O(1) Last, GetAt/IndexOf, MoveToEnd, insert before) - deferred until a
+     *          caller needs one: @see https://github.com/SophistSolutions/Stroika/issues/1350
      *
      *  \em Concrete Implementations:
      *      o   @see Concrete::SequencedMapping_HashTable<>
@@ -156,6 +160,23 @@ namespace Stroika::Foundation::Containers {
         template <derived_from<Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>> RESULT_CONTAINER = SequencedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>, typename INCLUDE_PREDICATE>
         nonvirtual RESULT_CONTAINER Where (INCLUDE_PREDICATE&& includeIfTrue) const
             requires (predicate<INCLUDE_PREDICATE, KEY_TYPE> or predicate<INCLUDE_PREDICATE, KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>);
+
+    public:
+        /**
+         *  \brief subset of this SequencedMapping whose keys are in includeKeys, in this one's order
+         *
+         *  As Mapping's WithKeys, but a SequencedMapping - a clone of this rep (its backend and comparer).
+         */
+        template <typename CONTAINER_OF_KEYS>
+        nonvirtual SequencedMapping WithKeys (const CONTAINER_OF_KEYS& includeKeys) const;
+        nonvirtual SequencedMapping WithKeys (const initializer_list<KEY_TYPE>& includeKeys) const; ///< \brief subset of this SequencedMapping whose keys are in includeKeys, in this one's order
+
+    public:
+        /**
+         *  \brief As Mapping's RetainAll - removes the elements whose keys are not in items - and those kept keep their order
+         */
+        template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+        nonvirtual void RetainAll (const ITERABLE_OF_KEY_TYPE& items);
 
     protected:
         /**

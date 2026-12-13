@@ -343,21 +343,25 @@ namespace Stroika::Foundation::Containers {
             }
         }
         else {
-            // just recreate the association
-            Association result = Association{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
-            size_t      nAdds{0};
-            for (auto key2Keep : items) {
-                for (auto li : this->Lookup (key2Keep)) {
-                    result.Add (key2Keep, li);
-                    ++nAdds;
+            // just recreate the association: the keys to keep - one element each, in a clone of this rep, so looked up as fast as
+            // this one's - then this one's elements among them: every element of each key kept, its key as stored, not as items spells it
+            Association keep{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
+            for (const auto& key2Keep : items) {
+                if (auto v = this->LookupOne (key2Keep); v and not keep.ContainsKey (key2Keep)) {
+                    keep.Add (key2Keep, *v);
+                }
+            }
+            // the same as this->RemoveAll ([&] (const value_type& kvp) { return not keep.ContainsKey (kvp.fKey); }), but generally
+            // faster: an Add is cheap in any backend, where an erase in an array or a linked list costs up to its size
+            Association result{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()};
+            for (const value_type& kvp : *this) {
+                if (keep.ContainsKey (kvp.fKey)) {
+                    result.Add (kvp);
                 }
             }
             // if nothing changed, we can just make no changes
-            if (thisSize != nAdds) {
+            if (thisSize != result.size ()) {
                 *this = result;
-            }
-            else {
-                Assert (*this == result); // so why assign?
             }
         }
     }
@@ -407,7 +411,7 @@ namespace Stroika::Foundation::Containers {
     auto Association<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const initializer_list<key_type>& includeKeys) const -> ArchetypeContainerType
     {
         Iterable<key_type> ik{includeKeys};
-        return inherited::Where ([=] (const ArgByValueType<value_type>& kvp) { return ik.Contains (kvp.fKey); }, ArchetypeContainerType{});
+        return Where ([=] (const ArgByValueType<value_type>& kvp) { return ik.Contains (kvp.fKey); }); // a clone of this rep, as Where's
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename CONTAINER_OF_Key_T>
@@ -563,7 +567,7 @@ namespace Stroika::Foundation::Containers {
         // note this is extremely expensive. We should find a better algorithm...
         auto keyEqualsComparer = lhs.GetKeyEqualsComparer (); // arbitrarily select left side key equals comparer
         return lhs.MultiSetEquals (rhs, Common::DeclareEqualsComparer ([&] (const value_type& lhs, const value_type& rhs) {
-                                       return keyEqualsComparer (lhs.fKey, rhs.fKey) and fValueEqualsComparer (lhs.fKey, rhs.fKey);
+                                       return keyEqualsComparer (lhs.fKey, rhs.fKey) and fValueEqualsComparer (lhs.fValue, rhs.fValue);
                                    }));
     }
 

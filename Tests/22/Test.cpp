@@ -242,6 +242,19 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_SequencedMapping, Contract_WithKeys_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Contract_WithKeys_"};
+        // a SequencedMapping, in this one's order, not the argument's
+        SequencedMapping<String, int> m{{"zebra", 1}, {"apple", 2}, {"mango", 3}, {"kiwi", 4}};
+        static_assert (same_as<decltype (m.WithKeys ({"kiwi"})), SequencedMapping<String, int>>);
+        static_assert (same_as<decltype (m.WithKeys (Iterable<String>{"kiwi"})), SequencedMapping<String, int>>);
+        EXPECT_EQ (Keys_ (m.WithKeys ({"kiwi", "mango", "zebra"})), (V_{"zebra", "mango", "kiwi"}));
+        EXPECT_EQ (Keys_ (m.WithKeys (Iterable<String>{"kiwi", "mango", "zebra"})), (V_{"zebra", "mango", "kiwi"}));
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_SequencedMapping, CLEANUP)
     {
         EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check
