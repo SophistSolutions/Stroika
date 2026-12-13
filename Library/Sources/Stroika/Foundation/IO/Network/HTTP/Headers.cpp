@@ -491,11 +491,7 @@ optional<String> Headers::LookupOne (const String& name) const
         return fVary_ ? String::Join (*fVary_) : optional<String>{};
     }
     else {
-        // should switch to new non-existent class Association here - and use that...more efficient -
-        if (auto ri = fExtraHeaders_.Find ([&] (const auto& i) { return kHeaderNameEqualsComparer (name, i.fKey); })) {
-            return ri->fValue;
-        }
-        return nullopt;
+        return fExtraHeaders_.LookupOne (name); // the first line of that name
     }
 }
 
@@ -518,13 +514,7 @@ Sequence<String> Headers::LookupAll (const String& name) const
         return Sequence<String>{};
     }
     else {
-        Sequence<String> result;
-        for (const auto& i : fExtraHeaders_) {
-            if (kHeaderNameEqualsComparer (name, i.fKey)) {
-                result.Append (i.fValue);
-            }
-        }
-        return result;
+        return Sequence<String>{fExtraHeaders_.Lookup (name)}; // in the order added
     }
 }
 
@@ -556,7 +546,7 @@ void Headers::Add (const String& headerName, const String& value)
     if (UpdateBuiltin_ (AddOrSet::eAdd, headerName, value)) {
         return;
     }
-    fExtraHeaders_.Append ({headerName, value});
+    fExtraHeaders_.Add (headerName, value);
 }
 
 void Headers::AddAll (const Headers& headers)
@@ -771,7 +761,7 @@ void Headers::SetExtras_ (const String& headerName, const optional<String>& valu
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     fExtraHeaders_.RemoveAll ([=] (const auto& i) { return kHeaderNameEqualsComparer (i.fKey, headerName); });
     if (value) {
-        fExtraHeaders_.Append ({headerName, *value});
+        fExtraHeaders_.Add (headerName, *value);
     }
 }
 

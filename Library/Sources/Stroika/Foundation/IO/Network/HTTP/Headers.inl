@@ -38,7 +38,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline bool Headers::operator== (const Headers& rhs) const
     {
         // each side's lines sorted by name - stably, so one name's lines keep their order - so only the order of one name's lines matters
-        auto byName = [] (const Sequence<KeyValuePair<String, String>>& lines) {
+        auto byName = [] (const Iterable<KeyValuePair<String, String>>& lines) {
             return lines.OrderBy ([] (const KeyValuePair<String, String>& l, const KeyValuePair<String, String>& r) {
                 return kHeaderNameInOrderComparer (l.fKey, r.fKey);
             });

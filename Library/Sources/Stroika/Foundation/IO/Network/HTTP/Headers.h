@@ -14,6 +14,7 @@
 #include "Stroika/Foundation/Containers/Collection.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Containers/SequencedAssociation.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaType.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
@@ -492,12 +493,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         // Could have properties lookup once when loading and store here. Or could have
         // them dynamically lookup in fExtraHeaders_. Just put the ones here in special variables
         // that are very commonly checked for, so their check/update will be a bit quicker.
-        // The others are a Sequence: in the order added, which lines of one name must keep (RFC 9110, 5.3).
-        Sequence<KeyValuePair<String, String>> fExtraHeaders_;
-        optional<String>                       fAuthorization_;
-        optional<ContentEncodings>             fAcceptEncodings_; // request header only
-        optional<CacheControl>                 fCacheControl_;
-        optional<ContentEncodings>             fContentEncoding_;
+        // The others in the order added, which lines of one name must keep (RFC 9110, 5.3); names compared as HTTP compares them.
+        Containers::SequencedAssociation<String, String> fExtraHeaders_{kHeaderNameEqualsComparer};
+        optional<String>                                 fAuthorization_;
+        optional<ContentEncodings>                       fAcceptEncodings_; // request header only
+        optional<CacheControl>                           fCacheControl_;
+        optional<ContentEncodings>                       fContentEncoding_;
         optional<uint64_t> fContentLength_; // must access through property to access extended property handlers (except root getter/setter)
         optional<InternetMediaType> fContentType_;
         optional<CookieList>        fCookieList_; // store optional cuz often missing, and faster init
