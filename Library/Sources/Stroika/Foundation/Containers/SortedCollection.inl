@@ -3,6 +3,7 @@
  */
 
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Cast.h"
 
 #include "Stroika/Foundation/Containers/Factory/SortedCollection_Factory.h"
 
@@ -101,6 +102,12 @@ namespace Stroika::Foundation::Containers {
         }
     }
     template <typename T>
+    inline auto SortedCollection<T>::CloneEmptyRep_ () const -> shared_ptr<_IRep>
+    {
+        // a clone of a SortedCollection's rep is one too (_AssertRepValidType)
+        return Debug::UncheckedDynamicPointerCast<_IRep> (_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ());
+    }
+    template <typename T>
     inline auto SortedCollection<T>::GetInOrderComparer () const -> ElementInOrderComparerType
     {
         return Common::InOrderComparerAdapter<T, ElementThreeWayComparerType>{
@@ -128,9 +135,8 @@ namespace Stroika::Foundation::Containers {
                   convertible_to<invoke_result_t<ELEMENT_MAPPER, T>, optional<typename RESULT_CONTAINER::value_type>>)
     {
         if constexpr (same_as<RESULT_CONTAINER, SortedCollection>) {
-            // clone the rep so we retain the ordering function etc
-            return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper),
-                                                              RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+            // a clone of this rep keeps its comparer and backend; Iterable's Map, since Collection's takes no result container
+            return Iterable<T>::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper), RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
         else {
             return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper)); // default inherited interpretation
@@ -141,9 +147,8 @@ namespace Stroika::Foundation::Containers {
     inline RESULT_CONTAINER SortedCollection<T>::Where (INCLUDE_PREDICATE&& includeIfTrue) const
     {
         if constexpr (same_as<RESULT_CONTAINER, SortedCollection>) {
-            // clone the rep so we retain the ordering function etc
-            return inherited::template Where<RESULT_CONTAINER> (
-                forward<INCLUDE_PREDICATE> (includeIfTrue), RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+            // a clone of this rep keeps its comparer and backend; Iterable's Where, since Collection's takes no result container
+            return Iterable<T>::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue), RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
         else {
             return inherited::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue)); // default inherited interpretation

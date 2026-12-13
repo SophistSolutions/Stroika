@@ -7,6 +7,7 @@
 
 #include <iostream>
 #include <sstream>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
@@ -117,6 +118,27 @@ namespace {
         SortedMapping<int, int> ms{m};
         EXPECT_EQ (ms.size (), 2u);
         EXPECT_EQ (*ms.begin (), (pair<int, int>{1, 2}));
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedMapping, sorted by this one's comparer
+    GTEST_TEST (Foundation_Containers_SortedMapping, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        using KVP = KeyValuePair<int, int>;
+        SortedMapping<int, int> m{greater<int>{}};
+        m.Add (1, 10);
+        m.Add (2, 20);
+        m.Add (3, 30);
+        SortedMapping<int, int> odd = m.Where ([] (const KVP& kvp) { return kvp.fKey % 2 == 1; });
+        EXPECT_EQ (odd.Keys ().As<vector<int>> (), (vector<int>{3, 1}));
+        SortedMapping<int, int> not2 = m.Where ([] (int key) { return key != 2; });
+        EXPECT_EQ (not2.Keys ().As<vector<int>> (), (vector<int>{3, 1}));
+        // negated keys, sorted again by the comparer: largest first
+        SortedMapping<int, int> negated = m.Map ([] (const KVP& kvp) { return KVP{-kvp.fKey, kvp.fValue}; });
+        EXPECT_EQ (negated.Keys ().As<vector<int>> (), (vector<int>{-1, -2, -3}));
+        EXPECT_EQ (negated.MappedValues ().As<vector<int>> (), (vector<int>{10, 20, 30}));
     }
 }
 

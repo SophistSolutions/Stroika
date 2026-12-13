@@ -5,6 +5,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/SortedCollection.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
@@ -197,6 +198,20 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"{}::Test6_SortedCollection_NoDefaultSortFunctionExplicitOne_"};
         Test6_SortedCollection_NoDefaultSortFunctionExplicitOne_::DoIt ();
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedCollection, sorted by this one's comparer
+    GTEST_TEST (Foundation_Containers_SortedCollection, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        SortedCollection<int>     c{greater<int>{}, {1, 2, 2, 3}};
+        SortedCollection<int>     odd = c.Where ([] (int i) { return i % 2 == 1; });
+        EXPECT_EQ (odd.As<vector<int>> (), (vector<int>{3, 1}));
+        // negated, sorted again by the comparer: largest first
+        SortedCollection<int> negated = c.Map ([] (int i) { return -i; });
+        EXPECT_EQ (negated.As<vector<int>> (), (vector<int>{-1, -2, -2, -3}));
     }
 }
 

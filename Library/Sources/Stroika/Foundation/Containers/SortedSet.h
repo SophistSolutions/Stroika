@@ -187,6 +187,9 @@ namespace Stroika::Foundation::Containers {
 
     protected:
         nonvirtual void _AssertRepValidType () const;
+
+    private:
+        nonvirtual shared_ptr<_IRep> CloneEmptyRep_ () const;
     };
 
     /**

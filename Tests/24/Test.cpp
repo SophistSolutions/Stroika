@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/Concrete/SortedAssociation_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedAssociation_stdmultimap.h"
@@ -114,6 +115,27 @@ namespace {
         SortedAssociation<int, int> ms{m};
         EXPECT_EQ (ms.size (), 2u);
         EXPECT_TRUE ((*ms.begin () == pair<int, int>{1, 2}));
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedAssociation, sorted by this one's comparer
+    GTEST_TEST (Foundation_Containers_SortedAssociation, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        using KVP = KeyValuePair<int, int>;
+        SortedAssociation<int, int> a{greater<int>{}};
+        a.Add (1, 10);
+        a.Add (2, 20);
+        a.Add (3, 30);
+        SortedAssociation<int, int> odd = a.Where ([] (const KVP& kvp) { return kvp.fKey % 2 == 1; });
+        EXPECT_EQ (odd.Keys ().As<vector<int>> (), (vector<int>{3, 1}));
+        SortedAssociation<int, int> not2 = a.Where ([] (int key) { return key != 2; });
+        EXPECT_EQ (not2.Keys ().As<vector<int>> (), (vector<int>{3, 1}));
+        // negated keys, sorted again by the comparer: largest first
+        SortedAssociation<int, int> negated = a.Map ([] (const KVP& kvp) { return KVP{-kvp.fKey, kvp.fValue}; });
+        EXPECT_EQ (negated.Keys ().As<vector<int>> (), (vector<int>{-1, -2, -3}));
+        EXPECT_EQ (negated.MappedValues ().As<vector<int>> (), (vector<int>{10, 20, 30}));
     }
 }
 

@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/Concrete/SortedMultiSet_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMultiSet_stdmap.h"
@@ -100,6 +101,20 @@ namespace {
         DoTestForConcreteContainer_<SortedMultiSet_SkipList<OnlyCopyableMoveable>> (
             CommonTests::MultiSetTests::DEFAULT_TESTING_SCHEMA<SortedMultiSet<OnlyCopyableMoveable>, AsIntsEqualsComparer<OnlyCopyableMoveable>, decltype (msFactory)> (
                 msFactory));
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedMultiSet, sorted by this one's comparer
+    GTEST_TEST (Foundation_Containers_SortedMultiSet, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        SortedMultiSet<int>       s{greater<int>{}, {1, 2, 2, 3}};
+        SortedMultiSet<int>       once = s.Where ([] (const CountedValue<int>& cv) { return cv.fCount == 1; });
+        EXPECT_EQ (once.Elements ().As<vector<int>> (), (vector<int>{3, 1}));
+        // negated, sorted again by the comparer: largest first
+        SortedMultiSet<int> negated = s.Map ([] (const CountedValue<int>& cv) { return CountedValue<int>{-cv.fValue, cv.fCount}; });
+        EXPECT_EQ (negated.Elements ().As<vector<int>> (), (vector<int>{-1, -2, -2, -3}));
     }
 }
 

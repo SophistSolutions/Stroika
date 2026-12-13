@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Containers/Concrete/SortedKeyedCollection_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedKeyedCollection_stdset.h"
@@ -66,6 +67,26 @@ namespace {
             [] () { return Concrete::SortedKeyedCollection_SkipList<T1, int, T1_Traits>{T1_Key_Extractor{}}; }, [] (auto) {});
         CommonTests::KeyedCollectionTests::SimpleKeyedCollectionTest_TestBasics (
             [] () { return Concrete::SortedKeyedCollection_SkipList<T1, int, T1_Traits>{}; }, [] (auto) {});
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedKeyedCollection, sorted by this one's key comparer
+    GTEST_TEST (Foundation_Containers_SortedKeyedCollection, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        auto                      keys = [] (const SortedKeyedCollection<T1, int, T1_Traits>& c) {
+            return c.Map<vector<int>> ([] (const T1& t) { return t.key; });
+        };
+        SortedKeyedCollection<T1, int, T1_Traits> c{greater<int>{}};
+        c.Add (T1{1, 10});
+        c.Add (T1{2, 20});
+        c.Add (T1{3, 30});
+        SortedKeyedCollection<T1, int, T1_Traits> odd = c.Where ([] (const T1& t) { return t.key % 2 == 1; });
+        EXPECT_EQ (keys (odd), (vector<int>{3, 1}));
+        // negated keys, sorted again by the comparer: largest first
+        SortedKeyedCollection<T1, int, T1_Traits> negated = c.Map ([] (const T1& t) { return T1{-t.key, t.value}; });
+        EXPECT_EQ (keys (negated), (vector<int>{-1, -2, -3}));
     }
 }
 

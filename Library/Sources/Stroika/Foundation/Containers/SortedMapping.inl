@@ -4,6 +4,7 @@
 
 #include "Stroika/Foundation/Containers/Factory/SortedMapping_Factory.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Cast.h"
 
 namespace Stroika::Foundation::Containers {
 
@@ -103,6 +104,12 @@ namespace Stroika::Foundation::Containers {
         }
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
+    inline auto SortedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::CloneEmptyRep_ () const -> shared_ptr<_IRep>
+    {
+        // a clone of a SortedMapping's rep is one too (_AssertRepValidType)
+        return Debug::UncheckedDynamicPointerCast<_IRep> (_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ());
+    }
+    template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline auto SortedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::GetKeyInOrderComparer () const -> KeyInOrderComparerType
     {
         return Common::InOrderComparerAdapter<KEY_TYPE, KeyThreeWayComparerType>{
@@ -120,9 +127,9 @@ namespace Stroika::Foundation::Containers {
                   convertible_to<invoke_result_t<ELEMENT_MAPPER, KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>, optional<typename RESULT_CONTAINER::value_type>>)
     {
         if constexpr (same_as<RESULT_CONTAINER, SortedMapping>) {
-            // clone the rep so we retain any ordering function/etc, rep type
-            return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper),
-                                                              RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+            // a clone of this rep keeps its comparer and backend; Iterable's Map, since Mapping's takes no result container
+            return Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper),
+                                                                                                        RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
         else {
             return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper)); // default Iterable<> implementation then...
@@ -133,13 +140,18 @@ namespace Stroika::Foundation::Containers {
     inline RESULT_CONTAINER SortedMapping<KEY_TYPE, MAPPED_VALUE_TYPE>::Where (INCLUDE_PREDICATE&& includeIfTrue) const
         requires (predicate<INCLUDE_PREDICATE, KEY_TYPE> or predicate<INCLUDE_PREDICATE, KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>)
     {
-        if constexpr (same_as<RESULT_CONTAINER, SortedMapping>) {
-            // clone the rep so we retain any ordering function/etc, rep type
-            return inherited::template Where<RESULT_CONTAINER> (
-                forward<INCLUDE_PREDICATE> (includeIfTrue), RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+        if constexpr (not same_as<RESULT_CONTAINER, SortedMapping>) {
+            return inherited::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue));
+        }
+        else if constexpr (predicate<INCLUDE_PREDICATE, KEY_TYPE>) {
+            // recurse once with a KeyValuePair predicate
+            return Where<RESULT_CONTAINER> (
+                [=] (const ArgByValueType<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>& kvp) { return includeIfTrue (kvp.fKey); });
         }
         else {
-            return inherited::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue));
+            // a clone of this rep keeps its comparer and backend; Iterable's Where, since Mapping's takes no result container
+            return Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>::template Where<RESULT_CONTAINER> (
+                forward<INCLUDE_PREDICATE> (includeIfTrue), RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>

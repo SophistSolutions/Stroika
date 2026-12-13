@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/Containers/Factory/SortedMultiSet_Factory.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Cast.h"
 
 namespace Stroika::Foundation::Containers {
 
@@ -114,6 +115,12 @@ namespace Stroika::Foundation::Containers {
         }
     }
     template <typename T, typename TRAITS>
+    inline auto SortedMultiSet<T, TRAITS>::CloneEmptyRep_ () const -> shared_ptr<_IRep>
+    {
+        // a clone of a SortedMultiSet's rep is one too (_AssertRepValidType)
+        return Debug::UncheckedDynamicPointerCast<_IRep> (_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ());
+    }
+    template <typename T, typename TRAITS>
     inline auto SortedMultiSet<T, TRAITS>::GetElementInOrderComparer () const -> ElementInOrderComparerType
     {
         return Common::InOrderComparerAdapter<T, ElementThreeWayComparerType>{
@@ -131,9 +138,9 @@ namespace Stroika::Foundation::Containers {
                   convertible_to<invoke_result_t<ELEMENT_MAPPER, typename TRAITS::CountedValueType>, optional<typename RESULT_CONTAINER::value_type>>)
     {
         if constexpr (same_as<RESULT_CONTAINER, SortedMultiSet>) {
-            // clone the rep so we retain the ordering function
-            return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper),
-                                                              RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+            // a clone of this rep keeps its comparer and backend; Iterable's Map, since MultiSet's takes no result container
+            return Iterable<typename TRAITS::CountedValueType>::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper),
+                                                                                                RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
         else {
             return inherited::template Map<RESULT_CONTAINER> (forward<ELEMENT_MAPPER> (elementMapper)); // default Iterable<> interpretation
@@ -144,9 +151,9 @@ namespace Stroika::Foundation::Containers {
     inline RESULT_CONTAINER SortedMultiSet<T, TRAITS>::Where (INCLUDE_PREDICATE&& includeIfTrue) const
     {
         if constexpr (same_as<RESULT_CONTAINER, SortedMultiSet>) {
-            // clone the rep so we retain the ordering function
-            return inherited::template Map<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue),
-                                                              RESULT_CONTAINER{_SafeReadRepAccessor<_IRep>{this}._ConstGetRep ().CloneEmpty ()});
+            // a clone of this rep keeps its comparer and backend; Iterable's Where, since MultiSet's takes no result container
+            return Iterable<typename TRAITS::CountedValueType>::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue),
+                                                                                                  RESULT_CONTAINER{CloneEmptyRep_ ()});
         }
         else {
             return inherited::template Where<RESULT_CONTAINER> (forward<INCLUDE_PREDICATE> (includeIfTrue)); // default inherited interpretation

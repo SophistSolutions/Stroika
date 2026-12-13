@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Compare.h"
@@ -144,6 +145,20 @@ namespace {
             EXPECT_TRUE (tmp.Contains ("A"));
             EXPECT_TRUE (tmp.Contains ("B"));
         }
+    }
+}
+
+namespace {
+    // Where () and Map () give a SortedSet, sorted by this one's comparer
+    GTEST_TEST (Foundation_Containers_SortedSet, WhereAndMap_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WhereAndMap_"};
+        SortedSet<int>            s{greater<int>{}, {1, 2, 3}};
+        SortedSet<int>            odd = s.Where ([] (int i) { return i % 2 == 1; });
+        EXPECT_EQ (odd.As<vector<int>> (), (vector<int>{3, 1}));
+        // negated, sorted again by the comparer: largest first
+        SortedSet<int> negated = s.Map ([] (int i) { return -i; });
+        EXPECT_EQ (negated.As<vector<int>> (), (vector<int>{-1, -2, -3}));
     }
 }
 
