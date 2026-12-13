@@ -30,6 +30,37 @@
    fun:_ZN*5Posix9time_zone*
 }
 
+#   WebServer::Connection::HasInputBuffered - seen 2026-12-12 on Ubuntu 24.04 x86_64, g++ 13.3 Release (LTO), valgrind 3.22,
+#   in the WebServer test; not with g++ 15 (26.04). Not a Stroika bug: `AvailableToRead ().value_or (0) > 0`
+#   (Connection.cpp), the OpenSSL SocketStream's AvailableToRead returning nullopt, is the FloatToString_ case above - g++ 13
+#   tests the empty optional's payload before its flag. LTO left the inlined frames unnamed, so this matches the four of
+#   them (Connection.cpp, ConnectionManager.cpp, two of invoke.h) under WaitForReadyConnectionLoop_'s lambda. Drop it when
+#   g++ 13 no longer builds a valgrind configuration.
+{
+   WebServer HasInputBuffered: g++ 13 tests an empty optional's payload before its flag
+   Memcheck:Cond
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:_ZNSt17_Function_handlerIFvvEZN7Stroika10Frameworks9WebServer17ConnectionManager27WaitForReadyConnectionLoop_EvEUlvE_E9_M_invokeERKSt9_Any_data
+}
+
+#   libstdc++'s stop_source::request_stop - seen 2026-12-12 on Ubuntu 26.04 x86_64, g++ 15.2 Release (LTO), valgrind 3.26, in
+#   the Threads test (RegressionTest11_AbortSubAbort_), once. Not a bug: having run a stop_callback registered by another
+#   thread, request_stop releases that callback's semaphore, then futex-wakes it (libstdc++'s stop_token); the other thread,
+#   waiting in ~stop_callback, can see the release without sleeping, return, and pop the frame holding the callback before
+#   the wake. FUTEX_WAKE uses the address only as a key, reading nothing there. Drop it if libstdc++ stops waking after the
+#   release.
+{
+   libstdc++ request_stop: futex-wakes a stop_callback's semaphore after its owner may have returned
+   Memcheck:Param
+   futex(futex)
+   fun:syscall
+   ...
+   fun:_M_request_stop
+}
+
 #   BlockAllocator's chunks - never freed, by design (Memory/BlockAllocator.h). Configured --valgrind enable, memcheck tracks
 #   each block in a chunk as an allocation of its own, so a leaked block-allocated object is reported as itself; but it cannot
 #   follow a pool's free list through its free blocks, which are off limits to it, and so reports a chunk holding only free
