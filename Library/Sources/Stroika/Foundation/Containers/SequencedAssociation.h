@@ -40,6 +40,10 @@ namespace Stroika::Foundation::Containers {
      *  Choose it over an Association where the order is seen - form data (?tag=a&tag=b) or HTTP header lines, read and written
      *  back; and over a SequencedMapping where a key may repeat.
      *
+     *  In an API, as with SortedAssociation: return, or hold in a field, a SequencedAssociation where the order is promised to
+     *  whoever gets it - its type keeps the promise; take a plain Association where the order given is only kept (a writer
+     *  writing in iteration order).
+     *
      *  @aliases LinkedListMultimap (Guava), MultiDict (Python's multidict package)
      *
      *  @see    Association<Key,T>

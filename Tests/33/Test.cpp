@@ -618,8 +618,19 @@ namespace {
                 EXPECT_EQ (reader.ReadProfile (wide), kCase1_.data);
             }
         };
+        auto DoReadWriteKeepsOrder3_ = [] () {
+            // a file read and written back keeps its sections, and each section's properties, in order
+            const String          kFile_ = "top=1\n[zeta]\ny=1\nb=2\nm=3\n[alpha]\nk=v\n[mid]\nq=1\n"sv;
+            Variant::INI::Profile p      = Variant::INI::Reader{}.ReadProfile (kFile_);
+            EXPECT_EQ (Sequence<String>{p.fNamedSections.Keys ()}, (Sequence<String>{"zeta", "alpha", "mid"}));
+            String written = Variant::INI::Writer{}.WriteAsString (p);
+            EXPECT_EQ (written.Tokenize ({'\r', '\n'}), (Sequence<String>{"top=1", "[zeta]", "y=1", "b=2", "m=3", "[alpha]", "k=v", "[mid]", "q=1"}));
+            // and through a VariantValue, both ways
+            EXPECT_EQ (Variant::INI::Writer{}.WriteAsString (Variant::INI::Convert (Variant::INI::Convert (p))), written);
+        };
         DoBasicReader1_ ();
         DoReadWriteTest2_ ();
+        DoReadWriteKeepsOrder3_ ();
     }
 }
 
@@ -718,9 +729,19 @@ namespace {
             EXPECT_EQ (a.LookupOneValue ("b"), "A");
             EXPECT_EQ (Variant::FormURLEncoded::Writer{}.WriteAsBLOB (Variant::FormURLEncoded::Reader{}.Read (String{"a=1&b=%41"})).As<string> (), "a=1&b=A");
         };
+        auto t3 = [] () {
+            // a form read and written back keeps its order - a name repeated too - as a protocol that verifies a form by having
+            // it echoed back (e.g. PayPal's IPN) needs; through a VariantValue, each name once, with its last value
+            const BLOB kForm_ = "zeta=1&b=2&m=3&alpha=4&b=5"_blob;
+            EXPECT_EQ (Variant::FormURLEncoded::Writer{}.WriteAsBLOB (Variant::FormURLEncoded::Reader{}.ReadAssociation (kForm_)).As<string> (),
+                       "zeta=1&b=2&m=3&alpha=4&b=5");
+            EXPECT_EQ (Variant::FormURLEncoded::Writer{}.WriteAsBLOB (Variant::FormURLEncoded::Reader{}.Read (kForm_)).As<string> (),
+                       "zeta=1&b=5&m=3&alpha=4");
+        };
 
         t1 ();
         t2 ();
+        t3 ();
     }
 }
 

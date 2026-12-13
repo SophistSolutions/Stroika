@@ -5,6 +5,7 @@
 
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/IO/Network/UniformResourceIdentification.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -24,6 +25,7 @@ using namespace Stroika::Foundation::Streams;
 using Characters::Character;
 using Characters::String;
 using Containers::Sequence;
+using Containers::SequencedMapping;
 using Containers::Set;
 using Memory::MakeSharedPtr;
 using Traversal::Iterable;
@@ -45,7 +47,8 @@ public:
     }
     virtual VariantValue Read (const InputStream::Ptr<byte>& in) const override
     {
-        return VariantValue{ReadAssociation (in).Map<Mapping<String, VariantValue>> (
+        // in the order read; a name repeated has its last value, in its first place
+        return VariantValue{ReadAssociation (in).Map<SequencedMapping<String, VariantValue>> (
             [] (auto i) { return KeyValuePair<String, VariantValue>{i.fKey, VariantValue{i.fValue}}; })};
     }
     virtual VariantValue Read (const InputStream::Ptr<Character>& in) const override
@@ -54,14 +57,14 @@ public:
         // Seekable, as ReadAssociation's StreamReader requires
         return Read (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable));
     }
-    nonvirtual Association<String, String> ReadAssociation (const InputStream::Ptr<byte>& in) const
+    nonvirtual SequencedAssociation<String, String> ReadAssociation (const InputStream::Ptr<byte>& in) const
     {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"DataExchange::Variant::FormURLEncoded::Reader::Rep_::ReadMatrix"};
 #endif
-        Association<String, String> result;
-        Streams::StreamReader<byte> streamReader{in};
-        auto                        toString = [] (span<byte> bytes) {
+        SequencedAssociation<String, String> result;
+        Streams::StreamReader<byte>          streamReader{in};
+        auto                                 toString = [] (span<byte> bytes) {
             // https://url.spec.whatwg.org/#application/x-www-form-urlencoded says map '+' to space, but thats not part of URL-encode apparently
             for (auto&& c : bytes) {
                 if (c == static_cast<byte> ('+')) {
@@ -93,12 +96,12 @@ FormURLEncoded::Reader::Reader ()
 {
 }
 
-Association<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<byte>& in) const
+SequencedAssociation<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<byte>& in) const
 {
     return Debug::UncheckedDynamicCast<const Rep_&> (_ConstGetRep ()).ReadAssociation (in);
 }
 
-Association<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<Character>& in) const
+SequencedAssociation<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<Character>& in) const
 {
     return ReadAssociation (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable)); // the text as UTF-8, as Read takes it
 }

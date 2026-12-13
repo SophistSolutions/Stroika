@@ -608,7 +608,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         /**
          *  \brief The fields, by name - iterating in the order kept: those parsed, then each one added
          */
-        nonvirtual const Containers::Mapping<String, String>& GetMap () const;
+        nonvirtual const Containers::SequencedMapping<String, String>& GetMap () const;
 
     public:
         nonvirtual String operator() (const u8string& idx) const;

@@ -37,6 +37,10 @@ namespace Stroika::Foundation::Containers {
      *  Choose it over a Mapping where the order is seen - by a person, or by a peer: a file, a query string, a document read and
      *  written back; and over a SortedMapping where that order is the writer's, not the keys'.
      *
+     *  In an API, as with SortedMapping: return, or hold in a field, a SequencedMapping where the order is promised to whoever
+     *  gets it - its type keeps the promise, where a Mapping field, assigned a hashed Mapping, silently loses the order; take a
+     *  plain Mapping where the order given is only kept (a writer writing in iteration order).
+     *
      *  @aliases LinkedHashMap and SequencedMap (Java), dict (Python 3.7 and later), IndexMap (Rust)
      *
      *  @see    Mapping<Key,T>

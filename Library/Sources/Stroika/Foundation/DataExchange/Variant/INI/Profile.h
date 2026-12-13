@@ -8,7 +8,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
-#include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/DataExchange/VariantValue.h"
 
 /**
@@ -17,13 +17,16 @@
 
 namespace Stroika::Foundation::DataExchange::Variant::INI {
 
-    using Containers::Mapping;
+    using Containers::SequencedMapping;
 
     /**
      *  Each 'section' of an INI file consists of name/value pairs.
      */
     struct Section {
-        Mapping<String, String> fProperties;
+        /**
+         *  In the order added - for a Profile Reader read, the file's order, which Writer writes back.
+         */
+        SequencedMapping<String, String> fProperties;
 
         bool operator== (const Section& rhs) const = default;
 
@@ -37,8 +40,12 @@ namespace Stroika::Foundation::DataExchange::Variant::INI {
      *  An INI file is a series of sections - one of which maybe unnamed, and the remaining are named.
      */
     struct Profile {
-        Section                  fUnnamedSection;
-        Mapping<String, Section> fNamedSections;
+        Section fUnnamedSection;
+
+        /**
+         *  In the order added, as Section::fProperties.
+         */
+        SequencedMapping<String, Section> fNamedSections;
 
         bool operator== (const Profile& rhs) const = default;
 

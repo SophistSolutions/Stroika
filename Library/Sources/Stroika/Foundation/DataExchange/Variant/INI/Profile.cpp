@@ -72,14 +72,15 @@ Profile INI::Convert (const VariantValue& v)
 
 VariantValue INI::Convert (const Profile& p)
 {
+    // in the Profile's order
     auto sec2VV = [] (const Section& s) -> VariantValue {
-        Mapping<String, VariantValue> m;
+        SequencedMapping<String, VariantValue> m;
         for (const KeyValuePair<String, String>& k : s.fProperties) {
             m.Add (k.fKey, k.fValue);
         }
         return VariantValue{m};
     };
-    Mapping<String, VariantValue> mv;
+    SequencedMapping<String, VariantValue> mv;
     for (const KeyValuePair<String, Section>& kvp : p.fNamedSections) {
         mv.Add (kvp.fKey, sec2VV (kvp.fValue));
     }

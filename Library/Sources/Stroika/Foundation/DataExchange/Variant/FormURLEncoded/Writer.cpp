@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Containers/SequencedAssociation.h"
 #include "Stroika/Foundation/IO/Network/UniformResourceIdentification.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
@@ -43,7 +44,8 @@ public:
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"DataExchange::Variant::FormURLEncoded::Reader::Rep_::Write"};
 #endif
-        Association<String, String> assoc = v.As<Mapping<String, VariantValue>> ().Map<Association<String, String>> (
+        // in the Mapping's order
+        Association<String, String> assoc = v.As<Mapping<String, VariantValue>> ().Map<Containers::SequencedAssociation<String, String>> (
             [] (auto i) { return KeyValuePair<String, String>{i.fKey, i.fValue.template As<String> ()}; });
         Write (assoc, out);
     }

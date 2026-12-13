@@ -227,7 +227,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ********************************************************************************
      */
 
-    inline const Containers::Mapping<String, String>& Query::GetMap () const
+    inline const Containers::SequencedMapping<String, String>& Query::GetMap () const
     {
         return fMap_;
     }

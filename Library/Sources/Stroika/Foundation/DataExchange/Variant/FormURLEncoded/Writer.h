@@ -28,6 +28,8 @@ namespace Stroika::Foundation::DataExchange::Variant::FormURLEncoded {
      *  \brief Association (or VariantValue) to the output stream - following https://url.spec.whatwg.org/#application/x-www-form-urlencoded
      * 
      *  \see InternetMediaTypes::kWWWFormURLEncoded
+     *
+     *  \note Writes the fields in the order they iterate - so a form Reader read is written back in the order read.
      * 
      *  \par Example Usage
      *      \code
