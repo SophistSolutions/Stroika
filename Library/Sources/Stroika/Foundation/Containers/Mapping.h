@@ -529,14 +529,19 @@ namespace Stroika::Foundation::Containers {
 
     public:
         /**
-         *  Return a subset of this Mapping<> where the keys are included in the argument includeKeys set..
+         *  \brief the subset of this Mapping whose keys are in includeKeys: what RetainAll (includeKeys) would leave
+         *
+         *  Its keys are compared as this Mapping compares them (GetKeyEqualsComparer), not as includeKeys would (e.g. a Set's
+         *  own comparer), and each element kept keeps its key as stored here. The result is a clone of this rep (its backend
+         *  and comparer).
+         *
+         *  Each element's key is compared with each of includeKeys - cheap for a few keys. To look them up in a large Set
+         *  instead - at its speed, and with its comparer - use Where ([&] (const key_type& k) { return keySet.Contains (k); }).
          *
          *  @aliases Subset - as it constructs a subset mapping (where the given keys intersect)
          *
-         *  @see Iterable<T>::Where
+         *  @see RetainAll
          *  @see Where
-         *
-         *  \note   CONCEPT - CONTAINER_OF_KEYS must support the 'Contains' API - not that set, and Iterable<> do this.
          *
          *  \par Example Usage
          *      \code
@@ -544,9 +549,9 @@ namespace Stroika::Foundation::Containers {
          *          EXPECT_TRUE ((m.WithKeys ({2, 5}) == Mapping<int, int>{{2, 4}, {5, 7}}));
          *      \endcode
          */
-        template <typename CONTAINER_OF_KEYS>
-        nonvirtual ArchetypeContainerType WithKeys (const CONTAINER_OF_KEYS& includeKeys) const;
-        nonvirtual ArchetypeContainerType WithKeys (const initializer_list<key_type>& includeKeys) const;
+        template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+        nonvirtual ArchetypeContainerType WithKeys (const ITERABLE_OF_KEY_TYPE& includeKeys) const;
+        nonvirtual ArchetypeContainerType WithKeys (const initializer_list<key_type>& includeKeys) const; ///< \brief the subset of this Mapping whose keys are in includeKeys
 
     public:
         /**

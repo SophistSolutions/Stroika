@@ -418,16 +418,18 @@ namespace Stroika::Foundation::Containers {
         }
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    template <typename CONTAINER_OF_KEYS>
-    inline auto Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const CONTAINER_OF_KEYS& includeKeys) const -> ArchetypeContainerType
+    template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+    auto Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const ITERABLE_OF_KEY_TYPE& includeKeys) const -> ArchetypeContainerType
     {
-        return Where ([=] (const key_type& key) -> bool { return includeKeys.Contains (key); });
+        auto keyEqualsComparer = this->GetKeyEqualsComparer ();
+        return Where ([&] (const key_type& key) -> bool {
+            return ranges::any_of (includeKeys, [&] (const key_type& k) { return keyEqualsComparer (key, k); });
+        });
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline auto Mapping<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const initializer_list<key_type>& includeKeys) const -> ArchetypeContainerType
     {
-        Iterable<key_type> ik{includeKeys};
-        return Where ([=] (const ArgByValueType<value_type>& kvp) { return ik.Contains (kvp.fKey); }); // a clone of this rep, as Where's
+        return WithKeys<initializer_list<key_type>> (includeKeys);
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <typename CONTAINER_OF_Key_T>

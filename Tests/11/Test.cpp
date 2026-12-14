@@ -15,6 +15,7 @@
 #include "Stroika/Foundation/Containers/Concrete/Association_LinkedList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedAssociation_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedAssociation_stdmultimap.h"
+#include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -312,6 +313,21 @@ namespace {
             EXPECT_TRUE (r.ContainsKey ("APPLE"));
             EXPECT_FALSE (r.ContainsKey ("kiwi"));
         }
+    }
+    GTEST_TEST (Foundation_Containers_Association, WithKeys_ComparesKeysAsThisOneDoes_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WithKeys_ComparesKeysAsThisOneDoes_"};
+        using Characters::String;
+        // a key matches as this one's key comparer says - here case-insensitively, so APPLE matches both Apple and apple
+        Association<String, int> a{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Apple", 1}, {"kiwi", 2}, {"apple", 3}}};
+        for (Association<String, int> r : {a.WithKeys ({"APPLE"}), a.WithKeys (Iterable<String>{"APPLE"})}) {
+            EXPECT_EQ (r.size (), 2u);
+            EXPECT_FALSE (r.ContainsKey ("kiwi"));
+        }
+        // not as the argument's own comparer says - here case-sensitively, though the argument compares case-insensitively
+        Association<String, int> cs{{"Apple", 1}, {"apple", 2}};
+        EXPECT_EQ (cs.WithKeys (Set<String>{String::EqualsComparer{Characters::eCaseInsensitive}, {"apple"}}),
+                   (Association<String, int>{{"apple", 2}}));
     }
 }
 

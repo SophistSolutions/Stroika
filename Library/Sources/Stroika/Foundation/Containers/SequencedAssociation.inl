@@ -147,16 +147,18 @@ namespace Stroika::Foundation::Containers {
         }
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
-    template <typename CONTAINER_OF_KEYS>
-    inline auto SequencedAssociation<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const CONTAINER_OF_KEYS& includeKeys) const -> SequencedAssociation
+    template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+    auto SequencedAssociation<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const ITERABLE_OF_KEY_TYPE& includeKeys) const -> SequencedAssociation
     {
-        return Where ([=] (const KEY_TYPE& key) -> bool { return includeKeys.Contains (key); });
+        auto keyEqualsComparer = this->GetKeyEqualsComparer ();
+        return Where ([&] (const KEY_TYPE& key) -> bool {
+            return ranges::any_of (includeKeys, [&] (const KEY_TYPE& k) { return keyEqualsComparer (key, k); });
+        });
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     inline auto SequencedAssociation<KEY_TYPE, MAPPED_VALUE_TYPE>::WithKeys (const initializer_list<KEY_TYPE>& includeKeys) const -> SequencedAssociation
     {
-        Iterable<KEY_TYPE> ik{includeKeys};
-        return Where ([=] (const KEY_TYPE& key) -> bool { return ik.Contains (key); });
+        return WithKeys<initializer_list<KEY_TYPE>> (includeKeys);
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>
     template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>

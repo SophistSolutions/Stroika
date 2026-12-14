@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Containers/Association.h"
 #include "Stroika/Foundation/Containers/Concrete/SequencedAssociation_Array.h"
 #include "Stroika/Foundation/Containers/SequencedAssociation.h"
+#include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -211,6 +212,11 @@ namespace {
         static_assert (same_as<decltype (zam.WithKeys (Iterable<String>{"zebra"})), SequencedAssociation<String, int>>);
         EXPECT_EQ (Elements_ (zam.WithKeys ({"zebra", "apple"})), (V_{"zebra=1", "apple=2", "zebra=3"}));
         EXPECT_EQ (Elements_ (zam.WithKeys (Iterable<String>{"zebra", "apple"})), (V_{"zebra=1", "apple=2", "zebra=3"}));
+        // its keys compared as this one compares them - not as the argument does (case-insensitively, here)
+        EXPECT_EQ (Elements_ (zam.WithKeys (Set<String>{String::EqualsComparer{Characters::eCaseInsensitive}, {"ZEBRA"}})), V_{});
+        SequencedAssociation<String, int> ciZam{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Zebra", 1}, {"apple", 2}, {"zebra", 3}}};
+        EXPECT_EQ (Elements_ (ciZam.WithKeys ({"ZEBRA"})), (V_{"Zebra=1", "zebra=3"}));
+        EXPECT_EQ (Elements_ (ciZam.WithKeys (Iterable<String>{"ZEBRA"})), (V_{"Zebra=1", "zebra=3"}));
         EXPECT_EQ (Elements_ (zam + vector<KeyValuePair<String, int>>{{"apple", 5}, {"fig", 6}}),
                    (V_{"zebra=1", "apple=2", "zebra=3", "mango=4", "apple=5", "fig=6"}));
 

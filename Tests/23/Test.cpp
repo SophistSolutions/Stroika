@@ -12,6 +12,7 @@
 #include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/SequencedMapping.h"
+#include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -251,6 +252,11 @@ namespace {
         static_assert (same_as<decltype (m.WithKeys (Iterable<String>{"kiwi"})), SequencedMapping<String, int>>);
         EXPECT_EQ (Keys_ (m.WithKeys ({"kiwi", "mango", "zebra"})), (V_{"zebra", "mango", "kiwi"}));
         EXPECT_EQ (Keys_ (m.WithKeys (Iterable<String>{"kiwi", "mango", "zebra"})), (V_{"zebra", "mango", "kiwi"}));
+        // its keys compared as this one compares them - not as the argument does (case-insensitively, here)
+        EXPECT_EQ (Keys_ (m.WithKeys (Set<String>{String::EqualsComparer{Characters::eCaseInsensitive}, {"KIWI"}})), V_{});
+        SequencedMapping<String, int> ci{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Zebra", 1}, {"apple", 2}, {"Kiwi", 3}}};
+        EXPECT_EQ (Keys_ (ci.WithKeys ({"KIWI", "ZEBRA"})), (V_{"Zebra", "Kiwi"}));
+        EXPECT_EQ (Keys_ (ci.WithKeys (Iterable<String>{"KIWI", "ZEBRA"})), (V_{"Zebra", "Kiwi"}));
     }
 }
 

@@ -21,6 +21,7 @@
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_SkipList.h"
 #include "Stroika/Foundation/Containers/Concrete/SortedMapping_stdmap.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -129,6 +130,20 @@ namespace {
             EXPECT_TRUE (r.ContainsKey ("APPLE"));
             EXPECT_FALSE (r.ContainsKey ("kiwi"));
         }
+    }
+    GTEST_TEST (Foundation_Containers_Mapping, WithKeys_ComparesKeysAsThisOneDoes_)
+    {
+        Debug::TraceContextBumper ctx{"{}::WithKeys_ComparesKeysAsThisOneDoes_"};
+        using Characters::String;
+        // a key matches as this one's key comparer says - here case-insensitively - and keeps its key as stored
+        Mapping<String, int> m{String::EqualsComparer{Characters::eCaseInsensitive}, {{"Apple", 1}, {"kiwi", 2}}};
+        for (Mapping<String, int> r : {m.WithKeys ({"APPLE"}), m.WithKeys (Iterable<String>{"APPLE"})}) {
+            EXPECT_EQ (r.Keys ().As<vector<String>> (), vector<String>{"Apple"});
+        }
+        // not as the argument's own comparer says - here case-sensitively, though the argument compares case-insensitively
+        Mapping<String, int> cs{{"Apple", 1}, {"apple", 2}};
+        EXPECT_EQ (cs.WithKeys (Set<String>{String::EqualsComparer{Characters::eCaseInsensitive}, {"apple"}}),
+                   (Mapping<String, int>{{"apple", 2}}));
     }
 }
 

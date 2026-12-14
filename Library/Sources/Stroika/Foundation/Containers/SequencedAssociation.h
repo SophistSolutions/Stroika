@@ -176,8 +176,8 @@ namespace Stroika::Foundation::Containers {
          *
          *  As Association's WithKeys, but a SequencedAssociation - a clone of this rep (its backend and comparer).
          */
-        template <typename CONTAINER_OF_KEYS>
-        nonvirtual SequencedAssociation WithKeys (const CONTAINER_OF_KEYS& includeKeys) const;
+        template <IIterableOfTo<KEY_TYPE> ITERABLE_OF_KEY_TYPE>
+        nonvirtual SequencedAssociation WithKeys (const ITERABLE_OF_KEY_TYPE& includeKeys) const;
         nonvirtual SequencedAssociation WithKeys (const initializer_list<KEY_TYPE>& includeKeys) const; ///< \brief subset of this SequencedAssociation whose keys are in includeKeys, in this one's order
 
     public:
