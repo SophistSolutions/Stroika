@@ -42,9 +42,9 @@ namespace Stroika::Foundation::Traversal {
          */
         size_t sz{};
         if constexpr (true) {
-            // eSeq is REQUIRED here, not just the current default: '++sz' on a captured local is a data race
-            // under any parallel policy. Do not 'simplify' this to the no-policy overload.
-            this->Apply ([&sz] (const T&) { ++sz; }, Execution::SequencePolicy::eSeq);
+            // eSequential: a rep with no size () of its own - the generator a lazy Where () returns, say - runs the
+            // caller's functions (the Where predicate) as this walks it, and size () has no permission to grant them more
+            this->Apply ([&sz] (const T&) { ++sz; }, Execution::SequencePolicy::eSequential);
         }
         else {
             for (Iterator<T> i = MakeIterator (); i != Iterator<T>::GetEmptyIterator (); ++i, ++sz)
@@ -607,7 +607,7 @@ namespace Stroika::Foundation::Traversal {
                         Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&result, arg);
                     }
                 },
-                Execution::SequencePolicy::eSeq); // one thread, in iteration order (as documented)
+                Execution::SequencePolicy::eSequential); // one thread, in iteration order (as documented)
             return result;
         }
     }
@@ -756,7 +756,7 @@ namespace Stroika::Foundation::Traversal {
                         Containers::Adapters::Adder<RESULT_CONTAINER>::Add (&c, elementMapper (arg));
                     }
                 },
-                Execution::SequencePolicy::eSeq); // one thread, in iteration order (as documented)
+                Execution::SequencePolicy::eSequential); // one thread, in iteration order (as documented)
             return c;
         }
     }
@@ -914,24 +914,24 @@ namespace Stroika::Foundation::Traversal {
     }
     template <typename T>
     template <Common::IPotentiallyComparer<T> INORDER_COMPARER_TYPE>
-    inline Iterable<T> Iterable<T>::OrderBy (INORDER_COMPARER_TYPE&& inorderComparer) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return OrderBy (forward<INORDER_COMPARER_TYPE> (inorderComparer), Execution::SequencePolicy::eSeq);
-    }
-    template <typename T>
-    template <Common::IPotentiallyComparer<T> INORDER_COMPARER_TYPE>
     Iterable<T> Iterable<T>::OrderBy (INORDER_COMPARER_TYPE&& inorderComparer, [[maybe_unused]] Execution::SequencePolicy seq) const
     {
         vector<T> tmp = this->As<vector<T>> ();
         switch (seq) {
+            // each policy runs as its std equivalent where the standard library has it, else sequentially - see the
+            // dispatch note on Execution::SequencePolicy
 #if defined(__cpp_lib_execution)
-                // only ePar goes parallel; 'default' running sequentially is deliberate - see the dispatch note
-                // on Execution::SequencePolicy
-            case Execution::SequencePolicy::ePar:
+            case Execution::SequencePolicy::eParallel:
                 stable_sort (execution::par, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
                 break;
-                // @todo add other Execution::SequencePolicy cases
+            case Execution::SequencePolicy::eParallelUnsequenced:
+                stable_sort (execution::par_unseq, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
+                break;
+#if __cpp_lib_execution >= 201902L
+            case Execution::SequencePolicy::eUnsequenced:
+                stable_sort (execution::unseq, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
+                break;
+#endif
 #endif
             default:
                 stable_sort (tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
@@ -1013,7 +1013,7 @@ namespace Stroika::Foundation::Traversal {
     {
         constexpr bool kUseIterableRepIteration_ = true; // same semantics, but maybe faster cuz avoids Stroika iterator extra virtual calls overhead
         if (kUseIterableRepIteration_) {
-            Iterator<T> t = this->_fRep->Find (/*findFirst*/ true, forward<F> (that), Execution::SequencePolicy::eSeq);
+            Iterator<T> t = this->_fRep->Find (/*findFirst*/ true, forward<F> (that), Execution::SequencePolicy::eSequential);
             return t ? optional<T>{*t} : optional<T>{};
         }
         else {
@@ -1035,7 +1035,7 @@ namespace Stroika::Foundation::Traversal {
             optional<RESULT_T>          result; // actual result captured in side-effect of lambda
             auto                        f = [&that, &result] (ArgByValueType<T> i) { return (result = that (i)).has_value (); };
             _SafeReadRepAccessor<_IRep> accessor{this};
-            Iterator<T>                 t = accessor._ConstGetRep ().Find (/*findFirst*/ true, f, Execution::SequencePolicy::eSeq);
+            Iterator<T>                 t = accessor._ConstGetRep ().Find (/*findFirst*/ true, f, Execution::SequencePolicy::eSequential);
             return t ? result : optional<RESULT_T>{};
         }
         else {
@@ -1320,7 +1320,7 @@ namespace Stroika::Foundation::Traversal {
                 if (includeIfTrue (a))
                     ++cnt;
             },
-            Execution::SequencePolicy::eSeq); // cnt is not synchronized
+            Execution::SequencePolicy::eSequential); // cnt is not synchronized
         Ensure (cnt == Where (includeIfTrue).size ());
         return cnt;
     }
@@ -1340,24 +1340,11 @@ namespace Stroika::Foundation::Traversal {
         return Iterator<T>::GetEmptyIterator ();
     }
     template <typename T>
-    inline void Iterable<T>::Apply (const function<void (ArgByValueType<T> item)>& doToElement) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        Apply (doToElement, Execution::SequencePolicy::eSeq);
-    }
-    template <typename T>
     inline void Iterable<T>::Apply (const function<void (ArgByValueType<T> item)>& doToElement, Execution::SequencePolicy seq) const
     {
         RequireNotNull (doToElement);
         _SafeReadRepAccessor<> accessor{this};
         accessor._ConstGetRep ().Apply (doToElement, seq);
-    }
-    template <typename T>
-    template <predicate<T> THAT_FUNCTION>
-    inline Iterator<T> Iterable<T>::Find (THAT_FUNCTION&& that) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return Find (forward<THAT_FUNCTION> (that), Execution::SequencePolicy::eSeq);
     }
     template <typename T>
     template <predicate<T> THAT_FUNCTION>
@@ -1367,13 +1354,6 @@ namespace Stroika::Foundation::Traversal {
         // just so it can be done
         _SafeReadRepAccessor<> accessor{this};
         return accessor._ConstGetRep ().Find (/*findFirst*/ false, forward<THAT_FUNCTION> (that), seq);
-    }
-    template <typename T>
-    template <Common::IPotentiallyComparer<T> EQUALS_COMPARER>
-    inline Iterator<T> Iterable<T>::Find (ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return Find (v, forward<EQUALS_COMPARER> (equalsComparer), Execution::SequencePolicy::eSeq);
     }
     template <typename T>
     template <Common::IPotentiallyComparer<T> EQUALS_COMPARER>
@@ -1402,13 +1382,6 @@ namespace Stroika::Foundation::Traversal {
     }
     template <typename T>
     template <predicate<T> THAT_FUNCTION>
-    inline Iterator<T> Iterable<T>::Find (const Iterator<T>& startAt, THAT_FUNCTION&& that) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return Find (startAt, forward<THAT_FUNCTION> (that), Execution::SequencePolicy::eSeq);
-    }
-    template <typename T>
-    template <predicate<T> THAT_FUNCTION>
     inline Iterator<T> Iterable<T>::Find (const Iterator<T>& startAt, THAT_FUNCTION&& that, [[maybe_unused]] Execution::SequencePolicy seq) const
     {
         for (Iterator<T> i = startAt; i != end (); ++i) {
@@ -1417,13 +1390,6 @@ namespace Stroika::Foundation::Traversal {
             }
         }
         return end ();
-    }
-    template <typename T>
-    template <Common::IPotentiallyComparer<T> EQUALS_COMPARER>
-    inline Iterator<T> Iterable<T>::Find (const Iterator<T>& startAt, ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return Find (startAt, v, forward<EQUALS_COMPARER> (equalsComparer), Execution::SequencePolicy::eSeq);
     }
     template <typename T>
     template <Common::IPotentiallyComparer<T> EQUALS_COMPARER>

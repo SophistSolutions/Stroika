@@ -98,7 +98,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         {
             Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fData_};
             if (auto i = this->Find (
-                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSeq)) {
+                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSequential)) {
                 if (item != nullptr) {
                     *item = *i;
                 }
@@ -111,7 +111,7 @@ namespace Stroika::Foundation::Containers::Concrete {
             Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fData_};
             KEY_TYPE                                                 key{fKeyExtractor_ (item)};
             if (auto i = this->Find (
-                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSeq)) {
+                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSequential)) {
                 auto& mir = Debug::UncheckedDynamicCast<const IteratorRep_&> (i.ConstGetRep ());
                 fData_.SetAt (mir.fIterator, item);
                 fChangeCounts_.PerformedChange ();
@@ -141,7 +141,7 @@ namespace Stroika::Foundation::Containers::Concrete {
         {
             Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fData_};
             if (auto i = this->Find (
-                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSeq)) {
+                    /*findFirst*/ true, [this, &key] (ArgByValueType<T> item) { return fKeyComparer_ (fKeyExtractor_ (item), key); }, Execution::SequencePolicy::eSequential)) {
                 Remove (i, nullptr);
                 return true;
             }

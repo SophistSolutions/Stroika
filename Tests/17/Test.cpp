@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <algorithm>
+#include <atomic>
 #include <iostream>
 #include <random>
 #include <vector>
@@ -184,6 +185,25 @@ namespace {
             DbgTrace ("fred.max_load_factor={}"_f, fred.max_load_factor ());
         }
         DoTestForConcreteContainer_<Mapping_HashTable<size_t, size_t>> ();
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Containers_Mapping, Mapping_HashTable_Apply_EveryPolicyVisitsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Mapping_HashTable_Apply_EveryPolicyVisitsEachElementOnce_"};
+        // Mapping_HashTable hands the policy on to its hash table's Apply. The function shares its total only through a
+        // lock-free atomic, as the unsequenced policies require (Execution::SequencePolicy)
+        Mapping_HashTable<int, int> m;
+        for (int i = 1; i <= 10'000; ++i) {
+            m.Add (i, i);
+        }
+        for (Execution::SequencePolicy p : {Execution::SequencePolicy::eSequential, Execution::SequencePolicy::eParallel,
+                                            Execution::SequencePolicy::eUnsequenced, Execution::SequencePolicy::eParallelUnsequenced}) {
+            atomic<int> sum{0};
+            m.Apply ([&sum] (auto kvp) { sum += kvp.fValue; }, p);
+            EXPECT_EQ (sum.load (), 50'005'000);
+        }
     }
 }
 

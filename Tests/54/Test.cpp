@@ -2544,9 +2544,9 @@ namespace {
          *  ---- the REAL OrderBy (), called as a user would call it. Sequence<T>::OrderBy () and the
          *  Iterable<T>::OrderBy () it hides offer the same two overloads (comparer alone, or comparer +
          *  Execution::SequencePolicy) and differ only in return type, so the Sequence-vs-Iterable score below
-         *  is the cost of the two reps rather than of an API divergence. eSeq-vs-ePar is measured for each,
-         *  since parallel only wins once N is large enough to pay for the thread hand-off and the crossover
-         *  is unmeasured - see the OrderBy entry in TODO.md.
+         *  is the cost of the two reps rather than of an API divergence. eSequential-vs-eParallel is measured for
+         *  each, since parallel only wins once N is large enough to pay for the thread hand-off, and the
+         *  crossover is unmeasured.
          */
         template <typename T, typename SEQUENCE_T>
         void Real_SequenceOrderBy_ (const SEQUENCE_T& seq, Execution::SequencePolicy policy)
@@ -2559,8 +2559,7 @@ namespace {
             Consume_ (it.OrderBy (less<T>{}, policy));
         }
         // The ...Default_ variants call OrderBy () with NO policy argument on purpose - the permanent
-        // regression entries must guard whatever the DEFAULT path actually is, so they keep tracking
-        // reality if the default is changed again (Iterable's already moved from ePar to eSeq once).
+        // regression entries guard the path callers get by default (eSequential).
         template <typename T, typename SEQUENCE_T>
         void Real_SequenceOrderByDefault_ (const SEQUENCE_T& seq)
         {
@@ -2773,24 +2772,25 @@ namespace {
                 "Sum int: old Reduce ()-based vs contiguous fast path", [&] () { Sum_Old_<int> (kSeqInts_); },
                 "Sum via Reduce () (the old way)", [&] () { Sum_Fast_<int> (kSeqInts_); }, "Sum (fast path)", kRunCount_, kNoWarn_);
 
-            // Rep cost only - the two OrderBy ()s offer the same overloads, and the no-policy one currently
-            // picks eSeq in both.
+            // Rep cost only - the two OrderBy ()s take the same arguments, and default to eSequential in both.
             (void)Tester (
                 "OrderBy divergence: Sequence<int>::OrderBy () vs Iterable<int>::OrderBy () [both default]",
                 [&] () { Real_SequenceOrderByDefault_<int> (kSeqInts_); }, "Sequence::OrderBy (default)",
                 [&] () { Real_IterableOrderByDefault_<int> (kIterInts_); }, "Iterable::OrderBy (default)", kRunCount_, kNoWarn_);
-            // The two entries that say whether eSeq is the right default. Measured separately for each
-            // because they materialize their vector<T> differently, so the sort is a different share of
-            // the total - and it shows: ePar costs 2.08x on Sequence but 1.81x on Iterable, whose larger
-            // copy dilutes it. Both still say eSeq at N=1000; the crossover where ePar wins is unmeasured.
+            // The two entries that say whether eParallel pays. Measured separately for each because they
+            // materialize their vector<T> differently, so the sort is a different share of the total - and
+            // it shows: eParallel costs 2.08x on Sequence but 1.81x on Iterable, whose larger copy dilutes it.
+            // Neither pays at N=1000; the crossover where eParallel wins is unmeasured.
             (void)Tester (
-                "OrderBy policy: Sequence<int>::OrderBy () eSeq vs ePar",
-                [&] () { Real_SequenceOrderBy_<int> (kSeqInts_, Execution::SequencePolicy::eSeq); }, "Sequence::OrderBy (eSeq)",
-                [&] () { Real_SequenceOrderBy_<int> (kSeqInts_, Execution::SequencePolicy::ePar); }, "Sequence::OrderBy (ePar)", kRunCount_, kNoWarn_);
+                "OrderBy policy: Sequence<int>::OrderBy () eSequential vs eParallel",
+                [&] () { Real_SequenceOrderBy_<int> (kSeqInts_, Execution::SequencePolicy::eSequential); },
+                "Sequence::OrderBy (eSequential)", [&] () { Real_SequenceOrderBy_<int> (kSeqInts_, Execution::SequencePolicy::eParallel); },
+                "Sequence::OrderBy (eParallel)", kRunCount_, kNoWarn_);
             (void)Tester (
-                "OrderBy policy: Iterable<int>::OrderBy () eSeq vs ePar",
-                [&] () { Real_IterableOrderBy_<int> (kIterInts_, Execution::SequencePolicy::eSeq); }, "Iterable::OrderBy (eSeq)",
-                [&] () { Real_IterableOrderBy_<int> (kIterInts_, Execution::SequencePolicy::ePar); }, "Iterable::OrderBy (ePar)", kRunCount_, kNoWarn_);
+                "OrderBy policy: Iterable<int>::OrderBy () eSequential vs eParallel",
+                [&] () { Real_IterableOrderBy_<int> (kIterInts_, Execution::SequencePolicy::eSequential); },
+                "Iterable::OrderBy (eSequential)", [&] () { Real_IterableOrderBy_<int> (kIterInts_, Execution::SequencePolicy::eParallel); },
+                "Iterable::OrderBy (eParallel)", kRunCount_, kNoWarn_);
 
             // String as well as int, because the tax is only affordable where the operation itself is
             // expensive relative to an indirect call - and String is exactly that case (~1.0x, ie free).
@@ -2841,8 +2841,8 @@ namespace {
          *  exe gets run by hand. Pinning in the harness covers every path. It is also idempotent - if the
          *  script already pinned us, our permitted set is that one core and this re-picks it.
          *
-         *  SKIPPED for --orderby-probe, which deliberately measures eSeq against ePar: on a single core
-         *  ePar is pathological and that comparison would be meaningless.
+         *  SKIPPED for --orderby-probe, which deliberately measures eSequential against eParallel: on a single core
+         *  eParallel is pathological and that comparison would be meaningless.
          *
          *  Reported into the dump on purpose. A dump that does not record how it was measured cannot
          *  safely be compared against one measured differently, and the archive already has that problem.
@@ -3457,10 +3457,9 @@ namespace {
                 "std::stable_sort (vector<int>)", [] () { Test_IterableAlgorithms_::Real_SequenceOrderByDefault_<int> (kSeqInts_); },
                 "Sequence<int>::OrderBy ()", 140000, 2.6, &failedTests);
             // Separate entry because these are different reps, not because they are different operations
-            // (the APIs match now). Both deliberately exercise the DEFAULT path rather than naming a
-            // policy, so they keep guarding whatever the default actually is - Iterable's already moved
-            // ePar -> eSeq once, which silently turned an earlier version of this entry into a guard on a
-            // non-default path. The explicit eSeq-vs-ePar measurements live in --orderby-probe instead.
+            // (the APIs match now). Both deliberately exercise the DEFAULT path (eSequential) rather than
+            // naming a policy, as callers do. The explicit eSequential-vs-eParallel measurements live in
+            // --orderby-probe instead.
             //
             // Threshold: measured 3.98 here. Set to 5.0 rather than something snug, because this score
             // has ranged 3.98-5.17 across runs on one machine (it is sensitive to load, and moved with

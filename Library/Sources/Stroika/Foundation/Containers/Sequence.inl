@@ -330,13 +330,6 @@ namespace Stroika::Foundation::Containers {
     }
     template <typename T>
     template <IPotentiallyComparer<T> INORDER_COMPARER_TYPE>
-    inline auto Sequence<T>::OrderBy (INORDER_COMPARER_TYPE&& inorderComparer) const -> Sequence
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        return OrderBy (forward<INORDER_COMPARER_TYPE> (inorderComparer), Execution::SequencePolicy::eSeq);
-    }
-    template <typename T>
-    template <IPotentiallyComparer<T> INORDER_COMPARER_TYPE>
     auto Sequence<T>::OrderBy (INORDER_COMPARER_TYPE&& inorderComparer, [[maybe_unused]] Execution::SequencePolicy seq) const -> Sequence
     {
         /*
@@ -354,11 +347,20 @@ namespace Stroika::Foundation::Containers {
          */
         vector<T> tmp = this->As<vector<T>> ();
         switch (seq) {
+            // each policy runs as its std equivalent where the standard library has it, else sequentially - see the
+            // dispatch note on Execution::SequencePolicy
 #if defined(__cpp_lib_execution)
-            case Execution::SequencePolicy::ePar:
+            case Execution::SequencePolicy::eParallel:
                 stable_sort (std::execution::par, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
                 break;
-                // @todo add other Execution::SequencePolicy cases
+            case Execution::SequencePolicy::eParallelUnsequenced:
+                stable_sort (std::execution::par_unseq, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
+                break;
+#if __cpp_lib_execution >= 201902L
+            case Execution::SequencePolicy::eUnsequenced:
+                stable_sort (std::execution::unseq, tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));
+                break;
+#endif
 #endif
             default:
                 stable_sort (tmp.begin (), tmp.end (), forward<INORDER_COMPARER_TYPE> (inorderComparer));

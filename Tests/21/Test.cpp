@@ -4,6 +4,7 @@
 //  TEST    Foundation::Containers::Sequence
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <iostream>
 #include <list>
 
@@ -968,12 +969,33 @@ namespace {
         }
         {
             // Sequence<T>::OrderBy () takes the same Execution::SequencePolicy as Iterable<T>::OrderBy ().
-            // Both policies must produce the same answer - it is a stable sort either way.
+            // Every policy must produce the same answer - it is a stable sort either way.
             Sequence<int> c{3, 5, 9, 38, 3, 5};
             auto          cmp = [] (int lhs, int rhs) -> bool { return lhs < rhs; };
-            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::eSeq), (Sequence<int>{3, 3, 5, 5, 9, 38}));
-            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::ePar), (Sequence<int>{3, 3, 5, 5, 9, 38}));
-            EXPECT_EQ (c.OrderBy (less<int>{}, Execution::SequencePolicy::ePar), c.OrderBy ());
+            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::eSequential), (Sequence<int>{3, 3, 5, 5, 9, 38}));
+            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::eParallel), (Sequence<int>{3, 3, 5, 5, 9, 38}));
+            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::eUnsequenced), (Sequence<int>{3, 3, 5, 5, 9, 38}));
+            EXPECT_EQ (c.OrderBy (cmp, Execution::SequencePolicy::eParallelUnsequenced), (Sequence<int>{3, 3, 5, 5, 9, 38}));
+            EXPECT_EQ (c.OrderBy (less<int>{}, Execution::SequencePolicy::eParallel), c.OrderBy ());
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Containers_Sequence, Apply_EveryPolicyVisitsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Apply_EveryPolicyVisitsEachElementOnce_"};
+        // Enough elements that a parallel run splits them. The function shares its total only through a lock-free
+        // atomic, as the unsequenced policies require (Execution::SequencePolicy)
+        Sequence<int> c;
+        for (int i = 1; i <= 10'000; ++i) {
+            c += i;
+        }
+        for (Execution::SequencePolicy p : {Execution::SequencePolicy::eSequential, Execution::SequencePolicy::eParallel,
+                                            Execution::SequencePolicy::eUnsequenced, Execution::SequencePolicy::eParallelUnsequenced}) {
+            atomic<int> sum{0};
+            c.Apply ([&sum] (int i) { sum += i; }, p);
+            EXPECT_EQ (sum.load (), 50'005'000);
         }
     }
 }

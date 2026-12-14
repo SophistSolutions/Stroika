@@ -644,7 +644,7 @@ namespace {
                        u8"Element");
         static_assert (kDefaultNames<Variant::JSON::ReaderOptions::Algorithm>.GetName (Variant::JSON::ReaderOptions::Algorithm::eStroikaNative) ==
                        u8"StroikaNative");
-        static_assert (kDefaultNames<Execution::SequencePolicy>.GetName (Execution::SequencePolicy::eSeq) == u8"Seq");
+        static_assert (kDefaultNames<Execution::SequencePolicy>.GetName (Execution::SequencePolicy::eSequential) == u8"Sequential");
         static_assert (kDefaultNames<Execution::UserNameFormat>.GetName (Execution::UserNameFormat::ePrettyName) == u8"PrettyName");
         static_assert (kDefaultNames<FileSystem::DirectoryIterator::IteratorReturnType>.GetName (
                            FileSystem::DirectoryIterator::IteratorReturnType::eFilenameOnly) == u8"FilenameOnly");

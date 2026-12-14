@@ -290,10 +290,8 @@ namespace Stroika::Foundation::Containers {
          *  \note This performs a stable sort (preserving the relative order of items that compare equal).
          *        That maybe less performant than a regular (e.g. quicksort) but works better as a default, in most cases, as it allows combining multi-level sorts.
          *
-         *  \note The overload taking NO SequencePolicy leaves the choice to the implementation, exactly as
-         *        Iterable<T>::OrderBy () does - see the notes there for what your comparer must guarantee
-         *        (pure AND non-throwing) if you use it, and for why the current choice is sequential. Pass
-         *        SequencePolicy::ePar explicitly if you are sorting something big.
+         *  \note 'seq' works as in Iterable<T>::OrderBy (): it defaults to eSequential, and the notes there say
+         *        what your comparer must guarantee under another policy, and what eParallel has measured.
          *
          *  \note This may return a different concrete type than the original Sequence<T> started with.
          *
@@ -302,9 +300,8 @@ namespace Stroika::Foundation::Containers {
          *  \note Should be of type IInOrderComparer, but not required - for convenience of use (so can be used with any lambda functor)
          */
         template <IPotentiallyComparer<T> INORDER_COMPARER_TYPE = less<T>>
-        nonvirtual Sequence OrderBy (INORDER_COMPARER_TYPE&& inorderComparer = INORDER_COMPARER_TYPE{}) const;
-        template <IPotentiallyComparer<T> INORDER_COMPARER_TYPE = less<T>>
-        nonvirtual Sequence OrderBy (INORDER_COMPARER_TYPE&& inorderComparer, Execution::SequencePolicy seq) const;
+        nonvirtual Sequence OrderBy (INORDER_COMPARER_TYPE&&   inorderComparer = INORDER_COMPARER_TYPE{},
+                                     Execution::SequencePolicy seq             = Execution::SequencePolicy::eSequential) const;
 
     public:
         /**

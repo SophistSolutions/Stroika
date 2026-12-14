@@ -5,6 +5,7 @@
 //      \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <iostream>
 #include <typeindex>
 
@@ -94,6 +95,28 @@ namespace {
             [] () { return Concrete::KeyedCollection_HashTable<T1, int>{[] (T1 e) { return e.key; }}; }, [] (auto) {});
         CommonTests::KeyedCollectionTests::SimpleKeyedCollectionTest_TestBasics (
             [] () { return Concrete::KeyedCollection_HashTable<T1, int, T1_Traits>{}; }, [] (auto) {});
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Containers_KeyedCollection, KeyedCollection_HashTable_Apply_EveryPolicyVisitsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"{}::KeyedCollection_HashTable_Apply_EveryPolicyVisitsEachElementOnce_"};
+        // The hash table's own Apply - a bucket at a time - under each policy. The function shares its total only through a
+        // lock-free atomic, as the unsequenced policies require (Execution::SequencePolicy)
+        struct A {
+            int f;
+        };
+        Concrete::KeyedCollection_HashTable<A, int> c{[] (A e) { return e.f; }};
+        for (int i = 1; i <= 10'000; ++i) {
+            c.Add (A{.f = i});
+        }
+        for (Execution::SequencePolicy p : {Execution::SequencePolicy::eSequential, Execution::SequencePolicy::eParallel,
+                                            Execution::SequencePolicy::eUnsequenced, Execution::SequencePolicy::eParallelUnsequenced}) {
+            atomic<int> sum{0};
+            c.Apply ([&sum] (A a) { sum += a.f; }, p);
+            EXPECT_EQ (sum.load (), 50'005'000);
+        }
     }
 }
 

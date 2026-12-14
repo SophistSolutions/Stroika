@@ -26,14 +26,9 @@ Generally will track stuff here between releases
      (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
-   - **Callers of the policy-free Iterable::Apply that need order, or share state** (LGP 2026-12-13): its doc leaves it
-     free to choose any policy - parallel, or unsequenced (SIMD) - though it runs eSeq today (the @todo in Iterable.inl's
-     Apply). Of the ~42 callers passing a lambda, one that needs order (JSON Patch applies its operations in turn; String's
-     Join) passes eSeq; one that only shares state - a counter - takes an atomic, or eSeq where that is simpler; not a
-     lock, which the unsequenced policies forbid. Find them with
-     `grep -rn -E '(\.|->|\b)Apply \(\[' Library/Sources Tools Samples | grep -v SequencePolicy`, plus lambdas passed by name.
-   - **Execution::SequencePolicy: consider ePreferParallel / eParallelCapable in place of ePar** (LGP 2026-12-13) - a caller
-     saying its function may run in parallel, the implementation choosing whether to; and then perhaps eSeq as the default.
+   - **ProcessRunner: one Process_Runner_ for both platforms** (LGP 2026-12-14): Process_Runner_POSIX_ and
+     Process_Runner_Windows_ now take the same arguments - declare one private Process_Runner_ (ProcessRunner.h), keep the
+     two definitions under the .cpp's platform #if, and drop the #if at its two call sites.
 
 ## Watching
 

@@ -303,27 +303,36 @@ namespace Stroika::Foundation::Containers::DataStructures {
     }
     template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
     template <invocable<typename TRAITS::value_type> FUNCTION>
-    inline void HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::Apply (FUNCTION&& doToElement) const
-    {
-        // @todo measure the crossover and auto-choose the policy here - eSeq is a placeholder, not a decision
-        Apply (forward<FUNCTION> (doToElement), Execution::SequencePolicy::eSeq);
-    }
-    template <typename KEY_TYPE, typename MAPPED_TYPE, HashTableSupport::ITraits<KEY_TYPE, MAPPED_TYPE> TRAITS>
-    template <invocable<typename TRAITS::value_type> FUNCTION>
     void HashTable<KEY_TYPE, MAPPED_TYPE, TRAITS>::Apply (FUNCTION&& doToElement, Execution::SequencePolicy seq) const
     {
         if constexpr (derived_from<LayoutType_, HashTableSupport::SeparateChainingTag>) {
-            // only ePar goes parallel; 'default' running sequentially is deliberate - see the dispatch
-            // note on Execution::SequencePolicy
+            // each policy runs as its std equivalent where the standard library has it, else sequentially - see the
+            // dispatch note on Execution::SequencePolicy
             switch (seq) {
 #if defined(__cpp_lib_execution)
-                case Execution::SequencePolicy::ePar:
+                case Execution::SequencePolicy::eParallel:
                     std::for_each (execution::par, fBuckets_.begin (), fBuckets_.end (), [&] (const BucketType_& bi) {
                         std::for_each (execution::par, bi.fElements.begin (), bi.fElements.end (),
                                        [&] (const value_type& v) { forward<FUNCTION> (doToElement) (v); });
                     });
                     break;
-                    // @todo add other Execution::SequencePolicy cases
+                // buckets are short, so the unsequenced policies spread the buckets, and walk each one with a plain loop
+                case Execution::SequencePolicy::eParallelUnsequenced:
+                    std::for_each (execution::par_unseq, fBuckets_.begin (), fBuckets_.end (), [&] (const BucketType_& bi) {
+                        for (const auto& i : bi.fElements) {
+                            forward<FUNCTION> (doToElement) (i);
+                        }
+                    });
+                    break;
+#if __cpp_lib_execution >= 201902L
+                case Execution::SequencePolicy::eUnsequenced:
+                    std::for_each (execution::unseq, fBuckets_.begin (), fBuckets_.end (), [&] (const BucketType_& bi) {
+                        for (const auto& i : bi.fElements) {
+                            forward<FUNCTION> (doToElement) (i);
+                        }
+                    });
+                    break;
+#endif
 #endif
                 default:
                     for (const auto& bi : this->fBuckets_) {

@@ -403,11 +403,11 @@ namespace Stroika::Foundation::Traversal {
          *        stripped by the linker, and _IRep is a template so it multiplies by every T - and touches
          *        none of the 41 overriders. Its weakness is an unchecked promise: a backend could lie.
          *
-         *        What would justify building it: a real heuristic inside the no-policy overloads, where
-         *        the "@todo measure the crossover and auto-choose the policy here - eSeq is a placeholder,
-         *        not a decision" notes sit in Iterable.inl / Sequence.inl. Choosing a policy by size needs
-         *        a cheap size, and nullopt has an obvious right answer there (use eSeq). Until something
-         *        concrete needs that, do not add it.
+         *        What would justify building it: an algorithm choosing its own policy by element count,
+         *        which needs a cheap size (and nullopt has an obvious right answer there: eSequential).
+         *        None does - a SequencePolicy argument defaults to eSequential, which only the caller
+         *        widens (Execution::SequencePolicy says why). Until something concrete needs that, do
+         *        not add it.
          *
          *  \note Design Note: do NOT use this to pre-size a copy of an arbitrary Iterable<T>, and do not
          *        pre-size via MakeRandomAccessIterator () unconditionally. Sequence_LinkedList and
@@ -580,28 +580,10 @@ namespace Stroika::Foundation::Traversal {
          *          DbgTrace ("cnt={}"_f, cnt);
          *      \endcode
          *
-         *  \note on 'seq' parameter, if you pass anything but eSeq, be sure to check that the function
-         *        argument is threadsafe.
-         *
-         *  \note   The overload taking NO SequencePolicy leaves the choice to the implementation. Today it
-         *          runs sequentially, but that is NOT a promise: it may become eSeq, ePar, eParUnseq or
-         *          eUnseq (SIMD), chosen by heuristic (element count, backend, ...).
-         *
-         *          So 'doToElement' must be safe under ANY of them:
-         *
-         *          o   No unsynchronized side effects on shared state - it may run on several threads at once.
-         *          o   No dependence on the ORDER elements are visited in, nor on which thread visits them.
-         *          o   It must NOT throw. Every policy-taking std algorithm calls std::terminate () when an
-         *              element access function exits via an exception, rather than propagating it - see
-         *              [algorithms.parallel.exceptions]. The eSeq path uses the plain (policy-free) algorithm,
-         *              where the exception propagates normally, so this differs by policy.
-         *          o   Under the unsequenced policies (eUnseq / eParUnseq) it must additionally avoid
-         *              vectorization-unsafe operations - allocation, and taking a lock. Calls may interleave
-         *              WITHIN a single thread there, so a mutex can deadlock against itself.
-         *
-         *          If 'doToElement' cannot meet all of that, pass Execution::SequencePolicy::eSeq explicitly.
-         *          That is not a workaround - it is how you state the sequential semantics are load-bearing,
-         *          and it keeps working when the unspecified overload starts choosing for itself.
+         *  \note   'seq' says what 'doToElement' tolerates. The default, eSequential, asks nothing of it: one call
+         *          at a time, in iteration order, on the calling thread, and an exception propagates. Pass another
+         *          policy only for a function that obeys that policy's rules (Execution::SequencePolicy has the
+         *          table) - under any other, an exception escaping 'doToElement' may call std::terminate ().
          *
          *  \note   Aliases:
          *      o   Apply could have logically been called ForEach, and is nearly identical to
@@ -617,8 +599,8 @@ namespace Stroika::Foundation::Traversal {
          *  \note   \em Thread-Safety   The argument function (lambda) may
          *              directly (or indirectly) access the Iterable<> being iterated over.
          */
-        nonvirtual void Apply (const function<void (ArgByValueType<T> item)>& doToElement) const;
-        nonvirtual void Apply (const function<void (ArgByValueType<T> item)>& doToElement, Execution::SequencePolicy seq) const;
+        nonvirtual void Apply (const function<void (ArgByValueType<T> item)>& doToElement,
+                               Execution::SequencePolicy                      seq = Execution::SequencePolicy::eSequential) const;
 
     public:
         /**
@@ -695,49 +677,26 @@ namespace Stroika::Foundation::Traversal {
          *  \note despite the name EQUALS_COMPARER, we allow EQUALS_COMPARER to just be IPotentiallyComparer<> and don't require
          *        EqualsComparer, just to simplify use, and because we cannot anticipate any real ambiguity or confusion resulting from this loose restriction.
          *
-         *  \note   The overloads taking NO SequencePolicy leave the choice to the implementation. Today they
-         *          search sequentially, but that is NOT a promise: it may become eSeq, ePar, eParUnseq or
-         *          eUnseq (SIMD), chosen by heuristic (element count, backend, ...).
+         *  \note   'seq' says what 'that' (and 'equalsComparer') tolerates. The default, eSequential, asks nothing
+         *          of it. Pass another policy only for a predicate that obeys that policy's rules
+         *          (Execution::SequencePolicy has the table), and that does not depend on HOW MANY times it is
+         *          called: a parallel search may keep testing elements after another thread has already matched.
          *
-         *          So 'that' (and 'equalsComparer') must be safe under ANY of them:
-         *
-         *          o   No unsynchronized side effects on shared state - it may run on several threads at once.
-         *              Note this is the requirement people most often miss on Find (), because a predicate
-         *              that records what it saw looks harmless.
-         *          o   No dependence on the ORDER elements are visited in, on which thread visits them, or on
-         *              HOW MANY times it is called - a parallel search may keep testing elements after another
-         *              thread has already matched, so it can be called more times than a sequential scan would.
-         *          o   It must NOT throw. Every policy-taking std algorithm calls std::terminate () when an
-         *              element access function exits via an exception, rather than propagating it - see
-         *              [algorithms.parallel.exceptions].
-         *          o   Under the unsequenced policies (eUnseq / eParUnseq) it must additionally avoid
-         *              vectorization-unsafe operations - allocation, and taking a lock. Calls may interleave
-         *              WITHIN a single thread there, so a mutex can deadlock against itself.
-         *
-         *          If your predicate cannot meet all of that, pass Execution::SequencePolicy::eSeq explicitly.
-         *          That is not a workaround - it is how you state the sequential semantics are load-bearing.
-         *
-         *          To pass a policy with the DEFAULT comparer, name the comparer: Find (v, equal_to<T>{}, ePar).
+         *          To pass a policy with the DEFAULT comparer, name the comparer: Find (v, equal_to<T>{}, eParallel).
          *          There is deliberately no Find (v, seq) shorthand - it would read as an overload set where
          *          the second argument means two unrelated things.
          */
         template <predicate<T> THAT_FUNCTION>
-        nonvirtual Iterator<T> Find (THAT_FUNCTION&& that) const;
+        nonvirtual Iterator<T> Find (THAT_FUNCTION&& that, Execution::SequencePolicy seq = Execution::SequencePolicy::eSequential) const;
+        template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
+        nonvirtual Iterator<T> Find (Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer = {},
+                                     Execution::SequencePolicy seq = Execution::SequencePolicy::eSequential) const;
         template <predicate<T> THAT_FUNCTION>
-        nonvirtual Iterator<T> Find (THAT_FUNCTION&& that, Execution::SequencePolicy seq) const;
+        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, THAT_FUNCTION&& that,
+                                     Execution::SequencePolicy seq = Execution::SequencePolicy::eSequential) const;
         template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
-        nonvirtual Iterator<T> Find (Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer = {}) const;
-        template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
-        nonvirtual Iterator<T> Find (Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer, Execution::SequencePolicy seq) const;
-        template <predicate<T> THAT_FUNCTION>
-        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, THAT_FUNCTION&& that) const;
-        template <predicate<T> THAT_FUNCTION>
-        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, THAT_FUNCTION&& that, Execution::SequencePolicy seq) const;
-        template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
-        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer = {}) const;
-        template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
-        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer,
-                                     Execution::SequencePolicy seq) const;
+        nonvirtual Iterator<T> Find (const Iterator<T>& startAt, Common::ArgByValueType<T> v, EQUALS_COMPARER&& equalsComparer = {},
+                                     Execution::SequencePolicy seq = Execution::SequencePolicy::eSequential) const;
 
     public:
         /**
@@ -1199,35 +1158,15 @@ namespace Stroika::Foundation::Traversal {
          *          EXPECT_TRUE (c.OrderBy ([](int lhs, int rhs) -> bool { return lhs < rhs; }).SequentialEquals ({ 3, 3, 5, 5, 9, 38 }));
          *      \endcode
          *
-         *  \note   The overload taking NO SequencePolicy leaves the choice to the implementation. It sorts
-         *          sequentially today, but that is NOT a promise - it may become eSeq, ePar, eParUnseq or
-         *          eUnseq (SIMD), most likely chosen on element count once the crossover has been measured.
+         *  \note   'seq' says what 'inorderComparer' tolerates. The default, eSequential, asks only what any sort
+         *          does: a comparer callable an unspecified number of times, in any order. Pass another policy only
+         *          for a comparer that obeys that policy's rules (Execution::SequencePolicy has the table) - and that
+         *          does not throw, which purity does not imply (bad_alloc comparing Strings, say): under any other
+         *          policy an exception escaping it may call std::terminate (), and nothing warns you first.
          *
-         *          So when you use that overload, your comparer must be fit to run under ANY of them:
-         *
-         *          o   PURE - callable concurrently, with no side effects on shared state, and no dependence
-         *              on how many times, in what order, or on which thread it is called. A sort calls the
-         *              comparer an unspecified number of times even sequentially; parallel just makes that
-         *              more visible.
-         *          o   NON-THROWING. This one is easy to miss, and it is not implied by purity: eSeq sorts
-         *              via the plain stable_sort (), where an exception from your comparer propagates
-         *              normally, but every parallel policy goes through a policy-taking std algorithm, and
-         *              there an exception escaping an element access function calls std::terminate () -
-         *              see [algorithms.parallel.exceptions]. A pure comparer can still throw (bad_alloc
-         *              comparing Strings, say). Nothing warns you; the process just dies.
-         *          o   Under the unsequenced policies (eUnseq / eParUnseq), additionally free of
-         *              vectorization-unsafe operations - allocation, and taking a lock. Calls may interleave
-         *              WITHIN a single thread there, so a mutex can deadlock against itself.
-         *
-         *          If your comparer cannot meet all of that, pass Execution::SequencePolicy::eSeq explicitly.
-         *          That is not a workaround - it is how you say the sequential semantics are load-bearing, and
-         *          it keeps working when the unspecified overload starts choosing for itself.
-         *
-         *  \note   Measurements so far say sequential, which is why the unspecified overload picks it: ePar
-         *          cost 2.08x on Sequence<int> and 1.81x on Iterable<int> (the performance test, run with --show --orderby-probe).
-         *          That is N=1000, one machine, int elements - parallel should win at some larger N, but the
-         *          crossover is UNMEASURED, so there is no honest threshold to code yet. A size sweep is what
-         *          would replace this eSeq with a real heuristic.
+         *  \note   Measured so far, eParallel does not pay at N=1000: it cost 2.08x on Sequence<int> and 1.81x on
+         *          Iterable<int> (the performance test, run with --show --orderby-probe), one machine, int elements.
+         *          Parallel should win at some larger N, but the crossover is unmeasured.
          *
          *  \note This performs a stable sort (preserving the relative order of items that compare equal).
          *        That maybe less performant than a regular (e.g. quicksort) but works better as a default, in most cases, as it allows combining multi-level sorts.
@@ -1248,9 +1187,8 @@ namespace Stroika::Foundation::Traversal {
          *  \post result.IsOrderedBy (inorderComparer);
          */
         template <Common::IPotentiallyComparer<T> INORDER_COMPARER_TYPE = less<T>>
-        nonvirtual Iterable<T> OrderBy (INORDER_COMPARER_TYPE&& inorderComparer = INORDER_COMPARER_TYPE{}) const;
-        template <Common::IPotentiallyComparer<T> INORDER_COMPARER_TYPE = less<T>>
-        nonvirtual Iterable<T> OrderBy (INORDER_COMPARER_TYPE&& inorderComparer, Execution::SequencePolicy seq) const;
+        nonvirtual Iterable<T> OrderBy (INORDER_COMPARER_TYPE&&   inorderComparer = INORDER_COMPARER_TYPE{},
+                                        Execution::SequencePolicy seq             = Execution::SequencePolicy::eSequential) const;
 
     public:
         /**
@@ -1776,7 +1714,7 @@ namespace Stroika::Foundation::Traversal {
          *
          *  \note   'findFirst' is a SEPARATE argument from 'seq' on purpose. Which match you get and how the
          *          search is executed are independent questions, and folding the first into the second would
-         *          make eSeq silently mean something it does not mean in std::<execution>, where the policy
+         *          make eSequential silently mean something it does not mean in std::<execution>, where the policy
          *          never changes WHICH element std::find_if () returns.
          *
          *  \note   findFirst=false is a PERMISSION, not an obligation - the first match trivially satisfies
@@ -1786,7 +1724,7 @@ namespace Stroika::Foundation::Traversal {
          *  \note   This is what lets the PUBLIC Iterable<T>::Find () promise only 'a match' while
          *          Iterable<T>::First () still guarantees the first: First () calls this with findFirst=true
          *          (see Iterable.inl), and the public Find () passes false. Before this argument existed the
-         *          guarantee rode on eSeq, which meant a backend could break First () just by parallelizing
+         *          guarantee rode on the sequential policy, which meant a backend could break First () just by parallelizing
          *          what looked like a pure performance knob.
          */
         virtual Iterator<value_type> Find (bool findFirst, const function<bool (ArgByValueType<T> item)>& that, Execution::SequencePolicy seq) const;
