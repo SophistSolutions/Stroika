@@ -28,39 +28,8 @@
 /**
  *  TODO:
  *      @todo   After we lose DEPRECATED APIS (STREAM STUFF) - Run and RunInBackground can become const methods
- * 
- *      @todo   Redo POSIX impl using vfork () or http://linux.die.net/man/3/posix_spawn
- *
- *      @todo   Fix POSIX version to use vfork() instead of fork () - but carefully! Must setup data just so.
- *
- *      @todo   Fix POSIX version to properly handle reading and writing streams at the same time to avoid deadlock
- *              in finite kernel buffer sizes.
  *
  *      @todo   Fix POSIX version to use pipe2 and close appropriate open file descriptors (and other 'clean invoke' stuff.
- *
- *      @todo   Redo DWORD   waitResult  =   ::WaitForMultipleObjects()... logic to wait on thread and each read/write socket
- *              with select() AND somehow maybe eventually wait on streams (so we don't have to pre-read it all)
- *
- *      @todo   Make sure it handles well without blocking
- *              (tricks I had todo in HF - forcing extra reads so writes wouldn't block).
- *              Currently structured to work off a single runnable, which implies works off a single thread. That implies
- *              it must use select() - probably a good idea anyhow - on each socket used for operations (windows and POSIX).
- *
- *              So data pusher/buffer loop does select on external streams to see if data available.
- *
- *              This implies I must also be able to do the moral equivalent of selects on my BinaryInput/Output streams? Maybe,
- *              unless I do all the buffering... But at least for the stdin stream - I need to be able to check if/when there
- *              is new data available!!! TRICKY
- *
- *      @todo   Decide on/document semantics if there is a change in setting STDIN/SETDOUT etc while a runner exists?
- *              If error - always detectable?
- *
- *              And related - what if we create a runner, and then destroy the object? How to assure runner fully
- *              destroyed? Blocking/waiting or error or detached state?
- *
- *      @todo   Add optional hook to be run (at least for POSIX) inside the FORKED process, before the exec.
- *              Can be used to reset signals, and/or close file descriptors. Maybe have optional
- *              flag to auto-do this stuff and or have a preset value hook proc do do most standard things.
  *
  *  Design Goals:
  *      o   Be able to run simple processes and capture output with little overhead, and very easy to do
@@ -346,6 +315,9 @@ namespace Stroika::Foundation::Execution {
          *
          *  \note it is perfectly legal to launch a subprocess, and not track it in any way, just ignoring (not saving)
          *        the BackgroundProcess object.
+         *
+         *  \note the process runs on copies of this ProcessRunner's executable, arguments and options, and of the streams
+         *        given: this ProcessRunner may be changed, or destroyed, while it runs.
          * 
          *  \note if options.fDetached is true, as of Stroika v3.0d23, then we REQUIRE (in==nullptr, out==nullptr, and err==nullptr)
          *        and this means no data is written to the detached process, and no data is read from it.
