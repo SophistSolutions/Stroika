@@ -1920,7 +1920,8 @@ namespace {
         filesystem::path FindJSONTestRoot_ ()
         {
             using filesystem::path;
-            const path kTestDir_ = "52"; // this test's directory under Tests/
+            // this test's directory under Tests/ - from this file's own path, so it follows the test when the tests are renumbered
+            const path kTestDir_ = path{__FILE__}.parent_path ().filename ();
             if (optional<String> sourceRoot = kEnvironment->Lookup ("StroikaSourceRoot"sv); sourceRoot and not sourceRoot->empty ()) {
                 return sourceRoot->As<path> () / "Tests" / kTestDir_ / "JSONTestData";
             }
