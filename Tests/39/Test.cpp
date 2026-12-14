@@ -601,6 +601,23 @@ namespace {
 
 #if qStroika_Platform_Windows
 namespace {
+    // A program given without a directory is looked for on the PATH, as on POSIX (CreateProcess does not search for it itself).
+    GTEST_TEST (Foundation_Execution_ProcessRunner, BareExecutableNameFoundOnPATH_)
+    {
+        Debug::TraceContextBumper ctx{"BareExecutableNameFoundOnPATH_"};
+        try {
+            auto [out, err] = ProcessRunner{filesystem::path{"cmd.exe"}, CommandLine{Sequence<String>{"cmd.exe", "/c", "echo", "found"}}}.Run (""sv);
+            EXPECT_EQ (out.Trim (), "found");
+        }
+        catch (...) {
+            ADD_FAILURE () << "a bare executable name was not found on the PATH";
+        }
+    }
+}
+#endif
+
+#if qStroika_Platform_Windows
+namespace {
     // A child's environment block is sorted by name, ignoring case, as Windows requires - whatever order the Mapping given
     // iterates in. cmd's set lists the variables in the block's order.
     GTEST_TEST (Foundation_Execution_ProcessRunner, ChildEnvironmentSorted_)

@@ -1387,16 +1387,27 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
             TCHAR cmdLineBuf[32768]; // crazy MSFT definition! - why this should need to be non-const!
             Characters::CString::Copy (cmdLineBuf, std::size (cmdLineBuf), cmdLine.As<String> ().AsSDKString ().c_str ());
 
+            optional<Mapping<SDKString, SDKString>> childEnvironment = ChildEnvironment_ (options);
+
+            // CreateProcess never searches the PATH for its lpApplicationName, so a program named without a directory is looked
+            // for here: in the child's PATH, if Options::fEnvironment gives it one, then in this process's - as POSIX does.
             optional<filesystem::path> useEXEPath = executable;
+            if (useEXEPath and not useEXEPath->has_parent_path ()) {
+                Sequence<filesystem::path> childPath;
+                if (childEnvironment) {
+                    if (optional<SDKString> p = childEnvironment->Lookup (SDKSTR ("PATH"))) {
+                        childPath = String::FromSDKString (*p).Tokenize ({';'}).Map<Sequence<filesystem::path>> (
+                            [] (const String& dir) { return dir.As<filesystem::path> (); });
+                    }
+                }
+                if (optional<filesystem::path> exe = FindExecutableInPath (*useEXEPath, childPath + kPath ())) {
+                    useEXEPath = *exe;
+                }
+            }
 
             // WARN if EXE not in path...
             if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-                if (useEXEPath) {
-                    if (!FindExecutableInPath (*useEXEPath)) {
-                        DbgTrace ("Warning: Cannot find exe '{}' in PATH ({})"_f, useEXEPath, kPath ());
-                    }
-                }
-                else {
+                if (not useEXEPath) {
                     // not sure we want to do this? - since first thing could be magic interpreted by shell, like set
                     auto cmdArgs = cmdLine.GetArguments ();
                     if (cmdArgs.size () >= 1) {
@@ -1410,7 +1421,7 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
 
             unique_ptr<String2ContigArrayCStrs_<SDKChar>> envBuffer;
             LPVOID                                        lpEnvironment = nullptr;
-            if (optional<Mapping<SDKString, SDKString>> childEnvironment = ChildEnvironment_ (options)) {
+            if (childEnvironment) {
                 envBuffer = make_unique<String2ContigArrayCStrs_<SDKChar>> (EnvironmentStrings_ (SortedAsWindowsRequires_ (*childEnvironment)));
                 lpEnvironment = envBuffer->fBytesBuffer.data (); // need to adjust createProcFlags for type used...
                 if constexpr (same_as<SDKChar, wchar_t>) {
