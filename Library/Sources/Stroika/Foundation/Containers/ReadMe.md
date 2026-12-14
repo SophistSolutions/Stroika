@@ -87,7 +87,7 @@ For example, a Stack\<T>, or Set\<T>, or Sequence\<T>. Unlike std c++ container 
 - A sensible taxonmy of containers (Archetypes) based on access pattern, and for each, multiple backend data structures to implement them.
 
 - <a name="Alternate-Backends-Feature"></a>Each Archetype container (access pattern) comes with multiple data structure backends, and you can start with the default (generally good), but when optimizing, transparently switch backends (data structure implementations) to easily adjust your performance characteristics
-- Linq-like rich variety of functional accessors, like Apply (), Find (), Where, Select (), Distinct (), OrderBy (), Accumulate (), Min/Max (), Any (), etc inherited from [Iterable\<T>](../Traversal/Iterable.h)
+- Linq-like rich variety of functional accessors, like Apply (), Find (), Where, Map (), Distinct (), OrderBy (), Reduce (), Min/Max (), Any (), etc inherited from [Iterable\<T>](../Traversal/Iterable.h)
 
 - Block-Allocation by default - even for STL-based containers. This helps make use of SortedSet_stdset\<T> often faster than std::set\<T>, for example.
 

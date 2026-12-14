@@ -549,18 +549,6 @@ namespace Stroika::Foundation::Containers {
 
     public:
         /**
-         * \brief like Add (key, newValue) - BUT newValue is COMBINED with the 'f' argument.
-         * 
-         *  The accumulator function combines the previous value associated with the new value given (using initialValue if key was not already present in the map).
-         */
-        nonvirtual void Accumulate (
-            ArgByValueType<key_type> key, ArgByValueType<mapped_type> newValue,
-            const function<mapped_type (ArgByValueType<mapped_type>, ArgByValueType<mapped_type>)>& f =
-                [] (ArgByValueType<mapped_type> l, ArgByValueType<mapped_type> r) -> mapped_type { return l + r; },
-            mapped_type initialValue = {});
-
-    public:
-        /**
          * \brief STL-ish alias for Remove ().
          */
         nonvirtual void erase (ArgByValueType<key_type> key);
