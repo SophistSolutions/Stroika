@@ -56,12 +56,13 @@ foreach (n_ IN LISTS tests_)
     if (WIN32)
         set_tests_properties (Test${n_} PROPERTIES ENVIRONMENT_MODIFICATION "PATH=path_list_prepend:${bashDirectory_}")
     endif ()
+    # and the test's own CMakeLists.txt, where it has one (the XML test's embeds its test files)
+    if (EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/${n_}/CMakeLists.txt")
+        add_subdirectory (${n_})
+    endif ()
 endforeach ()
 
 # make's target tests: all of them
 list (TRANSFORM tests_ PREPEND Test OUTPUT_VARIABLE testTargets_)
 add_custom_target (tests)
 add_dependencies (tests ${testTargets_})
-
-# the test files Test35 embeds
-add_subdirectory (35)

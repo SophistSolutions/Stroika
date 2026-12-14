@@ -1,833 +1,729 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Memory
+//  TEST    Foundation::Math
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
-#include <iterator>
-#include <memory>
-#include <sstream>
-#include <vector>
+#include <random>
 
-#include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
-#include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
-#include "Stroika/Foundation/Debug/Sanitizer.h"
 #include "Stroika/Foundation/Debug/Trace.h"
-#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 
-#include "Stroika/Foundation/Memory/BLOB.h"
-#include "Stroika/Foundation/Memory/Bits.h"
-#include "Stroika/Foundation/Memory/BlockAllocated.h"
-#include "Stroika/Foundation/Memory/ObjectFieldUtilities.h"
-#include "Stroika/Foundation/Memory/Optional.h"
-#include "Stroika/Foundation/Memory/SharedByValue.h"
+#include "Stroika/Foundation/Math/Angle.h"
+#include "Stroika/Foundation/Math/Common.h"
+#include "Stroika/Foundation/Math/LinearAlgebra/Matrix.h"
+#include "Stroika/Foundation/Math/LogHistogram.h"
+#include "Stroika/Foundation/Math/Optimization/DownhillSimplexMinimization.h"
+#include "Stroika/Foundation/Math/ReBin.h"
+#include "Stroika/Foundation/Math/Statistics.h"
+#include "Stroika/Foundation/Time/Duration.h"
 
-#include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
-using std::byte;
-
 using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Characters::Literals;
-using namespace Stroika::Foundation::Memory;
+using namespace Stroika::Foundation::Math;
 
 using namespace Stroika::Frameworks;
 
-using Test::ArchtypeClasses::OnlyDefaultConstructibleAndMoveable;
-
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test1_Optional_)
+    GTEST_TEST (Foundation_Math, Test2_Round_)
     {
+        // really could use more cases!!!
         {
-            using Characters::String;
-            optional<String> x;
-            x = String{"x"};
+            EXPECT_EQ (RoundUpTo (2, 10), 10);
+            EXPECT_EQ (RoundDownTo (2, 10), 0);
+            EXPECT_EQ (RoundUpTo (2, 2), 2);
+            EXPECT_EQ (RoundDownTo (2, 2), 2);
+            EXPECT_EQ (Round<int> (2.2), 2);
+            EXPECT_EQ (Round<int> (numeric_limits<double>::max () * 1000), numeric_limits<int>::max ());
+            EXPECT_EQ (Round<unsigned int> (numeric_limits<double>::max () * 1000), numeric_limits<unsigned int>::max ());
         }
         {
-            optional<int> x;
-            EXPECT_TRUE (not x.has_value ());
-            x = 1;
-            EXPECT_TRUE (x.has_value ());
-            EXPECT_EQ (*x, 1);
-        }
-        {
-            // Careful about self-assignment
-            optional<int> x;
-            x = 3;
-            x = max (*x, 1);
-            EXPECT_EQ (x, 3);
-        }
-        auto testOptionalOfThingNotCopyable = [] () {
-            {
-                optional<OnlyDefaultConstructibleAndMoveable> n1;
-                EXPECT_TRUE (not n1.has_value ());
-                optional<OnlyDefaultConstructibleAndMoveable> n2{OnlyDefaultConstructibleAndMoveable ()}; // use r-value reference to move
-                EXPECT_TRUE (n2.has_value ());
-            }
-            {
-                [[maybe_unused]] optional<OnlyDefaultConstructibleAndMoveable> a;
-                optional<OnlyDefaultConstructibleAndMoveable>                  a1{OnlyDefaultConstructibleAndMoveable ()};
-                a1 = OnlyDefaultConstructibleAndMoveable ();
-            }
-        };
-        testOptionalOfThingNotCopyable ();
-        {
-            optional<int> x;
-            if (x) {
-                EXPECT_TRUE (false);
-            }
-        }
-        {
-            optional<int> x;
-            if (optional<int> y = x) {
-                EXPECT_TRUE (false);
-            }
-        }
-        {
-            optional<int> x = 3;
-            if (optional<int> y = x) {
-                EXPECT_TRUE (y == 3);
-            }
-            else {
-                EXPECT_TRUE (false);
-            }
-        }
-        {
-            float*  d1 = nullptr;
-            double* d2 = nullptr;
-            EXPECT_TRUE (not OptionalFromNullable (d1).has_value ());
-            EXPECT_TRUE (not OptionalFromNullable (d2).has_value ());
-        }
-        {
-            constexpr optional<int> x{1};
-            EXPECT_EQ (x, 1);
-        }
-        {
-            optional<int>                     d;
-            [[maybe_unused]] optional<double> t1 = d;                    // no warnings - this direction OK
-            [[maybe_unused]] optional<double> t2 = optional<double> (d); // ""
-        }
-        {
-            [[maybe_unused]] optional<double> d;
-            //Optional<uint64_t> t1 = d;                      // should generate warning or error
-            // SKIP SINCE SWITCH TO C++ optional - generates warning - optional<uint64_t> t2 = optional<uint64_t> (d); // should not
-        }
-        {
-            optional<int> x = 1;
-            EXPECT_TRUE (Characters::ToString (x) == "1");
-        }
-        {
-            // empty optional < any other value
-            EXPECT_TRUE (optional<int>{} < -9999);
-            EXPECT_TRUE (optional<int>{-9999} > optional<int>{});
+            using Common::StdCompat::isinf;
+            using Common::StdCompat::isnan;
+            EXPECT_EQ (Round (1.2, 2), 1.2);
+            EXPECT_EQ (Round (1.23, 2), 1.2);
+            EXPECT_EQ (Round (123.0, 2), 120.0);
+            EXPECT_TRUE (Math::NearlyEquals (Round (3724089.418996166, 6), 3724090.0, 10.1)); // 6 digit rounding of 7 digit # - diff sb within 10(apx)
+            EXPECT_TRUE (Math::NearlyEquals (Round (3724089.418996166, 7), 3724089.0, 1.1)); // 7 digit rounding of 7 digit # - diff sb within 1(apx)
+            EXPECT_TRUE (Math::NearlyEquals (Round (3724089.418996166, 8), 3724089.4, .11)); // 8 digit rounding of 7 digit # - diff sb within .1(apx)
+            EXPECT_TRUE (isnan (Round (nan (), 3)));
+            EXPECT_TRUE (isinf (Round (Math::infinity (), 9)));
         }
     }
-    GTEST_TEST (Foundation_Memory_, Optional_Monadic_)
+    GTEST_TEST (Foundation_Math, Abs_)
     {
-        // std::optional's own and_then/or_else/transform where the library has them, else Stroika's - same results either way
-        const optional<int> kSome{3};
-        const optional<int> kNone;
-        auto                next = [] (int i) { return optional<int>{i + 1}; };
-        EXPECT_EQ (And_Then (kSome, next), 4);
-        EXPECT_EQ (And_Then (kNone, next), nullopt);
-        auto seven = [] () { return optional<int>{7}; };
-        EXPECT_EQ (Or_Else (kSome, seven), 3);
-        EXPECT_EQ (Or_Else (kNone, seven), 7);
-        auto twice = [] (int i) { return 2.5 * i; };
-        EXPECT_EQ (Transform (kSome, twice), 7.5);
-        EXPECT_EQ (Transform (kNone, twice), nullopt);
-        static_assert (same_as<decltype (Transform (kSome, twice)), optional<double>>);
+        // Abs is constexpr, so these must be constant expressions, whatever the C++ version
+        static_assert (Abs (-3) == 3);
+        static_assert (Abs (-3L) == 3L);
+        static_assert (Abs (-3LL) == 3LL);
+        static_assert (Abs (-2.5) == 2.5);
+        static_assert (Abs (4u) == 4u);
+        EXPECT_EQ (Abs (-7), 7);
+        EXPECT_EQ (Abs (7), 7);
     }
 }
 
 namespace {
-    struct Polymorphic_ {
-        virtual ~Polymorphic_ () = default;
-    };
-    // whether NullCoalesce (p, d) compiles
-    template <typename P, typename D>
-    concept ICanNullCoalesce_ = requires (P p, D d) { Memory::NullCoalesce (p, d); };
-
-    /*
-     *  NullCoalesce returns a value - a copy, or moved out of a temporary optional - never a reference into its arguments: so it is
-     *  safe given a temporary, and given a default of another type (#1327)
-     */
-    GTEST_TEST (Foundation_Memory_, NullCoalesce_)
+    GTEST_TEST (Foundation_Math, Test3_Angle_)
     {
-        Debug::TraceContextBumper ctx{"{}::NullCoalesce_"};
-        // a default of another type: the int 1024 becomes the optional's uint64_t
-        EXPECT_EQ (NullCoalesce (optional<uint64_t>{}, 1024), 1024u);
-        EXPECT_EQ (NullCoalesce (optional<uint64_t>{7}, 1024), 7u);
-        // a temporary optional: the result outlives it
-        auto               makeNumbers = [] () -> optional<vector<int>> { return vector<int>{1, 2, 3}; };
-        const vector<int>& numbers     = NullCoalesce (makeNumbers ());
-        EXPECT_EQ (numbers.size (), 3u);
-        int sum = 0;
-        for (int i : NullCoalesce (makeNumbers ())) {
-            sum += i;
-        }
-        EXPECT_EQ (sum, 6);
-        // two optionals
-        EXPECT_EQ (NullCoalesce (optional<int>{}, optional<int>{3}), optional<int>{3});
-        // pointers: a copy of what they point to, else the default
-        const int  three = 3;
-        const int* none  = nullptr;
-        EXPECT_EQ (NullCoalesce (&three, 9), 3);
-        EXPECT_EQ (NullCoalesce (none, 9), 9);
-        EXPECT_EQ (NullCoalesce (MakeSharedPtr<int> (4)), 4);
-        EXPECT_EQ (NullCoalesce (unique_ptr<int>{}, 5), 5);
-        // a copy of what these point to would be wrong, so they do not compile: a polymorphic type, and a C string
-        static_assert (ICanNullCoalesce_<shared_ptr<int>, int>);
-        static_assert (ICanNullCoalesce_<optional<char>, char>);
-        static_assert (not ICanNullCoalesce_<shared_ptr<Polymorphic_>, Polymorphic_>);
-        static_assert (not ICanNullCoalesce_<const char*, char>);
-    }
-
-    GTEST_TEST (Foundation_Memory_, Test2_SharedByValue)
-    {
-        using Memory::BLOB;
-        // par Example Usage from doc header
-        SharedByValue<vector<byte>> b{BLOB::FromHex ("abcd1245").Repeat (100).As<vector<byte>> ()};
-        SharedByValue<vector<byte>> c = b; // copied by reference until 'c' or 'b' changed values
-        EXPECT_EQ (c.cget (), b.cget ());
+        // really could use more cases!!!
+        EXPECT_TRUE (1.1_rad + 1.1_rad < 2.3_rad);
+        EXPECT_TRUE (1.1_rad + 1.1_rad < 360_deg);
+        EXPECT_TRUE (1.1_rad + 1.1_rad < 180_deg);
+        EXPECT_TRUE (1.1_rad + 1.1_rad > 120_deg);
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test_4_Optional_Of_Mapping_Copy_Problem_)
+    GTEST_TEST (Foundation_Math, Test4_OddEvenPrime_)
     {
-        using namespace Stroika::Foundation::Memory;
-        using namespace Stroika::Foundation::Containers;
-        Mapping<int, float> ml1, ml2;
-        ml1 = ml2;
-
-        optional<Mapping<int, float>> ol1, ol2;
-        if (ol2.has_value ()) {
-            ml1 = *ol2;
-        }
-        ol1 = ml1;
-        optional<Mapping<int, float>> xxxx2 (ml1);
-
-        // fails to compile prior to 2013-09-09
-        optional<Mapping<int, float>> xxxx1 (ol1);
-        // fails to compile prior to 2013-09-09
-        ol1 = ol2;
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, MakeSpan_BWA_)
-    {
-        // a span of the 3 bools, not of the 2 values p and 3 - which braces made, with the C++26 draft's span (initializer_list)
-        static constexpr bool kBools[] = {true, false, true};
-#if not qCompilerAndStdLib_constexpr_inline_variable_address_compared_to_null_Buggy
-        constexpr span<const bool> s = Memory::make_span_BWA<const bool> (kBools, 3);
-        static_assert (s.size () == 3 and s[1] == false);
-#endif
-        EXPECT_EQ (Memory::make_span_BWA<const bool> (kBools, 3).size (), 3u);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, Test_6_Bits_)
-    {
-        //TEST now if compiler bug gone and works... --LGP 2024-05-25
-        //
-        // temporarily put this out here to avoid MSVC compiler bug -- LGP 2014-02-26
-        // SB nested inside function where used...
-        //  --LGP 2014-02-26
-        struct X_ {
-            int a = 0;
-        };
-        struct jimStdSP_ : std::enable_shared_from_this<jimStdSP_> {
-            int                   field = 1;
-            shared_ptr<jimStdSP_> doIt ()
-            {
-                return shared_from_this ();
+        EXPECT_FALSE (IsPrime (0));
+        EXPECT_FALSE (IsPrime (1));
+        EXPECT_TRUE (IsPrime (2));
+        EXPECT_EQ (PrimeAtLeastThisBig (0), 2);
+        EXPECT_TRUE (IsOdd (3));
+        EXPECT_TRUE (IsEven (4));
+        EXPECT_TRUE (IsPrime (5));
+        for (int i = 1; i < 1000; ++i) {
+            EXPECT_TRUE (IsOdd (i) != IsEven (i));
+            if (IsPrime (i)) {
+                EXPECT_TRUE (i == 2 or IsOdd (i));
             }
-        };
-        struct jimMIXStdSP_ : X_, std::enable_shared_from_this<jimMIXStdSP_> {
-            int                      field = 1;
-            shared_ptr<jimMIXStdSP_> doIt ()
-            {
-                return shared_from_this ();
+            if (IsEven (i)) {
+                EXPECT_TRUE (i == 2 or not IsPrime (i));
             }
-        };
-        {
-            EXPECT_EQ (Bit (0), 0x1u);
-            EXPECT_EQ (Bit (1), 0x2u);
-            EXPECT_EQ (Bit (3), 0x8u);
-            EXPECT_EQ (Bit (15), 0x8000u);
-            EXPECT_EQ (Bit<int> (1, 2), 6);
-            EXPECT_EQ (Bit<int> (1, 2, 15), 0x8006);
-        }
-        {
-            EXPECT_EQ (BitSubstring (0x3, 0, 1), 1);
-            EXPECT_EQ (BitSubstring (0x3, 1, 2), 1);
-            EXPECT_EQ (BitSubstring (0x3, 2, 3), 0);
-            EXPECT_EQ (BitSubstring (0x3, 0, 3), 0x3);
-            EXPECT_EQ (BitSubstring (0xff, 0, 8), 0xff);
-            EXPECT_EQ (BitSubstring (0xff, 8, 16), 0x0);
-            EXPECT_EQ (BitSubstring (0b10101010, 0, 1), 0x0);
-            EXPECT_EQ (BitSubstring (0b10101010, 7, 8), 0x1);
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test_7_BLOB_)
+    GTEST_TEST (Foundation_Math, Test5_ReBin_)
     {
+        using ReBin::ReBin;
         {
-            vector<uint8_t> b  = {1, 2, 3, 4, 5};
-            Memory::BLOB    bl = b;
-            EXPECT_TRUE (bl.size () == 5 and b == bl.As<vector<uint8_t>> ());
-            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == b);
+            uint32_t srcBinData[] = {3, 5, 19, 2};
+            double   resultData[4];
+            ReBin (begin (srcBinData), end (srcBinData), begin (resultData), end (resultData));
+            for (size_t i = 0; i < std::size (srcBinData); ++i) {
+                EXPECT_EQ (srcBinData[i], resultData[i]);
+            }
         }
         {
-            // a container of one-byte elements, with data () and size (): its bytes
-            EXPECT_EQ (Memory::BLOB (vector<byte>{byte{1}, byte{2}}).size (), 2u);
-            EXPECT_EQ (Memory::BLOB (string{"ab"}).size (), 2u);
-            static_assert (constructible_from<Memory::BLOB, vector<uint8_t>>);
-            // but no container of wider elements - whose bytes differ by platform - nor an optional<int> (a range, in C++26)
-            static_assert (not constructible_from<Memory::BLOB, vector<int>>);
-            static_assert (not constructible_from<Memory::BLOB, optional<int>>);
+            uint32_t srcBinData[] = {3, 5, 19, 2};
+            double   resultData[2];
+            ReBin (begin (srcBinData), end (srcBinData), begin (resultData), end (resultData));
+            EXPECT_EQ (8, resultData[0]);
+            EXPECT_EQ (21, resultData[1]);
         }
         {
-            Memory::BLOB bl{1, 2, 3, 4, 5};
-            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == (vector<uint8_t>{1, 2, 3, 4, 5}));
+            uint32_t srcBinData[] = {3, 5, 19, 2, 0, 0, 0};
+            double   resultData[4];
+            ReBin (begin (srcBinData), end (srcBinData), begin (resultData), end (resultData));
+            EXPECT_TRUE (NearlyEquals ((3 + (5 * ((7.0 / 4.0) - 1))), resultData[0]));
+            EXPECT_EQ (0, resultData[3]);
         }
         {
-            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-assign-overloaded\"")
-            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-move\"")
-            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wpragmas\"")
-            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wself-move\"") // PRAGMA WARNING ON GCC11 (g++ on ubuntu 20.04)but needed on i think g++ 13 and later
-            Memory::BLOB bl{1, 2, 3, 4, 5};
-            bl = bl; // assure self-assign OK
-            bl = move (bl);
-            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == (vector<uint8_t>{1, 2, 3, 4, 5}));
-            DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-move\"")
-            DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-assign-overloaded\"")
-            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wself-move\"")
-            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wpragmas\"")
+            uint32_t srcBinData[] = {3, 5, 19, 2};
+            double   resultData[8];
+            ReBin (begin (srcBinData), end (srcBinData), begin (resultData), end (resultData));
+            EXPECT_TRUE (NearlyEquals (1.5, resultData[0]));
+            EXPECT_TRUE (NearlyEquals (1.5, resultData[1]));
+            EXPECT_TRUE (NearlyEquals (2.5, resultData[2]));
+            EXPECT_TRUE (NearlyEquals (2.5, resultData[3]));
         }
         {
-            const char kSrc1_[] = "This is a very good test of a very good test";
-            const char kSrc2_[] = "";
-            const char kSrc3_[] = "We eat wiggly worms. That was a very good time to eat the worms. They are awesome!";
-            const char kSrc4_[] = "0123456789";
-
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc1_, (const byte*)kSrc1_ + ::strlen (kSrc1_)) ==
-                         Memory::BLOB::FromRaw (kSrc1_, kSrc1_ + strlen (kSrc1_)));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc2_, (const byte*)kSrc2_ + ::strlen (kSrc2_)) ==
-                         Memory::BLOB::FromRaw (kSrc2_, kSrc2_ + strlen (kSrc2_)));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc3_, (const byte*)kSrc3_ + ::strlen (kSrc3_)) ==
-                         Memory::BLOB::FromRaw (kSrc3_, kSrc3_ + strlen (kSrc3_)));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc4_, (const byte*)kSrc4_ + ::strlen (kSrc4_)) ==
-                         Memory::BLOB::FromRaw (kSrc4_, kSrc4_ + strlen (kSrc4_)));
-
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc1_, (const byte*)kSrc1_ + ::strlen (kSrc1_)) ==
-                         Memory::BLOB::FromRaw (kSrc1_, kSrc1_ + std::size (kSrc1_) - 1));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc2_, (const byte*)kSrc2_ + ::strlen (kSrc2_)) ==
-                         Memory::BLOB::FromRaw (kSrc2_, kSrc2_ + std::size (kSrc2_) - 1));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc3_, (const byte*)kSrc3_ + ::strlen (kSrc3_)) ==
-                         Memory::BLOB::FromRaw (kSrc3_, kSrc3_ + std::size (kSrc3_) - 1));
-            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc4_, (const byte*)kSrc4_ + ::strlen (kSrc4_)) ==
-                         Memory::BLOB::FromRaw (kSrc4_, kSrc4_ + std::size (kSrc4_) - 1));
-        }
-        {
-            using Memory::BLOB;
-            EXPECT_EQ (BLOB::FromHex ("61 70 70 6c 65 73 20 61 6e 64 20 70 65 61 72 73 0d 0a"),
-                       (BLOB{0x61, 0x70, 0x70, 0x6c, 0x65, 0x73, 0x20, 0x61, 0x6e, 0x64, 0x20, 0x70, 0x65, 0x61, 0x72, 0x73, 0x0d, 0x0a}));
-            EXPECT_EQ (BLOB::FromHex ("4a 94 99 ac 55 f7 a2 8b 1b ca 75 62 f6 9a cf de 41 9d"),
-                       (BLOB{0x4a, 0x94, 0x99, 0xac, 0x55, 0xf7, 0xa2, 0x8b, 0x1b, 0xca, 0x75, 0x62, 0xf6, 0x9a, 0xcf, 0xde, 0x41, 0x9d}));
-            EXPECT_EQ (BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a"), (BLOB{0x68, 0x69, 0x20, 0x6d, 0x6f, 0x6d, 0x0d, 0x0a}));
-            EXPECT_EQ (BLOB::FromHex ("29 14 4a db 4e ce 20 45 09 56 e8 13 65 2f e8 d6"),
-                       (BLOB{0x29, 0x14, 0x4a, 0xdb, 0x4e, 0xce, 0x20, 0x45, 0x09, 0x56, 0xe8, 0x13, 0x65, 0x2f, 0xe8, 0xd6}));
-            EXPECT_EQ (BLOB::FromHex ("29144adb4ece20450956e813652fe8d6"),
-                       (BLOB{0x29, 0x14, 0x4a, 0xdb, 0x4e, 0xce, 0x20, 0x45, 0x09, 0x56, 0xe8, 0x13, 0x65, 0x2f, 0xe8, 0xd6}));
-            EXPECT_EQ (BLOB::FromHex ("29144adb4ece20450956e813652fe8d6").AsHex (), "29144adb4ece20450956e813652fe8d6");
-        }
-        {
-            using Memory::BLOB;
-            EXPECT_EQ (BLOB::FromBase64 ("aGVsbG8="), (BLOB{'h', 'e', 'l', 'l', 'o'}));
-            EXPECT_EQ ((BLOB{'h', 'e', 'l', 'l', 'o'}.AsBase64 ()), "aGVsbG8=");
-        }
-        {
-            using Memory::BLOB;
-            constexpr char kRawBytes_[] = "jwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAA/45JREFU\r\n"
-                                          "eF5M/XeTpPl1pQlmFcAWM99tbeavWZvtXRsba8EeatUECRIgAEKLKqC0zqpKrTNDeoRrLUNmVoGa\r\n"
-                                          "7Nk12w8wa9PdBOrd5znXAzYkg1Hp4f4qf3/nPffcc+996ezsefNF8/K15pcvXXv55V9c++LlL13j\r\n";
-            auto           b1           = BLOB::FromBase64 (kRawBytes_);
-            auto           b2s          = b1.AsBase64 ();
-            auto           b2           = BLOB::FromBase64 (b2s);
-            EXPECT_EQ (b1, b2);
-        }
-        {
-            using namespace Memory;
-            auto b = "hello"_blob;
-            EXPECT_EQ (b.size (), 5u);
-            EXPECT_EQ (b[0], static_cast<byte> ('h'));
-        }
-        {
-            using namespace Memory;
-            auto b  = "hello"_blob;
-            auto b2 = b.As<Streams::InputStream::Ptr<byte>> ().ReadAll ();
-            EXPECT_EQ (b, b2);
-        }
-        {
-            using namespace Memory;
-            auto                            b   = "hello"_blob;
-            Streams::InputStream::Ptr<byte> b2s = b;
-            auto                            b2  = b2s.ReadAll ();
-            EXPECT_EQ (b, b2);
+            uint32_t srcBinData[] = {3, 5, 19, 2};
+            double   resultData[4];
+            using SRC_DATA_DESCRIPTOR = ReBin::BasicDataDescriptor<double, uint32_t>;
+            using TRG_DATA_DESCRIPTOR = ReBin::UpdatableDataDescriptor<double, double>;
+            SRC_DATA_DESCRIPTOR srcData{begin (srcBinData), end (srcBinData), 0, 10};
+            TRG_DATA_DESCRIPTOR trgData{begin (resultData), end (resultData), 1, 11};
+            trgData.clear ();
+            ReBin (srcData, &trgData);
+            EXPECT_TRUE (NearlyEquals (3.8, resultData[0]));
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, TestInlineBuffer)
+    GTEST_TEST (Foundation_Math, Test6_Statistics_)
     {
-        Debug::TraceContextBumper ctx{"TestInlineBuffer"};
+        EXPECT_EQ (Math::Mean (vector<int>{1, 3, 5}), 3);
+        EXPECT_EQ (Math::Mean (vector<int>{5, 3, 1}), 3);
+        EXPECT_EQ (Math::Median (vector<int>{1, 3, 5}), 3);
+        const auto v = vector<int>{1, 3, 5};
+        EXPECT_EQ (Math::Median (v), 3);
+        EXPECT_EQ (Math::Median (vector<int>{5, 3, 1}), 3);
+        EXPECT_EQ (Math::Median (vector<int>{5, 3, 19, 1}), 4);
+        EXPECT_EQ (Math::Mean (vector<double> ({5, 3, 19, 1})), 7);
+        EXPECT_TRUE (Math::NearlyEquals (Math::StandardDeviation (vector<double>{5, 3, 19, 1}), 8.164966, .0001));
+    }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_ComputeCommonStatistics_)
+    {
+        using Time::Duration;
         {
-            InlineBuffer<int> x0{0};
-            InlineBuffer<int> x1{x0};
-            x0 = x1;
+            CommonStatistics<double> s = ComputeCommonStatistics (vector<double>{5, 3, 19, 1});
+            EXPECT_EQ (s.fMin, 1);
+            EXPECT_EQ (s.fMax, 19);
+            EXPECT_EQ (s.fMean, 7);
+            EXPECT_EQ (s.fMedian, 4);
+            EXPECT_TRUE (s.fStandardDeviation and NearlyEquals (*s.fStandardDeviation, 8.164966, .0001));
+            const vector<double> v{5, 3, 19, 1};
+            EXPECT_TRUE (NearlyEquals (StandardDeviation (v.begin (), v.end ()), 8.164966, .0001)); // as ComputeCommonStatistics calls it
         }
         {
-            // Test using String elements, since those will test construction/reserve logic
-            using Characters::String;
-            InlineBuffer<String> buf1{3};
-            for (int i = 0; i < 1000; i++) {
-                buf1.push_back (String{"hi mom"});
-            }
-            InlineBuffer<String> buf2{buf1};
-            buf1.resize (0);
+            // Duration is ordered, though not a built-in arithmetic type: so it gets a min and max (but no standard deviation)
+            static_assert (totally_ordered<Duration>);
+            CommonStatistics<Duration> s = ComputeCommonStatistics (vector<Duration>{Duration{3}, Duration{1}, Duration{2}});
+            EXPECT_EQ (s.fMin, Duration{1});
+            EXPECT_EQ (s.fMax, Duration{3});
+            EXPECT_EQ (s.fMean, Duration{2});
+            EXPECT_EQ (s.fMedian, Duration{2});
+            EXPECT_FALSE (s.fStandardDeviation.has_value ());
         }
         {
-            InlineBuffer<int> x0{4};
-            InlineBuffer<int> assign2;
-            assign2 = x0;
-            EXPECT_EQ (x0.size (), assign2.size ()); // test regression fixed 2019-03-20
-            EXPECT_EQ (x0.size (), 4u);
+            // As WebServer::ConnectionManager computes them: from an Iterable, whose end () is a sentinel
+            CommonStatistics<Duration> s = ComputeCommonStatistics (Containers::Sequence<Duration>{Duration{3}, Duration{1}, Duration{2}});
+            EXPECT_EQ (s.fMin, Duration{1});
+            EXPECT_EQ (s.fMax, Duration{3});
         }
         {
-            using namespace Characters;
-            using String = Characters::String;
-            InlineBuffer<String> buf; // so we test dtors called properly
-            buf.push_back ("0");
-            buf.push_back ("1");
-            buf.push_back ("2");
-            for (int i = 3; i < 100; ++i) {
-                buf.push_back ("{}"_f(i));
-            }
-            EXPECT_EQ (buf.size (), 100u);
+            // One value: no standard deviation, which divides by count - 1 (for an int, a division by zero)
+            CommonStatistics<int> s = ComputeCommonStatistics (vector<int>{5});
+            EXPECT_EQ (s.fMin, 5);
+            EXPECT_EQ (s.fMean, 5);
+            EXPECT_FALSE (s.fStandardDeviation.has_value ());
+        }
+        {
+            CommonStatistics<double> s = ComputeCommonStatistics (vector<double>{});
+            EXPECT_FALSE (s.fMin or s.fMax or s.fMean or s.fMedian or s.fStandardDeviation);
+            EXPECT_EQ (s.fCount, 0u);
+        }
+        {
+            CommonStatistics<int> s = ComputeCommonStatistics (Containers::Sequence<int>{3, 1, 2});
+            EXPECT_EQ (s.fCount, 3u);
+            EXPECT_EQ (Characters::ToString (s), "{count: 3, min: 1, max: 3, mean: 2, median: 2, standard-deviation: 1}"sv);
+        }
+    }
+    GTEST_TEST (Foundation_Math, Test6_Statistics_Percentile_)
+    {
+        using Time::Duration;
+        // From Percentile's documentation
+        {
+            vector<double> latencies{12, 15, 11, 40, 13};
+            EXPECT_EQ (Percentile (latencies, 50), 13);
+            EXPECT_EQ (Percentile (latencies, 95), 40);
+            EXPECT_EQ (Percentile (latencies, 95, PercentileMethod::eLinearInterpolation), 35);
+        }
+        // The values 1 to 100, in no order: so the Nth percentile, by nearest rank, is N
+        {
+            vector<int> v;
             for (int i = 0; i < 100; ++i) {
-                EXPECT_EQ (buf[i], "{}"_f(i));
+                v.push_back ((i * 37) % 100 + 1);
             }
-            buf.Remove (9);
-            EXPECT_EQ (buf.size (), 99u);
-            for (int i = 0; i < 99; ++i) {
-                if (i < 9) {
-                    EXPECT_EQ (buf[i], "{}"_f(i));
-                }
-                else {
-                    EXPECT_EQ (buf[i], "{}"_f(i + 1));
-                }
-            }
-            buf.Remove (1, 9);
-            EXPECT_EQ (buf.size (), 91u);
-            for (int i = 0; i < 91; ++i) {
-                if (i == 0) {
-                    EXPECT_EQ (buf[i], "{}"_f(i));
-                }
-                else {
-                    EXPECT_EQ (buf[i], "{}"_f(i + 9));
-                }
-            }
-            buf.Remove (0);
-            EXPECT_EQ (buf.size (), 90u);
-            for (int i = 0; i < 90; ++i) {
-                EXPECT_EQ (buf[i], "{}"_f(i + 10));
-            }
-            for (int i = 0; i < 10; ++i) {
-                buf.Insert (i, "{}"_f(i));
-            }
-            for (int i = 0; i < 100; ++i) {
-                EXPECT_EQ (buf[i], "{}"_f(i));
-            }
+            EXPECT_EQ (Percentile (v, 0), 1);
+            EXPECT_EQ (Percentile (v, 1), 1);
+            EXPECT_EQ (Percentile (v, 1.5), 2); // between two values' ranks: the greater
+            EXPECT_EQ (Percentile (v, 7), 7);   // not 8: 7 / 100.0 * 100 is 7.000000000000001
+            EXPECT_EQ (Percentile (v, 50), 50);
+            EXPECT_EQ (Percentile (v, 95), 95);
+            EXPECT_EQ (Percentile (v, 100), 100);
+            // Interpolated: between the values around position p * 99 / 100, counting from 0
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 0, PercentileMethod::eLinearInterpolation), 1);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 50, PercentileMethod::eLinearInterpolation), 50.5);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 95, PercentileMethod::eLinearInterpolation), 95.05);
+            EXPECT_EQ (Percentile<double> (v.begin (), v.end (), 100, PercentileMethod::eLinearInterpolation), 100);
+            EXPECT_EQ (Percentile (v, 50, PercentileMethod::eLinearInterpolation), 50); // an int: 50.5, truncated
+        }
+        // The median is the 50th percentile, interpolated
+        for (const vector<double>& v : {vector<double>{5, 3, 19, 1}, vector<double>{5, 3, 19}, vector<double>{2.5}}) {
+            EXPECT_EQ (Percentile (v, 50, PercentileMethod::eLinearInterpolation), Median (v));
+        }
+        // One value: every percentile, by either method
+        for (double p : {0.0, 1.0, 50.0, 99.9, 100.0}) {
+            EXPECT_EQ (Percentile (vector<double>{7}, p), 7);
+            EXPECT_EQ (Percentile (vector<double>{7}, p, PercentileMethod::eLinearInterpolation), 7);
+        }
+        // Durations, from an Iterable (whose end () is a sentinel)
+        {
+            Containers::Sequence<Duration> d{Duration{4}, Duration{1}, Duration{3}, Duration{2}};
+            EXPECT_EQ (Percentile (d, 75), Duration{3});
+            EXPECT_EQ (Percentile (d, 75, PercentileMethod::eLinearInterpolation), Duration{3.25});
         }
     }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, InlineBufferFromSinglePassIterator_)
+    GTEST_TEST (Foundation_Math, Test6_Statistics_RunningStatistics_)
     {
-        Debug::TraceContextBumper ctx{"InlineBufferFromSinglePassIterator_"};
-        // reading a single-pass iterator consumes it - so it cannot be walked once to count and again to copy
-        istringstream        in{"1 2 3 4 5"};
-        InlineBuffer<int, 2> b{istream_iterator<int>{in}, istream_iterator<int>{}}; // more than fit inline, so it also grows
-        EXPECT_EQ ((vector<int>{b.begin (), b.end ()}), (vector<int>{1, 2, 3, 4, 5}));
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, Test9b_StackBuffer_)
-    {
-        {
-            StackBuffer<int> x0{0};
-        }
-        {
-            // Test using String elements, since those will test construction/reserve logic
-            using Characters::String;
-            StackBuffer<String> buf1{3};
-            for (int i = 0; i < 1000; i++) {
-                buf1.push_back (String{"hi mom"});
-            }
-            buf1.resize (0);
-        }
-        {
-            StackBuffer<int> x0{4};
-            StackBuffer<int> assign2;
-            EXPECT_EQ (x0.size (), 4u);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, Test10_OptionalSelfAssign_)
-    {
-        {
-            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-assign-overloaded\""); // explicitly assigning value of variable ... to itself
-            // ASSIGN
-            {
-                optional<int> x;
-                x = x;
-            }
-            {
-                optional<Characters::String> x;
-                x = x;
-            }
-            {
-                optional<int> x{1};
-                x = x;
-            }
-            {
-                optional<Characters::String> x{"x"};
-                x = x;
-            }
-        }
-        // note - see https://github.com/SophistSolutions/Stroika/issues/692 (STK-556) - we DON'T support Optional self-move
-        DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-assign-overloaded\"");
-    }
-}
-
-namespace {
-    namespace Private_ {
-        struct X1 {
-            int a;
-            int b;
+        using Time::Duration;
+        auto nearlyEquals = [] (const optional<double>& l, const optional<double>& r) {
+            return l and r and NearlyEquals (*l, *r, 1e-12 * max (1.0, abs (*r)));
         };
-        struct X2 {
-        public:
-            int a;
-
-        private:
-            int b;
-
-        public:
-            void* getBAddr ()
-            {
-                return &b;
+        // An hour of probes, kept as twelve 5 minute summaries: combined in any grouping, they are the summary of all 60 values
+        {
+            vector<double> values;
+            for (int i = 0; i < 60; ++i) {
+                values.push_back (20 + 15 * sin (i * 0.7) + (i % 7)); // latencies, say
             }
-            static auto getBAddrOffset ()
-            {
-                return &X2::b;
+            const RunningStatistics<double>   all{values};
+            vector<RunningStatistics<double>> rows;
+            for (size_t i = 0; i < 12; ++i) {
+                rows.push_back (RunningStatistics<double>{span{values}.subspan (i * 5, 5)});
             }
-
-        private:
-            FRIEND_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_);
-        };
-    }
-    GTEST_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_)
-    {
-        {
-            EXPECT_EQ (OffsetOf (&Private_::X1::a), 0u);
-            EXPECT_TRUE (OffsetOf (&Private_::X1::b) >= sizeof (int));
-        }
-        {
-            Private_::X1 t;
-            static_assert (is_standard_layout_v<Private_::X1>);
-            void* aAddr = &t.a;
-            void* bAddr = &t.b;
-            EXPECT_EQ (GetObjectOwningField (aAddr, &Private_::X1::a), &t);
-            EXPECT_EQ (GetObjectOwningField (bAddr, &Private_::X1::b), &t);
-        }
-        {
-            // Check and warning but since X2 is not standard layout, this isn't guaranteed to work
-            Private_::X2 t;
-            static_assert (not is_standard_layout_v<Private_::X2>);
-            void* aAddr = &t.a;
-            void* bAddr = t.getBAddr ();
-            VerifyTestResultWarning (GetObjectOwningField (aAddr, &Private_::X2::a) == &t);
-            VerifyTestResultWarning (GetObjectOwningField (bAddr, Private_::X2::getBAddrOffset ()) == &t);
-        }
-    }
-}
-
-namespace {
-    struct Person {
-        int firstName;
-        int lastName;
-    };
-    struct NotDefaultConstructible {
-        NotDefaultConstructible () = delete;
-        constexpr NotDefaultConstructible (int)
-        {
-        }
-        int firstName{};
-        int lastName{};
-    };
-    GTEST_TEST (Foundation_Memory_, Test12_OffsetOf_)
-    {
-        {
-            [[maybe_unused]] size_t kOffset_ = OffsetOf (&Person::lastName);
-            EXPECT_EQ (OffsetOf (&Person::firstName), 0u);
-        }
-        {
-            [[maybe_unused]] size_t kOffset_ = OffsetOf (&NotDefaultConstructible::lastName);
-            EXPECT_EQ (OffsetOf (&NotDefaultConstructible::firstName), 0u);
-        }
-    }
-
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, Test13_Resize_)
-    {
-        size_t           currentCapacity = 0;
-        unsigned int     countOfReallocCopies{};
-        constexpr size_t kCountOfResizes_ = 500 * 1024;
-        for (size_t len = 0; len < kCountOfResizes_; ++len) {
-            if (len > currentCapacity) {
-                size_t newCapacity = Containers::Support::ReserveTweaks::GetScaledUpCapacity (len);
-                EXPECT_TRUE (newCapacity >= len);
-                currentCapacity = newCapacity;
-                //DbgTrace (L"For %d (%f its log) resizes, we got %d reallocs, and allocated size=%d", len, log (len), countOfReallocCopies, newCapacity);
-                if (len > 1) {
-                    EXPECT_TRUE (countOfReallocCopies < log (len) * 4); // grows roughly logarithmically, but factor depends on scaling in GetScaledUpCapacity
-                }
-                ++countOfReallocCopies;
+            RunningStatistics<double> inOrder;
+            for (const RunningStatistics<double>& r : rows) {
+                inOrder += r;
             }
+            RunningStatistics<double> backwards;
+            for (auto i = rows.rbegin (); i != rows.rend (); ++i) {
+                backwards += *i;
+            }
+            RunningStatistics<double> tree = ((rows[0] + rows[1]) + (rows[2] + rows[3])) + ((rows[4] + rows[5]) + (rows[6] + rows[7])) +
+                                             ((rows[8] + rows[9]) + (rows[10] + rows[11]));
+            RunningStatistics<double> withEmpties = RunningStatistics<double>{} + inOrder + RunningStatistics<double>{};
+            for (const RunningStatistics<double>& s : {inOrder, backwards, tree, withEmpties}) {
+                EXPECT_EQ (s.GetCount (), 60u);
+                EXPECT_EQ (s.GetMin (), all.GetMin ());
+                EXPECT_EQ (s.GetMax (), all.GetMax ());
+                EXPECT_TRUE (nearlyEquals (s.GetMean (), all.GetMean ()));
+                EXPECT_TRUE (nearlyEquals (s.GetSampleStandardDeviation (), all.GetSampleStandardDeviation ()));
+                EXPECT_TRUE (nearlyEquals (s.GetPopulationStandardDeviation (), all.GetPopulationStandardDeviation ()));
+            }
+            // and agree with what sees every value at once
+            EXPECT_EQ (all.GetMin (), *min_element (values.begin (), values.end ()));
+            EXPECT_EQ (all.GetMax (), *max_element (values.begin (), values.end ()));
+            EXPECT_TRUE (nearlyEquals (all.GetMean (), Mean (values)));
+            EXPECT_TRUE (nearlyEquals (all.GetSampleStandardDeviation (), StandardDeviation (values)));
         }
-        DbgTrace ("For {} ({} its log) resizes, we got {} reallocs"_f, kCountOfResizes_, log (kCountOfResizes_), countOfReallocCopies);
-        VerifyTestResultWarning (5 <= countOfReallocCopies and countOfReallocCopies <= 50);
-    }
-}
-
-namespace {
-    namespace Private_ {
-        struct s {
-            float a;
-            char  b;
-            char  bb;
-            int   c;
-            s () = delete; // no constructor
-        };
-#pragma pack(push, 1)
-        struct s2 {
-            float  a;
-            char   b;
-            char   bb;
-            int    c;
-            double d;
-            char   e;
-        };
-#pragma pack(pop)
-        struct a {
-            int i;
-            int j;
-        };
-        struct b {
-            int i;
-            int k;
-        };
-        struct ab : public a, public b {};
-        DISABLE_COMPILER_MSC_WARNING_START (4121);
-        DISABLE_COMPILER_MSC_WARNING_START (4324);
-        struct alignas (16) al {
-            float a;
-            alignas (8) char b;
-            char bb;
-            char arr[20];
-        };
-#pragma pack(push, 2)
-        struct al2 {
-            char a;
-            int  b;
-            char c;
-        };
-#pragma pack(pop)
-        DISABLE_COMPILER_MSC_WARNING_END (4324);
-        DISABLE_COMPILER_MSC_WARNING_END (4121);
-    }
-
-    GTEST_TEST (Foundation_Memory_, Test14_OffsetOf_)
-    {
-        using namespace Private_;
-        // no constructor, default aligning
-        EXPECT_EQ (OffsetOf (&s::a), 0u);
-        EXPECT_EQ (OffsetOf (&s::b), sizeof (float));
-        EXPECT_EQ (OffsetOf (&s::bb), sizeof (float) + sizeof (char));
-        EXPECT_EQ (OffsetOf (&s::c), alignof (s) * 2); // aligned b with bb
-
-        // no alignment
-        EXPECT_TRUE (OffsetOf (&s2::a) == 0);
-        EXPECT_TRUE (OffsetOf (&s2::b) == sizeof (float));
-        EXPECT_TRUE (OffsetOf (&s2::bb) == sizeof (float) + sizeof (char));
-        EXPECT_TRUE (OffsetOf (&s2::c) == sizeof (float) + sizeof (char) * 2);
-        EXPECT_TRUE (OffsetOf (&s2::d) == sizeof (float) + sizeof (char) * 2 + sizeof (int));
-        EXPECT_TRUE (OffsetOf (&s2::e) == sizeof (float) + sizeof (char) * 2 + sizeof (int) + sizeof (double));
-        static_assert (is_standard_layout_v<s2>);
-        EXPECT_TRUE (OffsetOf (&s2::a) == offsetof (s2, a));
-        EXPECT_TRUE (OffsetOf (&s2::b) == offsetof (s2, b));
-        EXPECT_TRUE (OffsetOf (&s2::bb) == offsetof (s2, bb));
-        EXPECT_TRUE (OffsetOf (&s2::c) == offsetof (s2, c));
-        EXPECT_TRUE (OffsetOf (&s2::d) == offsetof (s2, d));
-        EXPECT_TRUE (OffsetOf (&s2::e) == offsetof (s2, e));
-
-        // simply
-        EXPECT_EQ (OffsetOf (&a::i), 0u);
-        EXPECT_EQ (OffsetOf (&a::j), sizeof (int));
-        EXPECT_EQ (OffsetOf (&b::i), 0u);
-        EXPECT_EQ (OffsetOf (&b::k), sizeof (int));
-
-        // other based
-        //Assert (OffsetOf(&ab::j) == sizeof (int));
-        //Assert (OffsetOf<ab> (&ab::k) == sizeof (int) * 3);
-
-        // special alignments
-        EXPECT_EQ (OffsetOf (&al::a), 0u);
-        EXPECT_EQ (OffsetOf (&al::b), 8u);
-        EXPECT_EQ (OffsetOf (&al::bb), 9u);
-        // Assert (OffsetOf (&al::arr) == 16);
-
-        EXPECT_EQ (OffsetOf (&al2::a), 0u);
-        EXPECT_EQ (OffsetOf (&al2::b), 2u);
-        EXPECT_EQ (OffsetOf (&al2::c), 6u);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, Span_)
-    {
-        Debug::TraceContextBumper ctx{"Span_"};
+        // None, one, and a summary added to itself
         {
-            char buf1[1024];
-            char buf2[1024];
-            EXPECT_TRUE (not Intersects (span{buf1}, span{buf2}));
-            EXPECT_TRUE (Intersects (span{buf1}, span{buf1}));
-            EXPECT_TRUE (Intersects (span{buf1}.subspan (3, 10), span{buf1}.subspan (4, 10)));
+            RunningStatistics<double> none;
+            EXPECT_EQ (none.GetCount (), 0u);
+            EXPECT_FALSE (none.GetMin () or none.GetMax () or none.GetMean () or none.GetSampleStandardDeviation () or
+                          none.GetPopulationStandardDeviation ());
+            RunningStatistics<double> one;
+            one += 5;
+            EXPECT_EQ (one.GetMin (), 5);
+            EXPECT_EQ (one.GetMean (), 5);
+            EXPECT_EQ (one.GetPopulationStandardDeviation (), 0);
+            EXPECT_FALSE (one.GetSampleStandardDeviation ()); // needs two
+            RunningStatistics<double> twice = one;
+            twice += twice;
+            EXPECT_EQ (twice.GetCount (), 2u);
+            EXPECT_EQ (twice.GetMean (), 5);
+            EXPECT_EQ (twice.GetSampleStandardDeviation (), 0);
+            RunningStatistics<double> two{vector<double>{1, 3}};
+            two += two;
+            EXPECT_EQ (two.GetCount (), 4u);
+            EXPECT_EQ (two.GetMean (), 2);
+            EXPECT_EQ (two.GetPopulationStandardDeviation (), 1);
         }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, CompareBytes_)
-    {
-        Debug::TraceContextBumper ctx{"CompareBytes_"};
-        // CompareBytes has a compile-time implementation and a run-time one (memcmp) - check both, and that bytes compare unsigned
-        static constexpr uint8_t kA[] = {1, 2, 0x7F};
-        static constexpr uint8_t kB[] = {1, 2, 0x80};
-        static_assert (CompareBytes (kA, kA, size (kA)) == strong_ordering::equal);
-        static_assert (CompareBytes (kA, kB, size (kA)) == strong_ordering::less);
-        static_assert (CompareBytes (kB, kA, size (kA)) == strong_ordering::greater);
-        static_assert (CompareBytes (kA, kB, 2) == strong_ordering::equal);
-        static_assert (CompareBytes<uint8_t> (nullptr, nullptr, 0) == strong_ordering::equal);
-        EXPECT_EQ (CompareBytes (kA, kA, size (kA)), strong_ordering::equal);
-        EXPECT_EQ (CompareBytes (kA, kB, size (kA)), strong_ordering::less);
-        EXPECT_EQ (CompareBytes (kB, kA, size (kA)), strong_ordering::greater);
-        EXPECT_EQ (CompareBytes (kA, kB, 2), strong_ordering::equal);
-        EXPECT_EQ (CompareBytes<uint8_t> (nullptr, nullptr, 0), strong_ordering::equal);
+        // Values large and close together keep their spread (sample variance 30, as of 4, 7, 13, 16): 1e12, so large that even
+        // x87's 64-bit significand loses the sum of squares
         {
-            vector<byte> l (1000, byte{0x55});
-            vector<byte> r = l;
-            EXPECT_EQ (CompareBytes (span{l}, span{r}), strong_ordering::equal);
-            r.back () = byte{0xFF};
-            EXPECT_EQ (CompareBytes (span{l}, span{r}), strong_ordering::less);
-            EXPECT_EQ (CompareBytes (span{r}, span{l}), strong_ordering::greater);
-            EXPECT_EQ (CompareBytes (span{l}.subspan (0, 999), span{r}.subspan (0, 999)), strong_ordering::equal);
+            constexpr double                kLarge = 1e12;
+            const vector<double>            values{kLarge + 4, kLarge + 7, kLarge + 13, kLarge + 16};
+            const RunningStatistics<double> s{values};
+            EXPECT_TRUE (NearlyEquals (*s.GetSampleStandardDeviation (), sqrt (30.0), 1e-6));
+            const RunningStatistics<double> halves =
+                RunningStatistics<double>{span{values}.first (2)} + RunningStatistics<double>{span{values}.last (2)};
+            EXPECT_TRUE (NearlyEquals (*halves.GetSampleStandardDeviation (), sqrt (30.0), 1e-6));
+            EXPECT_EQ (s.GetMean (), kLarge + 10);
+            // A sum of squares loses it: the mean of the squares less the square of the mean subtracts two numbers near 1e24
+            double sum{};
+            double sumOfSquares{};
+            for (double v : values) {
+                sum += v;
+                sumOfSquares += v * v;
+            }
+            double sumOfSquaresVariance = (sumOfSquares - sum * sum / 4) / 3;
+            EXPECT_FALSE (NearlyEquals (sumOfSquaresVariance, 30.0, 1.0)) << sumOfSquaresVariance;
         }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Memory_, InlineBufferZeroPreDefined_)
-    {
-        Debug::TraceContextBumper ctx{"InlineBufferZeroPreDefined_"};
-        InlineBuffer<int, 0>      x{};
-        x.push_back (3);
-        EXPECT_EQ (x.size (), 1u);
-    }
-}
-
-namespace {
-    struct BlockAllocatedObject_ : UseBlockAllocationIfAppropriate<BlockAllocatedObject_> {
-        int fValue{1};
-    };
-    GTEST_TEST (Foundation_Memory_, AddressSanitizerSeesBlockAllocatedUseAfterFree_)
-    {
-        Debug::TraceContextBumper ctx{"AddressSanitizerSeesBlockAllocatedUseAfterFree_"};
-        // a block-allocated object - most String and container reps - read after it is freed, or freed twice: ASan reports
-        // either, as for any other object (in its words for a poisoned block, where the configuration block-allocates it)
-#if qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy
-        if (Debug::kBuiltWithAddressSanitizer) {
-#else
-        if constexpr (Debug::kBuiltWithAddressSanitizer) {
+        // Durations: the mean and standard deviations of Durations are Durations
+        {
+            const RunningStatistics<Duration> s = RunningStatistics<Duration>{vector<Duration>{Duration{1}, Duration{2}}} +
+                                                  RunningStatistics<Duration>{vector<Duration>{Duration{3}, Duration{4}}};
+            EXPECT_EQ (s.GetMin (), Duration{1});
+            EXPECT_EQ (s.GetMax (), Duration{4});
+            EXPECT_EQ (s.GetMean (), Duration{2.5});
+            EXPECT_TRUE (NearlyEquals (s.GetSampleStandardDeviation ()->count (), sqrt (5.0 / 3)));
+            EXPECT_TRUE (NearlyEquals (s.GetPopulationStandardDeviation ()->count (), sqrt (1.25)));
+        }
+        // An integer T, or a duration with an integer count: the mean truncated
+        {
+            EXPECT_EQ ((RunningStatistics<int>{vector<int>{1, 2}}.GetMean ()), 1);
+            const RunningStatistics<chrono::milliseconds> s{vector<chrono::milliseconds>{chrono::milliseconds{1}, chrono::milliseconds{2}}};
+            EXPECT_EQ (s.GetMean (), chrono::milliseconds{1});
+            EXPECT_EQ (s.GetMax (), chrono::milliseconds{2});
+        }
+        // Rebuilt from its State, a summary equals the original - an empty one too
+        {
+            const RunningStatistics<double> s{vector<double>{1, 2, 6}};
+            EXPECT_EQ ((RunningStatistics<double>{s.GetState ()}), s);
+            EXPECT_EQ ((RunningStatistics<double>{RunningStatistics<double>{}.GetState ()}), RunningStatistics<double>{});
+            EXPECT_EQ (s.GetState ().fMin, 1);
+            EXPECT_EQ (s.GetState ().fSumOfSquaredDeviations, 14);
+        }
+#if qStroika_Foundation_Debug_AssertionsChecked
+        // adding a NaN fails a Require: Test::Setup's assertion handler prints each failure to wcerr, so match the Require's
+        // own text - that it died of that, and not of something else
+        EXPECT_DEATH_IF_SUPPORTED ({ RunningStatistics<double>{} += numeric_limits<double>::quiet_NaN (); }, "isnan");
 #endif
-            constexpr bool kBlockAllocated_ = UsesBlockAllocation<BlockAllocatedObject_> ();
-            EXPECT_DEATH_IF_SUPPORTED (
-                {
-                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
-                    delete p;
-                    [[maybe_unused]] volatile int v = p->fValue;
-                },
-                kBlockAllocated_ ? "use-after-poison" : "heap-use-after-free");
-            EXPECT_DEATH_IF_SUPPORTED (
-                {
-                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_;
-                    delete p;
-                    delete p;
-                },
-                kBlockAllocated_ ? "use-after-poison" : "double-free");
-        }
-        else {
-            GTEST_SKIP () << "not built with the address sanitizer";
-        }
     }
-    GTEST_TEST (Foundation_Memory_, ValgrindSeesBlockAllocatedUseAfterFree_)
+    GTEST_TEST (Foundation_Math, Test6_Statistics_LogHistogram_)
     {
-        Debug::TraceContextBumper ctx{"ValgrindSeesBlockAllocatedUseAfterFree_"};
-#if qStroika_FeatureSupported_Valgrind
-        if (RUNNING_ON_VALGRIND) {
-            // memcheck holds a freed block-allocated object off limits, so it reports a read of it - a use after free - as of any
-            // other object. Asked here without reading it, which would be an error
-            auto addressable = [] (const void* p) {
-                char vbits[sizeof (int)];
-                return VALGRIND_GET_VBITS (p, vbits, sizeof (vbits)) == 1;
+        using Common::CountedValue;
+        using Time::Duration;
+        using Traversal::Range;
+        constexpr double kRelativeError = 0.01; // the default Options'
+        // within the relative error of the exact value - and a hair, for rounding in the logs that place values in buckets
+        auto within = [] (double got, double exact, double relativeError) {
+            return abs (got - exact) <= relativeError * abs (exact) * (1 + 1e-9);
+        };
+        // An hour of probe latencies, in seconds - a median of 5ms, and a long tail - as twelve 5-minute rows of 300
+        mt19937                  rng{1332};
+        lognormal_distribution<> latency{log (0.005), 1.5};
+        vector<double>           values;
+        for (int i = 0; i < 12 * 300; ++i) {
+            values.push_back (latency (rng));
+        }
+        const LogHistogram<double> all{values};
+        EXPECT_EQ (all.GetOptions ().GetBucketCount (), 1101u); // 1% from a microsecond to an hour
+        EXPECT_EQ (all.GetCount (), values.size ());
+        // Each percentile within the relative error of Math::Percentile's, from all the values; the 0th and 100th exactly
+        for (double p : {0.0, 0.1, 1.0, 5.0, 25.0, 50.0, 75.0, 90.0, 95.0, 99.0, 99.9, 100.0}) {
+            EXPECT_TRUE (within (*all.GetPercentile (p), Percentile (values, p), kRelativeError)) << p;
+        }
+        EXPECT_EQ (all.GetPercentile (0), *min_element (values.begin (), values.end ()));
+        EXPECT_EQ (all.GetPercentile (100), *max_element (values.begin (), values.end ()));
+        // The rows, added up in any grouping, are the hour's histogram - bucket for bucket
+        {
+            vector<LogHistogram<double>> rows;
+            for (size_t i = 0; i < 12; ++i) {
+                rows.push_back (LogHistogram<double>{span{values}.subspan (i * 300, 300)});
+            }
+            LogHistogram<double> inOrder;
+            for (const LogHistogram<double>& r : rows) {
+                inOrder += r;
+            }
+            LogHistogram<double> tree = ((rows[0] + rows[1]) + (rows[2] + rows[3])) + ((rows[4] + rows[5]) + (rows[6] + rows[7])) +
+                                        ((rows[8] + rows[9]) + (rows[10] + rows[11]));
+            EXPECT_EQ (inOrder, all);
+            EXPECT_EQ (tree, all);
+            EXPECT_EQ (LogHistogram<double>{} + all + LogHistogram<double>{}, all);
+            // and one added to itself has each of its values twice
+            vector<double> twiceValues{values.begin (), values.begin () + 300};
+            twiceValues.insert (twiceValues.end (), values.begin (), values.begin () + 300);
+            LogHistogram<double> twice = rows[0];
+            twice += twice;
+            EXPECT_EQ (twice, LogHistogram<double>{twiceValues});
+        }
+        // Its buckets are contiguous, each counting the values in its range - and ReBin spreads them over display bins
+        {
+            Containers::Sequence<CountedValue<Range<double>, uint64_t>> buckets = all.GetBuckets ();
+            uint64_t                                                    total{};
+            optional<double>                                            previousUpperBound;
+            for (const CountedValue<Range<double>, uint64_t>& b : buckets) {
+                if (previousUpperBound) {
+                    EXPECT_EQ (b.fValue.GetLowerBound (), *previousUpperBound);
+                }
+                previousUpperBound = b.fValue.GetUpperBound ();
+                EXPECT_EQ (static_cast<uint64_t> (count_if (values.begin (), values.end (), [&] (double v) { return b.fValue.Contains (v); })), b.fCount);
+                total += b.fCount;
+            }
+            EXPECT_EQ (total, all.GetCount ()); // none below or above the range
+            struct Buckets : ReBin::DataDescriptorBase<double, double> {
+                Containers::Sequence<CountedValue<Range<double>, uint64_t>> fBuckets;
+                size_t                                                      GetBucketCount () const
+                {
+                    return fBuckets.size ();
+                }
+                Range<double> GetBucketRange (size_t i) const
+                {
+                    return fBuckets[i].fValue;
+                }
+                double GetValue (size_t i) const
+                {
+                    return static_cast<double> (fBuckets[i].fCount);
+                }
             };
-            BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
-            EXPECT_TRUE (addressable (&p->fValue));
-            delete p;
-            EXPECT_FALSE (addressable (&p->fValue));
-            return;
+            Buckets source;
+            source.fBuckets = buckets;
+            double                                         bins[10]{}; // 0 to 1 second, by 100ms
+            ReBin::UpdatableDataDescriptor<double, double> display{begin (bins), end (bins), 0, 1};
+            ReBin::ReBin (source, &display);
+            // as many as the values below a second - but for the part of the bucket across 1 second that is above it
+            double inBins = 0;
+            for (double b : bins) {
+                inBins += b;
+            }
+            double acrossOneSecond = 0;
+            for (const CountedValue<Range<double>, uint64_t>& b : buckets) {
+                if (b.fValue.Contains (1.0)) {
+                    acrossOneSecond = static_cast<double> (b.fCount);
+                }
+            }
+            EXPECT_LE (abs (inBins - static_cast<double> (count_if (values.begin (), values.end (), [] (double v) { return v < 1; }))),
+                       acrossOneSecond + 1e-6);
         }
-#endif
-        GTEST_SKIP () << "not running under valgrind, or not configured --valgrind enable";
+        // Rebuilt from its State, a histogram equals the original; the State holds just the buckets holding values
+        {
+            EXPECT_EQ (LogHistogram<double>{all.GetState ()}, all);
+            size_t notEmpty = 0;
+            for (const CountedValue<Range<double>, uint64_t>& b : all.GetBuckets ()) {
+                notEmpty += b.fCount != 0;
+            }
+            EXPECT_EQ (all.GetState ().fBuckets.size (), notEmpty);
+        }
+        // Values below the range - zero and negative ones too - and above it: in the underflow and overflow buckets
+        {
+            const LogHistogram<double> h{vector<double>{-5, 0, 0.5, 50, 1000, 2000, 100}, LogHistogram<double>::Options{.fMin = 1, .fMax = 100}};
+            EXPECT_EQ (h.GetUnderflowCount (), 3u);
+            EXPECT_EQ (h.GetOverflowCount (), 2u);
+            EXPECT_EQ (h.GetCount (), 7u);
+            EXPECT_EQ (h.GetMin (), -5);
+            EXPECT_EQ (h.GetMax (), 2000);
+            EXPECT_EQ (h.GetPercentile (0), -5);
+            EXPECT_EQ (h.GetPercentile (40), -5); // the 3rd: in the underflow bucket, which gives the least value
+            EXPECT_TRUE (within (*h.GetPercentile (50), 50, kRelativeError));  // the 4th
+            EXPECT_TRUE (within (*h.GetPercentile (60), 100, kRelativeError)); // the 5th: fMax, in the last bucket
+            EXPECT_EQ (h.GetPercentile (80), 2000); // the 6th, 1000: in the overflow bucket, which gives the greatest value
+            EXPECT_EQ (h.GetPercentile (100), 2000);
+            Containers::Sequence<CountedValue<Range<double>, uint64_t>> buckets = h.GetBuckets ();
+            ASSERT_GE (buckets.size (), 1u);
+            EXPECT_TRUE (buckets[0].fValue.Contains (50));
+            EXPECT_TRUE (buckets[buckets.size () - 1].fValue.Contains (100)); // the last bucket's range ends at fMax, closed
+            EXPECT_EQ (buckets[buckets.size () - 1].fValue.GetUpperBound (), 100);
+        }
+        // An integer T: values below 1 / (2 * 1%), 50, come back exactly; others within the relative error and half a unit
+        {
+            vector<int> smallValues;
+            for (int i = 0; i < 200; ++i) {
+                smallValues.push_back ((i * 37) % 49 + 1);
+            }
+            const LogHistogram<int> h{smallValues};
+            for (double p = 0; p <= 100; p += 0.5) {
+                EXPECT_EQ (h.GetPercentile (p), Percentile (smallValues, p)) << p;
+            }
+            // each bucket's range holds integers, and counts those of them in the values
+            for (const CountedValue<Range<int>, uint64_t>& b : h.GetBuckets ()) {
+                EXPECT_EQ (
+                    static_cast<uint64_t> (count_if (smallValues.begin (), smallValues.end (), [&] (int v) { return b.fValue.Contains (v); })), b.fCount);
+            }
+            uniform_int_distribution<int> anInt{1, 1'000'000};
+            vector<int>                   largeValues;
+            for (int i = 0; i < 2000; ++i) {
+                largeValues.push_back (anInt (rng));
+            }
+            const LogHistogram<int> hl{largeValues};
+            for (double p : {1.0, 25.0, 50.0, 95.0, 99.0}) {
+                double exact = Percentile (largeValues, p);
+                EXPECT_LE (abs (*hl.GetPercentile (p) - exact), kRelativeError * exact + 0.5) << p;
+            }
+            EXPECT_EQ (hl.GetOptions ().fMax, numeric_limits<int>::max ());
+        }
+        // Durations: a percentile of Durations is a Duration
+        {
+            vector<Duration> durations;
+            for (double v : values) {
+                durations.push_back (Duration{v});
+            }
+            const LogHistogram<Duration> d{durations};
+            EXPECT_EQ (d.GetOptions ().fMin, Duration{1e-6});
+            EXPECT_EQ (d.GetOptions ().fMax, Duration{3600});
+            for (double p : {0.0, 1.0, 50.0, 95.0, 99.0, 100.0}) {
+                optional<Duration> got = d.GetPercentile (p);
+                EXPECT_TRUE (got and within (got->count (), Percentile (durations, p).count (), kRelativeError)) << p;
+            }
+            EXPECT_EQ (d.GetPercentile (100), *max_element (durations.begin (), durations.end ()));
+            EXPECT_EQ (d.GetBuckets ().size (), all.GetBuckets ().size ());
+        }
+        // A duration counting whole milliseconds: from 1ms, as near a microsecond as it counts; percentiles to the nearest
+        {
+            using chrono::milliseconds;
+            const LogHistogram<milliseconds> h{vector<milliseconds>{milliseconds{1}, milliseconds{2}, milliseconds{2}, milliseconds{900}}};
+            EXPECT_EQ (h.GetOptions ().fMin, milliseconds{1});
+            EXPECT_EQ (h.GetOptions ().fMax, chrono::hours{1});
+            EXPECT_EQ (h.GetPercentile (50), milliseconds{2});
+            EXPECT_EQ (h.GetPercentile (100), milliseconds{900});
+            // and its buckets are whole milliseconds, as for an integer T: none of the values is lost in a bucket narrower than one
+            uint64_t inBuckets = 0;
+            for (const CountedValue<Range<milliseconds>, uint64_t>& b : h.GetBuckets ()) {
+                EXPECT_TRUE (b.fValue.GetLowerBound () < b.fValue.GetUpperBound ());
+                inBuckets += b.fCount;
+            }
+            EXPECT_EQ (inBuckets, 4u);
+        }
+        // None
+        {
+            const LogHistogram<double> none;
+            EXPECT_EQ (none.GetCount (), 0u);
+            EXPECT_FALSE (none.GetPercentile (50) or none.GetMin () or none.GetMax ());
+            EXPECT_TRUE (none.GetBuckets ().empty ());
+            EXPECT_EQ (none + none, none);
+            EXPECT_EQ (LogHistogram<double>{none.GetState ()}, none);
+        }
+        // Options that lay out no buckets
+        {
+            using Options = LogHistogram<double>::Options;
+            EXPECT_FALSE ((Options{.fRelativeError = 0}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fRelativeError = 1}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fMin = 0}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fMin = 5, .fMax = 5}.GetBucketCount ()));
+            EXPECT_FALSE ((Options{.fRelativeError = 1e-9}.GetBucketCount ())); // 11 billion
+            EXPECT_EQ ((Options{.fRelativeError = 0.05, .fMin = 1, .fMax = 100}.GetBucketCount ()), 47u);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Math, Test7_NearlyEquals_)
+    {
+        // From Function docs
+        EXPECT_TRUE (NearlyEquals (Math::nan (), Math::nan ()));
+        EXPECT_TRUE (not NearlyEquals (Math::nan (), 3));
+        EXPECT_TRUE (NearlyEquals (Math::infinity (), Math::infinity ()));
+        EXPECT_TRUE (not NearlyEquals (Math::infinity (), -Math::infinity ()));
+        EXPECT_TRUE (not NearlyEquals (Math::infinity (), 3));
+        EXPECT_TRUE (not NearlyEquals (5, 3));
+        EXPECT_TRUE (NearlyEquals (5, 3, 2));
+        EXPECT_TRUE (NearlyEquals (0.0, -0.0));
+
+        EXPECT_TRUE (Math::NearlyEquals (1.0, 1.0 + numeric_limits<double>::epsilon ()));
+        EXPECT_TRUE (Math::NearlyEquals (Math::nan<double> (), Math::nan<double> ()));
+        EXPECT_TRUE (not Math::NearlyEquals (1.0, 1.1));
+        if constexpr (numeric_limits<double>::digits10 > 14) {
+            EXPECT_TRUE (Math::NearlyEquals (1.0e22, 1.000000000000001e22));
+        }
+        EXPECT_TRUE (not Math::NearlyEquals (1.0e22, 1.1e22));
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Math, Test8_LinearAlgebra_Matrix_)
+    {
+        using namespace LinearAlgebra;
+        {
+            Matrix<int> m{10, 10};
+            EXPECT_EQ (m[3][3], 0);
+            m.SetAt (3, 3, 5);
+            EXPECT_EQ (m[3][3], 5);
+            // @todo support that sort of assign!!!
+            //m[3][3] = 5;
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Math, Test9_Optimization_DownhillSimplexMinimization_)
+    {
+        using namespace Math::Optimization;
+        using Characters::String;
+        using Containers::Sequence;
+
+        {
+            //  COMPARE TEST WITH bash -c "python nelder_mead.py"
+            //              [array([ -1.58089710e+00,  -2.39020317e-03,   1.39669799e-06]), -0.99994473460027922]
+            DownhillSimplexMinimization::TargetFunction<double> f = [] (const Traversal::Iterable<double>& x) {
+                return sin (x.Nth (0)) * cos (x.Nth (1)) * 1 / (abs (x.Nth (2)) + 1);
+            };
+            DownhillSimplexMinimization::Results<double> result = DownhillSimplexMinimization::Run (f, {0, 0, 0});
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters.Nth (0), -1.58089710e+00, 1e-5));
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters.Nth (1), -2.39020317e-03, 1e-5));
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters.Nth (2), 1.39669799e-06, 1e-5));
+            EXPECT_TRUE (Math::NearlyEquals (result.fScore, -0.99994473460027922, 1e-5));
+        }
+        {
+            DownhillSimplexMinimization::TargetFunction<double> f = [] (const Sequence<double>& x) {
+                double d = x[0];
+                if (d < 0 or d >= numbers::pi) { // avoid falling off ends of ranges - periodic function
+                    return 100.0;
+                }
+                return -cos (d);
+            };
+            DownhillSimplexMinimization::Results<double> result = DownhillSimplexMinimization::Run (f, {.1});
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters[0], 0.0, 1e-10));
+        }
+        {
+            // Sample from Block tuner calibration code
+            constexpr double                                            NominalPhiNeutralAngle = 0.541052;
+            constexpr double                                            NominalGrooveSpacing   = 1.00E-05;
+            static constexpr Common::KeyValuePair<double, unsigned int> kCalData_[]            = {
+                {797.4, 24568}, {800.2, 24714}, {803.1, 24860},  {805.3, 25006},  {808.2, 25152},  {810.5, 25298}, {813, 25444},
+                {815.5, 25590}, {817.9, 25736}, {820.4, 25882},  {823.1, 26028},  {825.5, 26174},  {828.5, 26320}, {831.2, 26466},
+                {833.7, 26612}, {836.2, 26758}, {839.1, 26904},  {842.1, 27050},  {844.6, 27196},  {847.2, 27342}, {850.2, 27488},
+                {853.1, 27634}, {855.6, 27780}, {858.5, 27926},  {861.6, 28072},  {864.2, 28218},  {867.2, 28364}, {870.1, 28510},
+                {872.9, 28656}, {875.7, 28802}, {878.9, 28948},  {881.6, 29094},  {885, 29240},    {887.7, 29386}, {891, 29532},
+                {894, 29678},   {897.3, 29824}, {900.3, 29970},  {903.7, 30116},  {906.7, 30262},  {910.1, 30408}, {913.4, 30554},
+                {916.6, 30700}, {920.2, 30846}, {923.5, 30992},  {926.6, 31138},  {929.9, 31284},  {933.2, 31430}, {936.6, 31576},
+                {940.3, 31722}, {943.9, 31868}, {947.6, 32014},  {951.1, 32160},  {955, 32306},    {958.6, 32452}, {962.4, 32598},
+                {966, 32744},   {969.9, 32890}, {973.3, 33036},  {977.2, 33182},  {981.1, 33328},  {984.8, 33474}, {988.5, 33620},
+                {992.3, 33766}, {996.3, 33912}, {1000.5, 34058}, {1004.5, 34204}, {1008.9, 34350}, {1013, 34496},  {1020.8, 34768},
+            };
+            struct K_Constants_ {
+                double k1;
+                double k2;
+                double tunerInfoD;
+                double tunerInfoM{1};
+                String ToString () const
+                {
+                    using namespace Characters::Literals;
+                    Characters::StringBuilder sb;
+                    sb << "{"sv;
+                    sb << "k1: "sv << "{:.10e}"_f(k1) << ","sv;
+                    sb << "k2: "sv << "{:.10e}"_f(k2) << ","sv;
+                    sb << "tunerInfoD: "sv << "{:.10e}"_f(tunerInfoD) << ","sv;
+                    sb << "tunerInfoM: "sv << "{:.10e}"_f(tunerInfoM);
+                    sb << "}"sv;
+                    return sb;
+                }
+            };
+            static constexpr double kDACcountMax_          = 65536;
+            static constexpr double k32K                   = kDACcountMax_ / 2;
+            auto                    WaveNumber2Wavelength_ = [] (double wn) -> double { return 0.01 / wn; };
+            auto                    MDrive2WaveLength      = [] (const K_Constants_& constants, double mirrorDriveValue) -> double {
+                double signedMDrive = mirrorDriveValue - k32K;
+                return 2 * constants.tunerInfoD / constants.tunerInfoM * sin (constants.k2 + constants.k1 * signedMDrive / k32K);
+            };
+            auto wavelengthModel = [=] (const K_Constants_& parameters, unsigned int mdrive) {
+                constexpr double kMinWaveLengthAllowed_{1.0e-20};
+                return Math::AtLeast (MDrive2WaveLength (parameters, mdrive), kMinWaveLengthAllowed_);
+            };
+            Sequence<double> initialGuess{-4.5 / 210 * 1000 * numbers::pi / 180, NominalPhiNeutralAngle};
+            K_Constants_     mdKConstants = {};
+            mdKConstants.tunerInfoD       = NominalGrooveSpacing;
+            auto fitFun                   = [=] (const K_Constants_& parameters) {
+                double result{};
+                size_t nEntries{std::size (kCalData_)};
+                for (auto i : kCalData_) {
+                    double computedWavelength = wavelengthModel (parameters, i.fValue);
+                    Assert (computedWavelength > 0);
+                    double calibratedWaveLength = WaveNumber2Wavelength_ (i.fKey);
+                    Assert (pow (calibratedWaveLength - computedWavelength, 2) / computedWavelength >= 0);
+                    result += pow (calibratedWaveLength - computedWavelength, 2) / computedWavelength;
+                }
+                return sqrt (result) / nEntries;
+            };
+            DownhillSimplexMinimization::TargetFunction<double> f = [=] (const Traversal::Iterable<double>& x) -> double {
+                K_Constants_ tmp = mdKConstants;
+                tmp.k1           = x.Nth (0);
+                tmp.k2           = x.Nth (1);
+                return fitFun (tmp);
+            };
+            DownhillSimplexMinimization::Options<double> options;
+            options.fNoImprovementThreshold                     = 1e-12;
+            DownhillSimplexMinimization::Results<double> result = DownhillSimplexMinimization::Run (f, initialGuess, options);
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters[0], -0.52946138144, 1e-5));
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters[1], 0.54376305163, 1e-5));
+            // Silly to use Nth here, but I used to, and it used to trigger an address sanitizer issue (probably a bug with asan). But still - leave test in -- LGP 2018-09-28
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters.Nth (0), -0.52946138144, 1e-5));
+            EXPECT_TRUE (Math::NearlyEquals (result.fOptimizedParameters.Nth (1), 0.54376305163, 1e-5));
+        }
     }
 }
 #endif

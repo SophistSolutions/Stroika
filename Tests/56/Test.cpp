@@ -1,286 +1,177 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Frameworks::NetworkMonitor
-#include "Stroika/Frameworks/StroikaPreComp.h"
+//  TEST    Frameworks::Modbus
+#include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
+#include <vector>
 
-#if qStroika_Platform_POSIX
-#include <netinet/in.h>
-#include <sys/socket.h>
-#include <unistd.h>
-#endif
-
-#include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Debug/Trace.h"
-#include "Stroika/Foundation/Execution/Exceptions.h"
-#include "Stroika/Foundation/IO/Network/Interface.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
+#include "Stroika/Foundation/Execution/Synchronized.h"
+#include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Execution/WaitForIOReady.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedMasterSocket.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedStreamSocket.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
-#include "Stroika/Foundation/IO/Network/InternetProtocol/ICMP.h"
+#include "Stroika/Foundation/IO/Network/SocketAddress.h"
+#include "Stroika/Foundation/Time/Realtime.h"
 
-#include "Stroika/Frameworks/NetworkMonitor/Ping.h"
-#include "Stroika/Frameworks/NetworkMonitor/Traceroute.h"
+#include "Stroika/Frameworks/Modbus/IModbusService.h"
+#include "Stroika/Frameworks/Modbus/Server.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
+using std::byte;
+
 using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Characters;
 using namespace Stroika::Foundation::IO::Network;
-using namespace Stroika::Foundation::IO::Network::InternetProtocol;
 
 using namespace Stroika::Frameworks;
-using namespace Stroika::Frameworks::NetworkMonitor;
+using namespace Stroika::Frameworks::Modbus;
 
 #if qStroika_HasComponent_googletest
 namespace {
-    // an address out on the internet, several hops away, that answers pings: one of Google's public DNS servers
-    const InternetAddress kFarAddress_{"8.8.8.8"sv};
+    // Each value is a function of its (1-based) register or input number; coils start with 1, 3 and 10 on, and take writes
+    struct TestService_ : IModbusService {
+        Execution::Synchronized<RegisterValuesMapping<CoilsDescriptorType>> fCoils{
+            RegisterValuesMapping<CoilsDescriptorType>{{1, true}, {3, true}, {10, true}}};
 
-    // Whether the OS lets this process ping address - so a Pinger must be made: on POSIX, where it may open an ICMP socket - a raw
-    // one (root; Linux: CAP_NET_RAW too), or a datagram one (macOS: anyone; Linux: a member of a group in
-    // net.ipv4.ping_group_range) - @see Ping::Pinger. Windows' ICMP API needs no rights.
-    bool OSLetsUsPing_ ([[maybe_unused]] const InternetAddress& address)
-    {
-#if qStroika_Platform_POSIX
-        bool v6       = address.GetAddressFamily () == InternetAddress::AddressFamily::V6;
-        int  protocol = v6 ? int{IPPROTO_ICMPV6} : int{IPPROTO_ICMP}; // int{}: glibc declares the two in different enums
-        for (int type : {SOCK_RAW, SOCK_DGRAM}) {
-            if (int s = ::socket (v6 ? AF_INET6 : AF_INET, type, protocol); s >= 0) {
-                ::close (s);
-                return true;
+        virtual RegisterValuesMapping<CoilsDescriptorType> ReadCoils (const SetRegisterNames<CoilsDescriptorType>& names) override
+        {
+            RegisterValuesMapping<CoilsDescriptorType> result;
+            auto                                       coils = fCoils.cget ();
+            for (uint16_t n : names) {
+                if (optional<bool> v = coils->Lookup (n)) {
+                    result.Add (n, *v);
+                }
+            }
+            return result;
+        }
+        virtual void WriteCoils (const RegisterValuesMapping<CoilsDescriptorType>& values) override
+        {
+            auto coils = fCoils.rwget ();
+            for (const auto& kv : values) {
+                coils->Add (kv.fKey, kv.fValue);
             }
         }
-        return false;
-#else
-        return true;
-#endif
-    }
-
-    // A Pinger for address - or nullopt, with a warning, where this process may not ping (@see OSLetsUsPing_)
-    optional<Ping::Pinger> MakePinger_ (const InternetAddress& address, const Ping::Options& options = {})
-    {
-        try {
-            return make_optional<Ping::Pinger> (address, options);
-        }
-        catch (...) {
-            if (OSLetsUsPing_ (address)) {
-                ADD_FAILURE () << "cannot ping {}, though the OS lets this process: {}"_f(address, current_exception ()).AsNarrowSDKString ();
+        virtual RegisterValuesMapping<DiscreteInputDescriptorType> ReadDiscreteInput (const SetRegisterNames<DiscreteInputDescriptorType>& names) override
+        {
+            RegisterValuesMapping<DiscreteInputDescriptorType> result;
+            for (uint16_t n : names) {
+                result.Add (n, n % 2 == 1); // the odd ones on
             }
-            else {
-                Stroika::Frameworks::Test::WarnTestIssue ("cannot ping {} here (no rights to): {}"_f(address, current_exception ()));
-            }
-            return nullopt;
+            return result;
         }
-    }
-
-    // why pinging address with options got no answer, trying up to tries times (a ping can be lost) - nullptr if one was answered
-    exception_ptr PingFailure_ (const InternetAddress& address, const Ping::Options& options, unsigned int tries = 3)
-    {
-        exception_ptr failure;
-        for (unsigned int i = 0; i < tries; ++i) {
-            try {
-                Ping::Pinger::ResultType r = Ping::Pinger{address, options}.RunOnce ();
-                DbgTrace ("ping {} with {}: {}"_f, address, options, r);
-                return nullptr;
+        virtual RegisterValuesMapping<InputRegisterDescriptorType> ReadInputRegisters (const SetRegisterNames<InputRegisterDescriptorType>& names) override
+        {
+            RegisterValuesMapping<InputRegisterDescriptorType> result;
+            for (uint16_t n : names) {
+                result.Add (n, static_cast<uint16_t> (n * 10));
             }
-            catch (...) {
-                failure = current_exception ();
+            return result;
+        }
+        virtual RegisterValuesMapping<HoldingRegisterDescriptorType> ReadHoldingRegisters (const SetRegisterNames<HoldingRegisterDescriptorType>& names) override
+        {
+            RegisterValuesMapping<HoldingRegisterDescriptorType> result;
+            for (uint16_t n : names) {
+                result.Add (n, static_cast<uint16_t> (1000 + n));
             }
+            return result;
         }
-        DbgTrace ("ping {} with {} failed: {}"_f, address, options, failure);
-        return failure;
-    }
-
-    // this host's loopback interface - the one holding 127.0.0.1 - if listed
-    optional<Interface> LoopbackInterface_ ()
-    {
-        return SystemInterfacesMgr{}.GetAll ().First ([] (const Interface& i) {
-            return i.fType == Interface::Type::eLoopback and i.fIndex and i.fBindings.fAddresses.Contains (V4::kLocalhost);
-        });
-    }
-}
-
-GTEST_TEST (Frameworks_NetworkMonitor, PingLoopback_)
-{
-    Debug::TraceContextBumper ctx{"PingLoopback_"};
-    // the loopback address answers a ping - unless the network stack is set to ignore pings, a firewall drops them, or (IPv6) it
-    // has no IPv6: so no answer only warns
-    for (const InternetAddress& a : {IO::Network::V4::kLocalhost, IO::Network::V6::kLocalhost}) {
-        if (optional<Ping::Pinger> pinger = MakePinger_ (a)) {
-            try {
-                Ping::Pinger::ResultType r = pinger->RunOnce ();
-                DbgTrace ("ping {}: {}"_f, a, r);
-            }
-            catch (...) {
-                Stroika::Frameworks::Test::WarnTestIssue ("ping {} got no answer: {}"_f(a, current_exception ()));
-            }
-        }
-    }
-}
-
-GTEST_TEST (Frameworks_NetworkMonitor, PingTTLExpired_)
-{
-    Debug::TraceContextBumper ctx{"PingTTLExpired_"};
-    // A ping whose TTL runs out before its target gets a time exceeded message from the router where it ran out - so with TTL
-    // 1, from the first router on the way (#1335: on Windows, none came, the firewall dropping it). No network, or a first router
-    // sending none, only warns.
-    optional<Ping::Pinger> pinger = MakePinger_ (kFarAddress_, Ping::Options{.fTimeout = 2.0s});
-    if (not pinger) {
-        GTEST_SKIP () << "cannot ping here";
-    }
-    try {
-        Ping::Pinger::ResultType r = pinger->RunOnce (1);
-        Stroika::Frameworks::Test::WarnTestIssue ("a TTL 1 ping of {} got an echo reply ({}): it is no hop away"_f(kFarAddress_, r));
-    }
-    catch (const ICMP::TTLExpiredException& e) {
-        DbgTrace ("ping {} with TTL 1: time exceeded from {}"_f, kFarAddress_, e.GetUnreachedIP ());
-        EXPECT_NE (e.GetUnreachedIP (), kFarAddress_);
-        EXPECT_TRUE (e.GetUnreachedIP ().GetAddressFamily () == InternetAddress::AddressFamily::V4);
-    }
-    catch (...) {
-        Stroika::Frameworks::Test::WarnTestIssue ("a TTL 1 ping of {} got no time exceeded message (no network, or a first router sending none): {}"_f(
-            kFarAddress_, current_exception ()));
-    }
-}
-
-GTEST_TEST (Frameworks_NetworkMonitor, Traceroute_)
-{
-    Debug::TraceContextBumper ctx{"Traceroute_"};
-    // Traceroute names the routers on the way - each that answers. No network, or none answering, only warns.
-    if (not MakePinger_ (kFarAddress_)) {
-        GTEST_SKIP () << "cannot ping here";
-    }
-    constexpr unsigned int kMaxHops = 5;
-    Containers::Sequence<Traceroute::Hop> hops = Traceroute::Run (kFarAddress_, Traceroute::Options{.fMaxHops = kMaxHops, .fTimeout = 1.0s});
-    DbgTrace ("traceroute {}: {}"_f, kFarAddress_, hops);
-    EXPECT_GE (hops.size (), 1u);
-    EXPECT_LE (hops.size (), kMaxHops);
-    if (not hops.Any ([] (const Traceroute::Hop& h) { return not h.fAddress.empty () and h.fAddress != kFarAddress_; })) {
-        Stroika::Frameworks::Test::WarnTestIssue ("traceroute {} found no router (no network, or none answering): {}"_f(kFarAddress_, hops));
-    }
-}
-
-GTEST_TEST (Frameworks_NetworkMonitor, PingThroughLoopback_)
-{
-    Debug::TraceContextBumper ctx{"PingThroughLoopback_"};
-    // 127.0.0.1 through the loopback interface - named by its index, by the address 127.0.0.1, or both - answers wherever a ping
-    // of it with no interface chosen does (#1337)
-    if (not MakePinger_ (V4::kLocalhost)) {
-        GTEST_SKIP () << "cannot ping here";
-    }
-    if (exception_ptr e = PingFailure_ (V4::kLocalhost, {})) {
-        Stroika::Frameworks::Test::WarnTestIssue ("ping {} got no answer: {}"_f(V4::kLocalhost, e));
-        GTEST_SKIP () << "no answer from 127.0.0.1";
-    }
-    optional<Interface> loopback = LoopbackInterface_ ();
-    if (not loopback) {
-        Stroika::Frameworks::Test::WarnTestIssue ("no loopback interface listed, holding 127.0.0.1");
-        GTEST_SKIP () << "no loopback interface listed";
-    }
-    for (const Ping::Options& o : {Ping::Options{.fInterfaceIndex = *loopback->fIndex}, Ping::Options{.fSourceAddress = V4::kLocalhost},
-                                   Ping::Options{.fInterfaceIndex = *loopback->fIndex, .fSourceAddress = V4::kLocalhost}}) {
-        if (exception_ptr e = PingFailure_ (V4::kLocalhost, o)) {
-            ADD_FAILURE () << "ping {} with {} got no answer: {}"_f(V4::kLocalhost, o, e).AsNarrowSDKString ();
-        }
-    }
-}
-
-GTEST_TEST (Frameworks_NetworkMonitor, PingThroughMissingInterface_)
-{
-    Debug::TraceContextBumper ctx{"PingThroughMissingInterface_"};
-    // A Pinger through an interface there is not - an index none has, an address not this host's, or one not of the interface
-    // named - fails as it is made, saying why (#1337)
-    if (not MakePinger_ (V4::kLocalhost)) {
-        GTEST_SKIP () << "cannot ping here";
-    }
-    auto makeFailure = [] (const Ping::Options& o) -> exception_ptr {
-        try {
-            Ping::Pinger pinger{V4::kLocalhost, o};
-            return nullptr;
-        }
-        catch (...) {
-            DbgTrace ("Pinger with {}: {}"_f, o, current_exception ());
-            return current_exception ();
+        virtual void WriteHoldingRegisters (const RegisterValuesMapping<HoldingRegisterDescriptorType>&) override
+        {
         }
     };
-    static constexpr InterfaceIndex kUnusedIndex_{999'999'999};
-    EXPECT_FALSE (SystemInterfacesMgr{}.GetAll ().Any ([] (const Interface& i) { return i.fIndex == kUnusedIndex_; }));
-    exception_ptr e = makeFailure (Ping::Options{.fInterfaceIndex = kUnusedIndex_});
-    EXPECT_TRUE (Execution::IsA (e, errc::no_such_device)) << "{}"_f(e).AsNarrowSDKString ();
-    const InternetAddress kNoHostsAddress_{"192.0.2.1"sv}; // in TEST-NET-1 (RFC 5737), for documentation only
-    e = makeFailure (Ping::Options{.fSourceAddress = kNoHostsAddress_});
-    EXPECT_TRUE (Execution::IsA (e, errc::address_not_available)) << "{}"_f(e).AsNarrowSDKString ();
-    // an address of this host's, but not of the loopback interface
-    optional<Interface>       loopback   = LoopbackInterface_ ();
-    optional<InternetAddress> lanAddress = GetLocalAddressToReach (SocketAddress{kFarAddress_});
-    if (loopback and lanAddress and not loopback->fBindings.fAddresses.Contains (*lanAddress)) {
-        e = makeFailure (Ping::Options{.fInterfaceIndex = *loopback->fIndex, .fSourceAddress = *lanAddress});
-        EXPECT_TRUE (Execution::IsA (e, errc::address_not_available)) << "{}"_f(e).AsNarrowSDKString ();
-    }
-}
 
-GTEST_TEST (Frameworks_NetworkMonitor, PingThroughEachInterface_)
-{
-    Debug::TraceContextBumper ctx{"PingThroughEachInterface_"};
-    // 8.8.8.8 through each interface with an IPv4 address and a route out (a gateway) - named by its index, and by that address
-    // - answers: so a host with two links to one network (wired and Wi-Fi) can measure each (#1337). Through the interface
-    // the OS routes 8.8.8.8 by, it answers wherever a ping with no interface chosen does; through another, whose gateway may
-    // lead elsewhere (a VPN's), no answer only warns. No network, or no answer at all, only warns.
-    if (not MakePinger_ (kFarAddress_)) {
-        GTEST_SKIP () << "cannot ping here";
+    // a port free now, for the server to listen on
+    uint16_t FreshPort_ ()
+    {
+        ConnectionOrientedMasterSocket::Ptr s = ConnectionOrientedMasterSocket::New (SocketAddress::INET, Socket::STREAM);
+        s.Bind (SocketAddress{V4::kLocalhost, 0});
+        return s.GetLocalAddress ()->GetPort ();
     }
-    const Ping::Options kOptions_{.fTimeout = 2.0s};
-    if (exception_ptr e = PingFailure_ (kFarAddress_, kOptions_)) {
-        Stroika::Frameworks::Test::WarnTestIssue ("ping {} got no answer (no network?): {}"_f(kFarAddress_, e));
-        GTEST_SKIP () << "no answer from 8.8.8.8";
-    }
-    optional<InternetAddress> routedFrom = GetLocalAddressToReach (SocketAddress{kFarAddress_});
-    auto                      isV4 = [] (const InternetAddress& a) { return a.GetAddressFamily () == InternetAddress::AddressFamily::V4; };
-    unsigned int              linksOut = 0;
-    for (const Interface& i : SystemInterfacesMgr{}.GetAll ()) {
-        if (i.fType == Interface::Type::eLoopback or not i.fIndex or not i.fGateways or not i.fGateways->Any (isV4) or
-            (i.fStatus and not i.fStatus->Contains (Interface::Status::eRunning))) {
-            continue;
-        }
-        bool                      routedHere = routedFrom and i.fBindings.fAddresses.Contains (*routedFrom);
-        optional<InternetAddress> address    = routedHere ? routedFrom : i.fBindings.fAddresses.First (isV4);
-        if (not address) {
-            continue;
-        }
-        ++linksOut;
-        Ping::Options byIndex    = kOptions_;
-        byIndex.fInterfaceIndex  = *i.fIndex;
-        Ping::Options byAddress  = kOptions_;
-        byAddress.fSourceAddress = *address;
-        for (const Ping::Options& o : {byIndex, byAddress}) {
-            if (exception_ptr e = PingFailure_ (kFarAddress_, o)) {
-                String problem = "ping {} through {} ({}) with {} got no answer: {}"_f(kFarAddress_, i.fFriendlyName, *i.fIndex, o, e);
-                if (routedHere) {
-                    ADD_FAILURE () << problem.AsNarrowSDKString ();
+
+    // the server's thread binds once started, so retry until it listens
+    ConnectionOrientedStreamSocket::Ptr ConnectToServer_ (uint16_t port)
+    {
+        Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s;
+        while (true) {
+            try {
+                ConnectionOrientedStreamSocket::Ptr s = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+                s.Connect (SocketAddress{V4::kLocalhost, port});
+                return s;
+            }
+            catch (const system_error&) {
+                if (Time::GetTickCount () > giveUpAt) {
+                    throw;
                 }
-                else {
-                    Stroika::Frameworks::Test::WarnTestIssue (problem);
-                }
+                Execution::Sleep (50ms);
             }
         }
     }
-    if (linksOut < 2) {
-        Stroika::Frameworks::Test::WarnTestIssue ("{} interface(s) with an IPv4 route out: no two links to measure side by side"_f(linksOut));
-    }
-    // Through the loopback interface - by its index, or from 127.0.0.1 - 8.8.8.8 is out of reach: no answer shows the interface
-    // chosen is the one used
-    if (optional<Interface> loopback = LoopbackInterface_ ()) {
-        Ping::Options byIndex    = kOptions_;
-        byIndex.fTimeout         = 1.0s;
-        byIndex.fInterfaceIndex  = *loopback->fIndex;
-        Ping::Options byAddress  = kOptions_;
-        byAddress.fTimeout       = 1.0s;
-        byAddress.fSourceAddress = V4::kLocalhost;
-        for (const Ping::Options& o : {byIndex, byAddress}) {
-            exception_ptr e = PingFailure_ (kFarAddress_, o, 1);
-            EXPECT_TRUE (e != nullptr) << "ping {} with {} got an answer, through the loopback interface"_f(kFarAddress_, o).AsNarrowSDKString ();
-            DbgTrace ("ping {} with {}: {}"_f, kFarAddress_, o, e);
+
+    // n bytes from s - fewer if 5 seconds pass first, so a reply shorter than expected fails the test rather than hangs it
+    vector<uint8_t> Read_ (const ConnectionOrientedStreamSocket::Ptr& s, size_t n)
+    {
+        vector<uint8_t>                                                result;
+        Time::TimePointSeconds                                         giveUpAt = Time::GetTickCount () + 5s;
+        Execution::WaitForIOReady<ConnectionOrientedStreamSocket::Ptr> ready{s};
+        while (result.size () < n and not ready.WaitQuietlyUntil (giveUpAt).empty ()) {
+            byte       buf[512];
+            span<byte> got = s.Read (span{buf}.first (min (n - result.size (), size (buf))));
+            if (got.empty ()) {
+                break; // the server closed the connection
+            }
+            for (byte b : got) {
+                result.push_back (static_cast<uint8_t> (b));
+            }
         }
+        return result;
+    }
+
+    // One Modbus TCP exchange: send pdu (function code and data) after an MBAP header - transaction 0x1234, protocol 0, unit 7 -
+    // check the reply's header echoes it, with the length of a replyPDUSize reply, and return the reply's pdu
+    vector<uint8_t> Exchange_ (const ConnectionOrientedStreamSocket::Ptr& s, const vector<uint8_t>& pdu, size_t replyPDUSize)
+    {
+        auto mbapHeader = [] (size_t pduSize) {
+            size_t length = pduSize + 1; // MBAP's length counts the unit id too
+            return vector<uint8_t>{0x12, 0x34, 0, 0, static_cast<uint8_t> (length >> 8), static_cast<uint8_t> (length & 0xff), 7};
+        };
+        vector<uint8_t> request = mbapHeader (pdu.size ());
+        request.insert (request.end (), pdu.begin (), pdu.end ());
+        s.Write (as_bytes (span{request}));
+        EXPECT_EQ (Read_ (s, 7), mbapHeader (replyPDUSize));
+        return Read_ (s, replyPDUSize);
+    }
+}
+
+namespace {
+    // Each function code the server supports, then one it does not - all on one connection
+    GTEST_TEST (Frameworks_Modbus, Server_)
+    {
+        Debug::TraceContextBumper     ctx{"Frameworks_Modbus::Server_"};
+        auto                          service = Memory::MakeSharedPtr<TestService_> ();
+        uint16_t                      port    = FreshPort_ ();
+        Execution::Thread::CleanupPtr server{Execution::Thread::CleanupPtr::eAbortBeforeWaiting,
+                                             MakeModbusTCPServerThread (service, ServerOptions{.fListenPort = port})};
+        server.Start ();
+        ConnectionOrientedStreamSocket::Ptr s = ConnectToServer_ (port);
+
+        // Read Holding Registers (3): wire addresses 0-2 are registers 1-3
+        EXPECT_EQ (Exchange_ (s, {3, 0, 0, 0, 3}, 8), (vector<uint8_t>{3, 6, 0x03, 0xE9, 0x03, 0xEA, 0x03, 0xEB}));
+        // Read Input Registers (4): registers 10 and 11
+        EXPECT_EQ (Exchange_ (s, {4, 0, 9, 0, 2}, 6), (vector<uint8_t>{4, 4, 0, 100, 0, 110}));
+        // Read Coils (1): coils 1-10, of which 1, 3 and 10 (the last asked for) are on
+        EXPECT_EQ (Exchange_ (s, {1, 0, 0, 0, 10}, 4), (vector<uint8_t>{1, 2, 0x05, 0x02}));
+        // Read Discrete Inputs (2): inputs 1-8, the odd ones on
+        EXPECT_EQ (Exchange_ (s, {2, 0, 0, 0, 8}, 3), (vector<uint8_t>{2, 1, 0x55}));
+        // Write Single Coil (5): coil 5 on - the reply echoes the request
+        EXPECT_EQ (Exchange_ (s, {5, 0, 4, 0xFF, 0}, 5), (vector<uint8_t>{5, 0, 4, 0xFF, 0}));
+        EXPECT_EQ (service->fCoils.cget ()->Lookup (5), true);
+        // Write Multiple Registers (16), not supported: exception ILLEGAL_FUNCTION
+        EXPECT_EQ (Exchange_ (s, {16, 0, 0, 0, 1, 2, 0, 7}, 2), (vector<uint8_t>{16 | 0x80, 1}));
     }
 }
 #endif

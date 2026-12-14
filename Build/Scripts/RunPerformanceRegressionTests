@@ -5,8 +5,8 @@
 #
 #	Examples:
 #		Build/Scripts/RunPerformanceRegressionTests
-#		EXE=Builds/my-gcc-6.1.0-release-c++17/Tests/Test53 Build/Scripts/RunPerformanceRegressionTests
-#		EXE=Builds/Release/Tests/Test53 USE_TEST_BASENAME=FRED Build/Scripts/RunPerformanceRegressionTests
+#		EXE=Builds/my-gcc-6.1.0-release-c++17/Tests/Test54 Build/Scripts/RunPerformanceRegressionTests
+#		EXE=Builds/Release/Tests/Test54 USE_TEST_BASENAME=FRED Build/Scripts/RunPerformanceRegressionTests
 #		MULTIPLIER=1 Build/Scripts/RunPerformanceRegressionTests
 #		NO_PIN=1 Build/Scripts/RunPerformanceRegressionTests      # skip CPU pinning
 #		PIN_CPU=3 Build/Scripts/RunPerformanceRegressionTests     # pin to a specific CPU
@@ -17,7 +17,7 @@ VER=`Build/Scripts/ExtractVersionInformation STROIKA_VERSION FullVersionString`
 BUILDS_="$(. "${StroikaIntermediateFilesRoot:-IntermediateFiles/}DirectoryLayout.mk" && echo "$StroikaBuildsRoot")"
 
 : "${USE_TEST_BASENAME:=UNKNOWN}"
-: "${PERF_TEST:=Test53}"
+: "${PERF_TEST:=Test54}"
 
 export DETECTED_HOST_OS=`Build/Scripts/DetectedHostOS`
 

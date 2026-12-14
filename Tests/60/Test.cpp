@@ -1,52 +1,47 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Frameworks::WebService
+//  TEST    Frameworks::WebServer
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <fstream>
 #include <iostream>
+#include <thread>
 
 #include "Stroika/Foundation/Common/GUID.h"
 #include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Containers/KeyedCollection.h"
-#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
+#include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/DataExchange/JSON/Patch.h"
 #include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
-#include "Stroika/Foundation/DataExchange/TypedBLOB.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
-#include "Stroika/Foundation/DataExchange/XML/Common.h"
-#if qStroika_HasComponent_libxml2
-#include "Stroika/Foundation/DataExchange/XML/Providers/LibXML2.h"
-#endif
-#if qStroika_HasComponent_xerces
-#include "Stroika/Foundation/DataExchange/XML/Providers/Xerces.h"
-#endif
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/RequiredComponentMissingException.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
+#include "Stroika/Foundation/Execution/ThreadPool.h"
+#include "Stroika/Foundation/Execution/WaitableEvent.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
-#include "Stroika/Foundation/IO/Network/HTTP/Methods.h"
-#include "Stroika/Foundation/IO/Network/HTTP/Status.h"
-#include "Stroika/Foundation/IO/Network/InternetAddress.h"
-#include "Stroika/Foundation/IO/Network/SocketAddress.h"
 #include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
-#include "Stroika/Foundation/IO/Network/Transfer/ConnectionPool.h"
+#include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 
 #include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
 #include "Stroika/Frameworks/WebServer/ConnectionManager.h"
+#include "Stroika/Frameworks/WebServer/DefaultFaultInterceptor.h"
 #include "Stroika/Frameworks/WebServer/FileSystemRequestHandler.h"
 #include "Stroika/Frameworks/WebServer/Router.h"
-#include "Stroika/Frameworks/WebService/SOAP.h"
-#include "Stroika/Frameworks/WebService/Server/ObjectRequestHandler.h"
-#include "Stroika/Frameworks/WebService/Server/VariantValue.h"
 
 using std::byte;
 
@@ -59,10 +54,9 @@ using namespace Stroika::Foundation::Memory;
 
 using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::WebServer;
-using namespace Stroika::Frameworks::WebService;
-using namespace Stroika::Frameworks::WebService::Server;
 
 using Common::GUID;
+using Debug::TraceContextBumper;
 using IO::Network::HTTP::ClientErrorException;
 using Memory::BLOB;
 using Time::Duration;
@@ -76,495 +70,1340 @@ namespace {
 }
 
 namespace {
-    // simple object to create keyed collection of, to test
-    struct ObjMapperableObj_ {
-        GUID id;
-
-        static const inline ObjectVariantMapper kMapper = [] () {
-            ObjectVariantMapper mapper;
-            mapper.AddCommonType<GUID> ();
-            mapper.AddClass<ObjMapperableObj_> ({
-                {"id", &ObjMapperableObj_::id},
-            });
-            return mapper;
-        }();
-    };
-
     /*
+     *  It's often helpful to structure together, routes, special interceptors, with your connection manager, to package up
+     *  all the logic /options for HTTP interface.
+     *
+     *  This particular organization also makes it easy to save instance variables with the webserver (like a pointer to a handler)
+     *  and access them from the Route handler functions.
      */
-    struct MyObjectWebServiceWebServer_ {
+    struct MyWebServer_ {
 
-        using MyKeyedCollection_ = KeyedCollection<
-            ObjMapperableObj_, GUID,
-            KeyedCollectionSupport::DefaultTraits<ObjMapperableObj_, GUID, decltype ([] (const ObjMapperableObj_& t) -> GUID { return t.id; })>>;
-
-        static const inline ObjectVariantMapper kMapper = [] () {
-            ObjectVariantMapper mapper;
-            mapper += ObjMapperableObj_::kMapper;
-            mapper.AddCommonType<MyKeyedCollection_> ();
-            mapper.AddCommonType<Sequence<ObjMapperableObj_>> ();
-            mapper.AddCommonType<GUID> ();
-            mapper.AddCommonType<Sequence<GUID>> ();
-            return mapper;
-        }();
-
-        static inline Synchronized<MyKeyedCollection_> sData_;
-
+        /**
+         *  Routes specify the 'handlers' for the various web urls your webserver will support.
+         */
         const Sequence<Route> kRoutes_;
-        ConnectionManager     fConnectionMgr_;
 
-        MyObjectWebServiceWebServer_ (uint16_t portNumber)
-            : kRoutes_{
+        /**
+         *  The connectionMgr specifies parameters that govern the behavior of your webserver.
+         *  For example, caching settings go here, thread pool settings, network bindings, and so on.
+         */
+        ConnectionManager fConnectionMgr_;
 
-                  Route{"api/objs/?"_RegEx, ObjectRequestHandler::Factory{{kMapper},
-                                                                          [] () -> Sequence<GUID> {
-                                                                              return sData_.cget ().cref ().Map<Sequence<GUID>> (
-                                                                                  [] (const ObjMapperableObj_& r) { return r.id; });
-                                                                          }}}
+        optional<HTTP ::TransferEncoding> fUseTransferEncoding_;
 
-                  ,
-                  Route{"api/objs-context/?"_RegEx,
-                        ObjectRequestHandler::Factory{{kMapper},
-                                                      [] ([[maybe_unused]] const ObjectRequestHandler::Context& c) -> Sequence<GUID> {
-                                                          return sData_.cget ().cref ().Map<Sequence<GUID>> (
-                                                              [] (const ObjMapperableObj_& r) { return r.id; });
-                                                      }}}
-
-                  // PATCH could be implemented using ObjectRequestHandler::Factory, but it adds little value, and good to show
-                  // mixing direct RequestHandlers with ObjectRequestHandler based ones
-                  ,
-                  Route{IO::Network::HTTP::MethodsRegEx::kPatch, "api/objs/(.+)"_RegEx,
-                        [] (Message& m, const String& id) {
-                            using DataExchange::VariantValue;
-                            using JSON::Patch::OperationItemsType;
-                            OperationItemsType patch = ClientErrorException::TreatExceptionsAsClientError ([&] () {
-                                return OperationItemsType::kMapper.ToObject<OperationItemsType> (m.rwRequest ().GetBodyVariantValue ());
-                            });
-                            // automatic / generic patch implemented using the VariantValue representation - if that's good enuf for your purposes, easy to use
-                            ObjMapperableObj_ obj2Patch =
-                                sData_.cget ().cref ().LookupChecked (id, ClientErrorException{"obj with that ID not found"sv});
-                            VariantValue obj2PatchVV = patch.Apply (kMapper.FromObject (obj2Patch));
-                            obj2Patch                = kMapper.ToObject<ObjMapperableObj_> (obj2PatchVV);
-                            sData_.rwget ().rwref ().Add (obj2Patch);
-                            m.rwResponse ().status = IO::Network::HTTP::StatusCodes::kNoContent;
-                        }}
-
-                  ,
-                  Route{IO::Network::HTTP::MethodsRegEx::kPost, "api/objs/?"_RegEx,
-                        // redo so can POST raw data and arguments as query-args!
-                        // break ObjectRequestHandler into parts/phases so can be used directly from regular message handler
-                        ObjectRequestHandler::Factory{{kMapper},
-                                                      [] (const ObjMapperableObj_& r) -> GUID {
-                                                          ObjMapperableObj_ rr = r;
-                                                          rr.id                = GUID::GenerateNew ();
-                                                          sData_.rwget ().rwref ().Add (rr);
-                                                          return rr.id;
-                                                      }}}
-
-                  ,
-                  Route{IO::Network::HTTP::MethodsRegEx::kPost, "api/objs-context/?"_RegEx,
-                        ObjectRequestHandler::Factory{{kMapper},
-                                                      [] (const ObjMapperableObj_& r, [[maybe_unused]] const ObjectRequestHandler::Context& c) -> GUID {
-                                                          ObjMapperableObj_ rr = r;
-                                                          rr.id                = GUID::GenerateNew ();
-                                                          sData_.rwget ().rwref ().Add (rr);
-                                                          return rr.id;
-                                                      }}}
-
-              }
-
+        MyWebServer_ (uint16_t portNumber, optional<HTTP::TransferEncoding> transferEncoding)
+            : kRoutes_{Route{""_RegEx, [this] (Request& req, Response& res) { DefaultPage_ (req, res); }},
+                       Route{"test-chunked-transfer.*"_RegEx, [] (Request& req, Response& res) { TestOptionalTransferChunking_ (req, res); }},
+                       Route{HTTP::MethodsRegEx::kPost, "SetAppState"_RegEx, [this] (Message& message) { SetAppState_ (message); }},
+                       Route{HTTP::MethodsRegEx::kPost, "SetAppState2"_RegEx, [this] (Message& message) { SetAppState2_ (message); }},
+                       Route{"FRED"_RegEx,
+                             [] (Request&, Response& response) {
+                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                 response.write ("FRED");
+                             }},
+                       Route{"TEST"_RegEx,
+                             [] (Request&, Response& response) {
+                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                 response.write (TestDeflateEnc1_::kDecoded);
+                             }}}
             , fConnectionMgr_{SocketAddresses (InternetAddresses_Any (), portNumber), kRoutes_}
+            , fUseTransferEncoding_{transferEncoding}
         {
+        }
+        // Can declare arguments as Request*,Response*
+        void DefaultPage_ (Request&, Response& response)
+        {
+            //constexpr bool kUseTransferCoding_ = true;
+            //            constexpr bool kUseTransferCoding_ = false;
+            //          if (kUseTransferCoding_) {
+            //            response.rwHeaders ().transferEncoding = HTTP::TransferEncoding::kChunked;
+            //      }
+            if (fUseTransferEncoding_) {
+                response.rwHeaders ().transferEncoding = *fUseTransferEncoding_;
+            }
+            response.contentType = DataExchange::InternetMediaTypes::kHTML;
+            response.writeln ("<html><body>"sv);
+            response.writeln ("<p>Hi Mom</p>"sv);
+            response.writeln ("<ul>"sv);
+            response.writeln ("Run the service (under the debugger if you wish)"sv);
+            response.writeln ("<li>curl http://localhost:8080/ OR</li>"sv);
+            response.writeln ("<li>curl http://localhost:8080/FRED OR      (to see error handling)</li>"sv);
+            response.writeln ("<li>curl -H \"Content-Type: application/json\" -X POST -d '{\"AppState\":\"Start\"}' http://localhost:8080/SetAppState</li>"sv);
+            response.writeln ("<li>curl http://localhost:8080/Files/index.html -v</li>"sv);
+            response.writeln ("</ul>"sv);
+            response.writeln ("</body></html>"sv);
+        }
+        static void TestOptionalTransferChunking_ (Request& request, Response& response)
+        {
+            if (request.url ().LookupQueryArg ("useChunked"sv) == "true"sv) {
+                response.automaticTransferChunkSize = 25;
+            }
+            else if (request.url ().LookupQueryArg ("useChunked"sv) == "false"sv) {
+                response.automaticTransferChunkSize = Response::kNoChunkedTransfer;
+            }
+            else {
+                // default behavior...
+            }
+            DbgTrace ("response.automaticTransferChunkSize={}"_f, response.automaticTransferChunkSize ());
+            response.contentType = DataExchange::InternetMediaTypes::kHTML;
+            response.writeln ("<html><body>"sv);
+            response.writeln ("<p>Hi Mom</p>"sv);
+            response.writeln ("<ul>"sv);
+            response.writeln ("Run the service (under the debugger if you wish)"sv);
+            response.writeln ("<li>curl http://localhost:8080/ OR</li>"sv);
+            response.writeln ("<li>curl http://localhost:8080/FRED OR      (to see error handling)</li>"sv);
+            response.writeln ("<li>curl -H \"Content-Type: application/json\" -X POST -d '{\"AppState\":\"Start\"}' http://localhost:8080/SetAppState</li>"sv);
+            response.writeln ("<li>curl http://localhost:8080/Files/index.html -v</li>"sv);
+            response.writeln ("</ul>"sv);
+            response.writeln ("</body></html>"sv);
+        }
+        void SetAppState_ (Message& message)
+        {
+            if (fUseTransferEncoding_) {
+                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
+            }
+            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kHTML;
+            String argsAsString               = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
+            message.rwResponse ().writeln ("<html><body><p>Hi SetAppState ("sv + argsAsString + ")</p></body></html>");
+        }
+        void SetAppState2_ (Message& message)
+        {
+            if (fUseTransferEncoding_) {
+                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
+            }
+            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            String argsAsString               = DataExchange::Variant::JSON::Reader{}
+                                                    .Read (message.rwRequest ().GetBody ())
+                                                    .As<Mapping<String, DataExchange::VariantValue>> ()
+                                                    .LookupChecked ("AppState", Execution::Exception<runtime_error>{"oops"})
+                                                    .As<String> ();
+            message.rwResponse ().write (argsAsString);
         }
     };
 }
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Frameworks_WebService, TestVariantValueSupport)
+    GTEST_TEST (Frameworks_WebServer, SimpleStartStopServerTest)
     {
-        using namespace WebService::Server::VariantValue;
-        // @todo - move this to some framework-specific regtests...
-        using VariantValue = DataExchange::VariantValue;
-        Sequence<VariantValue> tmp =
-            OrderParamValues (Iterable<String>{"page", "xxx"}, PickoutParamValuesFromURL (URI{"http://www.sophist.com?page=5"}));
-        Assert (tmp.size () == 2);
-        Assert (tmp[0].ConvertTo (VariantValue::eInteger) == 5);
-        Assert (tmp[1] == nullptr);
+        TraceContextBumper ctx{"SimpleStartStopServerTest"};
+        const auto         portNumber = 8082;
+        const auto         quitAfter  = 1s;
+        MyWebServer_       myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
+        WaitableEvent{}.WaitQuietly (quitAfter);             // leave it running for a bit
     }
 }
 
 namespace {
-    GTEST_TEST (Frameworks_WebService, TestWebServiceObjectRequestHandler1)
+    GTEST_TEST (Frameworks_WebServer, SimpleCurlTestTalk2Server)
     {
-        if constexpr (Compression::Deflate::kSupported) { // without zlib the server just sends the body uncompressed
-            EXPECT_EQ (Compression::Deflate::Compress::New ().Transform (TestDeflateEnc1_::kDecoded), TestDeflateEnc1_::kEncoded);
-        }
-        const IO::Network::PortType  portNumber = 8083;
-        MyObjectWebServiceWebServer_ myWebServer{portNumber}; // listen and dispatch while this object exists
+        TraceContextBumper          ctx{"SimpleCurlTestTalk2Server"};
+        const IO::Network::PortType portNumber = 8082;
+        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
         try {
-            auto c = IO::Network::Transfer::Connection::New ();
+            auto                            c = IO::Network::Transfer::Connection::New ();
+            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}});
+            EXPECT_TRUE (r.GetSucceeded ());
+            EXPECT_GT (r.GetData ().size (), 1u);
+            String response = r.GetDataTextInputStream ().ReadAll ();
+            //DbgTrace ("response={}"_f, response);
+            EXPECT_TRUE (response.StartsWith ("<html>"));
+            EXPECT_TRUE (response.EndsWith ("</html>\r\n"));
         }
         catch (const RequiredComponentMissingException&) {
             DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
-
-        // @todo do some calls to test api...
-        //
-        //
-
-        //IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/TEST"sv});
-        //EXPECT_TRUE (r.GetSucceeded ());
-        //EXPECT_GT (r.GetData ().size (), 1u);
-        //String response = r.GetDataTextInputStream ().ReadAll ();
-        ////DbgTrace ("response={}"_f, response);
-        //EXPECT_EQ (response, "TEST");
-        //// @todo enhance this test so we force accept-encoding none, and force accept-encoding : deflate, and check raw
-        //// result???
     }
 }
 
 namespace {
-    GTEST_TEST (Frameworks_WebService, DurationPrecision)
+    GTEST_TEST (Frameworks_WebServer, SimpleCurlTestWithChunkedEncodingResponse)
     {
-        Debug::TraceContextBumper ctx{"DurationPrecision"};
-        using DataExchange::VariantValue;
-        {
-            ObjectVariantMapper m;
-            m.AddCommonType<Duration> ();
-            VariantValue vv = m.FromObject (Duration{numbers::pi});
-            EXPECT_EQ (Variant::JSON::Writer{}.WriteAsString (vv), "\"PT3.14159S\"");
+        TraceContextBumper          ctx{"SimpleCurlTestWithChunkedEncodingResponse"};
+        const IO::Network::PortType portNumber = 8082;
+        MyWebServer_ myWebServer{portNumber, HTTP::TransferEncoding::kChunked}; // listen and dispatch while this object exists
+        try {
+            auto                            c = IO::Network::Transfer::Connection::New ();
+            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}});
+            EXPECT_TRUE (r.GetSucceeded ());
+            EXPECT_GT (r.GetData ().size (), 1u);
+            //DbgTrace ("headers={}"_f, r.GetHeaders ());
+            //DbgTrace ("data=byte[{}]{}"_f, r.GetData ().size (), r.GetData ());
+            String response = r.GetDataTextInputStream ().ReadAll ();
+            //DbgTrace ("response={}"_f, response);
+            EXPECT_TRUE (response.StartsWith ("<html>"));
+            EXPECT_TRUE (response.EndsWith ("</html>\r\n"));
         }
-        {
-            ObjectVariantMapper m;
-            m.AddCommonType<Duration> (Number::Precision::MaxSignificantDigits (2));
-            VariantValue vv = m.FromObject (Duration{numbers::pi});
-            EXPECT_EQ (Variant::JSON::Writer{}.WriteAsString (vv), "\"PT3.1S\"");
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Frameworks_WebService, WriteResponseIsCompactJSON)
+    GTEST_TEST (Frameworks_WebServer, TestPOST)
     {
-        // A VariantValue answer, of either type WriteResponse supports, is the value as compact JSON
-        Debug::TraceContextBumper ctx{"WriteResponseIsCompactJSON"};
-        using DataExchange::VariantValue;
-        const VariantValue v{Mapping<String, VariantValue>{{"a", 1}, {"b", VariantValue{Sequence<VariantValue>{2, 3}}}}};
-        for (const InternetMediaType& t : {InternetMediaTypes::kJSON, InternetMediaTypes::kText_PLAIN}) {
-            Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-            Response                         response{nullptr, out};
-            WebService::Server::VariantValue::WriteResponse (response, WebServiceMethodDescription{.fResponseType = t}, v);
-            response.End ();
-            String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
-            EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (v)))
-                << Characters::ToString (sent);
+        TraceContextBumper          ctx{"TestPOST"};
+        const IO::Network::PortType portNumber = 8082;
+        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
+        try {
+            auto c = IO::Network::Transfer::Connection::New ();
+            using namespace DataExchange;
+            using DataExchange::VariantValue;
+            auto                            arg    = VariantValue{Mapping<String, VariantValue>{{"AppState", "Start"}}};
+            auto                            toJson = [] (const VariantValue& v) { return Variant::JSON::Writer{}.WriteAsBLOB (v); };
+            IO::Network::Transfer::Response r = c.POST (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/SetAppState2"sv},
+                                                        TypedBLOB{toJson (arg), DataExchange::InternetMediaTypes::kJSON});
+            EXPECT_TRUE (r.GetSucceeded ());
+            EXPECT_GT (r.GetData ().size (), 1u);
+            String response = r.GetDataTextInputStream ().ReadAll ();
+            //DbgTrace ("response={}"_f, response);
+            EXPECT_EQ (response, "Start");
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Frameworks_WebService, ObjectRequestHandlerAnswersCompactJSON)
+    GTEST_TEST (Frameworks_WebServer, TestEncContent)
     {
-        // With the default Options, an ObjectRequestHandler answers its result as compact JSON
-        Debug::TraceContextBumper ctx{"ObjectRequestHandlerAnswersCompactJSON"};
-        ObjectVariantMapper       mapper;
-        mapper.AddCommonType<Sequence<int>> ();
-        const Sequence<int>              answer{1, 2, 3};
-        ObjectRequestHandler::Factory    handler{{mapper}, [&] () -> Sequence<int> { return answer; }};
-        Request                          request{Streams::MemoryStream::New<byte> ()};
-        Streams::MemoryStream::Ptr<byte> out = Streams::MemoryStream::New<byte> ();
-        Response                         response{nullptr, out};
-        handler.SendResponse (request, response, answer);
-        response.End ();
-        String sent = String::FromUTF8 (SpanBytesCast<span<const char8_t>> (out.As<BLOB> ().As<span<const byte>> ()));
-        EXPECT_TRUE (sent.EndsWith (String{"\r\n\r\n"sv} + Variant::JSON::Writer{{.fPrettyPrint = false}}.WriteAsString (mapper.FromObject (answer))))
-            << Characters::ToString (sent);
+        TraceContextBumper ctx{"TestEncContent"};
+        // @todo add tests with different flags about allowed compression - and add asserts about returned content-encoding headers.
+        /// @todo - add tests with different Accept-Encoding headers
+
+        if constexpr (Compression::Deflate::kSupported) { // without zlib the server just sends the body uncompressed
+            EXPECT_EQ (Compression::Deflate::Compress::New ().Transform (TestDeflateEnc1_::kDecoded), TestDeflateEnc1_::kEncoded);
+        }
+        const IO::Network::PortType portNumber = 8082;
+        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
+        try {
+            auto                            c = IO::Network::Transfer::Connection::New ();
+            IO::Network::Transfer::Response r = c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/TEST"sv});
+            EXPECT_TRUE (r.GetSucceeded ());
+            EXPECT_GT (r.GetData ().size (), 1u);
+            String response = r.GetDataTextInputStream ().ReadAll ();
+            //DbgTrace ("response={}"_f, response);
+            EXPECT_EQ (response, "TEST");
+            // @todo enhance this test so we force accept-encoding none, and force accept-endcing : deflate, and check raw
+            // result???
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
     }
 }
 
-#if qStroika_Foundation_DataExchange_XML_SupportDOM
 namespace {
-    /*
-     *  SOAP's messages: a call, its answer, and a fault (with and without detail) - each read back as written, with values XML
-     *  must quote, one not ASCII, and an empty one - and each read as what it is not, refused.
-     */
-    /*
-     *  What Serialize writes holds against SOAP 1.1's own envelope schema - which is the only thing that can say so, our
-     *  own reader being as lenient as it must be. The schema declares just what was argued about by eye: a Fault's
-     *  children unqualified, encodingStyle qualified, and what a Body may hold. As published it also forbids
-     *  encodingStyle on the Envelope, where SOAP 1.1's prose and examples - and so much of the world - put it, so
-     *  EnvelopeSchema is by default corrected to allow it; both are checked here.
-     */
-    GTEST_TEST (Frameworks_WebService, SOAP_ValidatesAgainstItsSchema_)
+    GTEST_TEST (Frameworks_WebServer, TestChunkedTransfer_)
     {
-        Debug::TraceContextBumper ctx{"SOAP_ValidatesAgainstItsSchema_"};
-        const SOAP::Options       kValidating_{.fValidateReadAgainst = SOAP::EnvelopeSchema ()};
-        const SOAP::Options       kValidatingAsPublished_{.fValidateReadAgainst = SOAP::EnvelopeSchema ({}, false)};
-        // a call, its answer, a fault, and a fault carrying XML of someone else's - each, as written by default, holding to both
-        const SOAP::Request kRequest_{
-            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, "IBM & <co>"sv}, {"Qty"sv, "100"sv}}};
-        const SOAP::Response kResponse_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
-        const SOAP::Fault kFault_{.fFaultCode = SOAP::Fault::kClient, .fFaultString = "bad"sv};
-        const SOAP::Fault kFaultWithDetail_{
-            .fFaultCode = SOAP::Fault::kServer, .fFaultString = "later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
-        for (const SOAP::Options& validating : {kValidating_, kValidatingAsPublished_}) {
+        TraceContextBumper ctx{"TestChunkedTransfer_"};
+
+        // @todo add tests with different flags about allowed compression - and add asserts about returned content-encoding headers.
+        const IO::Network::PortType portNumber = 8082;
+        MyWebServer_                myWebServer{portNumber, nullopt}; // listen and dispatch while this object exists
+        try {
+            auto c = IO::Network::Transfer::Connection::New ();
             {
-                SOAP::Request back;
-                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kRequest_), &back, validating));
-                EXPECT_EQ (back, kRequest_);
+                IO::Network::Transfer::Response r =
+                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer"sv});
+                EXPECT_TRUE (r.GetSucceeded ());
+                EXPECT_GT (r.GetData ().size (), 100u);
+                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
             }
             {
-                SOAP::Response back;
-                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kResponse_), &back, validating));
-                EXPECT_EQ (back, kResponse_);
+                c = IO::Network::Transfer::Connection::New ();
+                IO::Network::Transfer::Response r =
+                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer", "useChunked=true"sv});
+                EXPECT_TRUE (r.GetSucceeded ());
+                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
+                EXPECT_TRUE (r.GetHeaders ().LookupOne (String{IO::Network::HTTP::HeaderName::kTransferEncoding}).value_or (String{}).Contains ("chunked"));
+                EXPECT_GT (r.GetData ().size (), 100u);
             }
-            for (const SOAP::Fault& f : {kFault_, kFaultWithDetail_}) {
-                SOAP::Fault back;
-                EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (f), &back, validating)) << f.ToString ().AsNarrowSDKString ();
-                EXPECT_EQ (back, f);
-            }
-        }
-        // ... by default with no encodingStyle at all, as the WS-I Basic Profile requires
-        EXPECT_EQ (SOAP::Serialize (kRequest_).As<string> ().find ("encodingStyle"), string::npos);
-        EXPECT_EQ (SOAP::Serialize (kResponse_).As<string> ().find ("encodingStyle"), string::npos);
-        EXPECT_EQ (SOAP::Serialize (kFault_).As<string> ().find ("encodingStyle"), string::npos);
-        // where encodingStyle goes is the writer's choice (Options::fEncodingStyleAttribute): each is written where asked, holds
-        // against the corrected schema, and - all but on the Envelope - against the published one too
-        for (SOAP::EncodingStyleAttribute where :
-             {SOAP::EncodingStyleAttribute::eOnBody, SOAP::EncodingStyleAttribute::eOnEnvelope, SOAP::EncodingStyleAttribute::eOmitted}) {
-            const Memory::BLOB written       = SOAP::Serialize (kRequest_, SOAP::Options{.fEncodingStyleAttribute = where});
-            const string       text          = written.As<string> ();
-            const size_t       encodingStyle = text.find ("encodingStyle");
-            const size_t       body          = text.find ("<s:Body");
-            switch (where) {
-                case SOAP::EncodingStyleAttribute::eOnBody:
-                    EXPECT_TRUE (encodingStyle != string::npos and encodingStyle > body) << text;
-                    break;
-                case SOAP::EncodingStyleAttribute::eOnEnvelope:
-                    EXPECT_TRUE (encodingStyle < body) << text;
-                    break;
-                case SOAP::EncodingStyleAttribute::eOmitted:
-                    EXPECT_EQ (encodingStyle, string::npos) << text;
-                    break;
-            }
-            SOAP::Request back;
-            EXPECT_NO_THROW (SOAP::DeSerialize (written, &back, kValidating_)) << text;
-            EXPECT_EQ (back, kRequest_);
-            if (where == SOAP::EncodingStyleAttribute::eOnEnvelope) {
-                EXPECT_THROW (SOAP::DeSerialize (written, &back, kValidatingAsPublished_), BadFormatException) << text;
-            }
-            else {
-                EXPECT_NO_THROW (SOAP::DeSerialize (written, &back, kValidatingAsPublished_)) << text;
+            {
+                IO::Network::Transfer::Response r =
+                    c.GET (URI{"http", URI::Authority{URI::Host{"localhost"}, portNumber}, "/test-chunked-transfer", "useChunked=false"sv});
+                //DbgTrace ("respheaders={}"_f, r.GetHeaders ());
+                EXPECT_TRUE (r.GetSucceeded ());
+                EXPECT_EQ (r.GetHeaders ().LookupOne (String{IO::Network::HTTP::HeaderName::kTransferEncoding}), nullopt);
+                EXPECT_GT (r.GetData ().size (), 100u);
             }
         }
-        // an envelope as SOAP 1.1's examples write one - s:encodingStyle on the Envelope, whose anyAttribute is ##other as
-        // published, so that an attribute of SOAP's own namespace is not allowed there: the published schema refuses it, the
-        // corrected one does not, and it is READ by default - as a message from any stack that does the same must be
-        constexpr string_view kEncodingStyleOnEnvelope_ =
-            "<?xml version=\"1.0\"?>\r\n"
-            "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\" "
-            "s:encodingStyle=\"http://schemas.xmlsoap.org/soap/encoding/\">"
-            "<s:Body><s:Fault><faultcode>s:Client</faultcode><faultstring>bad</faultstring></s:Fault></s:Body></s:Envelope>\r\n"sv;
-        SOAP::Fault onEnvelope;
-        EXPECT_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, kValidatingAsPublished_), BadFormatException);
-        EXPECT_NO_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, kValidating_));
-        EXPECT_NO_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kEncodingStyleOnEnvelope_})}, &onEnvelope, SOAP::Options{}));
-        EXPECT_EQ (onEnvelope, kFault_) << "and means the same as what is written by default";
-        // and something that is NOT a SOAP envelope is caught by either schema, not merely tolerated
-        constexpr string_view kNotSOAP_ = "<Envelope xmlns=\"http://schemas.xmlsoap.org/soap/envelope/\"><Nonsense/></Envelope>"sv;
-        SOAP::Request         ignored;
-        EXPECT_ANY_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kNotSOAP_})}, &ignored, kValidating_));
-        EXPECT_ANY_THROW (SOAP::DeSerialize (Memory::BLOB{as_bytes (span{kNotSOAP_})}, &ignored, kValidatingAsPublished_));
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
     }
+}
+
+namespace {
+    // a server on loopback with routes, and a request to it with headers - its response
+    constexpr IO::Network::PortType kRouterTestPort_ = 8082;
+    IO::Network::Transfer::Response Ask_ (const String& method, const String& path, const Mapping<String, String>& headers)
+    {
+        auto c = IO::Network::Transfer::Connection::New ();
+        c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
+        IO::Network::Transfer::Request r;
+        r.fMethod               = method;
+        r.fAuthorityRelativeURL = URI{path};
+        r.fOverrideHeaders      = IO::Network::HTTP::Headers{headers};
+        return c.Send (r);
+    }
+    const Route kFRED_{"FRED"_RegEx, [] (Request&, Response& response) {
+                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                           response.write ("FRED");
+                       }};
 
     /*
-     *  A fault's code is written as a QName, so it must be an XML name (Fault::fFaultCode). SOAP's own codes, and dotted ones,
-     *  are written and hold to the schema. One that is not a name, from another stack, is read leniently - as its longest
-     *  leading part that is a name, or Server - so it can be written back; checked, it is refused.
+     *  A handler given the handled flag - and the request and response, and the URL's matches - leaves it to the handler: one that
+     *  declines (handled = false) has the next route matching the request handle it. Before Stroika v3.0d25 that overload did
+     *  not compile.
      */
-    GTEST_TEST (Frameworks_WebService, SOAP_FaultCodes_)
+    GTEST_TEST (Frameworks_WebServer, Router_HandledFlag_)
     {
-        Debug::TraceContextBumper ctx{"SOAP_FaultCodes_"};
-        const SOAP::Options       kValidating_{.fValidateReadAgainst = SOAP::EnvelopeSchema ()};
-        for (const String& code : {SOAP::Fault::kVersionMismatch, SOAP::Fault::kMustUnderstand, SOAP::Fault::kClient, SOAP::Fault::kServer,
-                                   String{"Client.Authentication"sv}}) {
-            const SOAP::Fault f{.fFaultCode = code, .fFaultString = "bad"sv};
-            SOAP::Fault       back;
-            EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (f), &back, kValidating_)) << code.AsNarrowSDKString ();
-            EXPECT_EQ (back, f);
-        }
-        auto faultWithCode = [] (string_view code) {
-            const string message = string{"<?xml version=\"1.0\"?><s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\">"
-                                          "<s:Body><s:Fault><faultcode>"} +
-                                   string{code} + "</faultcode><faultstring>bad</faultstring></s:Fault></s:Body></s:Envelope>";
-            return Memory::BLOB{as_bytes (span{message})};
+        TraceContextBumper ctx{"Router_HandledFlag_"};
+        auto               writeText = [] (Response& response, const String& text) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write (text);
         };
-        for (const auto& [sent, readAs] : std::initializer_list<std::pair<string_view, string_view>>{
-                 {"s:Server Error"sv, "Server"sv}, {"s:Client.Auth Failure"sv, "Client.Auth"sv}, {"s:1Bad"sv, "Server"sv}, {"Client"sv, "Client"sv}}) {
-            SOAP::Fault back;
-            SOAP::DeSerialize (faultWithCode (sent), &back);
-            EXPECT_EQ (back.fFaultCode, String{readAs}) << sent;
-            SOAP::Fault again;
-            EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (back), &again, kValidating_)) << sent; // written back, it holds
-            EXPECT_EQ (again, back);
+        ConnectionManager server{
+            SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+            Sequence<Route>{Route{"decline"_RegEx, [] (Request&, Response&, const Sequence<String>&, bool& handled) { handled = false; }},
+                            Route{"decline"_RegEx, [&] (Request&, Response& response) { writeText (response, "the next route"sv); }},
+                            Route{"take/(.+)"_RegEx, [&] (Request&, Response& response, const Sequence<String>& matches, bool& handled) {
+                                      writeText (response, matches[0]);
+                                      handled = true;
+                                  }}}};
+        try {
+            EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/decline"sv, {}).GetDataTextInputStream ().ReadAll (), "the next route"sv);
+            EXPECT_EQ (Ask_ (IO::Network::HTTP::Methods::kGet, "/take/abc"sv, {}).GetDataTextInputStream ().ReadAll (), "abc"sv);
         }
-        SOAP::Fault ignored;
-        EXPECT_THROW (SOAP::DeSerialize (faultWithCode ("s:Server Error"sv), &ignored, kValidating_), BadFormatException);
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
     }
 
     /*
-     *  Every message, through each XML provider, and across them - what one writes another reads. Nothing exercised
-     *  SOAP through Xerces until this, which is how it went unnoticed that Xerces could not read back the envelope it
-     *  had just written: its GetName () gave the QUALIFIED name, so "s:Envelope" never matched the "Envelope" this
-     *  code looks for, and every prefixed message - which is to say every message - was "not a SOAP message".
-     *  @see XML::NameWithNamespace, and Foundation_DataExchange_XML.DOM_GetNameIsTheLocalName_, which holds the providers to it.
+     *  An unexpected exception from a handler answers 500 - with its text, which may name files, hosts or a query, only given
+     *  eShowSensitiveData (DefaultFaultInterceptor)
      */
-    GTEST_TEST (Frameworks_WebService, SOAP_EachXMLProvider_)
+    GTEST_TEST (Frameworks_WebServer, FaultHidesExceptionText_)
     {
-        Debug::TraceContextBumper                                               ctx{"SOAP_EachXMLProvider_"};
-        Containers::Sequence<const DataExchange::XML::Providers::IXMLProvider*> providers{nullptr}; // nullptr: whichever is default
-#if qStroika_HasComponent_libxml2
-        providers += &DataExchange::XML::Providers::LibXML2::kDefaultProvider;
-#endif
-#if qStroika_HasComponent_xerces
-        providers += &DataExchange::XML::Providers::Xerces::kDefaultProvider;
-#endif
-        EXPECT_GE (providers.size (), 2u) << "this build configured no XML provider at all?";
-        const String        kAwkward_{u"R&D <\"caf\u00e9\"> 'x'"sv};
-        const SOAP::Request kRequest_{
-            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, kAwkward_}, {"Empty"sv, String{}}}};
-        const SOAP::Response kResponse_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
-        const SOAP::Fault kFault_{.fFaultCode = SOAP::Fault::kServer, .fFaultString = "later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
-        for (const DataExchange::XML::Providers::IXMLProvider* writeWith : providers) {
-            for (const DataExchange::XML::Providers::IXMLProvider* readWith : providers) {
-                const SOAP::Options kW_{.fXMLOptions = {.fProvider = writeWith}};
-                const SOAP::Options kR_{.fXMLOptions = {.fProvider = readWith}};
-                {
-                    SOAP::Request back;
-                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kRequest_, kW_), &back, kR_));
-                    EXPECT_EQ (back, kRequest_) << back.ToString ().AsNarrowSDKString ();
-                }
-                {
-                    SOAP::Response back;
-                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kResponse_, kW_), &back, kR_));
-                    EXPECT_EQ (back, kResponse_) << back.ToString ().AsNarrowSDKString ();
-                }
-                {
-                    SOAP::Fault back;
-                    EXPECT_NO_THROW (SOAP::DeSerialize (SOAP::Serialize (kFault_, kW_), &back, kR_));
-                    EXPECT_EQ (back, kFault_) << back.ToString ().AsNarrowSDKString ();
-                }
+        TraceContextBumper ctx{"FaultHidesExceptionText_"};
+        const Route        throws{"throws"_RegEx, [] (Request&, Response&) {
+                               static const Execution::Exception<runtime_error> kException_{"INTERNAL-DETAIL"sv};
+                               Execution::Throw (kException_);
+                                  }};
+        try {
+            {
+                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
+                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
+                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
+                String body = r.GetDataTextInputStream ().ReadAll ();
+                EXPECT_FALSE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
+            }
+            {
+                ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{throws}};
+                server.defaultFaultInterceptor    = DefaultFaultInterceptor{eShowSensitiveData};
+                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, "/throws"sv, {});
+                EXPECT_EQ (r.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
+                String body = r.GetDataTextInputStream ().ReadAll ();
+                EXPECT_TRUE (body.Contains ("INTERNAL-DETAIL"sv)) << body;
             }
         }
-    }
-
-    GTEST_TEST (Frameworks_WebService, SOAP_RoundTrip_)
-    {
-        Debug::TraceContextBumper ctx{"SOAP_RoundTrip_"};
-        const String              kAwkward_{u"R&D <\"caf\u00e9\"> 'x'"sv};
-        const SOAP::Request       request{
-            .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, kAwkward_}, {"Empty"sv, String{}}}};
-        {
-            SOAP::Request back;
-            SOAP::DeSerialize (SOAP::Serialize (request), &back);
-            EXPECT_EQ (back, request) << back.ToString ().AsNarrowSDKString ();
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
-        for (const SOAP::Response& response :
-             {SOAP::Response{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, kAwkward_}}},
-              SOAP::Response{.fNamespace = "urn:example:stock"sv, .fMethod = "Buy"sv}}) {
-            SOAP::Response back;
-            SOAP::DeSerialize (SOAP::Serialize (response), &back);
-            EXPECT_EQ (back, response) << back.ToString ().AsNarrowSDKString ();
-        }
-        for (const SOAP::Fault& fault :
-             {SOAP::Fault{.fFaultCode = SOAP::Fault::kClient, .fFaultString = kAwkward_},
-              SOAP::Fault{.fFaultCode = "Server.Busy"sv, .fFaultString = "try later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv}}) {
-            SOAP::Fault back;
-            SOAP::DeSerialize (SOAP::Serialize (fault), &back);
-            EXPECT_EQ (back, fault) << back.ToString ().AsNarrowSDKString ();
-        }
-        SOAP::Response notAResponse;
-        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (SOAP::Fault{}), &notAResponse), DataExchange::BadFormatException);
-        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (request), &notAResponse), DataExchange::BadFormatException);
-        SOAP::Request notARequest;
-        EXPECT_THROW (SOAP::DeSerialize (SOAP::Serialize (SOAP::Fault{}), &notARequest), DataExchange::BadFormatException);
-        EXPECT_THROW (SOAP::DeSerialize (BLOB{as_bytes (span{"not XML"sv})}, &notARequest), DataExchange::BadFormatException);
     }
 
     /*
-     *  SOAP end to end, over loopback: a client's Invoke, and a server's HandleRequest answering it - with its handler's Response,
-     *  or the Fault it throws; and a Client fault for a body that is not a SOAP call. Invoke over a connection of its own, of the
-     *  caller's, and leased from a pool.
+     *  A CORS preflight asking for headers, with CORSOptions::fAllowedHeaders a list: Access-Control-Allow-Headers gives those of
+     *  them allowed - and is not sent if none is. Before Stroika v3.0d25 that test was inverted: none sent when some were allowed.
      */
-    GTEST_TEST (Frameworks_WebService, SOAP_InvokeAndHandleRequest_)
+    GTEST_TEST (Frameworks_WebServer, CORS_AllowedHeaders_)
     {
-        Debug::TraceContextBumper ctx{"SOAP_InvokeAndHandleRequest_"};
-#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
-        GTEST_SKIP () << "no HTTP client built in (neither libcurl nor WinHTTP) - Invoke sends through one";
+        TraceContextBumper ctx{"CORS_AllowedHeaders_"};
+        using namespace IO::Network::HTTP;
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                 ConnectionManager::Options{.fCORS = CORSOptions{.fAllowedHeaders = Set<String>{"X-Custom"sv}}}};
+        try {
+            auto preflight = [] (const String& requestHeaders) {
+                return Ask_ (Methods::kOptions, "/FRED"sv,
+                             {{String{HeaderName::kOrigin}, "http://example.com"sv},
+                              {"Access-Control-Request-Method"sv, String{Methods::kGet}},
+                              {String{HeaderName::kAccessControlRequestHeaders}, requestHeaders}})
+                    .GetHeaders ();
+            };
+            EXPECT_EQ (preflight ("X-Custom"sv).LookupOne (String{HeaderName::kAccessControlAllowHeaders}), "X-Custom"sv);
+            EXPECT_EQ (preflight ("X-Other"sv).LookupOne (String{HeaderName::kAccessControlAllowHeaders}), nullopt);
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    /*
+     *  CORS with credentials (Fetch, "CORS protocol and credentials"): an origin allowed by name is answered with itself and
+     *  Access-Control-Allow-Credentials: true - on an ordinary response as on a preflight; any origin allowed (*) gets *, and never
+     *  Allow-Credentials, which browsers refuse beside *; with credentials not allowed, Allow-Credentials is never sent (its only
+     *  value is true). Before Stroika v3.0d25 an ordinary response never sent it, a preflight sent true beside *, and false.
+     */
+    GTEST_TEST (Frameworks_WebServer, CORS_Credentials_)
+    {
+        TraceContextBumper ctx{"CORS_Credentials_"};
+        using namespace IO::Network::HTTP;
+        const String kOrigin_{"http://example.com"sv};
+        auto         ask = [&] (const CORSOptions& cors, const String& method) {
+            ConnectionManager       server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                           ConnectionManager::Options{.fCORS = cors}};
+            Mapping<String, String> headers{{String{HeaderName::kOrigin}, kOrigin_}};
+            if (method == Methods::kOptions) {
+                headers.Add ("Access-Control-Request-Method"sv, String{Methods::kGet});
+            }
+            Mapping<String, String> r = Ask_ (method, "/FRED"sv, headers).GetHeaders ().As<Mapping<String, String>> ();
+            return make_pair (r.Lookup (String{HeaderName::kAccessControlAllowOrigin}), r.Lookup (String{HeaderName::kAccessControlAllowCredentials}));
+        };
+        try {
+            const CORSOptions kByName_{.fAllowCredentials = true, .fAllowedOrigins = Set<String>{kOrigin_}};
+            const CORSOptions kAny_{.fAllowCredentials = true, .fAllowedOrigins = Set<String>{CORSOptions::kAccessControlWildcard}};
+            const CORSOptions kByNameNoCredentials_{.fAllowCredentials = false, .fAllowedOrigins = Set<String>{kOrigin_}};
+            for (const String& method : {String{Methods::kGet}, String{Methods::kOptions}}) {
+                EXPECT_EQ (ask (kByName_, method), make_pair (optional<String>{kOrigin_}, optional<String>{"true"sv})) << method.AsNarrowSDKString ();
+                EXPECT_EQ (ask (kAny_, method), make_pair (optional<String>{String{CORSOptions::kAccessControlWildcard}}, optional<String>{}))
+                    << method.AsNarrowSDKString ();
+                EXPECT_EQ (ask (kByNameNoCredentials_, method), make_pair (optional<String>{kOrigin_}, optional<String>{}))
+                    << method.AsNarrowSDKString ();
+            }
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    /*
+     *  A server that has fallen behind - every handler thread busy, and the queue full - answers a further request 503 (Service
+     *  Unavailable) at once, and still serves those it took. Before Stroika v3.0d26 that request was never answered, its
+     *  connection left open.
+     */
+    GTEST_TEST (Frameworks_WebServer, BusyServerAnswers503_)
+    {
+        TraceContextBumper ctx{"BusyServerAnswers503_"};
+        WaitableEvent      handlerEntered;
+        WaitableEvent      releaseHandlers;
+        // one handler thread, so a queue of one: the first request runs, the second waits, the third finds no room
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                 Sequence<Route>{Route{"slow"_RegEx,
+                                                       [&] (Request&, Response& response) {
+                                                           handlerEntered.Set ();
+                                                           releaseHandlers.Wait ();
+                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                                           response.write ("done"sv);
+                                                       }}},
+                                 ConnectionManager::Options{.fMaxConcurrentlyHandledConnections = 1}};
+        auto              askStatus = [] () {
+            auto c = IO::Network::Transfer::Connection::New ();
+            c.SetTimeout (10s); // a request never answered fails the test, not hangs it
+            c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
+            IO::Network::Transfer::Request r;
+            r.fMethod               = IO::Network::HTTP::Methods::kGet;
+            r.fAuthorityRelativeURL = URI{"/slow"sv};
+            return c.Send (r).GetStatus ();
+        };
+        try {
+            (void)IO::Network::Transfer::Connection::New (); // here, not in a client task: so a build with no HTTP client says so at once
+            ThreadPool              clients{ThreadPool::Options{.fThreadCount = 2}};
+            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { releaseHandlers.Set (); }); // before ~clients waits for them
+            auto                    first   = clients.AddTaskWithResult (askStatus);
+            handlerEntered.Wait (10s);
+            auto second = clients.AddTaskWithResult (askStatus);
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; server.statistics ().fConnections.fNumberOfActiveConnections < 2;) {
+                ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the second request never reached the server's queue";
+                Execution::Sleep (10ms);
+            }
+            EXPECT_EQ (askStatus (), IO::Network::HTTP::StatusCodes::kServiceUnavailable);
+            EXPECT_EQ (server.statistics ().fConnections.fRequestsRejected, 1u);
+            releaseHandlers.Set ();
+            EXPECT_EQ (first.GetResult (10s), IO::Network::HTTP::StatusCodes::kOK);
+            EXPECT_EQ (second.GetResult (10s), IO::Network::HTTP::StatusCodes::kOK);
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    // a connection to the test server, on loopback
+    IO::Network::ConnectionOrientedStreamSocket::Ptr ConnectToTestServer_ ()
+    {
+        auto s = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET);
+        s.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kRouterTestPort_});
+        return s;
+    }
+
+    // what the server sent on s before closing it - or nullopt if s is still open after 10 seconds
+    optional<string> ReadUntilClosed_ (const IO::Network::ConnectionOrientedStreamSocket::Ptr& s)
+    {
+        string received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
+            byte buf[1024];
+            try {
+                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
+                    if (r->empty ()) {
+                        return received; // end of stream
+                    }
+                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
+                    continue;
+                }
+            }
+            catch (...) {
+                return received; // reset: closed too
+            }
+            Execution::Sleep (50ms);
+        }
+        return nullopt;
+    }
+
+    // what the server sent on s, once it ends with suffix - or nullopt if s closes first, or 10 seconds pass
+    optional<string> ReadUntilEndsWith_ (const IO::Network::ConnectionOrientedStreamSocket::Ptr& s, string_view suffix)
+    {
+        string received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
+            byte buf[1024];
+            try {
+                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
+                    if (r->empty ()) {
+                        return nullopt; // closed
+                    }
+                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
+                    if (received.ends_with (suffix)) {
+                        return received;
+                    }
+                    continue;
+                }
+            }
+            catch (...) {
+                return nullopt; // reset: closed too
+            }
+            Execution::Sleep (10ms);
+        }
+        return nullopt;
+    }
+
+#if qStroika_HasComponent_OpenSSL
+    // the test server's TLS: a self-signed certificate for localhost, made once
+    Cryptography::SSL::ServerContext::Options TestServerTLS_ ()
+    {
+        using namespace Cryptography::PKI;
+        static const tuple<PrivateKey::Ptr, Certificate::Ptr> kCertificate_ =
+            Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}});
+        return Cryptography::SSL::ServerContext::Options{.fCertificate = kCertificate_};
+    }
+
+    // a TLS connection to the test server - its certificate not checked (the client checks none)
+    Streams::InputOutputStream::Ptr<byte> ConnectTLSToTestServer_ ()
+    {
+        return Cryptography::SSL::SocketStream::New (ConnectToTestServer_ (), Cryptography::SSL::ClientContext::Options{});
+    }
+
+    // what the server sent on in, once done (it) says so - or nullopt if in closes first, or 10 seconds pass
+    optional<string> ReadTLSUntil_ (const Streams::InputStream::Ptr<byte>& in, const function<bool (const string&)>& done)
+    {
+        string received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
+            byte buf[1024];
+            try {
+                if (optional<span<byte>> r = in.ReadNonBlocking (span{buf})) {
+                    if (r->empty ()) {
+                        return nullopt; // closed
+                    }
+                    received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
+                    if (done (received)) {
+                        return received;
+                    }
+                    continue;
+                }
+            }
+            catch (...) {
+                return nullopt; // reset: closed too
+            }
+            Execution::Sleep (10ms);
+        }
+        return nullopt;
+    }
+
+    // how many times what occurs in s
+    size_t CountOf_ (const string& s, string_view what)
+    {
+        size_t n = 0;
+        for (size_t i = s.find (what); i != string::npos; i = s.find (what, i + what.size ())) {
+            ++n;
+        }
+        return n;
+    }
 #endif
-        constexpr IO::Network::PortType kPort_ = 8084; // on loopback only
-        const IO::Network::URI          url{"http://127.0.0.1:{}/stock"_f(kPort_)};
-        const SOAP::Fault kBusy_{.fFaultCode = "Server.Busy"sv, .fFaultString = "try later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
-        const SOAP::Request kGetPrice_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, "IBM"sv}}};
-        const SOAP::Response kPrice_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "34.5"sv}}};
-        const SOAP::Request  kBuy_{.fNamespace = "urn:example:stock"sv, .fMethod = "Buy"sv};
-        optional<ConnectionManager> server;
+
+    /*
+     *  A server given Options::fTLS speaks HTTPS: requests one after the other on one connection, and requests pipelined - sent
+     *  in one write, so decrypted together: the second, already read off the socket, wakes no poller.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper    ctx{"HTTPS_"};
+        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                     ConnectionManager::Options{.fTLS = TestServerTLS_ ()}};
+        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv;
+        {
+            Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
+            for (int i = 0; i < 2; ++i) {
+                tls.Write (as_bytes (span<const char>{kRequest_}));
+                optional<string> response = ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); });
+                ASSERT_TRUE (response) << "no answer to request " << i;
+                EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+            }
+        }
+        {
+            Streams::InputOutputStream::Ptr<byte> tls       = ConnectTLSToTestServer_ ();
+            string                                pipelined = string{kRequest_} + string{kRequest_};
+            tls.Write (as_bytes (span<const char>{pipelined}));
+            optional<string> responses =
+                ReadTLSUntil_ (tls, [] (const string& s) { return CountOf_ (s, "HTTP/1.1 200") == 2 and s.ends_with ("FRED"); });
+            ASSERT_TRUE (responses) << "the second of two pipelined requests was not answered";
+        }
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
+     *  A client that begins its TLS handshake and stops has its connection closed Options::fClientStallTimeout later - and the
+     *  server goes on serving.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_HandshakeStall_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper ctx{"HTTPS_HandshakeStall_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                  ConnectionManager::Options{.fClientStallTimeout = 1s, .fTLS = TestServerTLS_ ()}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr stalled = ConnectToTestServer_ ();
+        stalled.Write (as_bytes (span<const char>{"\x16"sv})); // a TLS record's first byte (a handshake), and never the rest
+        EXPECT_TRUE (ReadUntilClosed_ (stalled).has_value ()) << "the stalled handshake's connection was left open";
+        Streams::InputOutputStream::Ptr<byte> tls = ConnectTLSToTestServer_ ();
+        tls.Write (as_bytes (span<const char>{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); }).has_value ())
+            << "the server stopped serving";
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
+     *  A server restarts at once on its port, though it was stopped with a client connected: it closed that connection first,
+     *  which leaves its end in TIME_WAIT for a minute or so - and meanwhile POSIX refuses to bind the port without SO_REUSEADDR.
+     *  Before Stroika v3.0d26 the restart failed there: address already in use.
+     */
+    GTEST_TEST (Frameworks_WebServer, ServerRestartsAtOnce_)
+    {
+        TraceContextBumper ctx{"ServerRestartsAtOnce_"};
+        auto               start = [] () {
+            return make_unique<ConnectionManager> (SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_});
+        };
+        auto server = start ();
+        auto client = ConnectToTestServer_ ();
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; server->statistics ().fConnections.fNumberOfOpenConnections < 1;) {
+            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the server never took the connection";
+            Execution::Sleep (10ms);
+        }
+        server.reset (); // closes the client's connection - first
+        client.Close ();
+        EXPECT_NO_THROW (start ());
+    }
+
+    /*
+     *  The server closes a connection idle past Options::fIdleConnectionTimeout - one that never sent a request, and one kept
+     *  alive after one. Before Stroika v3.0d26 a connection stayed open until its client closed it, or the ConnectionManager went.
+     */
+    GTEST_TEST (Frameworks_WebServer, IdleConnectionsClosed_)
+    {
+        TraceContextBumper ctx{"IdleConnectionsClosed_"};
+        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
+        ConnectionManager                   server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                                   ConnectionManager::Options{.fIdleConnectionTimeout = 1s}};
+        ConnectionOrientedStreamSocket::Ptr silent    = ConnectToTestServer_ ();
+        ConnectionOrientedStreamSocket::Ptr keptAlive = ConnectToTestServer_ ();
+        keptAlive.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_EQ (ReadUntilClosed_ (silent), string{});
+        optional<string> response = ReadUntilClosed_ (keptAlive);
+        ASSERT_TRUE (response) << "the kept-alive connection is still open";
+        EXPECT_TRUE (String::FromLatin1 (*response).Contains ("keep-alive"sv, eCaseInsensitive)) << *response; // so closed idle, not after its response
+        EXPECT_TRUE (response->ends_with ("FRED")) << *response;
+        EXPECT_EQ (server.statistics ().fConnections.fNumberOfOpenConnections, 0u);
+    }
+
+    /*
+     *  A request that does not ask to keep its connection - "Connection: close", or HTTP/1.0 without "Connection: keep-alive" -
+     *  is answered, and its connection closed at once, not left for the idle timeout. Before Stroika v3.0d26 both were kept
+     *  alive: the request line's CRLF stayed on its HTTP version ("1.1\r\n"), which then matched neither 1.0 nor 1.1.
+     */
+    GTEST_TEST (Frameworks_WebServer, ConnectionCloseHonored_)
+    {
+        TraceContextBumper ctx{"ConnectionCloseHonored_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        for (string_view request : {"GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv, "GET /FRED HTTP/1.0\r\n\r\n"sv}) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+            client.Write (as_bytes (span<const char>{request}));
+#else
+            client.Write (as_bytes (span{request}));
+#endif
+            optional<string> response = ReadUntilClosed_ (client);
+            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
+            EXPECT_TRUE (String::FromLatin1 (*response).Contains ("Connection: close"sv, eCaseInsensitive)) << *response;
+            EXPECT_TRUE (response->ends_with ("FRED")) << *response;
+        }
+    }
+
+    /*
+     *  A response's header lines go out in the order added - lines of one name must (RFC 9110, 5.3): of two Set-Cookie lines for
+     *  one cookie, the browser keeps the later.
+     */
+    GTEST_TEST (Frameworks_WebServer, ResponseHeadersInOrderAdded_)
+    {
+        TraceContextBumper ctx{"ResponseHeadersInOrderAdded_"};
+        auto               addHeaders = [] (Request&, Response& response) {
+            response.rwHeaders ().Add ("Set-Cookie"sv, "session=old"sv);
+            response.rwHeaders ().Add ("Set-Cookie"sv, "session=new"sv);
+            response.rwHeaders ().Add ("WWW-Authenticate"sv, "Negotiate"sv);
+            response.rwHeaders ().Add ("WWW-Authenticate"sv, "NTLM"sv);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write ("FRED");
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"ordered"_RegEx, addHeaders}}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /ordered HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        EXPECT_LT (response->find ("session=old"), response->find ("session=new")) << *response;
+        EXPECT_LT (response->find ("Negotiate"), response->find ("NTLM")) << *response;
+    }
+
+    /*
+     *  A request's header lines go out in the order added - every line of a name, as lines of one name must keep their order
+     *  (RFC 9110, 5.3)
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestHeadersInOrderAdded_)
+    {
+        TraceContextBumper ctx{"RequestHeadersInOrderAdded_"};
+        auto               echo = [] (Request& request, Response& response) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write (String::Join (request.headers ().LookupAll ("X-Repeated"sv)));
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"echo"_RegEx, echo}}};
         try {
-            server.emplace (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kPort_},
-                            Sequence<Route>{Route{IO::Network::HTTP::MethodsRegEx::kPost, "stock"_RegEx, [&] (Message& m) {
-                                                      SOAP::HandleRequest (m, [&] (const SOAP::Request& r) {
-                                                          if (r.fMethod == "GetPrice"sv) {
-                                                              return SOAP::Response{.fNamespace = r.fNamespace,
-                                                                                    .fMethod    = r.fMethod,
-                                                                                    .fArguments = {{"Price"sv, "34.5"sv}}};
-                                                          }
-                                                          Execution::Throw (SOAP::FaultException{kBusy_});
-                                                      });
-                                                  }}});
+            auto c = IO::Network::Transfer::Connection::New ();
+            c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
+            IO::Network::Transfer::Request r;
+            r.fMethod               = IO::Network::HTTP::Methods::kGet;
+            r.fAuthorityRelativeURL = URI{"/echo"sv};
+            r.fOverrideHeaders.Add ("X-Repeated"sv, "b"sv);
+            r.fOverrideHeaders.Add ("X-Repeated"sv, "a"sv);
+            EXPECT_EQ (c.Send (r).GetDataTextInputStream ().ReadAll (), "b, a"sv);
         }
-        catch (...) {
-            Stroika::Frameworks::Test::WarnTestIssue (
-                "SOAP_InvokeAndHandleRequest_ skipped - could not run its web server here: {}"_f(current_exception ()).AsNarrowSDKString ().c_str ());
-            return;
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
-        // answered
-        EXPECT_EQ (SOAP::Invoke (url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_);
-        // faulted
-        try {
-            SOAP::Invoke (url, "\"urn:example:stock#Buy\""sv, kBuy_);
-            ADD_FAILURE () << "Buy was not refused";
+    }
+
+    /*
+     *  A request whose header arrives in pieces - over a slow link, or from a client that writes its request line and its
+     *  header lines separately - is answered. Before Stroika v3.0d26 the pieces before the last were lost: the server read
+     *  them, found the header incomplete, and on the next piece began a new request with it.
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestHeaderInPieces_)
+    {
+        TraceContextBumper ctx{"RequestHeaderInPieces_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        for (string_view piece : {"GET /FRED HT"sv, "TP/1.1\r\nHost: local"sv, "host\r\n"sv, "\r\n"sv}) {
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+            client.Write (as_bytes (span<const char>{piece}));
+#else
+            client.Write (as_bytes (span{piece}));
+#endif
+            Execution::Sleep (100ms); // so the server reads each piece on its own
         }
-        catch (const SOAP::FaultException& e) {
-            EXPECT_EQ (e.GetFault (), kBusy_) << e.GetFault ().ToString ().AsNarrowSDKString ();
+        optional<string> response = ReadUntilEndsWith_ (client, "FRED"sv);
+        ASSERT_TRUE (response) << "no answer to a request whose header came in pieces";
+        EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+    }
+
+    /*
+     *  A request line whose URL has no path - only a query or fragment mark - is answered 400 (Bad Request): a request-target
+     *  is "/...", "*" or an absolute URI.
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestURLWithoutPath_)
+    {
+        TraceContextBumper ctx{"RequestURLWithoutPath_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        for (string_view request : {"GET ? HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv,
+                                    "GET # HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+            client.Write (as_bytes (span<const char>{request}));
+#else
+            client.Write (as_bytes (span{request}));
+#endif
+            optional<string> response = ReadUntilClosed_ (client);
+            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
+            EXPECT_TRUE (response->starts_with ("HTTP/1.1 400")) << *response;
         }
-        // over the caller's connection: one kept for several calls, set up as it wants - and still good after a fault's answer -
-        // and connections leased from a pool
-        IO::Network::Transfer::Connection::Ptr mine = IO::Network::Transfer::Connection::New ();
-        mine.SetTimeout (30s);
+    }
+
+    /*
+     *  A server given SocketAddress::kAnyPort listens on ports the OS chose - one for each address - and its bindings say them,
+     *  as bound: a request to one is answered.
+     */
+    GTEST_TEST (Frameworks_WebServer, BindingsAsBound_)
+    {
+        TraceContextBumper ctx{"BindingsAsBound_"};
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort), Sequence<Route>{kFRED_}};
+        Traversal::Iterable<IO::Network::SocketAddress> bound = server.bindings ();
+        EXPECT_EQ (bound.size (), SocketAddresses (InternetAddresses_Any (), IO::Network::SocketAddress::kAnyPort).size ());
+        EXPECT_TRUE (bound.All ([] (const IO::Network::SocketAddress& a) { return a.GetPort () != 0; }))
+            << Characters::ToString (bound).AsNarrowSDKString ();
+        optional<IO::Network::SocketAddress> v4 = bound.First ([] (const IO::Network::SocketAddress& a) {
+            return a.GetInternetAddress ().GetAddressFamily () == IO::Network::InternetAddress::AddressFamily::V4;
+        });
+        ASSERT_TRUE (v4) << Characters::ToString (bound).AsNarrowSDKString ();
+        auto client = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET);
+        client.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, v4->GetPort ()});
+        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv;
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+        client.Write (as_bytes (span<const char>{kRequest_}));
+#else
+        client.Write (as_bytes (span{kRequest_}));
+#endif
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        EXPECT_TRUE (response->starts_with ("HTTP/1.1 200")) << *response;
+    }
+
+    /*
+     *  A malformed request - its request line, a header line, its HTTP version, or its Content-Length - is answered 400 (Bad
+     *  Request), and its connection closed.
+     */
+    GTEST_TEST (Frameworks_WebServer, MalformedRequest_)
+    {
+        TraceContextBumper ctx{"MalformedRequest_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        for (string_view request : {"GARBAGE\r\nHost: localhost\r\n\r\n"sv, "GET /FRED HTTP/1.1\r\nHost localhost\r\n\r\n"sv,
+                                    "GET /FRED HTTP/\r\nHost: localhost\r\n\r\n"sv, "GET /FRED HTTP/one\r\nHost: localhost\r\n\r\n"sv,
+                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nContent-Length: abc\r\n\r\n"sv,
+                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nContent-Length: 5, 6\r\n\r\n"sv}) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+            client.Write (as_bytes (span<const char>{request}));
+#else
+            client.Write (as_bytes (span{request}));
+#endif
+            optional<string> response = ReadUntilClosed_ (client);
+            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
+            EXPECT_TRUE (response->starts_with ("HTTP/1.1 400")) << request << " -> " << *response;
+            EXPECT_TRUE (String::FromLatin1 (*response).Contains ("Connection: close"sv, eCaseInsensitive)) << *response;
+        }
+    }
+
+    /*
+     *  A client that resets its connection with its request's body unread - the server reading the rest of it, so the
+     *  connection's next request starts after it - has the connection closed, and the server goes on serving.
+     */
+    GTEST_TEST (Frameworks_WebServer, ClientResetMidBody_)
+    {
+        TraceContextBumper ctx{"ClientResetMidBody_"};
+        WaitableEvent      handlerEntered;
+        WaitableEvent      clientGone;
+        Route              ignoreBody{IO::Network::HTTP::MethodsRegEx::kPost, "IGNORE"_RegEx, [&] (Request&, Response& response) {
+                             handlerEntered.Set ();
+                             clientGone.Wait (10s);
+                             Execution::Sleep (100ms); // so its reset has come
+                             response.write ("IGNORED");
+                                      }};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_, ignoreBody}};
+        {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.SetLinger (0); // so closing it resets the connection (RST)
+            client.Write (as_bytes (span{"POST /IGNORE HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nabc"sv})); // and never the rest
+            handlerEntered.Wait (10s);
+            client.Close ();
+            clientGone.Set ();
+        }
+        IO::Network::ConnectionOrientedStreamSocket::Ptr next = ConnectToTestServer_ ();
+        next.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadUntilEndsWith_ (next, "FRED"sv).has_value ()) << "the server stopped serving";
+    }
+
+    /*
+     *  A request whose header has not all come Options::fRequestHeaderTimeout after it began has its connection closed, with
+     *  no response.
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestHeaderTimeout_)
+    {
+        TraceContextBumper ctx{"RequestHeaderTimeout_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                  ConnectionManager::Options{.fRequestHeaderTimeout = 1s}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        Time::TimePointSeconds                           start  = Time::GetTickCount ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: local"sv})); // and never the rest
+        EXPECT_EQ (ReadUntilClosed_ (client), string{}) << "the connection was left open, its request's header incomplete";
+        EXPECT_GE ((Time::GetTickCount () - start).count (), 0.9) << "closed before its header's timeout";
+    }
+
+    /*
+     *  A request whose body stops coming has its connection closed Options::fClientStallTimeout after the last of it came, and
+     *  the thread handling it freed.
+     */
+    GTEST_TEST (Frameworks_WebServer, ClientStall_RequestBody_)
+    {
+        TraceContextBumper ctx{"ClientStall_RequestBody_"};
+        atomic<bool>       handlerDone{false};
+        Route              readBody{IO::Network::HTTP::MethodsRegEx::kPost, "BODY"_RegEx, [&] (Request& request, Response&) {
+                           [[maybe_unused]] auto&& done = Finally ([&] () noexcept { handlerDone = true; });
+                           (void)request.GetBody ();
+                                    }};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{readBody},
+                                  ConnectionManager::Options{.fClientStallTimeout = 1s}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"POST /BODY HTTP/1.1\r\nHost: localhost\r\nContent-Length: 10\r\n\r\nabc"sv})); // and never the rest
+        EXPECT_TRUE (ReadUntilClosed_ (client).has_value ()) << "the connection was left open, its request's body stalled";
+        EXPECT_TRUE (handlerDone) << "the handler is still reading the body";
+    }
+
+    /*
+     *  A response its client stops taking has its connection closed Options::fClientStallTimeout after the client last took
+     *  some, and the thread handling it freed.
+     */
+    GTEST_TEST (Frameworks_WebServer, ClientStall_Response_)
+    {
+        TraceContextBumper ctx{"ClientStall_Response_"};
+        atomic<bool>       handlerDone{false};
+        atomic<bool>       wroteAll{false};
+        Route              big{"BIG"_RegEx, [&] (Request&, Response& response) {
+                      [[maybe_unused]] auto&&   done = Finally ([&] () noexcept { handlerDone = true; });
+                      static const vector<byte> kMegabyte_ (1024 * 1024);
+                      for (int i = 0; i < 256; ++i) { // far more than the sockets' buffers hold
+                          response.write (span{kMegabyte_});
+                      }
+                      wroteAll = true;
+                               }};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{big},
+                                  ConnectionManager::Options{.fClientStallTimeout = 1s}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /BIG HTTP/1.1\r\nHost: localhost\r\n\r\n"sv})); // and never read the response
+        // FAILURE:
+        //      3.0d26x (3.0d25-194) Ubuntu 22.04 regression run, g++-debug-sanitize_undefined: the handler had not ended at 10 seconds
+        //      (normally ~3), and the test took 123 seconds. The host was thrashing those two minutes (swap full; systemd-oomd killed
+        //      the desktop session as it ended). Not reproduced: 20 runs alone, 10 of the whole test, same binary -- 2026-11-13
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not handlerDone;) {
+            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the handler is still writing a response its client stopped taking";
+            Execution::Sleep (10ms);
+        }
+        EXPECT_FALSE (wroteAll);
+    }
+
+    /*
+     *  A request's Keep-Alive: max=N limits its connection to N requests: the Nth is answered "Connection: close", and the
+     *  connection closed.
+     */
+    GTEST_TEST (Frameworks_WebServer, KeepAliveMax_)
+    {
+        TraceContextBumper ctx{"KeepAliveMax_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=2\r\n\r\n"sv}));
+        optional<string> first = ReadUntilEndsWith_ (client, "FRED"sv);
+        ASSERT_TRUE (first);
+        EXPECT_TRUE (String::FromLatin1 (*first).Contains ("Connection: keep-alive"sv, eCaseInsensitive)) << *first;
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=2\r\n\r\n"sv}));
+        optional<string> second = ReadUntilClosed_ (client);
+        ASSERT_TRUE (second) << "the connection was left open after its last request";
+        EXPECT_TRUE (String::FromLatin1 (*second).Contains ("Connection: close"sv, eCaseInsensitive)) << *second;
+        EXPECT_TRUE (second->ends_with ("FRED")) << *second;
+    }
+
+    /*
+     *  A request's Keep-Alive: timeout=T limits how long its connection may stay idle after it: closed sooner than
+     *  Options::fIdleConnectionTimeout would.
+     */
+    GTEST_TEST (Frameworks_WebServer, KeepAliveTimeout_)
+    {
+        TraceContextBumper ctx{"KeepAliveTimeout_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                  ConnectionManager::Options{.fIdleConnectionTimeout = 6s}}; // swept every 3 seconds
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: timeout=1\r\n\r\n"sv}));
+        ASSERT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        Time::TimePointSeconds answered = Time::GetTickCount ();
+        EXPECT_EQ (ReadUntilClosed_ (client), string{}) << "the connection was left open";
+        EXPECT_LT ((Time::GetTickCount () - answered).count (), 5.0) << "closed only by the server's own idle timeout";
+    }
+
+    /*
+     *  A kept-alive response says when its connection will be closed idle (Keep-Alive: timeout=, from
+     *  Options::fIdleConnectionTimeout), and - a request's Keep-Alive having set max= - how many requests it may yet serve. A
+     *  response closing its connection says neither.
+     */
+    GTEST_TEST (Frameworks_WebServer, KeepAliveAdvertised_)
+    {
+        TraceContextBumper ctx{"KeepAliveAdvertised_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                  ConnectionManager::Options{.fIdleConnectionTimeout = 30s}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        optional<string> first = ReadUntilEndsWith_ (client, "FRED"sv);
+        ASSERT_TRUE (first);
+        EXPECT_TRUE (String::FromLatin1 (*first).Contains ("Keep-Alive: timeout=30\r\n"sv, eCaseInsensitive)) << *first;
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nKeep-Alive: max=3\r\n\r\n"sv}));
+        optional<string> second = ReadUntilEndsWith_ (client, "FRED"sv);
+        ASSERT_TRUE (second);
+        EXPECT_TRUE (String::FromLatin1 (*second).Contains ("Keep-Alive: timeout=30, max=2\r\n"sv, eCaseInsensitive)) << *second;
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        optional<string> last = ReadUntilClosed_ (client);
+        ASSERT_TRUE (last);
+        EXPECT_FALSE (String::FromLatin1 (*last).Contains ("Keep-Alive:"sv, eCaseInsensitive)) << *last;
+    }
+
+    /*
+     *  Options::fAutomaticTransferChunkSize says when a response turns to chunked transfer: once its body is longer than that -
+     *  never, for Response::kNoChunkedTransfer. Before Stroika v3.0d26 the option did nothing: every response turned at
+     *  Response::kAutomaticTransferChunkSize_Default.
+     */
+    GTEST_TEST (Frameworks_WebServer, AutomaticTransferChunkSize_)
+    {
+        TraceContextBumper ctx{"AutomaticTransferChunkSize_"};
+        constexpr size_t   kSmallBody_ = Response::kAutomaticTransferChunkSize_Default / 4;
+        constexpr size_t   kBigBody_   = Response::kAutomaticTransferChunkSize_Default * 4;
+        // is the response to a GET of a body this long chunked - from a server with this fAutomaticTransferChunkSize
+        auto chunked = [] (size_t bodyLength, optional<size_t> chunkSize) {
+            ConnectionManager                                server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                                                    Sequence<Route>{Route{"body"_RegEx,
+                                                                                          [=] (Request&, Response& response) {
+                                                               response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                                               const string body (bodyLength, 'x');
+                                                               response.write (as_bytes (span{body}));
+                                                                                          }}},
+                                                                    ConnectionManager::Options{.fAutomaticTransferChunkSize = chunkSize}};
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.Write (as_bytes (span{"GET /body HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+            optional<string> response = ReadUntilClosed_ (client);
+            EXPECT_TRUE (response) << "the server left the connection open";
+            return String::FromLatin1 (response.value_or (string{})).Contains ("Transfer-Encoding: chunked"sv, eCaseInsensitive);
+        };
+        EXPECT_FALSE (chunked (kSmallBody_, nullopt));
+        EXPECT_TRUE (chunked (kSmallBody_, kSmallBody_ / 4));
+        EXPECT_TRUE (chunked (kBigBody_, nullopt));
+        EXPECT_FALSE (chunked (kBigBody_, Response::kNoChunkedTransfer));
+    }
+
+    /*
+     *  Interceptors added from two threads at once are all in the chain a new connection gets.
+     */
+    GTEST_TEST (Frameworks_WebServer, AddInterceptorConcurrently_)
+    {
+        TraceContextBumper     ctx{"AddInterceptorConcurrently_"};
+        ConnectionManager      server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        atomic<unsigned int>   called{0};
+        constexpr unsigned int kPerThread_ = 100;
+        WaitableEvent          go;
+        auto                   addMany = [&] (ConnectionManager::InterceptorAddRelativeTo where) {
+            go.Wait (); // so the two threads add at once
+            for (unsigned int i = 0; i < kPerThread_; ++i) {
+                server.AddInterceptor (Interceptor{[&] (Message&) { ++called; }}, where);
+            }
+        };
+        Thread::Ptr appender  = Thread::New ([&] () { addMany (ConnectionManager::eAppend); }, Thread::eAutoStart);
+        Thread::Ptr prepender = Thread::New ([&] () { addMany (ConnectionManager::ePrepend); }, Thread::eAutoStart);
+        go.Set ();
+        appender.Join ();
+        prepender.Join ();
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        EXPECT_EQ (called.load (), 2 * kPerThread_) << "interceptors added at once were lost from the chain";
+    }
+
+    /*
+     *  An InterceptorChain holds no lock while its interceptors run, nor across a comparison: so an interceptor can read
+     *  and change the chain running it, and a chain equals itself. Before Stroika v3.0d26 each locked the chain a second
+     *  time (in Debug builds, an assertion; with a writer waiting between, on Windows, a deadlock).
+     */
+    GTEST_TEST (Frameworks_WebServer, InterceptorChain_UsedFromItsOwnInterceptor_)
+    {
+        TraceContextBumper ctx{"InterceptorChain_UsedFromItsOwnInterceptor_"};
+        InterceptorChain   chain;
+        size_t             seen = 0;
+        chain.interceptors      = Sequence<Interceptor>{Interceptor{[&] (Message&) {
+            seen               = chain.interceptors ().size (); // reads the chain running it
+            chain.interceptors = Sequence<Interceptor>{};       // and changes it, for the next message
+        }}};
+        EXPECT_TRUE (chain == chain);
+        Message m{Request{Streams::MemoryStream::New<byte> ()}, Response{nullptr, Streams::MemoryStream::New<byte> ()}};
+        chain.HandleMessage (m);
+        EXPECT_EQ (seen, 1u);
+        EXPECT_EQ (chain.interceptors ().size (), 0u);
+    }
+
+    /*
+     *  An interceptor added among the early ones (ePrependsToEarly) can be removed - and is then not called.
+     */
+    GTEST_TEST (Frameworks_WebServer, RemoveEarlyInterceptor_)
+    {
+        TraceContextBumper   ctx{"RemoveEarlyInterceptor_"};
+        ConnectionManager    server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        atomic<unsigned int> called{0};
+        Interceptor          counter{[&] (Message&) { ++called; }};
+        server.AddInterceptor (counter, ConnectionManager::ePrependsToEarly);
+        server.RemoveInterceptor (counter);
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        EXPECT_EQ (called.load (), 0u);
+    }
+
+    /*
+     *  RemoveInterceptor does not wait for a call of the interceptor under way - the connection making it goes on - and a
+     *  connection accepted after it returns does not call it.
+     */
+    GTEST_TEST (Frameworks_WebServer, RemoveInterceptorWhileItRuns_)
+    {
+        TraceContextBumper   ctx{"RemoveInterceptorWhileItRuns_"};
+        atomic<unsigned int> calls{0}; // these before the server, so they outlive its threads' calls
+        WaitableEvent        running;
+        WaitableEvent        letGo;
+        ConnectionManager    server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        Interceptor          blocker{[&] (Message&) {
+            ++calls;
+            running.Set ();
+            (void)letGo.WaitQuietly (30s);
+        }};
+        server.AddInterceptor (blocker, ConnectionManager::eAppend);
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        running.Wait (30s);
+        Time::TimePointSeconds start = Time::GetTickCount ();
+        server.RemoveInterceptor (blocker);
+        EXPECT_LT (Time::GetTickCount () - start, 15s) << "RemoveInterceptor waited for the call under way";
+        letGo.Set ();
+        EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
+        IO::Network::ConnectionOrientedStreamSocket::Ptr later = ConnectToTestServer_ ();
+        later.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        EXPECT_TRUE (ReadUntilEndsWith_ (later, "FRED"sv).has_value ());
+        EXPECT_EQ (calls.load (), 1u);
+    }
+
+    /*
+     *  An interceptor may remove itself, from inside its own call - without deadlock - and a connection accepted after does not
+     *  call it.
+     */
+    GTEST_TEST (Frameworks_WebServer, InterceptorRemovesItself_)
+    {
+        TraceContextBumper    ctx{"InterceptorRemovesItself_"};
+        atomic<unsigned int>  calls{0}; // these before the server, so they outlive its threads' calls
+        optional<Interceptor> self;
+        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        self = Interceptor{[&] (Message&) {
+            ++calls;
+            server.RemoveInterceptor (*self);
+        }};
+        server.AddInterceptor (*self, ConnectionManager::eAppend);
         for (int i = 0; i < 2; ++i) {
-            EXPECT_EQ (SOAP::Invoke (mine, url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_) << i;
-            EXPECT_THROW (SOAP::Invoke (mine, url, "\"urn:example:stock#Buy\""sv, kBuy_), SOAP::FaultException) << i;
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+            EXPECT_TRUE (ReadUntilEndsWith_ (client, "FRED"sv).has_value ());
         }
-        IO::Network::Transfer::ConnectionPool pool{IO::Network::Transfer::ConnectionPool::Options{2}};
-        for (int i = 0; i < 3; ++i) {
-            EXPECT_EQ (SOAP::Invoke (pool.New (url), url, "\"urn:example:stock#GetPrice\""sv, kGetPrice_), kPrice_) << i;
+        EXPECT_EQ (calls.load (), 1u);
+    }
+
+    /*
+     *  At Options::fMaxConnections, a new connection makes room by closing the one idle longest. Before Stroika v3.0d26 the
+     *  limit was not enforced.
+     */
+    GTEST_TEST (Frameworks_WebServer, MaxConnections_ClosesLongestIdle_)
+    {
+        TraceContextBumper ctx{"MaxConnections_ClosesLongestIdle_"};
+        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                 ConnectionManager::Options{.fMaxConnections = 2}};
+        auto              served = [] (const ConnectionOrientedStreamSocket::Ptr& s) {
+            s.Write (as_bytes (span{"GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+            return ReadUntilEndsWith_ (s, "FRED"sv).has_value ();
+        };
+        ConnectionOrientedStreamSocket::Ptr older = ConnectToTestServer_ ();
+        ASSERT_TRUE (served (older));
+        Execution::Sleep (100ms); // so older has been idle longer
+        ConnectionOrientedStreamSocket::Ptr newer = ConnectToTestServer_ ();
+        ASSERT_TRUE (served (newer));
+        ConnectionOrientedStreamSocket::Ptr third = ConnectToTestServer_ ();
+        EXPECT_TRUE (served (third)) << "the connection beyond the limit was not served";
+        EXPECT_EQ (ReadUntilClosed_ (older), string{}) << "the connection idle longest was not closed";
+        EXPECT_TRUE (served (newer)) << "the other idle connection was closed too";
+    }
+
+    /*
+     *  At Options::fMaxConnections with every connection handling a request, a new one is answered 503 (Service Unavailable)
+     *  and closed. Before Stroika v3.0d26 the limit was not enforced.
+     */
+    GTEST_TEST (Frameworks_WebServer, MaxConnections_AllBusyAnswers503_)
+    {
+        TraceContextBumper ctx{"MaxConnections_AllBusyAnswers503_"};
+        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
+        atomic<unsigned int> handlersEntered{0};
+        WaitableEvent        releaseHandlers;
+        // more handler threads than fMaxConnections: so the limit, not the handler queue, is what refuses the third
+        ConnectionManager       server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                       Sequence<Route>{Route{"slow"_RegEx,
+                                                             [&] (Request&, Response& response) {
+                                                           ++handlersEntered;
+                                                           releaseHandlers.Wait ();
+                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                                           response.write ("done"sv);
+                                                             }}},
+                                       ConnectionManager::Options{.fMaxConnections = 2, .fMaxConcurrentlyHandledConnections = 4}};
+        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { releaseHandlers.Set (); }); // before ~server waits for them
+        auto                    slow    = [] () {
+            ConnectionOrientedStreamSocket::Ptr s = ConnectToTestServer_ ();
+            s.Write (as_bytes (span{"GET /slow HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+            return s;
+        };
+        ConnectionOrientedStreamSocket::Ptr a = slow ();
+        ConnectionOrientedStreamSocket::Ptr b = slow ();
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; handlersEntered < 2;) {
+            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the two requests never reached their handlers";
+            Execution::Sleep (10ms);
         }
-        // not a SOAP call
-        IO::Network::Transfer::Connection::Ptr c = IO::Network::Transfer::Connection::New ();
-        c.SetSchemeAndAuthority (url.GetSchemeAndAuthority ());
-        IO::Network::Transfer::Request hello;
-        hello.fMethod               = IO::Network::HTTP::Methods::kPost;
-        hello.fAuthorityRelativeURL = IO::Network::URI{"/stock"sv};
-        hello.SetTypedBLOB (TypedBLOB{.fData = BLOB{as_bytes (span{"<hello/>"sv})}, .fType = SOAP::kContentType});
-        IO::Network::Transfer::Response answer = c.Send (hello);
-        EXPECT_EQ (answer.GetStatus (), IO::Network::HTTP::StatusCodes::kInternalError);
-        SOAP::Fault fault;
-        SOAP::DeSerialize (answer.GetData (), &fault);
-        EXPECT_EQ (fault.fFaultCode, SOAP::Fault::kClient);
+        optional<string> answer = ReadUntilClosed_ (ConnectToTestServer_ ());
+        ASSERT_TRUE (answer) << "the connection beyond the limit was left open";
+        EXPECT_TRUE (answer->starts_with ("HTTP/1.1 503")) << *answer;
+        EXPECT_EQ (server.statistics ().fConnections.fRequestsRejected, 1u);
+        releaseHandlers.Set ();
+        EXPECT_TRUE (ReadUntilEndsWith_ (a, "done"sv).has_value ());
+        EXPECT_TRUE (ReadUntilEndsWith_ (b, "done"sv).has_value ());
+    }
+
+    /*
+     *  Connection::stats, asked on another thread - as ConnectionManager::statistics () asks it - while the connection's own
+     *  thread changes its socket (sets an option; shuts it down, closes it): stats reports the socket as the connection was
+     *  made, without using it.
+     */
+    GTEST_TEST (Frameworks_WebServer, ConnectionStatsWhileItsSocketChanges_)
+    {
+        TraceContextBumper ctx{"ConnectionStatsWhileItsSocketChanges_"};
+        namespace ConnectionOrientedStreamSocket = IO::Network::ConnectionOrientedStreamSocket;
+        auto [serverSide, clientSide]            = ConnectionOrientedStreamSocket::NewPair ();
+        WebServer::Connection connection{serverSide, WebServer::Connection::Options{}};
+        const auto            socketID = serverSide.GetNativeSocket ();
+        atomic<bool>          stop{false};
+        atomic<unsigned int>  wrongIDs{0};
+        std::thread           statsReader{[&connection, socketID, &stop, &wrongIDs] () {
+            while (not stop) {
+                if (connection.stats ().fSocketID != socketID) {
+                    ++wrongIDs;
+                }
+            }
+        }};
+        for (Time::TimePointSeconds until = Time::GetTickCount () + 1s; Time::GetTickCount () < until;) {
+            serverSide.SetTCPNoDelay (true); // takes the socket's write lock, as Shutdown and Close do
+        }
+        stop = true;
+        statsReader.join ();
+        EXPECT_EQ (wrongIDs, 0u);
     }
 }
-#endif
+
+namespace {
+    // An output stream whose client has gone: each Write fails, as a socket's does once its peer has reset the connection
+    struct ClientGoneStream_ final : Streams::OutputStream::IRep<byte> {
+        bool         fOpen_{true};
+        virtual bool IsSeekable () const override
+        {
+            return false;
+        }
+        virtual void CloseWrite () override
+        {
+            fOpen_ = false;
+        }
+        virtual bool IsOpenWrite () const override
+        {
+            return fOpen_;
+        }
+        virtual Streams::SeekOffsetType GetWriteOffset () const override
+        {
+            return 0;
+        }
+        virtual Streams::SeekOffsetType SeekWrite (Streams::Whence, Streams::SignedSeekOffsetType) override
+        {
+            AssertNotReached (); // not seekable
+            return 0;
+        }
+        virtual void Write (span<const byte>) override
+        {
+            ThrowError (errc::connection_reset);
+        }
+        virtual void Flush () override
+        {
+        }
+    };
+
+    /*
+     *  A response small enough to stay in Response's buffer until End meets its gone client only in End's final Flush - and
+     *  End then leaves it aborted, as it promises for any failure (#1269).
+     */
+    GTEST_TEST (Frameworks_WebServer, Response_EndWhenClientGone_)
+    {
+        TraceContextBumper ctx{"Response_EndWhenClientGone_"};
+        Response           response{IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET),
+                                    Streams::OutputStream::Ptr<byte>{MakeSharedPtr<ClientGoneStream_> ()}};
+        response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+        response.write ("a small body"_k);
+        EXPECT_ANY_THROW (response.End ());
+        EXPECT_TRUE (response.responseCompleted ());
+        EXPECT_TRUE (response.responseAborted ());
+    }
+}
+
+namespace {
+    /*
+     *  A FileSystemRequestHandler's fallback file - served for a path with no file - gets its own cache rule, not the rule for
+     *  the path asked for: index.html, served for a missing assets/x.js, is not cached as an immutable x.js (#1253).
+     */
+    GTEST_TEST (Frameworks_WebServer, FileSystemRequestHandler_FallbackFileCacheRule_)
+    {
+        TraceContextBumper           ctx{"FileSystemRequestHandler_FallbackFileCacheRule_"};
+        IO::FileSystem::ScopedTmpDir site{"FileSystemRequestHandler_FallbackFileCacheRule_"};
+        filesystem::create_directory (filesystem::path{site} / "assets");
+        ofstream{filesystem::path{site} / "index.html"} << "the index";
+        ofstream{filesystem::path{site} / "assets" / "app-1a2b.js"} << "the app";
+        const CacheControl                      kNoCache{.fCacheability = CacheControl::eNoCache};
+        const FileSystemRequestHandler::Options kOptions{
+            .fCacheControlSettings = Sequence<pair<RegularExpression, CacheControl>>{{"assets/.+"_RegEx, CacheControl::kImmutable},
+                                                                                     {RegularExpression::kAny, kNoCache}},
+            .fFallbackFile         = "index.html"};
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                 Sequence<Route>{Route{RegularExpression::kAny, FileSystemRequestHandler{site, kOptions}}}};
+        try {
+            auto check = [] (const String& path, const String& expectedBody, const CacheControl& expectedCacheControl) {
+                IO::Network::Transfer::Response r = Ask_ (IO::Network::HTTP::Methods::kGet, path, {});
+                EXPECT_EQ (r.GetDataTextInputStream ().ReadAll (), expectedBody) << path;
+                EXPECT_EQ (r.GetHeaders ().cacheControl (), expectedCacheControl) << path;
+            };
+            check ("/assets/app-1a2b.js"sv, "the app"sv, CacheControl::kImmutable);
+            check ("/assets/app-9z8y.js"sv, "the index"sv, kNoCache); // no such file: the fallback, with its own rule
+            check ("/devices"sv, "the index"sv, kNoCache);
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+}
 #endif
 
 int main (int argc, const char* argv[])

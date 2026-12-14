@@ -1,747 +1,833 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Streams
+//  TEST    Foundation::Memory
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <cstring>
 #include <iostream>
+#include <iterator>
+#include <memory>
 #include <sstream>
+#include <vector>
 
-#include "Stroika/Foundation/Characters/CharacterEncodingException.h"
+#include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/Sanitizer.h"
+#include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
-#include "Stroika/Foundation/Execution/Thread.h"
-#include "Stroika/Foundation/Memory/Common.h"
-#include "Stroika/Foundation/Streams/BinaryToText.h"
-#include "Stroika/Foundation/Streams/BufferedInputStream.h"
-#include "Stroika/Foundation/Streams/Copy.h"
-#include "Stroika/Foundation/Streams/IterableToInputStream.h"
-#include "Stroika/Foundation/Streams/LoggingInputOutputStream.h"
-#include "Stroika/Foundation/Streams/MemoryStream.h"
-#include "Stroika/Foundation/Streams/OutputStream.h"
-#include "Stroika/Foundation/Streams/SharedMemoryStream.h"
-#include "Stroika/Foundation/Streams/TextToBinary.h"
-#include "Stroika/Foundation/Streams/ToSeekableInputStream.h"
-#include "Stroika/Foundation/Streams/iostream/InputStreamFromStdIStream.h"
-#include "Stroika/Foundation/Streams/iostream/OutputStreamFromStdOStream.h"
 
+#include "Stroika/Foundation/Memory/BLOB.h"
+#include "Stroika/Foundation/Memory/Bits.h"
+#include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Memory/ObjectFieldUtilities.h"
+#include "Stroika/Foundation/Memory/Optional.h"
+#include "Stroika/Foundation/Memory/SharedByValue.h"
+
+#include "Stroika/Frameworks/Test/ArchtypeClasses.h"
 #include "Stroika/Frameworks/Test/TestHarness.h"
-
-using namespace Stroika::Foundation;
-using namespace Stroika::Foundation::Streams;
-using namespace Stroika::Foundation::Streams::iostream;
-
-using namespace Stroika::Frameworks;
 
 using std::byte;
 
+using namespace Stroika::Foundation;
+using namespace Stroika::Foundation::Characters::Literals;
+using namespace Stroika::Foundation::Memory;
+
+using namespace Stroika::Frameworks;
+
+using Test::ArchtypeClasses::OnlyDefaultConstructibleAndMoveable;
+
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Foundation_Streams, BasicBinaryInputStream_)
+    GTEST_TEST (Foundation_Memory_, Test1_Optional_)
     {
         {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_NE (s, nullptr);
-            EXPECT_TRUE (s.IsSeekable ());
-        }
-        {
-            const char              kData[] = "1";
-            MemoryStream::Ptr<byte> s       = MemoryStream::New<byte> (as_bytes (span{kData}));
-            EXPECT_NE (s, nullptr);
-            EXPECT_TRUE (s.IsSeekable ());
-            byte result[100] = {byte{0}};
-            EXPECT_EQ (s.ReadBlocking (span{result}).size (), 2u);
-            EXPECT_EQ (to_integer<char> (result[0]), '1');
-            EXPECT_EQ (to_integer<char> (result[1]), '\0');
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BasicBinaryOutputStream_)
-    {
-        {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_NE (s, nullptr);
-            EXPECT_TRUE (s.IsSeekable ());
-        }
-        {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_NE (s, nullptr);
-            EXPECT_TRUE (s.IsSeekable ());
-
-            using namespace Memory;
-            constexpr byte kData_[] = {3_b, 53_b, 43_b, 23_b, 3_b};
-            s.Write (span{kData_});
-            Memory::BLOB b = s.As<Memory::BLOB> ();
-            EXPECT_TRUE (b.size () == sizeof (kData_));
-            EXPECT_TRUE (b == Memory::BLOB{span{kData_}});
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BasicBinaryInputOutputStream_)
-    {
-        {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_TRUE (s != nullptr);
-            EXPECT_TRUE (s.IsSeekable ());
-            EXPECT_TRUE (static_cast<InputStream::Ptr<byte>> (s).IsSeekable ());
-            EXPECT_TRUE (static_cast<OutputStream::Ptr<byte>> (s).IsSeekable ());
-        }
-        {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_TRUE (s != nullptr);
-
-            const uint8_t kData_[] = {3, 53, 43, 23, 3};
-            s.Write (span{kData_});
-            Memory::BLOB b = s.As<Memory::BLOB> ();
-            EXPECT_EQ (b.size (), sizeof (kData_));
-            EXPECT_EQ (b, Memory::BLOB (std::begin (kData_), std::end (kData_)));
-        }
-        {
-            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
-            EXPECT_EQ (s.GetReadOffset (), 0);
-            EXPECT_EQ (s.GetWriteOffset (), 0);
-            const uint8_t kData_[] = {3, 53, 43, 23, 3};
-            s.Write (span{kData_});
-            EXPECT_EQ (s.GetReadOffset (), 0u);
-            EXPECT_EQ (s.GetWriteOffset (), sizeof (kData_));
-            byte bArr[1024];
-            Verify (s.ReadBlocking (span{bArr}).size () == sizeof (kData_));
-            EXPECT_EQ (s.GetReadOffset (), sizeof (kData_));
-            EXPECT_EQ (s.GetWriteOffset (), sizeof (kData_));
-            EXPECT_EQ ((Memory::BLOB{std::begin (bArr), std::begin (bArr) + s.GetReadOffset ()}),
-                       (Memory::BLOB{std::begin (kData_), std::end (kData_)}));
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BinaryOutputStreamFromOStreamAdapter_)
-    {
-        {
-            stringstream                          s;
-            OutputStreamFromStdOStream::Ptr<byte> so       = OutputStreamFromStdOStream::New<byte> (s);
-            const char                            kData_[] = "ddasdf3294234";
-            so.Write (span{kData_, ::strlen (kData_)});
-            EXPECT_TRUE (s.str () == kData_);
-        }
-    }
-}
-
-namespace {
-    namespace TestBasicTextOutputStream_ {
-        namespace Private_ {
-            using Characters::Character;
             using Characters::String;
-            void T1_ ()
+            optional<String> x;
+            x = String{"x"};
+        }
+        {
+            optional<int> x;
+            EXPECT_TRUE (not x.has_value ());
+            x = 1;
+            EXPECT_TRUE (x.has_value ());
+            EXPECT_EQ (*x, 1);
+        }
+        {
+            // Careful about self-assignment
+            optional<int> x;
+            x = 3;
+            x = max (*x, 1);
+            EXPECT_EQ (x, 3);
+        }
+        auto testOptionalOfThingNotCopyable = [] () {
             {
-                MemoryStream::Ptr<Character> out = MemoryStream::New<Character> ();
-                out << "abc";
-                EXPECT_TRUE (out.As<String> () == "abc");
-                out << "123";
-                EXPECT_TRUE (out.As<String> () == "abc123");
+                optional<OnlyDefaultConstructibleAndMoveable> n1;
+                EXPECT_TRUE (not n1.has_value ());
+                optional<OnlyDefaultConstructibleAndMoveable> n2{OnlyDefaultConstructibleAndMoveable ()}; // use r-value reference to move
+                EXPECT_TRUE (n2.has_value ());
             }
-            void T2_ ()
             {
-                MemoryStream::Ptr<Character> out = MemoryStream::New<Character> ();
-                out << "abc";
-                EXPECT_TRUE (out.As<String> () == "abc");
-                out << "123";
-                EXPECT_TRUE (out.As<String> () == "abc123");
-                out.SeekWrite (2);
-                out.SeekRead (3); // safe but irrelevant, as we don't read
-                out << "C";
-                EXPECT_TRUE (out.As<String> () == "abC123");
+                [[maybe_unused]] optional<OnlyDefaultConstructibleAndMoveable> a;
+                optional<OnlyDefaultConstructibleAndMoveable>                  a1{OnlyDefaultConstructibleAndMoveable ()};
+                a1 = OnlyDefaultConstructibleAndMoveable ();
+            }
+        };
+        testOptionalOfThingNotCopyable ();
+        {
+            optional<int> x;
+            if (x) {
+                EXPECT_TRUE (false);
             }
         }
+        {
+            optional<int> x;
+            if (optional<int> y = x) {
+                EXPECT_TRUE (false);
+            }
+        }
+        {
+            optional<int> x = 3;
+            if (optional<int> y = x) {
+                EXPECT_TRUE (y == 3);
+            }
+            else {
+                EXPECT_TRUE (false);
+            }
+        }
+        {
+            float*  d1 = nullptr;
+            double* d2 = nullptr;
+            EXPECT_TRUE (not OptionalFromNullable (d1).has_value ());
+            EXPECT_TRUE (not OptionalFromNullable (d2).has_value ());
+        }
+        {
+            constexpr optional<int> x{1};
+            EXPECT_EQ (x, 1);
+        }
+        {
+            optional<int>                     d;
+            [[maybe_unused]] optional<double> t1 = d;                    // no warnings - this direction OK
+            [[maybe_unused]] optional<double> t2 = optional<double> (d); // ""
+        }
+        {
+            [[maybe_unused]] optional<double> d;
+            //Optional<uint64_t> t1 = d;                      // should generate warning or error
+            // SKIP SINCE SWITCH TO C++ optional - generates warning - optional<uint64_t> t2 = optional<uint64_t> (d); // should not
+        }
+        {
+            optional<int> x = 1;
+            EXPECT_TRUE (Characters::ToString (x) == "1");
+        }
+        {
+            // empty optional < any other value
+            EXPECT_TRUE (optional<int>{} < -9999);
+            EXPECT_TRUE (optional<int>{-9999} > optional<int>{});
+        }
     }
-    GTEST_TEST (Foundation_Streams, TestBasicTextOutputStream_)
+    GTEST_TEST (Foundation_Memory_, Optional_Monadic_)
     {
-        using namespace TestBasicTextOutputStream_;
-        Private_::T1_ ();
-        Private_::T2_ ();
+        // std::optional's own and_then/or_else/transform where the library has them, else Stroika's - same results either way
+        const optional<int> kSome{3};
+        const optional<int> kNone;
+        auto                next = [] (int i) { return optional<int>{i + 1}; };
+        EXPECT_EQ (And_Then (kSome, next), 4);
+        EXPECT_EQ (And_Then (kNone, next), nullopt);
+        auto seven = [] () { return optional<int>{7}; };
+        EXPECT_EQ (Or_Else (kSome, seven), 3);
+        EXPECT_EQ (Or_Else (kNone, seven), 7);
+        auto twice = [] (int i) { return 2.5 * i; };
+        EXPECT_EQ (Transform (kSome, twice), 7.5);
+        EXPECT_EQ (Transform (kNone, twice), nullopt);
+        static_assert (same_as<decltype (Transform (kSome, twice)), optional<double>>);
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Streams, TextReaderFromIterableAndString)
+    struct Polymorphic_ {
+        virtual ~Polymorphic_ () = default;
+    };
+    // whether NullCoalesce (p, d) compiles
+    template <typename P, typename D>
+    concept ICanNullCoalesce_ = requires (P p, D d) { Memory::NullCoalesce (p, d); };
+
+    /*
+     *  NullCoalesce returns a value - a copy, or moved out of a temporary optional - never a reference into its arguments: so it is
+     *  safe given a temporary, and given a default of another type (#1327)
+     */
+    GTEST_TEST (Foundation_Memory_, NullCoalesce_)
     {
-        using Characters::Character;
-        using Characters::String;
+        Debug::TraceContextBumper ctx{"{}::NullCoalesce_"};
+        // a default of another type: the int 1024 becomes the optional's uint64_t
+        EXPECT_EQ (NullCoalesce (optional<uint64_t>{}, 1024), 1024u);
+        EXPECT_EQ (NullCoalesce (optional<uint64_t>{7}, 1024), 7u);
+        // a temporary optional: the result outlives it
+        auto               makeNumbers = [] () -> optional<vector<int>> { return vector<int>{1, 2, 3}; };
+        const vector<int>& numbers     = NullCoalesce (makeNumbers ());
+        EXPECT_EQ (numbers.size (), 3u);
+        int sum = 0;
+        for (int i : NullCoalesce (makeNumbers ())) {
+            sum += i;
+        }
+        EXPECT_EQ (sum, 6);
+        // two optionals
+        EXPECT_EQ (NullCoalesce (optional<int>{}, optional<int>{3}), optional<int>{3});
+        // pointers: a copy of what they point to, else the default
+        const int  three = 3;
+        const int* none  = nullptr;
+        EXPECT_EQ (NullCoalesce (&three, 9), 3);
+        EXPECT_EQ (NullCoalesce (none, 9), 9);
+        EXPECT_EQ (NullCoalesce (MakeSharedPtr<int> (4)), 4);
+        EXPECT_EQ (NullCoalesce (unique_ptr<int>{}, 5), 5);
+        // a copy of what these point to would be wrong, so they do not compile: a polymorphic type, and a C string
+        static_assert (ICanNullCoalesce_<shared_ptr<int>, int>);
+        static_assert (ICanNullCoalesce_<optional<char>, char>);
+        static_assert (not ICanNullCoalesce_<shared_ptr<Polymorphic_>, Polymorphic_>);
+        static_assert (not ICanNullCoalesce_<const char*, char>);
+    }
+
+    GTEST_TEST (Foundation_Memory_, Test2_SharedByValue)
+    {
+        using Memory::BLOB;
+        // par Example Usage from doc header
+        SharedByValue<vector<byte>> b{BLOB::FromHex ("abcd1245").Repeat (100).As<vector<byte>> ()};
+        SharedByValue<vector<byte>> c = b; // copied by reference until 'c' or 'b' changed values
+        EXPECT_EQ (c.cget (), b.cget ());
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Test_4_Optional_Of_Mapping_Copy_Problem_)
+    {
+        using namespace Stroika::Foundation::Memory;
+        using namespace Stroika::Foundation::Containers;
+        Mapping<int, float> ml1, ml2;
+        ml1 = ml2;
+
+        optional<Mapping<int, float>> ol1, ol2;
+        if (ol2.has_value ()) {
+            ml1 = *ol2;
+        }
+        ol1 = ml1;
+        optional<Mapping<int, float>> xxxx2 (ml1);
+
+        // fails to compile prior to 2013-09-09
+        optional<Mapping<int, float>> xxxx1 (ol1);
+        // fails to compile prior to 2013-09-09
+        ol1 = ol2;
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, MakeSpan_BWA_)
+    {
+        // a span of the 3 bools, not of the 2 values p and 3 - which braces made, with the C++26 draft's span (initializer_list)
+        static constexpr bool kBools[] = {true, false, true};
+#if not qCompilerAndStdLib_constexpr_inline_variable_address_compared_to_null_Buggy
+        constexpr span<const bool> s = Memory::make_span_BWA<const bool> (kBools, 3);
+        static_assert (s.size () == 3 and s[1] == false);
+#endif
+        EXPECT_EQ (Memory::make_span_BWA<const bool> (kBools, 3).size (), 3u);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Test_6_Bits_)
+    {
+        //TEST now if compiler bug gone and works... --LGP 2024-05-25
+        //
+        // temporarily put this out here to avoid MSVC compiler bug -- LGP 2014-02-26
+        // SB nested inside function where used...
+        //  --LGP 2014-02-26
+        struct X_ {
+            int a = 0;
+        };
+        struct jimStdSP_ : std::enable_shared_from_this<jimStdSP_> {
+            int                   field = 1;
+            shared_ptr<jimStdSP_> doIt ()
+            {
+                return shared_from_this ();
+            }
+        };
+        struct jimMIXStdSP_ : X_, std::enable_shared_from_this<jimMIXStdSP_> {
+            int                      field = 1;
+            shared_ptr<jimMIXStdSP_> doIt ()
+            {
+                return shared_from_this ();
+            }
+        };
         {
-            Traversal::Iterable<Character> s  = String{"This"};
-            BinaryToText::Reader::Ptr      tr = BinaryToText::Reader::New (s);
-            EXPECT_TRUE (tr.ReadAll () == "This");
+            EXPECT_EQ (Bit (0), 0x1u);
+            EXPECT_EQ (Bit (1), 0x2u);
+            EXPECT_EQ (Bit (3), 0x8u);
+            EXPECT_EQ (Bit (15), 0x8000u);
+            EXPECT_EQ (Bit<int> (1, 2), 6);
+            EXPECT_EQ (Bit<int> (1, 2, 15), 0x8006);
         }
         {
-            EXPECT_TRUE ((BinaryToText::Reader::New (String{"hello world"}).ReadAll () == "hello world"));
+            EXPECT_EQ (BitSubstring (0x3, 0, 1), 1);
+            EXPECT_EQ (BitSubstring (0x3, 1, 2), 1);
+            EXPECT_EQ (BitSubstring (0x3, 2, 3), 0);
+            EXPECT_EQ (BitSubstring (0x3, 0, 3), 0x3);
+            EXPECT_EQ (BitSubstring (0xff, 0, 8), 0xff);
+            EXPECT_EQ (BitSubstring (0xff, 8, 16), 0x0);
+            EXPECT_EQ (BitSubstring (0b10101010, 0, 1), 0x0);
+            EXPECT_EQ (BitSubstring (0b10101010, 7, 8), 0x1);
         }
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_Streams, TextReaderFromBLOB)
+    GTEST_TEST (Foundation_Memory_, Test_7_BLOB_)
     {
-        using Characters::Character;
-        using Characters::String;
         {
-            Memory::BLOB              s  = Memory::BLOB::FromRaw (u8"Testing 1, 2, 3");
-            BinaryToText::Reader::Ptr tr = BinaryToText::Reader::New (s);
-            EXPECT_EQ (tr.ReadAll (), "Testing 1, 2, 3");
+            vector<uint8_t> b  = {1, 2, 3, 4, 5};
+            Memory::BLOB    bl = b;
+            EXPECT_TRUE (bl.size () == 5 and b == bl.As<vector<uint8_t>> ());
+            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == b);
+        }
+        {
+            // a container of one-byte elements, with data () and size (): its bytes
+            EXPECT_EQ (Memory::BLOB (vector<byte>{byte{1}, byte{2}}).size (), 2u);
+            EXPECT_EQ (Memory::BLOB (string{"ab"}).size (), 2u);
+            static_assert (constructible_from<Memory::BLOB, vector<uint8_t>>);
+            // but no container of wider elements - whose bytes differ by platform - nor an optional<int> (a range, in C++26)
+            static_assert (not constructible_from<Memory::BLOB, vector<int>>);
+            static_assert (not constructible_from<Memory::BLOB, optional<int>>);
+        }
+        {
+            Memory::BLOB bl{1, 2, 3, 4, 5};
+            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == (vector<uint8_t>{1, 2, 3, 4, 5}));
+        }
+        {
+            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-assign-overloaded\"")
+            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-move\"")
+            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wpragmas\"")
+            DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wself-move\"") // PRAGMA WARNING ON GCC11 (g++ on ubuntu 20.04)but needed on i think g++ 13 and later
+            Memory::BLOB bl{1, 2, 3, 4, 5};
+            bl = bl; // assure self-assign OK
+            bl = move (bl);
+            EXPECT_TRUE (bl.size () == 5 and bl.As<vector<uint8_t>> () == (vector<uint8_t>{1, 2, 3, 4, 5}));
+            DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-move\"")
+            DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-assign-overloaded\"")
+            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wself-move\"")
+            DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wpragmas\"")
+        }
+        {
+            const char kSrc1_[] = "This is a very good test of a very good test";
+            const char kSrc2_[] = "";
+            const char kSrc3_[] = "We eat wiggly worms. That was a very good time to eat the worms. They are awesome!";
+            const char kSrc4_[] = "0123456789";
+
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc1_, (const byte*)kSrc1_ + ::strlen (kSrc1_)) ==
+                         Memory::BLOB::FromRaw (kSrc1_, kSrc1_ + strlen (kSrc1_)));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc2_, (const byte*)kSrc2_ + ::strlen (kSrc2_)) ==
+                         Memory::BLOB::FromRaw (kSrc2_, kSrc2_ + strlen (kSrc2_)));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc3_, (const byte*)kSrc3_ + ::strlen (kSrc3_)) ==
+                         Memory::BLOB::FromRaw (kSrc3_, kSrc3_ + strlen (kSrc3_)));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc4_, (const byte*)kSrc4_ + ::strlen (kSrc4_)) ==
+                         Memory::BLOB::FromRaw (kSrc4_, kSrc4_ + strlen (kSrc4_)));
+
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc1_, (const byte*)kSrc1_ + ::strlen (kSrc1_)) ==
+                         Memory::BLOB::FromRaw (kSrc1_, kSrc1_ + std::size (kSrc1_) - 1));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc2_, (const byte*)kSrc2_ + ::strlen (kSrc2_)) ==
+                         Memory::BLOB::FromRaw (kSrc2_, kSrc2_ + std::size (kSrc2_) - 1));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc3_, (const byte*)kSrc3_ + ::strlen (kSrc3_)) ==
+                         Memory::BLOB::FromRaw (kSrc3_, kSrc3_ + std::size (kSrc3_) - 1));
+            EXPECT_TRUE (Memory::BLOB ((const byte*)kSrc4_, (const byte*)kSrc4_ + ::strlen (kSrc4_)) ==
+                         Memory::BLOB::FromRaw (kSrc4_, kSrc4_ + std::size (kSrc4_) - 1));
+        }
+        {
+            using Memory::BLOB;
+            EXPECT_EQ (BLOB::FromHex ("61 70 70 6c 65 73 20 61 6e 64 20 70 65 61 72 73 0d 0a"),
+                       (BLOB{0x61, 0x70, 0x70, 0x6c, 0x65, 0x73, 0x20, 0x61, 0x6e, 0x64, 0x20, 0x70, 0x65, 0x61, 0x72, 0x73, 0x0d, 0x0a}));
+            EXPECT_EQ (BLOB::FromHex ("4a 94 99 ac 55 f7 a2 8b 1b ca 75 62 f6 9a cf de 41 9d"),
+                       (BLOB{0x4a, 0x94, 0x99, 0xac, 0x55, 0xf7, 0xa2, 0x8b, 0x1b, 0xca, 0x75, 0x62, 0xf6, 0x9a, 0xcf, 0xde, 0x41, 0x9d}));
+            EXPECT_EQ (BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a"), (BLOB{0x68, 0x69, 0x20, 0x6d, 0x6f, 0x6d, 0x0d, 0x0a}));
+            EXPECT_EQ (BLOB::FromHex ("29 14 4a db 4e ce 20 45 09 56 e8 13 65 2f e8 d6"),
+                       (BLOB{0x29, 0x14, 0x4a, 0xdb, 0x4e, 0xce, 0x20, 0x45, 0x09, 0x56, 0xe8, 0x13, 0x65, 0x2f, 0xe8, 0xd6}));
+            EXPECT_EQ (BLOB::FromHex ("29144adb4ece20450956e813652fe8d6"),
+                       (BLOB{0x29, 0x14, 0x4a, 0xdb, 0x4e, 0xce, 0x20, 0x45, 0x09, 0x56, 0xe8, 0x13, 0x65, 0x2f, 0xe8, 0xd6}));
+            EXPECT_EQ (BLOB::FromHex ("29144adb4ece20450956e813652fe8d6").AsHex (), "29144adb4ece20450956e813652fe8d6");
+        }
+        {
+            using Memory::BLOB;
+            EXPECT_EQ (BLOB::FromBase64 ("aGVsbG8="), (BLOB{'h', 'e', 'l', 'l', 'o'}));
+            EXPECT_EQ ((BLOB{'h', 'e', 'l', 'l', 'o'}.AsBase64 ()), "aGVsbG8=");
+        }
+        {
+            using Memory::BLOB;
+            constexpr char kRawBytes_[] = "jwv8YQUAAAAgY0hSTQAAeiYAAICEAAD6AAAAgOgAAHUwAADqYAAAOpgAABdwnLpRPAAA/45JREFU\r\n"
+                                          "eF5M/XeTpPl1pQlmFcAWM99tbeavWZvtXRsba8EeatUECRIgAEKLKqC0zqpKrTNDeoRrLUNmVoGa\r\n"
+                                          "7Nk12w8wa9PdBOrd5znXAzYkg1Hp4f4qf3/nPffcc+996ezsefNF8/K15pcvXXv55V9c++LlL13j\r\n";
+            auto           b1           = BLOB::FromBase64 (kRawBytes_);
+            auto           b2s          = b1.AsBase64 ();
+            auto           b2           = BLOB::FromBase64 (b2s);
+            EXPECT_EQ (b1, b2);
+        }
+        {
+            using namespace Memory;
+            auto b = "hello"_blob;
+            EXPECT_EQ (b.size (), 5u);
+            EXPECT_EQ (b[0], static_cast<byte> ('h'));
+        }
+        {
+            using namespace Memory;
+            auto b  = "hello"_blob;
+            auto b2 = b.As<Streams::InputStream::Ptr<byte>> ().ReadAll ();
+            EXPECT_EQ (b, b2);
+        }
+        {
+            using namespace Memory;
+            auto                            b   = "hello"_blob;
+            Streams::InputStream::Ptr<byte> b2s = b;
+            auto                            b2  = b2s.ReadAll ();
+            EXPECT_EQ (b, b2);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, TestInlineBuffer)
+    {
+        Debug::TraceContextBumper ctx{"TestInlineBuffer"};
+        {
+            InlineBuffer<int> x0{0};
+            InlineBuffer<int> x1{x0};
+            x0 = x1;
+        }
+        {
+            // Test using String elements, since those will test construction/reserve logic
+            using Characters::String;
+            InlineBuffer<String> buf1{3};
+            for (int i = 0; i < 1000; i++) {
+                buf1.push_back (String{"hi mom"});
+            }
+            InlineBuffer<String> buf2{buf1};
+            buf1.resize (0);
+        }
+        {
+            InlineBuffer<int> x0{4};
+            InlineBuffer<int> assign2;
+            assign2 = x0;
+            EXPECT_EQ (x0.size (), assign2.size ()); // test regression fixed 2019-03-20
+            EXPECT_EQ (x0.size (), 4u);
+        }
+        {
+            using namespace Characters;
+            using String = Characters::String;
+            InlineBuffer<String> buf; // so we test dtors called properly
+            buf.push_back ("0");
+            buf.push_back ("1");
+            buf.push_back ("2");
+            for (int i = 3; i < 100; ++i) {
+                buf.push_back ("{}"_f(i));
+            }
+            EXPECT_EQ (buf.size (), 100u);
+            for (int i = 0; i < 100; ++i) {
+                EXPECT_EQ (buf[i], "{}"_f(i));
+            }
+            buf.Remove (9);
+            EXPECT_EQ (buf.size (), 99u);
+            for (int i = 0; i < 99; ++i) {
+                if (i < 9) {
+                    EXPECT_EQ (buf[i], "{}"_f(i));
+                }
+                else {
+                    EXPECT_EQ (buf[i], "{}"_f(i + 1));
+                }
+            }
+            buf.Remove (1, 9);
+            EXPECT_EQ (buf.size (), 91u);
+            for (int i = 0; i < 91; ++i) {
+                if (i == 0) {
+                    EXPECT_EQ (buf[i], "{}"_f(i));
+                }
+                else {
+                    EXPECT_EQ (buf[i], "{}"_f(i + 9));
+                }
+            }
+            buf.Remove (0);
+            EXPECT_EQ (buf.size (), 90u);
+            for (int i = 0; i < 90; ++i) {
+                EXPECT_EQ (buf[i], "{}"_f(i + 10));
+            }
+            for (int i = 0; i < 10; ++i) {
+                buf.Insert (i, "{}"_f(i));
+            }
+            for (int i = 0; i < 100; ++i) {
+                EXPECT_EQ (buf[i], "{}"_f(i));
+            }
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, InlineBufferFromSinglePassIterator_)
+    {
+        Debug::TraceContextBumper ctx{"InlineBufferFromSinglePassIterator_"};
+        // reading a single-pass iterator consumes it - so it cannot be walked once to count and again to copy
+        istringstream        in{"1 2 3 4 5"};
+        InlineBuffer<int, 2> b{istream_iterator<int>{in}, istream_iterator<int>{}}; // more than fit inline, so it also grows
+        EXPECT_EQ ((vector<int>{b.begin (), b.end ()}), (vector<int>{1, 2, 3, 4, 5}));
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Test9b_StackBuffer_)
+    {
+        {
+            StackBuffer<int> x0{0};
+        }
+        {
+            // Test using String elements, since those will test construction/reserve logic
+            using Characters::String;
+            StackBuffer<String> buf1{3};
+            for (int i = 0; i < 1000; i++) {
+                buf1.push_back (String{"hi mom"});
+            }
+            buf1.resize (0);
+        }
+        {
+            StackBuffer<int> x0{4};
+            StackBuffer<int> assign2;
+            EXPECT_EQ (x0.size (), 4u);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Test10_OptionalSelfAssign_)
+    {
+        {
+            DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-assign-overloaded\""); // explicitly assigning value of variable ... to itself
+            // ASSIGN
+            {
+                optional<int> x;
+                x = x;
+            }
+            {
+                optional<Characters::String> x;
+                x = x;
+            }
+            {
+                optional<int> x{1};
+                x = x;
+            }
+            {
+                optional<Characters::String> x{"x"};
+                x = x;
+            }
+        }
+        // note - see https://github.com/SophistSolutions/Stroika/issues/692 (STK-556) - we DON'T support Optional self-move
+        DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wself-assign-overloaded\"");
+    }
+}
+
+namespace {
+    namespace Private_ {
+        struct X1 {
+            int a;
+            int b;
+        };
+        struct X2 {
+        public:
+            int a;
+
+        private:
+            int b;
+
+        public:
+            void* getBAddr ()
+            {
+                return &b;
+            }
+            static auto getBAddrOffset ()
+            {
+                return &X2::b;
+            }
+
+        private:
+            FRIEND_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_);
+        };
+    }
+    GTEST_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_)
+    {
+        {
+            EXPECT_EQ (OffsetOf (&Private_::X1::a), 0u);
+            EXPECT_TRUE (OffsetOf (&Private_::X1::b) >= sizeof (int));
+        }
+        {
+            Private_::X1 t;
+            static_assert (is_standard_layout_v<Private_::X1>);
+            void* aAddr = &t.a;
+            void* bAddr = &t.b;
+            EXPECT_EQ (GetObjectOwningField (aAddr, &Private_::X1::a), &t);
+            EXPECT_EQ (GetObjectOwningField (bAddr, &Private_::X1::b), &t);
+        }
+        {
+            // Check and warning but since X2 is not standard layout, this isn't guaranteed to work
+            Private_::X2 t;
+            static_assert (not is_standard_layout_v<Private_::X2>);
+            void* aAddr = &t.a;
+            void* bAddr = t.getBAddr ();
+            VerifyTestResultWarning (GetObjectOwningField (aAddr, &Private_::X2::a) == &t);
+            VerifyTestResultWarning (GetObjectOwningField (bAddr, Private_::X2::getBAddrOffset ()) == &t);
+        }
+    }
+}
+
+namespace {
+    struct Person {
+        int firstName;
+        int lastName;
+    };
+    struct NotDefaultConstructible {
+        NotDefaultConstructible () = delete;
+        constexpr NotDefaultConstructible (int)
+        {
+        }
+        int firstName{};
+        int lastName{};
+    };
+    GTEST_TEST (Foundation_Memory_, Test12_OffsetOf_)
+    {
+        {
+            [[maybe_unused]] size_t kOffset_ = OffsetOf (&Person::lastName);
+            EXPECT_EQ (OffsetOf (&Person::firstName), 0u);
+        }
+        {
+            [[maybe_unused]] size_t kOffset_ = OffsetOf (&NotDefaultConstructible::lastName);
+            EXPECT_EQ (OffsetOf (&NotDefaultConstructible::firstName), 0u);
         }
     }
 
-    /*
-     *  A seekable text reader whose source has nothing yet answers a non-blocking read with nullopt - and reads the text once it
-     *  comes. Before Stroika v3.0d26 it threw EWouldBlock, where InputStream's IRep::Read promises nullopt.
-     */
-    GTEST_TEST (Foundation_Streams, TextReaderSeekable_NothingYet_ReadNonBlocking_)
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Test13_Resize_)
     {
-        using Characters::Character;
-        InputOutputStream::Ptr<byte> source = SharedMemoryStream::New<byte> ();
-        // an explicit CodeCvt: the default looks for a byte order mark, so would wait for the first bytes
-        BinaryToText::Reader::Ptr tr =
-            BinaryToText::Reader::New (source, Characters::CodeCvt<>{Characters::UnicodeExternalEncodings::eUTF8}, SeekableFlag::eSeekable);
-        Character buf[3];
-        EXPECT_FALSE (tr.ReadNonBlocking (span{buf}).has_value ());
-        source.Write (as_bytes (span{"hi", 2}));
-        optional<span<Character>> r = tr.ReadNonBlocking (span{buf});
-        ASSERT_TRUE (r.has_value ());
-        EXPECT_EQ (Characters::String{*r}, "hi");
+        size_t           currentCapacity = 0;
+        unsigned int     countOfReallocCopies{};
+        constexpr size_t kCountOfResizes_ = 500 * 1024;
+        for (size_t len = 0; len < kCountOfResizes_; ++len) {
+            if (len > currentCapacity) {
+                size_t newCapacity = Containers::Support::ReserveTweaks::GetScaledUpCapacity (len);
+                EXPECT_TRUE (newCapacity >= len);
+                currentCapacity = newCapacity;
+                //DbgTrace (L"For %d (%f its log) resizes, we got %d reallocs, and allocated size=%d", len, log (len), countOfReallocCopies, newCapacity);
+                if (len > 1) {
+                    EXPECT_TRUE (countOfReallocCopies < log (len) * 4); // grows roughly logarithmically, but factor depends on scaling in GetScaledUpCapacity
+                }
+                ++countOfReallocCopies;
+            }
+        }
+        DbgTrace ("For {} ({} its log) resizes, we got {} reallocs"_f, kCountOfResizes_, log (kCountOfResizes_), countOfReallocCopies);
+        VerifyTestResultWarning (5 <= countOfReallocCopies and countOfReallocCopies <= 50);
+    }
+}
+
+namespace {
+    namespace Private_ {
+        struct s {
+            float a;
+            char  b;
+            char  bb;
+            int   c;
+            s () = delete; // no constructor
+        };
+#pragma pack(push, 1)
+        struct s2 {
+            float  a;
+            char   b;
+            char   bb;
+            int    c;
+            double d;
+            char   e;
+        };
+#pragma pack(pop)
+        struct a {
+            int i;
+            int j;
+        };
+        struct b {
+            int i;
+            int k;
+        };
+        struct ab : public a, public b {};
+        DISABLE_COMPILER_MSC_WARNING_START (4121);
+        DISABLE_COMPILER_MSC_WARNING_START (4324);
+        struct alignas (16) al {
+            float a;
+            alignas (8) char b;
+            char bb;
+            char arr[20];
+        };
+#pragma pack(push, 2)
+        struct al2 {
+            char a;
+            int  b;
+            char c;
+        };
+#pragma pack(pop)
+        DISABLE_COMPILER_MSC_WARNING_END (4324);
+        DISABLE_COMPILER_MSC_WARNING_END (4121);
     }
 
-    /*
-     *  A seekable text reader's read into a small buffer returns a span of that buffer. Before Stroika v3.0d26 it returned a
-     *  span of its own temporary buffer, gone once Read returned - though it had copied the text into the caller's.
-     */
-    GTEST_TEST (Foundation_Streams, TextReaderSeekable_SmallReadReturnsCallersBuffer_)
+    GTEST_TEST (Foundation_Memory_, Test14_OffsetOf_)
     {
-        using Characters::Character;
-        BinaryToText::Reader::Ptr tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"hello", 5})), SeekableFlag::eSeekable);
-        Character       buf[3];
-        span<Character> r = tr.ReadBlocking (span{buf});
-        ASSERT_EQ (r.data (), buf); // first: the old span's text was a dead stack buffer's
-        EXPECT_EQ (Characters::String{r}, "hel");
-    }
+        using namespace Private_;
+        // no constructor, default aligning
+        EXPECT_EQ (OffsetOf (&s::a), 0u);
+        EXPECT_EQ (OffsetOf (&s::b), sizeof (float));
+        EXPECT_EQ (OffsetOf (&s::bb), sizeof (float) + sizeof (char));
+        EXPECT_EQ (OffsetOf (&s::c), alignof (s) * 2); // aligned b with bb
 
-    /*
-     *  Text read from bytes that carry no byte order mark, with no encoding named, is UTF-8 - whatever the program's global
-     *  locale; a byte order mark, where there is one, says what it is instead (@see Characters::ByteOrderMark).
-     */
-    GTEST_TEST (Foundation_Streams, TextReaderDefaultsToUTF8_)
-    {
-        using Characters::String;
-        // c a f e-acute space, and two CJK ideographs - as code points, and below as bytes, since C++ source stays ASCII
-        constexpr char32_t kCodePoints_[] = {'c', 'a', 'f', 0xE9, ' ', 0x65E5, 0x672C};
-        const String       kText_{span{kCodePoints_}};
-        // kText_ as UTF-8, with no byte order mark, and with one
-        constexpr uint8_t kUTF8_[]        = {'c', 'a', 'f', 0xC3, 0xA9, ' ', 0xE6, 0x97, 0xA5, 0xE6, 0x9C, 0xAC};
-        constexpr uint8_t kUTF8WithBOM_[] = {0xEF, 0xBB, 0xBF, 'c', 'a', 'f', 0xC3, 0xA9, ' ', 0xE6, 0x97, 0xA5, 0xE6, 0x9C, 0xAC};
-        // and as UTF-16LE, with its byte order mark
-        constexpr uint8_t kUTF16LEWithBOM_[] = {0xFF, 0xFE, 'c', 0, 'a', 0, 'f', 0, 0xE9, 0, ' ', 0, 0xE5, 0x65, 0x2C, 0x67};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF8_})}), kText_);
-        EXPECT_EQ (BinaryToText::Reader::New (Memory::BLOB{as_bytes (span{kUTF8_})}).ReadAll (), kText_);
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF8WithBOM_})}), kText_);
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF16LEWithBOM_})}), kText_);
-        // a byte order mark with nothing after it is still read as one
-        constexpr uint8_t kUTF16LEBOMAlone_[] = {0xFF, 0xFE};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF16LEBOMAlone_})}), String{});
-        // with ByteOrderMarkOr: a byte order mark still decides, and without one its fIfNone does
-        constexpr uint8_t                   kUTF16LE_[] = {'c', 0, 'a', 0, 'f', 0, 0xE9, 0, ' ', 0, 0xE5, 0x65, 0x2C, 0x67};
-        const BinaryToText::ByteOrderMarkOr kElseUTF16LE_{Characters::CodeCvt<>{Characters::UnicodeExternalEncodings::eUTF16_LE}};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF16LE_})}, kElseUTF16LE_), kText_);
-        EXPECT_EQ (BinaryToText::Reader::New (Memory::BLOB{as_bytes (span{kUTF16LE_})}, kElseUTF16LE_).ReadAll (), kText_);
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kUTF8WithBOM_})}, kElseUTF16LE_), kText_);
-    }
+        // no alignment
+        EXPECT_TRUE (OffsetOf (&s2::a) == 0);
+        EXPECT_TRUE (OffsetOf (&s2::b) == sizeof (float));
+        EXPECT_TRUE (OffsetOf (&s2::bb) == sizeof (float) + sizeof (char));
+        EXPECT_TRUE (OffsetOf (&s2::c) == sizeof (float) + sizeof (char) * 2);
+        EXPECT_TRUE (OffsetOf (&s2::d) == sizeof (float) + sizeof (char) * 2 + sizeof (int));
+        EXPECT_TRUE (OffsetOf (&s2::e) == sizeof (float) + sizeof (char) * 2 + sizeof (int) + sizeof (double));
+        static_assert (is_standard_layout_v<s2>);
+        EXPECT_TRUE (OffsetOf (&s2::a) == offsetof (s2, a));
+        EXPECT_TRUE (OffsetOf (&s2::b) == offsetof (s2, b));
+        EXPECT_TRUE (OffsetOf (&s2::bb) == offsetof (s2, bb));
+        EXPECT_TRUE (OffsetOf (&s2::c) == offsetof (s2, c));
+        EXPECT_TRUE (OffsetOf (&s2::d) == offsetof (s2, d));
+        EXPECT_TRUE (OffsetOf (&s2::e) == offsetof (s2, e));
 
-    /*
-     *  Text in a named code page - Windows-1252, which CodeCvt has a built-in table for on every platform.
-     */
-    GTEST_TEST (Foundation_Streams, TextReaderCodePage_)
-    {
-        using Characters::String;
-        // c a f e-acute, in Windows-1252
-        constexpr uint8_t           kCP1252_[]     = {'c', 'a', 'f', 0xE9};
-        constexpr char32_t          kCodePoints_[] = {'c', 'a', 'f', 0xE9};
-        const Characters::CodeCvt<> kCP1252Cvt_{Characters::WellKnownCodePages::kANSI};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCP1252_})}, kCP1252Cvt_), String{span{kCodePoints_}});
-        EXPECT_EQ (BinaryToText::Reader::New (Memory::BLOB{as_bytes (span{kCP1252_})}, kCP1252Cvt_).ReadAll (), String{span{kCodePoints_}});
-    }
+        // simply
+        EXPECT_EQ (OffsetOf (&a::i), 0u);
+        EXPECT_EQ (OffsetOf (&a::j), sizeof (int));
+        EXPECT_EQ (OffsetOf (&b::i), 0u);
+        EXPECT_EQ (OffsetOf (&b::k), sizeof (int));
 
-    /*
-     *  CodeCvt<>::PlatformDefault (): on Windows the ANSI code page - so a legacy file, with no byte order mark, reads as Windows
-     *  programs read it. ASCII reads as itself everywhere.
-     */
-    GTEST_TEST (Foundation_Streams, TextReaderPlatformDefault_)
+        // other based
+        //Assert (OffsetOf(&ab::j) == sizeof (int));
+        //Assert (OffsetOf<ab> (&ab::k) == sizeof (int) * 3);
+
+        // special alignments
+        EXPECT_EQ (OffsetOf (&al::a), 0u);
+        EXPECT_EQ (OffsetOf (&al::b), 8u);
+        EXPECT_EQ (OffsetOf (&al::bb), 9u);
+        // Assert (OffsetOf (&al::arr) == 16);
+
+        EXPECT_EQ (OffsetOf (&al2::a), 0u);
+        EXPECT_EQ (OffsetOf (&al2::b), 2u);
+        EXPECT_EQ (OffsetOf (&al2::c), 6u);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, Span_)
     {
-        using Characters::String;
-        const BinaryToText::ByteOrderMarkOr kElsePlatformDefault_{Characters::CodeCvt<>::PlatformDefault ()};
-        constexpr uint8_t                   kASCII_[] = {'p', 'l', 'a', 'i', 'n'};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kASCII_})}, kElsePlatformDefault_), String{"plain"sv});
-#if qStroika_Platform_Windows
-        // c a f e-acute, in Windows-1252
-        constexpr uint8_t  kCP1252_[]     = {'c', 'a', 'f', 0xE9};
-        constexpr char32_t kCodePoints_[] = {'c', 'a', 'f', 0xE9};
-        if (::GetACP () == 1252) {
-            EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCP1252_})}, kElsePlatformDefault_), String{span{kCodePoints_}});
+        Debug::TraceContextBumper ctx{"Span_"};
+        {
+            char buf1[1024];
+            char buf2[1024];
+            EXPECT_TRUE (not Intersects (span{buf1}, span{buf2}));
+            EXPECT_TRUE (Intersects (span{buf1}, span{buf1}));
+            EXPECT_TRUE (Intersects (span{buf1}.subspan (3, 10), span{buf1}.subspan (4, 10)));
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, CompareBytes_)
+    {
+        Debug::TraceContextBumper ctx{"CompareBytes_"};
+        // CompareBytes has a compile-time implementation and a run-time one (memcmp) - check both, and that bytes compare unsigned
+        static constexpr uint8_t kA[] = {1, 2, 0x7F};
+        static constexpr uint8_t kB[] = {1, 2, 0x80};
+        static_assert (CompareBytes (kA, kA, size (kA)) == strong_ordering::equal);
+        static_assert (CompareBytes (kA, kB, size (kA)) == strong_ordering::less);
+        static_assert (CompareBytes (kB, kA, size (kA)) == strong_ordering::greater);
+        static_assert (CompareBytes (kA, kB, 2) == strong_ordering::equal);
+        static_assert (CompareBytes<uint8_t> (nullptr, nullptr, 0) == strong_ordering::equal);
+        EXPECT_EQ (CompareBytes (kA, kA, size (kA)), strong_ordering::equal);
+        EXPECT_EQ (CompareBytes (kA, kB, size (kA)), strong_ordering::less);
+        EXPECT_EQ (CompareBytes (kB, kA, size (kA)), strong_ordering::greater);
+        EXPECT_EQ (CompareBytes (kA, kB, 2), strong_ordering::equal);
+        EXPECT_EQ (CompareBytes<uint8_t> (nullptr, nullptr, 0), strong_ordering::equal);
+        {
+            vector<byte> l (1000, byte{0x55});
+            vector<byte> r = l;
+            EXPECT_EQ (CompareBytes (span{l}, span{r}), strong_ordering::equal);
+            r.back () = byte{0xFF};
+            EXPECT_EQ (CompareBytes (span{l}, span{r}), strong_ordering::less);
+            EXPECT_EQ (CompareBytes (span{r}, span{l}), strong_ordering::greater);
+            EXPECT_EQ (CompareBytes (span{l}.subspan (0, 999), span{r}.subspan (0, 999)), strong_ordering::equal);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Memory_, InlineBufferZeroPreDefined_)
+    {
+        Debug::TraceContextBumper ctx{"InlineBufferZeroPreDefined_"};
+        InlineBuffer<int, 0>      x{};
+        x.push_back (3);
+        EXPECT_EQ (x.size (), 1u);
+    }
+}
+
+namespace {
+    struct BlockAllocatedObject_ : UseBlockAllocationIfAppropriate<BlockAllocatedObject_> {
+        int fValue{1};
+    };
+    GTEST_TEST (Foundation_Memory_, AddressSanitizerSeesBlockAllocatedUseAfterFree_)
+    {
+        Debug::TraceContextBumper ctx{"AddressSanitizerSeesBlockAllocatedUseAfterFree_"};
+        // a block-allocated object - most String and container reps - read after it is freed, or freed twice: ASan reports
+        // either, as for any other object (in its words for a poisoned block, where the configuration block-allocates it)
+#if qCompilerAndStdLib_death_test_in_discarded_if_constexpr_Buggy
+        if (Debug::kBuiltWithAddressSanitizer) {
+#else
+        if constexpr (Debug::kBuiltWithAddressSanitizer) {
+#endif
+            constexpr bool kBlockAllocated_ = UsesBlockAllocation<BlockAllocatedObject_> ();
+            EXPECT_DEATH_IF_SUPPORTED (
+                {
+                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
+                    delete p;
+                    [[maybe_unused]] volatile int v = p->fValue;
+                },
+                kBlockAllocated_ ? "use-after-poison" : "heap-use-after-free");
+            EXPECT_DEATH_IF_SUPPORTED (
+                {
+                    BlockAllocatedObject_* volatile p = new BlockAllocatedObject_;
+                    delete p;
+                    delete p;
+                },
+                kBlockAllocated_ ? "use-after-poison" : "double-free");
         }
         else {
-            Stroika::Frameworks::Test::WarnTestIssue (
-                "TextReaderPlatformDefault_'s Windows-1252 check skipped: this system's ANSI code page is not 1252");
+            GTEST_SKIP () << "not built with the address sanitizer";
+        }
+    }
+    GTEST_TEST (Foundation_Memory_, ValgrindSeesBlockAllocatedUseAfterFree_)
+    {
+        Debug::TraceContextBumper ctx{"ValgrindSeesBlockAllocatedUseAfterFree_"};
+#if qStroika_FeatureSupported_Valgrind
+        if (RUNNING_ON_VALGRIND) {
+            // memcheck holds a freed block-allocated object off limits, so it reports a read of it - a use after free - as of any
+            // other object. Asked here without reading it, which would be an error
+            auto addressable = [] (const void* p) {
+                char vbits[sizeof (int)];
+                return VALGRIND_GET_VBITS (p, vbits, sizeof (vbits)) == 1;
+            };
+            BlockAllocatedObject_* volatile p = new BlockAllocatedObject_; // volatile: no compile-time use-after-free warning
+            EXPECT_TRUE (addressable (&p->fValue));
+            delete p;
+            EXPECT_FALSE (addressable (&p->fValue));
+            return;
         }
 #endif
-    }
-
-    // e-acute, and the Unicode replacement character
-    constexpr Characters::Character kEAcute_{char32_t{0xE9}};
-    constexpr Characters::Character kReplacement_{char32_t{0xFFFD}};
-    // UTF-8, an invalid character read as kReplacement_ - so input ending inside a character too
-    Characters::CodeCvt<> UTF8Replacing_ ()
-    {
-        return Characters::CodeCvt<>{Characters::UnicodeExternalEncodings::eUTF8, {.fInvalidCharacterReplacement = kReplacement_}};
-    }
-
-    /*
-     *  A multibyte character read a character at a time - into a buffer of one character, smaller than the character's bytes -
-     *  by each kind of reader. Before Stroika v3.0d26 that failed a Require in Debug builds, and spun forever in Release (#1318).
-     */
-    GTEST_TEST (Foundation_Streams, TextReader_MultibyteReadOneAtATime_)
-    {
-        constexpr uint8_t kUTF8_[] = {0xC3, 0xA9, '\n'}; // e-acute, then a newline
-        auto              check    = [&] (const InputStream::Ptr<Characters::Character>& tr, const char* what) {
-            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_) << what;
-            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'\n'}) << what;
-            EXPECT_FALSE (tr.ReadBlocking ().has_value ()) << what;
-        };
-        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eNotSeekable), "unseekable");
-        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable, BinaryToText::Reader::eReadAheadNever),
-               "seekable, no read-ahead");
-        check (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable), "seekable");
-        EXPECT_EQ (BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8_})), SeekableFlag::eSeekable, BinaryToText::Reader::eReadAheadNever)
-                       .ReadLine (),
-                   Characters::String{u"\u00E9\n"});
-    }
-
-    /*
-     *  Input that ends inside a character (cut off) - as a junk network packet may: the bytes left are a decoding error - or,
-     *  with a replacement character, that character. Before Stroika v3.0d26 reading them failed a Require in Debug builds,
-     *  and spun forever in Release (#1318).
-     */
-    GTEST_TEST (Foundation_Streams, TextReader_InputEndsInsideCharacter_)
-    {
-        using Characters::CharacterEncodingException;
-        using Characters::String;
-        constexpr uint8_t kCutOff_[] = {'a', 0xC3}; // "a", then the first of e-acute's two bytes
-        EXPECT_THROW (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCutOff_})}), CharacterEncodingException);
-        {
-            // a character at a time: "a", then the error
-            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kCutOff_})), SeekableFlag::eNotSeekable);
-            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'a'});
-            EXPECT_THROW (tr.ReadBlocking (), CharacterEncodingException);
-        }
-        constexpr char32_t kReplaced_[] = {'a', 0xFFFD};
-        EXPECT_EQ (BinaryToText::Convert (Memory::BLOB{as_bytes (span{kCutOff_})}, UTF8Replacing_ ()), String{span{kReplaced_}});
-        {
-            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kCutOff_})), UTF8Replacing_ (), SeekableFlag::eNotSeekable);
-            EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'a'});
-            EXPECT_TRUE (tr.ReadBlocking () == kReplacement_);
-            EXPECT_FALSE (tr.ReadBlocking ().has_value ());
-        }
-        {
-            // a line at a time, as SSDP reads a packet
-            constexpr char kPacket_[] = "NOTIFY * HTTP/1.1\r\nX: a\xC3";
-            auto           tr         = BinaryToText::Reader::New (Memory::BLOB{as_bytes (span{kPacket_, sizeof (kPacket_) - 1})});
-            EXPECT_EQ (tr.ReadLine (), "NOTIFY * HTTP/1.1\r\n");
-            EXPECT_THROW (tr.ReadLine (), CharacterEncodingException);
-        }
-    }
-
-    /*
-     *  An invalid byte, then a valid one, read a character at a time with a replacement character: the two bytes make two
-     *  characters, though the caller has room for one - the second comes with the next read.
-     */
-    GTEST_TEST (Foundation_Streams, TextReader_InvalidByteReadOneAtATime_)
-    {
-        constexpr uint8_t kInvalid_[] = {0xC3, 'A'}; // a lead byte, then not the byte that must follow it
-        auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kInvalid_})), UTF8Replacing_ (), SeekableFlag::eNotSeekable);
-        EXPECT_TRUE (tr.ReadBlocking () == kReplacement_);
-        EXPECT_TRUE (tr.ReadBlocking () == Characters::Character{'A'});
-        EXPECT_FALSE (tr.ReadBlocking ().has_value ());
-    }
-
-    /*
-     *  AvailableToRead: 0 at the end of the input, nullopt while the bytes so far make no whole character, and otherwise how many
-     *  characters can be read without blocking. Before Stroika v3.0d26, it failed a Require in Debug builds (and spun forever in
-     *  Release) at the end of the input, and wherever its bytes made no whole character (#1318).
-     */
-    GTEST_TEST (Foundation_Streams, TextReader_AvailableToRead_)
-    {
-        const Characters::CodeCvt<> kUTF8_{Characters::UnicodeExternalEncodings::eUTF8};
-        EXPECT_EQ (BinaryToText::Reader::New (MemoryStream::New<byte> (span<const byte>{}), kUTF8_, SeekableFlag::eNotSeekable).AvailableToRead (), 0u);
-        {
-            constexpr uint8_t kUTF8EAcute_[] = {0xC3, 0xA9};
-            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{kUTF8EAcute_})), kUTF8_, SeekableFlag::eNotSeekable);
-            EXPECT_EQ (tr.AvailableToRead (), 1u);
-            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_);
-            EXPECT_EQ (tr.AvailableToRead (), 0u);
-        }
-        {
-            // a source with part of a character so far: nothing to read yet - until the rest comes
-            InputOutputStream::Ptr<byte> source = SharedMemoryStream::New<byte> ();
-            auto                         tr     = BinaryToText::Reader::New (source, kUTF8_, SeekableFlag::eNotSeekable);
-            source.Write (as_bytes (span{"\xC3", 1}));
-            EXPECT_FALSE (tr.AvailableToRead ().has_value ());
-            source.Write (as_bytes (span{"\xA9", 1}));
-            EXPECT_EQ (tr.AvailableToRead (), 1u);
-            EXPECT_TRUE (tr.ReadBlocking () == kEAcute_);
-        }
-        {
-            // a seekable reader, sought back over what it has read: that is available, whatever is left upstream
-            auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"ab", 2})), kUTF8_, SeekableFlag::eSeekable);
-            EXPECT_EQ (tr.ReadAll (), "ab");
-            EXPECT_EQ (tr.AvailableToRead (), 0u);
-            tr.Seek (0);
-            EXPECT_EQ (tr.AvailableToRead (), 2u);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BinaryReaderFromText_)
-    {
-        Debug::TraceContextBumper ctx{"BinaryReaderFromText_"};
-        // text as its UTF-8 bytes, in a stream that can seek, as TextToBinary::Reader::New (Iterable<Character>) promises - before
-        // Stroika v3.0d25 it could not, so every Debug build aborted there (as in XML::DOM::Document::New (String))
-        InputStream::Ptr<byte> in = TextToBinary::Reader::New (Characters::String{"hello world"});
-        EXPECT_TRUE (in.IsSeekable ());
-        const Memory::BLOB kHelloWorld_{as_bytes (span{"hello world"sv})};
-        EXPECT_EQ (in.ReadAll (), kHelloWorld_);
-        in.Seek (0);
-        EXPECT_EQ (in.ReadAll (), kHelloWorld_);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BinaryReaderFromText_InLargePieces_)
-    {
-        Debug::TraceContextBumper ctx{"BinaryReaderFromText_InLargePieces_"};
-        using Characters::Character;
-        using Characters::String;
-        // a read gives as much of the text as surely fits - not one character's bytes, which made a parser of them slow (and,
-        // with boost::json's precise numbers as of boost 1.92, reallocate its number buffer for each byte)
-        const String           kText_ = String{"0123456789"sv}.Repeat (10);
-        InputStream::Ptr<byte> in     = TextToBinary::Reader::New (IterableToInputStream::New<Character> (kText_));
-        byte                   buf[1024];
-        EXPECT_EQ (in.ReadBlocking (span{buf}).size (), kText_.size ());
-        // and each character's bytes come whole and in order, whatever the buffer - smaller than one character's, too
-        const String       kMixed_{U"a\u00e9\u20ac\U0001F600z"sv}; // 1, 2, 3 and 4 bytes in UTF-8
-        const Memory::BLOB kMixedUTF8_{as_bytes (span{u8"a\u00e9\u20ac\U0001F600z"sv})};
-        for (size_t bufSize : {1, 2, 3, 4, 5, 7, 1024}) {
-            InputStream::Ptr<byte> mixedIn = TextToBinary::Reader::New (IterableToInputStream::New<Character> (kMixed_));
-            Memory::BLOB           got;
-            for (span<byte> r; not(r = mixedIn.ReadBlocking (span{buf, bufSize})).empty ();) {
-                got = got + Memory::BLOB{r};
-            }
-            EXPECT_EQ (got, kMixedUTF8_) << bufSize;
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, SharedMemoryStream_Doc_Example_Test8)
-    {
-        using namespace Execution;
-        SharedMemoryStream::Ptr<unsigned int> pipe = SharedMemoryStream::New<unsigned int> ();
-        unsigned                              sum{};
-        static constexpr unsigned int         kStartWith{1};
-        static constexpr unsigned int         kUpToInclusive_{1000};
-        Thread::Ptr                           consumer = Thread::New (
-            [&] () {
-                while (auto o = pipe.ReadBlocking ()) {
-                    sum += *o;
-                }
-            },
-            Thread::eAutoStart);
-        Thread::Ptr producer = Thread::New (
-            [&] () {
-                for (unsigned int i = kStartWith; i <= kUpToInclusive_; ++i) {
-                    pipe.Write (i);
-                };
-                pipe.CloseWrite (); // critical or consumer hangs on final read
-            },
-            Thread::eAutoStart);
-        Thread::WaitForDone ({consumer, producer});
-        Assert (sum == (1 + kUpToInclusive_) * (kUpToInclusive_ - 1 + 1) / 2); // not a race
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, Streams_Copy_Test9)
-    {
-        using Characters::Character;
-        using Characters::String;
-        MemoryStream::Ptr<Character> in = MemoryStream::New<Character> ();
-        in << "abc";
-        EXPECT_TRUE (in.As<String> () == "abc");
-
-        MemoryStream::Ptr<Character> out = MemoryStream::New<Character> ();
-        Streams::CopyAll<Character> (in, out);
-        EXPECT_TRUE (out.As<String> () == "abc");
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, IOStreamSeekBug)
-    {
-        // short input stream caused issue with BinaryToText::Reader reading BOM, setting EOF/Fail flag which seek back didn't clear
-        {
-            stringstream tmp;
-            tmp << "3";
-            auto in = Streams::iostream::InputStreamFromStdIStream::New<byte> (tmp);
-
-            auto r = in.ReadAll ();
-            EXPECT_EQ (r.size (), 1u);
-        }
-        {
-            stringstream tmp;
-            tmp << "3";
-            auto inb = Streams::iostream::InputStreamFromStdIStream::New<byte> (tmp);
-            auto in  = BinaryToText::Reader::New (inb, SeekableFlag::eSeekable);
-            auto r   = in.ReadAll ();
-            EXPECT_EQ (r.size (), 1u);
-        }
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, TextReaderBug)
-    {
-        Debug::TraceContextBumper ctx{"TextReaderBug"};
-        {
-            constexpr unsigned char TESTOUT_UTF16[] = {0x50, 0x00, 0x72, 0x00, 0x61, 0x00, 0x61, 0x00, 0x74, 0x00, 0x20, 0x00, 0x36,
-                                                       0x00, 0x2e, 0x00, 0x34, 0x00, 0x2e, 0x00, 0x32, 0x00, 0x33, 0x00, 0x20, 0x00,
-                                                       0x28, 0x00, 0x4f, 0x00, 0x63, 0x00, 0x74, 0x00, 0x6f, 0x00, 0x62, 0x00, 0x65,
-                                                       0x00, 0x72, 0x00, 0x20, 0x00, 0x32, 0x00, 0x37, 0x00, 0x20, 0x00, 0x32, 0x00,
-                                                       0x30, 0x00, 0x32, 0x00, 0x34, 0x00, 0x29, 0x00, 0x0d, 0x00, 0x0a, 0x00};
-            auto tr = Streams::BinaryToText::Reader::New (Memory::BLOB{span{TESTOUT_UTF16}}, Characters::UnicodeExternalEncodings::eUTF16_LE);
-            auto s = tr.ReadAll ();
-            // Triggered TWO bugs - the CodeCvt.inl - r.fSourceConsumed * sizeof (SERIALIZED_CHAR_T) issue, and
-            // a Bug with BLOB stream code (BLOB :: As<binarystream> () needs to hold onto shared_ptr refcnt of BLOB
-            // cuz in above test - it goes out of scope while STREAM still in use.
-            EXPECT_EQ (s, "Praat 6.4.23 (October 27 2024)\r\n");
-        }
-    }
-}
-namespace {
-    constexpr char   kABCs_[]  = "abcdefghijklmnopqrstuvwxyz";
-    constexpr size_t kABCsLen_ = sizeof (kABCs_) - 1; // no trailing NUL
-
-    /*
-     *  ToSeekableInputStream::New () returns its argument unchanged when that argument is already
-     *  seekable, so the source stream MUST be non-seekable or none of the caching code these tests
-     *  exercise is even reached. Reads it all forward (which is what accumulates the cache), then
-     *  seeks back to the start, ready to re-read out of that cache.
-     */
-    InputStream::Ptr<byte> MkSeekableOverCachedABCs_ (stringstream& backing)
-    {
-        InputStream::Ptr<byte> nonSeekable = InputStreamFromStdIStream::New<byte> (backing, eNotSeekable);
-        EXPECT_FALSE (nonSeekable.IsSeekable ());
-        InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (nonSeekable);
-        EXPECT_TRUE (s.IsSeekable ());
-        byte   all[kABCsLen_];
-        size_t nRead = 0;
-        while (nRead < kABCsLen_) {
-            span<byte> r = s.ReadBlocking (span{all + nRead, kABCsLen_ - nRead});
-            if (r.empty ()) {
-                break;
-            }
-            nRead += r.size ();
-        }
-        EXPECT_EQ (nRead, kABCsLen_);
-        EXPECT_EQ (std::memcmp (all, kABCs_, kABCsLen_), 0);
-        EXPECT_EQ (s.GetOffset (), kABCsLen_);
-        EXPECT_EQ (s.Seek (0), 0u);
-        return s;
-    }
-
-    // Read until EOF in pieces of at most 'chunk' elements; returns the total read.
-    size_t ReadAllInPieces_ (const InputStream::Ptr<byte>& s, span<byte> into, size_t chunk)
-    {
-        size_t n = 0;
-        while (n < into.size ()) {
-            size_t want = into.size () - n;
-            if (want > chunk) {
-                want = chunk;
-            }
-            span<byte> r = s.ReadBlocking (into.subspan (n, want));
-            if (r.empty ()) {
-                break;
-            }
-            n += r.size ();
-        }
-        return n;
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_ReReadIntoLargerBuffer_)
-    {
-        Debug::TraceContextBumper ctx{"ToSeekableInputStream_ReReadIntoLargerBuffer_"};
-        // A Read must never report more elements than exist, nor read past the end of the cache to produce them.
-        stringstream           backing{kABCs_};
-        InputStream::Ptr<byte> s = MkSeekableOverCachedABCs_ (backing);
-        byte                   tooBig[kABCsLen_ * 4];
-        span<byte>             got = s.ReadBlocking (span{tooBig});
-        EXPECT_EQ (got.size (), kABCsLen_);
-        EXPECT_EQ (std::memcmp (tooBig, kABCs_, kABCsLen_), 0);
-        EXPECT_EQ (s.GetOffset (), kABCsLen_);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_ReReadIntoSmallerBuffer_)
-    {
-        Debug::TraceContextBumper ctx{"ToSeekableInputStream_ReReadIntoSmallerBuffer_"};
-        // A Read must never produce more elements than the caller asked for.
-        stringstream           backing{kABCs_};
-        InputStream::Ptr<byte> s = MkSeekableOverCachedABCs_ (backing);
-        byte                   tooSmall[4];
-        span<byte>             got = s.ReadBlocking (span{tooSmall});
-        EXPECT_EQ (got.size (), sizeof (tooSmall));
-        EXPECT_EQ (std::memcmp (tooSmall, kABCs_, sizeof (tooSmall)), 0);
-        EXPECT_EQ (s.GetOffset (), sizeof (tooSmall));
-
-        // and the rest of the cache still reads back correctly after that short read
-        byte       rest[kABCsLen_];
-        span<byte> got2 = s.ReadBlocking (span{rest});
-        EXPECT_EQ (got2.size (), kABCsLen_ - sizeof (tooSmall));
-        EXPECT_EQ (std::memcmp (rest, kABCs_ + sizeof (tooSmall), kABCsLen_ - sizeof (tooSmall)), 0);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_CanSeek_)
-    {
-        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_CanSeek_"};
-        // A stream that answers IsSeekable () true must actually support Seek ().
-        InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})));
-        EXPECT_TRUE (s.IsSeekable ());
-        byte first[10];
-        EXPECT_EQ (s.ReadBlocking (span{first}).size (), sizeof (first));
-        EXPECT_EQ (std::memcmp (first, kABCs_, sizeof (first)), 0);
-        EXPECT_EQ (s.GetOffset (), sizeof (first));
-        EXPECT_EQ (s.Seek (0), 0u);
-        EXPECT_EQ (s.GetOffset (), 0u);
-        byte again[10];
-        EXPECT_EQ (s.ReadBlocking (span{again}).size (), sizeof (again));
-        EXPECT_EQ (std::memcmp (again, first, sizeof (first)), 0);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, BufferedInputStream_UnSeekable_ReadsAndTracksOffset_)
-    {
-        Debug::TraceContextBumper ctx{"BufferedInputStream_UnSeekable_ReadsAndTracksOffset_"};
-        // The eNotSeekable rep buffers upstream reads; it must still deliver every element in
-        // order, and report the offset the CALLER is at - not how far it has pre-read upstream.
-        stringstream backing{kABCs_};
-        InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), eNotSeekable);
-        EXPECT_FALSE (s.IsSeekable ());
-        byte head[4];
-        EXPECT_EQ (s.ReadBlocking (span{head}).size (), sizeof (head));
-        EXPECT_EQ (std::memcmp (head, kABCs_, sizeof (head)), 0);
-        EXPECT_EQ (s.GetOffset (), sizeof (head));
-        // the rest, in small pieces, all served out of the one buffer already filled upstream
-        byte   rest[kABCsLen_];
-        size_t n = ReadAllInPieces_ (s, span{rest, kABCsLen_ - sizeof (head)}, 3);
-        EXPECT_EQ (n, kABCsLen_ - sizeof (head));
-        EXPECT_EQ (std::memcmp (rest, kABCs_ + sizeof (head), n), 0);
-        EXPECT_EQ (s.GetOffset (), kABCsLen_);
-        // at EOF. (IsAtEOF () is not askable here - it peeks, which needs seekability)
-        byte past[4];
-        EXPECT_TRUE (s.ReadBlocking (span{past}).empty ());
-        EXPECT_EQ (s.GetOffset (), kABCsLen_);
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_SeekPastEnd_)
-    {
-        Debug::TraceContextBumper ctx{"ToSeekableInputStream_SeekPastEnd_"};
-        // Seeking beyond the end cannot be satisfied - the wrapper can only cache what upstream
-        // actually has - so it must report that, NOT spin forever waiting for data that will
-        // never arrive.
-        stringstream           backing{kABCs_};
-        InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable));
-        EXPECT_TRUE (s.IsSeekable ());
-        EXPECT_ANY_THROW (s.Seek (kABCsLen_ * 10));
-    }
-}
-
-namespace {
-    GTEST_TEST (Foundation_Streams, iostream_WideStreams_)
-    {
-        Debug::TraceContextBumper ctx{"iostream_WideStreams_"};
-        using Characters::Character;
-        using Characters::String;
-        // A wide std stream holds UTF-16 where wchar_t is 16 bits (Windows), so the emoji - beyond the BMP - is two
-        // wchar_ts there, and one elsewhere
-        const String  kText_{U"a\U0001F600b\u00E9c"};
-        const wstring kWide_ = kText_.As<wstring> ();
-        {
-            wstringstream                              out;
-            OutputStreamFromStdOStream::Ptr<Character> w = OutputStreamFromStdOStream::New<Character> (out);
-            w.Write (kText_);
-            EXPECT_EQ (out.str (), kWide_);
-        }
-        {
-            wstringstream in{kWide_};
-            EXPECT_EQ (InputStreamFromStdIStream::New<Character> (in).ReadAll (), kText_);
-        }
-        {
-            // a Character at a time, so where wchar_t is 16 bits the emoji's two wchar_ts are split across Reads
-            wstringstream               in{kWide_};
-            InputStream::Ptr<Character> r = InputStreamFromStdIStream::New<Character> (in, eNotSeekable);
-            Characters::StringBuilder   sb;
-            while (optional<Character> c = r.ReadBlocking ()) {
-                sb << *c;
-            }
-            EXPECT_EQ (sb.str (), kText_);
-        }
-        {
-            // seekable by default - so it can be read again
-            wstringstream               in{kWide_};
-            InputStream::Ptr<Character> r = InputStreamFromStdIStream::New<Character> (in);
-            EXPECT_TRUE (r.IsSeekable ());
-            EXPECT_EQ (r.ReadAll (2), kText_.SubString (0, 2));
-            r.Seek (0);
-            EXPECT_EQ (r.ReadAll (), kText_);
-        }
-    }
-}
-
-namespace {
-    /*
-     *  A logging stream passes reads and writes to the stream it wraps, and copies what was written to one log and what was
-     *  read to the other - internally synchronized or not. Before Stroika v3.0d26 neither LoggingInputOutputStream::New
-     *  compiled.
-     */
-    GTEST_TEST (Foundation_Streams, LoggingInputOutputStream_)
-    {
-        for (Execution::InternallySynchronized is : {Execution::eNotKnownInternallySynchronized, Execution::eInternallySynchronized}) {
-            InputOutputStream::Ptr<byte> real     = SharedMemoryStream::New<byte> ();
-            MemoryStream::Ptr<byte>      readLog  = MemoryStream::New<byte> ();
-            MemoryStream::Ptr<byte>      writeLog = MemoryStream::New<byte> ();
-            InputOutputStream::Ptr<byte> logged   = LoggingInputOutputStream::New<byte> (is, real, readLog, writeLog);
-            logged.Write (as_bytes (span{"hello", 5}));
-            byte buf[5];
-            EXPECT_EQ (logged.ReadBlocking (span{buf}).size (), 5u);
-            EXPECT_EQ (writeLog.As<string> (), "hello");
-            EXPECT_EQ (readLog.As<string> (), "hello");
-        }
+        GTEST_SKIP () << "not running under valgrind, or not configured --valgrind enable";
     }
 }
 #endif
