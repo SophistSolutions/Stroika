@@ -474,8 +474,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
 
     public:
         /**
-         *  Equal when both hold the same headers: the order of lines of different names does not matter, but the order of one
-         *  name's lines does (RFC 9110, 5.3) - among Set-Cookie's lines, only the order of cookies of one name (@see CookieList).
+         *  Equal when both hold the same headers - names compared as HTTP compares them, ignoring case (kHeaderNameEqualsComparer),
+         *  values exactly. The order of lines of different names does not matter, but the order of one name's lines does
+         *  (RFC 9110, 5.3) - among Set-Cookie's lines, only the order of cookies of one name (@see CookieList).
          */
         nonvirtual bool operator== (const Headers& rhs) const;
 

@@ -43,11 +43,14 @@ namespace Stroika::Foundation::IO::Network::HTTP {
                 return kHeaderNameInOrderComparer (l.fKey, r.fKey);
             });
         };
-        using ExtrasComparer = Iterable<KeyValuePair<String, String>>::SequentialEqualsComparer<>;
+        // a line's name compared as HTTP compares names, its value exactly
+        auto sameLine = Common::DeclareEqualsComparer ([] (const KeyValuePair<String, String>& l, const KeyValuePair<String, String>& r) {
+            return kHeaderNameEqualsComparer (l.fKey, r.fKey) and l.fValue == r.fValue;
+        });
+        using ExtrasComparer = Iterable<KeyValuePair<String, String>>::SequentialEqualsComparer<decltype (sameLine)>;
         // clang-format off
         return 
-            ExtrasComparer{}(byName (fExtraHeaders_), byName (rhs.fExtraHeaders_))
-            and fCacheControl_ == rhs.fCacheControl_ 
+            fCacheControl_ == rhs.fCacheControl_ 
             and fContentLength_ == rhs.fContentLength_ 
             and fContentType_ == rhs.fContentType_ 
             and fCookieList_ == rhs.fCookieList_ 
@@ -58,6 +61,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
             and fSetCookieList_ == rhs.fSetCookieList_
             and fTransferEncoding_ == rhs.fTransferEncoding_
             and fVary_ == rhs.fVary_
+            and fExtraHeaders_.size () == rhs.fExtraHeaders_.size ()     // the other lines last: sorting them is the costly part
+            and ExtrasComparer{sameLine}(byName (fExtraHeaders_), byName (rhs.fExtraHeaders_))
             ;
         // clang-format on
     }

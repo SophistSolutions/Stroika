@@ -471,6 +471,20 @@ namespace {
         EXPECT_EQ (h.LookupAll ("Cookie"sv), (Sequence<String>{"a=1; b=2"}));
         EXPECT_EQ ((h.As<Sequence<KeyValuePair<String, String>>> ().Where ([] (const auto& l) { return l.fKey == "Cookie"sv; }).size ()), 1u);
     }
+
+    /*
+     *  Headers are equal when their lines are: a line's name compared as HTTP compares names, ignoring case (RFC 9110, 5.1),
+     *  its value exactly
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_EqualIgnoresNameCase_)
+    {
+        using Lines = Sequence<KeyValuePair<String, String>>;
+        Headers a{Lines{{"X-Zeta", "1"}, {"X-Zeta", "2"}, {"Accept", "text/html"}}};
+        EXPECT_TRUE (a == (Headers{Lines{{"accept", "text/html"}, {"x-zeta", "1"}, {"X-ZETA", "2"}}}));
+        EXPECT_FALSE (a == (Headers{Lines{{"accept", "TEXT/HTML"}, {"x-zeta", "1"}, {"X-ZETA", "2"}}})); // a value compares exactly
+        EXPECT_FALSE (a == (Headers{Lines{{"accept", "text/html"}, {"x-zeta", "2"}, {"X-ZETA", "1"}}})); // one name's lines keep their order
+        EXPECT_FALSE (a == (Headers{Lines{{"accept", "text/html"}, {"x-zeta", "1"}}}));
+    }
 }
 
 namespace {
