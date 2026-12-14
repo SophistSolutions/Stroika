@@ -1,7 +1,7 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::Containers::Private_::DataStructures::STLContainerWrapper
+//  TEST    Foundation::Containers::DataStructures::STLContainerWrapper
 ///             STATUS - ALL WRONG - REWRITE!!!!!
 #include "Stroika/Foundation/StroikaPreComp.h"
 
@@ -24,13 +24,13 @@ using namespace Stroika::Frameworks;
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Foundation_DataStructures_STLContainerWrapper, Test1)
+    GTEST_TEST (Foundation_Containers_DataStructures_STLContainerWrapper, Test1)
     {
     }
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataStructures_STLContainerWrapper, ToString)
+    GTEST_TEST (Foundation_Containers_DataStructures_STLContainerWrapper, ToString)
     {
         Debug::TraceContextBumper                        ctx{"ToString"};
         DataStructures::STLContainerWrapper<vector<int>> t;

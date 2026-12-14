@@ -3576,7 +3576,7 @@ namespace {
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Stroika_Performance_Tests, all)
+    GTEST_TEST (Foundation_PERFORMANCE, all)
     {
         RunPerformanceTests_ ();
     }

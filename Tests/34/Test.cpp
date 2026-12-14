@@ -1,7 +1,8 @@
 ﻿/*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::DataExchange::Reader/Writers(7z/CharacterDelimitedLines/INI/JSON/XML/Zip)
+//  TEST    Foundation::DataExchange::ReaderWriters
+//      (the Readers and Writers of 7z, CharacterDelimitedLines, INI, JSON, XML and Zip)
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
@@ -111,7 +112,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test1_7zArchive_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, Test1_7zArchive_)
     {
         Debug::TraceContextBumper ctx{"Test1_7zArchive_"};
         // od sample_zip.7z -t x1 -w32 | sed 's/ /,0x/g'
@@ -290,7 +291,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test2_ZipArchive_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, Test2_ZipArchive_)
     {
         Debug::TraceContextBumper ctx{"Test2_ZipArchive_"};
         // od sample_zip.zip -t x1 -w32 | sed 's/ /,0x/g'
@@ -546,7 +547,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, INI_ONLY_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, INI_ONLY_)
     {
         Debug::TraceContextBumper ctx{"INI_ONLY_::DoAll_"};
         auto                      DoBasicReader1_ = [] () {
@@ -635,7 +636,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, CharacterDelimitedLines_ONLY_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CharacterDelimitedLines_ONLY_)
     {
         Debug::TraceContextBumper ctx{"CharacterDelimitedLines_ONLY_::DoAll_"};
 
@@ -705,7 +706,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, FormURLEncoded)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, FormURLEncoded)
     {
         using namespace Memory;
         using Memory::BLOB;
@@ -746,7 +747,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_01_BasicWriterTests_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_01_BasicWriterTests_)
     {
         Debug::TraceContextBumper ctx{"JSON_ONLY_::DoAll_"};
         auto                      CheckMatchesExpected_WRITER_ = [] (const VariantValue& v, const string& expected) {
@@ -836,7 +837,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_02_BasicReaderTests_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_02_BasicReaderTests_)
     {
         auto CheckMatchesExpected_READER_ = [] (const string& v, const VariantValue& expected) {
             stringstream tmp;
@@ -916,7 +917,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_NumbersByEachParser_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_NumbersByEachParser_)
     {
         Debug::TraceContextBumper ctx{"JSON_ONLY_NumbersByEachParser_"};
         // each parser: a number with an exponent but no fraction (as Writer writes 1e-7) is not an integer, and an integer
@@ -964,7 +965,7 @@ namespace {
      *  Each parser reads an object's members in the order the document gives them, so JSON read and written back keeps its
      *  order - as JavaScript objects and Python dicts do. A key given twice reads as its last value, in its first place.
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_MemberOrderByEachParser_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_MemberOrderByEachParser_)
     {
         Debug::TraceContextBumper                       ctx{"JSON_ONLY_MemberOrderByEachParser_"};
         vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
@@ -1006,7 +1007,7 @@ namespace {
      *  A character past the BMP is escaped as its UTF-16 surrogate pair (RFC 8259, section 7), as the Writer writes it: each
      *  parser reads the two escapes as that one character. A surrogate escaped alone is no character, and does not read.
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_SurrogatePairEscapesByEachParser_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_SurrogatePairEscapesByEachParser_)
     {
         Debug::TraceContextBumper                       ctx{"JSON_ONLY_SurrogatePairEscapesByEachParser_"};
         vector<Variant::JSON::ReaderOptions::Algorithm> algorithms{Variant::JSON::eStroikaNative};
@@ -1029,7 +1030,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_03_CheckCanReadFromSmallBadSrc_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_03_CheckCanReadFromSmallBadSrc_)
     {
         auto VerifyThisStringFailsToParse_ = [] (const string& s) {
             stringstream tmp;
@@ -1055,7 +1056,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_04_CheckStringQuoting_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_04_CheckStringQuoting_)
     {
         Debug::TraceContextBumper ctx{"Test_04_CheckStringQuoting_::DoAll_"};
         auto                      CheckRoundtrip_encode_decode_unchanged = [] (const VariantValue& v) {
@@ -1102,7 +1103,7 @@ namespace {
      *  A BLOB as text - so in JSON - is base64 on one line, as RFC 4648 (section 3.1) has it unless a format says otherwise. Before
      *  Stroika v3.0d25 it had a CRLF every 76 characters, which strict readers refuse.
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_BLOBAsBase64OnOneLine_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_BLOBAsBase64OnOneLine_)
     {
         Debug::TraceContextBumper ctx{"JSON_ONLY_BLOBAsBase64OnOneLine_"};
         vector<byte>              bytes;
@@ -1119,7 +1120,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_05_ParseRegressionTest_1_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_05_ParseRegressionTest_1_)
     {
         Debug::TraceContextBumper ctx{"Test_05_ParseRegressionTest_1_::DoAll_"};
         {
@@ -1186,7 +1187,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_06_ParseRegressionTest_2_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_06_ParseRegressionTest_2_)
     {
         Debug::TraceContextBumper ctx{"Test_06_ParseRegressionTest_2_::DoAll_"};
         auto                      f = [] () {
@@ -1216,7 +1217,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_05_ParseRegressionTest_3_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_05_ParseRegressionTest_3_)
     {
         Debug::TraceContextBumper ctx{"Test_05_ParseRegressionTest_3_::DoAll_"};
         {
@@ -1239,7 +1240,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_07_ParserTestReadWriteBasictypes_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_07_ParserTestReadWriteBasictypes_)
     {
         Debug::TraceContextBumper ctx{"Test_07_ParserTestReadWriteBasictypes_::DoAll_"};
         using namespace Time;
@@ -1296,7 +1297,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSON_ONLY_Test_08_ReadEmptyStreamShouldFail__)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_08_ReadEmptyStreamShouldFail__)
     {
         Debug::TraceContextBumper ctx{"Test_08_ReadEmptyStreamShouldFail_::DoAll_"};
         try {
@@ -1310,7 +1311,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONONLY_Test_09_ReadWriteNANShouldNotFail_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSONONLY_Test_09_ReadWriteNANShouldNotFail_)
     {
         Debug::TraceContextBumper ctx{"Test_09_ReadWriteNANShouldNotFail_::DoAll_"};
         auto                      CheckRoundtrip_encode_decode_unchanged = [] (const VariantValue& v) {
@@ -1336,7 +1337,7 @@ namespace {
     /*
      *  This section is for using the direct - XML-only APIs, and verifying the results look like good XML
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Writer;
@@ -1456,7 +1457,7 @@ namespace {
      *  A Binding - what a schema of someone else's needs, and the default shape cannot say: an attribute rather than an
      *  element, a namespace, a name of its own, and an order of its own (a VariantValue object has none; XML cares).
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_Binding_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_Binding_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Writer;
@@ -1641,7 +1642,7 @@ namespace {
      *  Variant::XML::Reader - the Writer's inverse: what it wrote reads back, allowing that XML says nothing of types, so every
      *  leaf reads as a String (VariantValue::As, and so ObjectVariantMapper::ToObject, coerce).
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_RoundTrip_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_RoundTrip_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Reader;
@@ -2069,7 +2070,7 @@ namespace {
         }
     };
 
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_CompleteBinding_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_CompleteBinding_)
     {
         using DataExchange::Variant::XML::Reader;
         using DataExchange::Variant::XML::Writer;
@@ -2353,7 +2354,7 @@ namespace {
     /*
      *  Variant::XML::Reader::Options: which provider's parser reads, and a schema the document must hold to
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_ReaderOptions_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_ReaderOptions_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Reader;
@@ -2394,7 +2395,7 @@ namespace {
      *  Variant::XML::Reader::Options::fLenient: what the Binding cannot hold is passed over, not thrown - each case here
      *  refused reading strictly, and read leniently as the option says
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_ReaderLenient_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_ReaderLenient_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Reader;
@@ -2449,7 +2450,7 @@ namespace {
      *  spelled each one - so it must spell each as a parser reads it back - and a character XML 1.0 cannot hold at all, the
      *  Writer throws on, rather than write a document no parser reads
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_RoundTripCharacters_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_RoundTripCharacters_)
     {
         using DataExchange::Variant::XML::Binding;
         using DataExchange::Variant::XML::Reader;
@@ -2501,7 +2502,7 @@ namespace {
      *  Read with no Binding, an element's members are in the order the document gives them - so a document read and written
      *  back keeps its order
      */
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, XML_ONLY_MemberOrder_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, XML_ONLY_MemberOrder_)
     {
         using DataExchange::Variant::XML::Reader;
         using DataExchange::Variant::XML::Writer;
@@ -2540,7 +2541,7 @@ namespace {
             EXPECT_EQ (v, vrt);
         }
     }
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Test3_VariantValue)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, Test3_VariantValue)
     {
         using Characters::String;
         {
@@ -2562,7 +2563,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, ValueReaderReadFromString)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, ValueReaderReadFromString)
     {
         using Characters::Character;
         using Characters::String;
@@ -2580,7 +2581,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, CompressionTests_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_)
     {
         if constexpr (not Compression::Deflate::kSupported) {
             SkipTestPart ("Deflate not built in");
@@ -2634,7 +2635,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, Write2JSONSThenRead2JSONsWithSharedStream_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, Write2JSONSThenRead2JSONsWithSharedStream_)
     {
         static VariantValue kTestVariant_{Mapping<String, VariantValue>{pair<String, VariantValue>{"a", 3}, pair<String, VariantValue>{"b", 99}}};
         auto WriteJSON_ = [] (const Streams::OutputStream::Ptr<byte>& out) {
@@ -2668,7 +2669,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONWriterNumberPrecision)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSONWriterNumberPrecision)
     {
         {
             Variant::JSON::Writer w{};
@@ -2688,7 +2689,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONWriterLargeDocument_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSONWriterLargeDocument_)
     {
         // A document many times the size of the pieces the Writer writes in: the same text to a byte stream as to a Character
         // stream - each non-ASCII character whole, wherever a piece ends. And each parser reads it back: written again, the
@@ -2722,7 +2723,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, ReadAsBLOBVsReadAsString_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, ReadAsBLOBVsReadAsString_)
     {
         using namespace Characters::Literals;
         using namespace Memory::Literals;
@@ -2757,7 +2758,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONPointer_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSONPointer_)
     {
         using namespace Characters::Literals;
         using namespace Memory::Literals;
@@ -2789,7 +2790,7 @@ namespace {
     }
 }
 namespace {
-    GTEST_TEST (Foundation_Foundation_DataExchange_Reader_Writers, JSONPPatch1_)
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSONPPatch1_)
     {
         using namespace Memory::Literals;
         // test case from https://datatracker.ietf.org/doc/html/rfc6901

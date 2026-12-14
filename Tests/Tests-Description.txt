@@ -31,7 +31,7 @@
 [31]	Foundation::Containers::Stack
 [32]	Foundation::Containers::STL
 [33]	Foundation::Cryptography
-[34]	Foundation::DataExchange::Reader/Writers
+[34]	Foundation::DataExchange::ReaderWriters
 [35]	Foundation::DataExchange::ObjectVariantMapper
 [36]	Foundation::DataExchange::XML
 [37]	Foundation::DataExchange::Other
@@ -45,7 +45,7 @@
 [45]	Foundation::IO::Network
 [46]	Foundation::IO::Network::HTTP
 [47]	Foundation::IO::Network::Transfer
-[48]	Foundation::IO::Other
+[48]	Foundation::IO::FileSystem
 [49]	Foundation::Math
 [50]	Foundation::Memory
 [51]	Foundation::Streams

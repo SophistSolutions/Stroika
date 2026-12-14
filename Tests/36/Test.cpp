@@ -1,7 +1,7 @@
 ﻿/*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::DataExchangeFormat::XML
+//  TEST    Foundation::DataExchange::XML
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstdio>

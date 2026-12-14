@@ -30,7 +30,7 @@ using Test::ArchtypeClasses::OnlyCopyableMoveableAndTotallyOrdered;
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, Test1)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, Test1)
     {
         DataStructures::DoublyLinkedList<size_t> someLL;
         constexpr size_t                         kBigSize = 1001;
@@ -84,7 +84,7 @@ namespace {
         EXPECT_TRUE (someLL.GetAt (100) == 6);
     }
 
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, Test2)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, Test2)
     {
         DataStructures::DoublyLinkedList<OnlyCopyableMoveableAndTotallyOrdered> someLL;
         const size_t                                                            kBigSize = 1000;
@@ -179,7 +179,7 @@ namespace {
     {
         return vector<T>{l.begin (), l.end ()};
     }
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, Remove_by_value_maintains_backlinks_and_tail)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, Remove_by_value_maintains_backlinks_and_tail)
     {
         Debug::TraceContextBumper ctx{"Remove_by_value_maintains_backlinks_and_tail"};
         using LL = DataStructures::DoublyLinkedList<int>;
@@ -222,7 +222,7 @@ namespace {
             EXPECT_EQ (0u, e.size ());
         }
     }
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, operator_assign)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, operator_assign)
     {
         Debug::TraceContextBumper ctx{"operator_assign"};
         using LL = DataStructures::DoublyLinkedList<int>;
@@ -251,7 +251,7 @@ namespace {
      *  Link_ holds a T BY VALUE, so a Link_ that leaked is a T that was never destroyed - which is what
      *  CopyableWithThrowingCopyCTOR::sLiveCount sees.
      */
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, copy_CTOR_does_not_leak_when_element_copy_throws)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, copy_CTOR_does_not_leak_when_element_copy_throws)
     {
         Debug::TraceContextBumper ctx{"copy_CTOR_does_not_leak_when_element_copy_throws"};
         using T  = CopyableWithThrowingCopyCTOR;
@@ -270,7 +270,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataStructures_DoublyLinkedList, ToString)
+    GTEST_TEST (Foundation_Containers_DataStructures_DoublyLinkedList, ToString)
     {
         Debug::TraceContextBumper             ctx{"ToString"};
         DataStructures::DoublyLinkedList<int> t;

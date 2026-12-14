@@ -41,7 +41,7 @@ using Test::ArchtypeClasses::OnlyDefaultConstructibleAndMoveable;
 
 #if qStroika_HasComponent_googletest
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test1_Optional_)
+    GTEST_TEST (Foundation_Memory, Test1_Optional_)
     {
         {
             using Characters::String;
@@ -127,7 +127,7 @@ namespace {
             EXPECT_TRUE (optional<int>{-9999} > optional<int>{});
         }
     }
-    GTEST_TEST (Foundation_Memory_, Optional_Monadic_)
+    GTEST_TEST (Foundation_Memory, Optional_Monadic_)
     {
         // std::optional's own and_then/or_else/transform where the library has them, else Stroika's - same results either way
         const optional<int> kSome{3};
@@ -157,7 +157,7 @@ namespace {
      *  NullCoalesce returns a value - a copy, or moved out of a temporary optional - never a reference into its arguments: so it is
      *  safe given a temporary, and given a default of another type (#1327)
      */
-    GTEST_TEST (Foundation_Memory_, NullCoalesce_)
+    GTEST_TEST (Foundation_Memory, NullCoalesce_)
     {
         Debug::TraceContextBumper ctx{"{}::NullCoalesce_"};
         // a default of another type: the int 1024 becomes the optional's uint64_t
@@ -188,7 +188,7 @@ namespace {
         static_assert (not ICanNullCoalesce_<const char*, char>);
     }
 
-    GTEST_TEST (Foundation_Memory_, Test2_SharedByValue)
+    GTEST_TEST (Foundation_Memory, Test2_SharedByValue)
     {
         using Memory::BLOB;
         // par Example Usage from doc header
@@ -199,7 +199,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test_4_Optional_Of_Mapping_Copy_Problem_)
+    GTEST_TEST (Foundation_Memory, Test_4_Optional_Of_Mapping_Copy_Problem_)
     {
         using namespace Stroika::Foundation::Memory;
         using namespace Stroika::Foundation::Containers;
@@ -221,7 +221,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, MakeSpan_BWA_)
+    GTEST_TEST (Foundation_Memory, MakeSpan_BWA_)
     {
         // a span of the 3 bools, not of the 2 values p and 3 - which braces made, with the C++26 draft's span (initializer_list)
         static constexpr bool kBools[] = {true, false, true};
@@ -234,7 +234,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test_6_Bits_)
+    GTEST_TEST (Foundation_Memory, Test_6_Bits_)
     {
         //TEST now if compiler bug gone and works... --LGP 2024-05-25
         //
@@ -280,7 +280,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test_7_BLOB_)
+    GTEST_TEST (Foundation_Memory, Test_7_BLOB_)
     {
         {
             vector<uint8_t> b  = {1, 2, 3, 4, 5};
@@ -390,7 +390,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, TestInlineBuffer)
+    GTEST_TEST (Foundation_Memory, TestInlineBuffer)
     {
         Debug::TraceContextBumper ctx{"TestInlineBuffer"};
         {
@@ -465,7 +465,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, InlineBufferFromSinglePassIterator_)
+    GTEST_TEST (Foundation_Memory, InlineBufferFromSinglePassIterator_)
     {
         Debug::TraceContextBumper ctx{"InlineBufferFromSinglePassIterator_"};
         // reading a single-pass iterator consumes it - so it cannot be walked once to count and again to copy
@@ -476,7 +476,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test9b_StackBuffer_)
+    GTEST_TEST (Foundation_Memory, Test9b_StackBuffer_)
     {
         {
             StackBuffer<int> x0{0};
@@ -499,7 +499,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test10_OptionalSelfAssign_)
+    GTEST_TEST (Foundation_Memory, Test10_OptionalSelfAssign_)
     {
         {
             DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wself-assign-overloaded\""); // explicitly assigning value of variable ... to itself
@@ -550,10 +550,10 @@ namespace {
             }
 
         private:
-            FRIEND_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_);
+            FRIEND_TEST (Foundation_Memory, Test11_ObjectFieldUtilities_);
         };
     }
-    GTEST_TEST (Foundation_Memory_, Test11_ObjectFieldUtilities_)
+    GTEST_TEST (Foundation_Memory, Test11_ObjectFieldUtilities_)
     {
         {
             EXPECT_EQ (OffsetOf (&Private_::X1::a), 0u);
@@ -592,7 +592,7 @@ namespace {
         int firstName{};
         int lastName{};
     };
-    GTEST_TEST (Foundation_Memory_, Test12_OffsetOf_)
+    GTEST_TEST (Foundation_Memory, Test12_OffsetOf_)
     {
         {
             [[maybe_unused]] size_t kOffset_ = OffsetOf (&Person::lastName);
@@ -607,7 +607,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Test13_Resize_)
+    GTEST_TEST (Foundation_Memory, Test13_Resize_)
     {
         size_t           currentCapacity = 0;
         unsigned int     countOfReallocCopies{};
@@ -676,7 +676,7 @@ namespace {
         DISABLE_COMPILER_MSC_WARNING_END (4121);
     }
 
-    GTEST_TEST (Foundation_Memory_, Test14_OffsetOf_)
+    GTEST_TEST (Foundation_Memory, Test14_OffsetOf_)
     {
         using namespace Private_;
         // no constructor, default aligning
@@ -723,7 +723,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, Span_)
+    GTEST_TEST (Foundation_Memory, Span_)
     {
         Debug::TraceContextBumper ctx{"Span_"};
         {
@@ -737,7 +737,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, CompareBytes_)
+    GTEST_TEST (Foundation_Memory, CompareBytes_)
     {
         Debug::TraceContextBumper ctx{"CompareBytes_"};
         // CompareBytes has a compile-time implementation and a run-time one (memcmp) - check both, and that bytes compare unsigned
@@ -766,7 +766,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Memory_, InlineBufferZeroPreDefined_)
+    GTEST_TEST (Foundation_Memory, InlineBufferZeroPreDefined_)
     {
         Debug::TraceContextBumper ctx{"InlineBufferZeroPreDefined_"};
         InlineBuffer<int, 0>      x{};
@@ -779,7 +779,7 @@ namespace {
     struct BlockAllocatedObject_ : UseBlockAllocationIfAppropriate<BlockAllocatedObject_> {
         int fValue{1};
     };
-    GTEST_TEST (Foundation_Memory_, AddressSanitizerSeesBlockAllocatedUseAfterFree_)
+    GTEST_TEST (Foundation_Memory, AddressSanitizerSeesBlockAllocatedUseAfterFree_)
     {
         Debug::TraceContextBumper ctx{"AddressSanitizerSeesBlockAllocatedUseAfterFree_"};
         // a block-allocated object - most String and container reps - read after it is freed, or freed twice: ASan reports
@@ -809,7 +809,7 @@ namespace {
             GTEST_SKIP () << "not built with the address sanitizer";
         }
     }
-    GTEST_TEST (Foundation_Memory_, ValgrindSeesBlockAllocatedUseAfterFree_)
+    GTEST_TEST (Foundation_Memory, ValgrindSeesBlockAllocatedUseAfterFree_)
     {
         Debug::TraceContextBumper ctx{"ValgrindSeesBlockAllocatedUseAfterFree_"};
 #if qStroika_FeatureSupported_Valgrind

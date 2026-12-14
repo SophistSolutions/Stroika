@@ -416,7 +416,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataStructures_LockFree, all)
+    GTEST_TEST (Foundation_Containers_DataStructures_LockFree, all)
     {
         forward_list_tests_::test_all ();
     }

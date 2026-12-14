@@ -212,7 +212,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
      *      \endcode
      *
      *  \par Example Usage2
-     *      @see T3_SAXObjectReader_ReadDown2Sample_ in RegressionTest 'Foundation::DataExchangeFormat::XML::SaxParser'
+     *      @see T3_SAXObjectReader_ReadDown2Sample_ in RegressionTest 'Foundation::DataExchange::XML'
      *
      *      \code
      *          .. start with the types and mapper from Example 1, and add

@@ -74,7 +74,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, AsyncRunAll_)
+    GTEST_TEST (Foundation_Execution_Other, AsyncRunAll_)
     {
         Debug::TraceContextBumper ctx{"AsyncRunAll_"};
 #if !qCompilerAndStdLib_tsubst_pack_expansion_Buggy
@@ -111,7 +111,7 @@ namespace {
     DISABLE_COMPILER_MSC_WARNING_START (4996);
     DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
     DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
-    GTEST_TEST (Foundation_Execution, Function_)
+    GTEST_TEST (Foundation_Execution_Other, Function_)
     {
         Debug::TraceContextBumper ctx{"Function_"};
         // Make sure Function<> works as well as std::function
@@ -148,7 +148,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, CommandLine_)
+    GTEST_TEST (Foundation_Execution_Other, CommandLine_)
     {
         Debug::TraceContextBumper ctx{"CommandLine_"};
 #if qStroika_Platform_POSIX
@@ -205,7 +205,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, CommandLineApplyOptions_)
+    GTEST_TEST (Foundation_Execution_Other, CommandLineApplyOptions_)
     {
         Debug::TraceContextBumper ctx{"CommandLineApplyOptions_"};
         using StandardCommandLineOptions::kHelp;
@@ -494,7 +494,7 @@ namespace {
         }
         Common::StroikaNaming EnumNamingRule (Level); // "Error", "Warning", "Info"
     }
-    GTEST_TEST (Foundation_Execution, CommandLineEnumArgument_)
+    GTEST_TEST (Foundation_Execution_Other, CommandLineEnumArgument_)
     {
         Debug::TraceContextBumper ctx{"CommandLineEnumArgument_"};
         using CommandLineEnum_::Level;
@@ -532,7 +532,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, CommandLineFromMain_)
+    GTEST_TEST (Foundation_Execution_Other, CommandLineFromMain_)
     {
         Debug::TraceContextBumper ctx{"CommandLineFromMain_"};
         // main's own arguments reach a CommandLine whole (#1267): so run this program again, with an argument no narrow code
@@ -543,7 +543,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, IsAddressReadOnlyApplicationLifetime_)
+    GTEST_TEST (Foundation_Execution_Other, IsAddressReadOnlyApplicationLifetime_)
     {
         Debug::TraceContextBumper ctx{"IsAddressReadOnlyApplicationLifetime_"};
         static const char         kStaticConst[] = "static const";
@@ -574,7 +574,7 @@ namespace {
     template <typename F>
     concept IFinallyTakes_ = requires (F f) { Finally (std::move (f)); };
 
-    GTEST_TEST (Foundation_Execution, Finally)
+    GTEST_TEST (Foundation_Execution_Other, Finally)
     {
         Debug::TraceContextBumper ctx{"Finally"};
         {
@@ -646,7 +646,7 @@ namespace {
         }
 
     }
-    GTEST_TEST (Foundation_Execution, ConstantProperty_)
+    GTEST_TEST (Foundation_Execution_Other, ConstantProperty_)
     {
         Debug::TraceContextBumper ctx{"ConstantProperty_"};
         using namespace Test4_ConstantProperty_;
@@ -734,7 +734,7 @@ namespace {
             }
         }
     }
-    GTEST_TEST (Foundation_Execution, ModuleGetterSetter_)
+    GTEST_TEST (Foundation_Execution_Other, ModuleGetterSetter_)
     {
         Debug::TraceContextBumper ctx{"ModuleGetterSetter_"};
         using namespace Test5_ModuleGetterSetter_;
@@ -746,7 +746,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, Environment)
+    GTEST_TEST (Foundation_Execution_Other, Environment)
     {
         Debug::TraceContextBumper ctx{"Environment"};
         Mapping<String, String>   env = Execution::kEnvironment;
@@ -761,7 +761,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, CPUAffinity)
+    GTEST_TEST (Foundation_Execution_Other, CPUAffinity)
     {
         Debug::TraceContextBumper ctx{"CPUAffinity"};
         /*
@@ -817,7 +817,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, ThrowIfNullCheck)
+    GTEST_TEST (Foundation_Execution_Other, ThrowIfNullCheck)
     {
         Debug::TraceContextBumper ctx{"ThrowIfNullCheck"};
         auto                      throwFailureCalls = [] () -> void {
@@ -837,7 +837,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Execution, kInnerOuterExceptionStackHandlingWhile)
+    GTEST_TEST (Foundation_Execution_Other, kInnerOuterExceptionStackHandlingWhile)
     {
         Debug::TraceContextBumper     ctx{"kInnerOuterExceptionStackHandlingWhile"};
         constexpr Execution::Activity kActivityOuter_{"OUTER"sv};
@@ -858,7 +858,7 @@ namespace {
      *  An IntervalTimer removed - its Adder destroyed - while its callback runs: once removed, the callback is not running, and
      *  it is never called again.
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_RemovedWhileRunning_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_RemovedWhileRunning_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_RemovedWhileRunning_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -887,7 +887,7 @@ namespace {
      *  forever), and is not called again. Also when it is the last timer - whose removal, before v3.0d25, stopped the timer
      *  thread: the very thread removing it.
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackRemovesItself_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_CallbackRemovesItself_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackRemovesItself_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -922,7 +922,7 @@ namespace {
      *  timers left, stopped the timer thread - waiting for it, holding the lock adding a timer takes - so the callback, on that
      *  thread, waited for the lock, and the lock's holder for the callback: a deadlock (before v3.0d25).
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_CallbackAddsAsLastOtherGoes_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_CallbackAddsAsLastOtherGoes_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_CallbackAddsAsLastOtherGoes_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -970,7 +970,7 @@ namespace {
      *  A one-shot can be removed: before it is called, so it never is; while it is called - Remove waiting for that call to end;
      *  and after, removing nothing (Remove returning false).
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_RemoveOneShot_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_RemoveOneShot_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_RemoveOneShot_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -1009,7 +1009,7 @@ namespace {
     /*
      *  An Adder given a Manager adds its timer to that one - not to Manager::sThe - and removes it from there.
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderGivenManager_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_AdderGivenManager_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_AdderGivenManager_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -1026,7 +1026,7 @@ namespace {
      *  An Adder moved into another: the one assigned to removes its own timer, and takes over the moved one's - not adding it
      *  again - which goes when the Adder now holding it does (the one moved from removes nothing).
      */
-    GTEST_TEST (Foundation_Execution, IntervalTimer_AdderMoveAssign_)
+    GTEST_TEST (Foundation_Execution_Other, IntervalTimer_AdderMoveAssign_)
     {
         Debug::TraceContextBumper         ctx{"IntervalTimer_AdderMoveAssign_"};
         IntervalTimer::Manager::Activator intervalTimerMgrActivator;
@@ -1051,7 +1051,7 @@ namespace {
      *  CallbackRegistry: each callback called in the order added; a removed one never again; one that throws stops none of
      *  the others; and an ID from another registry, or one already removed, removes nothing.
      */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_)
+    GTEST_TEST (Foundation_Execution_Other, CallbackRegistry_)
     {
         Debug::TraceContextBumper    ctx{"CallbackRegistry_"};
         CallbackRegistry<void (int)> callbacks;
@@ -1077,7 +1077,7 @@ namespace {
      *  With a callback running on another thread: Add does not wait for it; Remove does - so once Remove returns, the callback
      *  is not running, and it is never called again.
      */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_Threads_)
+    GTEST_TEST (Foundation_Execution_Other, CallbackRegistry_Threads_)
     {
         Debug::TraceContextBumper ctx{"CallbackRegistry_Threads_"};
         CallbackRegistry<void ()> callbacks;
@@ -1121,7 +1121,7 @@ namespace {
      *  A callback that removes itself does not wait for itself to finish (which would be forever), and is not called again; nor
      *  is one it removes that comes after it, in the very Call that removed it.
      */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveFromCallback_)
+    GTEST_TEST (Foundation_Execution_Other, CallbackRegistry_RemoveFromCallback_)
     {
         Debug::TraceContextBumper     ctx{"CallbackRegistry_RemoveFromCallback_"};
         CallbackRegistry<void ()>     callbacks;
@@ -1145,7 +1145,7 @@ namespace {
      *  RemoveAll waits for a callback running on another thread, and the rest of that Call calls none; called from within a
      *  callback, it does not wait for that one, and none is called again.
      */
-    GTEST_TEST (Foundation_Execution, CallbackRegistry_RemoveAll_)
+    GTEST_TEST (Foundation_Execution_Other, CallbackRegistry_RemoveAll_)
     {
         Debug::TraceContextBumper ctx{"CallbackRegistry_RemoveAll_"};
         {
@@ -1189,7 +1189,7 @@ namespace {
      *  ProgressMonitor::Updater: a subtask's task info lasts as long as its Updater - the copies handed to the code doing its
      *  work change nothing when they go
      */
-    GTEST_TEST (Foundation_Execution, ProgressMonitor_SubTaskInfo_)
+    GTEST_TEST (Foundation_Execution_Other, ProgressMonitor_SubTaskInfo_)
     {
         Debug::TraceContextBumper ctx{"ProgressMonitor_SubTaskInfo_"};
         using TaskInfo = ProgressMonitor::CurrentTaskInfo;
@@ -1215,7 +1215,7 @@ namespace {
     /*
      *  ProgressMonitor: its callbacks run holding no lock of the monitor's - so one may add another, called from the next change on
      */
-    GTEST_TEST (Foundation_Execution, ProgressMonitor_CallbackAddsCallback_)
+    GTEST_TEST (Foundation_Execution_Other, ProgressMonitor_CallbackAddsCallback_)
     {
         Debug::TraceContextBumper ctx{"ProgressMonitor_CallbackAddsCallback_"};
         atomic<unsigned int>      firstCalls{0};
@@ -1238,7 +1238,7 @@ namespace {
     /*
      *  PIDLoop: brings a simple process to its set point, then to a new one
      */
-    GTEST_TEST (Foundation_Execution, PIDLoop_)
+    GTEST_TEST (Foundation_Execution_Other, PIDLoop_)
     {
         Debug::TraceContextBumper ctx{"PIDLoop_"};
         atomic<double>            processVariable{0}; // the output moves it by its value: P = 0.5 halves the error each period
@@ -1279,7 +1279,7 @@ namespace {
     /*
      *  Logger: an appender that throws costs no other appender a message - nor, buffered, the bookkeeping thread its life
      */
-    GTEST_TEST (Foundation_Execution, Logger_AppenderThrows_)
+    GTEST_TEST (Foundation_Execution_Other, Logger_AppenderThrows_)
     {
         Logger::Activator logMgrActivator;
         auto              counter = make_shared<CountingAppender_> ();
@@ -1300,7 +1300,7 @@ namespace {
      *  Logger: SetAppenders does not wait for a Log () under way - the appender it drops may still get the message being logged -
      *  nor deadlock when an appender drops itself, from inside its Log ()
      */
-    GTEST_TEST (Foundation_Execution, Logger_AppenderDroppedWhileLogging_)
+    GTEST_TEST (Foundation_Execution_Other, Logger_AppenderDroppedWhileLogging_)
     {
         Logger::Activator logMgrActivator;
         struct BlockingAppender_ : Logger::IAppenderRep {
@@ -1345,7 +1345,7 @@ namespace {
      *  Logger: configured from several threads at once, while one logs duplicates - it neither deadlocks, nor leaves a bookkeeping
      *  thread running once it shuts down
      */
-    GTEST_TEST (Foundation_Execution, Logger_ConfiguredFromThreads_)
+    GTEST_TEST (Foundation_Execution_Other, Logger_ConfiguredFromThreads_)
     {
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
         const Containers::Set<Thread::IDType> before{Thread::GetStatistics ().fRunningThreads};

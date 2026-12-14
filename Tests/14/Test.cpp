@@ -114,7 +114,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataHyperRectangle, all)
+    GTEST_TEST (Foundation_Containers_DataHyperRectangle, all)
     {
         Test1_BasicSparseHyperCubeTest_::RunTests ();
         Test2_BasicDenseHyperCubeTest_::RunTests ();

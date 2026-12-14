@@ -1,7 +1,7 @@
 ﻿/*
 * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
 */
-//  TEST    Foundation::DataExchangeFormat::ObjectVariantMapper
+//  TEST    Foundation::DataExchange::ObjectVariantMapper
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <iostream>
@@ -917,7 +917,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, DurationPrecision)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, DurationPrecision)
     {
         Debug::TraceContextBumper ctx{"DurationPrecision"};
         using DataExchange::VariantValue;
@@ -968,7 +968,7 @@ namespace {
             bool              operator== (const Outer_&) const = default;
         };
     }
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, NestedOptionalMember)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, NestedOptionalMember)
     {
         Debug::TraceContextBumper ctx{"NestedOptionalMember"};
         using NestedOptionalMember_::Outer_;
@@ -989,7 +989,7 @@ namespace {
     /*
      *  A BLOB, mapped: base64 on one line (RFC 4648, section 3.1) - before Stroika v3.0d25 it had a CRLF every 76 characters
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, BLOBAsBase64OnOneLine_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, BLOBAsBase64OnOneLine_)
     {
         Debug::TraceContextBumper ctx{"BLOBAsBase64OnOneLine_"};
         ObjectVariantMapper       mapper;
@@ -1007,7 +1007,7 @@ namespace {
     /*
      *  A Range's bounds, mapped under the names RangeSerializerOptions gives - either or both; one not given keeps its default
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, RangeBoundNames_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, RangeBoundNames_)
     {
         Debug::TraceContextBumper ctx{"RangeBoundNames_"};
         using Traversal::Range;
@@ -1031,7 +1031,7 @@ namespace {
      *  An OptionallyZonedDateTime, mapped by default: ISO 8601 text, with its offset where its time zone is known, else none - and a
      *  ZoneNeutralDateTime, with none
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, OptionallyZonedDateTime_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, OptionallyZonedDateTime_)
     {
         Debug::TraceContextBumper ctx{"OptionallyZonedDateTime_"};
         using Time::OptionallyZonedDateTime;
@@ -1052,7 +1052,7 @@ namespace {
     /*
      *  A Math::CommonStatistics, mapped: each field it has, by name - the count among them
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, CommonStatistics_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, CommonStatistics_)
     {
         Debug::TraceContextBumper ctx{"CommonStatistics_"};
         using Math::CommonStatistics;
@@ -1072,7 +1072,7 @@ namespace {
      *  A Math::RunningStatistics, mapped - and stored, as JSON text: read back, it equals what was written, and so combines as
      *  that did - for a double, an int and a Duration, and for no values
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, RunningStatistics_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, RunningStatistics_)
     {
         Debug::TraceContextBumper ctx{"RunningStatistics_"};
         using Math::RunningStatistics;
@@ -1112,7 +1112,7 @@ namespace {
      *  did - for a double, an int and a Duration, for no values, and with Options of its own. Stored, it keeps just the buckets
      *  holding values; and what is no LogHistogram's reads as a BadFormatException.
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, LogHistogram_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, LogHistogram_)
     {
         Debug::TraceContextBumper ctx{"LogHistogram_"};
         using Math::LogHistogram;
@@ -1177,7 +1177,7 @@ namespace {
      *  not added to it - and a field absent from what is read keeps its default. Reading into a container that already holds
      *  elements replaces them too.
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, ContainerFieldsWithDefaults_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, ContainerFieldsWithDefaults_)
     {
         Debug::TraceContextBumper ctx{"ContainerFieldsWithDefaults_"};
         using IO::Network::InternetAddress;
@@ -1218,7 +1218,7 @@ namespace {
      *  A class's fields are written in the order AddClass lists them, a subclass's after its base class's - so JSON written from
      *  a struct follows its declaration - and a Range's bounds lower, then upper
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, FieldOrder_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, FieldOrder_)
     {
         Debug::TraceContextBumper ctx{"FieldOrder_"};
         using Traversal::Range;
@@ -1264,7 +1264,7 @@ namespace {
     /*
      *  A SequencedMapping is written in its order - a Mapping sorted by key - and read in the document's order
      */
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, SequencedMappingOrder_)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, SequencedMappingOrder_)
     {
         Debug::TraceContextBumper ctx{"SequencedMappingOrder_"};
         ObjectVariantMapper       mapper;
@@ -1280,7 +1280,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_DataExchangeFormat_ObjectVariantMapper, all)
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, all)
     {
         DoRegressionTests_BasicDataRoundtrips_1_::DoAll ();
         DoRegressionTests_SimpleMapToFromJSON_2_ ();

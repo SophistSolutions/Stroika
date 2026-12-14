@@ -1,7 +1,7 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-//  TEST    Foundation::IO::Other
+//  TEST    Foundation::IO::FileSystem
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstdlib>
