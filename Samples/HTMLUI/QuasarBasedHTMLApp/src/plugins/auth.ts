@@ -407,11 +407,14 @@ class AuthService {
                 // console.log('configuration=', configuration);
                 // revoke the token(s) - really only need todo to refresh token OR the access token since doing for refresh token should automatically do both
                 const revocationHandler = new BaseTokenRequestHandler(new FetchRequestor());
-                await revocationHandler.performRevokeTokenRequest(configuration, new RevokeTokenRequest({
-                    token: tokens2Revoke.refreshToken!,
-                    client_id: oauthConfig.clientId,
-                    // client_secret: oauthConfig.clientSecret
-                }));
+                // a refresh token is optional (not every login yields one): revoke it only if there is one
+                if (tokens2Revoke.refreshToken) {
+                    await revocationHandler.performRevokeTokenRequest(configuration, new RevokeTokenRequest({
+                        token: tokens2Revoke.refreshToken,
+                        client_id: oauthConfig.clientId,
+                        // client_secret: oauthConfig.clientSecret
+                    }));
+                }
                 await revocationHandler.performRevokeTokenRequest(configuration, new RevokeTokenRequest({
                     token: tokens2Revoke.accessToken,
                     client_id: oauthConfig.clientId,
