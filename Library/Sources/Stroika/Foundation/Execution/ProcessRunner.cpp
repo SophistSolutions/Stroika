@@ -607,17 +607,14 @@ ProcessRunner::ProcessRunner (const String& commandLine, const Options& o)
 }
 
 void ProcessRunner::Run (const InputStream::Ptr<byte>& in, const OutputStream::Ptr<byte>& out, const OutputStream::Ptr<byte>& error,
-                         Time::DurationSeconds timeout)
+                         Time::DurationSeconds timeout) const
 {
     TraceContextBumper ctx{"ProcessRunner::Run"};
     Require (not fOptions_.fDetached);
     auto            activity = LazyEvalActivity ([this] () -> String { return "running '{}'"_f(this->GetCommandLine ()); });
     DeclareActivity currentActivity{&activity};
     if (timeout == Time::kInfinity) {
-        fStdIn_                 = in;
-        fStdOut_                = out;
-        fStdErr_                = error;
-        auto [runable, results] = CreateDetailedRunnable_ ();
+        auto [runable, results] = CreateDetailedRunnable_ (in, out, error);
         runable (); // after runnable called, results should be ready
         results->load ().fProcessResult.value_or (ProcessResultType{}).ThrowIfFailed ();
     }
@@ -629,15 +626,15 @@ void ProcessRunner::Run (const InputStream::Ptr<byte>& in, const OutputStream::P
     }
 }
 
-void ProcessRunner::Run (optional<ProcessResultType>* processResult, ProgressMonitor::Updater /*progress*/, Time::DurationSeconds timeout)
+void ProcessRunner::Run (optional<ProcessResultType>* processResult, ProgressMonitor::Updater /*progress*/, Time::DurationSeconds timeout) const
 {
     TraceContextBumper ctx{"ProcessRunner::Run"}; //DEPREACTED API.... LOSE
     if (timeout == Time::kInfinity) {
         if (processResult == nullptr) {
-            CreateSimpleRunnable_ () ();
+            CreateSimpleRunnable_ (fStdIn_, fStdOut_, fStdErr_) ();
         }
         else {
-            auto [runnable, prDetails] = CreateDetailedRunnable_ ();
+            auto [runnable, prDetails] = CreateDetailedRunnable_ (fStdIn_, fStdOut_, fStdErr_);
 #if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
             auto                    pd2     = prDetails;
             [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { *processResult = pd2->load ().fProcessResult; });
@@ -649,11 +646,11 @@ void ProcessRunner::Run (optional<ProcessResultType>* processResult, ProgressMon
     }
     else {
         if (processResult == nullptr) {
-            Thread::Ptr t = Thread::New (CreateSimpleRunnable_ (), Thread::eAutoStart, "ProcessRunner thread"_k);
+            Thread::Ptr t = Thread::New (CreateSimpleRunnable_ (fStdIn_, fStdOut_, fStdErr_), Thread::eAutoStart, "ProcessRunner thread"_k);
             t.Join (timeout);
         }
         else {
-            auto [runnable, prDetails] = CreateDetailedRunnable_ ();
+            auto [runnable, prDetails] = CreateDetailedRunnable_ (fStdIn_, fStdOut_, fStdErr_);
 #if qCompilerAndStdLib_NamedAutoLocalBindingNotCapturable_Buggy
             auto                    pd2     = prDetails;
             [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { *processResult = pd2->load ().fProcessResult; });
@@ -666,12 +663,12 @@ void ProcessRunner::Run (optional<ProcessResultType>* processResult, ProgressMon
     }
 }
 
-auto ProcessRunner::Run (const String& cmdStdInValue, const StringOptions& stringOpts, Time::DurationSeconds timeout) -> tuple<String, String>
+auto ProcessRunner::Run (const String& cmdStdInValue, const StringOptions& stringOpts, Time::DurationSeconds timeout) const -> tuple<String, String>
 {
-    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-    MemoryStream::Ptr<byte>                           useStdIn  = MemoryStream::New<byte> ();
-    MemoryStream::Ptr<byte>                           useStdOut = MemoryStream::New<byte> ();
-    MemoryStream::Ptr<byte>                           useStdErr = MemoryStream::New<byte> ();
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    MemoryStream::Ptr<byte>                          useStdIn  = MemoryStream::New<byte> ();
+    MemoryStream::Ptr<byte>                          useStdOut = MemoryStream::New<byte> ();
+    MemoryStream::Ptr<byte>                          useStdErr = MemoryStream::New<byte> ();
 
     auto mkReadStream = [&] (const InputStream::Ptr<byte>& readFromBinStrm) {
         return stringOpts.fInputCodeCvt ? BinaryToText::Reader::New (readFromBinStrm, *stringOpts.fInputCodeCvt)
@@ -712,17 +709,14 @@ auto ProcessRunner::Run (const String& cmdStdInValue, const StringOptions& strin
 }
 
 ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (const InputStream::Ptr<byte>& in, const OutputStream::Ptr<byte>& out,
-                                                                 const OutputStream::Ptr<byte>& error)
+                                                                 const OutputStream::Ptr<byte>& error) const
 {
     TraceContextBumper ctx{"ProcessRunner::RunInBackground"};
     if (fOptions_.fDetached) {
         Require (in == nullptr and out == nullptr and error == nullptr); // may lift this restriction in future releases --LGP 2026-01-16
     }
-    this->fStdIn_  = in;
-    this->fStdOut_ = out;
-    this->fStdErr_ = error;
     BackgroundProcess result;
-    auto [runnable, prDetails]          = CreateDetailedRunnable_ ();
+    auto [runnable, prDetails]          = CreateDetailedRunnable_ (in, out, error);
     result.fRep_->fDetailedRunnableRep_ = prDetails;
     if (fOptions_.fDetached) {
         runnable ();
@@ -733,11 +727,11 @@ ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (const InputStre
     return result;
 }
 
-ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (ProgressMonitor::Updater /*progress*/)
+ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (ProgressMonitor::Updater /*progress*/) const
 {
     TraceContextBumper ctx{"ProcessRunner::RunInBackground"}; // DEPRECATED OVERLOAD
     BackgroundProcess  result;
-    auto [runnable, prDetails]          = CreateDetailedRunnable_ ();
+    auto [runnable, prDetails]          = CreateDetailedRunnable_ (fStdIn_, fStdOut_, fStdErr_);
     result.fRep_->fDetailedRunnableRep_ = prDetails;
     if (fOptions_.fDetached) {
         runnable ();
@@ -751,7 +745,7 @@ ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (ProgressMonitor
 ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (const Streams::InputStream::Ptr<byte>&    in,
                                                                  const Streams::OutputStream::Ptr<byte>&   out,
                                                                  const Streams::OutputStream::Ptr<byte>&   error,
-                                                                 [[maybe_unused]] ProgressMonitor::Updater progress)
+                                                                 [[maybe_unused]] ProgressMonitor::Updater progress) const
 {
     TraceContextBumper ctx{"ProcessRunner::RunInBackground"}; // DEPRECATED OVERLOAD
     return RunInBackground (in, out, error);
@@ -760,14 +754,14 @@ ProcessRunner::BackgroundProcess ProcessRunner::RunInBackground (const Streams::
 [[deprecated ("Since Stroika v3.0d23d")]] void ProcessRunner::Run (const Streams::InputStream::Ptr<byte>&  in,
                                                                    const Streams::OutputStream::Ptr<byte>& out,
                                                                    const Streams::OutputStream::Ptr<byte>& error,
-                                                                   ProgressMonitor::Updater /*progress*/, Time::DurationSeconds timeout)
+                                                                   ProgressMonitor::Updater /*progress*/, Time::DurationSeconds timeout) const
 {
     TraceContextBumper ctx{"ProcessRunner::Run"}; // DEPRECATED OVERLOAD
     return Run (in, out, error, timeout);
 }
 [[deprecated ("Since Stroika v3.0d23d")]] tuple<Characters::String, Characters::String>
 ProcessRunner::Run (const Characters::String& cmdStdInValue, const StringOptions& stringOpts, ProgressMonitor::Updater /*progress*/,
-                    Time::DurationSeconds timeout)
+                    Time::DurationSeconds timeout) const
 {
     TraceContextBumper ctx{"ProcessRunner::Run"}; // DEPRECATED OVERLOAD
     return Run (cmdStdInValue, stringOpts, timeout);
@@ -1680,7 +1674,8 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
 }
 #endif
 
-tuple<function<void ()>, shared_ptr<ProcessRunner::DetailedRunnableRep_>> ProcessRunner::CreateDetailedRunnable_ ()
+tuple<function<void ()>, shared_ptr<ProcessRunner::DetailedRunnableRep_>>
+ProcessRunner::CreateDetailedRunnable_ (const InputStream::Ptr<byte>& in, const OutputStream::Ptr<byte>& out, const OutputStream::Ptr<byte>& err) const
 {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     TraceContextBumper ctx{"ProcessRunner::CreateDetailedRunnable_"};
@@ -1688,7 +1683,7 @@ tuple<function<void ()>, shared_ptr<ProcessRunner::DetailedRunnableRep_>> Proces
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     auto                                             resultDetails = MakeSharedPtr<DetailedRunnableRep_> ();
     return make_tuple (
-        [resultDetails, exe = this->fExecutable_, cmdLine = this->fArgs_, options = fOptions_, in = fStdIn_, out = fStdOut_, err = fStdErr_] () {
+        [resultDetails, exe = this->fExecutable_, cmdLine = this->fArgs_, options = fOptions_, in, out, err] () {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             TraceContextBumper ctx{"ProcessRunner::CreateDetailedRunnable_::{}::Runner..."};
 #endif
@@ -1703,12 +1698,13 @@ tuple<function<void ()>, shared_ptr<ProcessRunner::DetailedRunnableRep_>> Proces
         resultDetails);
 }
 
-function<void ()> ProcessRunner::CreateSimpleRunnable_ ()
+function<void ()> ProcessRunner::CreateSimpleRunnable_ (const InputStream::Ptr<byte>& in, const OutputStream::Ptr<byte>& out,
+                                                        const OutputStream::Ptr<byte>& err) const
 {
     TraceContextBumper ctx{"ProcessRunner::CreateSimpleRunnable_"};
     Assert (not fOptions_.fDetached); // for now at least, assume detached case handled in details create runner
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-    return [exe = this->fExecutable_, cmdLine = this->fArgs_, options = fOptions_, in = fStdIn_, out = fStdOut_, err = fStdErr_] () {
+    return [exe = this->fExecutable_, cmdLine = this->fArgs_, options = fOptions_, in, out, err] () {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         TraceContextBumper ctx{"ProcessRunner::CreateSimpleRunnable_::{}::Runner..."};
 #endif

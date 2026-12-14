@@ -4,6 +4,7 @@
 //  TEST    Foundation::Execution::ProcessRunner
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <array>
 #include <cstdlib>
 #include <fstream>
 #include <functional>
@@ -279,6 +280,31 @@ namespace {
         Streams::MemoryStream::Ptr<byte> processStdOut = Streams::MemoryStream::New<byte> ();
         pr.Run (processStdIn, processStdOut);
         EXPECT_EQ (processStdOut.ReadAll (), kData_);
+    }
+}
+
+namespace {
+    // Run and RunInBackground are const: several threads may run one ProcessRunner at once, each run with its own streams
+    GTEST_TEST (Foundation_Execution_ProcessRunner, SeveralThreadsRunOneProcessRunnerAtOnce_)
+    {
+        Debug::TraceContextBumper ctx{"SeveralThreadsRunOneProcessRunnerAtOnce_"};
+        const ProcessRunner       pr{"cat"};
+        array<String, 4>          outputs;
+        Sequence<Thread::Ptr>     threads;
+        for (size_t i = 0; i < outputs.size (); ++i) {
+            threads += Thread::New ([&pr, &outputs, i] () { outputs[i] = get<0> (pr.Run ("run {}"_f(i))); }, Thread::eAutoStart);
+        }
+        const Memory::BLOB               kBackgroundData_ = Memory::BLOB::FromRaw ("run in the background");
+        Streams::MemoryStream::Ptr<byte> backgroundOut    = Streams::MemoryStream::New<byte> ();
+        ProcessRunner::BackgroundProcess bp = pr.RunInBackground (Streams::MemoryStream::New<byte> (kBackgroundData_), backgroundOut);
+        for (const Thread::Ptr& t : threads) {
+            t.Join ();
+        }
+        bp.Join ();
+        for (size_t i = 0; i < outputs.size (); ++i) {
+            EXPECT_EQ (outputs[i], "run {}"_f(i));
+        }
+        EXPECT_EQ (backgroundOut.ReadAll (), kBackgroundData_);
     }
 }
 

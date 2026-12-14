@@ -26,9 +26,6 @@
 #include "Stroika/Foundation/Execution/ProgressMonitor.h"
 
 /**
- *  TODO:
- *      @todo   After we lose DEPRECATED APIS (STREAM STUFF) - Run and RunInBackground can become const methods
- *
  *  Design Goals:
  *      o   Be able to run simple processes and capture output with little overhead, and very easy to do
  *          (like perl backticks).
@@ -95,6 +92,10 @@ namespace Stroika::Foundation::Execution {
      *
      *  \note   Historical note: the idea came from KDJ - do something like python/perl subprocess handling,
      *          as a simple portable wrapper.
+     *
+     *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
+     *          Run () and RunInBackground () are const: several threads may run one ProcessRunner at once, each run with
+     *          its own streams.
      */
     class ProcessRunner {
     public:
@@ -296,10 +297,10 @@ namespace Stroika::Foundation::Execution {
          *  @see RunInBackground
          */
         nonvirtual void Run (const Streams::InputStream::Ptr<byte>& in, const Streams::OutputStream::Ptr<byte>& out = nullptr,
-                             const Streams::OutputStream::Ptr<byte>& error = nullptr, Time::DurationSeconds timeout = Time::kInfinity);
+                             const Streams::OutputStream::Ptr<byte>& error = nullptr, Time::DurationSeconds timeout = Time::kInfinity) const;
         nonvirtual tuple<Characters::String, Characters::String> Run (const Characters::String& cmdStdInValue = ""sv,
                                                                       const StringOptions&      stringOpts    = {},
-                                                                      Time::DurationSeconds     timeout       = Time::kInfinity);
+                                                                      Time::DurationSeconds     timeout       = Time::kInfinity) const;
 
     public:
         class BackgroundProcess;
@@ -324,13 +325,14 @@ namespace Stroika::Foundation::Execution {
          */
         nonvirtual BackgroundProcess RunInBackground (const Streams::InputStream::Ptr<byte>&  in    = nullptr,
                                                       const Streams::OutputStream::Ptr<byte>& out   = nullptr,
-                                                      const Streams::OutputStream::Ptr<byte>& error = nullptr);
+                                                      const Streams::OutputStream::Ptr<byte>& error = nullptr) const;
 
     private:
         /**
          * @brief like CreateDetailedRunnable_, but doesnt track pid or result - just creates runnable to execute
          */
-        nonvirtual function<void ()> CreateSimpleRunnable_ ();
+        nonvirtual function<void ()> CreateSimpleRunnable_ (const Streams::InputStream::Ptr<byte>& in, const Streams::OutputStream::Ptr<byte>& out,
+                                                            const Streams::OutputStream::Ptr<byte>& err) const;
 
     private:
         /*
@@ -362,7 +364,9 @@ namespace Stroika::Foundation::Execution {
          *  Note the runnable holds onto shared_ptr<DetailedRunnableRep_> so it doesn't NEED to be by the caller - just hold
          *  onto it if you want to see the results.
          */
-        nonvirtual tuple<function<void ()>, shared_ptr<DetailedRunnableRep_>> CreateDetailedRunnable_ ();
+        nonvirtual tuple<function<void ()>, shared_ptr<DetailedRunnableRep_>>
+                   CreateDetailedRunnable_ (const Streams::InputStream::Ptr<byte>& in, const Streams::OutputStream::Ptr<byte>& out,
+                                            const Streams::OutputStream::Ptr<byte>& err) const;
 
     private:
 #if qStroika_Platform_POSIX
@@ -413,19 +417,19 @@ namespace Stroika::Foundation::Execution {
             this->fStdErr_ = error;
         }
         [[deprecated ("Since Stroika v3.0d12 - pass in/out/error streams(can be nullptr) to Run method instead of CTOR")]] void
-        Run (optional<ProcessResultType>* processResult, ProgressMonitor::Updater progress = nullptr, Time::DurationSeconds timeout = Time::kInfinity);
+        Run (optional<ProcessResultType>* processResult, ProgressMonitor::Updater progress = nullptr, Time::DurationSeconds timeout = Time::kInfinity) const;
         [[deprecated ("Since Stroika v3.0d12 pass in/out/error(can be nullptr) in RunInbackground() method")]] BackgroundProcess
-                                                                    RunInBackground (ProgressMonitor::Updater progress);
-        [[deprecated ("Since Stroika v3.0d23d")]] BackgroundProcess RunInBackground (const Streams::InputStream::Ptr<byte>&    in,
-                                                                                     const Streams::OutputStream::Ptr<byte>&   out,
-                                                                                     const Streams::OutputStream::Ptr<byte>&   error,
-                                                                                     [[maybe_unused]] ProgressMonitor::Updater progress);
+        RunInBackground (ProgressMonitor::Updater progress) const;
+        [[deprecated ("Since Stroika v3.0d23d")]] BackgroundProcess RunInBackground (const Streams::InputStream::Ptr<byte>&  in,
+                                                                                     const Streams::OutputStream::Ptr<byte>& out,
+                                                                                     const Streams::OutputStream::Ptr<byte>& error,
+                                                                                     [[maybe_unused]] ProgressMonitor::Updater progress) const;
         [[deprecated ("Since Stroika v3.0d23d")]] void Run (const Streams::InputStream::Ptr<byte>& in, const Streams::OutputStream::Ptr<byte>& out,
                                                             const Streams::OutputStream::Ptr<byte>& error, ProgressMonitor::Updater progress,
-                                                            Time::DurationSeconds timeout = Time::kInfinity);
+                                                            Time::DurationSeconds timeout = Time::kInfinity) const;
         [[deprecated ("Since Stroika v3.0d23d")]] tuple<Characters::String, Characters::String>
         Run (const Characters::String& cmdStdInValue, const StringOptions& stringOpts, ProgressMonitor::Updater progress,
-             Time::DurationSeconds timeout = Time::kInfinity);
+             Time::DurationSeconds timeout = Time::kInfinity) const;
         [[deprecated ("Since Stroika v3.0d12 - use GetOptions().fWorkingDirectory")]] optional<filesystem::path> GetWorkingDirectory () const;
         [[deprecated ("Since Stroika v3.0d12 - use SetOptions({.fWorkingDirectory})")]] void SetWorkingDirectory (const optional<filesystem::path>& d);
         [[deprecated ("Since Stroika v3.0d12 - pass in/out/error streams(can be nullptr) to Run method instead of CTOR")]] Streams::InputStream::Ptr<byte>
