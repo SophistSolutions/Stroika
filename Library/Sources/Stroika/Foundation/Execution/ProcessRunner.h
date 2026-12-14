@@ -29,8 +29,6 @@
  *  TODO:
  *      @todo   After we lose DEPRECATED APIS (STREAM STUFF) - Run and RunInBackground can become const methods
  *
- *      @todo   Fix POSIX version to use pipe2 and close appropriate open file descriptors (and other 'clean invoke' stuff.
- *
  *  Design Goals:
  *      o   Be able to run simple processes and capture output with little overhead, and very easy to do
  *          (like perl backticks).

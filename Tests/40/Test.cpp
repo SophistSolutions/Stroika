@@ -4,6 +4,7 @@
 //  TEST    Foundation::Execution::ProcessRunner
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cstdlib>
 #include <fstream>
 #include <functional>
 #include <iostream>
@@ -355,6 +356,29 @@ namespace {
         pr.Run (Streams::MemoryStream::New<byte> (k4MB_), nullptr, nullptr, 60s);
     }
 }
+
+#if qStroika_Platform_POSIX
+namespace {
+    // A program other code starts while a process runs - here a shell's background sleep, started by fork and exec, as system ()
+    // does - inherits none of the pipes to it: so closing the process's input still ends it. A sleep holding the write end of
+    // cat's input pipe would keep cat waiting for more until the sleep exited.
+    GTEST_TEST (Foundation_Execution_ProcessRunner, PipesNotInheritedByOtherPrograms_)
+    {
+        Debug::TraceContextBumper              ctx{"PipesNotInheritedByOtherPrograms_"};
+        Streams::SharedMemoryStream::Ptr<byte> myStdIn = Streams::SharedMemoryStream::New<byte> ();
+        ProcessRunner::BackgroundProcess       bg      = ProcessRunner{"cat"}.RunInBackground (myStdIn);
+        bg.WaitForStarted ();
+        EXPECT_EQ (std::system ("sleep 10 &"), 0);
+        myStdIn.CloseWrite ();
+        try {
+            bg.WaitForDone (5s);
+        }
+        catch (...) {
+            ADD_FAILURE () << "cat did not end with its input: another program held the pipe to it";
+        }
+    }
+}
+#endif
 
 namespace {
     GTEST_TEST (Foundation_Execution_ProcessRunner, TestFailureHandling)

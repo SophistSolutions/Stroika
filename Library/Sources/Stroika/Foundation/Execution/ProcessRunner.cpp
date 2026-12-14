@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <array>
 #include <sstream>
 #include <vector>
 
@@ -87,6 +88,26 @@ namespace {
             (void)::close (fd);
             fd = -1;
         }
+    }
+
+    /*
+     *  A new pipe's two ends, as ::pipe () gives them - read, then write - but both close-on-exec: so a program another thread
+     *  starts meanwhile (as system () or popen () do) inherits neither - one holding a pipe's write end would keep its reader from
+     *  ever seeing its end. The child given an end as its 0, 1 or 2 gets it all the same: dup2 clears the flag on the copy.
+     */
+    array<int, 2> MakePipe_ ()
+    {
+        array<int, 2> fds{};
+#if qStroika_Platform_MacOS
+        // macOS has no pipe2 (POSIX 2024; seen through 26.5): set just after, the flag narrows the window, but cannot close it.
+        // Verify, not a throw, which would leak both ends: F_SETFD fails only on a bad descriptor
+        Handle_ErrNoResultInterruption ([&] () -> int { return ::pipe (fds.data ()); });
+        Verify (::fcntl (fds[0], F_SETFD, FD_CLOEXEC) != -1);
+        Verify (::fcntl (fds[1], F_SETFD, FD_CLOEXEC) != -1);
+#else
+        Handle_ErrNoResultInterruption ([&] () -> int { return ::pipe2 (fds.data (), O_CLOEXEC); });
+#endif
+        return fds;
     }
 }
 #endif
@@ -802,9 +823,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
      *          of the pipe. pipefd[0] refers to the read end of the pipe. pipefd[1] refers to
      *          the write end of the pipe"
      */
-    int                     jStdin[2]{-1, -1};
-    int                     jStdout[2]{-1, -1};
-    int                     jStderr[2]{-1, -1};
+    array<int, 2>           jStdin{-1, -1};
+    array<int, 2>           jStdout{-1, -1};
+    array<int, 2>           jStderr{-1, -1};
     [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept {
         ::CLOSE_ (jStdin[0]);
         ::CLOSE_ (jStdin[1]);
@@ -814,7 +835,7 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
         ::CLOSE_ (jStderr[1]);
     });
     if (in) {
-        Handle_ErrNoResultInterruption ([&jStdin] () -> int { return ::pipe (jStdin); });
+        jStdin = MakePipe_ ();
 #if qStroika_Platform_MacOS
         /*
          *  POSIX has the SIGPIPE a write raises sent to the thread that wrote, which WriteRaisingNoSIGPIPE_ relies on - but macOS
@@ -825,16 +846,18 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
 #endif
     }
     else {
+        // /dev/null is not close-on-exec, unlike the pipes: another program holding it blocks nothing, and it may be this process's
+        // own 0, 1 or 2 (if closed), where a dup2 onto itself need not clear the flag
         jStdin[0] = ::open ("/dev/null", O_RDONLY);
     }
     if (out) {
-        Handle_ErrNoResultInterruption ([&jStdout] () -> int { return ::pipe (jStdout); });
+        jStdout = MakePipe_ ();
     }
     else {
         jStdout[1] = ::open ("/dev/null", O_WRONLY);
     }
     if (err) {
-        Handle_ErrNoResultInterruption ([&jStderr] () -> int { return ::pipe (jStderr); });
+        jStderr = MakePipe_ ();
     }
     else {
         jStderr[1] = ::open ("/dev/null", O_WRONLY);
