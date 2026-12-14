@@ -500,7 +500,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         optional<ContentEncodings>                       fAcceptEncodings_; // request header only
         optional<CacheControl>                           fCacheControl_;
         optional<ContentEncodings>                       fContentEncoding_;
-        optional<uint64_t> fContentLength_; // must access through property to access extended property handlers (except root getter/setter)
+        optional<uint64_t>          fContentLength_; // must access through property to access extended property handlers (except root getter/setter)
         optional<InternetMediaType> fContentType_;
         optional<CookieList>        fCookieList_; // store optional cuz often missing, and faster init
         optional<Time::DateTime>    fDate_;
