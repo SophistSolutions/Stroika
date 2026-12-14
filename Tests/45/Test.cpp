@@ -488,7 +488,7 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Caching, all)
+    GTEST_TEST (Foundation_IO_Network_HTTP, all)
     {
         Cookies_Test01_::RunAll ();
         CacheControl_Test02_::RunAll ();
