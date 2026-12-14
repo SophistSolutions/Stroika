@@ -9,6 +9,8 @@
   "scripts": {
     "dev": "quasar dev",
     "build": "quasar build",
+    "postinstall": "quasar prepare",
+    "typecheck": "vue-tsc --noEmit",
     "lint": "eslint .",
     "format": "prettier --write \"**/*.{js,ts,vue,scss,html,md,json}\" --ignore-path .gitignore",
     "test": "echo \"No test specified\" && exit 0"
@@ -37,6 +39,7 @@
     "typescript": ">=6.0.0 <6.1.0",
     "typescript-eslint": "^8.72.0",
     "vite-plugin-vue-devtools": "^8.2.1",
+    "vue-tsc": "^3.4.1",
     "workbox-build": "^7.4.1",
     "workbox-cacheable-response": "^7.4.1",
     "workbox-core": "^7.4.1",

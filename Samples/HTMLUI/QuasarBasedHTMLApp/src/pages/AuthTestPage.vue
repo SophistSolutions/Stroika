@@ -80,7 +80,7 @@ async function login() {
     try {
         await auth.login({ useProvider });
     } catch (e) {
-        alert(`Error during login: ${e?.message}`);
+        alert(`Error during login: ${(e as Error)?.message}`);
     }
 }
 
@@ -90,7 +90,7 @@ async function login() {
  */
 const expiresIn = ref("");
 function recomputeExpiresIn_() {
-    expiresIn.value = auth.authorizationTokens.value?.expiresAt?.toRelative();
+    expiresIn.value = auth.authorizationTokens.value?.expiresAt?.toRelative() ?? "";
 }
 watch(auth.authorizationTokens, () => {
     recomputeExpiresIn_();

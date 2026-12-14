@@ -1,4 +1,6 @@
-import { OperatingSystem } from '@/models/OperatingSystem';
+export interface OperatingSystem {
+  fullVersionedName: string;
+}
 
 export interface IComponent {
   URL?: string;

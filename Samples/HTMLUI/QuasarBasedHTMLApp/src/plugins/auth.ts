@@ -408,7 +408,7 @@ class AuthService {
                 // revoke the token(s) - really only need todo to refresh token OR the access token since doing for refresh token should automatically do both
                 const revocationHandler = new BaseTokenRequestHandler(new FetchRequestor());
                 await revocationHandler.performRevokeTokenRequest(configuration, new RevokeTokenRequest({
-                    token: tokens2Revoke.refreshToken,
+                    token: tokens2Revoke.refreshToken!,
                     client_id: oauthConfig.clientId,
                     // client_secret: oauthConfig.clientSecret
                 }));
@@ -517,7 +517,7 @@ class AuthService {
             extras: { 'access_type': 'offline' }    // offline to get refresh token
         });
         if (this.fForceConsentPrompt_) {
-            request.extras['prompt'] = 'consent';   // not sure when we would logically want todo this, but it appears to be needed for google to get refresh token when re-logging in
+            request.extras = { ...request.extras, prompt: 'consent' };   // not sure when we would logically want todo this, but it appears to be needed for google to get refresh token when re-logging in
         }
         const configuration = await this.fetchServiceConfiguration_()
         // make the authorization request (in the web browser - send sending urls to auth server)

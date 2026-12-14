@@ -123,8 +123,9 @@ function webServerMsg_(info: IWebServerStats, showShort: boolean): string {
 }
 function dbStatsMsg_(info: IDatabase, showShort: boolean): string {
   let msg = "";
-  if (!showShort || info.errors != 0) {
-    msg += `${info.errors} ${PluralizeNoun("error", info.errors)}; `;
+  const errors = info.errors ?? 0;
+  if (!showShort || errors != 0) {
+    msg += `${errors} ${PluralizeNoun("error", errors)}; `;
   }
   if (info.fileSize) {
     if (!showShort) {
@@ -316,7 +317,7 @@ Units 1=1 logical core">
                   <div class="col">
                     {{
                       Duration.fromISO(
-                        about.serverInfo.currentMachine.machineUptime
+                        about.serverInfo.currentMachine.machineUptime ?? ""
                       ).toHuman()
                     }}
                   </div>

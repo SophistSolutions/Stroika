@@ -57,6 +57,9 @@ ${PER_CONFIGURATION_BUILDS_DIR_}: $(PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR
 	@cd $(PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_) && npm i > ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}/NPM-Install.txt 2>&1
 	@# note - this build ignores .env file; used only for test/dev builds (maybe overwrite .env file with one form CONFIGURATION?)
 	@rm -f $(PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_).env
+	@# the Quasar build only strips the types; a type error fails the build, showing the errors
+	@$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Type checking ( log2" `$(StroikaSourceRoot)Build/Scripts/SubstituteBackVariables ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}`Typecheck.txt ") ..."
+	@cd $(PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_) && npm run typecheck > ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}/Typecheck.txt 2>&1 || (cat ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}/Typecheck.txt; exit 1)
 	@$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Building ( log2" `$(StroikaSourceRoot)Build/Scripts/SubstituteBackVariables ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}`Build.txt ") ..."
 	@cd $(PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_) && npm run build > ${PER_CONFIGURATION_THIS_INTERMEDIATEFILES_DIR_}/Build.txt 2>&1
 	@$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) Copying to `$(StroikaSourceRoot)Build/Scripts/SubstituteBackVariables ${PER_CONFIGURATION_BUILDS_DIR_}` "..."

@@ -1,4 +1,4 @@
-import { boot } from "quasar/wrappers"
+import { defineBoot } from '#q-app'
 
 import authPlugin, { IOAuthProviderConfig } from '@/plugins/auth'
 import { getOAuthConfigurations } from '@/proxy/API';
@@ -22,6 +22,6 @@ async function configFetcher(): Promise<IOAuthProviderConfig[] | undefined> {
         });
 };
 
-export default boot(({ app, router }) => {
+export default defineBoot(({ app, router }) => {
     app.use(authPlugin, { configFetcher, router });
 })

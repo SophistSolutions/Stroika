@@ -54,7 +54,7 @@ add_custom_command (
             "-DNPM=${STROIKA_NPM}" -P "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
     COMMAND "${CMAKE_COMMAND}" -E touch "${stamp_}"
     DEPENDS ${sources_} ${topFiles_} "${sourceListFile_}" "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
-    COMMENT "Building HTMLUI's web app - npm i, npm run build (logs in ${workDir_})"
+    COMMENT "Building HTMLUI's web app - npm i, npm run typecheck, npm run build (logs in ${workDir_})"
     VERBATIM
 )
 add_custom_target (HTMLUI-html ALL DEPENDS "${stamp_}")

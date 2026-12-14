@@ -34,11 +34,11 @@ let reactiveData: {
 });
 
 // Pointer to DOM field, to use internally in select-all UI flourish
-let thePoupEdit = ref(null);
-let thisInputFieldName = ref(null);
+let thePoupEdit = ref<{ show: () => void } | null>(null);
+let thisInputFieldName = ref<{ select: () => void } | null>(null);
 
 function startEdit() {
-  thePoupEdit.value.show();
+  thePoupEdit.value?.show();
 }
 
 defineExpose({ startEdit });
@@ -85,7 +85,6 @@ function updateValue_(event: any, scope: any, newValue: string | null) {
     ref="thePoupEdit"
     v-model="reactiveData.newUserSetValueUI"
     v-slot="scope"
-    @hide="doValidate_"
     :validate="doValidate_"
     @update:modelValue="updateEditValue"
   >
@@ -100,7 +99,7 @@ function updateValue_(event: any, scope: any, newValue: string | null) {
         (val) =>
           scope.validate(val) || props.validateFailedMsg || 'Failed validation',
       ]"
-      @focus="this.$refs?.thisInputFieldName.select()"
+      @focus="thisInputFieldName?.select()"
     >
       <template v-slot:after>
         <q-btn

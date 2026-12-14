@@ -36,13 +36,13 @@ function throwIfError_(response: Response): Response {
   return response;
 }
 
-function buildDefaultFetchOptions_(args: { apiServer?: string, auth?: IAuthService }): RequestInit {
+function buildDefaultFetchOptions_(args?: { apiServer?: string, auth?: IAuthService }): RequestInit {
   const options = { ...kFetchOptions_, }
   if (args?.auth?.authorizationHeader?.value) {
-    if (!options.headers) {
-      options.headers={};
-    }
-    options.headers['Authorization'] = args.auth.authorizationHeader.value;
+    options.headers = {
+      ...(options.headers as Record<string, string> | undefined),
+      Authorization: args.auth.authorizationHeader.value,
+    };
   }
   return options;
 }

@@ -1,8 +1,8 @@
 #
 # cmake -DSOURCE_DIR=<QuasarBasedHTMLApp> -DWORK_DIR=<where to build it> -DHTML_DIR=<Samples-HTMLUI/html> -DNPM=<npm> -P BuildWebApp.cmake
 #
-# HTMLUI's web app, built as its Makefile builds it: its sources copied to WORK_DIR, built there by npm (npm i, then npm
-# run build - each one's output in a log there), and what that builds (dist/spa) copied to HTML_DIR.
+# HTMLUI's web app, built as its Makefile builds it: its sources copied to WORK_DIR, built there by npm (npm i, npm run
+# typecheck, then npm run build - each one's output in a log there), and what that builds (dist/spa) copied to HTML_DIR.
 #
 file (REMOVE_RECURSE "${WORK_DIR}")
 file (MAKE_DIRECTORY "${WORK_DIR}")
@@ -30,6 +30,7 @@ endfunction ()
 
 Run_ (NPM-Install.txt "${NPM}" i)
 file (REMOVE "${WORK_DIR}/.env") # its build ignores a .env - development builds' only
+Run_ (Typecheck.txt "${NPM}" run typecheck) # a type error fails the build; quasar build only strips the types
 Run_ (Build.txt "${NPM}" run build)
 file (REMOVE_RECURSE "${HTML_DIR}")
 file (COPY "${WORK_DIR}/dist/spa/" DESTINATION "${HTML_DIR}")

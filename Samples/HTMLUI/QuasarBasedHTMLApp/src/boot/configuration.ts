@@ -1,9 +1,9 @@
-import { boot } from 'quasar/wrappers';
+import { defineBoot } from '#q-app';
 
 import { kCompileTimeConfiguration } from '@/config/config';
 import { Logger } from '@/utils/Logger';
 
-export default boot(async (/* { app, router, ... } */) => {
+export default defineBoot(async (/* { app, router, ... } */) => {
   let API_ROOT: string | null = null;
   let DEFAULT_API_PORT: number | null = null;
   let successfullyLoadedCFGFile = false;
