@@ -94,8 +94,8 @@ failures like `make -k`.
 
 Tests are numbered in their areas' order (`Tests/Tests-Description.txt`). A new test may take the next free number, out of
 order, for a small diff - then a follow-up commit, before the release, renumbers them back into order
-(`Tests/Scripts/RenumberRegressionTests`; then delete `IntermediateFiles/*/Tests/<NN>` for each number moved, as objects are
-kept by number and a move keeps the sources' timestamps).
+(`Tests/Scripts/RenumberRegressionTests`, which touches the files it moves: a move keeps their timestamps, and the build keeps
+objects by test number, so it would run the old tests under their new numbers - `touch` a test moved by hand too).
 
 **Point at a test by name, never by number** - numbers change when tests are renumbered: a whole test by its area, as
 `Tests/Tests-Description.txt` names it (`Foundation::Execution::Threads`, "the Threads test"), one test by its gtest name
