@@ -940,6 +940,25 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Cryptography, OpenSSLInputStream_Close_)
+    {
+        Debug::TraceContextBumper ctx{"...OpenSSLInputStream_Close_"};
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::Encoding;
+        CipherAlgorithm     alg = OpenSSL::CipherAlgorithms::kAES_128_CBC;
+        OpenSSLCryptoParams params{alg, OpenSSL::EVP_BytesToKey{alg, OpenSSL::DigestAlgorithms::kMD5, Characters::String{"aaa"}, 1}};
+        Streams::InputStream::Ptr<byte> in =
+            OpenSSLInputStream::New (params, Direction::eEncrypt, BLOB::FromHex ("68 69 20 6d 6f 6d").As<Streams::InputStream::Ptr<byte>> ());
+        EXPECT_TRUE (in.IsOpen ());
+        in.Close ();
+        EXPECT_FALSE (in.IsOpen ());
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Cryptography, AESTest_)
     {
         using namespace Cryptography::Encoding;

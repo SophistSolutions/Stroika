@@ -113,6 +113,7 @@ namespace {
         {
             if (fRealIn_ != nullptr) {
                 fRealIn_.Close ();
+                fRealIn_.reset ();
             }
             Assert (fRealIn_ == nullptr);
             Ensure (not IsOpenRead ());

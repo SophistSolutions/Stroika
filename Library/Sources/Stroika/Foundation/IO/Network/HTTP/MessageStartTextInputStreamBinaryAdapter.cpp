@@ -154,6 +154,7 @@ namespace {
             Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fSource_ != nullptr) {
                 fSource_.Close ();
+                fSource_.reset ();
             }
             Assert (fSource_ == nullptr);
         }

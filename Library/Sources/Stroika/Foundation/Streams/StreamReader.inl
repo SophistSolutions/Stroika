@@ -119,7 +119,9 @@ namespace Stroika::Foundation::Streams {
     StreamReader<ELEMENT_TYPE>::~StreamReader ()
     {
         // @todo perhaps CTOR flag to control if we do this or not
-        IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
+        if (fStrm_.IsOpen ()) { // a closed stream cannot be sought, and there is nothing left to synchronize
+            IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
+        }
     }
     template <typename ELEMENT_TYPE>
     inline optional<span<ELEMENT_TYPE>> StreamReader<ELEMENT_TYPE>::Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag)

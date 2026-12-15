@@ -60,6 +60,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
                 if (IsOpenWrite ()) {
                     Flush ();
                     fRealOut_.Close ();
+                    fRealOut_.reset ();
                 }
                 Assert (fRealOut_ == nullptr);
                 Ensure (not IsOpenWrite ());

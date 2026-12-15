@@ -2668,6 +2668,25 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_CloseDecompressStream_)
+    {
+        if constexpr (not Compression::Deflate::kSupported) {
+            GTEST_SKIP () << "Deflate not built in";
+        }
+        const Memory::BLOB              original = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        Streams::InputStream::Ptr<byte> in       = Compression::Deflate::Decompress::New ().Transform (
+            Streams::MemoryStream::New<byte> (Compression::Deflate::Compress::New ().Transform (original)));
+        EXPECT_TRUE (in.IsOpen ());
+        in.Close ();
+        EXPECT_FALSE (in.IsOpen ());
+        Streams::InputStream::Ptr<byte> compressing = Compression::Deflate::Compress::New ().Transform (Streams::MemoryStream::New<byte> (original));
+        EXPECT_TRUE (compressing.IsOpen ());
+        compressing.Close ();
+        EXPECT_FALSE (compressing.IsOpen ());
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_RoundTripLargerThanOneBuffer_)
     {
         if constexpr (not Compression::ZStd::kSupported) {

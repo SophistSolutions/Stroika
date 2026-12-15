@@ -825,6 +825,45 @@ namespace {
 
 namespace {
     /*
+     *  Closing a stream that wraps another leaves it closed (not open), and closing it again is harmless.
+     */
+    template <typename T>
+    void CheckCloseLeavesClosed_ (const InputStream::Ptr<T>& s)
+    {
+        EXPECT_TRUE (s.IsOpen ());
+        s.Close ();
+        EXPECT_FALSE (s.IsOpen ());
+        s.Close ();
+        EXPECT_FALSE (s.IsOpen ());
+    }
+    GTEST_TEST (Foundation_Streams, Close_WrapperInputStreams_)
+    {
+        Debug::TraceContextBumper ctx{"Close_WrapperInputStreams_"};
+        auto                      memory = [] () { return MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})); };
+        stringstream              backing{kABCs_};
+        auto                      unseekable = [&] () { return InputStreamFromStdIStream::New<byte> (backing, eNotSeekable); };
+        CheckCloseLeavesClosed_<byte> (BufferedInputStream::New<byte> (memory ()));                   // seekable over seekable
+        CheckCloseLeavesClosed_<byte> (BufferedInputStream::New<byte> (unseekable (), eSeekable));    // seekable over unseekable
+        CheckCloseLeavesClosed_<byte> (BufferedInputStream::New<byte> (unseekable (), eNotSeekable)); // unseekable
+        CheckCloseLeavesClosed_<byte> (InputSubStream::New<byte> (memory (), nullopt, 5));
+        CheckCloseLeavesClosed_<Characters::Character> (BinaryToText::Reader::New (memory ()));
+        CheckCloseLeavesClosed_<byte> (TextToBinary::Reader::New (BinaryToText::Reader::New (memory ())));
+    }
+    GTEST_TEST (Foundation_Streams, Close_WrapperOutputStreams_)
+    {
+        Debug::TraceContextBumper ctx{"Close_WrapperOutputStreams_"};
+        MemoryStream::Ptr<byte>   store = MemoryStream::New<byte> ();
+        OutputStream::Ptr<byte>   out   = BufferedOutputStream::New<byte> (store);
+        EXPECT_TRUE (out.IsOpen ());
+        out.Write (as_bytes (span{kABCs_, kABCsLen_}));
+        out.Close ();
+        EXPECT_FALSE (out.IsOpen ());
+        EXPECT_EQ (store.As<string> (), string{kABCs_});
+    }
+}
+
+namespace {
+    /*
      *  A logging stream passes reads and writes to the stream it wraps, and copies what was written to one log and what was
      *  read to the other - internally synchronized or not. Before Stroika v3.0d26 neither LoggingInputOutputStream::New
      *  compiled.

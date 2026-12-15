@@ -77,6 +77,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fInStream_ != nullptr) {
                 fInStream_.Close ();
+                fInStream_.reset ();
             }
             Assert (fInStream_ == nullptr);
             Ensure (not IsOpenRead ());

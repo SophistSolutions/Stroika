@@ -227,6 +227,16 @@ namespace {
         EXPECT_EQ (adapter.ReadLine (), "Host: h\r\n"sv);
     }
 
+    GTEST_TEST (Foundation_IO_Network_HTTP, MessageStartTextInputStreamBinaryAdapter_Close_)
+    {
+        Debug::TraceContextBumper                     ctx{"MessageStartTextInputStreamBinaryAdapter_Close_"};
+        MessageStartTextInputStreamBinaryAdapter::Ptr adapter =
+            MessageStartTextInputStreamBinaryAdapter::New (Streams::MemoryStream::New<std::byte> (as_bytes (span{"GET / HTTP/1.1\r\n\r\n", 18})));
+        EXPECT_TRUE (adapter.IsOpen ());
+        adapter.Close ();
+        EXPECT_FALSE (adapter.IsOpen ());
+    }
+
     /*
      *  A weak entity-tag is W/"..." (RFC 9110, 8.8.3): read, and written back, as that - in an ETag header, and among an
      *  If-None-Match header's tags

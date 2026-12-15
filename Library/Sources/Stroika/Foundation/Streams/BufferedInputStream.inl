@@ -30,6 +30,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             {
                 if (fRealIn_ != nullptr) {
                     fRealIn_.Close ();
+                    fRealIn_.reset ();
                 }
                 Ensure (not IsOpenRead ());
                 Assert (fRealIn_ == nullptr);
@@ -90,6 +91,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             {
                 if (fRealIn_ != nullptr) {
                     fRealIn_.Close ();
+                    fRealIn_.reset ();
                 }
                 Ensure (not IsOpenRead ());
                 Assert (fRealIn_ == nullptr);
@@ -200,6 +202,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             {
                 if (fRealIn_ != nullptr) {
                     fRealIn_.Close ();
+                    fRealIn_.reset ();
                 }
                 Ensure (not IsOpenRead ());
                 Assert (fRealIn_ == nullptr);

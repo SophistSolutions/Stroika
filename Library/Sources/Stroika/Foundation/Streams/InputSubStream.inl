@@ -50,6 +50,7 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 if (IsOpenRead ()) {
                     fRealIn_.Close ();
+                    fRealIn_.reset ();
                 }
                 Assert (fRealIn_ == nullptr);
                 Ensure (not IsOpenRead ());
