@@ -888,6 +888,55 @@ namespace {
 }
 
 namespace {
+    /*
+     *  A streambuf handing out its data a piece at a time, as a pipe or socket does: asked for more than the piece it has, its
+     *  underflow would have to wait for the next one.
+     */
+    struct PiecewiseStreamBuf_ : std::streambuf {
+        PiecewiseStreamBuf_ (vector<string> pieces)
+            : fPieces_{std::move (pieces)}
+        {
+        }
+        int_type underflow () override
+        {
+            if (gptr () < egptr ()) {
+                return traits_type::to_int_type (*gptr ());
+            }
+            if (fNext_ == fPieces_.size ()) {
+                return traits_type::eof ();
+            }
+            ++fUnderflows;
+            fCurrent_ = fPieces_[fNext_++];
+            setg (fCurrent_.data (), fCurrent_.data (), fCurrent_.data () + fCurrent_.size ());
+            return traits_type::to_int_type (*gptr ());
+        }
+        std::streamsize showmanyc () override
+        {
+            return egptr () - gptr ();
+        }
+        size_t fUnderflows{0}; // each one a wait, for the next piece
+    private:
+        vector<string> fPieces_;
+        size_t         fNext_{0};
+        string         fCurrent_;
+    };
+    GTEST_TEST (Foundation_Streams, InputStreamFromStdIStream_ReadReturnsWhatIsAvailable_)
+    {
+        PiecewiseStreamBuf_    buf{{"abc", "def"}};
+        istream                in{&buf};
+        InputStream::Ptr<byte> s = InputStreamFromStdIStream::New<byte> (in, eNotSeekable);
+        byte                   into[100];
+        // blocks for the first piece only: not for the second, that fills the rest of the buffer
+        span<byte> got = s.ReadBlocking (span{into});
+        EXPECT_EQ (string (reinterpret_cast<const char*> (got.data ()), got.size ()), "abc");
+        EXPECT_EQ (buf.fUnderflows, 1u);
+        got = s.ReadBlocking (span{into});
+        EXPECT_EQ (string (reinterpret_cast<const char*> (got.data ()), got.size ()), "def");
+        EXPECT_EQ (s.ReadBlocking (span{into}).size (), 0u);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, iostream_WideStreams_)
     {
         Debug::TraceContextBumper ctx{"iostream_WideStreams_"};

@@ -145,12 +145,16 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
             }
 
         private:
-            // Up to into.size () of the istream's elements, blocking: how many were read
+            // Up to into.size () of the istream's elements: how many were read. Blocks for the first only, then takes what is
+            // already buffered (istream::read would wait for all of into)
             size_t ReadElements_ (span<BASIC_ISTREAM_ELEMENT_TYPE> into)
             {
                 fOriginalStreamRef_.clear (); // clear any failures before read - it will report if a failure found
-                fOriginalStreamRef_.read (into.data (), into.size ());
+                fOriginalStreamRef_.read (into.data (), 1);
                 size_t n = static_cast<size_t> (fOriginalStreamRef_.gcount ()); // cast safe cuz amount asked to read was also size_t
+                if (n == 1 and into.size () > 1) {
+                    n += static_cast<size_t> (fOriginalStreamRef_.readsome (into.data () + 1, static_cast<streamsize> (into.size () - 1)));
+                }
                 Assert (n <= into.size ());
                 // apparently based on http://www.cplusplus.com/reference/iostream/istream/read/ EOF sets the EOF bit AND the fail bit
                 if (not fOriginalStreamRef_.eof () and fOriginalStreamRef_.fail ()) [[unlikely]] {
