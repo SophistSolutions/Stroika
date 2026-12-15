@@ -282,7 +282,7 @@ namespace Stroika::Foundation::Streams::InputStream {
     inline POD_TYPE InputStream::Ptr<ELEMENT_TYPE>::ReadRaw () const
         requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>)
     {
-        POD_TYPE tmp; // intentionally don't zero-initialize
+        POD_TYPE tmp; // intentionally not zero-initialized: ReadRaw fills it, or this throws
         return this->ReadRaw (span{&tmp, 1})[0];
     }
     template <typename ELEMENT_TYPE>
@@ -294,11 +294,11 @@ namespace Stroika::Foundation::Streams::InputStream {
         Require (IsOpen ());
         Require (intoBuffer.size () == 1 or this->IsSeekable ());
         auto   byteSpan = as_writable_bytes (intoBuffer);
-        size_t n{Read (byteSpan)};
+        size_t n{this->ReadBlocking (byteSpan).size ()};
         if (n < sizeof (POD_TYPE)) {
             // must keep (blocking) reading til we have one POD_TYPE, and if we come up short, must throw EOF
             while (n < sizeof (POD_TYPE)) {
-                auto ni = this->Read (byteSpan.subspan (n, sizeof (POD_TYPE) - n)).size ();
+                auto ni = this->ReadBlocking (byteSpan.subspan (n, sizeof (POD_TYPE) - n)).size ();
                 if (ni == 0) {
                     Execution::Throw (EOFException{true});
                 }

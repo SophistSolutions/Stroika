@@ -776,6 +776,54 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, InputStream_ReadRaw_POD_)
+    {
+        Debug::TraceContextBumper ctx{"InputStream_ReadRaw_POD_"};
+        struct Rec_ {
+            int fA;
+            int fB;
+        };
+        constexpr Rec_ kRecs_[3]{{1, 2}, {3, 4}, {5, 6}};
+        {
+            InputStream::Ptr<byte> s = MemoryStream::New<byte> (as_bytes (span{kRecs_}));
+            Rec_                   r = s.ReadRaw<Rec_> ();
+            EXPECT_EQ (r.fA, 1);
+            EXPECT_EQ (r.fB, 2);
+            EXPECT_EQ (s.GetOffset (), sizeof (Rec_));
+        }
+        {
+            InputStream::Ptr<byte> s = MemoryStream::New<byte> (as_bytes (span{kRecs_}));
+            Rec_                   buf[3];
+            span<Rec_>             got = s.ReadRaw (span<Rec_>{buf});
+            EXPECT_GE (got.size (), 1u);
+            EXPECT_LE (got.size (), 3u);
+            EXPECT_EQ (s.GetOffset (), got.size () * sizeof (Rec_));
+            for (size_t i = 0; i < got.size (); ++i) {
+                EXPECT_EQ (got[i].fA, kRecs_[i].fA);
+                EXPECT_EQ (got[i].fB, kRecs_[i].fB);
+            }
+        }
+        {
+            // not enough bytes for one record
+            InputStream::Ptr<byte> s = MemoryStream::New<byte> (as_bytes (span{kRecs_}).subspan (0, sizeof (Rec_) - 1));
+            EXPECT_THROW (s.ReadRaw<Rec_> (), EOFException);
+        }
+        {
+            // WriteRaw writes the bytes ReadRaw reads back: one record (its type named), then a span of them
+            MemoryStream::Ptr<byte> s = MemoryStream::New<byte> ();
+            s.WriteRaw<Rec_> (kRecs_[0]);
+            s.WriteRaw (span{kRecs_}.subspan (1));
+            EXPECT_EQ (s.As<Memory::BLOB> (), Memory::BLOB{as_bytes (span{kRecs_})});
+            for (const Rec_& expected : kRecs_) {
+                Rec_ r = s.ReadRaw<Rec_> ();
+                EXPECT_EQ (r.fA, expected.fA);
+                EXPECT_EQ (r.fB, expected.fB);
+            }
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedInputStream_UnSeekable_ReadsAndTracksOffset_)
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_UnSeekable_ReadsAndTracksOffset_"};

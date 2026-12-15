@@ -102,6 +102,20 @@ namespace Stroika::Foundation::Streams::OutputStream {
         this->Write (span{&e, 1});
     }
     template <typename ELEMENT_TYPE>
+    template <typename POD_TYPE>
+    inline void Ptr<ELEMENT_TYPE>::WriteRaw (const type_identity_t<POD_TYPE>& p) const
+        requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>)
+    {
+        this->Write (as_bytes (span{&p, 1}));
+    }
+    template <typename ELEMENT_TYPE>
+    template <typename POD_TYPE, size_t EXTENT>
+    inline void Ptr<ELEMENT_TYPE>::WriteRaw (span<POD_TYPE, EXTENT> elts) const
+        requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>)
+    {
+        this->Write (as_bytes (elts));
+    }
+    template <typename ELEMENT_TYPE>
     void Ptr<ELEMENT_TYPE>::Write (const Characters::String& s) const
         requires (same_as<ELEMENT_TYPE, Character>)
     {

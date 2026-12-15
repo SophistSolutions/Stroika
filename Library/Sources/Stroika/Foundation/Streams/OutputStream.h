@@ -171,6 +171,49 @@ namespace Stroika::Foundation::Streams::OutputStream {
 
     public:
         /**
+         *  \brief Write one POD_TYPE object, or a span of them, as their bytes - for binary formats; InputStream::Ptr::ReadRaw () reads them back
+         *
+         *  WriteRaw is for a binary stream's fixed-size records (e.g. a file header). Each record is written as its bytes are
+         *  laid out in memory, so in this machine's byte order, with its padding.
+         *
+         *  WriteRaw<POD_TYPE> (p) needs its type named in the call (e.g. out.WriteRaw<Header> (h)), just as ReadRaw<Header> ()
+         *  does: the compiler never deduces the type from the argument. So writing an object's raw bytes is always a deliberate
+         *  choice. If the type were deduced, a call given a BLOB or a span by mistake would compile, and would write that
+         *  object's handle (its pointers) instead of its data.
+         *
+         *  Implementation as if:
+         *       Write (as_bytes (span{&p, 1}));  // OR
+         *       Write (as_bytes (span{elts}));
+         *
+         *  Only defined on binary streams (OutputStream::Ptr<byte>).
+         *
+         *  \par Example Usage
+         *      \code
+         *          struct Header {
+         *              uint32_t fMagic;
+         *              uint32_t fCount;
+         *          };
+         *          struct Point {
+         *              double fX;
+         *              double fY;
+         *          };
+         *          vector<Point>           points{{1, 2}, {3, 4}};
+         *          OutputStream::Ptr<byte> out = IO::FileSystem::FileOutputStream::New ("points.bin");
+         *          out.WriteRaw<Header> (Header{0x504F4E54, static_cast<uint32_t> (points.size ())}); // out.WriteRaw (h) does not compile
+         *          out.WriteRaw (span{points}); // a span gives its element type itself
+         *      \endcode
+         *
+         *  \pre IsOpen ()
+         */
+        template <typename POD_TYPE>
+        nonvirtual void WriteRaw (const type_identity_t<POD_TYPE>& p) const
+            requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>);
+        template <typename POD_TYPE, size_t EXTENT>
+        nonvirtual void WriteRaw (span<POD_TYPE, EXTENT> elts) const
+            requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>); ///< \brief Write each POD_TYPE in elts, in order
+
+    public:
+        /**
          *  For Character output streams only - do a Write () with the given argument, followed by a Characters::kEOL.
          */
         template <typename ELT_2_WRITE>
@@ -319,18 +362,6 @@ namespace Stroika::Foundation::Streams::OutputStream {
             requires (same_as<ELEMENT_TYPE, Characters::Character>)
         {
             this->Write (span{start, end});
-        }
-        template <typename POD_TYPE>
-        [[deprecated ("Since Stroika v3.0d8 - use Write (as_bytes (span{&p, 1}));")]] void WriteRaw (const POD_TYPE& p) const
-            requires (same_as<ELEMENT_TYPE, byte> and is_trivial_v<POD_TYPE> and not Memory::ISpan<POD_TYPE>)
-        {
-            this->Write (as_bytes (span{&p, 1}));
-        }
-        template <typename POD_TYPE, size_t SPAN_LENGTH>
-        [[deprecated ("Since Stroika v3.0d8 - use Write(as_bytes(p))")]] void WriteRaw (span<POD_TYPE, SPAN_LENGTH> elts) const
-            requires (same_as<ELEMENT_TYPE, byte> and is_trivial_v<POD_TYPE>)
-        {
-            this->Write (as_bytes (elts));
         }
     };
 

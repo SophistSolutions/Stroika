@@ -387,24 +387,51 @@ namespace Stroika::Foundation::Streams::InputStream {
 
     public:
         /**
-         *  \brief Read a single (or span of) POD_TYPE objects, like with Read () - except always blocking, and treating stream of bytes as composing a single POD_TYPE object
-         * 
-         *  \note ReadRaw(span > 1 element) requires IsSeekable()
+         *  \brief Read one POD_TYPE object, or a span of them, from their bytes - for binary formats; OutputStream::Ptr::WriteRaw () writes them
          *
-         *  \note   If not enough data available to return a single POD_TYPE, EOFException will be thrown.
-         *  \note   Only defined on Binary Streams (InputStream::Ptr<byte>), but POD_TYPE can be any (is_pod) type.
-         *  \note   ReadRaw will read a whole number of records requested (> 0, seeking to adjust if necessary. but it may
-         *          return any number (>=1 but <= size of input span).
-         *          It may result in Seek being called to return a smaller number of records than requested.
-         * 
-         *  This API is always blocking (see ReadAll () for reasons why - need way to undo - seek or buffer - but may extend this API in the future).
+         *  ReadRaw is for a binary stream's fixed-size records (e.g. a file header). Each record is read as its bytes are laid
+         *  out in memory, so in this machine's byte order, with its padding - as WriteRaw writes them.
+         *
+         *  ReadRaw<POD_TYPE> () reads exactly one record (e.g. ReadRaw<Header> ()), waiting until all of its bytes have arrived.
+         *  It works on any stream, seekable or not.
+         *
+         *  ReadRaw (span) works like Read (), but in whole records: it waits until at least one record has arrived, then returns
+         *  as many whole records as have arrived (up to the span's size), without waiting for the rest. That suits reading
+         *  records in batches from a stream that can make you wait, such as a socket's. If the bytes it read end partway through
+         *  a record, it seeks back over that part, so the next read starts at the beginning of that record. So reading more
+         *  than one record requires IsSeekable (); to use it on a socket's stream, make that stream seekable with
+         *  ToSeekableInputStream.
+         *
+         *  Both throw EOFException if the stream ends before a whole record has arrived.
+         *
+         *  WriteRaw does nothing more than Write (), because a write is all or nothing. ReadRaw does more than Read () or
+         *  ReadAll (), because a read can come up short and end inside a record: ReadRaw waits for the rest of that record,
+         *  seeks back over it, or throws EOFException.
+         *
+         *  ReadRaw always blocks. A non-blocking version could find only part of a record available, and would have nowhere
+         *  to keep the part it had already read.
+         *
+         *  Only on binary streams (InputStream::Ptr<byte>).
+         *
+         *  \par Example Usage
+         *      \code
+         *          // reading what OutputStream::Ptr::WriteRaw's example wrote
+         *          InputStream::Ptr<byte> in = IO::FileSystem::FileInputStream::New ("points.bin");
+         *          Header                 h  = in.ReadRaw<Header> ();
+         *          Point                  buf[100];
+         *          // span<Point>{buf}, not span{buf}: a fixed-size span<Point, 100> does not match span<POD_TYPE>
+         *          span<Point> got = in.ReadRaw (span<Point>{buf}); // at least one Point, and as many as have arrived
+         *      \endcode
+         *
+         *  \pre IsOpen ()
          */
         template <typename POD_TYPE>
         nonvirtual POD_TYPE ReadRaw () const
             requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>);
         template <typename POD_TYPE>
         nonvirtual span<POD_TYPE> ReadRaw (span<POD_TYPE> intoBuffer) const
-            requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>);
+            requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>)
+        ; ///< \brief Read () in whole records: at least one, and as many as have arrived
 
     public:
         /**
