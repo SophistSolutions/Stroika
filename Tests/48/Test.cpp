@@ -265,6 +265,37 @@ namespace {
 #endif
 
     /*
+     *  The internally synchronized file streams lock a mutex in each method, and the rep's own methods call others of the stream
+     *  (Close calls IsOpen), so the lock must be one a thread can take again.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, InternallySynchronizedFileStreams_WriteReadCloseDoNotDeadlock_)
+    {
+        Debug::TraceContextBumper ctx{"InternallySynchronizedFileStreams_WriteReadCloseDoNotDeadlock_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-InternallySynchronized";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+        filesystem::create_directories (folder);
+        filesystem::path file = folder / "a.bin";
+        {
+            auto out = FileOutputStream::New (Execution::InternallySynchronized::eInternallySynchronized, file);
+            out.Write (Memory::BLOB::FromRaw (string{"hello"}));
+            out.Close ();
+            EXPECT_FALSE (out.IsOpen ());
+        }
+        {
+            auto in = FileInputStream::New (Execution::InternallySynchronized::eInternallySynchronized, file);
+            byte buf[10];
+            EXPECT_EQ (in.ReadBlocking (span{buf}).size (), 5u);
+            EXPECT_EQ (in.ReadBlocking (span{buf}).size (), 0u); // EOF
+            in.Close ();
+            EXPECT_FALSE (in.IsOpen ());
+        }
+    }
+
+    /*
      *  A temporary file's name is not the same in each run, nor in each process - two processes in one folder must not try the
      *  same names in the same order: ::srand (1) before each of two creates gives each what every process starts with, were
      *  the names ::rand ()'s.

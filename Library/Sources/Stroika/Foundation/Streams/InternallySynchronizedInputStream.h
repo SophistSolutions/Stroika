@@ -25,9 +25,12 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputStream {
      */
     struct DefaultOptions {
         /**
-         * Default to using non-recursive simple mutex (so beware of one rep method calling another - if you do, override this argument to New).
+         * A recursive mutex, because calls made while holding it lock it again on the same thread: this wrapper's own
+         * Require (IsOpenRead ()), and the wrapped rep's calls back into the stream (most check IsOpenRead ()), which
+         * dispatch through this wrapper. @see Documentation/Thread-Safety.md, "The InternallySynchronized stream wrappers",
+         * for the alternatives, and why not.
          */
-        using MutexType = mutex;
+        using MutexType = recursive_mutex;
     };
 
     /**

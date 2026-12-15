@@ -180,6 +180,30 @@ Synchronized.h has tables for choosing among its kinds, and for reading then wri
   lock waits for that thread under the lock.
 - **Re-check after re-locking**: never write back a copy taken before the lock was released - look it up again. A timer
   removed while its callback ran came back that way.
+- **A recursive mutex only where re-entry is by design.** Code re-entered while it holds its lock may find its own state
+  half-changed, so prefer a plain mutex: lock at the public entry points, and call unlocked helpers inside. Use a
+  recursive one where the locked code calls back into itself by design, and say why beside it - e.g. the
+  InternallySynchronized stream wrappers (below), and the internally synchronized Database::Document reps.
+
+#### The InternallySynchronized stream wrappers
+
+`Streams::InternallySynchronizedInputStream::New<REP> (...)` (and its Output and InputOutput siblings) makes a subclass
+of the stream's rep, overriding each method to lock, then call the rep's own. The rep's methods call its other methods
+(`Require (IsOpenRead ())`, a `CloseWrite` that checks `IsOpenWrite ()`); those are virtual, so they come back through
+the wrapper and lock again on the same thread - so its mutex is recursive. The re-entry is only a stream calling its
+own methods, the same code it runs single-threaded, never another object's callback. The design costs nothing unless
+a stream is made internally synchronized, which is rare.
+
+Rejected, and why:
+- **Composition** - the wrapper holds the stream and forwards to it, so the stream's own calls never reach the lock,
+  and a plain mutex would do: a special Ptr's extra methods (`BufferedOutputStream::Ptr::SetBufferSize`, `Abort`)
+  reach their stream by downcasting the Ptr's rep, which would then be the wrapper.
+- **Locking in the Ptr**, around each call into the rep: a check on every call of every stream, for a rare case.
+- **Reps never calling their own virtual methods**, so a plain mutex would do: a convention across every rep that
+  nothing enforces - a rep that breaks it deadlocks again.
+
+A gap this design leaves: a special Ptr's extra methods (as above) are not locked on an internally synchronized
+stream - the wrapper cannot know them.
 
 ### Threads and cancellation
 

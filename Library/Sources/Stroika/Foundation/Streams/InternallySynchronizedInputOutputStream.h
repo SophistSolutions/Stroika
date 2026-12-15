@@ -24,7 +24,10 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
      */
     struct DefaultOptions {
         /**
-         * Default to using recursive mutex since this is the safest, most flexible option, and callers can specify explcitly if its safe todo another way (e.g. mutex)
+         * A recursive mutex, because calls made while holding it lock it again on the same thread: this wrapper's own
+         * Require (IsOpenRead ()) and Require (IsOpenWrite ()), and the wrapped rep's calls back into the stream (most check
+         * IsOpenRead () or IsOpenWrite ()), which dispatch through this wrapper. @see Documentation/Thread-Safety.md,
+         * "The InternallySynchronized stream wrappers", for the alternatives, and why not.
          */
         using MutexType = recursive_mutex;
     };
