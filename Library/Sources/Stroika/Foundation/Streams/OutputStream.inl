@@ -145,10 +145,10 @@ namespace Stroika::Foundation::Streams::OutputStream {
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{this->_fThisAssertExternallySynchronized};
         GetRepRWRef ().CloseWrite ();
+        Ensure (not IsOpen ());
         if (reset) {
             this->reset ();
         }
-        Ensure (not IsOpen ());
     }
     template <typename ELEMENT_TYPE>
     inline bool Ptr<ELEMENT_TYPE>::IsOpen () const

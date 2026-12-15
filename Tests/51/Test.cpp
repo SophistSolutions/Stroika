@@ -802,6 +802,28 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, Close_WithReset_)
+    {
+        Debug::TraceContextBumper ctx{"Close_WithReset_"};
+        {
+            InputStream::Ptr<byte> in = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+            in.Close (true);
+            EXPECT_TRUE (in == nullptr);
+        }
+        {
+            OutputStream::Ptr<byte> out = MemoryStream::New<byte> ();
+            out.Close (true);
+            EXPECT_TRUE (out == nullptr);
+        }
+        {
+            InputOutputStream::Ptr<byte> io = MemoryStream::New<byte> ();
+            io.Close (true);
+            EXPECT_TRUE (io == nullptr);
+        }
+    }
+}
+
+namespace {
     /*
      *  A logging stream passes reads and writes to the stream it wraps, and copies what was written to one log and what was
      *  read to the other - internally synchronized or not. Before Stroika v3.0d26 neither LoggingInputOutputStream::New
