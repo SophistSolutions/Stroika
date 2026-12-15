@@ -110,7 +110,8 @@ namespace Stroika::Foundation::Streams::IterableToInputStream {
                         newOffset = static_cast<SeekOffsetType> (offset);
                     } break;
                     case eFromCurrent: {
-                        Streams::SignedSeekOffsetType tmpOffset = fOffset_ + offset;
+                        Streams::SignedSeekOffsetType tmpOffset =
+                            static_cast<Streams::SignedSeekOffsetType> (GetReadOffset ()) + offset; // not fOffset_: that counts a put-back element
                         if (tmpOffset < 0) [[unlikely]] {
                             Execution::Throw (kException_);
                         }
@@ -129,6 +130,13 @@ namespace Stroika::Foundation::Streams::IterableToInputStream {
                         }
                         newOffset = static_cast<SeekOffsetType> (tmpOffset);
                     } break;
+                }
+                if (fPutBack_) {
+                    // the put-back element is the one at the current offset: seeking there leaves it, any other seek drops it
+                    if (newOffset == fOffset_ - 1) {
+                        return newOffset;
+                    }
+                    fPutBack_ = nullopt;
                 }
                 if (newOffset == fOffset_ - 1 and fPrevCharCached_) {
                     fPutBack_        = fPrevCharCached_;

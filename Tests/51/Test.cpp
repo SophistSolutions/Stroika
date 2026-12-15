@@ -806,6 +806,41 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, IterableToInputStream_PeekThenSeekToStart_ReadsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"IterableToInputStream_PeekThenSeekToStart_ReadsEachElementOnce_"};
+        // IsAtEOF () peeks, leaving the element put back; Seek (0) must not leave it to be read a second time.
+        InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
+        EXPECT_FALSE (s.IsAtEOF ());
+        s.Seek (0);
+        EXPECT_EQ (s.ReadAll (), "abc"sv);
+    }
+    GTEST_TEST (Foundation_Streams, IterableToInputStream_PeekThenSeekForward_ReadsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"IterableToInputStream_PeekThenSeekForward_ReadsEachElementOnce_"};
+        // the put-back element is the one at the offset, so seeking past it must drop it
+        InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
+        EXPECT_FALSE (s.IsAtEOF ());
+        EXPECT_EQ (s.Seek (eFromStart, 1), 1u);
+        EXPECT_EQ (s.GetOffset (), 1u);
+        EXPECT_EQ (s.ReadAll (), "bc"sv);
+    }
+    GTEST_TEST (Foundation_Streams, IterableToInputStream_PeekThenSeekFromCurrent_ReadsEachElementOnce_)
+    {
+        Debug::TraceContextBumper ctx{"IterableToInputStream_PeekThenSeekFromCurrent_ReadsEachElementOnce_"};
+        // eFromCurrent is relative to the offset the caller sees, which a peek does not move
+        InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
+        EXPECT_FALSE (s.IsAtEOF ());
+        EXPECT_EQ (s.Seek (eFromCurrent, 1), 1u);
+        EXPECT_EQ (s.ReadAll (), "bc"sv);
+        s.Seek (0);
+        EXPECT_FALSE (s.IsAtEOF ());
+        EXPECT_EQ (s.Seek (eFromCurrent, 0), 0u); // stays where it is, put-back element kept
+        EXPECT_EQ (s.ReadAll (), "abc"sv);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_CanSeek_)
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_CanSeek_"};
