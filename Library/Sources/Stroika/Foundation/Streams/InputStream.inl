@@ -36,9 +36,6 @@ namespace Stroika::Foundation::Streams::InputStream {
             optional<span<ELEMENT_TYPE>> o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
             return o ? o->size () : optional<size_t>{};
         }
-        catch (const EWouldBlock&) {
-            return nullopt;
-        }
         catch (...) {
             Execution::ReThrow ();
         }
