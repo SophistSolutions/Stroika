@@ -34,8 +34,9 @@
 #   in the WebServer test; not with g++ 15 (26.04). Not a Stroika bug: `AvailableToRead ().value_or (0) > 0`
 #   (Connection.cpp), the OpenSSL SocketStream's AvailableToRead returning nullopt, is the FloatToString_ case above - g++ 13
 #   tests the empty optional's payload before its flag. LTO left the inlined frames unnamed, so this matches the four of
-#   them (Connection.cpp, ConnectionManager.cpp, two of invoke.h) under WaitForReadyConnectionLoop_'s lambda. Drop it when
-#   g++ 13 no longer builds a valgrind configuration.
+#   them (Connection.cpp, ConnectionManager.cpp, two of invoke.h) under WaitForReadyConnectionLoop_'s lambda, whose name
+#   ends with the `*` because LTO sometimes appends `.lto_priv.N` to it. Drop it when g++ 13 no longer builds a valgrind
+#   configuration.
 {
    WebServer HasInputBuffered: g++ 13 tests an empty optional's payload before its flag
    Memcheck:Cond
@@ -43,7 +44,7 @@
    fun:UnknownInlinedFun
    fun:UnknownInlinedFun
    fun:UnknownInlinedFun
-   fun:_ZNSt17_Function_handlerIFvvEZN7Stroika10Frameworks9WebServer17ConnectionManager27WaitForReadyConnectionLoop_EvEUlvE_E9_M_invokeERKSt9_Any_data
+   fun:_ZNSt17_Function_handlerIFvvEZN7Stroika10Frameworks9WebServer17ConnectionManager27WaitForReadyConnectionLoop_EvEUlvE_E9_M_invokeERKSt9_Any_data*
 }
 
 #   libstdc++'s stop_source::request_stop - seen 2026-12-12 on Ubuntu 26.04 x86_64, g++ 15.2 Release (LTO), valgrind 3.26, in
