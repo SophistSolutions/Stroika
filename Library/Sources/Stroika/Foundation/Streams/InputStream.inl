@@ -135,6 +135,8 @@ namespace Stroika::Foundation::Streams::InputStream {
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::AvailableToRead () const -> optional<size_t>
     {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
+        Require (IsOpen ());
         return GetRepRWRef ().AvailableToRead ();
     }
     template <typename ELEMENT_TYPE>
@@ -163,6 +165,8 @@ namespace Stroika::Foundation::Streams::InputStream {
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::RemainingLength () const -> optional<SeekOffsetType>
     {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
+        Require (IsOpen ());
         return GetRepRWRef ().RemainingLength ();
     }
     template <typename ELEMENT_TYPE>

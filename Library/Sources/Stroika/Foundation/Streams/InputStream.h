@@ -277,6 +277,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  \brief returns nullopt if nothing known available, zero if known EOF, and any other number of elements (typically 1) if that number know to be available to read
          *
          *  \see also (different) RemainingLength ()
+         *
+         *  \pre IsOpen ()
          */
         nonvirtual optional<size_t> AvailableToRead () const;
 
@@ -296,6 +298,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          *        will appear before end).
          * 
          *        But for a disk file, you MIGHT (not always - like unix special files) know the length of the file. This is for that case.
+         *
+         *  \pre IsOpen ()
          */
         nonvirtual optional<SeekOffsetType> RemainingLength () const;
 
