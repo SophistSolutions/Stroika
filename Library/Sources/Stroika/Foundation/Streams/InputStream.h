@@ -231,8 +231,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          *
          *        See the stream documentation for that stream class to see how it handles Close.
          *
-         *  \note Since Stroika v3.0d12, it is legal to call Close () even when a stream is already closed, because it can make
-         *        logic needlessly complex to only check in callers of Close () that the stream hasn't been closed.
+         *  \note Close () may be called on a stream already closed (since Stroika v3.0d12) - e.g. after a wrapper that closes
+         *        the stream it wraps, or on a cleanup path that cannot know whether the normal path closed it; it then does
+         *        nothing. Using a closed stream (Read, Seek, ...) is still a Require failure.
          */
         nonvirtual void Close () const;
 

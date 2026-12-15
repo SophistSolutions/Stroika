@@ -851,6 +851,27 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, Close_OutputStreamAlreadyClosed_)
+    {
+        Debug::TraceContextBumper ctx{"Close_OutputStreamAlreadyClosed_"};
+        // closing an output stream twice is legal, as for an input stream
+        stringstream            sink;
+        OutputStream::Ptr<byte> outs[] = {MemoryStream::New<byte> (), BufferedOutputStream::New<byte> (MemoryStream::New<byte> ()),
+                                          OutputStreamFromStdOStream::New<byte> (sink)};
+        for (const OutputStream::Ptr<byte>& out : outs) {
+            out.Close ();
+            EXPECT_NO_THROW (out.Close ());
+            EXPECT_FALSE (out.IsOpen ());
+        }
+        InputOutputStream::Ptr<byte> io = MemoryStream::New<byte> ();
+        io.Close ();
+        EXPECT_NO_THROW (io.Close ());
+        EXPECT_NO_THROW (io.CloseWrite ());
+        EXPECT_FALSE (io.IsOpenWrite ());
+    }
+}
+
+namespace {
     /*
      *  Closing a stream that wraps another leaves it closed (not open), and closing it again is harmless.
      */

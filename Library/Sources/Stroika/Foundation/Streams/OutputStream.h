@@ -217,7 +217,9 @@ namespace Stroika::Foundation::Streams::OutputStream {
          *
          *        See the stream documentation for that stream class to see how it handles Close.
          *
-         *  \pre IsOpen ()
+         *  \note Close () may be called on a stream already closed (since Stroika v3.0d26) - e.g. after a wrapper that closes
+         *        the stream it wraps, or on a cleanup path that cannot know whether the normal path closed it; it then does
+         *        nothing. Using a closed stream (Write, Seek, ...) is still a Require failure.
          */
         nonvirtual void Close () const;
 
@@ -360,6 +362,8 @@ namespace Stroika::Foundation::Streams::OutputStream {
          *          do that in implementing reps, but probably good docs/style todo in both places.'
          *
          *  \note -  CloseWrite must implicitly Flush ()
+         *
+         *  \note -  CloseWrite may be called when the stream is already closed (OutputStream::Ptr::Close () allows that), and then does nothing.
          */
         virtual void CloseWrite () = 0;
 
