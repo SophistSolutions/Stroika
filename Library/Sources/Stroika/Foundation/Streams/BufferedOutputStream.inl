@@ -85,6 +85,9 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenWrite ());
                 Flush_ ();
+                if (not fAborted_) {
+                    fRealOut_.Flush ();
+                }
             }
             // pointer must refer to valid memory at least bufSize long, and cannot be nullptr. BufSize must always be >= 1.
             // Writes always succeed fully or throw.
@@ -143,12 +146,10 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
                 if (fAborted_) {
                     fUnwrittenAppends_.clear ();
                 }
-                else {
-                    if (not fUnwrittenAppends_.empty ()) {
-                        fRealOut_.Write (span{fUnwrittenAppends_});
-                        fUnwrittenAppends_.clear ();
-                    }
-                    fRealOut_.Flush ();
+                else if (not fUnwrittenAppends_.empty ()) {
+                    // pass buffered data on, but do NOT Flush fRealOut_ - only an explicit Flush () or CloseWrite () does that
+                    fRealOut_.Write (span{fUnwrittenAppends_});
+                    fUnwrittenAppends_.clear ();
                 }
                 Ensure (fUnwrittenAppends_.empty ());
             }

@@ -15,6 +15,7 @@
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/BufferedInputStream.h"
+#include "Stroika/Foundation/Streams/BufferedOutputStream.h"
 #include "Stroika/Foundation/Streams/Copy.h"
 #include "Stroika/Foundation/Streams/InputSubStream.h"
 #include "Stroika/Foundation/Streams/IterableToInputStream.h"
@@ -130,6 +131,38 @@ namespace {
             so.Write (span{kData_, ::strlen (kData_)});
             EXPECT_TRUE (s.str () == kData_);
         }
+    }
+}
+
+namespace {
+    // A std::streambuf that discards what is written to it, counting how often it is asked to sync (flush).
+    struct SyncCountingStreamBuf_ : std::streambuf {
+        int fSyncCount{0};
+        int sync () override
+        {
+            ++fSyncCount;
+            return 0;
+        }
+        int_type overflow (int_type c) override
+        {
+            return traits_type::not_eof (c);
+        }
+        std::streamsize xsputn (const char*, std::streamsize n) override
+        {
+            return n;
+        }
+    };
+    GTEST_TEST (Foundation_Streams, BufferedOutputStream_FlushesInnerStreamOnlyOnFlush_)
+    {
+        SyncCountingStreamBuf_                buf;
+        std::ostream                          os{&buf};
+        OutputStreamFromStdOStream::Ptr<byte> inner = OutputStreamFromStdOStream::New<byte> (os);
+        BufferedOutputStream::Ptr<byte>       out   = BufferedOutputStream::New<byte> (inner);
+        const vector<byte>                    kData (100 * 1024);
+        out.Write (span{kData}); // overflows the buffer (at least 16K) several times
+        EXPECT_EQ (buf.fSyncCount, 0);
+        out.Flush ();
+        EXPECT_EQ (buf.fSyncCount, 1);
     }
 }
 
