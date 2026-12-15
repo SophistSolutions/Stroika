@@ -96,7 +96,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                 }
                 copy (elts.data (), elts.data () + roomRequired, fWriteCursor_);
                 fWriteCursor_ += roomRequired;
-                Assert (fReadCursor_ < fData_.end ()); // < because we wrote at least one byte and that didn't move read cursor
+                Assert (fReadCursor_ <= fData_.end ()); // the read cursor may be at the end: after reading everything, an overwrite of part of it
                 Assert (fWriteCursor_ <= fData_.end ());
             }
             virtual void Flush () override

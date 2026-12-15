@@ -841,6 +841,33 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, MemoryStream_OverwriteAfterReadingToEnd_)
+    {
+        Debug::TraceContextBumper ctx{"MemoryStream_OverwriteAfterReadingToEnd_"};
+        MemoryStream::Ptr<byte>   s = MemoryStream::New<byte> ();
+        s.Write (as_bytes (span{"abc", 3}));
+        EXPECT_EQ (s.ReadAll ().size (), 3u);
+        OutputStream::Ptr<byte>{s}.Seek (0);
+        s.Write (as_bytes (span{"X", 1}));
+        InputStream::Ptr<byte>{s}.Seek (0);
+        EXPECT_EQ (s.ReadAll (), (Memory::BLOB{as_bytes (span{"Xbc", 3})}));
+    }
+    GTEST_TEST (Foundation_Streams, SharedMemoryStream_OverwriteAfterReadingToEnd_)
+    {
+        Debug::TraceContextBumper     ctx{"SharedMemoryStream_OverwriteAfterReadingToEnd_"};
+        SharedMemoryStream::Ptr<byte> s = SharedMemoryStream::New<byte> ();
+        s.Write (as_bytes (span{"abc", 3}));
+        byte buf[3];
+        EXPECT_EQ (s.ReadBlocking (span{buf}).size (), 3u); // an open SharedMemoryStream's ReadAll () would wait for more
+        OutputStream::Ptr<byte>{s}.Seek (0);
+        s.Write (as_bytes (span{"X", 1}));
+        InputStream::Ptr<byte>{s}.Seek (0);
+        EXPECT_EQ (s.ReadBlocking (span{buf}).size (), 3u);
+        EXPECT_EQ (std::memcmp (buf, "Xbc", 3), 0);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_CanSeek_)
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_CanSeek_"};
