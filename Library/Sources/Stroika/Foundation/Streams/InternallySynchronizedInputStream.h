@@ -36,7 +36,8 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputStream {
     /**
      *  \par Example Usage
      *      \code
-     *          Streams::InputStream::Ptr<byte> syncStream = Streams::InternallySynchronizedInputStream::New<byte> (otherInputStreamToBeSharedAcrossThread);
+     *          // MyInputStreamRep is a class derived from InputStream::IRep<byte>, constructed from fileName
+     *          Streams::InputStream::Ptr<byte> syncStream = Streams::InternallySynchronizedInputStream::New<MyInputStreamRep> ({}, fileName);
      *      \endcode
      *
      *  \note BASE_REP overload more efficient, and ::Ptr overload more flexible/simple to use.
