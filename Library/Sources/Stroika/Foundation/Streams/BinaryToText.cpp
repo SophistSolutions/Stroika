@@ -318,9 +318,10 @@ namespace {
                     // @todo DECIDE IF SeekRead needs blockFlag???
                     // and fix/simplify code here!!! for blockflag
                     Character c;
-                    for (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable); o && o->size () == 1;
-                         o      = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable)) {
-                        break; // read til EOF
+                    while (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable)) {
+                        if (o->size () == 0) {
+                            break; // read til EOF
+                        }
                     }
                     SeekTo_ (_fOffset + offset);
                 } break;

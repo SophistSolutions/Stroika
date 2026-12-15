@@ -304,6 +304,21 @@ namespace {
         EXPECT_EQ (Characters::String{r}, "hel");
     }
 
+    // Seek (eFromEnd, n) is relative to the end of the text, whatever has been read so far.
+    GTEST_TEST (Foundation_Streams, TextReaderSeekable_SeekFromEnd_)
+    {
+        using Characters::Character;
+        BinaryToText::Reader::Ptr tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"abcdef", 6})), SeekableFlag::eSeekable);
+        EXPECT_EQ (tr.Seek (Whence::eFromEnd, -1), 5u);
+        optional<Character> c = tr.ReadBlocking ();
+        ASSERT_TRUE (c.has_value ());
+        EXPECT_EQ (c->GetCharacterCode (), 'f');
+        EXPECT_EQ (tr.Seek (Whence::eFromEnd, -6), 0u);
+        c = tr.ReadBlocking ();
+        ASSERT_TRUE (c.has_value ());
+        EXPECT_EQ (c->GetCharacterCode (), 'a');
+    }
+
     /*
      *  Text read from bytes that carry no byte order mark, with no encoding named, is UTF-8 - whatever the program's global
      *  locale; a byte order mark, where there is one, says what it is instead (@see Characters::ByteOrderMark).
