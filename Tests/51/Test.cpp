@@ -189,6 +189,26 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedOutputStream_BufferSizeAndAbortOfEveryRepSize_)
+    {
+        // New makes a different rep for no buffer, a small one, and a large one
+        for (optional<size_t> bufSize : {optional<size_t>{0}, optional<size_t>{100}, optional<size_t>{}, optional<size_t>{64 * 1024}}) {
+            MemoryStream::Ptr<byte> inner = MemoryStream::New<byte> ();
+            {
+                BufferedOutputStream::Ptr<byte> out = BufferedOutputStream::New<byte> (inner, bufSize);
+                EXPECT_GE (out.GetBufferSize (), bufSize.value_or (0));
+                out.SetBufferSize (10 * 1024);
+                EXPECT_GE (out.GetBufferSize (), 10u * 1024);
+                const byte kByte{1};
+                out.Write (span{&kByte, 1});
+                out.Abort ();
+            }
+            EXPECT_TRUE (inner.As<Memory::BLOB> ().empty ());
+        }
+    }
+}
+
+namespace {
     namespace TestBasicTextOutputStream_ {
         namespace Private_ {
             using Characters::Character;

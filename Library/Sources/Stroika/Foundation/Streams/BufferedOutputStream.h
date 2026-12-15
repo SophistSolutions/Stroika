@@ -56,6 +56,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
         public:
             virtual size_t GetBufferSize () const         = 0;
             virtual void   SetBufferSize (size_t bufSize) = 0;
+            virtual void   Abort ()                       = 0;
         };
         template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE = 16 * 1024>
         class Rep_;

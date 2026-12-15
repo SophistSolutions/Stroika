@@ -45,7 +45,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
 
         public:
             // Throws away all data about to be written (buffered). Once this is called, its illegal to call Flush or another write
-            nonvirtual void Abort ()
+            virtual void Abort () override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 fAborted_ = true; // for debug sake track this
@@ -229,26 +229,17 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
     template <typename ELEMENT_TYPE>
     inline size_t Ptr<ELEMENT_TYPE>::GetBufferSize () const
     {
-        auto                          rep = this->GetSharedRep_ ();
-        Private_::Rep_<ELEMENT_TYPE>* r   = Debug::UncheckedDynamicCast<Private_::Rep_<ELEMENT_TYPE>*> (rep.get ());
-        AssertNotNull (r);
-        return r->GetBufferSize ();
+        return this->GetSharedRep_ ()->GetBufferSize ();
     }
     template <typename ELEMENT_TYPE>
     inline void Ptr<ELEMENT_TYPE>::SetBufferSize (size_t bufSize)
     {
-        auto                          rep = this->GetSharedRep_ ();
-        Private_::Rep_<ELEMENT_TYPE>* r   = Debug::UncheckedDynamicCast<Private_::Rep_<ELEMENT_TYPE>*> (rep.get ());
-        AssertNotNull (r);
-        r->SetBufferSize (bufSize);
+        this->GetSharedRep_ ()->SetBufferSize (bufSize);
     }
     template <typename ELEMENT_TYPE>
     void Ptr<ELEMENT_TYPE>::Abort ()
     {
-        auto                          rep = this->GetSharedRep_ ();
-        Private_::Rep_<ELEMENT_TYPE>* r   = Debug::UncheckedDynamicCast<Private_::Rep_<ELEMENT_TYPE>*> (rep.get ());
-        AssertNotNull (r);
-        r->Abort ();
+        this->GetSharedRep_ ()->Abort ();
     }
     template <typename ELEMENT_TYPE>
     inline shared_ptr<Private_::IRep_<ELEMENT_TYPE>> Ptr<ELEMENT_TYPE>::GetSharedRep_ () const
