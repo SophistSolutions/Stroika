@@ -2687,6 +2687,31 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_NonBlockingReadReportsEOF_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        const Memory::BLOB original = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        // a caller polling with eDontBlock must see EOF (an empty span), not nullopt (would block) forever
+        auto in = Compression::ZStd::Decompress::New ().Transform (
+            Streams::MemoryStream::New<byte> (Compression::ZStd::Compress::New ().Transform (original)));
+        Memory::BLOB got;
+        bool         sawEOF = false;
+        for (int i = 0; i < 100 and not sawEOF; ++i) {
+            byte                 buf[1024];
+            optional<span<byte>> s = in.Read (span{buf}, NoDataAvailableHandling::eDontBlock);
+            if (s.has_value ()) {
+                sawEOF = s->empty ();
+                got    = got + Memory::BLOB{*s};
+            }
+        }
+        EXPECT_TRUE (sawEOF);
+        EXPECT_EQ (got, original);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_RoundTripLargerThanOneBuffer_)
     {
         if constexpr (not Compression::ZStd::kSupported) {

@@ -341,7 +341,11 @@ namespace {
                 FillOutputBufCache_ (blockFlag);
                 if (fOutputBufCache_.empty ()) {
                     // if fill failed, either cuz non-blocking, or EOF
-                    return blockFlag == NoDataAvailableHandling::eBlockIfNoDataAvailable ? span<byte>{} : optional<span<byte>>{};
+                    if (blockFlag == NoDataAvailableHandling::eBlockIfNoDataAvailable) {
+                        return span<byte>{};
+                    }
+                    optional<bool> isAtEOF = fInStreamReader_->IsAtEOF (NoDataAvailableHandling::eDontBlock);
+                    return isAtEOF and *isAtEOF ? span<byte>{} : optional<span<byte>>{}; // nullopt only means 'would block'
                 }
             }
         }
