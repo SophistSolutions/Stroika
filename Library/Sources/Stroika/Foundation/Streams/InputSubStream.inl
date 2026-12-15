@@ -61,7 +61,6 @@ namespace Stroika::Foundation::Streams::InputSubStream {
             }
             virtual SeekOffsetType GetReadOffset () const override
             {
-                RequireNotReached ();
                 Require (IsOpenRead ());
                 SeekOffsetType realOffset = fRealIn_.GetOffset ();
                 ValidateRealOffset_ (realOffset);
@@ -69,46 +68,29 @@ namespace Stroika::Foundation::Streams::InputSubStream {
             }
             virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
             {
-                RequireNotReached ();
                 Require (IsOpenRead ());
-                if (fForcedEndInReal_) {
-                    SignedSeekOffsetType effectiveRealTarget;
-                    switch (whence) {
-                        case eFromCurrent:
-                            effectiveRealTarget = fRealIn_.GetOffset () + offset;
-                            break;
-                        case eFromStart:
-                            effectiveRealTarget = fOffsetMine2Real_ + offset;
-                            break;
-                        case eFromEnd:
-                            if (fForcedEndInReal_) {
-                                // Don't go to REAL end - that's likely out of range, and not what caller meant
-                                effectiveRealTarget = *fForcedEndInReal_;
-                            }
-                            else {
-                                auto getOffsetToEndOfStream = [] (typename InputStream::Ptr<ELEMENT_TYPE> in) {
-                                    SeekOffsetType savedReadFrom = in.GetOffset ();
-                                    SeekOffsetType size          = in.Seek (eFromEnd, 0);
-                                    in.Seek (eFromStart, savedReadFrom);
-                                    Assert (size >= savedReadFrom);
-                                    size -= savedReadFrom;
-                                    return size;
-                                };
-                                effectiveRealTarget = fRealIn_.GetOffset () + getOffsetToEndOfStream (fRealIn_) + offset;
-                            }
-                            break;
-                        default:
-                            effectiveRealTarget = 0; // silence warning
-                            RequireNotReached ();
-                    }
-                    ValidateRealOffset_ (effectiveRealTarget);
-                    SignedSeekOffsetType result = fRealIn_.Seek (eFromStart, effectiveRealTarget);
-                    ValidateRealOffset_ (result);
-                    return result - fOffsetMine2Real_;
+                // our offsets are relative to fOffsetMine2Real_, so work in the real stream's offsets, with an absolute seek
+                SignedSeekOffsetType effectiveRealTarget;
+                switch (whence) {
+                    case eFromCurrent:
+                        effectiveRealTarget = static_cast<SignedSeekOffsetType> (fRealIn_.GetOffset ()) + offset;
+                        break;
+                    case eFromStart:
+                        effectiveRealTarget = static_cast<SignedSeekOffsetType> (fOffsetMine2Real_) + offset;
+                        break;
+                    case eFromEnd:
+                        // without a forced end, the end of the real stream is ours
+                        effectiveRealTarget =
+                            static_cast<SignedSeekOffsetType> (fForcedEndInReal_ ? *fForcedEndInReal_ : fRealIn_.Seek (eFromEnd, 0)) + offset;
+                        break;
+                    default:
+                        effectiveRealTarget = 0; // silence warning
+                        RequireNotReached ();
                 }
-                else {
-                    return fRealIn_.Seek (whence, offset + fOffsetMine2Real_) - fOffsetMine2Real_;
-                }
+                ValidateRealOffset_ (effectiveRealTarget);
+                SeekOffsetType result = fRealIn_.Seek (eFromStart, effectiveRealTarget);
+                ValidateRealOffset_ (result);
+                return result - fOffsetMine2Real_;
             }
             virtual optional<size_t> AvailableToRead () override
             {
@@ -123,8 +105,13 @@ namespace Stroika::Foundation::Streams::InputSubStream {
             }
             virtual optional<SeekOffsetType> RemainingLength () override
             {
-                AssertNotImplemented ();
-                return nullopt; // sb pretty easy
+                Require (IsOpenRead ());
+                optional<SeekOffsetType> realRemaining = fRealIn_.RemainingLength ();
+                if (fForcedEndInReal_ and realRemaining) {
+                    SeekOffsetType realOffset = fRealIn_.GetOffset ();
+                    return min (*realRemaining, realOffset < *fForcedEndInReal_ ? *fForcedEndInReal_ - realOffset : 0); // could be past end if through another non-substream Ptr we read past
+                }
+                return fForcedEndInReal_ ? nullopt : realRemaining; // with a forced end, but the real stream's length unknown, we cannot say if it reaches that end
             }
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {

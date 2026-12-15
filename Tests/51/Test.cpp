@@ -758,6 +758,54 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, InputSubStream_SeekAndOffsetsRelativeToStart_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_SeekAndOffsetsRelativeToStart_"};
+        // The sub-stream's offsets are 0 at its start, and its length is end - start.
+        auto                   source = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+        InputStream::Ptr<byte> s      = InputSubStream::New<byte> (source, 2, 8); // "cdefgh"
+        EXPECT_TRUE (s.IsSeekable ());
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_EQ (s.RemainingLength (), 6u);
+        byte two[2];
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
+        EXPECT_EQ (std::memcmp (two, "cd", 2), 0);
+        EXPECT_EQ (s.GetOffset (), 2u);
+        EXPECT_EQ (s.RemainingLength (), 4u);
+        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.GetOffset (), 0u);
+        byte       all[10];
+        span<byte> got = s.ReadBlocking (span{all});
+        EXPECT_EQ (got.size (), 6u);
+        EXPECT_EQ (std::memcmp (all, "cdefgh", 6), 0);
+        EXPECT_EQ (s.RemainingLength (), 0u);
+        EXPECT_EQ (s.Seek (eFromEnd, -1), 5u);
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 1u);
+        EXPECT_EQ (std::memcmp (two, "h", 1), 0);
+        EXPECT_EQ (s.Seek (eFromCurrent, -3), 3u);
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
+        EXPECT_EQ (std::memcmp (two, "fg", 2), 0);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_NoEnd_SeekAndOffsetsRelativeToStart_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_NoEnd_SeekAndOffsetsRelativeToStart_"};
+        auto                      source = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+        InputStream::Ptr<byte>    s      = InputSubStream::New<byte> (source, 20, nullopt); // "uvwxyz"
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_EQ (s.RemainingLength (), 6u);
+        EXPECT_EQ (s.Seek (eFromEnd, -2), 4u);
+        byte two[2];
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
+        EXPECT_EQ (std::memcmp (two, "yz", 2), 0);
+        EXPECT_EQ (s.Seek (eFromStart, 1), 1u);
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
+        EXPECT_EQ (std::memcmp (two, "vw", 2), 0);
+        EXPECT_EQ (s.Seek (eFromCurrent, -1), 2u);
+        EXPECT_EQ (s.GetOffset (), 2u);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_CanSeek_)
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_CanSeek_"};
