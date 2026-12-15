@@ -305,6 +305,41 @@ namespace {
         return {};
     }
 
+#if qStroika_Platform_POSIX
+    /*
+     *  Close () reports a failure of the close itself - the one error a destructor cannot throw.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamCloseThrowsIfTheCloseFails_)
+    {
+        Debug::TraceContextBumper ctx{"FileOutputStreamCloseThrowsIfTheCloseFails_"};
+        int                       fds[2];
+        ASSERT_EQ (::pipe (fds), 0);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[0]); });
+        auto                    out     = FileOutputStream::New (fds[1], FileStream::AdoptFDPolicy::eCloseOnDestruction);
+        ASSERT_EQ (::close (fds[1]), 0); // behind the stream's back: its own close then fails (EBADF)
+        EXPECT_TRUE (ErrorThrownBy_ ([&] () { out.Close (); }) == errc::bad_file_descriptor);
+        EXPECT_FALSE (out.IsOpen ()); // the descriptor is gone whether or not the close succeeded, so the destructor must not close it again
+    }
+
+    /*
+     *  Close () closes the stream even when its flush fails (an fsync of a pipe does), then reports that failure: a retry could
+     *  otherwise find the failed flush's error cleared, and so succeed, though the data was lost.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamCloseClosesEvenIfTheFlushFails_)
+    {
+        Debug::TraceContextBumper ctx{"FileOutputStreamCloseClosesEvenIfTheFlushFails_"};
+        int                       fds[2];
+        ASSERT_EQ (::pipe (fds), 0);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[0]); });
+        auto out = FileOutputStream::New (fds[1], FileStream::AdoptFDPolicy::eCloseOnDestruction, FileOutputStream::eNotSeekable,
+                                          FileOutputStream::eToDisk);
+        EXPECT_NE (ErrorThrownBy_ ([&] () { out.Close (); }), error_code{}); // fsync of a pipe fails
+        EXPECT_FALSE (out.IsOpen ());
+        EXPECT_EQ (::fcntl (fds[1], F_GETFD), -1); // really closed
+        EXPECT_EQ (errno, EBADF);
+    }
+#endif
+
     /*
      *  A file name that fits - 255 characters, the longest most file systems allow - but not once a temporary file's "-NNNN" is
      *  added to it. On Windows (no long path support) the whole path is then longer than MAX_PATH, which fails it first.

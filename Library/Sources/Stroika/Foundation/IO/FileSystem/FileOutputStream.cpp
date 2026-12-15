@@ -106,13 +106,15 @@ namespace {
         }
         ~Rep_ ()
         {
-            IgnoreExceptionsForCall (Flush ()); // for fFlushFlag == FlushFlag::eToDisk
-            if (fAdoptFDPolicy_ == AdoptFDPolicy::eCloseOnDestruction and IsOpenWrite ()) {
+            if (IsOpenWrite ()) {
+                IgnoreExceptionsForCall (Flush ()); // for fFlushFlag == FlushFlag::eToDisk
+                if (fAdoptFDPolicy_ == AdoptFDPolicy::eCloseOnDestruction) {
 #if qStroika_Platform_Windows
-                ::_close (fFD_);
+                    ::_close (fFD_);
 #else
-                ::close (fFD_);
+                    ::close (fFD_);
 #endif
+                }
             }
         }
         nonvirtual Rep_& operator= (const Rep_&) = delete;
@@ -123,14 +125,30 @@ namespace {
         virtual void CloseWrite () override
         {
             if (IsOpenWrite ()) {
+                // The stream is closed even if the flush fails (a retry could find the error cleared, and so succeed, though data was
+                // lost), and the descriptor is gone once close () returns, even if it reports an error: so never close it again.
+                // The flush's error is the one thrown, if both fail.
+                exception_ptr flushError;
+                try {
+                    Flush ();
+                }
+                catch (...) {
+                    flushError = current_exception ();
+                }
+                int fd          = fFD_;
+                fFD_            = -1;
+                int closeResult = 0;
                 if (fAdoptFDPolicy_ == AdoptFDPolicy::eCloseOnDestruction) {
 #if qStroika_Platform_Windows
-                    ::_close (fFD_);
+                    closeResult = ::_close (fd);
 #else
-                    ::close (fFD_);
+                    closeResult = ::close (fd);
 #endif
                 }
-                fFD_ = -1;
+                if (flushError != nullptr) {
+                    rethrow_exception (flushError);
+                }
+                ThrowPOSIXErrNoIfNegative (closeResult);
             }
             Ensure (not IsOpenWrite ());
         }
