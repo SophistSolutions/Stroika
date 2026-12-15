@@ -367,7 +367,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
     }
     template <typename ELEMENT_TYPE>
     [[deprecated ("Since Stroika v3.0d19 use Seekability overload")]] Ptr<ELEMENT_TYPE>
-    New (Execution::InternallySynchronized internallySynchronized, const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, optional<bool> seekable = {})
+    New (Execution::InternallySynchronized internallySynchronized, const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, optional<bool> seekable)
     {
         optional<SeekableFlag> sf;
         if (seekable) {

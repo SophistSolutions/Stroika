@@ -762,6 +762,20 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_InternallySynchronized_SeekableArgumentDefaulted_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_InternallySynchronized_SeekableArgumentDefaulted_"};
+        // with no seekable argument, the buffered stream is seekable as its source is
+        BufferedInputStream::Ptr<byte> s =
+            BufferedInputStream::New<byte> (Execution::eInternallySynchronized, MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})));
+        EXPECT_TRUE (s.IsSeekable ());
+        byte head[4];
+        EXPECT_EQ (s.ReadBlocking (span{head}).size (), sizeof (head));
+        EXPECT_EQ (std::memcmp (head, kABCs_, sizeof (head)), 0);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedInputStream_UnSeekable_ReadsAndTracksOffset_)
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_UnSeekable_ReadsAndTracksOffset_"};
