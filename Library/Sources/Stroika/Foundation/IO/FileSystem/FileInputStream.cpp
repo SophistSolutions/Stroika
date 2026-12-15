@@ -13,6 +13,8 @@
 #include <unistd.h>
 #elif qStroika_Platform_Windows
 #include <io.h>
+
+#include <windows.h>
 #endif
 
 #include "Stroika/Foundation/Characters/Format.h"
@@ -57,6 +59,56 @@ namespace {
     {
         struct stat s{};
         return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
+    }
+#elif qStroika_Platform_Windows
+    // The bytes a read of fd returns without waiting, or nullopt if it would wait. End of input counts as available (the read
+    // returns 0 bytes at once), as does anything not known to wait.
+    optional<size_t> AvailableWithoutWaiting_ (int fd)
+    {
+        HANDLE h = reinterpret_cast<HANDLE> (::_get_osfhandle (fd));
+        if (h == INVALID_HANDLE_VALUE) {
+            return 1; // let the read report the bad descriptor
+        }
+        switch (::GetFileType (h)) {
+            case FILE_TYPE_PIPE: {
+                DWORD nAvail{};
+                if (not ::PeekNamedPipe (h, nullptr, 0, nullptr, &nAvail, nullptr)) {
+                    return 1; // the write end closed (ERROR_BROKEN_PIPE) is end of input
+                }
+                return nAvail == 0 ? nullopt : optional<size_t>{nAvail};
+            }
+            case FILE_TYPE_CHAR: {
+                DWORD mode{};
+                if (not ::GetConsoleMode (h, &mode)) {
+                    return 1; // not a console (NUL, say)
+                }
+                // A console has input (keys typed) when a key press with a character is pending, and in line input mode (the
+                // default) a read waits for the whole line, so for its Enter. Events are counted, not the bytes they will make.
+                DWORD nEvents{};
+                if (not ::GetNumberOfConsoleInputEvents (h, &nEvents) or nEvents == 0) {
+                    return nullopt;
+                }
+                vector<INPUT_RECORD> events (nEvents);
+                if (not ::PeekConsoleInputW (h, events.data (), nEvents, &nEvents)) {
+                    return 1;
+                }
+                size_t nChars{};
+                bool   sawEnter{false};
+                for (DWORD i = 0; i < nEvents; ++i) {
+                    const auto& k = events[i].Event.KeyEvent;
+                    if (events[i].EventType == KEY_EVENT and k.bKeyDown and k.uChar.UnicodeChar != 0) {
+                        ++nChars;
+                        sawEnter = sawEnter or k.uChar.UnicodeChar == L'\r';
+                    }
+                }
+                if (nChars == 0 or ((mode & ENABLE_LINE_INPUT) != 0 and not sawEnter)) {
+                    return nullopt;
+                }
+                return nChars;
+            }
+            default:
+                return 1; // a disk file: a read never waits
+        }
     }
 #endif
 
@@ -165,8 +217,7 @@ namespace {
             }
 #endif
 #if qStroika_Platform_Windows
-            AssertNotImplemented ();
-            return nullopt;
+            return AvailableWithoutWaiting_ (fFD_);
 #endif
         }
         virtual optional<SeekOffsetType> RemainingLength () override
@@ -207,22 +258,10 @@ namespace {
                 }
 #endif
 #if qStroika_Platform_Windows
-                /*
-                 *  For now, assume all FILE reads are already non-blocking. Not sure about this.
-                 *
-                 *  COULD use intptr_t _get_osfhandle (int fd);
-                 *  to use Windows APIs, but those all seem to require the file to be opened a special way to do async reads.
-                 *
-                 *  Tried:
-                 *      int oldFileFlags = ::fcntl (fFD_, F_GETFL, 0);
-                 *      if (fcntl (fFD_, F_SETFL, oldFileFlags | O_NONBLOCK))
-                 *          ;
-                 *      [[maybe_unused]] auto&& cleanup = Execution::Finally ([this]() noexcept {
-                 *          fcntl (fFD_, F_SETFL, oldFileFlags);
-                 *      });
-                 *
-                 *  but windows doesn't appear to support fcntl()
-                 */
+                // _read of a pipe or a console waits for data (and is no cancellation point), so look first
+                if (not AvailableWithoutWaiting_ (fFD_)) {
+                    return nullopt;
+                }
 #endif
             }
 

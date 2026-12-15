@@ -10,6 +10,9 @@
 #if qStroika_Platform_POSIX
 #include <fcntl.h>
 #include <unistd.h>
+#elif qStroika_Platform_Windows
+#include <fcntl.h>
+#include <io.h>
 #endif
 
 #include "Stroika/Foundation/Characters/ToString.h"
@@ -263,6 +266,63 @@ namespace {
             });
     }
 #endif
+
+    GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamDontBlockOnAPipeWithNoData_)
+    {
+        Debug::TraceContextBumper ctx{"FileInputStreamDontBlockOnAPipeWithNoData_"};
+        int                       fds[2];
+#if qStroika_Platform_Windows
+        ASSERT_EQ (::_pipe (fds, 4096, _O_BINARY), 0);
+#else
+        ASSERT_EQ (::pipe (fds), 0);
+#endif
+        auto writeEnd = [&] () {
+#if qStroika_Platform_Windows
+            return ::_write (fds[1], "xyz", 3);
+#else
+            return ::write (fds[1], "xyz", 3);
+#endif
+        };
+        auto in = FileInputStream::New (fds[0], FileStream::AdoptFDPolicy::eCloseOnDestruction, FileInputStream::eNotSeekable);
+        byte buf[10];
+        // nothing written yet: these must return at once, not block
+        EXPECT_FALSE (in.ReadNonBlocking (span{buf}).has_value ());
+        EXPECT_FALSE (in.AvailableToRead ().has_value ());
+        [[maybe_unused]] auto n = writeEnd ();
+        EXPECT_TRUE (in.AvailableToRead ().has_value ());
+        auto r = in.ReadNonBlocking (span{buf});
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (r->size (), 3u);
+        EXPECT_FALSE (in.ReadNonBlocking (span{buf}).has_value ()); // drained
+#if qStroika_Platform_Windows
+        ::_close (fds[1]);
+#else
+        ::close (fds[1]);
+#endif
+        // the write end closed: end of input is something to read, so a non-blocking read returns 0 bytes, not nullopt
+        r = in.ReadNonBlocking (span{buf});
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (r->size (), 0u);
+    }
+    GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamDontBlockOnARegularFileHasData_)
+    {
+        Debug::TraceContextBumper ctx{"FileInputStreamDontBlockOnARegularFileHasData_"};
+        filesystem::path          file    = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-DontBlock.bin";
+        [[maybe_unused]] auto&&   cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove (file, ec);
+        });
+        {
+            auto out = FileOutputStream::New (file);
+            out.Write (Memory::BLOB::FromRaw (string{"hello"}));
+        }
+        auto in = FileInputStream::New (file);
+        EXPECT_TRUE (in.AvailableToRead ().has_value ());
+        byte buf[10];
+        auto r = in.ReadNonBlocking (span{buf});
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (r->size (), 5u);
+    }
 
     /*
      *  The internally synchronized file streams lock a mutex in each method, and the rep's own methods call others of the stream
