@@ -2712,6 +2712,27 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_UnseekableSource_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        const Memory::BLOB original   = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        const Memory::BLOB compressed = Compression::ZStd::Compress::New ().Transform (original);
+        // an unseekable source (a socket, a pipe) can be decompressed, and compressed
+        auto makeUnseekable = [] (const Memory::BLOB& b) {
+            auto r = Streams::SharedMemoryStream::New<byte> (Streams::SharedMemoryStream::Options{.fSeekable = false});
+            r.Write (b);
+            r.CloseWrite ();
+            return Streams::InputStream::Ptr<byte>{r};
+        };
+        EXPECT_EQ (Compression::ZStd::Decompress::New ().Transform (makeUnseekable (compressed)).ReadAll (), original);
+        EXPECT_EQ (
+            Compression::ZStd::Decompress::New ().Transform (Compression::ZStd::Compress::New ().Transform (makeUnseekable (original))).ReadAll (), original);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_RoundTripLargerThanOneBuffer_)
     {
         if constexpr (not Compression::ZStd::kSupported) {

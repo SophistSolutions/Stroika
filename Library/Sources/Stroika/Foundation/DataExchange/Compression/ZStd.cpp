@@ -7,7 +7,6 @@
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Execution/FeatureNotSupportedException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
-#include "Stroika/Foundation/Streams/StreamReader.h"
 
 #if qStroika_HasComponent_zstd
 #include <zstd.h>
@@ -49,7 +48,7 @@ namespace {
         CompressingByteStreamRep_ ()                                 = delete;
         CompressingByteStreamRep_ (const CompressingByteStreamRep_&) = delete;
         CompressingByteStreamRep_ (const Streams::InputStream::Ptr<byte>& in, Compress::Options o)
-            : fInStreamReader_{make_unique<Streams::StreamReader<byte>> (in)}
+            : fInStream_{in}
         {
             Require (not o.fCompressionLevel.has_value () or (0 <= o.fCompressionLevel and o.fCompressionLevel <= 1));
 
@@ -79,13 +78,13 @@ namespace {
         virtual void CloseRead () override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            fInStreamReader_ = nullptr;
+            fInStream_ = nullptr;
             Ensure (not IsOpenRead ());
         }
         virtual bool IsOpenRead () const override
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-            return fInStreamReader_ != nullptr;
+            return fInStream_ != nullptr;
         }
         virtual SeekOffsetType GetReadOffset () const override
         {
@@ -103,7 +102,7 @@ namespace {
                 }
                 FillOutputBufCache_ (NoDataAvailableHandling::eDontBlock); // pull and process what we can without blocking
                 if (fOutputBufCache_.empty ()) {
-                    if (auto ob = fInStreamReader_->IsAtEOF (NoDataAvailableHandling::eDontBlock); ob and *ob) {
+                    if (fInAtEOF_) {
                         return 0;
                     }
                     return nullopt;
@@ -141,7 +140,8 @@ namespace {
         }
 
     private:
-        unique_ptr<Streams::StreamReader<byte>> fInStreamReader_; // wrapped/buffered provided input stream
+        Streams::InputStream::Ptr<byte> fInStream_;       // the provided input stream (need not be seekable)
+        bool                            fInAtEOF_{false}; // fInStream_ has returned an empty span (EOF)
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{Memory::eUninitialized, ::ZSTD_CStreamInSize ()}; // used to cache extra input (uncompressed) bytes not yet proceessed
         span<byte> fRawUnprocessedInputBytes_{}; // empty or subspan of fInputBuf_
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fOutBuf_{
@@ -193,17 +193,21 @@ namespace {
                         }
                         // Read argument windows into fInputBuf_, just after any bytes already read
                         if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
-                            if (optional<span<byte>> n = fInStreamReader_->Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag);
-                                n and not n->empty ()) {
-                                fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());
+                            if (optional<span<byte>> n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
+                                if (n->empty ()) {
+                                    fInAtEOF_ = true; // an empty span (as opposed to nullopt) means the source is at EOF
+                                }
+                                else {
+                                    fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());
+                                }
                             }
                         }
 
                         Assert (fOutputBufCache_.empty ());
                         if (fRawUnprocessedInputBytes_.empty ()) {
                             // If nothing available to compress, either input at EOF, or must return nullopt and wait for more
-                            if (optional<bool> isAtEOF = fInStreamReader_->IsAtEOF (blockFlag); isAtEOF and *isAtEOF) {
-                                fStage_ = Stage_::eEndOutput; // if instream reader definitely at EOF, then fRawUnprocessedInputBytes_ contains all that is left
+                            if (fInAtEOF_) {
+                                fStage_ = Stage_::eEndOutput; // if the source is definitely at EOF, then fRawUnprocessedInputBytes_ contains all that is left
                                 goto EndOutput;
                             }
                             else {
@@ -253,7 +257,8 @@ namespace {
     };
 
     struct DecompressingByteStreamRep_ final : InputStream::IRep<byte>, Memory::UseBlockAllocationIfAppropriate<DecompressingByteStreamRep_> {
-        unique_ptr<Streams::StreamReader<byte>> fInStreamReader_; // wrapped/buffered provided input stream
+        Streams::InputStream::Ptr<byte> fInStream_;       // the provided input stream (need not be seekable)
+        bool                            fInAtEOF_{false}; // fInStream_ has returned an empty span (EOF)
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{Memory::eUninitialized, ::ZSTD_DStreamInSize ()}; // used to cache extra input (compressed) bytes not yet proceessed
         span<byte> fRawUnprocessedInputBytes_{}; // empty or subspan of fInputBuf_
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fOutBuf_{
@@ -267,7 +272,7 @@ namespace {
         DecompressingByteStreamRep_ ()                                   = delete;
         DecompressingByteStreamRep_ (const DecompressingByteStreamRep_&) = delete;
         DecompressingByteStreamRep_ (const Streams::InputStream::Ptr<byte>& in)
-            : fInStreamReader_{make_unique<Streams::StreamReader<byte>> (in)}
+            : fInStream_{in}
         {
             Execution::ThrowIfNull (fCtx_ = ::ZSTD_createDCtx ());
         }
@@ -285,13 +290,13 @@ namespace {
         virtual void CloseRead () override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            fInStreamReader_ = nullptr;
+            fInStream_ = nullptr;
             Ensure (not IsOpenRead ());
         }
         virtual bool IsOpenRead () const override
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-            return fInStreamReader_ != nullptr;
+            return fInStream_ != nullptr;
         }
         virtual SeekOffsetType GetReadOffset () const override
         {
@@ -309,7 +314,7 @@ namespace {
                 }
                 FillOutputBufCache_ (NoDataAvailableHandling::eDontBlock); // pull and process what we can without blocking
                 if (fOutputBufCache_.empty ()) {
-                    if (auto ob = fInStreamReader_->IsAtEOF (NoDataAvailableHandling::eDontBlock); ob and *ob) {
+                    if (fInAtEOF_) {
                         return 0;
                     }
                     return nullopt;
@@ -344,8 +349,7 @@ namespace {
                     if (blockFlag == NoDataAvailableHandling::eBlockIfNoDataAvailable) {
                         return span<byte>{};
                     }
-                    optional<bool> isAtEOF = fInStreamReader_->IsAtEOF (NoDataAvailableHandling::eDontBlock);
-                    return isAtEOF and *isAtEOF ? span<byte>{} : optional<span<byte>>{}; // nullopt only means 'would block'
+                    return fInAtEOF_ ? span<byte>{} : optional<span<byte>>{}; // nullopt only means 'would block'
                 }
             }
         }
@@ -376,9 +380,13 @@ namespace {
                 }
                 // Read argument windows into fInputBuf_, just after any bytes already read
                 if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
-                    if (optional<span<byte>> n = fInStreamReader_->Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag);
-                        n and not n->empty ()) {
-                        fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());
+                    if (optional<span<byte>> n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
+                        if (n->empty ()) {
+                            fInAtEOF_ = true; // an empty span (as opposed to nullopt) means the source is at EOF
+                        }
+                        else {
+                            fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());
+                        }
                     }
                 }
 
