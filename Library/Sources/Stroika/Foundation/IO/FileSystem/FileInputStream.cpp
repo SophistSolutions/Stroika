@@ -147,6 +147,11 @@ namespace {
         }
         virtual optional<size_t> AvailableToRead () override
         {
+            if (fSeekable_ == eSeekable) {
+                // a seekable file never blocks (and poll reports it readable even at its end), so the bytes left are known: 0 is EOF.
+                // Capped at size_t's max, which what is left of a file can exceed in a 32-bit build
+                return static_cast<size_t> (min<SeekOffsetType> (*RemainingLength (), numeric_limits<size_t>::max ()));
+            }
 #if qStroika_Platform_POSIX
             pollfd pollData{fFD_, POLLIN, 0};
             int    pollResult = Execution::Handle_ErrNoResultInterruption ([&] () { return ::poll (&pollData, 1, 0); });

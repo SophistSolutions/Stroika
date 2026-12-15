@@ -296,6 +296,29 @@ namespace {
     }
 
     /*
+     *  AvailableToRead () returns 0 at the end of the stream (@see InputStream::Ptr::ReadAllAvailable), never a guess of 1.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamAvailableToReadIsZeroAtEndOfFile_)
+    {
+        Debug::TraceContextBumper ctx{"FileInputStreamAvailableToReadIsZeroAtEndOfFile_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-AvailableToRead";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+        filesystem::create_directories (folder);
+        filesystem::path file = folder / "a.bin";
+        FileOutputStream::New (file).Write (Memory::BLOB::FromRaw (string{"hello"}));
+        auto in = FileInputStream::New (file);
+        EXPECT_GT (in.AvailableToRead ().value_or (0), 0u);
+        byte buf[10];
+        EXPECT_EQ (in.ReadBlocking (span{buf}).size (), 5u);
+        EXPECT_EQ (in.AvailableToRead (), optional<size_t>{0u}); // EOF
+        EXPECT_EQ (in.ReadBlocking (span{buf}).size (), 0u);
+    }
+
+    /*
      *  A temporary file's name is not the same in each run, nor in each process - two processes in one folder must not try the
      *  same names in the same order: ::srand (1) before each of two creates gives each what every process starts with, were
      *  the names ::rand ()'s.
