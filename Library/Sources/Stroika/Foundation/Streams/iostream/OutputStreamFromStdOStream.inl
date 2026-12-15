@@ -40,7 +40,10 @@ namespace Stroika::Foundation::Streams::iostream::OutputStreamFromStdOStream {
             virtual void CloseWrite () override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-                fOpen_ = false;
+                if (fOpen_) {
+                    Flush (); // CloseWrite implicitly Flushes (@see OutputStream::IRep::CloseWrite)
+                    fOpen_ = false;
+                }
                 Ensure (not IsOpenWrite ());
             }
             virtual bool IsOpenWrite () const override

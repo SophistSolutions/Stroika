@@ -760,6 +760,30 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, OutputStreamFromStdOStream_CloseFlushes_)
+    {
+        Debug::TraceContextBumper ctx{"OutputStreamFromStdOStream_CloseFlushes_"};
+        // a stream buffer's sync () is what an ostream's flush () calls
+        struct CountingBuf_ : std::stringbuf {
+            int fSyncs{0};
+            int sync () override
+            {
+                ++fSyncs;
+                return std::stringbuf::sync ();
+            }
+        };
+        CountingBuf_            buf;
+        std::ostream            os{&buf};
+        OutputStream::Ptr<byte> out = OutputStreamFromStdOStream::New<byte> (os);
+        out.Write (as_bytes (span{kABCs_, kABCsLen_}));
+        EXPECT_EQ (buf.fSyncs, 0);
+        out.Close ();
+        EXPECT_GT (buf.fSyncs, 0);
+        EXPECT_FALSE (out.IsOpen ());
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, iostream_WideStreams_)
     {
         Debug::TraceContextBumper ctx{"iostream_WideStreams_"};
