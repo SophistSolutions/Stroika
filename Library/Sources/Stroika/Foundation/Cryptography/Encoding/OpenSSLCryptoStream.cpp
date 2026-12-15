@@ -230,7 +230,10 @@ namespace {
         {
             // no need for critical section because at most one thread can be running DTOR at a time, and no other methods can be running
             try {
-                Flush ();
+                if (IsOpenWrite ()) {
+                    WriteFinalBlock_ ();
+                    fRealOut_.Flush ();
+                }
             }
             catch (...) {
                 // not great to do in DTOR, because we must drop exceptions on the floor!
@@ -243,7 +246,9 @@ namespace {
         virtual void CloseWrite () override
         {
             if (fRealOut_ != nullptr) {
+                WriteFinalBlock_ ();
                 fRealOut_.Close ();
+                fRealOut_.reset ();
             }
             Ensure (fRealOut_ == nullptr);
         }
@@ -278,13 +283,19 @@ namespace {
         virtual void Flush () override
         {
             Require (IsOpenWrite ());
+            fRealOut_.Flush (); // the final (padding) block is written when the stream is closed or destroyed, so more can follow
+        }
+
+    private:
+        // the cipher's last block (padding, for a block cipher) is produced once, at the end of the data
+        void WriteFinalBlock_ ()
+        {
             Stroika_ATTRIBUTE_INDETERMINATE byte outBuf[EVP_MAX_BLOCK_LENGTH];
             size_t                               nBytesInOutBuf = _cipherFinal (begin (outBuf), end (outBuf));
             Assert (nBytesInOutBuf < sizeof (outBuf));
             fRealOut_.Write (span{outBuf, nBytesInOutBuf});
         }
 
-    private:
         mutable recursive_mutex fCriticalSection_;
         OutputStream::Ptr<byte> fRealOut_;
     };

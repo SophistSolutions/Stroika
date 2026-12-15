@@ -51,6 +51,7 @@
 #include "Stroika/Foundation/Memory/StackBuffer.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
+#include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Streams/TextToBinary.h"
 #include "Stroika/Foundation/Streams/iostream/SerializeItemToBLOB.h"
 
@@ -882,6 +883,56 @@ namespace {
         EXPECT_EQ (encoded, BLOB::FromHex ("6b 95 c9 eb 68 5e c3 7f 4f e4 86 99 55 1d 05 53"));
         EXPECT_EQ (OpenSSLInputStream::New (custom, Direction::eDecrypt, encoded.As<Streams::InputStream::Ptr<byte>> ()).ReadAll (), src);
         EXPECT_TRUE (calls >= 2) << calls; // the custom initializer really ran, once per direction
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Cryptography, OpenSSLOutputStream_Close_WritesFinalBlock_)
+    {
+        // The encrypting output stream's final (padding) block goes out when it is closed or destroyed - and a Flush in
+        // between only pushes out what is complete, so more can be written after it.
+        Debug::TraceContextBumper ctx{"...OpenSSLOutputStream_Close_WritesFinalBlock_"};
+#if qStroika_HasComponent_OpenSSL
+        using namespace Cryptography::Encoding;
+        CipherAlgorithm     alg = OpenSSL::CipherAlgorithms::kAES_128_CBC;
+        OpenSSLCryptoParams params{alg, OpenSSL::EVP_BytesToKey{alg, OpenSSL::DigestAlgorithms::kMD5, Characters::String{"aaa"}, 1}};
+        const BLOB          part1   = BLOB::FromHex ("68 69 20 6d 6f 6d 0d 0a 68 69 20 6d 6f 6d 0d 0a 68 69 20 6d");
+        const BLOB          part2   = BLOB::FromHex ("6f 6d 0d 0a 61 62 63");
+        const BLOB          all     = part1 + part2;
+        auto                decrypt = [&] (const BLOB& encrypted) {
+            return OpenSSLInputStream::New (params, Direction::eDecrypt, encrypted.As<Streams::InputStream::Ptr<byte>> ()).ReadAll ();
+        };
+        {
+            // Write, then Close (no Flush)
+            Streams::MemoryStream::Ptr<byte> store = Streams::MemoryStream::New<byte> ();
+            Streams::OutputStream::Ptr<byte> enc   = OpenSSLOutputStream::New (params, Direction::eEncrypt, store);
+            enc.Write (all);
+            enc.Close ();
+            EXPECT_EQ (decrypt (store.As<BLOB> ()), all);
+        }
+        {
+            // Write, Flush, Write, Close
+            Streams::MemoryStream::Ptr<byte> store = Streams::MemoryStream::New<byte> ();
+            Streams::OutputStream::Ptr<byte> enc   = OpenSSLOutputStream::New (params, Direction::eEncrypt, store);
+            enc.Write (part1);
+            enc.Flush ();
+            enc.Write (part2);
+            enc.Close ();
+            EXPECT_EQ (decrypt (store.As<BLOB> ()), all);
+        }
+        {
+            // Write, Flush, then just let it go out of scope
+            Streams::MemoryStream::Ptr<byte> store = Streams::MemoryStream::New<byte> ();
+            {
+                Streams::OutputStream::Ptr<byte> enc = OpenSSLOutputStream::New (params, Direction::eEncrypt, store);
+                enc.Write (all);
+                enc.Flush ();
+            }
+            EXPECT_EQ (decrypt (store.As<BLOB> ()), all);
+        }
 #else
         GTEST_SKIP () << "built without OpenSSL";
 #endif
