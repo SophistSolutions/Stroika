@@ -50,6 +50,15 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
     template <typename ELEMENT_TYPE, typename OPTIONS = DefaultOptions>
     Ptr<ELEMENT_TYPE> New (const OPTIONS& o, const InputOutputStream::Ptr<ELEMENT_TYPE>& stream2Wrap);
 
+    /**
+     *  \brief New ()'s internally synchronized rep, for a caller holding it in a Ptr type of its own
+     *
+     *  The rep derives from BASE_REP_TYPE, so a special Ptr type built on BASE_REP_TYPE's interface (as BufferedInputStream::Ptr
+     *  is) can hold it, where New ()'s plain InputOutputStream::Ptr cannot be converted to one.
+     */
+    template <typename BASE_REP_TYPE, typename OPTIONS = DefaultOptions, typename... ARGS>
+    shared_ptr<BASE_REP_TYPE> NewRep (const OPTIONS& o = {}, ARGS&&... args);
+
 }
 
 /*

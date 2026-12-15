@@ -319,6 +319,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
     inline auto New (Execution::InternallySynchronized internallySynchronized, const typename InputStream::Ptr<ELEMENT_TYPE>& realIn,
                      optional<SeekableFlag> seekable) -> Ptr<ELEMENT_TYPE>
     {
+        using PTR                        = Ptr<ELEMENT_TYPE>;
         constexpr size_t INLINE_BUF_SIZE = 4 * 1024;
         switch (internallySynchronized) {
             case Execution::eInternallySynchronized: {
@@ -326,18 +327,19 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 SeekableFlag useSeekable = seekable.value_or (srcSeekable);
                 if (useSeekable == SeekableFlag::eSeekable) {
                     return (srcSeekable == SeekableFlag::eSeekable)
-                               ? InternallySynchronizedInputStream::New<Private_::Rep_Seekable_FromSeekable_<ELEMENT_TYPE>> ({}, realIn)
-                               : InternallySynchronizedInputStream::New<Private_::Rep_Seekable_FromUnSeekable_<ELEMENT_TYPE, INLINE_BUF_SIZE>> ({}, realIn);
+                               ? PTR{InternallySynchronizedInputStream::NewRep<Private_::Rep_Seekable_FromSeekable_<ELEMENT_TYPE>> ({}, realIn)}
+                               : PTR{InternallySynchronizedInputStream::NewRep<Private_::Rep_Seekable_FromUnSeekable_<ELEMENT_TYPE, INLINE_BUF_SIZE>> (
+                                     {}, realIn)};
                 }
                 else {
-                    return InternallySynchronizedInputStream::New<Private_::Rep_UnSeekable_<ELEMENT_TYPE, INLINE_BUF_SIZE>> ({}, realIn);
+                    return PTR{InternallySynchronizedInputStream::NewRep<Private_::Rep_UnSeekable_<ELEMENT_TYPE, INLINE_BUF_SIZE>> ({}, realIn)};
                 }
             }
             case Execution::eNotKnownInternallySynchronized:
                 return New<ELEMENT_TYPE> (realIn, seekable);
             default:
                 RequireNotReached ();
-                return nullptr;
+                return PTR{};
         }
     }
 

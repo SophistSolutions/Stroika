@@ -167,6 +167,28 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedOutputStream_InternallySynchronized_ReturnsBufferedOutputStreamPtr_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedOutputStream_InternallySynchronized_ReturnsBufferedOutputStreamPtr_"};
+        // New (eInternallySynchronized, ...) is declared to return a BufferedOutputStream::Ptr, for each buffer size class
+        const vector<byte> kData (20 * 1024, byte{'x'});
+        for (optional<size_t> bufferSize : {optional<size_t>{100}, optional<size_t>{5000}, optional<size_t>{}}) {
+            MemoryStream::Ptr<byte>         inner = MemoryStream::New<byte> ();
+            BufferedOutputStream::Ptr<byte> out   = BufferedOutputStream::New<byte> (Execution::eInternallySynchronized, inner, bufferSize);
+            out.Write (span{kData});
+            out.Flush ();
+            EXPECT_EQ (inner.As<Memory::BLOB> ().size (), kData.size ()) << "bufferSize " << (bufferSize ? *bufferSize : 0);
+        }
+        {
+            // a zero-size buffer (only Flush is exercised here)
+            MemoryStream::Ptr<byte>         inner = MemoryStream::New<byte> ();
+            BufferedOutputStream::Ptr<byte> out   = BufferedOutputStream::New<byte> (Execution::eInternallySynchronized, inner, 0);
+            out.Flush ();
+        }
+    }
+}
+
+namespace {
     namespace TestBasicTextOutputStream_ {
         namespace Private_ {
             using Characters::Character;
@@ -716,6 +738,26 @@ namespace {
         byte again[10];
         EXPECT_EQ (s.ReadBlocking (span{again}).size (), sizeof (again));
         EXPECT_EQ (std::memcmp (again, first, sizeof (first)), 0);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_InternallySynchronized_ReturnsBufferedInputStreamPtr_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_InternallySynchronized_ReturnsBufferedInputStreamPtr_"};
+        // New (eInternallySynchronized, ...) is declared to return a BufferedInputStream::Ptr, in every seekability case
+        for (SeekableFlag seekable : {eSeekable, eNotSeekable}) {
+            stringstream                   backing{kABCs_};
+            BufferedInputStream::Ptr<byte> s = BufferedInputStream::New<byte> (
+                Execution::eInternallySynchronized, InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), seekable);
+            EXPECT_EQ (s.IsSeekable (), seekable == eSeekable);
+            byte head[4];
+            EXPECT_EQ (s.ReadBlocking (span{head}).size (), sizeof (head));
+            EXPECT_EQ (std::memcmp (head, kABCs_, sizeof (head)), 0);
+        }
+        BufferedInputStream::Ptr<byte> fromSeekable =
+            BufferedInputStream::New<byte> (Execution::eInternallySynchronized, MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})), eSeekable);
+        EXPECT_TRUE (fromSeekable.IsSeekable ());
     }
 }
 

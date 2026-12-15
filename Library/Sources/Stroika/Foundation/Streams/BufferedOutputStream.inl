@@ -190,16 +190,17 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
     inline auto New (Execution::InternallySynchronized internallySynchronized, const typename OutputStream::Ptr<ELEMENT_TYPE>& realOut,
                      const optional<size_t>& bufferSize) -> Ptr<ELEMENT_TYPE>
     {
+        using PTR = Ptr<ELEMENT_TYPE>;
         switch (internallySynchronized) {
             case Execution::eInternallySynchronized: {
                 if (bufferSize and *bufferSize == 0) {
-                    return Ptr<ELEMENT_TYPE>{InternallySynchronizedOutputStream::New<Private_::Rep_<ELEMENT_TYPE, 0>> ({}, realOut)};
+                    return PTR{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE, 0>> ({}, realOut)};
                 }
                 else if (bufferSize and *bufferSize <= 4 * 1024) {
-                    return Ptr<ELEMENT_TYPE>{InternallySynchronizedOutputStream::New<Private_::Rep_<ELEMENT_TYPE, 4 * 1024>> ({}, realOut)};
+                    return PTR{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE, 4 * 1024>> ({}, realOut)};
                 }
                 else {
-                    Ptr<ELEMENT_TYPE> p{InternallySynchronizedOutputStream::New<Private_::Rep_<ELEMENT_TYPE>> ({}, realOut)};
+                    PTR p{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE>> ({}, realOut)};
                     if (bufferSize) {
                         p.SetBufferSize (*bufferSize);
                     }
@@ -210,7 +211,7 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
                 return New<ELEMENT_TYPE> (realOut, bufferSize);
             default:
                 RequireNotReached ();
-                return nullptr;
+                return PTR{};
         }
     }
 

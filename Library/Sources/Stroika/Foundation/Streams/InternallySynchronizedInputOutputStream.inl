@@ -171,9 +171,14 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
      */
 
     template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
+    inline shared_ptr<BASE_REP_TYPE> NewRep (const OPTIONS& o, ARGS&&... args)
+    {
+        return Memory::MakeSharedPtr<Private_::Rep_<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...);
+    }
+    template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline auto New (const OPTIONS& o, ARGS&&... args) -> Ptr<typename BASE_REP_TYPE::ElementType>
     {
-        return Ptr<typename BASE_REP_TYPE::ElementType>{Memory::MakeSharedPtr<Private_::Rep_<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...)};
+        return Ptr<typename BASE_REP_TYPE::ElementType>{NewRep<BASE_REP_TYPE, OPTIONS> (o, forward<ARGS> (args)...)};
     }
     template <typename ELEMENT_TYPE, typename OPTIONS>
     inline Ptr<ELEMENT_TYPE> New (const OPTIONS& o, const InputOutputStream::Ptr<ELEMENT_TYPE>& stream2Wrap)

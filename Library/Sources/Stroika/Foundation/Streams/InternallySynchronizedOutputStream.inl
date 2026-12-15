@@ -122,9 +122,14 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
      */
 
     template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
+    inline shared_ptr<BASE_REP_TYPE> NewRep (const OPTIONS& o, ARGS&&... args)
+    {
+        return Memory::MakeSharedPtr<Private_::Rep_<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...);
+    }
+    template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline Ptr<typename BASE_REP_TYPE::ElementType> New (const OPTIONS& o, ARGS&&... args)
     {
-        return Ptr<typename BASE_REP_TYPE::ElementType>{Memory::MakeSharedPtr<Private_::Rep_<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...)};
+        return Ptr<typename BASE_REP_TYPE::ElementType>{NewRep<BASE_REP_TYPE, OPTIONS> (o, forward<ARGS> (args)...)};
     }
     template <typename ELEMENT_TYPE, typename OPTIONS>
     inline Ptr<ELEMENT_TYPE> New (const OPTIONS& o, const OutputStream::Ptr<ELEMENT_TYPE>& stream2Wrap)
