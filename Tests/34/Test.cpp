@@ -2687,6 +2687,32 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_DestroyBeforeReadingToEOF_)
+    {
+        // Destroying a compressing or decompressing stream that has not been read to its end is not an error
+        vector<byte> bytes (1024 * 1024);
+        for (size_t i = 0; i < bytes.size (); ++i) {
+            bytes[i] = static_cast<byte> ((i * 7) % 251);
+        }
+        Memory::BLOB original{bytes};
+        auto         readSome = [] (const Streams::InputStream::Ptr<byte>& in) {
+            byte buf[16];
+            EXPECT_FALSE (in.ReadBlocking (span{buf}).empty ());
+        };
+        if constexpr (Compression::Deflate::kSupported) {
+            readSome (Compression::Deflate::Compress::New ().Transform (Streams::MemoryStream::New<byte> (original)));
+            readSome (Compression::Deflate::Decompress::New ().Transform (
+                Streams::MemoryStream::New<byte> (Compression::Deflate::Compress::New ().Transform (original))));
+        }
+        if constexpr (Compression::GZip::kSupported) {
+            readSome (Compression::GZip::Compress::New ().Transform (Streams::MemoryStream::New<byte> (original)));
+            readSome (Compression::GZip::Decompress::New ().Transform (
+                Streams::MemoryStream::New<byte> (Compression::GZip::Compress::New ().Transform (original))));
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_NonBlockingReadReportsEOF_)
     {
         if constexpr (not Compression::ZStd::kSupported) {

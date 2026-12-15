@@ -211,7 +211,9 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         }
         virtual ~DeflateRep_ ()
         {
-            Verify (::deflateEnd (&fZStream_) == Z_OK);
+            // deflateEnd reports Z_DATA_ERROR when the stream is freed before all its input was consumed and output drained, which is fine here
+            int rc = ::deflateEnd (&fZStream_);
+            Verify (rc == Z_OK or rc == Z_DATA_ERROR);
         }
         virtual optional<size_t> AvailableToRead () override
         {
