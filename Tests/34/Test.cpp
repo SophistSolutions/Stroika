@@ -2668,6 +2668,23 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, ZStd_RoundTripLargerThanOneBuffer_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        // Long runs of a byte: the compressed form is small, but each buffer of it expands to many output buffers
+        vector<byte> bytes (16 * 1024 * 1024);
+        for (size_t i = 0; i < bytes.size (); ++i) {
+            bytes[i] = static_cast<byte> ((i / 4096) % 7);
+        }
+        Memory::BLOB original{bytes};
+        Memory::BLOB compressed = Compression::ZStd::Compress::New ().Transform (original);
+        EXPECT_EQ (original, Compression::ZStd::Decompress::New ().Transform (compressed));
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, Write2JSONSThenRead2JSONsWithSharedStream_)
     {
         static VariantValue kTestVariant_{Mapping<String, VariantValue>{pair<String, VariantValue>{"a", 3}, pair<String, VariantValue>{"b", 99}}};

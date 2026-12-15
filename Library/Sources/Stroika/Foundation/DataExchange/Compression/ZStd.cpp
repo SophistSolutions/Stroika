@@ -185,6 +185,12 @@ namespace {
                 case Stage_::eReadingInput: {
                     while (true) {
                         // Combine existing fInputBuf_ cached data with a bit more we try to read, so we pass as big a chunk as possible to ZStd lib
+                        // Slide any unprocessed bytes to the start of fInputBuf_, so the Read below appends after them without overwriting them
+                        if (not fRawUnprocessedInputBytes_.empty () and fRawUnprocessedInputBytes_.data () != fInputBuf_.data ()) {
+                            // overlapping, but the destination precedes the source, so copying forward is safe
+                            copy (fRawUnprocessedInputBytes_.begin (), fRawUnprocessedInputBytes_.end (), fInputBuf_.begin ());
+                            fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size ());
+                        }
                         // Read argument windows into fInputBuf_, just after any bytes already read
                         if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
                             if (optional<span<byte>> n = fInStreamReader_->Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag);
@@ -358,6 +364,12 @@ namespace {
         {
             while (true) {
                 // Combine existing fInputBuf_ cached data with a bit more we try to read, so we pass as big a chunk as possible to ZStd lib
+                // Slide any unprocessed bytes to the start of fInputBuf_, so the Read below appends after them without overwriting them
+                if (not fRawUnprocessedInputBytes_.empty () and fRawUnprocessedInputBytes_.data () != fInputBuf_.data ()) {
+                    // overlapping, but the destination precedes the source, so copying forward is safe
+                    copy (fRawUnprocessedInputBytes_.begin (), fRawUnprocessedInputBytes_.end (), fInputBuf_.begin ());
+                    fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size ());
+                }
                 // Read argument windows into fInputBuf_, just after any bytes already read
                 if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
                     if (optional<span<byte>> n = fInStreamReader_->Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag);
