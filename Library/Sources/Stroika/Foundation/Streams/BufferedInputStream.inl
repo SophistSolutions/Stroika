@@ -138,7 +138,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                         break;
                     case Whence::eFromEnd:
                         if (auto remaining = this->RemainingLength ()) {
-                            newOffset = fSeekOffset_ + static_cast<SignedSeekOffsetType> (*remaining) - offset;
+                            newOffset = fSeekOffset_ + static_cast<SignedSeekOffsetType> (*remaining) + offset;
                             break;
                         }
                         else {
