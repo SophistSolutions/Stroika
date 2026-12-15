@@ -178,6 +178,10 @@ namespace Stroika::Frameworks::Test {
      *      o   io ended by an exception other than Thread::AbortException: the call failed some other way;
      *      o   io returned: the call never blocked, so the test checked nothing.
      *
+     *  So io makes only the call, and the test sets up everything else before ExpectAbortEnds (a large buffer to write, say):
+     *  time io spends before the call puts off the call till after the abort - leaving only its check for an abort on entry
+     *  tested - and time spent after it, unwinding, counts against the 5 seconds.
+     *
      *  stop is for when the test fails, and is called only then: in a passing run it is never called. If the abort does not end
      *  io, io's thread stays blocked, and nothing ExpectAbortEnds can do will end it - aborting it is what just failed. Waiting
      *  for that thread would hang the whole test program, losing every later test's result; returning without waiting would

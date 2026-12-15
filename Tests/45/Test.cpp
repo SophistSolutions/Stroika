@@ -1915,10 +1915,13 @@ namespace {
         ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
         client.Connect (*listener.GetLocalAddress ());
         ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+        // 64MB of zeros: more than both sides' socket buffers hold. Made out here, not in io: in an unoptimized build, libc++'s vector
+        // constructs and destroys its elements one call at a time - even bytes, whose destruction does nothing - which for 64MB is
+        // slow (@see ExpectAbortEnds on why io does only the call)
+        const vector<byte> lots (64 * 1024 * 1024);
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
-                vector<byte> lots (64 * 1024 * 1024); // 64MB of zeros: more than both sides' socket buffers hold
-                server.Write (span{lots});            // blocks: the buffers fill, and the client never reads
+                server.Write (span{lots}); // blocks: the buffers fill, and the client never reads
             },
             [&] () {
                 // called only if the abort did not end the write: closing the client's end makes the write fail, which ends it
