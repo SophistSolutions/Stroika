@@ -802,22 +802,25 @@ namespace {
 }
 
 namespace {
-    GTEST_TEST (Foundation_Streams, Close_WithReset_)
+    GTEST_TEST (Foundation_Streams, Close_ThenReset_)
     {
-        Debug::TraceContextBumper ctx{"Close_WithReset_"};
+        Debug::TraceContextBumper ctx{"Close_ThenReset_"};
         {
             InputStream::Ptr<byte> in = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
-            in.Close (true);
+            in.Close ();
+            in.reset ();
             EXPECT_TRUE (in == nullptr);
         }
         {
             OutputStream::Ptr<byte> out = MemoryStream::New<byte> ();
-            out.Close (true);
+            out.Close ();
+            out.reset ();
             EXPECT_TRUE (out == nullptr);
         }
         {
             InputOutputStream::Ptr<byte> io = MemoryStream::New<byte> ();
-            io.Close (true);
+            io.Close ();
+            io.reset ();
             EXPECT_TRUE (io == nullptr);
         }
     }

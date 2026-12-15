@@ -196,6 +196,9 @@ namespace Stroika::Foundation::Streams::OutputStream {
          *  final writes - cannot be reported if done by destroying objects (cannot throw from dtor) - so Close () assures
          *  a clean shutdown with exceptions being propagated during the cleanup.
          *
+         *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr,
+         *        and IsOpen () is false). To release it as well, call reset () after Close ().
+         *
          *  \note Most calls on an OutputStream after it is closed are illegal, and result in Require () errors. It is up
          *        to the caller/user of the shared output streams to assure they don't use them after being closed. Note - if that
          *        sounds hard its not: it naturally falls out of normal usage.
@@ -217,7 +220,6 @@ namespace Stroika::Foundation::Streams::OutputStream {
          *  \pre IsOpen ()
          */
         nonvirtual void Close () const;
-        nonvirtual void Close (bool reset);
 
     public:
         /**
@@ -279,6 +281,13 @@ namespace Stroika::Foundation::Streams::OutputStream {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use Close () then reset ()")]] void Close (bool reset)
+        {
+            Close ();
+            if (reset) {
+                this->reset ();
+            }
+        }
         [[deprecated ("Since Strokka v3.0d5 deprecated since not widely used and very specific purpose and directly implementingable given "
                       "apis")]] SeekOffsetType
         GetOffsetToEndOfStream () const

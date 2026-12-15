@@ -95,23 +95,23 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
          *  Close BOTH the InputStream and OutputStream side of this InputOutputStream.
          *
          *  \brief Alias for CloseRead (); CloseWrite ();
+         *
+         *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr).
+         *        To release it as well, call reset () after Close ().
          */
         nonvirtual void Close () const;
-        nonvirtual void Close (bool reset);
 
     public:
         /**
          *  \brief Alias for InputStream<>::Ptr::Close ();
          */
         nonvirtual void CloseRead () const;
-        nonvirtual void CloseRead (bool reset);
 
     public:
         /**
          *  @aliases OutputStream<>::Ptr::Close ();
          */
         nonvirtual void CloseWrite () const;
-        nonvirtual void CloseWrite (bool reset);
 
     public:
         /**
@@ -163,9 +163,41 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
 
     public:
         /**
+         *  \brief release this Ptr's reference to the stream - both its InputStream and OutputStream sides - leaving it == nullptr
+         *
+         *  The stream itself is not closed (@see Close ()).
+         */
+        nonvirtual void reset () noexcept;
+
+    public:
+        /**
          *  \brief access to underlying stream smart pointer
          */
         nonvirtual shared_ptr<IRep<ELEMENT_TYPE>> GetSharedRep () const;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use Close () then reset ()")]] void Close (bool reset)
+        {
+            Close ();
+            if (reset) {
+                this->reset ();
+            }
+        }
+        [[deprecated ("Since Stroika v3.0d26 use CloseRead ()")]] void CloseRead (bool reset)
+        {
+            CloseRead ();
+            if (reset) {
+                InputStream::Ptr<ELEMENT_TYPE>::reset ();
+            }
+        }
+        [[deprecated ("Since Stroika v3.0d26 use CloseWrite ()")]] void CloseWrite (bool reset)
+        {
+            CloseWrite ();
+            if (reset) {
+                OutputStream::Ptr<ELEMENT_TYPE>::reset ();
+            }
+        }
 
     public:
         /**

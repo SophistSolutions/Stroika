@@ -210,6 +210,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  But - this can be handy to signal to the reader from the stream (how this works depends on subtype) - that there
          *  will be no more reading done.
          *
+         *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr,
+         *        and IsOpen () is false). To release it as well, call reset () after Close ().
+         *
          *  \note Most calls on an InputStream after it is closed are illegal, and result in Require () errors. It is up
          *        to the caller/user of the shared output streams to assure they don't use them after being closed. Note - if that
          *        sounds hard its not: it naturally falls out of normal usage.
@@ -232,7 +235,6 @@ namespace Stroika::Foundation::Streams::InputStream {
          *        logic needlessly complex to only check in callers of Close () that the stream hasn't been closed.
          */
         nonvirtual void Close () const;
-        nonvirtual void Close (bool reset);
 
     public:
         /**
@@ -504,6 +506,13 @@ namespace Stroika::Foundation::Streams::InputStream {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use Close () then reset ()")]] void Close (bool reset)
+        {
+            Close ();
+            if (reset) {
+                this->reset ();
+            }
+        }
         [[deprecated ("Since Stroika v3.0d14 use ReadBlocking().value_or(0) typically")]] Characters::Character
         ReadCharacter (NoDataAvailableHandling blockFlag = NoDataAvailableHandling::eBlockIfNoDataAvailable) const
             requires (same_as<ELEMENT_TYPE, Characters::Character>)

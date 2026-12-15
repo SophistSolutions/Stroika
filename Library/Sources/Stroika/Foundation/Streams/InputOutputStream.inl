@@ -57,20 +57,9 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
         CloseWrite ();
     }
     template <typename ELEMENT_TYPE>
-    inline void Ptr<ELEMENT_TYPE>::Close (bool reset)
-    {
-        CloseRead (reset);
-        CloseWrite (reset);
-    }
-    template <typename ELEMENT_TYPE>
     inline void Ptr<ELEMENT_TYPE>::CloseRead () const
     {
         InputStream::Ptr<ELEMENT_TYPE>::Close ();
-    }
-    template <typename ELEMENT_TYPE>
-    inline void Ptr<ELEMENT_TYPE>::CloseRead (bool reset)
-    {
-        InputStream::Ptr<ELEMENT_TYPE>::Close (reset);
     }
     template <typename ELEMENT_TYPE>
     inline void Ptr<ELEMENT_TYPE>::CloseWrite () const
@@ -78,9 +67,10 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
         OutputStream::Ptr<ELEMENT_TYPE>::Close ();
     }
     template <typename ELEMENT_TYPE>
-    inline void Ptr<ELEMENT_TYPE>::CloseWrite (bool reset)
+    inline void Ptr<ELEMENT_TYPE>::reset () noexcept
     {
-        OutputStream::Ptr<ELEMENT_TYPE>::Close (reset);
+        InputStream::Ptr<ELEMENT_TYPE>::reset ();
+        OutputStream::Ptr<ELEMENT_TYPE>::reset ();
     }
     template <typename ELEMENT_TYPE>
     inline bool Ptr<ELEMENT_TYPE>::IsOpenRead () const
