@@ -50,7 +50,7 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
                 }
                 return baseRemaining;
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
+            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
@@ -70,10 +70,13 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
                  *  If it cannot, accumulate any read data into the cache so it can be re-read.
                  */
                 Assert (fOffset_ == inherited::fRealIn.GetOffset ()); // could be bug with this code or somebody else playing fast and loose, but use assert
-                auto r = this->fRealIn.ReadOrThrow (intoBuffer, blockFlag);
+                optional<span<ELEMENT_TYPE>> r = this->fRealIn.Read (intoBuffer, blockFlag);
+                if (not r) {
+                    return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                }
                 // cache it, and update our data structures; note easy, cuz fRealIn must be at matching seek offset
-                fCachedData_.push_back (r);
-                fOffset_ += r.size ();
+                fCachedData_.push_back (*r);
+                fOffset_ += r->size ();
                 return r;
             }
             virtual SeekOffsetType GetReadOffset () const override

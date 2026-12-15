@@ -10,11 +10,13 @@
 
 #include "Stroika/Foundation/Characters/CharacterEncodingException.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
+#include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/BufferedInputStream.h"
 #include "Stroika/Foundation/Streams/Copy.h"
+#include "Stroika/Foundation/Streams/InputSubStream.h"
 #include "Stroika/Foundation/Streams/IterableToInputStream.h"
 #include "Stroika/Foundation/Streams/LoggingInputOutputStream.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
@@ -619,6 +621,49 @@ namespace {
         span<byte> got2 = s.ReadBlocking (span{rest});
         EXPECT_EQ (got2.size (), kABCsLen_ - sizeof (tooSmall));
         EXPECT_EQ (std::memcmp (rest, kABCs_ + sizeof (tooSmall), kABCsLen_ - sizeof (tooSmall)), 0);
+    }
+}
+
+namespace {
+    /*
+     *  An InputStream::IRep::Read (eDontBlock) with nothing available yet - but not at EOF - returns nullopt (never
+     *  throws EWouldBlock). Checks that a reading stream, layered over a source that has no data yet, passes that on, and then
+     *  delivers the data once it arrives.
+     */
+    void CheckReadNonBlockingNulloptThenData_ (const InputStream::Ptr<byte>& s, SharedMemoryStream::Ptr<byte> source)
+    {
+        byte buf[10];
+        try {
+            EXPECT_FALSE (s.ReadNonBlocking (span{buf}).has_value ());
+        }
+        catch (const EWouldBlock&) {
+            ADD_FAILURE () << "ReadNonBlocking threw EWouldBlock";
+            return;
+        }
+        source.Write (as_bytes (span{"abc", 3}));
+        auto got = s.ReadNonBlocking (span{buf});
+        ASSERT_TRUE (got.has_value ());
+        EXPECT_EQ (got->size (), 3u);
+        EXPECT_EQ (std::memcmp (buf, "abc", 3), 0);
+    }
+    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_ReadNonBlockingNoDataYet_)
+    {
+        Debug::TraceContextBumper ctx{"ToSeekableInputStream_ReadNonBlockingNoDataYet_"};
+        auto                      source = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        CheckReadNonBlockingNulloptThenData_ (ToSeekableInputStream::New<byte> (source), source);
+    }
+    GTEST_TEST (Foundation_Streams, MakeInputStreamWithProgress_ReadNonBlockingNoDataYet_)
+    {
+        Debug::TraceContextBumper ctx{"MakeInputStreamWithProgress_ReadNonBlockingNoDataYet_"};
+        auto                      source = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        CheckReadNonBlockingNulloptThenData_ (Execution::MakeInputStreamWithProgress<byte> (source, Execution::ProgressMonitor::Updater{nullptr}), source);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_ReadNonBlockingNoDataYet_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_ReadNonBlockingNoDataYet_"};
+        // an end short of the buffer's size sends Read down the path that shortens the read to fit the end
+        auto source = SharedMemoryStream::New<byte> ();
+        CheckReadNonBlockingNulloptThenData_ (InputSubStream::New<byte> (source, nullopt, 5), source);
     }
 }
 
