@@ -2,6 +2,7 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/InternallySynchronizedInputStream.h"
 #include "Stroika/Foundation/Streams/StreamReader.h"
@@ -127,17 +128,17 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
-                // @todo - allow seek forward past fBufferOfAllReadDataSoFar_?
+                SeekOffsetType newOffset{};
                 switch (whence) {
                     case Whence::eFromCurrent:
-                        fSeekOffset_ += offset;
+                        newOffset = fSeekOffset_ + offset;
                         break;
                     case Whence::eFromStart:
-                        fSeekOffset_ = offset;
+                        newOffset = offset;
                         break;
                     case Whence::eFromEnd:
                         if (auto remaining = this->RemainingLength ()) {
-                            fSeekOffset_ += static_cast<SignedSeekOffsetType> (*remaining) - offset;
+                            newOffset = fSeekOffset_ + static_cast<SignedSeekOffsetType> (*remaining) - offset;
                             break;
                         }
                         else {
@@ -146,6 +147,16 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     default:
                         RequireNotReached ();
                 }
+                // fSeekOffset_ stays inside fBufferOfAllReadDataSoFar_, so a seek past it first reads (and keeps) the source up to there
+                while (newOffset > fBufferOfAllReadDataSoFar_.size ()) {
+                    ELEMENT_TYPE buf[1024];
+                    auto         r = fRealIn_.ReadBlocking (span{buf});
+                    if (r.empty ()) [[unlikely]] {
+                        Execution::Throw (range_error{"seek"}); // the source ends before newOffset, and no more data can arrive
+                    }
+                    fBufferOfAllReadDataSoFar_.push_back (r);
+                }
+                fSeekOffset_ = newOffset;
                 return fSeekOffset_;
             }
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override

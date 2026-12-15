@@ -885,6 +885,31 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverUnSeekable_SeekForwardPastBuffered_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverUnSeekable_SeekForwardPastBuffered_"};
+        // Seeking forward reads ahead to the target, so what is read next is the element there.
+        stringstream           backing{kABCs_};
+        InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), eSeekable);
+        EXPECT_TRUE (s.IsSeekable ());
+        EXPECT_EQ (s.Seek (5), 5u);
+        EXPECT_EQ (s.GetOffset (), 5u);
+        optional<byte> b = s.ReadBlocking ();
+        ASSERT_TRUE (b.has_value ());
+        EXPECT_EQ (to_integer<char> (*b), 'f');
+        EXPECT_EQ (s.Seek (Whence::eFromCurrent, 3), 9u); // and again, relative to where it is
+        b = s.ReadBlocking ();
+        ASSERT_TRUE (b.has_value ());
+        EXPECT_EQ (to_integer<char> (*b), 'j');
+        EXPECT_EQ (s.Seek (1), 1u); // back inside what is buffered
+        b = s.ReadBlocking ();
+        ASSERT_TRUE (b.has_value ());
+        EXPECT_EQ (to_integer<char> (*b), 'b');
+        EXPECT_ANY_THROW (s.Seek (kABCsLen_ * 10)); // past the end of the source, which cannot be reached
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, ToSeekableInputStream_SeekPastEnd_)
     {
         Debug::TraceContextBumper ctx{"ToSeekableInputStream_SeekPastEnd_"};
