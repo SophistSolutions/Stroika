@@ -167,6 +167,21 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedOutputStream_ZeroSizeBuffer_WritesThrough_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedOutputStream_ZeroSizeBuffer_WritesThrough_"};
+        // a zero-size buffer means no buffering: each Write goes straight to the inner stream
+        MemoryStream::Ptr<byte>         inner = MemoryStream::New<byte> ();
+        BufferedOutputStream::Ptr<byte> out   = BufferedOutputStream::New<byte> (inner, 0);
+        const vector<byte>              kData (26, byte{'x'});
+        out.Write (span{kData});
+        EXPECT_EQ (inner.As<Memory::BLOB> ().size (), kData.size ());
+        out.Write (span{kData}.subspan (0, 3));
+        EXPECT_EQ (inner.As<Memory::BLOB> ().size (), kData.size () + 3);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, BufferedOutputStream_InternallySynchronized_ReturnsBufferedOutputStreamPtr_)
     {
         Debug::TraceContextBumper ctx{"BufferedOutputStream_InternallySynchronized_ReturnsBufferedOutputStreamPtr_"};

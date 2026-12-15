@@ -109,7 +109,9 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
 #if qStroika_Foundation_Debug_AssertionsChecked
                 size_t oldCap = fUnwrittenAppends_.capacity ();
 #endif
-                fUnwrittenAppends_.insert (fUnwrittenAppends_.end (), elts.data (), elts.data () + copy2Buffer);
+                if (copy2Buffer != 0) {
+                    fUnwrittenAppends_.insert (fUnwrittenAppends_.end (), elts.data (), elts.data () + copy2Buffer);
+                }
 #if qStroika_Foundation_Debug_AssertionsChecked
                 Assert (oldCap == fUnwrittenAppends_.capacity ());
 #endif
