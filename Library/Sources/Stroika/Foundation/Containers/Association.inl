@@ -407,7 +407,16 @@ namespace Stroika::Foundation::Containers {
     {
         auto keyEqualsComparer = this->GetKeyEqualsComparer ();
         return Where ([&] (const key_type& key) -> bool {
+#if qCompilerAndStdLib_stdlib_ranges_pretty_broken_Buggy
+            for (const key_type& k : includeKeys) {
+                if (keyEqualsComparer (key, k)) {
+                    return true;
+                }
+            }
+            return false;
+#else
             return ranges::any_of (includeKeys, [&] (const key_type& k) { return keyEqualsComparer (key, k); });
+#endif
         });
     }
     template <typename KEY_TYPE, typename MAPPED_VALUE_TYPE>

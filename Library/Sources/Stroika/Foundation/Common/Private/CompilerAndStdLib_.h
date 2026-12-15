@@ -1692,10 +1692,16 @@ From:    https://en.cppreference.com/w/cpp/locale/time_get/date_order
         uninitialized_copy
 /usr/lib/llvm-15/bin/../include/c++/v1/__memory/uninitialized_algorithms.h:67:18: note: 'uninitialized_copy' declared here
 
+Library/Sources/Stroika/Foundation/Containers/Mapping.inl:426:20: error: no member named 'any_of' in namespace 'std::ranges'; did you mean simply 'any_of'?
+            return ranges::any_of (includeKeys, [&] (const key_type& k) { return keyEqualsComparer (key, k); });
+                   ^~~~~~~~~~~~~~
+                   any_of
+/usr/lib/llvm-15/bin/../include/c++/v1/__algorithm/any_of.h:23:1: note: 'any_of' declared here
+
  */
 #ifndef qCompilerAndStdLib_stdlib_ranges_pretty_broken_Buggy
 #if defined(__clang_major__) && !defined(__APPLE__)
-// libc++ 15 and 16 lack parts of ranges (ranges::uninitialized_copy, above). Gated on the clang version, so it is defined for
+// libc++ 15 and 16 lack parts of ranges (ranges::uninitialized_copy and ranges::any_of, above). Gated on the clang version, so it is defined for
 // clang with libstdc++ too, where the workaround is merely unneeded.
 // appears fixed in XCode16 (but broken in XCode 15.3 which now inculudes clang++ version: 15.0.7 and reports as > 15????--LGP 2026-03-20)
 #define qCompilerAndStdLib_stdlib_ranges_pretty_broken_Buggy CompilerAndStdLib_AssumeBuggyIfNewerCheck_ ((__clang_major__ <= 16))
