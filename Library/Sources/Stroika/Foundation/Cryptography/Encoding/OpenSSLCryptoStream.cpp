@@ -9,6 +9,7 @@
 #endif
 
 #include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -111,6 +112,7 @@ namespace {
         }
         virtual void CloseRead () override
         {
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fRealIn_ != nullptr) {
                 fRealIn_.Close ();
                 fRealIn_.reset ();
@@ -120,6 +122,7 @@ namespace {
         }
         virtual bool IsOpenRead () const override
         {
+            Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
             return fRealIn_ != nullptr;
         }
         virtual SeekOffsetType GetReadOffset () const override
@@ -130,6 +133,7 @@ namespace {
         }
         virtual optional<size_t> AvailableToRead () override
         {
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             // must override since not seekable
             if (not PreRead_ (NoDataAvailableHandling::eDontBlock)) {
                 return nullopt;
@@ -147,8 +151,8 @@ namespace {
              *  If none to read there - pull from fRealIn_ src, and push those through the cipher.
              *  and use that to re-populate fOutBuf_.
              */
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             Require (not intoBuffer.empty ());
-            [[maybe_unused]] lock_guard critSec{fCriticalSection_};
             Require (IsOpenRead ());
             if (not PreRead_ (blockFlag)) {
                 return nullopt;
@@ -213,11 +217,11 @@ namespace {
         }
 
     private:
-        mutable recursive_mutex                                        fCriticalSection_;
         Memory::InlineBuffer<byte, kInBufSize_ + EVP_MAX_BLOCK_LENGTH> fOutBuf_{_GetMinOutBufSize (kInBufSize_)};
         byte*                                                          fOutBufStart_{nullptr};
         byte*                                                          fOutBufEnd_{nullptr};
         InputStream::Ptr<byte>                                         fRealIn_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 
     class OpenSSLOutputStreamRep_ : public OutputStream::IRep<byte>, private InOutStrmCommon_ {
@@ -246,6 +250,7 @@ namespace {
         }
         virtual void CloseWrite () override
         {
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fRealOut_ != nullptr) {
                 WriteFinalBlock_ ();
                 fRealOut_.Close ();
@@ -255,6 +260,7 @@ namespace {
         }
         virtual bool IsOpenWrite () const override
         {
+            Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
             return fRealOut_ != nullptr;
         }
         virtual SeekOffsetType GetWriteOffset () const override
@@ -273,16 +279,17 @@ namespace {
         // Writes always succeed fully or throw.
         virtual void Write (span<const byte> elts) override
         {
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             Require (not elts.empty ());
             Require (IsOpenWrite ());
             StackBuffer<byte, 1000 + EVP_MAX_BLOCK_LENGTH> outBuf{Memory::eUninitialized, _GetMinOutBufSize (elts.size ())};
-            [[maybe_unused]] auto&&                        critSec    = lock_guard{fCriticalSection_};
             span<byte>                                     outBufUsed = _runOnce (elts, span{outBuf});
             Assert (outBufUsed.size () <= outBuf.GetSize ());
             fRealOut_.Write (outBufUsed);
         }
         virtual void Flush () override
         {
+            Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             Require (IsOpenWrite ());
             fRealOut_.Flush (); // the final (padding) block is written when the stream is closed or destroyed, so more can follow
         }
@@ -297,8 +304,8 @@ namespace {
             fRealOut_.Write (span{outBuf, nBytesInOutBuf});
         }
 
-        mutable recursive_mutex fCriticalSection_;
-        OutputStream::Ptr<byte> fRealOut_;
+        OutputStream::Ptr<byte>                     fRealOut_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 }
 
