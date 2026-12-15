@@ -60,6 +60,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         Stroika_ATTRIBUTE_INDETERMINATE_MEMBER byte fInBuf_[CHUNK_]; // written before read
         SeekOffsetType                              _fSeekOffset{};
         optional<byte> _fNextOutputByte_; // 'cached' next output byte - if not nullopt - magic needed to make AvailableToRead
+        bool _fAtEndOfZLibStream_{false}; // zlib reported Z_STREAM_END: at EOF, whatever bytes follow in the source are left unread
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
         BaseRep_ (const Streams::InputStream::Ptr<byte>& in)
@@ -97,6 +98,9 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         {
             Assert (_fNextOutputByte_ == nullopt); // already handled
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+            if (_fAtEndOfZLibStream_) {
+                return 0;
+            }
         Again:
             if (blockFlag == NoDataAvailableHandling::eDontBlock and fZStream_.avail_in == 0 and fInStream_.AvailableToRead () == nullopt) {
                 // if non-blocking call, no data pre-available in zstream, and nothing in upstream, NoDataAvailable!
@@ -119,13 +123,14 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 case Z_OK:
                     break;
                 case Z_STREAM_END:
+                    _fAtEndOfZLibStream_ = true;
                     break;
                 default:
                     ThrowIfZLibErr_ (ret);
             }
             ptrdiff_t pulledOut = outBufSize - fZStream_.avail_out;
             Assert (pulledOut <= outBufSize);
-            if (pulledOut == 0 and not isAtSrcEOF) {
+            if (pulledOut == 0 and not isAtSrcEOF and not _fAtEndOfZLibStream_) {
                 goto Again;
             }
             return pulledOut;

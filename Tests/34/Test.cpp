@@ -2635,6 +2635,39 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_BytesAfterEndOfCompressedData_)
+    {
+        // A decompressing stream is at EOF where the compressed data ends; bytes after that are not its business
+        const Memory::BLOB original    = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        auto               withTrailer = [] (const Memory::BLOB& compressed) {
+            Memory::BLOB trailer = Memory::BLOB::FromHex ("585a59");
+            return compressed + trailer;
+        };
+        auto checkReadsOriginalThenEOF = [&] (const Streams::InputStream::Ptr<byte>& in) {
+            Memory::BLOB got;
+            for (byte buf[1024];;) {
+                span<byte> s = in.ReadBlocking (span{buf});
+                if (s.empty ()) {
+                    break;
+                }
+                got = got + Memory::BLOB{s};
+            }
+            EXPECT_EQ (got, original);
+            byte one;
+            EXPECT_TRUE (in.ReadBlocking (span{&one, 1}).empty ()); // and EOF again, not a hang
+        };
+        if constexpr (Compression::Deflate::kSupported) {
+            checkReadsOriginalThenEOF (Compression::Deflate::Decompress::New ().Transform (
+                Streams::MemoryStream::New<byte> (withTrailer (Compression::Deflate::Compress::New ().Transform (original)))));
+        }
+        if constexpr (Compression::GZip::kSupported) {
+            checkReadsOriginalThenEOF (Compression::GZip::Decompress::New ().Transform (
+                Streams::MemoryStream::New<byte> (withTrailer (Compression::GZip::Compress::New ().Transform (original)))));
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, Write2JSONSThenRead2JSONsWithSharedStream_)
     {
         static VariantValue kTestVariant_{Mapping<String, VariantValue>{pair<String, VariantValue>{"a", 3}, pair<String, VariantValue>{"b", 99}}};
