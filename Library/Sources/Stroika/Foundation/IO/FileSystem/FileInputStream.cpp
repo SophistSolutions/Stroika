@@ -24,6 +24,7 @@
 #include "Stroika/Foundation/Execution/Activity.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitForIOReady.h"
@@ -61,6 +62,12 @@ namespace {
         return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
     }
 #elif qStroika_Platform_Windows
+    // a read of a pipe or a console can block; one of a disk file cannot
+    bool CanBlock_ (int fd)
+    {
+        return ::GetFileType (reinterpret_cast<HANDLE> (::_get_osfhandle (fd))) != FILE_TYPE_DISK;
+    }
+
     // The bytes a read of fd returns without waiting, or nullopt if it would wait. End of input counts as available (the read
     // returns 0 bytes at once), as does anything not known to wait.
     optional<size_t> AvailableWithoutWaiting_ (int fd)
@@ -139,8 +146,8 @@ namespace {
                 fFD_ = ::open (fileName.generic_string ().c_str (), O_RDONLY);
             } while (fFD_ < 0 and errno == EINTR);
             FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_, fileName);
-            fCanBlock_ = CanBlock_ (fFD_);
 #endif
+            fCanBlock_ = CanBlock_ (fFD_);
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("opened fd: {}"_f, fFD_);
             }
@@ -150,9 +157,7 @@ namespace {
             , fSeekable_{seekable}
             , fAdoptFDPolicy_{adoptFDPolicy}
         {
-#if qStroika_Platform_POSIX
             fCanBlock_ = CanBlock_ (fFD_);
-#endif
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("attached fd: {}"_f, fFD_);
             }
@@ -258,7 +263,7 @@ namespace {
                 }
 #endif
 #if qStroika_Platform_Windows
-                // _read of a pipe or a console waits for data (and is no cancellation point), so look first
+                // _read of a pipe or a console waits for data, so look first
                 if (not AvailableWithoutWaiting_ (fFD_)) {
                     return nullopt;
                 }
@@ -269,6 +274,15 @@ namespace {
              *  Standard blocking read
              */
 #if qStroika_Platform_Windows
+            if (fCanBlock_) {
+                // A read blocked on a pipe or a console waits in the kernel, where Abort ()'s APC cannot reach it (the wait is not
+                // alertable) - so wait for data first: look, then sleep (Execution::Sleep sees an abort), the interval growing so a
+                // chatty pipe is seen quickly and an idle one is polled seldom. Another reader of the pipe can still take the data
+                // in between: then the read blocks.
+                for (auto interval = 1ms; not AvailableWithoutWaiting_ (fFD_); interval = min (interval * 2, 10ms)) {
+                    Execution::Sleep (interval);
+                }
+            }
             return intoBuffer.subspan (0, static_cast<size_t> (ThrowPOSIXErrNoIfNegative (::_read (
                                               fFD_, intoBuffer.data (), Common::StdCompat::saturating_cast<unsigned int> (nRequested)))));
 #else
@@ -343,9 +357,7 @@ namespace {
         AdoptFDPolicy                                                                   fAdoptFDPolicy_{AdoptFDPolicy::eCloseOnDestruction};
         optional<filesystem::path>                                                      fFileName_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
-#if qStroika_Platform_POSIX
-        bool fCanBlock_{false}; // @see CanBlock_
-#endif
+        bool                                                                            fCanBlock_{false}; // @see CanBlock_
     };
 }
 

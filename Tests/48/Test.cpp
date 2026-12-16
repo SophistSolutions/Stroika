@@ -218,13 +218,22 @@ namespace {
 #endif
     }
 
-#if qStroika_Platform_POSIX
     GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamReadOfAPipeSeesAnAbort_)
     {
         Debug::TraceContextBumper ctx{"FileInputStreamReadOfAPipeSeesAnAbort_"};
         int                       fds[2];
+#if qStroika_Platform_POSIX
         ASSERT_EQ (::pipe (fds), 0);
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[1]); });
+#elif qStroika_Platform_Windows
+        ASSERT_EQ (::_pipe (fds, 4096, _O_BINARY), 0);
+#endif
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+#if qStroika_Platform_POSIX
+            ::close (fds[1]);
+#elif qStroika_Platform_Windows
+            ::_close (fds[1]);
+#endif
+        });
         auto in = FileInputStream::New (fds[0], FileStream::AdoptFDPolicy::eCloseOnDestruction, FileInputStream::eNotSeekable);
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
@@ -232,11 +241,16 @@ namespace {
                 (void)in.ReadBlocking (span{buf}); // blocks: nothing is written to the pipe, so there is nothing to read
             },
             [&] () {
-                // called only if the abort did not end the read: a byte to read lets it return
+        // called only if the abort did not end the read: a byte to read lets it return
+#if qStroika_Platform_POSIX
                 // not (void)::write: g++ ignores that cast for warn_unused_result, which glibc puts on write () with _FORTIFY_SOURCE
                 [[maybe_unused]] auto n = ::write (fds[1], "x", 1);
+#elif qStroika_Platform_Windows
+                [[maybe_unused]] auto n = ::_write (fds[1], "x", 1);
+#endif
             });
     }
+#if qStroika_Platform_POSIX
     GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamWriteToAFullPipeSeesAnAbort_)
     {
         Debug::TraceContextBumper ctx{"FileOutputStreamWriteToAFullPipeSeesAnAbort_"};
