@@ -238,9 +238,16 @@ namespace Stroika::Foundation::Streams::InputStream {
         if (blockFlag == eBlockIfNoDataAvailable) {
             return IsAtEOF ();
         }
+        else if (not this->IsSeekable ()) {
+            // cannot read ahead and seek back: ask AvailableToRead (), which a rep that is not seekable must answer itself
+            // (@see IRep::AvailableToRead) - 0 at EOF, nullopt when nothing is known to be available
+            if (optional<size_t> n = AvailableToRead ()) {
+                return *n == 0;
+            }
+            return nullopt;
+        }
         else {
-            ELEMENT_TYPE ignored{};
-            Require (this->IsSeekable ());
+            ELEMENT_TYPE   ignored{};
             SeekOffsetType saved = GetOffset ();
             [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->Seek (saved); }); // @todo Seek() could throw/terminate
             optional<span<ELEMENT_TYPE>> o = this->ReadNonBlocking (span{&ignored, 1});

@@ -383,8 +383,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  \note - IsAtEOF/0 does a blocking Read () call.
          *  \note - IsAtEOF (eDontBlock) returns optional<bool> - nullopt if would block, and false if known not at EOF, and true if known EOF; 
          *          this differs from most Stroika streams APIs - in that nullopt here means 'EWouldBlock';
+         *          on a stream that is not seekable, this is answered by AvailableToRead ().
          *
-         *  \pre IsSeekable ()
+         *  \pre IsSeekable () - except for IsAtEOF (eDontBlock), which works on any stream
          */
         nonvirtual bool IsAtEOF () const;
         nonvirtual optional<bool> IsAtEOF (NoDataAvailableHandling blockFlag) const;

@@ -1002,10 +1002,25 @@ namespace {
         EXPECT_EQ (n, kABCsLen_ - sizeof (head));
         EXPECT_EQ (std::memcmp (rest, kABCs_ + sizeof (head), n), 0);
         EXPECT_EQ (s.GetOffset (), kABCsLen_);
-        // at EOF. (IsAtEOF () is not askable here - it peeks, which needs seekability)
+        // at EOF. (IsAtEOF () is not askable here - it peeks, which needs seekability; IsAtEOF (eDontBlock) is)
         byte past[4];
         EXPECT_TRUE (s.ReadBlocking (span{past}).empty ());
         EXPECT_EQ (s.GetOffset (), kABCsLen_);
+    }
+    GTEST_TEST (Foundation_Streams, InputStream_UnSeekable_IsAtEOF_DontBlock_)
+    {
+        Debug::TraceContextBumper ctx{"InputStream_UnSeekable_IsAtEOF_DontBlock_"};
+        auto                      pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        InputStream::Ptr<byte>    s    = pipe;
+        EXPECT_FALSE (s.IsSeekable ());
+        EXPECT_FALSE (s.IsAtEOF (eDontBlock).has_value ()); // nothing yet, and more may come
+        pipe.Write (as_bytes (span{"ab", 2}));
+        EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{false});
+        byte buf[2];
+        EXPECT_EQ (s.ReadBlocking (span{buf}).size (), 2u); // IsAtEOF consumed nothing
+        EXPECT_FALSE (s.IsAtEOF (eDontBlock).has_value ());
+        pipe.CloseWrite ();
+        EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{true});
     }
 }
 
