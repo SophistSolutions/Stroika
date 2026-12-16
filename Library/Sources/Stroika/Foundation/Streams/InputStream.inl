@@ -29,18 +29,20 @@ namespace Stroika::Foundation::Streams::InputStream {
     optional<size_t> InputStream::IRep<ELEMENT_TYPE>::AvailableToRead ()
     {
         Require (this->IsSeekable ()); // subclassers must override if not seekable
+        // read one element ahead, then seek back - after an exception too (not in an Execution::Finally: its cleanup is noexcept, so
+        // a seek back that failed would end the program)
         SeekOffsetType offset = GetReadOffset ();
-        // note this impl assumes seek won't fail - perhaps should catch internally rather than std::terminate?
-        [[maybe_unused]] auto&& cleanup = Execution::Finally (
-            [&, this] () noexcept { (void)this->SeekRead (eFromStart, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable); });
         ElementType elts[1]; // typically not useful to know if more than one available, and typically more costly to read extras we will toss out
+        Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> o;
         try {
-            auto o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
-            return o ? o->size () : optional<size_t>{};
+            o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
         }
         catch (...) {
+            (void)this->SeekRead (eFromStart, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
             Execution::ReThrow ();
         }
+        (void)this->SeekRead (eFromStart, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        return o ? o->size () : optional<size_t>{};
     }
     template <typename ELEMENT_TYPE>
     optional<SeekOffsetType> InputStream::IRep<ELEMENT_TYPE>::RemainingLength ()
@@ -273,10 +275,19 @@ namespace Stroika::Foundation::Streams::InputStream {
             return nullopt;
         }
         else {
-            ELEMENT_TYPE   ignored{};
-            SeekOffsetType saved = GetOffset ();
-            [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->SeekBlocking (saved); }); // @todo Seek() could throw/terminate
-            auto o = this->ReadNonBlocking (span{&ignored, 1});
+            // read one element ahead, then seek back - after an exception too (not in an Execution::Finally: its cleanup is noexcept,
+            // so a seek back that failed would end the program)
+            ELEMENT_TYPE                                                 ignored{};
+            SeekOffsetType                                               saved = GetOffset ();
+            Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> o;
+            try {
+                o = this->ReadNonBlocking (span{&ignored, 1});
+            }
+            catch (...) {
+                this->SeekBlocking (saved);
+                Execution::ReThrow ();
+            }
+            this->SeekBlocking (saved);
 #if 0
             // before Stroika 3.0d23, we had this WRONG code.
             return not o.has_value ();
