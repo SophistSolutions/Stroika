@@ -232,17 +232,6 @@ jobs:
       - name: Make libraries and tools
         run: |
           make libraries tools
-      - name: Save space
-        if: always()
-        run: |
-          echo "*************Before save space*************:"
-          df -h
-          du -hs Builds/*/* IntermediateFiles/*/* ThirdPartyComponents/Origs-Cache/
-          # (not Stroika's objects: without them, CMake builds the libraries again for the tests)
-          rm -f ThirdPartyComponents/Origs-Cache/*
-          echo ""*************After cleanups"*************:"
-          df -h
-          du -hs Builds/*/* IntermediateFiles/*/* ThirdPartyComponents/*
       - name: Run Tests
         env:
           # UBSan reports and carries on by default - into a log nobody reads, the job green; halting fails the test (ASan
