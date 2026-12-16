@@ -151,7 +151,7 @@ namespace {
     }
 
     /*
-     *  Runs call - an SSL_read or SSL_shutdown on ssl - waiting for nothing: its result, for the caller to judge, or nullopt
+     *  Runs call - an SSL_read, SSL_peek or SSL_shutdown on ssl - waiting for nothing: its result, for the caller to judge, or nullopt
      *  where the call would have to wait (to read, or to write - a TLS read can need a write).
      */
     template <invocable CALL>
@@ -314,14 +314,29 @@ namespace {
         }
         virtual optional<size_t> AvailableToRead () override
         {
-            // DRAFT - NOT SURE THIS IS RIGHT --LGP 2025-01-01
-            // see  ssl_ctx_set_mode(3)
             Require (IsOpenRead ());
-            int pending = ::SSL_pending (fSSLConnection_.get ());
-            if (pending == 0) {
+            ::SSL* ssl = fSSLConnection_.get ();
+            // what OpenSSL holds decrypted already: a Read of it reads no socket
+            if (int pending = ::SSL_pending (ssl); pending > 0) {
+                return pending;
+            }
+            if ((::SSL_get_shutdown (ssl) & SSL_RECEIVED_SHUTDOWN) != 0) {
+                return 0; // the peer's close_notify has come: the end of the stream
+            }
+            // Else what has come to the socket, which OpenSSL must read to know whether it holds data, the peer's close_notify or
+            // neither (nothing till a whole TLS record has come). SSL_peek consumes nothing of the data.
+            byte          ignored{};
+            optional<int> r = SSLWithoutWaiting_ (ssl, [&] () { return ::SSL_peek (ssl, &ignored, 1); });
+            if (not r) {
                 return nullopt;
             }
-            return pending;
+            if (*r > 0) {
+                return static_cast<size_t> (::SSL_pending (ssl));
+            }
+            if (*r == 0) {
+                return 0; // as for Read: the end of the stream
+            }
+            OpenSSL::Exception::ThrowLastError ();
         }
         virtual optional<SeekOffsetType> RemainingLength () override
         {
@@ -330,8 +345,9 @@ namespace {
         }
         virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
-            // DRAFT - NOT SURE THIS IS RIGHT --LGP 2025-01-01
-            // see  ssl_ctx_set_mode(3)
+            // SSL_read returns 0 at the end of the stream (the peer's close_notify; Read returns it again each time asked), and fewer
+            // bytes than asked for whenever it has no more yet: both as Read's contract says. A TLS stream that ends without
+            // close_notify is an error (OpenSSL 3), so it throws, not an end that could be a truncation.
             Require (IsOpenRead ());
             optional<span<byte>> result;
             switch (blockFlag) {

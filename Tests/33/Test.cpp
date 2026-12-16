@@ -1501,6 +1501,40 @@ namespace {
             pair.ResetTheConnection (); // ends the wait
         }
     }
+    // A TLS stream knows without waiting when it is at the end of the stream - the peer's close_notify - and when not
+    GTEST_TEST (Foundation_Cryptography, SSLStreamIsAtEOFWithoutBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamIsAtEOFWithoutBlocking_"};
+        Execution::WaitableEvent  send;
+        Execution::WaitableEvent  close;
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr stream) {
+            send.Wait ();
+            stream.Write (as_bytes (span{"Hello"sv}));
+            close.Wait ();
+            stream.CloseWrite ();
+            pair.fTestOver.Wait ();
+        }};
+        auto                      pollForAnswer = [&] () {
+            optional<bool> r;
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not r and Time::GetTickCount () < giveUpAt;) {
+                r = pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock);
+                Execution::Sleep (10ms);
+            }
+            return r;
+        };
+        EXPECT_FALSE (pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock).has_value ()) << "nothing sent yet";
+        send.Set ();
+        EXPECT_EQ (pollForAnswer (), false) << "what the server sent is there to read";
+        byte       buf[10];
+        span<byte> got = pair.fClientStream.ReadBlocking (span{buf});
+        EXPECT_EQ (got.size (), 5u);
+        EXPECT_FALSE (pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock).has_value ())
+            << "the server has not closed";
+        close.Set ();
+        EXPECT_EQ (pollForAnswer (), true) << "the server's close_notify is the end of the stream";
+        EXPECT_TRUE (pair.fClientStream.ReadBlocking (span{buf}).empty ());
+        EXPECT_EQ (pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock), true) << "still";
+    }
 }
 #endif
 #endif
