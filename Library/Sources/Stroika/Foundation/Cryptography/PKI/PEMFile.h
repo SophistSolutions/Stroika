@@ -67,16 +67,20 @@ namespace Stroika::Foundation::Cryptography::PKI::PEMFile {
     };
 
     /**
+     *  \brief read every private key and certificate in a PEM file (or in its contents), in any order - or make one from entries
+     *
+     *  The entries read come keys first, then certificates in file order (a CA chain file: the leaf, then its issuers).
+     *
      *  \par Example Usage:
      *      \code
-     *          PEMFile::Ptr myCertPem{New (IO::FileSystem::FileInputStream::New ("my-cert.pem").ReadAll ()))};
+     *          PEMFile::Ptr     pem  = PEMFile::New (IO::FileSystem::FileInputStream::New ("my-cert.pem").ReadAll ());
      *          Certificate::Ptr cert = pem.GetByType<Certificate::Ptr> ().FirstValue (nullptr);
      *          PrivateKey::Ptr  pkey = pem.GetByType<PrivateKey::Ptr> ().FirstValue (nullptr);
      *      \endcode
      * 
      *  \par Example Usage:
      *      \code
-     *          PEMFile::Ptr myCertPem{"my-cert.pem"};  // same as above example, uses FileInputStream::New as above
+     *          PEMFile::Ptr pem = PEMFile::New ("my-cert.pem");  // same as above example, uses FileInputStream::New as above
      *      \endcode
      * 
      *  \par Example Usage:
