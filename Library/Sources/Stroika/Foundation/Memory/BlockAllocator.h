@@ -60,6 +60,10 @@ namespace Stroika::Foundation::Memory {
      *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      *
+     *  Each thread keeps a small cache of free blocks of each size, and moves blocks to and from the free list shared by all threads a
+     *  batch at a time: threads allocating and freeing blocks of one size seldom wait for each other.
+     *  A block may be freed by a different thread than allocated it.
+     *
      *  This API operates at the level of malloc/free - just allocating fixed sized blocks and freeing them.
      *
      *  For easier use, probably the best approach is to @see UseBlockAllocationIfAppropriate (this class ignores qStroika_Foundation_Memory_PreferBlockAllocation)
@@ -144,7 +148,11 @@ namespace Stroika::Foundation::Memory {
           * the general free store.
           *
           * Also - beware - this locks out other threads (from allocation/deallocation) during execution (which can take a while).
-          * 
+          *
+          * Best effort: each thread keeps a small cache of free blocks of each size.
+          * This first returns the calling thread's cache of this size to the shared free list, but cannot reach another thread's: a
+          * block in one is not returned (until its thread ends, or next frees enough blocks of this size), and keeps its chunk.
+          *
           * \note Similar to shrink_to_fit
           */
         static void Compact ();

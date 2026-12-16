@@ -2,6 +2,7 @@
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
 #include <algorithm>
+#include <cstdint>
 #include <mutex>
 #include <vector>
 
@@ -20,6 +21,21 @@
 //#define qStroika_Foundation_Memory_BlockAllocator_UseLockFree_   0
 #if !defined(qStroika_Foundation_Memory_BlockAllocator_UseLockFree_)
 #define qStroika_Foundation_Memory_BlockAllocator_UseLockFree_ 1
+#endif
+
+/*
+ *  qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_ gives each thread a small cache of free blocks of each size,
+ *  so threads allocating and freeing blocks of one size seldom meet at that size's shared free list
+ *
+ *  A thread allocates from, and frees to, its own cache; it moves blocks to and from the shared free list a batch at a time.
+ *  When false, every allocation and free uses the shared free list.
+ *
+ *  The caches make a block's allocation and free several times faster in one thread, and with several threads allocating
+ *  blocks of one size at once, hundreds of times faster: from far slower than operator new to a little faster than it
+ *  (the measurements are in https://github.com/SophistSolutions/Stroika/issues/1329).
+ */
+#if !defined(qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_)
+#define qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_ 1
 #endif
 
 /*
@@ -160,10 +176,67 @@ namespace Stroika::Foundation::Memory {
         }
     }
 
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+    namespace Private_ {
+        /*
+         *  One thread's cache of the free blocks of one size: a list of free blocks, linked as the shared free list's are. Only
+         *  its own thread touches it. It is trivially constructible and destructible - a constant-initialized thread_local, so
+         *  using it costs a plain TLS access with no initialization guard - and starts unregistered: the first time its thread
+         *  needs more than the shared list, it registers with the thread's ThreadCacheFlusher_, which returns its blocks to the
+         *  shared list as the thread ends.
+         */
+        struct ThreadCache_ {
+            enum State : uint8_t {
+                eUnregistered, // in use by no thread yet; fRoom == 0 and fHead == nullptr send each call to the slow path
+                eActive,
+                eDisabled // its thread has returned its blocks and is ending: it uses the shared list alone
+            };
+            void*         fHead; // first free block, or nullptr
+            size_t        fRoom; // how many more blocks it may hold (always 0 unless active)
+            State         fState;
+            ThreadCache_* fNextRegistered;
+            void (*fFlushAtThreadExit) (ThreadCache_&) noexcept;
+        };
+
+        /*
+         *  Flushes the thread's caches when the thread ends. After that (the main thread's destructors run before static
+         *  destruction, and another thread_local's destructor can run later still) a block is allocated and freed through the
+         *  shared list alone: ThreadCachesFlushed_ () says so, and each cache registered before is disabled.
+         */
+        inline bool& ThreadCachesFlushed_ () noexcept
+        {
+            static thread_local bool sFlushed_ = false;
+            return sFlushed_;
+        }
+        struct ThreadCacheFlusher_ {
+            ThreadCache_* fRegistered{nullptr};
+            ~ThreadCacheFlusher_ ()
+            {
+                ThreadCachesFlushed_ () = true;
+                for (ThreadCache_* c = fRegistered; c != nullptr;) {
+                    ThreadCache_* next = c->fNextRegistered;
+                    c->fFlushAtThreadExit (*c);
+                    c = next;
+                }
+            }
+        };
+        inline ThreadCacheFlusher_& ThreadFlusher_ ()
+        {
+            static thread_local ThreadCacheFlusher_ sFlusher_;
+            return sFlusher_;
+        }
+    }
+#endif
+
     namespace Private_ {
         /*
          *  BlockAllocationPool_ implements the core  logic for allocation/deallocation of a particular pool. These are organized
          *  by size rather than type to reduce fragmentation.
+         *
+         *  With qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_, a pool is a shared free list (sHeadLink_) and, for
+         *  each thread, a ThreadCache_. Blocks move between a thread's cache and the shared list kBlocksPerTransfer_ at a time,
+         *  so the shared list's lock is taken once per kBlocksPerTransfer_ blocks allocated or freed, not once per block
+         *  (@see kMaxCachedBlocks_ for the rules).
          */
         template <size_t SIZE>
         class BlockAllocationPool_ {
@@ -172,6 +245,7 @@ namespace Stroika::Foundation::Memory {
             static void* Allocate (size_t n);
             // require p != nullptr
             static void Deallocate (void* p) noexcept;
+            // best effort: returns blocks in the calling thread's cache to the free store, never another thread's
             static void Compact ();
 
         private:
@@ -180,6 +254,52 @@ namespace Stroika::Foundation::Memory {
         private:
             static constexpr size_t ComputeChunks_ ();
             static void**           GetMem_Util_ ();
+
+        private:
+            // each takes one block from, or gives one to, the shared free list
+            static void* AllocateFromSharedList_ ();
+            static void  DeallocateToSharedList_ (void* p) noexcept;
+
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+        private:
+            /*
+             *  The rules for a thread's cache of blocks of this SIZE:
+             *      o   It holds at most kMaxCachedBlocks_ blocks: as many as fit in kCacheBytes_, but at least 2 and at most 32. So
+             *          a thread's caches hold at most kCacheBytes_ per block size in use (two blocks, for a block over half of it),
+             *          and a thread that frees what another allocates costs little memory.
+             *      o   An allocation from an empty cache takes up to kBlocksPerTransfer_ blocks from the shared list, taking its
+             *          lock once (or, if the shared list is empty, makes a new chunk); a free into a full cache gives the shared list
+             *          kBlocksPerTransfer_ blocks. Either way the cache is left about half full, so a thread allocating and
+             *          freeing around one of those limits does not move blocks back and forth each time.
+             *      o   When a thread ends, its caches go back to the shared list.
+             */
+            static constexpr size_t kCacheBytes_        = 8 * 1024;
+            static constexpr size_t kMaxCachedBlocks_   = Math::AtLeast (Math::AtMost (kCacheBytes_ / SIZE, size_t{32}), size_t{2});
+            static constexpr size_t kBlocksPerTransfer_ = kMaxCachedBlocks_ / 2;
+            static_assert (kBlocksPerTransfer_ >= 1 and kMaxCachedBlocks_ - kBlocksPerTransfer_ >= 1);
+
+            static ThreadCache_& Cache_ () noexcept
+            {
+                // a function-local thread_local, not a static inline data member: @see qCompilerAndStdLib_thread_local_static_inline_twice_Buggy
+                static thread_local ThreadCache_ sCache_{};
+                return sCache_;
+            }
+            static void* AllocateSlow_ ();
+            static void  DeallocateSlow_ (void* p) noexcept;
+            static void  Register_ (ThreadCache_& c);
+            static void  FlushCache_ (ThreadCache_& c) noexcept;
+            static void  FlushCacheAtThreadExit_ (ThreadCache_& c) noexcept;
+
+            // The shared list's blocks are one chain of free blocks, each linked to the next, the last to nullptr.
+            // Calls f (void*& chain) holding the shared list's lock, with its first block.
+            template <typename F>
+            static void WithSharedList_ (F&& f) noexcept;
+            // Detaches the first n (or fewer, if there are not so many) blocks of chain. Returns how many, and sets *tail to
+            // the last of them. The detached blocks are a chain of their own, from the old head.
+            static size_t DetachBlocks_ (void*& chain, size_t n, void** tail) noexcept;
+            // Gives the shared list a chain of blocks, headed by head and ended by tail.
+            static void GiveToSharedList_ (void* head, void* tail) noexcept;
+#endif
         };
     }
 
@@ -194,7 +314,23 @@ namespace Stroika::Foundation::Memory {
     {
         static_assert (SIZE >= sizeof (void*), "SIZE >= sizeof (void*)");
         Require (n <= SIZE);
-
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+        ThreadCache_& cache = Cache_ ();
+        if (void* result = cache.fHead; result != nullptr) [[likely]] {
+            LinkUsable_ (result);
+            cache.fHead = *static_cast<void**> (result);
+            ++cache.fRoom;
+            BlockHandedOut_ (&sHeadLink_, result, SIZE);
+            return result;
+        }
+        return AllocateSlow_ ();
+#else
+        return AllocateFromSharedList_ ();
+#endif
+    }
+    template <size_t SIZE>
+    inline void* Private_::BlockAllocationPool_<SIZE>::AllocateFromSharedList_ ()
+    {
 #if qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
         /*
         */
@@ -262,6 +398,23 @@ namespace Stroika::Foundation::Memory {
     {
         static_assert (SIZE >= sizeof (void*), "SIZE >= sizeof (void*)");
         RequireNotNull (p);
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+        ThreadCache_& cache = Cache_ ();
+        if (cache.fRoom != 0) [[likely]] {
+            *static_cast<void**> (p) = cache.fHead;
+            BlockFreed_ (&sHeadLink_, p, SIZE); // after its link is written
+            cache.fHead = p;
+            --cache.fRoom;
+            return;
+        }
+        DeallocateSlow_ (p);
+#else
+        DeallocateToSharedList_ (p);
+#endif
+    }
+    template <size_t SIZE>
+    inline void Private_::BlockAllocationPool_<SIZE>::DeallocateToSharedList_ (void* p) noexcept
+    {
 #if qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
 
         constexpr bool kTryMemoryOrderOptimizations_ = true; // experiment as of 2023-09-26
@@ -299,12 +452,176 @@ namespace Stroika::Foundation::Memory {
         Private_::DoDeleteHandlingLocksExceptionsEtc_ (p, &sHeadLink_, SIZE);
 #endif
     }
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+    template <size_t SIZE>
+    template <typename F>
+    inline void Private_::BlockAllocationPool_<SIZE>::WithSharedList_ (F&& f) noexcept
+    {
+#if qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
+        // as AllocateFromSharedList_: the sentinel in sHeadLink_ is the lock
+        void* chain{};
+        while ((chain = sHeadLink_.exchange (Private_::kLockedSentinel_, memory_order_acq_rel)) == Private_::kLockedSentinel_) [[unlikely]] {
+            this_thread::yield ();
+        }
+        f (chain);
+        Verify (sHeadLink_.exchange (chain, memory_order_release) == Private_::kLockedSentinel_);
+#else
+        [[maybe_unused]] lock_guard critSec{Private_::GetLock_ ()};
+        f (sHeadLink_);
+#endif
+    }
+    template <size_t SIZE>
+    inline size_t Private_::BlockAllocationPool_<SIZE>::DetachBlocks_ (void*& chain, size_t n, void** tail) noexcept
+    {
+        RequireNotNull (chain);
+        Require (n >= 1);
+        RequireNotNull (tail);
+        void*  last  = nullptr;
+        void*  cur   = chain;
+        size_t count = 0;
+        while (cur != nullptr and count < n) {
+            last = cur;
+            LinkUsable_ (last);
+            cur = *static_cast<void**> (last);
+            LinkOffLimits_ (last);
+            ++count;
+        }
+        LinkUsable_ (last);
+        *static_cast<void**> (last) = nullptr; // the detached chain ends here
+        LinkOffLimits_ (last);
+        chain = cur;
+        *tail = last;
+        return count;
+    }
+    template <size_t SIZE>
+    inline void Private_::BlockAllocationPool_<SIZE>::GiveToSharedList_ (void* head, void* tail) noexcept
+    {
+        RequireNotNull (head);
+        RequireNotNull (tail);
+        WithSharedList_ ([&] (void*& chain) {
+            LinkUsable_ (tail);
+            *static_cast<void**> (tail) = chain;
+            LinkOffLimits_ (tail);
+            chain = head;
+        });
+    }
+    template <size_t SIZE>
+    void Private_::BlockAllocationPool_<SIZE>::Register_ (ThreadCache_& c)
+    {
+        Require (c.fState == ThreadCache_::eUnregistered);
+        if (ThreadCachesFlushed_ ()) {
+            c.fState = ThreadCache_::eDisabled;
+            return;
+        }
+        ThreadCacheFlusher_& flusher = ThreadFlusher_ ();
+        c.fFlushAtThreadExit         = &FlushCacheAtThreadExit_;
+        c.fNextRegistered            = flusher.fRegistered;
+        flusher.fRegistered          = &c;
+        c.fState                     = ThreadCache_::eActive;
+        c.fRoom                      = kMaxCachedBlocks_;
+    }
+    template <size_t SIZE>
+    void Private_::BlockAllocationPool_<SIZE>::FlushCache_ (ThreadCache_& c) noexcept
+    {
+        if (c.fHead != nullptr) {
+            void* tail = c.fHead;
+            for (;;) {
+                LinkUsable_ (tail);
+                void* next = *static_cast<void**> (tail);
+                LinkOffLimits_ (tail);
+                if (next == nullptr) {
+                    break;
+                }
+                tail = next;
+            }
+            GiveToSharedList_ (c.fHead, tail);
+            c.fHead = nullptr;
+        }
+        if (c.fState == ThreadCache_::eActive) {
+            c.fRoom = kMaxCachedBlocks_;
+        }
+    }
+    template <size_t SIZE>
+    void Private_::BlockAllocationPool_<SIZE>::FlushCacheAtThreadExit_ (ThreadCache_& c) noexcept
+    {
+        FlushCache_ (c);
+        c.fState = ThreadCache_::eDisabled;
+        c.fRoom  = 0;
+    }
+    template <size_t SIZE>
+    dont_inline void* Private_::BlockAllocationPool_<SIZE>::AllocateSlow_ ()
+    {
+        static_assert (kBlocksPerTransfer_ < ComputeChunks_ ());
+        ThreadCache_& cache = Cache_ ();
+        Assert (cache.fHead == nullptr);
+        if (cache.fState == ThreadCache_::eUnregistered) {
+            Register_ (cache);
+        }
+        if (cache.fState == ThreadCache_::eDisabled) {
+            return AllocateFromSharedList_ ();
+        }
+        // Refill with a batch from the shared list - or, if it has none, from a new chunk (made while holding no lock), giving
+        // the shared list what the batch leaves of it.
+        void*  batch{};
+        void*  batchTail{};
+        size_t got = 0;
+        WithSharedList_ ([&] (void*& chain) {
+            if (chain != nullptr) {
+                batch = chain;
+                got   = DetachBlocks_ (chain, kBlocksPerTransfer_, &batchTail);
+            }
+        });
+        if (got == 0) {
+            void* chunk = GetMem_Util_ ();
+            void* rest  = chunk;
+            batch       = chunk;
+            got         = DetachBlocks_ (rest, kBlocksPerTransfer_, &batchTail);
+            AssertNotNull (rest);
+            GiveToSharedList_ (rest, reinterpret_cast<byte*> (chunk) + (ComputeChunks_ () - 1) * SIZE);
+        }
+        Assert (got >= 1);
+        void* result = batch;
+        LinkUsable_ (result);
+        cache.fHead = *static_cast<void**> (result);
+        cache.fRoom = kMaxCachedBlocks_ - (got - 1);
+        BlockHandedOut_ (&sHeadLink_, result, SIZE);
+        return result;
+    }
+    template <size_t SIZE>
+    dont_inline void Private_::BlockAllocationPool_<SIZE>::DeallocateSlow_ (void* p) noexcept
+    {
+        ThreadCache_& cache = Cache_ ();
+        if (cache.fState == ThreadCache_::eUnregistered) {
+            Register_ (cache);
+        }
+        if (cache.fState == ThreadCache_::eDisabled) {
+            DeallocateToSharedList_ (p);
+            return;
+        }
+        if (cache.fRoom == 0) {
+            // full: give the shared list the newest kBlocksPerTransfer_ blocks
+            void*  rest = cache.fHead;
+            void*  tail{};
+            size_t n = DetachBlocks_ (rest, kBlocksPerTransfer_, &tail);
+            GiveToSharedList_ (cache.fHead, tail);
+            cache.fHead = rest;
+            cache.fRoom += n;
+        }
+        *static_cast<void**> (p) = cache.fHead;
+        BlockFreed_ (&sHeadLink_, p, SIZE); // after its link is written
+        cache.fHead = p;
+        --cache.fRoom;
+    }
+#endif
     template <size_t SIZE>
     void Private_::BlockAllocationPool_<SIZE>::Compact ()
     {
 #if qStroika_Foundation_Memory_BlockAllocator_UseLockFree_
         // cannot compact lock-free - no biggie
 #else
+#if qStroika_Foundation_Memory_BlockAllocator_UseThreadCache_
+        FlushCache_ (Cache_ ()); // other threads' caches are theirs alone, so their blocks stay out of reach
+#endif
         [[maybe_unused]] lock_guard critSec{Private_::GetLock_ ()};
 
         // step one: put all the links into a single, sorted vector

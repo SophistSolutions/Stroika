@@ -4,10 +4,16 @@
 //  TEST    Foundation::Memory
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
+#include <deque>
 #include <iostream>
 #include <iterator>
 #include <memory>
+#include <mutex>
+#include <random>
+#include <set>
 #include <sstream>
+#include <thread>
 #include <vector>
 
 #include "Stroika/Foundation/Characters/String.h"
@@ -828,6 +834,206 @@ namespace {
         }
 #endif
         GTEST_SKIP () << "not running under valgrind, or not configured --valgrind enable";
+    }
+}
+
+namespace {
+    // each size is a pool of its own, so a test's blocks do not meet another test's
+    template <size_t N>
+    struct Block_ {
+        uint64_t fWords[N / sizeof (uint64_t)];
+        void     Fill (uint64_t v)
+        {
+            for (auto& w : fWords)
+                w = v;
+        }
+        bool Is (uint64_t v) const
+        {
+            for (auto w : fWords) {
+                if (w != v)
+                    return false;
+            }
+            return true;
+        }
+    };
+
+    // run f (i) on nThreads threads at once, and join them
+    template <typename F>
+    void OnThreads_ (unsigned nThreads, F f)
+    {
+        vector<thread> ts;
+        for (unsigned i = 0; i < nThreads; ++i) {
+            ts.emplace_back ([&f, i] { f (i); });
+        }
+        for (auto& t : ts) {
+            t.join ();
+        }
+    }
+
+    GTEST_TEST (Foundation_Memory, BlockAllocator_ManyThreadsAllocatingAndFreeingOneSize_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_ManyThreadsAllocatingAndFreeingOneSize_"};
+        // each block is filled with its owner's mark and checked before it is freed: a block handed to two threads at once shows
+        using B                      = Block_<48>;
+        constexpr unsigned kThreads_ = 8;
+        atomic<unsigned>   failures{0};
+        OnThreads_ (kThreads_, [&] (unsigned t) {
+            BlockAllocator<B> a;
+            vector<B*>        held;
+            uint64_t          next = (uint64_t{t} + 1) << 32;
+            mt19937           rng{t};
+            for (int i = 0; i < 20000; ++i) {
+                // grow and shrink between 0 and 100 blocks held, in random order: crossing the cache's limit both ways
+                if (held.size () < 100 and (held.empty () or rng () % 100 < 52)) {
+                    B* p = a.allocate (1);
+                    p->Fill (++next);
+                    held.push_back (p);
+                }
+                else {
+                    size_t idx = rng () % held.size ();
+                    B*     p   = held[idx];
+                    held[idx]  = held.back ();
+                    held.pop_back ();
+                    if (not p->Is (p->fWords[0]) or (p->fWords[0] >> 32) != uint64_t{t} + 1) {
+                        ++failures;
+                    }
+                    a.deallocate (p, 1);
+                }
+            }
+            for (B* p : held) {
+                a.deallocate (p, 1);
+            }
+        });
+        EXPECT_EQ (failures.load (), 0u);
+    }
+
+    GTEST_TEST (Foundation_Memory, BlockAllocator_BlocksAllocatedByOneThreadFreedByAnother_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_BlocksAllocatedByOneThreadFreedByAnother_"};
+        using B                          = Block_<56>;
+        constexpr unsigned kProducers_   = 3;
+        constexpr unsigned kConsumers_   = 3;
+        constexpr unsigned kPerProducer_ = 30000;
+        mutex              mu;
+        deque<B*>          queue;
+        atomic<unsigned>   producersDone{0};
+        atomic<unsigned>   consumed{0};
+        atomic<unsigned>   failures{0};
+        OnThreads_ (kProducers_ + kConsumers_, [&] (unsigned t) {
+            BlockAllocator<B> a;
+            if (t < kProducers_) {
+                for (unsigned i = 0; i < kPerProducer_; ++i) {
+                    B* p = a.allocate (1);
+                    p->Fill (uint64_t{t} << 32 | i);
+                    lock_guard lock{mu};
+                    queue.push_back (p);
+                }
+                ++producersDone;
+            }
+            else {
+                for (;;) {
+                    B* p = nullptr;
+                    {
+                        lock_guard lock{mu};
+                        if (not queue.empty ()) {
+                            p = queue.front ();
+                            queue.pop_front ();
+                        }
+                        else if (producersDone.load () == kProducers_) {
+                            return;
+                        }
+                    }
+                    if (p == nullptr) {
+                        this_thread::yield ();
+                        continue;
+                    }
+                    if (not p->Is (p->fWords[0]) or (p->fWords[0] >> 32) >= kProducers_) {
+                        ++failures;
+                    }
+                    a.deallocate (p, 1);
+                    ++consumed;
+                }
+            }
+        });
+        EXPECT_EQ (failures.load (), 0u);
+        EXPECT_EQ (consumed.load (), kProducers_ * kPerProducer_);
+    }
+
+    GTEST_TEST (Foundation_Memory, BlockAllocator_BlocksOfAnExitedThreadAreReused_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_BlocksOfAnExitedThreadAreReused_"};
+        // a thread's cache returns its blocks to the shared list as the thread ends, where another thread finds them
+        using B              = Block_<200>; // a size nothing else here allocates, so this thread's own cache of it starts empty
+        constexpr size_t kN_ = 20;
+        set<const void*> exitedThreadsBlocks;
+        OnThreads_ (1, [&] (unsigned) {
+            BlockAllocator<B> a;
+            B*                ps[kN_];
+            for (auto& p : ps) {
+                p = a.allocate (1);
+                exitedThreadsBlocks.insert (p);
+            }
+            for (auto p : ps) {
+                a.deallocate (p, 1);
+            }
+        });
+        EXPECT_EQ (exitedThreadsBlocks.size (), kN_);
+        BlockAllocator<B> a;
+        B*                ps[kN_];
+        size_t            reused = 0;
+        for (auto& p : ps) {
+            p = a.allocate (1);
+            reused += exitedThreadsBlocks.count (p);
+        }
+        for (auto p : ps) {
+            a.deallocate (p, 1);
+        }
+        EXPECT_GE (reused, kN_ / 2);
+    }
+
+    GTEST_TEST (Foundation_Memory, BlockAllocator_AllocatingAndFreeingWhileAThreadEnds_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_AllocatingAndFreeingWhileAThreadEnds_"};
+        // a thread_local constructed before the thread first allocates a block is destroyed after the thread's caches are returned:
+        // its destructor then allocates and frees blocks of a size the thread used, and of one it did not
+        using UsedB   = Block_<64>;
+        using UnusedB = Block_<72>;
+        static atomic<unsigned> sDestroyed;
+        static atomic<unsigned> sFailures;
+        struct Late_ {
+            bool fTouched{false};
+            ~Late_ ()
+            {
+                BlockAllocator<UsedB>   used;
+                BlockAllocator<UnusedB> unused;
+                UsedB*                  u  = used.allocate (1);
+                UnusedB*                un = unused.allocate (1);
+                u->Fill (7);
+                un->Fill (9);
+                if (not u->Is (7) or not un->Is (9)) {
+                    ++sFailures;
+                }
+                used.deallocate (u, 1);
+                unused.deallocate (un, 1);
+                ++sDestroyed;
+            }
+        };
+        sDestroyed = 0;
+        sFailures  = 0;
+        OnThreads_ (4, [&] (unsigned) {
+            static thread_local Late_ sLate;
+            sLate.fTouched = true;
+            BlockAllocator<UsedB> used;
+            vector<UsedB*>        held;
+            for (int i = 0; i < 100; ++i) {
+                held.push_back (used.allocate (1));
+            }
+            for (auto p : held) {
+                used.deallocate (p, 1);
+            }
+        });
+        EXPECT_EQ (sDestroyed.load (), 4u);
+        EXPECT_EQ (sFailures.load (), 0u);
     }
 }
 #endif
