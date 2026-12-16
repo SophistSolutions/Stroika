@@ -128,17 +128,17 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
-                SeekOffsetType newOffset{};
+                SignedSeekOffsetType newOffset{};
                 switch (whence) {
                     case Whence::eFromCurrent:
-                        newOffset = fSeekOffset_ + offset;
+                        newOffset = static_cast<SignedSeekOffsetType> (fSeekOffset_) + offset;
                         break;
                     case Whence::eFromStart:
                         newOffset = offset;
                         break;
                     case Whence::eFromEnd:
                         if (auto remaining = this->RemainingLength ()) {
-                            newOffset = fSeekOffset_ + static_cast<SignedSeekOffsetType> (*remaining) + offset;
+                            newOffset = static_cast<SignedSeekOffsetType> (fSeekOffset_) + static_cast<SignedSeekOffsetType> (*remaining) + offset;
                             break;
                         }
                         else {
@@ -147,8 +147,11 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     default:
                         RequireNotReached ();
                 }
+                if (newOffset < 0) [[unlikely]] {
+                    Execution::Throw (range_error{"seek"}); // offsets start at 0, so nothing is before it
+                }
                 // fSeekOffset_ stays inside fBufferOfAllReadDataSoFar_, so a seek past it first reads (and keeps) the source up to there
-                while (newOffset > fBufferOfAllReadDataSoFar_.size ()) {
+                while (static_cast<SeekOffsetType> (newOffset) > fBufferOfAllReadDataSoFar_.size ()) {
                     ELEMENT_TYPE buf[1024];
                     auto         r = fRealIn_.ReadBlocking (span{buf});
                     if (r.empty ()) [[unlikely]] {
@@ -156,7 +159,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     }
                     fBufferOfAllReadDataSoFar_.push_back (r);
                 }
-                fSeekOffset_ = newOffset;
+                fSeekOffset_ = static_cast<SeekOffsetType> (newOffset);
                 return fSeekOffset_;
             }
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override

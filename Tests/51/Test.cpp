@@ -1138,6 +1138,23 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverUnSeekable_SeekBeforeStartReadsNothing_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverUnSeekable_SeekBeforeStartReadsNothing_"};
+        // A seek to before the first element fails at once - it does not first read the source to its end.
+        InputStream::Ptr<byte> source{Memory::MakeSharedPtr<UnSeekableKnownLengthRep_<byte>> (as_bytes (span{kABCs_, kABCsLen_}))};
+        byte                   head[3];
+        EXPECT_EQ (source.ReadBlocking (span{head}).size (), sizeof (head));
+        InputStream::Ptr<byte> s            = BufferedInputStream::New<byte> (source, eSeekable);
+        SeekOffsetType         sourceOffset = source.GetOffset ();
+        EXPECT_THROW (s.Seek (Whence::eFromCurrent, -1), range_error);
+        EXPECT_THROW (s.Seek (Whence::eFromEnd, -static_cast<SignedSeekOffsetType> (kABCsLen_)), range_error);
+        EXPECT_EQ (source.GetOffset (), sourceOffset);
+        EXPECT_EQ (s.GetOffset (), 0u);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, ToSeekableInputStream_SeekPastEnd_)
     {
         Debug::TraceContextBumper ctx{"ToSeekableInputStream_SeekPastEnd_"};
