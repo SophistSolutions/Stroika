@@ -307,7 +307,7 @@
         "displayTargetName": "ubuntu-26.04-g++-15-debug-smaller-container",
         "compiler": "g++-15",
         "runs_on": "ubuntu-latest",
-        "#": "try avoid runs out of disk space ubuntu2604-small container and add g++ with extra_apt_add_packages",
+        "#": "the ubuntu2604-small image, which carries no g++-15: it is added with extra_apt_add_packages (checks the small image works)",
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-small",
         "cpp_version": "c++20",
         "config_name": "Debug",

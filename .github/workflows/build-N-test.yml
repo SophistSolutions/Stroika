@@ -161,7 +161,7 @@ jobs:
           du -sh /__t || true
           rm -rf /__t/* || true
           df -h /__t
-      - name: Due to insufficient disk space error on ubuntu-latest github actions, use smaller initial base container and add stuff needed
+      - name: Add extra_apt_add_packages (the compilers a -small image lacks)
         shell: "bash"
         if: matrix.extra_apt_add_packages != null
         env:
