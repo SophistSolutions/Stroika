@@ -23,6 +23,7 @@
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Streams/OutputStream.h"
 #include "Stroika/Foundation/Streams/SharedMemoryStream.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 #include "Stroika/Foundation/Streams/TextToBinary.h"
 #include "Stroika/Foundation/Streams/ToSeekableInputStream.h"
 #include "Stroika/Foundation/Streams/iostream/InputStreamFromStdIStream.h"
@@ -1210,6 +1211,36 @@ namespace {
         InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable));
         EXPECT_TRUE (s.IsSeekable ());
         EXPECT_ANY_THROW (s.Seek (kABCsLen_ * 10));
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Streams, StreamReader_SeekForwardWithinStream_RemainingLengthAndIsAtEOFFollowOffset_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_SeekForwardWithinStream_RemainingLengthAndIsAtEOFFollowOffset_"};
+        // A reader sought ahead of what it has read, but inside the stream, is at that offset, and what remains is counted from there.
+        InputStream::Ptr<byte> source = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+        StreamReader<byte>     r{source};
+        EXPECT_EQ (r.Seek (10), 10u);
+        EXPECT_EQ (r.RemainingLength (), kABCsLen_ - 10);
+        EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{false});
+        byte one[1];
+        EXPECT_EQ (r.ReadBlocking (span{one}).size (), 1u);
+        EXPECT_EQ (one[0], byte{'k'});
+        EXPECT_EQ (r.Seek (kABCsLen_), kABCsLen_);
+        EXPECT_EQ (r.RemainingLength (), 0u);
+        EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{true});
+    }
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_SeekForward_RemainingLengthAndIsAtEOFFollowOffset_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_SeekForward_RemainingLengthAndIsAtEOFFollowOffset_"};
+        InputStream::Ptr<byte>    s = BufferedInputStream::New<byte> (MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})));
+        EXPECT_EQ (s.Seek (10), 10u);
+        EXPECT_EQ (s.RemainingLength (), kABCsLen_ - 10);
+        EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{false});
+        EXPECT_EQ (s.Seek (kABCsLen_), kABCsLen_);
+        EXPECT_EQ (s.RemainingLength (), 0u);
+        EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{true});
     }
 }
 

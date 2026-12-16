@@ -254,8 +254,9 @@ namespace Stroika::Foundation::Streams {
     inline optional<SeekOffsetType> StreamReader<ELEMENT_TYPE>::RemainingLength () const
     {
         if (auto underlyingRemaining = fStrm_.RemainingLength ()) {
-            Assert (fOffset_ <= fFarthestReadInUnderlyingStream_);
-            return *underlyingRemaining + (fFarthestReadInUnderlyingStream_ - fOffset_);
+            // the end, found from where the underlying stream is, which may be before or after fOffset_
+            SeekOffsetType end = fStrm_.GetOffset () + *underlyingRemaining;
+            return fOffset_ < end ? end - fOffset_ : 0;
         }
         return nullopt;
     }
@@ -280,7 +281,6 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline optional<bool> StreamReader<ELEMENT_TYPE>::IsAtEOF (NoDataAvailableHandling blockFlag)
     {
-        Assert (fOffset_ <= fFarthestReadInUnderlyingStream_);
         if (fOffset_ < fFarthestReadInUnderlyingStream_) [[likely]] {
             return false;
         }
@@ -288,7 +288,7 @@ namespace Stroika::Foundation::Streams {
             case NoDataAvailableHandling::eBlockIfNoDataAvailable:
                 return not Peek ().has_value ();
             case NoDataAvailableHandling::eDontBlock:
-                Assert (fOffset_ == fFarthestReadInUnderlyingStream_);
+                fStrm_.Seek (fOffset_); // the underlying stream is not necessarily where this reader is
                 return fStrm_.IsAtEOF (NoDataAvailableHandling::eDontBlock);
             default:
                 AssertNotReached ();
