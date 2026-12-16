@@ -21,9 +21,6 @@ Generally will track stuff here between releases
 - v3.0d26x - at the start
    - **Issues scheduled for this release: milestone 3.0d26** - https://github.com/SophistSolutions/Stroika/milestone/3.
      What follows here has no issue.
-   - **String: a UTF-8 (char8_t) rep** (LGP 2026-11-07; may postpone, once discussed) - so a constant u8 string that is
-     not ASCII is shared, not decoded and copied. String.inl's FromStringConstant has the @todo and the design question
-     (a UTF-8 rep cannot index directly).
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
    - **ProcessRunner: one Process_Runner_ for both platforms** (LGP 2026-12-14): Process_Runner_POSIX_ and
