@@ -1035,6 +1035,72 @@ namespace {
         EXPECT_EQ (sDestroyed.load (), 4u);
         EXPECT_EQ (sFailures.load (), 0u);
     }
+
+    GTEST_TEST (Foundation_Memory, BlockAllocator_StillServesASizeAfterItsChunkCouldNotBeMadeAsAThreadEnded_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_StillServesASizeAfterItsChunkCouldNotBeMadeAsAThreadEnded_"};
+        if (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer or Debug::IsRunningUnderValgrind ()) {
+            GTEST_SKIP () << "the sanitizers and valgrind stop the process at the failed allocation this needs";
+        }
+        // A block allocated as its thread ends - after the thread's caches went back to the shared list - comes from the shared
+        // list alone. Making a chunk for it fails here (bad_alloc: a chunk is at least ten of these blocks, more memory than
+        // any machine has): the shared list must still serve other threads - and fail them as plainly, not keep them waiting
+        struct Huge_ {
+            byte fBytes[sizeof (void*) == 8 ? size_t{1024} * 1024 * 1024 * 1024 : size_t{400} * 1024 * 1024];
+        };
+        enum Outcome_ {
+            eNotRun,
+            eBadAlloc,
+            eAllocated
+        };
+        static atomic<Outcome_> sLateOutcome;
+        struct Late_ {
+            bool fTouched{false};
+            ~Late_ ()
+            {
+                try {
+                    BlockAllocator<Huge_> a;
+                    a.deallocate (a.allocate (1), 1);
+                    sLateOutcome = eAllocated;
+                }
+                catch (const bad_alloc&) {
+                    sLateOutcome = eBadAlloc;
+                }
+            }
+        };
+        sLateOutcome = eNotRun;
+        OnThreads_ (1, [] (unsigned) {
+            static thread_local Late_ sLate; // made before the thread's first block, so destroyed after its caches are returned
+            sLate.fTouched = true;
+            BlockAllocator<Block_<64>> a;
+            a.deallocate (a.allocate (1), 1);
+        });
+        if (sLateOutcome == eAllocated) {
+            GTEST_SKIP () << "this machine granted the chunk (it overcommits memory), so no allocation failed";
+        }
+        ASSERT_EQ (sLateOutcome.load (), eBadAlloc);
+        static atomic<bool> sOtherThreadEnded; // static: if it never ends, it outlives this test
+        sOtherThreadEnded = false;
+        thread other{[] () {
+            try {
+                BlockAllocator<Huge_> a;
+                a.deallocate (a.allocate (1), 1);
+            }
+            catch (const bad_alloc&) {
+            }
+            sOtherThreadEnded = true;
+        }};
+        for (int i = 0; i < 1000 and not sOtherThreadEnded; ++i) {
+            this_thread::sleep_for (chrono::milliseconds{10});
+        }
+        if (sOtherThreadEnded) {
+            other.join ();
+        }
+        else {
+            other.detach (); // nothing can end it
+            ADD_FAILURE () << "allocating a block of that size on another thread waited for good: the shared list was left locked";
+        }
+    }
 }
 #endif
 

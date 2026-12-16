@@ -352,7 +352,14 @@ namespace Stroika::Foundation::Memory {
         }
         // if we got here, p contains the real head, and have a pseudo lock
         if (p == nullptr) [[unlikely]] {
-            p = GetMem_Util_ ();
+            try {
+                p = GetMem_Util_ ();
+            }
+            catch (...) {
+                // no chunk (bad_alloc): unlock the list - still empty - or every allocation of this size would wait for good
+                Verify (sHeadLink_.exchange (nullptr, memory_order_release) == Private_::kLockedSentinel_);
+                throw;
+            }
         }
         void* result = p;
         AssertNotNull (result);
