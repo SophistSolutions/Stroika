@@ -1537,6 +1537,75 @@ namespace {
         EXPECT_TRUE (pair.fClientStream.ReadBlocking (span{buf}).empty ());
         EXPECT_EQ (pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock), true) << "still";
     }
+    // A certificate hierarchy made once with openssl (EC P-256, valid 100 years - so nothing here expires): a root CA, an
+    // intermediate CA it issued, and a leaf for localhost the intermediate issued.
+    constexpr char kRootCertPEM_[] = R"(-----BEGIN CERTIFICATE-----
+MIIB7TCCAZOgAwIBAgIUHApig/9UWvpr6sisFwvS4erBAWMwCgYIKoZIzj0EAwIw
+QzELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2EgVGVzdDEdMBsGA1UEAwwU
+U3Ryb2lrYSBUZXN0IFJvb3QgQ0EwIBcNMjYxMjE2MTcxNTE0WhgPMjEyNjExMjIx
+NzE1MTRaMEMxCzAJBgNVBAYTAlVTMRUwEwYDVQQKDAxTdHJvaWthIFRlc3QxHTAb
+BgNVBAMMFFN0cm9pa2EgVGVzdCBSb290IENBMFkwEwYHKoZIzj0CAQYIKoZIzj0D
+AQcDQgAEB/mTFwgafkeruCgfRB13KTEViTbTdgSczqp1ljJhEayFel6ltfkZlUkt
+fixcL90N4h/49O4+JEAocLaEMr4Qp6NjMGEwHQYDVR0OBBYEFCbiOrUCMtNNVP4G
+eU6baxQDG5geMB8GA1UdIwQYMBaAFCbiOrUCMtNNVP4GeU6baxQDG5geMA8GA1Ud
+EwEB/wQFMAMBAf8wDgYDVR0PAQH/BAQDAgEGMAoGCCqGSM49BAMCA0gAMEUCIHiE
+e1Vqfgxi1kdCFSi6T6TmFkG70NFdmbDt+Q6UCUFIAiEA4rDUCwU0Z6PhaaMf0nPo
+BDQOBqyYogQ8eosAuIjR4Js=
+-----END CERTIFICATE-----
+)";
+    constexpr char kIntermediateCertPEM_[] = R"(-----BEGIN CERTIFICATE-----
+MIIB+DCCAZ6gAwIBAgIUf62Aw0or1zR49nNeQ7e8F6GxqVAwCgYIKoZIzj0EAwIw
+QzELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2EgVGVzdDEdMBsGA1UEAwwU
+U3Ryb2lrYSBUZXN0IFJvb3QgQ0EwIBcNMjYxMjE2MTcxNTE0WhgPMjEyNjExMjIx
+NzE1MTRaMEsxCzAJBgNVBAYTAlVTMRUwEwYDVQQKDAxTdHJvaWthIFRlc3QxJTAj
+BgNVBAMMHFN0cm9pa2EgVGVzdCBJbnRlcm1lZGlhdGUgQ0EwWTATBgcqhkjOPQIB
+BggqhkjOPQMBBwNCAAQLffBrMi/FuB8krh+Uv0jU1a5FSziHZA/igZw5vg1xX3w+
+GqPzqwo4J3LX3DjRU5wIXjaWpxiDtBXVAhrflDO5o2YwZDASBgNVHRMBAf8ECDAG
+AQH/AgEAMA4GA1UdDwEB/wQEAwIBBjAdBgNVHQ4EFgQU3UVrqZnZryjKRYusjcfU
+N6LEqyYwHwYDVR0jBBgwFoAUJuI6tQIy001U/gZ5TptrFAMbmB4wCgYIKoZIzj0E
+AwIDSAAwRQIgWrteIa45W84T/5hMfeeZMKutwcjdPqgzRRocPFHWr7ACIQCZe8XX
+AIGTrLyfot/AKmMuVR2pBGEr/L1NG5Q3nUO1zQ==
+-----END CERTIFICATE-----
+)";
+    constexpr char kLeafCertPEM_[] = R"(-----BEGIN CERTIFICATE-----
+MIICFDCCAbqgAwIBAgIUHG3pqTfn3Fpc8N9qtHJbjSafEtYwCgYIKoZIzj0EAwIw
+SzELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2EgVGVzdDElMCMGA1UEAwwc
+U3Ryb2lrYSBUZXN0IEludGVybWVkaWF0ZSBDQTAgFw0yNjEyMTYxNzE1MTRaGA8y
+MTI2MTEyMjE3MTUxNFowODELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2Eg
+VGVzdDESMBAGA1UEAwwJbG9jYWxob3N0MFkwEwYHKoZIzj0CAQYIKoZIzj0DAQcD
+QgAE1RBcPGDjKzVzvHMiKFv6Vu1Er5aAWJYraw7fSY+nqqqPkcwXGlP+N1GHwUTw
+CWmEEgfubABJt9T78jh9vMKJ26OBjDCBiTAJBgNVHRMEAjAAMAsGA1UdDwQEAwIH
+gDATBgNVHSUEDDAKBggrBgEFBQcDATAaBgNVHREEEzARgglsb2NhbGhvc3SHBH8A
+AAEwHQYDVR0OBBYEFJDo7/J+ViwrYRSwoM6td6g/P4S0MB8GA1UdIwQYMBaAFN1F
+a6mZ2a8oykWLrI3H1DeixKsmMAoGCCqGSM49BAMCA0gAMEUCIFUykcY7ftIHHMLb
+MZVgfuyGXWfN1oxSiLTPwuv6zqtbAiEAkS2stdW39SQLVVy4sj5b0tG1FB+zkKJ4
+0EB/61se9lI=
+-----END CERTIFICATE-----
+)";
+    constexpr char kLeafKeyPEM_[] = R"(-----BEGIN PRIVATE KEY-----
+MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgUFylvwCRhjjQNmpB
+V38nisw7Wn3nF27NkgEbje8n+LihRANCAATVEFw8YOMrNXO8cyIoW/pW7USvloBY
+litrDt9Jj6eqqo+RzBcaU/43UYfBRPAJaYQSB+5sAEm31PvyOH28wonb
+-----END PRIVATE KEY-----
+)";
+
+    // A PEM file holds any number of certificates and private keys, in any order - as a CA's chain file does
+    GTEST_TEST (Foundation_Cryptography, PEMFileReadsEveryEntry_)
+    {
+        Debug::TraceContextBumper ctx{"PEMFileReadsEveryEntry_"};
+        using namespace Cryptography::PKI;
+        for (bool keyFirst : {true, false}) {
+            string text = keyFirst ? string{kLeafKeyPEM_} + kLeafCertPEM_ + kIntermediateCertPEM_ + kRootCertPEM_
+                                   : string{kLeafCertPEM_} + kIntermediateCertPEM_ + kRootCertPEM_ + kLeafKeyPEM_;
+            PEMFile::Ptr pem  = PEMFile::New (BLOB::FromRaw (text.data (), text.size ()));
+            EXPECT_EQ (pem.GetByType<PrivateKey::Ptr> ().size (), 1u);
+            Sequence<Certificate::Ptr> certs{pem.GetByType<Certificate::Ptr>()};
+            ASSERT_EQ (certs.size (), 3u);
+            EXPECT_EQ (certs[0].GetSubject ().fCommonName, "localhost"sv);
+            EXPECT_EQ (certs[1].GetSubject ().fCommonName, "Stroika Test Intermediate CA"sv);
+            EXPECT_EQ (certs[2].GetSubject ().fCommonName, "Stroika Test Root CA"sv);
+        }
+    }
 }
 #endif
 #endif

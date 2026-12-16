@@ -3,6 +3,10 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#if qStroika_HasComponent_OpenSSL
+#include <openssl/err.h>
+#endif
+
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Cryptography/Providers/OpenSSL/Certificate.h"
 #include "Stroika/Foundation/Cryptography/Providers/OpenSSL/Exception.h"
@@ -63,19 +67,24 @@ namespace {
                 fEntries_ += pk1;
             }
 #endif
-            BIO* bio     = ::BIO_new_mem_buf (d.data (), static_cast<int> (d.size ())); // example had sz -1, but seems probably wrong here
-            auto cleanup = Execution::Finally ([&] () noexcept { ::BIO_free (bio); });
-
-            {
-                EVP_PKEY* pp = nullptr;
-                if (auto r = ::PEM_read_bio_PrivateKey (bio, &pp, nullptr, nullptr)) {
-                    Assert (r == pp);
+            // Each kind is read from its own pass over the data, which skips the other kinds' entries - so the file's
+            // order does not matter (a certificate before its key, say); keys are listed first, then the certificates in file order.
+            auto readAll = [&] (auto readOne) {
+                BIO* bio     = ::BIO_new_mem_buf (d.data (), static_cast<int> (d.size ())); // example had sz -1, but seems probably wrong here
+                auto cleanup = Execution::Finally ([&] () noexcept { ::BIO_free (bio); });
+                readOne (bio);
+                ::ERR_clear_error (); // the failure that ended the loop (no more of this kind) is not an error
+            };
+            readAll ([&] (BIO* bio) {
+                while (EVP_PKEY* r = ::PEM_read_bio_PrivateKey (bio, nullptr, nullptr, nullptr)) {
                     fEntries_ += OpenSSL::PrivateKey::New (OpenSSL::PrivateKey::LibRepType{r});
                 }
-            }
-            if (X509* r = ::PEM_read_bio_X509 (bio, nullptr, nullptr, nullptr)) {
-                fEntries_ += OpenSSL::Certificate::New (OpenSSL::Certificate::LibRepType{r});
-            }
+            });
+            readAll ([&] (BIO* bio) {
+                while (X509* r = ::PEM_read_bio_X509 (bio, nullptr, nullptr, nullptr)) {
+                    fEntries_ += OpenSSL::Certificate::New (OpenSSL::Certificate::LibRepType{r});
+                }
+            });
         }
         Rep_ (const Sequence<EntryType>& entries)
             : fEntries_{entries}
