@@ -293,7 +293,9 @@ namespace {
                 return intoBuffer.subspan (0, n); // the caller's buffer: buf is local
             }
         }
-        virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+        // on would-block, the characters read ahead stay cached and the offset is as it was
+        virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                   NoDataAvailableHandling blockFlag) override
         {
             static const auto                                 kException_ = range_error{"seek"};
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
@@ -303,7 +305,9 @@ namespace {
                     if (offset < 0) [[unlikely]] {
                         Throw (kException_);
                     }
-                    SeekTo_ (static_cast<SeekOffsetType> (offset));
+                    if (auto r = SeekTo_ (static_cast<SeekOffsetType> (offset), blockFlag); not r) {
+                        return r;
+                    }
                 } break;
                 case eFromCurrent: {
                     Streams::SeekOffsetType       curOffset = _fOffset;
@@ -312,14 +316,19 @@ namespace {
                         Throw (kException_);
                     }
                     SeekOffsetType uNewOffset = static_cast<SeekOffsetType> (newOffset);
-                    SeekTo_ (static_cast<size_t> (uNewOffset));
+                    if (auto r = SeekTo_ (static_cast<size_t> (uNewOffset), blockFlag); not r) {
+                        return r;
+                    }
                 } break;
                 case eFromEnd: {
-                    // @todo DECIDE IF SeekRead needs blockFlag???
-                    // and fix/simplify code here!!! for blockflag
                     SeekOffsetType origOffset = _fOffset;
                     Character      c;
-                    while (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable)) {
+                    while (true) {
+                        auto o = Read (span{&c, 1}, blockFlag);
+                        if (not o) {
+                            SeekBackwardTo_ (origOffset); // the characters read stay cached, the offset is as it was
+                            return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+                        }
                         if (o->size () == 0) {
                             break; // read til EOF
                         }
@@ -329,43 +338,52 @@ namespace {
                         SeekBackwardTo_ (origOffset);
                         Throw (kException_);
                     }
-                    SeekTo_ (static_cast<SeekOffsetType> (newOffset));
+                    if (auto r = SeekTo_ (static_cast<SeekOffsetType> (newOffset), blockFlag); not r) {
+                        return r; // cannot happen: the end was reached above, so seeking within what is cached
+                    }
                 } break;
             }
             return _fOffset;
         }
 
     private:
-        void SeekFowardTo_ (SeekOffsetType offset)
+        Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekFowardTo_ (SeekOffsetType offset, NoDataAvailableHandling blockFlag)
         {
             static const auto kException_ = range_error{"seek"};
             SeekOffsetType    origOffset  = _fOffset;
             // easy - keep reading
             while (_fOffset < offset) {
                 Character c;
-                // @todo Seek may require NoDataAvailableHandling flag!!!
-                // @todo fix data missing logic... - need datanotavailhandling flag arg
-                if (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable); o && o->size () == 0) [[unlikely]] {
+                auto      o = Read (span{&c, 1}, blockFlag);
+                if (not o) {
+                    SeekBackwardTo_ (origOffset); // the characters read stay cached, the offset is as it was
+                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+                }
+                if (o->size () == 0) [[unlikely]] {
                     SeekBackwardTo_ (origOffset); // the stream ends before offset: the characters read stay cached, the offset is as it was
                     Throw (kException_);
                 }
             }
             Ensure (_fOffset == offset);
+            return _fOffset;
         }
         void SeekBackwardTo_ (SeekOffsetType offset)
         {
             _fOffset = offset;
             // no need to adjust seekpos of base FromBinaryStreamBaseRep_ readpos, because that is always left at end of cache
         }
-        void SeekTo_ (SeekOffsetType offset)
+        Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekTo_ (SeekOffsetType offset, NoDataAvailableHandling blockFlag)
         {
             if (offset > _fOffset) {
-                SeekFowardTo_ (offset);
+                if (auto r = SeekFowardTo_ (offset, blockFlag); not r) {
+                    return r;
+                }
             }
             else if (offset < _fOffset) {
                 SeekBackwardTo_ (offset);
             }
             Ensure (_fOffset == offset);
+            return _fOffset;
         }
 
     private:
@@ -403,10 +421,10 @@ namespace {
             byte       bomData[kMaxBOMSize];
             // whatever is there, up to the longest byte order mark: a text shorter than that may still begin with a shorter one
             if (optional<tuple<UnicodeExternalEncodings, size_t>> bomInfo = ReadByteOrderMark (src.ReadAll (span{bomData}))) {
-                src.Seek (savedSeek + get<size_t> (*bomInfo));
+                src.SeekBlocking (savedSeek + get<size_t> (*bomInfo));
                 return CodeCvt<>{get<UnicodeExternalEncodings> (*bomInfo)};
             }
-            src.Seek (savedSeek);
+            src.SeekBlocking (savedSeek);
         }
         return ifNone;
     }

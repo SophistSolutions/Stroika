@@ -46,9 +46,10 @@ namespace Stroika::Foundation::Streams {
         {
             return fRealIn.GetOffset ();
         }
-        virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+        virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                   NoDataAvailableHandling blockFlag) override
         {
-            return fRealIn.Seek (whence, offset);
+            return fRealIn.Seek (whence, offset, blockFlag);
         }
         virtual optional<size_t> AvailableToRead () override
         {

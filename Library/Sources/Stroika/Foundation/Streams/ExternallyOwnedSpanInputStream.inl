@@ -78,7 +78,8 @@ namespace Stroika::Foundation::Streams::ExternallyOwnedSpanInputStream {
                 Require (IsOpenRead ());
                 return fCursor_ - fStart_;
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());

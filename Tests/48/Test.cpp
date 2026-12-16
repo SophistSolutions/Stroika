@@ -416,6 +416,19 @@ namespace {
         EXPECT_EQ (in.ReadBlocking (span{buf}).size (), 0u);
     }
 
+    // The blocking seek of any stream: SeekBlocking where the stream has one (an InputStream::Ptr or StreamReader, whose Seek takes a
+    // NoDataAvailableHandling), else Seek (an OutputStream::Ptr: a write's seek never waits for data)
+    template <typename STREAM>
+    Streams::SeekOffsetType SeekBlocking_ (STREAM&& s, Streams::Whence whence, Streams::SignedSeekOffsetType offset)
+    {
+        if constexpr (requires { s.SeekBlocking (whence, offset); }) {
+            return s.SeekBlocking (whence, offset);
+        }
+        else {
+            return s.Seek (whence, offset);
+        }
+    }
+
     /*
      *  A file's offsets run from 0 to its size, the end included: a Seek to one of them succeeds, and a Seek outside them throws
      *  range_error - whatever the Whence - leaving the offset where it was (@see Streams::Stream, "Seeking").
@@ -438,16 +451,16 @@ namespace {
             return 0;
         };
         for (Whence whence : {Whence::eFromStart, Whence::eFromCurrent, Whence::eFromEnd}) {
-            s.Seek (Whence::eFromStart, 1);
-            EXPECT_EQ (s.Seek (whence, arg (whence, len, 1)), length);
+            SeekBlocking_ (s, Whence::eFromStart, 1);
+            EXPECT_EQ (SeekBlocking_ (s, whence, arg (whence, len, 1)), length);
             EXPECT_EQ (s.GetOffset (), length);
-            s.Seek (Whence::eFromStart, 1);
-            EXPECT_EQ (s.Seek (whence, arg (whence, 0, 1)), 0u);
+            SeekBlocking_ (s, Whence::eFromStart, 1);
+            EXPECT_EQ (SeekBlocking_ (s, whence, arg (whence, 0, 1)), 0u);
             for (SignedSeekOffsetType from : {SignedSeekOffsetType{1}, SignedSeekOffsetType{0}, len}) {
-                s.Seek (Whence::eFromStart, from);
-                EXPECT_THROW (s.Seek (whence, arg (whence, len + 1, from)), range_error);
+                SeekBlocking_ (s, Whence::eFromStart, from);
+                EXPECT_THROW (SeekBlocking_ (s, whence, arg (whence, len + 1, from)), range_error);
                 EXPECT_EQ (s.GetOffset (), static_cast<Streams::SeekOffsetType> (from));
-                EXPECT_THROW (s.Seek (whence, arg (whence, -1, from)), range_error);
+                EXPECT_THROW (SeekBlocking_ (s, whence, arg (whence, -1, from)), range_error);
                 EXPECT_EQ (s.GetOffset (), static_cast<Streams::SeekOffsetType> (from));
             }
         }
@@ -471,7 +484,7 @@ namespace {
         EXPECT_EQ (filesystem::file_size (file), 26u); // refused seeks left the file as it was
         auto in = FileInputStream::New (file);
         CheckFileSeekRule_ (in, 26);
-        in.Seek (0);
+        in.SeekBlocking (0);
         EXPECT_EQ (in.RemainingLength (), optional<Streams::SeekOffsetType>{26u}); // what a seek past the end could no longer break
     }
 

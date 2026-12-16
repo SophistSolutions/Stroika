@@ -31,7 +31,8 @@ namespace Stroika::Foundation::Streams::InputStream {
         Require (this->IsSeekable ()); // subclassers must override if not seekable
         SeekOffsetType offset = GetReadOffset ();
         // note this impl assumes seek won't fail - perhaps should catch internally rather than std::terminate?
-        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->SeekRead (eFromStart, offset); });
+        [[maybe_unused]] auto&& cleanup = Execution::Finally (
+            [&, this] () noexcept { (void)this->SeekRead (eFromStart, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable); });
         ElementType elts[1]; // typically not useful to know if more than one available, and typically more costly to read extras we will toss out
         try {
             auto o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
@@ -47,10 +48,12 @@ namespace Stroika::Foundation::Streams::InputStream {
         return nullopt;
     }
     template <typename ELEMENT_TYPE>
-    auto InputStream::IRep<ELEMENT_TYPE>::SeekRead ([[maybe_unused]] Whence whence, [[maybe_unused]] SignedSeekOffsetType offset) -> SeekOffsetType
+    auto InputStream::IRep<ELEMENT_TYPE>::SeekRead ([[maybe_unused]] Whence whence, [[maybe_unused]] SignedSeekOffsetType offset,
+                                                    [[maybe_unused]] NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
     {
         AssertNotImplemented (); // never call if not seekable and must override if IsSeekable
-        return 0;
+        return SeekOffsetType{0};
     }
 
     /*
@@ -114,23 +117,48 @@ namespace Stroika::Foundation::Streams::InputStream {
         return GetRepConstRef ().GetReadOffset ();
     }
     template <typename ELEMENT_TYPE>
-    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::Seek (SeekOffsetType offset) const
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::Seek (SeekOffsetType offset, NoDataAvailableHandling blockFlag) const
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
     {
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
-        Require (IsOpen ());
-        Require (this->IsSeekable ());
         if (offset > static_cast<SeekOffsetType> (numeric_limits<SignedSeekOffsetType>::max ())) [[unlikely]] {
             Execution::Throw (range_error{"seek"}); // no stream is that long
         }
-        return GetRepRWRef ().SeekRead (eFromStart, static_cast<SignedSeekOffsetType> (offset));
+        return Seek (eFromStart, static_cast<SignedSeekOffsetType> (offset), blockFlag);
     }
     template <typename ELEMENT_TYPE>
-    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset) const
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset, NoDataAvailableHandling blockFlag) const
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         Require (IsOpen ());
         Require (this->IsSeekable ());
-        return GetRepRWRef ().SeekRead (whence, offset);
+        return GetRepRWRef ().SeekRead (whence, offset, blockFlag);
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::SeekBlocking (SeekOffsetType offset) const
+    {
+        auto r = Seek (offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // a blocking seek never reports would-block
+        return *r;
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::SeekBlocking (Whence whence, SignedSeekOffsetType offset) const
+    {
+        auto r = Seek (whence, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // a blocking seek never reports would-block
+        return *r;
+    }
+    template <typename ELEMENT_TYPE>
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::SeekNonBlocking (SeekOffsetType offset) const
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        return Seek (offset, NoDataAvailableHandling::eDontBlock);
+    }
+    template <typename ELEMENT_TYPE>
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::SeekNonBlocking (Whence whence, SignedSeekOffsetType offset) const
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        return Seek (whence, offset, NoDataAvailableHandling::eDontBlock);
     }
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::AvailableToRead () const -> optional<size_t>
@@ -222,7 +250,7 @@ namespace Stroika::Foundation::Streams::InputStream {
         Require (IsOpen ());
         SeekOffsetType saved  = GetOffset ();
         auto           result = this->ReadBlocking ();
-        this->Seek (saved);
+        this->SeekBlocking (saved);
         return result;
     }
     template <typename ELEMENT_TYPE>
@@ -247,7 +275,7 @@ namespace Stroika::Foundation::Streams::InputStream {
         else {
             ELEMENT_TYPE   ignored{};
             SeekOffsetType saved = GetOffset ();
-            [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->Seek (saved); }); // @todo Seek() could throw/terminate
+            [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->SeekBlocking (saved); }); // @todo Seek() could throw/terminate
             auto o = this->ReadNonBlocking (span{&ignored, 1});
 #if 0
             // before Stroika 3.0d23, we had this WRONG code.
@@ -317,7 +345,7 @@ namespace Stroika::Foundation::Streams::InputStream {
             // we win, just return the right span size
             if (n % sizeof (POD_TYPE) != 0) {
                 // Read even number of objects and adjust seek pointer
-                this->Seek (eFromCurrent, -static_cast<SignedSeekOffsetType> (n % sizeof (POD_TYPE)));
+                this->SeekBlocking (eFromCurrent, -static_cast<SignedSeekOffsetType> (n % sizeof (POD_TYPE)));
             }
             // we win, just return the right span size
             size_t nObjectsRead = n / sizeof (POD_TYPE);
@@ -349,7 +377,7 @@ namespace Stroika::Foundation::Streams::InputStream {
                     result.push_back (c);
                 }
                 else {
-                    this->Seek (eFromCurrent, -1);
+                    this->SeekBlocking (eFromCurrent, -1);
                 }
                 return result.str ();
             }
@@ -495,6 +523,16 @@ namespace Stroika::Foundation::Streams::InputStream {
     inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const -> span<ElementType>
     {
         return Execution::ThrowIfFailed (Read (intoBuffer, blockFlag));
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::Seek (SeekOffsetType offset) const
+    {
+        return SeekBlocking (offset);
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType InputStream::Ptr<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset) const
+    {
+        return SeekBlocking (whence, offset);
     }
 
 }

@@ -55,11 +55,12 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 Require (IsOpenRead ());
                 return fReader_.RemainingLength ();
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
-                return fReader_.Seek (whence, offset);
+                return fReader_.Seek (whence, offset, blockFlag);
             }
             virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
@@ -122,7 +123,8 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 }
                 return nullopt;
             }
-            virtual auto SeekRead (Whence whence, SignedSeekOffsetType offset) -> SeekOffsetType override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
@@ -141,9 +143,17 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                         }
                         else {
                             // the source's length is unknown, so read it to its end
+                            // what the source has ready is kept, if it would wait for the rest: a retry continues from there
                             Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[1024];
-                            for (auto r = fRealIn_.ReadBlocking (span{buf}); not r.empty (); r = fRealIn_.ReadBlocking (span{buf})) {
-                                fBufferOfAllReadDataSoFar_.push_back (r);
+                            while (true) {
+                                auto r = fRealIn_.Read (span{buf}, blockFlag);
+                                if (not r) {
+                                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+                                }
+                                if (r->empty ()) {
+                                    break;
+                                }
+                                fBufferOfAllReadDataSoFar_.push_back (*r);
                             }
                             newOffset = static_cast<SignedSeekOffsetType> (fBufferOfAllReadDataSoFar_.size ()) + offset;
                             break;
@@ -157,11 +167,14 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 // fSeekOffset_ stays inside fBufferOfAllReadDataSoFar_, so a seek past it first reads (and keeps) the source up to there
                 while (static_cast<SeekOffsetType> (newOffset) > fBufferOfAllReadDataSoFar_.size ()) {
                     Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[1024];
-                    auto                                         r = fRealIn_.ReadBlocking (span{buf});
-                    if (r.empty ()) [[unlikely]] {
+                    auto                                         r = fRealIn_.Read (span{buf}, blockFlag);
+                    if (not r) {
+                        return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe}; // what was read stays buffered, for a retry
+                    }
+                    if (r->empty ()) [[unlikely]] {
                         Execution::Throw (range_error{"seek"}); // the source ends before newOffset, and no more data can arrive
                     }
-                    fBufferOfAllReadDataSoFar_.push_back (r);
+                    fBufferOfAllReadDataSoFar_.push_back (*r);
                 }
                 fSeekOffset_ = static_cast<SeekOffsetType> (newOffset);
                 return fSeekOffset_;

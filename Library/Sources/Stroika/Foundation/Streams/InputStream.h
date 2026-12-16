@@ -253,7 +253,7 @@ namespace Stroika::Foundation::Streams::InputStream {
 
     public:
         /**
-         * GetOffset () returns the currently seeked offset. This is the same as Seek (eFromCurrent, 0).
+         * GetOffset () returns the currently seeked offset. This is the same as SeekBlocking (eFromCurrent, 0).
          *
          *  \pre IsOpen ()
          *
@@ -263,18 +263,50 @@ namespace Stroika::Foundation::Streams::InputStream {
 
     public:
         /**
-         * The new position, measured in Stream element increments, is obtained by adding offset value to the position
-         *  specified by whence.
+         *  \brief move the offset to whence + offset (the one-argument form: from the start), returning it - or, with eDontBlock, the unexpected EWouldBlock where that would wait for data
          *
-         *  A Seek () to an offset before the start or past the end throws range_error, leaving the offset unchanged
-         *  (@see Stream.h, "Seeking", for the rule every seekable stream follows).
+         *  The new position is measured in Stream element increments, from the start of the stream (as GetOffset ()).
          *
-         *  Seek () returns the new resulting position (measured from the start of the stream - same as GetOffset).
+         *  Like Read (span, NoDataAvailableHandling), with SeekBlocking () and SeekNonBlocking () beside it. With
+         *  eBlockIfNoDataAvailable it always returns the new offset: a stream that cannot know where its target is without reading
+         *  to it (a BufferedInputStream made seekable over a stream that is not; a seekable text reader) reads ahead as far as the
+         *  target - waiting for its source to supply it. With eDontBlock it reads only what the source has ready: if that reaches
+         *  the target, it returns the new offset; if not, it returns the unexpected EWouldBlock, with the offset unchanged - and
+         *  what it did read ahead stays buffered, so calling it again (once the source has more) continues from there. For a stream
+         *  whose seek never waits (a file, a MemoryStream) the two are the same.
+         *
+         *  A target before the start or past the end throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking",
+         *  for the rule every seekable stream follows) - with either flag: a source known to end before the target is not
+         *  would-block. Only would-block is returned: any other failure throws.
+         *
+         *  \pre IsSeekable ()
+         *
+         *  \note OutputStream::Ptr::Seek () takes no NoDataAvailableHandling: a write's seek never waits for data. Nor does
+         *         InputOutputStream::Ptr's SeekRead (), whose Seek () would mean both sides.
+         *
+         *  @see Execution::ThrowIfFailed () - ThrowIfFailed (Seek (...)) throws EWouldBlock instead of returning it
+         */
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> Seek (SeekOffsetType offset, NoDataAvailableHandling blockFlag) const;
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> Seek (Whence whence, SignedSeekOffsetType offset,
+                                                                                  NoDataAvailableHandling blockFlag) const; ///< \brief Seek (), relative to whence
+
+    public:
+        /**
+         *  \brief Seek (..., eBlockIfNoDataAvailable): the new offset
          *
          *  \pre IsSeekable ()
          */
-        nonvirtual SeekOffsetType Seek (SeekOffsetType offset) const;
-        nonvirtual SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset) const;
+        nonvirtual SeekOffsetType SeekBlocking (SeekOffsetType offset) const;
+        nonvirtual SeekOffsetType SeekBlocking (Whence whence, SignedSeekOffsetType offset) const; ///< \brief SeekBlocking (), relative to whence
+
+    public:
+        /**
+         *  \brief Seek (..., eDontBlock): the new offset, or the unexpected EWouldBlock where the seek would wait for data
+         *
+         *  \pre IsSeekable ()
+         */
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (SeekOffsetType offset) const;
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (Whence whence, SignedSeekOffsetType offset) const; ///< \brief SeekNonBlocking (), relative to whence
 
     public:
         /**
@@ -568,7 +600,7 @@ namespace Stroika::Foundation::Streams::InputStream {
             Require (IsOpen ());
             SeekOffsetType saved  = GetOffset ();
             auto           result = this->Read (blockFlag);
-            this->Seek (saved);
+            this->SeekBlocking (saved);
             return result;
         }
         [[deprecated ("Since Stroika v3.0d14 maybe")]] span<ElementType>
@@ -579,11 +611,13 @@ namespace Stroika::Foundation::Streams::InputStream {
             Require (IsOpen ());
             SeekOffsetType saved  = GetOffset ();
             auto           result = Execution::ThrowIfFailed (this->Read (intoBuffer, blockFlag));
-            this->Seek (saved);
+            this->SeekBlocking (saved);
             return result;
         }
         [[deprecated ("Since Stroika v3.0d26 use ThrowIfFailed (Read (...))")]] span<ElementType> ReadOrThrow (span<ElementType> intoBuffer,
                                                                                                                NoDataAvailableHandling blockFlag) const;
+        [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (SeekOffsetType offset) const;
+        [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset) const;
         [[deprecated ("Since Stroika v3.0d5 use IsDataAvailableToRead ()")]] optional<size_t> ReadNonBlocking () const;
         [[deprecated ("Since Stroika v3.0d5 use Read (span, NoDataAvailableHandling::eDontBlock )")]] optional<size_t>
         ReadNonBlocking (ElementType* intoStart, ElementType* intoEnd) const;
@@ -594,8 +628,8 @@ namespace Stroika::Foundation::Streams::InputStream {
             Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
             Require (IsOpen ());
             SeekOffsetType savedReadFrom = GetOffset ();
-            SeekOffsetType size          = Seek (eFromEnd, 0);
-            Seek (eFromStart, savedReadFrom);
+            SeekOffsetType size          = SeekBlocking (eFromEnd, 0);
+            SeekBlocking (eFromStart, savedReadFrom);
             Assert (size >= savedReadFrom);
             size -= savedReadFrom;
             return size;
@@ -665,19 +699,27 @@ namespace Stroika::Foundation::Streams::InputStream {
         virtual SeekOffsetType GetReadOffset () const = 0;
 
     public:
-        /*
-         *  \pre IsSeekable ()
+        /**
+         *  \brief the rep's seek, behind Ptr::Seek (), SeekBlocking () and SeekNonBlocking (): to whence + offset, returning the new offset - or, with eDontBlock, the unexpected EWouldBlock where that would wait for data
+         *
+         *  Like Read (), it takes the caller's NoDataAvailableHandling (SeekBlocking () passes eBlockIfNoDataAvailable, and never gets
+         *  would-block). Most reps' seeks cannot wait (a file, a MemoryStream), and ignore blockFlag. A rep whose seek reads ahead
+         *  to find its target - and so can wait for its source - reads, for eDontBlock, only what is ready: if that falls short of
+         *  the target it returns Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe}, leaving the offset as it was, and
+         *  what it read ahead buffered, so the next call continues. A rep that passes the seek on to another stream passes
+         *  blockFlag on.
          *
          *  An offset outside the stream - before its start, or past its end - throws range_error, leaving the offset unchanged
-         *  (@see Stream.h, "Seeking", for the rule every override follows).
+         *  (@see Stream.h, "Seeking", for the rule every override follows) - with either blockFlag.
+         *
+         *  \pre IsSeekable ()
          *
          *  \note this could have just be called 'Seek' but we want to be able to mix InputStream::IRep and OutputStream::IRep without conflict.
-         * 
-         *  \note if not seekable (what method) - default does AssertNotImplemented (); so must override iff IsSeekable
-         * 
-         *  returns final (after seek whence) SeekOffset
+         *
+         *  \note if not seekable - default does AssertNotImplemented (); so must override iff IsSeekable
          */
-        virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset);
+        virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                   NoDataAvailableHandling blockFlag);
 
     public:
         /**

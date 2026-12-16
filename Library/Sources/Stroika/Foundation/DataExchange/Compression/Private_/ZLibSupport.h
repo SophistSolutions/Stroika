@@ -102,7 +102,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         void GiveBackUnconsumedInput_ ()
         {
             if (fZStream_.avail_in != 0 and fInStream_.IsSeekable ()) {
-                fInStream_.Seek (Whence::eFromCurrent, -static_cast<SignedSeekOffsetType> (fZStream_.avail_in));
+                fInStream_.SeekBlocking (Whence::eFromCurrent, -static_cast<SignedSeekOffsetType> (fZStream_.avail_in));
                 fZStream_.avail_in = 0;
             }
         }

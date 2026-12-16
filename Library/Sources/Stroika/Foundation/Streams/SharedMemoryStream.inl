@@ -161,7 +161,8 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 typename SynchronizedState_::ReadLock state{fState_};
                 return distance (state->fData.begin (), state->fReadCursor);
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (IsOpenRead ());
                 typename SynchronizedState_::WriteLock state{fState_}; // the lock's end wakes a waiting Read: data may be there now
@@ -391,7 +392,9 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 Require (IsOpenRead ());
                 return ReadOffset_ (fState_.cget ().cref ());
             }
-            virtual SeekOffsetType SeekRead ([[maybe_unused]] Whence whence, [[maybe_unused]] SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead ([[maybe_unused]] Whence               whence,
+                                                                                       [[maybe_unused]] SignedSeekOffsetType offset,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 RequireNotReached ();
                 return 0;

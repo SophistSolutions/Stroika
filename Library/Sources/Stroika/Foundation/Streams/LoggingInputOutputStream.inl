@@ -45,9 +45,12 @@ namespace Stroika::Foundation::Streams::LoggingInputOutputStream {
             {
                 return fRealStream_.GetReadOffset ();
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       NoDataAvailableHandling blockFlag) override
             {
-                SeekOffsetType result = fRealStream_.SeekRead (whence, offset);
+                auto result = blockFlag == NoDataAvailableHandling::eDontBlock
+                                  ? fRealStream_.SeekNonBlocking (whence, offset)
+                                  : Common::StdCompat::expected<SeekOffsetType, EWouldBlock>{fRealStream_.SeekRead (whence, offset)};
                 // @todo - perhaps should seek the fLogInput_ stream? But not clear by how much
                 // DEFINITELY should or read logging will produce weird ansers - and least write SOME SORT OF NOTE that a seek happened! (like seeked from pos X to Y in stream)
                 return result;

@@ -200,16 +200,45 @@ namespace Stroika::Foundation::Streams {
         return fOffset_;
     }
     template <typename ELEMENT_TYPE>
-    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (SeekOffsetType offset)
+    inline auto StreamReader<ELEMENT_TYPE>::Seek (SeekOffsetType offset, NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
     {
         if (offset > static_cast<SeekOffsetType> (numeric_limits<SignedSeekOffsetType>::max ())) [[unlikely]] {
             Execution::Throw (range_error{"seek"}); // no stream is that long
         }
-        return Seek (Whence::eFromStart, static_cast<SignedSeekOffsetType> (offset));
+        return Seek (Whence::eFromStart, static_cast<SignedSeekOffsetType> (offset), blockFlag);
     }
     template <typename ELEMENT_TYPE>
-    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset)
+    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::SeekBlocking (SeekOffsetType offset)
     {
+        auto r = Seek (offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // a blocking seek never reports would-block
+        return *r;
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::SeekBlocking (Whence whence, SignedSeekOffsetType offset)
+    {
+        auto r = Seek (whence, offset, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // a blocking seek never reports would-block
+        return *r;
+    }
+    template <typename ELEMENT_TYPE>
+    inline auto StreamReader<ELEMENT_TYPE>::SeekNonBlocking (SeekOffsetType offset) -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        return Seek (offset, NoDataAvailableHandling::eDontBlock);
+    }
+    template <typename ELEMENT_TYPE>
+    inline auto StreamReader<ELEMENT_TYPE>::SeekNonBlocking (Whence whence, SignedSeekOffsetType offset)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        return Seek (whence, offset, NoDataAvailableHandling::eDontBlock);
+    }
+    template <typename ELEMENT_TYPE>
+    auto StreamReader<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset, NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        // the underlying stream's seek is the same kind (blocking, or not) as this one
+        auto                 seekUnderlying = [&] (Whence w, SignedSeekOffsetType o) { return fStrm_.Seek (w, o, blockFlag); };
         SignedSeekOffsetType target{};
         switch (whence) {
             case eFromCurrent:
@@ -219,7 +248,9 @@ namespace Stroika::Foundation::Streams {
                 target = offset;
                 break;
             case eFromEnd:
-                fStrm_.Seek (eFromEnd, offset); // throws, leaving this reader where it is, for an offset outside the stream
+                if (auto r = seekUnderlying (eFromEnd, offset); not r) { // throws, leaving this reader where it is, for an offset outside the stream
+                    return r;
+                }
                 fOffset_ = fStrm_.GetOffset ();
                 return fOffset_;
         }
@@ -228,7 +259,9 @@ namespace Stroika::Foundation::Streams {
         }
         if (static_cast<SeekOffsetType> (target) > fFarthestReadInUnderlyingStream_) {
             // beyond what this reader has read, the underlying stream says whether the target is in it (it throws if not)
-            fStrm_.Seek (eFromStart, target);
+            if (auto r = seekUnderlying (eFromStart, target); not r) {
+                return r;
+            }
         }
         fOffset_ = static_cast<SeekOffsetType> (target);
         return fOffset_;
@@ -270,7 +303,7 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline void StreamReader<ELEMENT_TYPE>::SynchronizeToUnderlyingStream ()
     {
-        fStrm_.Seek (GetOffset ());
+        fStrm_.SeekBlocking (GetOffset ());
     }
     template <typename ELEMENT_TYPE>
     inline void StreamReader<ELEMENT_TYPE>::SynchronizeFromUnderlyingStream ()
@@ -295,7 +328,7 @@ namespace Stroika::Foundation::Streams {
             case NoDataAvailableHandling::eBlockIfNoDataAvailable:
                 return not Peek ().has_value ();
             case NoDataAvailableHandling::eDontBlock:
-                fStrm_.Seek (fOffset_); // the underlying stream is not necessarily where this reader is
+                fStrm_.SeekBlocking (fOffset_); // the underlying stream is not necessarily where this reader is
                 return fStrm_.IsAtEOF (NoDataAvailableHandling::eDontBlock);
             default:
                 AssertNotReached ();
@@ -370,7 +403,7 @@ namespace Stroika::Foundation::Streams {
     optional<size_t> StreamReader<ELEMENT_TYPE>::Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag)
     {
         Stroika_ATTRIBUTE_INDETERMINATE ElementType buf[kDefaultReadBufferSize_];
-        fStrm_.Seek (fOffset_); // check if get_offset not same in case not seekable) - or handle not seekable case
+        fStrm_.SeekBlocking (fOffset_); // check if get_offset not same in case not seekable) - or handle not seekable case
         if (auto o = fStrm_.Read (buf, blockFlag)) {
             size_t nRecordsRead = o->size ();
             if (nRecordsRead == 0) {
@@ -396,6 +429,16 @@ namespace Stroika::Foundation::Streams {
     inline auto StreamReader<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) -> span<ElementType>
     {
         return Execution::ThrowIfFailed (Read (intoBuffer, blockFlag));
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (SeekOffsetType offset)
+    {
+        return SeekBlocking (offset);
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset)
+    {
+        return SeekBlocking (whence, offset);
     }
 
 }

@@ -93,7 +93,8 @@ namespace Stroika::Foundation::Streams::IterableToInputStream {
                 }
                 return fOffset_;
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (IsOpenRead ());
                 static const auto                                 kException_ = range_error{"seek"};

@@ -135,7 +135,7 @@ namespace {
                         AssertNotReached ();
                         return SZ_ERROR_UNSUPPORTED;
                 }
-                return pThis->Guarded_ ([&] () { *pos = pThis->fInStream_.Seek (whence, *pos); });
+                return pThis->Guarded_ ([&] () { *pos = pThis->fInStream_.SeekBlocking (whence, *pos); });
             }
 
         private:

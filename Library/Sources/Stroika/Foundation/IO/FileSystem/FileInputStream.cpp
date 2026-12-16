@@ -313,7 +313,8 @@ namespace {
             AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
             return LSeek_ (fFD_, 0, SEEK_CUR);
         }
-        virtual Streams::SeekOffsetType SeekRead (Streams::Whence whence, Streams::SignedSeekOffsetType offset) override
+        virtual Common::StdCompat::expected<Streams::SeekOffsetType, Streams::EWouldBlock>
+        SeekRead (Streams::Whence whence, Streams::SignedSeekOffsetType offset, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
         {
             using namespace Streams;
 #if USE_NOISY_TRACE_IN_THIS_MODULE_

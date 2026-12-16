@@ -55,7 +55,7 @@ namespace {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             Debug::TraceContextBumper ctx{"MessageStartTextInputStreamBinaryAdapter::AssureHeaderSectionAvailable"};
 #endif
-            this->SeekRead (eFromStart, 0);
+            (void)this->SeekRead (eFromStart, 0, NoDataAvailableHandling::eBlockIfNoDataAvailable);
             Character c;
             enum state {
                 gotCR,
@@ -90,7 +90,7 @@ namespace {
                                 s = gotCRLF;
                             } break;
                             case gotCRLFCR: {
-                                this->SeekRead (eFromStart, 0);
+                                (void)this->SeekRead (eFromStart, 0, NoDataAvailableHandling::eBlockIfNoDataAvailable);
                                 return true;
                             } break;
                             default: {
@@ -230,7 +230,8 @@ namespace {
             Require (IsOpenRead ());
             return fOffset_;
         }
-        virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+        virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                   [[maybe_unused]] NoDataAvailableHandling blockFlag) override
         {
             Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             Require (IsOpenRead ());

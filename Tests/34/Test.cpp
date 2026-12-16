@@ -498,7 +498,7 @@ namespace {
                 EXPECT_EQ (reader.GetData ("file-a.zip"), Memory::BLOB{ksample_zip_});
                 // GetSource () is the very stream the reader reads: moving one moves the other
                 InputStream::Ptr<byte> storeIn = store;
-                storeIn.Seek (3);
+                storeIn.SeekBlocking (3);
                 EXPECT_EQ (reader.GetSource ().GetOffset (), 3u);
             }
             // the stream's own exception reaches the caller, and the reader still works after it

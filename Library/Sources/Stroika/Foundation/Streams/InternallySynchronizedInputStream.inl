@@ -40,11 +40,12 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputStream {
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::GetReadOffset ();
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       NoDataAvailableHandling blockFlag) override
             {
                 [[maybe_unused]] lock_guard critSec{fCriticalSection_};
                 Require (IsOpenRead ());
-                return BASE_REP_TYPE::SeekRead (whence, offset);
+                return BASE_REP_TYPE::SeekRead (whence, offset, blockFlag);
             }
             virtual optional<size_t> AvailableToRead () override
             {
@@ -99,11 +100,12 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputStream {
                 Require (IsOpenRead ());
                 return fStream2Wrap.GetReadOffset ();
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       NoDataAvailableHandling blockFlag) override
             {
                 [[maybe_unused]] lock_guard critSec{fCriticalSection_};
                 Require (IsOpenRead ());
-                return fStream2Wrap.SeekRead (whence, offset);
+                return fStream2Wrap.Seek (whence, offset, blockFlag);
             }
             virtual optional<SeekOffsetType> RemainingLength () override
             {

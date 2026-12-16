@@ -111,7 +111,8 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                 Require (IsOpenRead ());
                 return fReadCursor_ - fData_.begin ();
             }
-            virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
+            virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());

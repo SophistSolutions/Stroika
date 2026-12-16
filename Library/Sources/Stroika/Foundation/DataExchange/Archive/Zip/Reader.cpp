@@ -99,7 +99,7 @@ namespace {
                 }
                 return myThis->Guarded_ (
                     [&] () {
-                        myThis->fInStream_.Seek (whence, offset);
+                        myThis->fInStream_.SeekBlocking (whence, offset);
                         return long{UNZ_OK};
                     },
                     -1L);

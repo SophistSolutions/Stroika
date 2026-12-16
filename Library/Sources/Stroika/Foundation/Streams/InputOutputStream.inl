@@ -105,12 +105,12 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType Ptr<ELEMENT_TYPE>::SeekRead (SignedSeekOffsetType offset) const
     {
-        return InputStream::Ptr<ELEMENT_TYPE>::Seek (offset);
+        return InputStream::Ptr<ELEMENT_TYPE>::SeekBlocking (offset);
     }
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType Ptr<ELEMENT_TYPE>::SeekRead (Whence whence, SignedSeekOffsetType offset) const
     {
-        return InputStream::Ptr<ELEMENT_TYPE>::Seek (whence, offset);
+        return InputStream::Ptr<ELEMENT_TYPE>::SeekBlocking (whence, offset);
     }
     template <typename ELEMENT_TYPE>
     inline bool Ptr<ELEMENT_TYPE>::operator== (nullptr_t) const

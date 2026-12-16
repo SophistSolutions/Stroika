@@ -79,11 +79,11 @@ namespace {
         inline void AdvanceOne ()
         {
             Require (not IsAtEOF ());
-            Seek (eFromCurrent, 1);
+            SeekBlocking (eFromCurrent, 1);
         }
         inline void BackupOne ()
         {
-            Seek (eFromCurrent, -1);
+            SeekBlocking (eFromCurrent, -1);
         }
     };
 
@@ -836,7 +836,8 @@ public:
                     size_t nParsed = p.write_some (true, reinterpret_cast<const char*> (begin (buf)), actualChunkSize, ec);
                     Assert (nParsed <= actualChunkSize);
                     if (nParsed < actualChunkSize) {
-                        useInStream.Seek (eFromCurrent, static_cast<SignedSeekOffsetType> (nParsed) - static_cast<SignedSeekOffsetType> (actualChunkSize));
+                        useInStream.SeekBlocking (eFromCurrent, static_cast<SignedSeekOffsetType> (nParsed) -
+                                                                    static_cast<SignedSeekOffsetType> (actualChunkSize));
                         break;
                     }
                     if (p.done ()) {
@@ -863,7 +864,8 @@ public:
                     size_t                    nParsed = p.write_some (reinterpret_cast<const char*> (begin (buf)), actualChunkSize, ec);
                     Assert (nParsed <= actualChunkSize);
                     if (nParsed < actualChunkSize) {
-                        useInStream.Seek (eFromCurrent, static_cast<SignedSeekOffsetType> (nParsed) - static_cast<SignedSeekOffsetType> (actualChunkSize));
+                        useInStream.SeekBlocking (eFromCurrent, static_cast<SignedSeekOffsetType> (nParsed) -
+                                                                    static_cast<SignedSeekOffsetType> (actualChunkSize));
                         break;
                     }
                     if (p.done ()) {

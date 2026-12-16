@@ -1186,7 +1186,7 @@ void Providers::LibXML2::Provider::SAXParse (const Streams::InputStream::Ptr<byt
         MyLibXML2StructuredErrGrabber_       errCatcher{ctxt};
         Stroika_ATTRIBUTE_INDETERMINATE byte buf[1024];
         if (seek2) {
-            useInput.Seek (*seek2);
+            useInput.SeekBlocking (*seek2);
         }
         while (auto n = useInput.ReadBlocking (span{buf}).size ()) {
             if (xmlParseChunk (ctxt, reinterpret_cast<char*> (buf), static_cast<int> (n), 0)) {

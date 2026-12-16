@@ -328,11 +328,11 @@ namespace {
     {
         using Characters::Character;
         BinaryToText::Reader::Ptr tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"abcdef", 6})), SeekableFlag::eSeekable);
-        EXPECT_EQ (tr.Seek (Whence::eFromEnd, -1), 5u);
+        EXPECT_EQ (tr.SeekBlocking (Whence::eFromEnd, -1), 5u);
         optional<Character> c = tr.ReadBlocking ();
         ASSERT_TRUE (c.has_value ());
         EXPECT_EQ (c->GetCharacterCode (), 'f');
-        EXPECT_EQ (tr.Seek (Whence::eFromEnd, -6), 0u);
+        EXPECT_EQ (tr.SeekBlocking (Whence::eFromEnd, -6), 0u);
         c = tr.ReadBlocking ();
         ASSERT_TRUE (c.has_value ());
         EXPECT_EQ (c->GetCharacterCode (), 'a');
@@ -514,7 +514,7 @@ namespace {
             auto tr = BinaryToText::Reader::New (MemoryStream::New<byte> (as_bytes (span{"ab", 2})), kUTF8_, SeekableFlag::eSeekable);
             EXPECT_EQ (tr.ReadAll (), "ab");
             EXPECT_EQ (tr.AvailableToRead (), 0u);
-            tr.Seek (0);
+            tr.SeekBlocking (0);
             EXPECT_EQ (tr.AvailableToRead (), 2u);
         }
     }
@@ -530,7 +530,7 @@ namespace {
         EXPECT_TRUE (in.IsSeekable ());
         const Memory::BLOB kHelloWorld_{as_bytes (span{"hello world"sv})};
         EXPECT_EQ (in.ReadAll (), kHelloWorld_);
-        in.Seek (0);
+        in.SeekBlocking (0);
         EXPECT_EQ (in.ReadAll (), kHelloWorld_);
     }
 }
@@ -674,7 +674,7 @@ namespace {
         EXPECT_EQ (nRead, kABCsLen_);
         EXPECT_EQ (std::memcmp (all, kABCs_, kABCsLen_), 0);
         EXPECT_EQ (s.GetOffset (), kABCsLen_);
-        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
         return s;
     }
 
@@ -792,17 +792,17 @@ namespace {
         EXPECT_EQ (std::memcmp (two, "cd", 2), 0);
         EXPECT_EQ (s.GetOffset (), 2u);
         EXPECT_EQ (s.RemainingLength (), 4u);
-        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
         EXPECT_EQ (s.GetOffset (), 0u);
         byte       all[10];
         span<byte> got = s.ReadBlocking (span{all});
         EXPECT_EQ (got.size (), 6u);
         EXPECT_EQ (std::memcmp (all, "cdefgh", 6), 0);
         EXPECT_EQ (s.RemainingLength (), 0u);
-        EXPECT_EQ (s.Seek (eFromEnd, -1), 5u);
+        EXPECT_EQ (s.SeekBlocking (eFromEnd, -1), 5u);
         EXPECT_EQ (s.ReadBlocking (span{two}).size (), 1u);
         EXPECT_EQ (std::memcmp (two, "h", 1), 0);
-        EXPECT_EQ (s.Seek (eFromCurrent, -3), 3u);
+        EXPECT_EQ (s.SeekBlocking (eFromCurrent, -3), 3u);
         EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
         EXPECT_EQ (std::memcmp (two, "fg", 2), 0);
     }
@@ -813,14 +813,14 @@ namespace {
         InputStream::Ptr<byte>    s      = InputSubStream::New<byte> (source, 20, nullopt); // "uvwxyz"
         EXPECT_EQ (s.GetOffset (), 0u);
         EXPECT_EQ (s.RemainingLength (), 6u);
-        EXPECT_EQ (s.Seek (eFromEnd, -2), 4u);
+        EXPECT_EQ (s.SeekBlocking (eFromEnd, -2), 4u);
         byte two[2];
         EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
         EXPECT_EQ (std::memcmp (two, "yz", 2), 0);
-        EXPECT_EQ (s.Seek (eFromStart, 1), 1u);
+        EXPECT_EQ (s.SeekBlocking (eFromStart, 1), 1u);
         EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
         EXPECT_EQ (std::memcmp (two, "vw", 2), 0);
-        EXPECT_EQ (s.Seek (eFromCurrent, -1), 2u);
+        EXPECT_EQ (s.SeekBlocking (eFromCurrent, -1), 2u);
         EXPECT_EQ (s.GetOffset (), 2u);
     }
 }
@@ -832,7 +832,7 @@ namespace {
         // IsAtEOF () peeks, leaving the element put back; Seek (0) must not leave it to be read a second time.
         InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
         EXPECT_FALSE (s.IsAtEOF ());
-        s.Seek (0);
+        s.SeekBlocking (0);
         EXPECT_EQ (s.ReadAll (), "abc"sv);
     }
     GTEST_TEST (Foundation_Streams, IterableToInputStream_PeekThenSeekForward_ReadsEachElementOnce_)
@@ -841,7 +841,7 @@ namespace {
         // the put-back element is the one at the offset, so seeking past it must drop it
         InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
         EXPECT_FALSE (s.IsAtEOF ());
-        EXPECT_EQ (s.Seek (eFromStart, 1), 1u);
+        EXPECT_EQ (s.SeekBlocking (eFromStart, 1), 1u);
         EXPECT_EQ (s.GetOffset (), 1u);
         EXPECT_EQ (s.ReadAll (), "bc"sv);
     }
@@ -851,11 +851,11 @@ namespace {
         // eFromCurrent is relative to the offset the caller sees, which a peek does not move
         InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{"abc"});
         EXPECT_FALSE (s.IsAtEOF ());
-        EXPECT_EQ (s.Seek (eFromCurrent, 1), 1u);
+        EXPECT_EQ (s.SeekBlocking (eFromCurrent, 1), 1u);
         EXPECT_EQ (s.ReadAll (), "bc"sv);
-        s.Seek (0);
+        s.SeekBlocking (0);
         EXPECT_FALSE (s.IsAtEOF ());
-        EXPECT_EQ (s.Seek (eFromCurrent, 0), 0u); // stays where it is, put-back element kept
+        EXPECT_EQ (s.SeekBlocking (eFromCurrent, 0), 0u); // stays where it is, put-back element kept
         EXPECT_EQ (s.ReadAll (), "abc"sv);
     }
 }
@@ -869,7 +869,7 @@ namespace {
         EXPECT_EQ (s.ReadAll ().size (), 3u);
         OutputStream::Ptr<byte>{s}.Seek (0);
         s.Write (as_bytes (span{"X", 1}));
-        InputStream::Ptr<byte>{s}.Seek (0);
+        InputStream::Ptr<byte>{s}.SeekBlocking (0);
         EXPECT_EQ (s.ReadAll (), (Memory::BLOB{as_bytes (span{"Xbc", 3})}));
     }
     GTEST_TEST (Foundation_Streams, SharedMemoryStream_OverwriteAfterReadingToEnd_)
@@ -881,7 +881,7 @@ namespace {
         EXPECT_EQ (s.ReadBlocking (span{buf}).size (), 3u); // an open SharedMemoryStream's ReadAll () would wait for more
         OutputStream::Ptr<byte>{s}.Seek (0);
         s.Write (as_bytes (span{"X", 1}));
-        InputStream::Ptr<byte>{s}.Seek (0);
+        InputStream::Ptr<byte>{s}.SeekBlocking (0);
         EXPECT_EQ (s.ReadBlocking (span{buf}).size (), 3u);
         EXPECT_EQ (std::memcmp (buf, "Xbc", 3), 0);
     }
@@ -898,7 +898,7 @@ namespace {
         EXPECT_EQ (s.ReadBlocking (span{first}).size (), sizeof (first));
         EXPECT_EQ (std::memcmp (first, kABCs_, sizeof (first)), 0);
         EXPECT_EQ (s.GetOffset (), sizeof (first));
-        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
         EXPECT_EQ (s.GetOffset (), 0u);
         byte again[10];
         EXPECT_EQ (s.ReadBlocking (span{again}).size (), sizeof (again));
@@ -1046,20 +1046,20 @@ namespace {
         stringstream           backing{kABCs_};
         InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), eSeekable);
         EXPECT_TRUE (s.IsSeekable ());
-        EXPECT_EQ (s.Seek (5), 5u);
+        EXPECT_EQ (s.SeekBlocking (5), 5u);
         EXPECT_EQ (s.GetOffset (), 5u);
         optional<byte> b = s.ReadBlocking ();
         ASSERT_TRUE (b.has_value ());
         EXPECT_EQ (to_integer<char> (*b), 'f');
-        EXPECT_EQ (s.Seek (Whence::eFromCurrent, 3), 9u); // and again, relative to where it is
+        EXPECT_EQ (s.SeekBlocking (Whence::eFromCurrent, 3), 9u); // and again, relative to where it is
         b = s.ReadBlocking ();
         ASSERT_TRUE (b.has_value ());
         EXPECT_EQ (to_integer<char> (*b), 'j');
-        EXPECT_EQ (s.Seek (1), 1u); // back inside what is buffered
+        EXPECT_EQ (s.SeekBlocking (1), 1u); // back inside what is buffered
         b = s.ReadBlocking ();
         ASSERT_TRUE (b.has_value ());
         EXPECT_EQ (to_integer<char> (*b), 'b');
-        EXPECT_ANY_THROW (s.Seek (kABCsLen_ * 10)); // past the end of the source, which cannot be reached
+        EXPECT_ANY_THROW (s.SeekBlocking (kABCsLen_ * 10)); // past the end of the source, which cannot be reached
     }
 }
 
@@ -1128,14 +1128,14 @@ namespace {
         EXPECT_EQ (s.ReadBlocking (span{three}).size (), sizeof (three));
         EXPECT_EQ (s.GetOffset (), 3u);
         EXPECT_EQ (s.RemainingLength (), kLeft - 3);
-        EXPECT_EQ (s.Seek (Whence::eFromEnd, 0), kLeft);
+        EXPECT_EQ (s.SeekBlocking (Whence::eFromEnd, 0), kLeft);
         EXPECT_EQ (s.GetOffset (), kLeft);
         EXPECT_EQ (s.RemainingLength (), 0u);
-        EXPECT_EQ (s.Seek (Whence::eFromEnd, -2), kLeft - 2);
+        EXPECT_EQ (s.SeekBlocking (Whence::eFromEnd, -2), kLeft - 2);
         optional<byte> b = s.ReadBlocking ();
         ASSERT_TRUE (b.has_value ());
         EXPECT_EQ (to_integer<char> (*b), 'y');
-        EXPECT_EQ (s.Seek (0), 0u); // the first element after the wrap point
+        EXPECT_EQ (s.SeekBlocking (0), 0u); // the first element after the wrap point
         b = s.ReadBlocking ();
         ASSERT_TRUE (b.has_value ());
         EXPECT_EQ (to_integer<char> (*b), 'f');
@@ -1152,8 +1152,8 @@ namespace {
         EXPECT_EQ (source.ReadBlocking (span{head}).size (), sizeof (head));
         InputStream::Ptr<byte> s            = BufferedInputStream::New<byte> (source, eSeekable);
         SeekOffsetType         sourceOffset = source.GetOffset ();
-        EXPECT_THROW (s.Seek (Whence::eFromCurrent, -1), range_error);
-        EXPECT_THROW (s.Seek (Whence::eFromEnd, -static_cast<SignedSeekOffsetType> (kABCsLen_)), range_error);
+        EXPECT_THROW (s.SeekBlocking (Whence::eFromCurrent, -1), range_error);
+        EXPECT_THROW (s.SeekBlocking (Whence::eFromEnd, -static_cast<SignedSeekOffsetType> (kABCsLen_)), range_error);
         EXPECT_EQ (source.GetOffset (), sourceOffset);
         EXPECT_EQ (s.GetOffset (), 0u);
     }
@@ -1172,11 +1172,11 @@ namespace {
         EXPECT_EQ (s.ReadBlocking (span{first}).size (), sizeof (first));
         EXPECT_EQ (std::memcmp (first, kABCs_ + 2, sizeof (first)), 0); // the 3rd source element first
         EXPECT_EQ (s.GetOffset (), 3u);
-        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
         byte again[3];
         EXPECT_EQ (s.ReadBlocking (span{again}).size (), sizeof (again));
         EXPECT_EQ (std::memcmp (again, first, sizeof (first)), 0);
-        EXPECT_THROW (s.Seek (Whence::eFromCurrent, -4), range_error);
+        EXPECT_THROW (s.SeekBlocking (Whence::eFromCurrent, -4), range_error);
     }
 }
 
@@ -1194,12 +1194,12 @@ namespace {
         int first[3];
         EXPECT_EQ (s.ReadBlocking (span{first}).size (), 3u);
         EXPECT_EQ (first[0], 12); // the 3rd source element first
-        EXPECT_EQ (s.Seek (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
         int again[3];
         EXPECT_EQ (s.ReadBlocking (span{again}).size (), 3u);
         EXPECT_EQ (again[0], 12);
         EXPECT_EQ (again[2], 14);
-        EXPECT_EQ (s.Seek (Whence::eFromEnd, -1), 5u);
+        EXPECT_EQ (s.SeekBlocking (Whence::eFromEnd, -1), 5u);
         EXPECT_EQ (s.ReadBlocking ().value_or (0), 17);
     }
 }
@@ -1214,7 +1214,7 @@ namespace {
         stringstream           backing{kABCs_};
         InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable));
         EXPECT_TRUE (s.IsSeekable ());
-        EXPECT_ANY_THROW (s.Seek (kABCsLen_ * 10));
+        EXPECT_ANY_THROW (s.SeekBlocking (kABCsLen_ * 10));
     }
 }
 
@@ -1225,13 +1225,13 @@ namespace {
         // A reader sought ahead of what it has read, but inside the stream, is at that offset, and what remains is counted from there.
         InputStream::Ptr<byte> source = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
         StreamReader<byte>     r{source};
-        EXPECT_EQ (r.Seek (10), 10u);
+        EXPECT_EQ (r.SeekBlocking (10), 10u);
         EXPECT_EQ (r.RemainingLength (), kABCsLen_ - 10);
         EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{false});
         byte one[1];
         EXPECT_EQ (r.ReadBlocking (span{one}).size (), 1u);
         EXPECT_EQ (one[0], byte{'k'});
-        EXPECT_EQ (r.Seek (kABCsLen_), kABCsLen_);
+        EXPECT_EQ (r.SeekBlocking (kABCsLen_), kABCsLen_);
         EXPECT_EQ (r.RemainingLength (), 0u);
         EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{true});
     }
@@ -1239,10 +1239,10 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_SeekForward_RemainingLengthAndIsAtEOFFollowOffset_"};
         InputStream::Ptr<byte>    s = BufferedInputStream::New<byte> (MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})));
-        EXPECT_EQ (s.Seek (10), 10u);
+        EXPECT_EQ (s.SeekBlocking (10), 10u);
         EXPECT_EQ (s.RemainingLength (), kABCsLen_ - 10);
         EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{false});
-        EXPECT_EQ (s.Seek (kABCsLen_), kABCsLen_);
+        EXPECT_EQ (s.SeekBlocking (kABCsLen_), kABCsLen_);
         EXPECT_EQ (s.RemainingLength (), 0u);
         EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{true});
     }
@@ -1253,6 +1253,19 @@ namespace {
      *  A seekable stream's offsets run from 0 to its length, the end included: a Seek to any of them succeeds, and a Seek to
      *  one outside throws range_error - whatever the Whence - leaving the offset where it was.
      */
+    // The blocking seek of any stream: SeekBlocking where the stream has one (an InputStream::Ptr or StreamReader, whose Seek takes a
+    // NoDataAvailableHandling), else Seek (an OutputStream::Ptr: a write's seek never waits for data)
+    template <typename STREAM>
+    Streams::SeekOffsetType SeekBlocking_ (STREAM&& s, Streams::Whence whence, Streams::SignedSeekOffsetType offset)
+    {
+        if constexpr (requires { s.SeekBlocking (whence, offset); }) {
+            return s.SeekBlocking (whence, offset);
+        }
+        else {
+            return s.Seek (whence, offset);
+        }
+    }
+
     template <typename STREAM>
     void CheckSeekRule_ (STREAM& s, SeekOffsetType length)
     {
@@ -1272,20 +1285,20 @@ namespace {
         for (Whence whence : {Whence::eFromStart, Whence::eFromCurrent, Whence::eFromEnd}) {
             SCOPED_TRACE (whence == Whence::eFromStart ? "eFromStart" : whence == Whence::eFromCurrent ? "eFromCurrent" : "eFromEnd");
             // inside, the start and the end themselves included
-            s.Seek (Whence::eFromStart, 1);
-            EXPECT_EQ (s.Seek (whence, arg (whence, len, 1)), length);
+            SeekBlocking_ (s, Whence::eFromStart, 1);
+            EXPECT_EQ (SeekBlocking_ (s, whence, arg (whence, len, 1)), length);
             EXPECT_EQ (s.GetOffset (), length);
-            s.Seek (Whence::eFromStart, 1);
-            EXPECT_EQ (s.Seek (whence, arg (whence, 0, 1)), 0u);
+            SeekBlocking_ (s, Whence::eFromStart, 1);
+            EXPECT_EQ (SeekBlocking_ (s, whence, arg (whence, 0, 1)), 0u);
             EXPECT_EQ (s.GetOffset (), 0u);
-            s.Seek (Whence::eFromStart, 1);
-            EXPECT_EQ (s.Seek (whence, arg (whence, len - 1, 1)), length - 1);
+            SeekBlocking_ (s, Whence::eFromStart, 1);
+            EXPECT_EQ (SeekBlocking_ (s, whence, arg (whence, len - 1, 1)), length - 1);
             // outside - from the middle, the start and the end
             for (SignedSeekOffsetType from : {SignedSeekOffsetType{1}, SignedSeekOffsetType{0}, len}) {
-                s.Seek (Whence::eFromStart, from);
-                EXPECT_THROW (s.Seek (whence, arg (whence, len + 1, from)), range_error);
+                SeekBlocking_ (s, Whence::eFromStart, from);
+                EXPECT_THROW (SeekBlocking_ (s, whence, arg (whence, len + 1, from)), range_error);
                 EXPECT_EQ (s.GetOffset (), static_cast<SeekOffsetType> (from));
-                EXPECT_THROW (s.Seek (whence, arg (whence, -1, from)), range_error);
+                EXPECT_THROW (SeekBlocking_ (s, whence, arg (whence, -1, from)), range_error);
                 EXPECT_EQ (s.GetOffset (), static_cast<SeekOffsetType> (from));
             }
         }
@@ -1534,7 +1547,7 @@ namespace {
             InputStream::Ptr<Character> r = InputStreamFromStdIStream::New<Character> (in);
             EXPECT_TRUE (r.IsSeekable ());
             EXPECT_EQ (r.ReadAll (2), kText_.SubString (0, 2));
-            r.Seek (0);
+            r.SeekBlocking (0);
             EXPECT_EQ (r.ReadAll (), kText_);
         }
     }
@@ -1644,6 +1657,169 @@ namespace {
             EXPECT_EQ (writeLog.As<string> (), "hello");
             EXPECT_EQ (readLog.As<string> (), "hello");
         }
+    }
+}
+
+namespace {
+    /*
+     *  SeekNonBlocking () of a seekable stream over a source that has not yet supplied the target: the unexpected EWouldBlock,
+     *  the offset unchanged; after more data arrives, the same call succeeds, at the right offset; past the end of a source
+     *  closed for writing, range_error - not would-block - and the offset unchanged still. write () puts text in the source, close ()
+     *  ends it.
+     */
+    template <typename ELEMENT_TYPE>
+    void CheckSeekNonBlocking_ (const InputStream::Ptr<ELEMENT_TYPE>& s, const function<void (string_view)>& write, const function<void ()>& close)
+    {
+        // (an expected<..., EWouldBlock> cannot be assigned to - the exception holds a mutex - so each result is its own variable)
+        ASSERT_TRUE (s.IsSeekable ());
+        write ("abc");
+        // not there yet
+        EXPECT_FALSE (s.SeekNonBlocking (5).has_value ());
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_FALSE (s.SeekNonBlocking (eFromStart, 5).has_value ());
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_FALSE (s.SeekNonBlocking (eFromEnd, 0).has_value ()); // the end is not known till the source ends
+        EXPECT_EQ (s.GetOffset (), 0u);
+        // within what has arrived, it succeeds
+        auto within = s.SeekNonBlocking (2);
+        ASSERT_TRUE (within.has_value ());
+        EXPECT_EQ (*within, 2u);
+        EXPECT_EQ (s.GetOffset (), 2u);
+        // and once the rest arrives, so does the retry
+        write ("defg");
+        auto retried = s.SeekNonBlocking (eFromCurrent, 3);
+        ASSERT_TRUE (retried.has_value ());
+        EXPECT_EQ (*retried, 5u);
+        EXPECT_EQ (s.GetOffset (), 5u);
+        ELEMENT_TYPE two[2];
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u); // the last two of the seven
+        EXPECT_EQ (s.GetOffset (), 7u);
+        // past the end so far: more might come
+        EXPECT_FALSE (s.SeekNonBlocking (9).has_value ());
+        EXPECT_EQ (s.GetOffset (), 7u);
+        close ();
+        // the source has ended: past its end is an error, and the offset stays
+        EXPECT_THROW ((void)s.SeekNonBlocking (9), range_error);
+        EXPECT_EQ (s.GetOffset (), 7u);
+        EXPECT_THROW ((void)s.SeekNonBlocking (eFromEnd, 2), range_error);
+        EXPECT_EQ (s.GetOffset (), 7u);
+        auto fromEnd = s.SeekNonBlocking (eFromEnd, -2);
+        ASSERT_TRUE (fromEnd.has_value ());
+        EXPECT_EQ (*fromEnd, 5u);
+        auto toStart = s.SeekNonBlocking (0);
+        ASSERT_TRUE (toStart.has_value ());
+        EXPECT_EQ (*toStart, 0u);
+    }
+    void CheckSeekNonBlockingOverUnSeekablePipe_ (const function<InputStream::Ptr<byte> (const InputStream::Ptr<byte>& pipe)>& wrap)
+    {
+        auto pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        CheckSeekNonBlocking_<byte> (
+            wrap (pipe), [&] (string_view text) { pipe.Write (as_bytes (span{text.data (), text.size ()})); }, [&] () { pipe.CloseWrite (); });
+    }
+
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekNonBlocking_"};
+        CheckSeekNonBlockingOverUnSeekablePipe_ (
+            [] (const InputStream::Ptr<byte>& pipe) { return BufferedInputStream::New<byte> (pipe, eSeekable); });
+    }
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverSeekable_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverSeekable_SeekNonBlocking_"};
+        // its StreamReader passes the seek on to the stream under it, itself one that reads ahead
+        CheckSeekNonBlockingOverUnSeekablePipe_ ([] (const InputStream::Ptr<byte>& pipe) {
+            return BufferedInputStream::New<byte> (BufferedInputStream::New<byte> (pipe, eSeekable), eSeekable);
+        });
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_SeekNonBlocking_"};
+        CheckSeekNonBlockingOverUnSeekablePipe_ ([] (const InputStream::Ptr<byte>& pipe) {
+            return InputSubStream::New<byte> (BufferedInputStream::New<byte> (pipe, eSeekable), nullopt, nullopt);
+        });
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_AfterAStart_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_AfterAStart_SeekNonBlocking_"};
+        // offsets count from the start of the sub stream, whose first element is the pipe's second: "xabc" ...
+        auto                   pipe     = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        InputStream::Ptr<byte> buffered = BufferedInputStream::New<byte> (pipe, eSeekable);
+        pipe.Write (as_bytes (span{"xabc", 4})); // the sub stream's construction reads up to its start
+        InputStream::Ptr<byte> sub = InputSubStream::New<byte> (buffered, 1, nullopt);
+        EXPECT_FALSE (sub.SeekNonBlocking (5).has_value ());
+        EXPECT_EQ (sub.GetOffset (), 0u);
+        pipe.Write (as_bytes (span{"defg", 4}));
+        auto r = sub.SeekNonBlocking (5);
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (*r, 5u);
+        EXPECT_EQ (buffered.GetOffset (), 6u);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_ForcedEnd_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_ForcedEnd_SeekNonBlocking_"};
+        auto                      pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        InputStream::Ptr<byte>    sub  = InputSubStream::New<byte> (BufferedInputStream::New<byte> (pipe, eSeekable), nullopt, 5);
+        pipe.Write (as_bytes (span{"abc", 3}));
+        // a forced end at 5: the source need not end for that to be the end - but it has not supplied that much yet
+        EXPECT_FALSE (sub.SeekNonBlocking (eFromEnd, 0).has_value ());
+        EXPECT_EQ (sub.GetOffset (), 0u);
+        pipe.Write (as_bytes (span{"de", 2}));
+        auto r = sub.SeekNonBlocking (eFromEnd, 0);
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (*r, 5u);
+    }
+    GTEST_TEST (Foundation_Streams, MakeInputStreamWithProgress_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"MakeInputStreamWithProgress_SeekNonBlocking_"};
+        CheckSeekNonBlockingOverUnSeekablePipe_ ([] (const InputStream::Ptr<byte>& pipe) {
+            return Execution::MakeInputStreamWithProgress<byte> (BufferedInputStream::New<byte> (pipe, eSeekable),
+                                                                 Execution::ProgressMonitor::Updater{nullptr});
+        });
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_SeekNonBlocking_"};
+        auto                      pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        StreamReader<byte>        r{BufferedInputStream::New<byte> (pipe, eSeekable)};
+        pipe.Write (as_bytes (span{"abc", 3}));
+        EXPECT_FALSE (r.SeekNonBlocking (5).has_value ());
+        EXPECT_EQ (r.GetOffset (), 0u);
+        pipe.Write (as_bytes (span{"defg", 4}));
+        auto s = r.SeekNonBlocking (5);
+        ASSERT_TRUE (s.has_value ());
+        EXPECT_EQ (*s, 5u);
+        EXPECT_EQ (r.GetOffset (), 5u);
+        EXPECT_FALSE (r.SeekNonBlocking (eFromEnd, 0).has_value ());
+        EXPECT_EQ (r.GetOffset (), 5u);
+        pipe.CloseWrite ();
+        EXPECT_THROW ((void)r.SeekNonBlocking (9), range_error);
+        EXPECT_EQ (r.GetOffset (), 5u);
+        auto atEnd = r.SeekNonBlocking (eFromEnd, 0);
+        ASSERT_TRUE (atEnd.has_value ());
+        EXPECT_EQ (*atEnd, 7u);
+    }
+    GTEST_TEST (Foundation_Streams, TextReaderSeekable_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper    ctx{"TextReaderSeekable_SeekNonBlocking_"};
+        InputOutputStream::Ptr<byte> source = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        // an explicit CodeCvt: the default looks for a byte order mark, so would wait for the first bytes
+        BinaryToText::Reader::Ptr tr =
+            BinaryToText::Reader::New (source, Characters::CodeCvt<>{Characters::UnicodeExternalEncodings::eUTF8}, SeekableFlag::eSeekable);
+        CheckSeekNonBlocking_<Characters::Character> (
+            tr, [&] (string_view text) { source.Write (as_bytes (span{text.data (), text.size ()})); }, [&] () { source.CloseWrite (); });
+    }
+    GTEST_TEST (Foundation_Streams, SeekNonBlocking_SeekThatCannotBlockIsSeek_)
+    {
+        Debug::TraceContextBumper ctx{"SeekNonBlocking_SeekThatCannotBlockIsSeek_"};
+        // a MemoryStream's seek never waits: SeekNonBlocking () is Seek (), a target outside the stream included
+        InputOutputStream::Ptr<byte> m = MemoryStream::New<byte> ();
+        m.Write (as_bytes (span{"abcdef", 6}));
+        InputStream::Ptr<byte> in = m;
+        auto                   r  = in.SeekNonBlocking (eFromStart, 4);
+        ASSERT_TRUE (r.has_value ());
+        EXPECT_EQ (*r, 4u);
+        EXPECT_THROW ((void)in.SeekNonBlocking (7), range_error);
+        EXPECT_EQ (in.GetOffset (), 4u);
     }
 }
 #endif

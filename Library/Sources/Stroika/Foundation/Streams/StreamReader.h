@@ -124,18 +124,38 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
-         *  \brief Logically the same as InputStream::Ptr<ELEMENT_TYPE>::GetOffset () - but without being 'synchronized' it maybe a different value than the underlying stream
+         *  \brief this reader's offset, as InputStream::Ptr<ELEMENT_TYPE>::GetOffset () - not the underlying stream's: this reader reads ahead, so
+         *         until SynchronizeToUnderlyingStream () the two may differ
          */
         nonvirtual SeekOffsetType GetOffset () const;
 
     public:
         /**
-         *  \brief Logically the same as InputStream::Ptr<ELEMENT_TYPE>::Seek () - but without being 'synchronized' it maybe a different value than the underlying stream
+         *  \brief seek this reader's offset (@see GetOffset ()) - not the underlying stream's
          *
+         *  With eDontBlock, where the underlying stream's seek would wait for data, it returns the unexpected EWouldBlock: this
+         *  reader's offset is unchanged, and what the underlying stream read ahead stays buffered, so a retry continues from there.
          *  An offset outside the stream throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
+         *
+         *  \see also InputStream::Ptr::Seek () - identical API (except non-const)
          */
-        nonvirtual SeekOffsetType Seek (SeekOffsetType offset);
-        nonvirtual SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset);
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> Seek (SeekOffsetType offset, NoDataAvailableHandling blockFlag);
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> Seek (Whence whence, SignedSeekOffsetType offset,
+                                                                                  NoDataAvailableHandling blockFlag); ///< \brief Seek (), relative to whence
+
+    public:
+        /**
+         *  \brief Seek (..., eBlockIfNoDataAvailable): the new offset
+         */
+        nonvirtual SeekOffsetType SeekBlocking (SeekOffsetType offset);
+        nonvirtual SeekOffsetType SeekBlocking (Whence whence, SignedSeekOffsetType offset); ///< \brief SeekBlocking (), relative to whence
+
+    public:
+        /**
+         *  \brief Seek (..., eDontBlock): the new offset, or the unexpected EWouldBlock where the seek would wait for data
+         */
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (SeekOffsetType offset);
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (Whence whence, SignedSeekOffsetType offset); ///< \brief SeekNonBlocking (), relative to whence
 
     public:
         /**
@@ -242,7 +262,9 @@ namespace Stroika::Foundation::Streams {
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
         [[deprecated ("Since Stroika v3.0d26 use ThrowIfFailed (Read (...))")]] span<ElementType> ReadOrThrow (span<ElementType> intoBuffer,
                                                                                                                NoDataAvailableHandling blockFlag);
-        [[deprecated ("Since Stroika v3.0d5 use Read/1-span")]] size_t Read (ElementType* intoStart, ElementType* intoEnd)
+        [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (SeekOffsetType offset);
+        [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset);
+        [[deprecated ("Since Stroika v3.0d5 use Read/1-span")]] size_t              Read (ElementType* intoStart, ElementType* intoEnd)
         {
             return Read (span{intoStart, intoEnd}).size ();
         }
