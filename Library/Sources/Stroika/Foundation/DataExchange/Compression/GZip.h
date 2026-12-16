@@ -38,6 +38,14 @@ namespace Stroika::Foundation::DataExchange::Compression::GZip {
      *      \endcode
      * 
      *  \note if not kSupported, these 'New ()' functions just throw FeatureNotSupportedException{}
+     *
+     *  \note A Decompress stream ends where the compressed data ends (the end of the first member) - it reads no further. Read
+     *        to its end, it leaves a SEEKABLE source just after the compressed data, so what follows can be read from the source
+     *        (a second gzip member, say).
+     *        An unseekable source cannot be given back what the decompressor read ahead: it is left somewhere past the end. To read on
+     *        from exactly there, pass a seekable source - Streams::ToSeekableInputStream::New (in), or
+     *        Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
+     *        Compression::Ptr::Transform (BLOB) throws DataExchange::BadFormatException when bytes follow the compressed data.
      */
     namespace Compress {
         struct Options : Compression::Compress::Options {

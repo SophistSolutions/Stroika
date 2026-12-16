@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
 
@@ -68,9 +70,20 @@ namespace Stroika::Foundation::DataExchange::Compression {
         Ptr& operator= (Ptr&&)      = default;
 
         /**
+         *  \brief Transform (InputStream) returns a stream of the transformed data.
+         *
+         *  A DECOMPRESSING stream ends where the compressed data ends (for GZip, at the end of the first member) - it does not
+         *  look at what follows. If the source is seekable, the stream leaves it just after the compressed data once read to its
+         *  end, so a caller can go on to read what follows (a second gzip member, say). An unseekable source cannot be given
+         *  bytes back: it is left somewhere past the end of the compressed data. To read on from exactly there, pass a seekable
+         *  source - Streams::ToSeekableInputStream::New (in), or
+         *  Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
+         *
+         *  Transform (BLOB) transforms a whole buffer, and throws DataExchange::BadFormatException if bytes follow the end of the
+         *  compressed data (a decompressor of concatenated frames, as ZStd, takes them all as its data).
          */
         nonvirtual InputStream::Ptr<byte> Transform (const InputStream::Ptr<byte>& src);
-        nonvirtual BLOB                   Transform (const BLOB& src);
+        nonvirtual BLOB                   Transform (const BLOB& src); ///< \brief whole buffer; throws if bytes follow the data
 
         /**
          */

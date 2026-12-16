@@ -97,6 +97,15 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
             return _fSeekOffset;
         }
+        // The compressed data ended inside fInBuf_: leave a seekable source just after it. An unseekable source cannot take them back,
+        // so it is left somewhere past the end (see Compression/Common.h).
+        void GiveBackUnconsumedInput_ ()
+        {
+            if (fZStream_.avail_in != 0 and fInStream_.IsSeekable ()) {
+                fInStream_.Seek (Whence::eFromCurrent, -static_cast<SignedSeekOffsetType> (fZStream_.avail_in));
+                fZStream_.avail_in = 0;
+            }
+        }
         // return number of bytes definitely copied into intoBuffer, else nullopt on EWOULDBLOCK
         template <invocable<bool> PROCESS>
         optional<size_t> PullEnufForDeflate1Byte_ (NoDataAvailableHandling blockFlag, span<byte> intoBuffer, PROCESS processInputZLibFunction)
@@ -129,6 +138,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                     break;
                 case Z_STREAM_END:
                     _fAtEndOfZLibStream_ = true;
+                    GiveBackUnconsumedInput_ ();
                     break;
                 case Z_BUF_ERROR:
                     if (_fDecompressing_ and isAtSrcEOF) {

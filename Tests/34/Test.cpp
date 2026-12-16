@@ -58,6 +58,7 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/BufferedInputStream.h"
 #include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
 #include "Stroika/Foundation/Streams/InputStreamDelegationHelper.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
@@ -2663,6 +2664,104 @@ namespace {
         if constexpr (Compression::GZip::kSupported) {
             checkReadsOriginalThenEOF (Compression::GZip::Decompress::New ().Transform (
                 Streams::MemoryStream::New<byte> (withTrailer (Compression::GZip::Compress::New ().Transform (original)))));
+        }
+    }
+}
+
+namespace {
+    // Reads a decompressing stream to its EOF, returning what it produced
+    Memory::BLOB ReadAllBlocking_ (const Streams::InputStream::Ptr<byte>& in)
+    {
+        Memory::BLOB got;
+        for (byte buf[1024];;) {
+            span<byte> s = in.ReadBlocking (span{buf});
+            if (s.empty ()) {
+                return got;
+            }
+            got = got + Memory::BLOB{s};
+        }
+    }
+    // After a decompressing stream reads to its end, a seekable source is left just after the compressed data
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckSourceLeftAfterCompressedData_ (COMPRESS compress, DECOMPRESS decompress)
+    {
+        vector<byte> bytes (40 * 1024);
+        for (size_t i = 0; i < bytes.size (); ++i) {
+            bytes[i] = static_cast<byte> ((i * 7 + i / 13) % 251);
+        }
+        const Memory::BLOB first  = Memory::BLOB{bytes};
+        const Memory::BLOB second = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        const Memory::BLOB c1     = compress (first);
+        const Memory::BLOB c2     = compress (second);
+
+        // two members/streams back to back: the second is readable from where the first ended
+        Streams::InputStream::Ptr<byte> src = Streams::MemoryStream::New<byte> (c1 + c2);
+        EXPECT_EQ (ReadAllBlocking_ (decompress (src)), first);
+        EXPECT_EQ (src.GetOffset (), c1.size ());
+        EXPECT_EQ (ReadAllBlocking_ (decompress (src)), second);
+        EXPECT_EQ (src.GetOffset (), c1.size () + c2.size ());
+
+        // and what follows that is not a further compressed stream is left too
+        const Memory::BLOB              extra = Memory::BLOB::FromHex ("585a59");
+        Streams::InputStream::Ptr<byte> src2  = Streams::MemoryStream::New<byte> (c2 + extra);
+        EXPECT_EQ (ReadAllBlocking_ (decompress (src2)), second);
+        EXPECT_EQ (src2.GetOffset (), c2.size ());
+        EXPECT_EQ (src2.ReadAll (), extra);
+
+        // an unseekable source still decompresses
+        Streams::InputStream::Ptr<byte> unseekable =
+            Streams::BufferedInputStream::New<byte> (Streams::MemoryStream::New<byte> (c1 + extra), Streams::SeekableFlag::eNotSeekable);
+        EXPECT_FALSE (unseekable.IsSeekable ());
+        EXPECT_EQ (ReadAllBlocking_ (decompress (unseekable)), first);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_Deflate_SourceLeftAfterCompressedData_)
+    {
+        if constexpr (not Compression::Deflate::kSupported) {
+            GTEST_SKIP () << "Deflate not built in";
+        }
+        else {
+            CheckSourceLeftAfterCompressedData_ (
+                [] (const Memory::BLOB& b) { return Compression::Deflate::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::Deflate::Decompress::New ().Transform (in); });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_GZip_SourceLeftAfterCompressedData_)
+    {
+        if constexpr (not Compression::GZip::kSupported) {
+            GTEST_SKIP () << "GZip not built in";
+        }
+        else {
+            CheckSourceLeftAfterCompressedData_ (
+                [] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::GZip::Decompress::New ().Transform (in); });
+        }
+    }
+}
+
+namespace {
+    // Transform (BLOB) takes the whole compressed buffer: bytes after the compressed data are an error
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_TransformBLOB_BytesAfterCompressedDataThrow_)
+    {
+        const Memory::BLOB original = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        const Memory::BLOB trailer  = Memory::BLOB::FromHex ("58");
+        if constexpr (Compression::Deflate::kSupported) {
+            Memory::BLOB compressed = Compression::Deflate::Compress::New ().Transform (original);
+            EXPECT_EQ (Compression::Deflate::Decompress::New ().Transform (compressed), original);
+            EXPECT_THROW (Compression::Deflate::Decompress::New ().Transform (compressed + trailer), DataExchange::BadFormatException);
+        }
+        if constexpr (Compression::GZip::kSupported) {
+            Memory::BLOB compressed = Compression::GZip::Compress::New ().Transform (original);
+            EXPECT_EQ (Compression::GZip::Decompress::New ().Transform (compressed), original);
+            EXPECT_THROW (Compression::GZip::Decompress::New ().Transform (compressed + trailer), DataExchange::BadFormatException);
+        }
+        if constexpr (Compression::ZStd::kSupported) {
+            // ZStd reads concatenated frames as one stream, so both frames' data come back
+            Memory::BLOB frame1 = Compression::ZStd::Compress::New ().Transform (original);
+            Memory::BLOB frame2 = Compression::ZStd::Compress::New ().Transform (original + original);
+            EXPECT_EQ (Compression::ZStd::Decompress::New ().Transform (frame1 + frame2), original + original + original);
         }
     }
 }

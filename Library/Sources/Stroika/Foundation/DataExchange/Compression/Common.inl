@@ -25,7 +25,12 @@ namespace Stroika::Foundation::DataExchange::Compression {
     }
     inline BLOB Ptr::Transform (const BLOB& src)
     {
-        return Transform (src.As<InputStream::Ptr<byte>> ()).ReadAll ();
+        InputStream::Ptr<byte> in     = src.As<InputStream::Ptr<byte>> ();
+        BLOB                   result = Transform (in).ReadAll ();
+        if (in.ReadBlocking ().has_value ()) { // the compressed data ended where the stream did, so a byte left is not part of it
+            Execution::Throw (DataExchange::BadFormatException{"Data follows the end of the compressed data"sv});
+        }
+        return result;
     }
     inline auto Ptr::GetStats () const -> optional<Stats>
     {
