@@ -6,6 +6,12 @@
 
 #include <iostream>
 
+#if qStroika_HasComponent_OpenSSL
+#include <openssl/pem.h>
+#include <openssl/ssl.h>
+#include <openssl/x509.h>
+#endif
+
 #if qStroika_Platform_Windows
 #include <windows.h>
 #if qStroika_HasComponent_ATLMFC
@@ -1539,7 +1545,7 @@ namespace {
     }
     // A certificate hierarchy made once with openssl (EC P-256, valid 100 years - so nothing here expires): a root CA, an
     // intermediate CA it issued, and a leaf for localhost the intermediate issued.
-    constexpr char kRootCertPEM_[] = R"(-----BEGIN CERTIFICATE-----
+    constexpr char kRootCertPEM_[]         = R"(-----BEGIN CERTIFICATE-----
 MIIB7TCCAZOgAwIBAgIUHApig/9UWvpr6sisFwvS4erBAWMwCgYIKoZIzj0EAwIw
 QzELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2EgVGVzdDEdMBsGA1UEAwwU
 U3Ryb2lrYSBUZXN0IFJvb3QgQ0EwIBcNMjYxMjE2MTcxNTE0WhgPMjEyNjExMjIx
@@ -1567,7 +1573,7 @@ AwIDSAAwRQIgWrteIa45W84T/5hMfeeZMKutwcjdPqgzRRocPFHWr7ACIQCZe8XX
 AIGTrLyfot/AKmMuVR2pBGEr/L1NG5Q3nUO1zQ==
 -----END CERTIFICATE-----
 )";
-    constexpr char kLeafCertPEM_[] = R"(-----BEGIN CERTIFICATE-----
+    constexpr char kLeafCertPEM_[]         = R"(-----BEGIN CERTIFICATE-----
 MIICFDCCAbqgAwIBAgIUHG3pqTfn3Fpc8N9qtHJbjSafEtYwCgYIKoZIzj0EAwIw
 SzELMAkGA1UEBhMCVVMxFTATBgNVBAoMDFN0cm9pa2EgVGVzdDElMCMGA1UEAwwc
 U3Ryb2lrYSBUZXN0IEludGVybWVkaWF0ZSBDQTAgFw0yNjEyMTYxNzE1MTRaGA8y
@@ -1582,24 +1588,96 @@ MZVgfuyGXWfN1oxSiLTPwuv6zqtbAiEAkS2stdW39SQLVVy4sj5b0tG1FB+zkKJ4
 0EB/61se9lI=
 -----END CERTIFICATE-----
 )";
-    constexpr char kLeafKeyPEM_[] = R"(-----BEGIN PRIVATE KEY-----
+    constexpr char kLeafKeyPEM_[]          = R"(-----BEGIN PRIVATE KEY-----
 MIGHAgEAMBMGByqGSM49AgEGCCqGSM49AwEHBG0wawIBAQQgUFylvwCRhjjQNmpB
 V38nisw7Wn3nF27NkgEbje8n+LihRANCAATVEFw8YOMrNXO8cyIoW/pW7USvloBY
 litrDt9Jj6eqqo+RzBcaU/43UYfBRPAJaYQSB+5sAEm31PvyOH28wonb
 -----END PRIVATE KEY-----
 )";
 
+    // The result of a client trusting ONLY kRootCertPEM_ verifying what a server presenting the leaf - with chain after it - sends.
+    struct ClientsViewOfServer_ {
+        long   fVerifyResult;       // X509_V_OK, or why not
+        size_t fCertificatesSent{}; // the certificates the server sent, the leaf included
+    };
+    ClientsViewOfServer_ ConnectTrustingOnlyTheRoot_ (const Sequence<Cryptography::PKI::Certificate::Ptr>& chain)
+    {
+        using namespace Cryptography::PKI;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = make_tuple (PEMFile::New (BLOB::FromRaw (kLeafKeyPEM_)).GetByType<PrivateKey::Ptr> ().FirstValue (nullptr),
+                                        PEMFile::New (BLOB::FromRaw (kLeafCertPEM_)).GetByType<Certificate::Ptr> ().FirstValue (nullptr)),
+            .fCertificateChain = chain};
+        // each side's handshake waits for the other's, so the server's side runs on its own thread
+        Execution::WaitableEvent      clientDone;
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           clientDone.Wait ();
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          onExit = Execution::Finally ([&] () noexcept { clientDone.Set (); });
+
+        // Stroika's client context checks no certificate, so this client is OpenSSL's own - which, though told not to refuse
+        // a certificate it cannot verify, still says (SSL_get_verify_result) whether it could
+        unique_ptr<::SSL_CTX, decltype (&::SSL_CTX_free)> ctx{::SSL_CTX_new (::TLS_client_method ()), &::SSL_CTX_free};
+        {
+            BLOB rootPEM = BLOB::FromRaw (kRootCertPEM_);
+            unique_ptr<::BIO, decltype (&::BIO_free)> bio{::BIO_new_mem_buf (rootPEM.begin (), static_cast<int> (rootPEM.size ())), &::BIO_free};
+            unique_ptr<::X509, decltype (&::X509_free)> root{::PEM_read_bio_X509 (bio.get (), nullptr, nullptr, nullptr), &::X509_free};
+            EXPECT_TRUE (root != nullptr);
+            EXPECT_EQ (::X509_STORE_add_cert (::SSL_CTX_get_cert_store (ctx.get ()), root.get ()), 1);
+        }
+        ::SSL_CTX_set_verify (ctx.get (), SSL_VERIFY_NONE, nullptr);
+        unique_ptr<::SSL, decltype (&::SSL_free)> ssl{::SSL_new (ctx.get ()), &::SSL_free};
+        ::SSL_set_fd (ssl.get (), static_cast<int> (client.GetNativeSocket ()));
+        int connectResult = 0;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
+            connectResult = ::SSL_connect (ssl.get ());
+            int e         = connectResult > 0 ? SSL_ERROR_NONE : ::SSL_get_error (ssl.get (), connectResult);
+            if (e != SSL_ERROR_WANT_READ and e != SSL_ERROR_WANT_WRITE) {
+                break;
+            }
+            Execution::Sleep (1ms);
+        }
+        EXPECT_EQ (connectResult, 1) << "the handshake failed";
+        ClientsViewOfServer_ result{::SSL_get_verify_result (ssl.get ())};
+        if (STACK_OF (X509) * sent{::SSL_get_peer_cert_chain (ssl.get ())}) {
+            result.fCertificatesSent = static_cast<size_t> (sk_X509_num (sent));
+        }
+        return result;
+    }
+    GTEST_TEST (Foundation_Cryptography, SSLServerSendsItsCertificateChain_)
+    {
+        Debug::TraceContextBumper ctx{"SSLServerSendsItsCertificateChain_"};
+        using namespace Cryptography::PKI;
+        Certificate::Ptr intermediate = PEMFile::New (BLOB::FromRaw (kIntermediateCertPEM_)).GetByType<Certificate::Ptr> ().FirstValue (nullptr);
+        {
+            // without the intermediate, a client with only the root cannot tell the leaf is the root's
+            ClientsViewOfServer_ v = ConnectTrustingOnlyTheRoot_ ({});
+            EXPECT_EQ (v.fVerifyResult, X509_V_ERR_UNABLE_TO_GET_ISSUER_CERT_LOCALLY);
+            EXPECT_EQ (v.fCertificatesSent, 1u);
+        }
+        {
+            ClientsViewOfServer_ v = ConnectTrustingOnlyTheRoot_ ({intermediate});
+            EXPECT_EQ (v.fVerifyResult, X509_V_OK);
+            EXPECT_EQ (v.fCertificatesSent, 2u);
+        }
+    }
     // A PEM file holds any number of certificates and private keys, in any order - as a CA's chain file does
     GTEST_TEST (Foundation_Cryptography, PEMFileReadsEveryEntry_)
     {
         Debug::TraceContextBumper ctx{"PEMFileReadsEveryEntry_"};
         using namespace Cryptography::PKI;
         for (bool keyFirst : {true, false}) {
-            string text = keyFirst ? string{kLeafKeyPEM_} + kLeafCertPEM_ + kIntermediateCertPEM_ + kRootCertPEM_
-                                   : string{kLeafCertPEM_} + kIntermediateCertPEM_ + kRootCertPEM_ + kLeafKeyPEM_;
+            string       text = keyFirst ? string{kLeafKeyPEM_} + kLeafCertPEM_ + kIntermediateCertPEM_ + kRootCertPEM_
+                                         : string{kLeafCertPEM_} + kIntermediateCertPEM_ + kRootCertPEM_ + kLeafKeyPEM_;
             PEMFile::Ptr pem  = PEMFile::New (BLOB::FromRaw (text.data (), text.size ()));
             EXPECT_EQ (pem.GetByType<PrivateKey::Ptr> ().size (), 1u);
-            Sequence<Certificate::Ptr> certs{pem.GetByType<Certificate::Ptr>()};
+            Sequence<Certificate::Ptr> certs{pem.GetByType<Certificate::Ptr> ()};
             ASSERT_EQ (certs.size (), 3u);
             EXPECT_EQ (certs[0].GetSubject ().fCommonName, "localhost"sv);
             EXPECT_EQ (certs[1].GetSubject ().fCommonName, "Stroika Test Intermediate CA"sv);

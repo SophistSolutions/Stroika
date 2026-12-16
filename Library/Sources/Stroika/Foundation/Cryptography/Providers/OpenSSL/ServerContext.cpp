@@ -45,6 +45,11 @@ namespace {
             RequireNotNull (get<PKI::PrivateKey::Ptr> (o.fCertificate));
             OpenSSL::Exception::ThrowLastErrorIfFailed (
                 ::SSL_CTX_use_PrivateKey (fCtx_.get (), OpenSSL::PrivateKey::Ptr{get<PKI::PrivateKey::Ptr> (o.fCertificate)}.Get_EVP_PKEY ()));
+            // adds to the chain of the certificate set above, so must follow it; the context takes its own reference to each
+            for (const PKI::Certificate::Ptr& c : o.fCertificateChain) {
+                RequireNotNull (c);
+                OpenSSL::Exception::ThrowLastErrorIfFailed (::SSL_CTX_add1_chain_cert (fCtx_.get (), OpenSSL::Certificate::Ptr{c}.Get_X509 ()));
+            }
         }
         virtual SSL_CTX* Get_SSL_CTX () const override
         {
