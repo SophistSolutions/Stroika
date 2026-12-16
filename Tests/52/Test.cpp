@@ -851,7 +851,9 @@ namespace {
         DateTime           after{::time (nullptr)};
         EXPECT_EQ (utc.GetTimezone (), Timezone::kUTC);
         EXPECT_LE (before, utc);
-        EXPECT_LE (utc, after.AddSeconds (1));                             // time () has whole seconds; Windows' system time, milliseconds
+        // time () has whole seconds (NowUTC (), on Windows, milliseconds), and glibc's reads a coarse clock - which, just past a
+        // second, can still give the one before
+        EXPECT_LE (utc, after.AddSeconds (2));
         EXPECT_NE (DateTime::Now ().GetTimezone (), Timezone::kLocalTime); // resolved when made: the local time zone of then
     }
 
