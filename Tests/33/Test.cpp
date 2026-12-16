@@ -1222,6 +1222,34 @@ namespace {
 
 #if qStroika_HasComponent_OpenSSL
 namespace {
+    GTEST_TEST (Foundation_Cryptography, SSLStreamWriteStillWorksAfterCloseRead_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamWriteStillWorksAfterCloseRead_"};
+        using namespace Streams;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr server = nullptr;
+        tie (client, server) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+        Cryptography::SSL::ServerContext::Options serverOptions{
+            .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+        // each side's handshake waits for the other's, so the server's side runs on its own thread
+        optional<String>              serverReceived;
+        Execution::Thread::CleanupPtr serverThread{Execution::Thread::CleanupPtr::eDirectlyWait,
+                                                   Execution::Thread::New (
+                                                       [&] () {
+                                                           auto stream = Cryptography::SSL::SocketStream::New (server, serverOptions);
+                                                           serverReceived = BinaryToText::Reader::New (stream).ReadAll (); // until the client's write side closes
+                                                       },
+                                                       Execution::Thread::eAutoStart)};
+        auto                          stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+        stream.CloseRead ();
+        EXPECT_FALSE (stream.IsOpenRead ());
+        EXPECT_TRUE (stream.IsOpenWrite ());
+        stream.Write (as_bytes (span{"Hello"sv}));
+        stream.CloseWrite ();
+        Execution::Thread::WaitForDone ({serverThread});
+        EXPECT_EQ (serverReceived, "Hello"sv);
+    }
     GTEST_TEST (Foundation_Cryptography, SSLStreamHandshakeSeesAnAbort_)
     {
         Debug::TraceContextBumper                        ctx{"SSLStreamHandshakeSeesAnAbort_"};

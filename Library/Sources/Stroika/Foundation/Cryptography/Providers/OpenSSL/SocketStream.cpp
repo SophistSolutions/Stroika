@@ -278,9 +278,8 @@ namespace {
         virtual void CloseRead () override
         {
             if (fOpenForRead_) {
-                if (::SSL_get_shutdown (fSSLConnection_.get ()) == 0) {
-                    ::SSL_shutdown (fSSLConnection_.get ());
-                }
+                // TLS has no half-close of the read side: SSL_shutdown sends close_notify, which ends the WRITE direction, so it
+                // waits for CloseWrite (or the destructor)
                 fOpenForRead_ = false;
                 if (not fOpenForWrite_) {
                     fSSLConnection_.reset ();
