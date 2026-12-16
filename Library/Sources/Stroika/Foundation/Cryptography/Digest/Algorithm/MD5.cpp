@@ -156,9 +156,9 @@ inline void Algorithm::DigesterAlgorithm<Algorithm::MD5>::MD5Init_ (MD5_CTX* mdC
 
 void Algorithm::DigesterAlgorithm<Algorithm::MD5>::MD5Update_ (MD5_CTX* mdContext, const unsigned char* inBuf, unsigned int inLen)
 {
-    UINT4        in[16];
-    int          mdi;
-    unsigned int i, ii;
+    Stroika_ATTRIBUTE_INDETERMINATE UINT4 in[16];
+    int                                   mdi;
+    unsigned int                          i, ii;
 
     /* compute number of bytes mod 64 */
     mdi = (int)((mdContext->i[0] >> 3) & 0x3F);
@@ -186,10 +186,10 @@ void Algorithm::DigesterAlgorithm<Algorithm::MD5>::MD5Update_ (MD5_CTX* mdContex
 
 void Algorithm::DigesterAlgorithm<Algorithm::MD5>::MD5Final_ (MD5_CTX* mdContext)
 {
-    UINT4        in[16];
-    int          mdi;
-    unsigned int i, ii;
-    unsigned int padLen;
+    Stroika_ATTRIBUTE_INDETERMINATE UINT4 in[16];
+    int                                   mdi;
+    unsigned int                          i, ii;
+    unsigned int                          padLen;
 
     /* save number of bits */
     in[14] = mdContext->i[0];

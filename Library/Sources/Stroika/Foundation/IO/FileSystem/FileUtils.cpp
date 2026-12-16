@@ -209,9 +209,9 @@ String IO::FileSystem::GetVolumeName (const filesystem::path& driveLetterAbsPath
 
     DWORD ignored = 0;
     SDKChar volNameBuf[1024]{}; // zero init cuz docs (https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getvolumeinformationa) - not clear on behavior so assume worst
-    SDKChar igBuf[1024];        // dont zero initialize cuz ignored
-    BOOL    result = ::GetVolumeInformation (driveLetterAbsPath.c_str (), volNameBuf, static_cast<DWORD> (std::size (volNameBuf)), nullptr,
-                                             &ignored, &ignored, igBuf, static_cast<DWORD> (std::size (igBuf)));
+    Stroika_ATTRIBUTE_INDETERMINATE SDKChar igBuf[1024]; // filled in by GetVolumeInformation (), then ignored
+    BOOL result = ::GetVolumeInformation (driveLetterAbsPath.c_str (), volNameBuf, static_cast<DWORD> (std::size (volNameBuf)), nullptr,
+                                          &ignored, &ignored, igBuf, static_cast<DWORD> (std::size (igBuf)));
     if (result) {
         return String::FromSDKString (volNameBuf);
     }

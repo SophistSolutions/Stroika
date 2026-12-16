@@ -293,7 +293,7 @@ namespace Stroika::Foundation::Streams::InputStream {
     inline POD_TYPE InputStream::Ptr<ELEMENT_TYPE>::ReadRaw () const
         requires (same_as<ELEMENT_TYPE, byte> and is_standard_layout_v<POD_TYPE>)
     {
-        POD_TYPE tmp; // intentionally not zero-initialized: ReadRaw fills it, or this throws
+        Stroika_ATTRIBUTE_INDETERMINATE POD_TYPE tmp; // ReadRaw fills it, or this throws
         return this->ReadRaw (span{&tmp, 1})[0];
     }
     template <typename ELEMENT_TYPE>

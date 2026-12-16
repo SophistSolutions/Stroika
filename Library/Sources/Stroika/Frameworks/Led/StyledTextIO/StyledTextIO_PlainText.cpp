@@ -78,13 +78,13 @@ StyledTextIOWriter_PlainText::StyledTextIOWriter_PlainText (SrcStream* srcStream
 
 void StyledTextIOWriter_PlainText::Write ()
 {
-    Led_tChar buf[8 * 1024];
-    size_t    bytesRead = 0;
+    Stroika_ATTRIBUTE_INDETERMINATE Led_tChar buf[8 * 1024];
+    size_t                                    bytesRead = 0;
     while ((bytesRead = GetSrcStream ().readNTChars (buf, std::size (buf))) != 0) {
 #if qStroika_Platform_Windows
-        Led_tChar buf2[2 * std::size (buf)];
+        Stroika_ATTRIBUTE_INDETERMINATE Led_tChar buf2[2 * std::size (buf)];
 #else
-        Led_tChar buf2[std::size (buf)];
+        Stroika_ATTRIBUTE_INDETERMINATE Led_tChar buf2[std::size (buf)];
 #endif
         bytesRead                                  = Characters::NLToNative<Led_tChar> (buf, bytesRead, buf2, std::size (buf2));
         Streams::MemoryStream::Ptr<byte> memStream = Streams::MemoryStream::New<byte> ();

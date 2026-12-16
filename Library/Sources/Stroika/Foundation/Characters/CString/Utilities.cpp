@@ -98,7 +98,7 @@ Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_ADDRESS
     RequireNotNull (format);
     Memory::StackBuffer<wchar_t, 10 * 1024> msgBuf{Memory::eUninitialized, 10 * 1024};
     const wchar_t*                          useFormat = format;
-    wchar_t                                 newFormat[5 * 1024];
+    Stroika_ATTRIBUTE_INDETERMINATE wchar_t newFormat[5 * 1024];
     {
         size_t origFormatLen = ::wcslen (format);
         Require (origFormatLen < std::size (newFormat) / 2); // just to be sure safe - this is already crazy-big for format string...

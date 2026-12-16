@@ -36,8 +36,8 @@ namespace Stroika::Foundation::Cryptography::Digest {
     inline void IncrementalDigester<ALGORITHM, RETURN_TYPE>::Write (const Streams::InputStream::Ptr<byte>& from)
     {
         while (true) {
-            byte   buf[32 * 1024];
-            size_t n = from.ReadBlocking (span{buf}).size ();
+            Stroika_ATTRIBUTE_INDETERMINATE byte buf[32 * 1024];
+            size_t                               n = from.ReadBlocking (span{buf}).size ();
             Assert (n <= sizeof (buf));
             if (n == 0) {
                 break;

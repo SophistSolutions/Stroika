@@ -213,7 +213,7 @@ public:
             for (ConnectionlessSocket::Ptr s : readyChecker.WaitQuietlyUntil (wakeAt)) {
                 Thread::CheckForInterruption (); // stopped by a callback, read no more
                 try {
-                    byte                                       buf[8 * 1024]; // not sure of max packet size
+                    Stroika_ATTRIBUTE_INDETERMINATE byte       buf[8 * 1024]; // not sure of max packet size
                     SocketAddress                              from;
                     optional<ConnectionlessSocket::PacketInfo> arrived;
                     size_t                                     nBytesRead = s.ReceiveFrom (buf, 0, &from, &arrived).size ();

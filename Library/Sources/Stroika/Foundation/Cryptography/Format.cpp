@@ -19,7 +19,7 @@ string Cryptography::Private_::mkArrayFmt_ (const uint8_t* start, const uint8_t*
 
 string Cryptography::Private_::mkFmt_ (unsigned int n)
 {
-    char b[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char b[1024];
     b[0] = '\0';
     ::snprintf (b, size (b), "0x%u", n);
     return b;
@@ -27,7 +27,7 @@ string Cryptography::Private_::mkFmt_ (unsigned int n)
 
 string Cryptography::Private_::mkFmt_ (unsigned long n)
 {
-    char b[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char b[1024];
     b[0] = '\0';
     ::snprintf (b, size (b), "0x%lu", n);
     return b;
@@ -35,7 +35,7 @@ string Cryptography::Private_::mkFmt_ (unsigned long n)
 
 string Cryptography::Private_::mkFmt_ (unsigned long long n)
 {
-    char b[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char b[1024];
     b[0] = '\0';
     ::snprintf (b, size (b), "0x%llu", n);
     return b;

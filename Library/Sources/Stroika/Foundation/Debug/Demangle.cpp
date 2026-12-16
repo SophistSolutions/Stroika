@@ -51,9 +51,9 @@ Characters::String Debug::Demangle (const Characters::String& originalName)
     //      calls from more than one thread to this function will likely result in
     //      unexpected behavior or memory corruption. To avoid this, you must synchronize
     //      all concurrent calls from more than one thread to this function.
-    static mutex sMutex_;
-    lock_guard   critSec{sMutex_};
-    char         resultBuf[10 * 1024];
+    static mutex                         sMutex_;
+    lock_guard                           critSec{sMutex_};
+    Stroika_ATTRIBUTE_INDETERMINATE char resultBuf[10 * 1024];
     if (::UnDecorateSymbolName (originalName.AsNarrowSDKString (Characters::eIgnoreErrors).c_str (), resultBuf, sizeof (resultBuf), UNDNAME_COMPLETE) != 0) {
         return Characters::String::FromNarrowSDKString (resultBuf);
     }

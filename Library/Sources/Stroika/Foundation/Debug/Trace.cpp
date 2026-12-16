@@ -346,7 +346,7 @@ namespace {
                 return make_pair (wasNew, kMAIN_);
             }
             else {
-                char buf[1024];
+                Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
                 (void)::snprintf (buf, std::size (buf), "%.*d", sMinWidth_.load (), threadIndex2Show);
                 return make_pair (wasNew, buf);
             }
@@ -366,13 +366,13 @@ auto Debug::Private_::Emitter::DoEmitMessage_ (size_t bufferLastNChars, const CH
     auto curRelativeTime = Time::DisplayedRealtimeClock::now (); // same as Time::clock_cast<Time::DisplayedRealtimeClock> (Time::GetTickCount ())
 
     {
-        char               buf[1024];
-        Thread::IDType     threadID     = Execution::Thread::GetCurrentThreadID ();
-        pair<bool, string> threadIDInfo = mkThreadLabelForThreadID_ (threadID);
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
+        Thread::IDType                       threadID     = Execution::Thread::GetCurrentThreadID ();
+        pair<bool, string>                   threadIDInfo = mkThreadLabelForThreadID_ (threadID);
         Verify (::snprintf (buf, std::size (buf), "[%s][%08.3f]\t", threadIDInfo.second.c_str (),
                             static_cast<double> (curRelativeTime.time_since_epoch ().count ())) > 0);
         if (threadIDInfo.first) {
-            char buf2[1024]; // intentionally un-initialized
+            Stroika_ATTRIBUTE_INDETERMINATE char buf2[1024];
             Verify (snprintf (buf2, std::size (buf2), "(NEW THREAD, index=%s Real Thread ID=%s)\t", threadIDInfo.second.c_str (),
                               Thread::FormatThreadID_A (threadID).c_str ()) > 0);
 #if __STDC_WANT_SECURE_LIB__
@@ -464,7 +464,7 @@ void Debug::Private_::Emitter::DoEmit_ (const char* p) noexcept
         ::OutputDebugStringA (p);
     }
     else {
-        char buf[1024]; // @todo if/when we always support constexpr can use that here!
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[1024]; // @todo if/when we always support constexpr can use that here!
         (void)::memcpy (buf, p, sizeof (buf));
         buf[std::size (buf) - 1] = 0;
         ::OutputDebugStringA (buf);
@@ -485,7 +485,7 @@ void Debug::Private_::Emitter::DoEmit_ (const wchar_t* p) noexcept
         ::OutputDebugStringW (p);
     }
     else {
-        wchar_t buf[1024]; // @todo if/when we always support constexpr can use that here!
+        Stroika_ATTRIBUTE_INDETERMINATE wchar_t buf[1024]; // @todo if/when we always support constexpr can use that here!
         (void)::memcpy (buf, p, sizeof (buf));
         buf[std::size (buf) - 1] = 0;
         ::OutputDebugStringW (buf);

@@ -506,6 +506,12 @@ still compile". Say which one you did.
 - **`Memory::MakeSharedPtr`, not `make_shared`**: the same, except that it block-allocates a type annotated for it (a
   `Memory::UseBlockAllocationIfAppropriate<T>` base) - so use it even where the type is not annotated. The annotation suits
   a small rep allocated often, making that indirection nearly free; elsewhere it hardly matters either way.
+- **A local buffer filled before it is read gets `Stroika_ATTRIBUTE_INDETERMINATE`** (C++26 `[[indeterminate]]`,
+  Common/StdCompat.h): C++26 has compilers fill an uninitialized local on each entry - for a buffer (an array of 64 bytes
+  or more, or a template's ELEMENT_TYPE buffer) a cost on every call. Only where every read follows a write that covers
+  it, on every path - a failed call included: reading it first is then undefined. Not for a scalar or a small struct -
+  the optimizer drops their fill, and `{}` is safer. g++ 16.2 expands it (an early g++ 16 snapshot does not), and warns
+  where it is misplaced.
 - **Singletons: `kThe` for a constant, `sThe` for a mutable one** (LGP, 2026-11-30) - assigning to an `sThe` (its `operator=`)
   replaces it, where its type allows; make it `constinit` (a `constexpr` default constructor, its state made lazily) so it is
   safe before `main ()`, else `\pre Debug::AppearsDuringMainLifetime ()`. No new `Get ()`/`Set ()` (Led's are a legacy exception).

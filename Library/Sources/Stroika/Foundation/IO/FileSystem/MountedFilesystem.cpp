@@ -190,7 +190,7 @@ namespace {
     DISABLE_COMPILER_MSC_WARNING_START (6262) // stack usage OK
     optional<Set<DynamicDiskIDType_>> GetDisksForVolume_ (String volumeName)
     {
-        wchar_t volPathsBuf[10 * 1024]; // intentionally uninitialized since we don't use it if GetVolumePathNamesForVolumeNameW () returns error, and its an OUT only parameter
+        Stroika_ATTRIBUTE_INDETERMINATE wchar_t volPathsBuf[10 * 1024]; // OUT parameter: read only if GetVolumePathNamesForVolumeNameW () succeeds
         DWORD                        retLen = 0;
         Memory::StackBuffer<wchar_t> buf{};
         DWORD                        x = ::GetVolumePathNamesForVolumeNameW (get<0> (volumeName.c_str (&buf)), volPathsBuf,
@@ -237,7 +237,7 @@ namespace {
     {
         Containers::KeyedCollection<MountedFilesystemType, filesystem::path> results{
             [] (const MountedFilesystemType& e) { return e.fMountedOn; }};
-        TCHAR volumeNameBuf[1024]; // intentionally uninitialized since OUT parameter and not used unless FindFirstVolume success
+        Stroika_ATTRIBUTE_INDETERMINATE TCHAR volumeNameBuf[1024]; // OUT parameter: read only if FindFirstVolume () succeeds
 
         HANDLE                  hVol    = INVALID_HANDLE_VALUE;
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
@@ -247,9 +247,9 @@ namespace {
         });
 
         for (hVol = ::FindFirstVolume (volumeNameBuf, static_cast<DWORD> (std::size (volumeNameBuf))); hVol != INVALID_HANDLE_VALUE;) {
-            DWORD lpMaximumComponentLength;
-            DWORD dwSysFlags;
-            TCHAR fileSysNameBuf[1024];
+            DWORD                                 lpMaximumComponentLength;
+            DWORD                                 dwSysFlags;
+            Stroika_ATTRIBUTE_INDETERMINATE TCHAR fileSysNameBuf[1024];
             if (::GetVolumeInformation (volumeNameBuf, nullptr, static_cast<DWORD> (std::size (volumeNameBuf)), nullptr, &lpMaximumComponentLength,
                                         &dwSysFlags, fileSysNameBuf, static_cast<DWORD> (std::size (fileSysNameBuf)))) {
                 MountedFilesystemType v;

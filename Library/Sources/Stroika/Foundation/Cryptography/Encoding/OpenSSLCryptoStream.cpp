@@ -173,7 +173,7 @@ namespace {
                  *  Then pull from 'real in' stream until we have reach EOF there, or until we have some bytes to output
                  *  on our own.
                  */
-                byte toDecryptBuf[kInBufSize_];
+                Stroika_ATTRIBUTE_INDETERMINATE byte toDecryptBuf[kInBufSize_];
             Again:
                 size_t n2Decrypt = 0;
                 switch (blockFlag) {

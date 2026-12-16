@@ -2790,9 +2790,9 @@ void TextInteractor::OnPasteCommand_PasteBestFlavor ()
 
     long clipFormat = 0;
     while ((clipFormat = ::EnumClipboardFormats (clipFormat)) != 0) {
-        TCHAR buf[1024];
-        int   nChars    = ::GetClipboardFormatName (clipFormat, buf, std::size (buf));
-        int   breakHere = 0;
+        Stroika_ATTRIBUTE_INDETERMINATE TCHAR buf[1024];
+        int                                   nChars    = ::GetClipboardFormatName (clipFormat, buf, std::size (buf));
+        int                                   breakHere = 0;
     }
 #endif
 

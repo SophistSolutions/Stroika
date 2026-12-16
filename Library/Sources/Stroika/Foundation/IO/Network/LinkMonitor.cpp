@@ -156,7 +156,7 @@ InternetAddress Network::GetPrimaryInternetAddress ()
 #if 0
     DWORD TEST = GetComputerNameEx((COMPUTER_NAME_FORMAT)cnf, buffer, &dwSize))
 #endif
-    char ac[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char ac[1024];
     if (::gethostname (ac, sizeof (ac)) == SOCKET_ERROR) {
         DbgTrace ("gethostname: err={}"_f, WSAGetLastError ());
         return InternetAddress{};
@@ -206,8 +206,8 @@ String Network::GetPrimaryNetworkDeviceMacAddress ()
     for (SocketAddress::FamilyType family : {SocketAddress::INET, SocketAddress::INET6}) {
         ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (family, Socket::DGRAM);
 
-        char   buf[10 * 1024];
-        ifconf ifc;
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[10 * 1024];
+        ifconf                               ifc;
         ifc.ifc_len = sizeof (buf);
         ifc.ifc_buf = buf;
         Execution::ThrowPOSIXErrNoIfNegative (::ioctl (s.GetNativeSocket (), SIOCGIFCONF, &ifc));
@@ -283,7 +283,7 @@ namespace {
     // a GUID as IP_ADAPTER_ADDRESSES::AdapterName spells it - so as Interface::fInterfaceID: upper case, in braces
     String AdapterNameOf_ (const ::GUID& g)
     {
-        char buf[64];
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[64];
         (void)::snprintf (buf, std::size (buf), "{%08lX-%04X-%04X-%02X%02X-%02X%02X%02X%02X%02X%02X}", g.Data1, g.Data2, g.Data3,
                           g.Data4[0], g.Data4[1], g.Data4[2], g.Data4[3], g.Data4[4], g.Data4[5], g.Data4[6], g.Data4[7]);
         return String{buf};
@@ -483,8 +483,8 @@ namespace {
             // (listed after the socket is bound, so no change is missed between)
             fMonitorThread_ = Execution::Thread::New ([this, sock, known = CurrentAddresses_ ()] () mutable {
                 // wait here, not in ReceiveFrom: with no timeout, that can miss an Abort () that comes just before it blocks
-                Execution::WaitForIOReady ready{sock.GetNativeSocket ()};
-                alignas (nlmsghdr) byte   buffer[4096];
+                Execution::WaitForIOReady                               ready{sock.GetNativeSocket ()};
+                Stroika_ATTRIBUTE_INDETERMINATE alignas (nlmsghdr) byte buffer[4096];
                 while (true) {
                     (void)ready.Wait ();
                     int len = static_cast<int> (sock.ReceiveFrom (span{buffer}, 0, nullptr).size ());
@@ -552,8 +552,8 @@ namespace {
             ConnectionlessSocket::Ptr sock = ConnectionlessSocket::New (static_cast<SocketAddress::FamilyType> (PF_ROUTE), Socket::RAW, AF_UNSPEC);
             fMonitorThread_ = Execution::Thread::New ([this, sock, known = CurrentAddresses_ ()] () mutable {
                 // wait here, not in ReceiveFrom: with no timeout, that can miss an Abort () that comes just before it blocks
-                Execution::WaitForIOReady ready{sock.GetNativeSocket ()};
-                byte                      buffer[4096];
+                Execution::WaitForIOReady            ready{sock.GetNativeSocket ()};
+                Stroika_ATTRIBUTE_INDETERMINATE byte buffer[4096];
                 while (true) {
                     (void)ready.Wait ();
                     size_t len = sock.ReceiveFrom (span{buffer}, 0, nullptr).size ();

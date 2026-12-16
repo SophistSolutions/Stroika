@@ -255,8 +255,9 @@ namespace {
             *packetInfo = nullopt;
 #if qStroika_Platform_POSIX
             iovec iov{intoStart, static_cast<size_t> (intoEnd - intoStart)};
-            alignas (cmsghdr) byte control[CMSG_SPACE (sizeof (in6_pktinfo)) + CMSG_SPACE (sizeof (in_pktinfo)) + CMSG_SPACE (sizeof (int))];
-            msghdr m{};
+            Stroika_ATTRIBUTE_INDETERMINATE alignas (cmsghdr)
+                byte control[CMSG_SPACE (sizeof (in6_pktinfo)) + CMSG_SPACE (sizeof (in_pktinfo)) + CMSG_SPACE (sizeof (int))];
+            msghdr   m{};
             m.msg_name       = &sa;
             m.msg_namelen    = sizeof (sa);
             m.msg_iov        = &iov;
@@ -294,7 +295,8 @@ namespace {
                                                                sizeof (fWSARecvMsg_), &bytes, nullptr, nullptr));
             }
             WSABUF buf{static_cast<ULONG> (intoEnd - intoStart), reinterpret_cast<CHAR*> (intoStart)};
-            alignas (WSACMSGHDR) char control[WSA_CMSG_SPACE (sizeof (IN6_PKTINFO)) + WSA_CMSG_SPACE (sizeof (IN_PKTINFO)) + WSA_CMSG_SPACE (sizeof (INT))];
+            Stroika_ATTRIBUTE_INDETERMINATE alignas (
+                WSACMSGHDR) char control[WSA_CMSG_SPACE (sizeof (IN6_PKTINFO)) + WSA_CMSG_SPACE (sizeof (IN_PKTINFO)) + WSA_CMSG_SPACE (sizeof (INT))];
             WSAMSG m{};
             m.name          = reinterpret_cast<sockaddr*> (&sa);
             m.namelen       = sizeof (sa);

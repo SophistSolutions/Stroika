@@ -373,7 +373,7 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     optional<size_t> StreamReader<ELEMENT_TYPE>::Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag)
     {
-        ElementType buf[kDefaultReadBufferSize_];
+        Stroika_ATTRIBUTE_INDETERMINATE ElementType buf[kDefaultReadBufferSize_];
         fStrm_.Seek (fOffset_); // check if get_offset not same in case not seekable) - or handle not seekable case
         if (optional<span<ElementType>> o = fStrm_.Read (buf, blockFlag)) {
             size_t nRecordsRead = o->size ();

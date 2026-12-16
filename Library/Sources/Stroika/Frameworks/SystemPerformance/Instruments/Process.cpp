@@ -837,8 +837,8 @@ namespace {
 #endif
             StatFileInfo_ result{};
             Streams::InputStream::Ptr<byte> in = IO::FileSystem::FileInputStream::New (fullPath, IO::FileSystem::FileInputStream::eNotSeekable);
-            byte   data[10 * 1024];
-            size_t nBytes = in.ReadAll (span{data}).size ();
+            Stroika_ATTRIBUTE_INDETERMINATE byte data[10 * 1024];
+            size_t                               nBytes = in.ReadAll (span{data}).size ();
             Assert (nBytes <= std::size (data));
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("nBytes read = {}"_f, nBytes);
@@ -968,7 +968,7 @@ namespace {
             proc_io_data_ result{};
             ifstream      r{fullPath, ios_base::binary | ios_base::in}; // no excption on failed open- just returns false immediately
             while (r) {
-                char buf[1024];
+                Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
                 buf[0] = '\0';
                 if (r.getline (buf, sizeof (buf))) {
                     constexpr char kReadLbl_[]  = "read_bytes:";
@@ -1048,7 +1048,7 @@ namespace {
             ifstream       r;
             r.open (fullPath, ios_base::in); // no exception on failed open- just returns false immediately
             while (r) {
-                char buf[1024];
+                Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
                 buf[0] = '\0';
                 if (r.getline (buf, sizeof (buf))) {
                     // I think always in KB
@@ -1084,7 +1084,7 @@ namespace {
             ifstream          r;
             r.open (fullPath, ios_base::in); // no exception on failed open- just returns false immediately
             while (r) {
-                char buf[1024];
+                Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
                 buf[0] = '\0';
                 if (r.getline (buf, sizeof (buf))) {
                     constexpr char kUidLbl[] = "Uid:";
@@ -1479,8 +1479,8 @@ namespace {
     private:
         static Set<pid_t> GetAllProcessIDs_ ()
         {
-            DWORD aProcesses[10 * 1024];
-            DWORD cbNeeded;
+            Stroika_ATTRIBUTE_INDETERMINATE DWORD aProcesses[10 * 1024];
+            DWORD                                 cbNeeded;
 
             Set<pid_t> result;
             if (not ::EnumProcesses (aProcesses, sizeof (aProcesses), &cbNeeded)) {
@@ -1506,13 +1506,13 @@ namespace {
             HMODULE hMod{}; // note no need to free handles returned by EnumProcessModules () accorind to man-page for EnumProcessModules
             DWORD   cbNeeded{};
             if (::EnumProcessModules (hProcess, &hMod, sizeof (hMod), &cbNeeded)) {
-                TCHAR moduleFullPath[MAX_PATH];
+                Stroika_ATTRIBUTE_INDETERMINATE TCHAR moduleFullPath[MAX_PATH];
                 moduleFullPath[0] = '\0';
                 if (::GetModuleFileNameEx (hProcess, hMod, moduleFullPath, static_cast<DWORD> (std::size (moduleFullPath))) != 0) {
                     *processEXEPath = filesystem::path{moduleFullPath};
                 }
                 if (processName != nullptr) {
-                    TCHAR moduleBaseName[MAX_PATH];
+                    Stroika_ATTRIBUTE_INDETERMINATE TCHAR moduleBaseName[MAX_PATH];
                     moduleBaseName[0] = '\0';
                     if (::GetModuleBaseName (hProcess, hMod, moduleBaseName, static_cast<DWORD> (std::size (moduleBaseName))) != 0) {
                         *processName = String::FromSDKString (moduleBaseName);
@@ -1589,8 +1589,8 @@ namespace {
                     //      https://msdn.microsoft.com/en-us/library/windows/desktop/aa379626(v=vs.85).aspx
                     //          TokenUser
                     //              The buffer receives a TOKEN_USER structure that contains the user account of the token.
-                    byte        tokenUserBuf[1024];
-                    TOKEN_USER* tokenUser = reinterpret_cast<TOKEN_USER*> (begin (tokenUserBuf));
+                    Stroika_ATTRIBUTE_INDETERMINATE byte tokenUserBuf[1024];
+                    TOKEN_USER*                          tokenUser = reinterpret_cast<TOKEN_USER*> (begin (tokenUserBuf));
                     if (::GetTokenInformation (processToken, TokenUser, tokenUser, sizeof (tokenUserBuf), &nlen) != 0) {
                         Assert (nlen >= sizeof (TOKEN_USER));
                         // @todo not sure we need this IgnoreExceptionsForCall

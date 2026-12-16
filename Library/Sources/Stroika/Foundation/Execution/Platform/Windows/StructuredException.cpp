@@ -85,7 +85,7 @@ namespace {
                 case EXCEPTION_INVALID_HANDLE:
                     return "EXCEPTION_INVALID_HANDLE";
                 default: {
-                    char buf[1024];
+                    Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
                     (void)::snprintf (buf, std::size (buf), "#0x%x", u);
                     return buf;
                 }

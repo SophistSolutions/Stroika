@@ -1678,7 +1678,7 @@ namespace {
             return end != buf ? optional<unsigned long>{n} : nullopt;
         };
         try {
-            wchar_t subKey[256];
+            Stroika_ATTRIBUTE_INDETERMINATE wchar_t subKey[256];
             for (DWORD i = 0;; ++i) {
                 DWORD   subKeyLen = static_cast<DWORD> (std::size (subKey));
                 LSTATUS r         = ::RegEnumKeyExW (adapters, i, subKey, &subKeyLen, nullptr, nullptr, nullptr, nullptr);

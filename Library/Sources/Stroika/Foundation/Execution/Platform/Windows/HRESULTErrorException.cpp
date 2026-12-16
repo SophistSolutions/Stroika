@@ -87,7 +87,7 @@ namespace {
                 }
                 return Win32_error_category ().message (HRESULT_CODE (wCode));
             }
-            char buf[1024];
+            Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
             (void)::snprintf (buf, std::size (buf), "HRESULT error code: 0x%x", hr);
             return buf;
         }

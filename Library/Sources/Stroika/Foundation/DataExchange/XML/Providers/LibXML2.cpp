@@ -1181,10 +1181,10 @@ void Providers::LibXML2::Provider::SAXParse (const Streams::InputStream::Ptr<byt
         SAXReader_       handler{*callback};
         xmlParserCtxtPtr ctxt = xmlCreatePushParserCtxt (&handler.flibXMLSaxHndler_, &handler, nullptr, 0, nullptr);
         Execution::ThrowIfNull (ctxt);
-        handler.fCtxt_                         = ctxt; // so a callback that throws can stop the parse (see SAXReader_::Invoke_)
-        [[maybe_unused]] auto&&        cleanup = Execution::Finally ([&] () noexcept { xmlFreeParserCtxt (ctxt); });
-        MyLibXML2StructuredErrGrabber_ errCatcher{ctxt};
-        byte                           buf[1024];
+        handler.fCtxt_                               = ctxt; // so a callback that throws can stop the parse (see SAXReader_::Invoke_)
+        [[maybe_unused]] auto&&              cleanup = Execution::Finally ([&] () noexcept { xmlFreeParserCtxt (ctxt); });
+        MyLibXML2StructuredErrGrabber_       errCatcher{ctxt};
+        Stroika_ATTRIBUTE_INDETERMINATE byte buf[1024];
         if (seek2) {
             useInput.Seek (*seek2);
         }

@@ -79,16 +79,16 @@ namespace {
          *      o   Concatenate the result of step 3 with the result of step 4.
          *      o   Use the first n bytes of the result of step 5 as the derived key.
          */
-        size_t      usePWDLen     = min (passwd.length (), static_cast<size_t> (64));
-        const byte* passwordBytes = passwd.begin ();
-        byte        buf1[64];
+        size_t                               usePWDLen     = min (passwd.length (), static_cast<size_t> (64));
+        const byte*                          passwordBytes = passwd.begin ();
+        Stroika_ATTRIBUTE_INDETERMINATE byte buf1[64];
         {
             std::fill_n (buf1, std::size (buf1), static_cast<byte> (0x36));
             for (unsigned long i = 0; i < usePWDLen; ++i) {
                 buf1[i] ^= passwordBytes[i];
             }
         }
-        byte buf2[64];
+        Stroika_ATTRIBUTE_INDETERMINATE byte buf2[64];
         {
             std::fill_n (buf2, std::size (buf2), static_cast<byte> (0x5C));
             for (unsigned long i = 0; i < usePWDLen; ++i) {

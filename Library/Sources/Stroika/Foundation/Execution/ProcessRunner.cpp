@@ -806,9 +806,9 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                                                             String{useCWD}.LimitLength (50, StringShorteningPreference::ePreferKeepRight))};
 
     // track the last few bytes of stderr to include in possible exception messages
-    char   trailingStderrBuf[256];
-    char*  trailingStderrBufNextByte2WriteAt = begin (trailingStderrBuf);
-    size_t trailingStderrBufNWritten{};
+    Stroika_ATTRIBUTE_INDETERMINATE char trailingStderrBuf[256];
+    char*                                trailingStderrBufNextByte2WriteAt = begin (trailingStderrBuf);
+    size_t                               trailingStderrBufNWritten{};
 
     /*
      *  NOTE:
@@ -1070,8 +1070,8 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
                 }
                 return;
             }
-            uint8_t buf[kStackBufReadAtATimeSize_];
-            int     nBytesRead = 0; // int cuz we must allow for errno = EAGAIN error result = -1,
+            Stroika_ATTRIBUTE_INDETERMINATE uint8_t buf[kStackBufReadAtATimeSize_];
+            int                                     nBytesRead = 0; // int cuz we must allow for errno = EAGAIN error result = -1,
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
             int skipedThisMany{};
 #endif
@@ -1146,7 +1146,7 @@ void ProcessRunner::Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_
         }
 
         if (in != nullptr) {
-            byte stdinBuf[kStackBufReadAtATimeSize_];
+            Stroika_ATTRIBUTE_INDETERMINATE byte stdinBuf[kStackBufReadAtATimeSize_];
             // read to 'in' til it reaches EOF (returns 0). But don't fully block, cuz we want to at least trickle in the stdout/stderr data
             // even if no input is ready to send to child.
             //
@@ -1401,7 +1401,7 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
         {
             bool bInheritHandles = nInherited != 0;
 
-            TCHAR cmdLineBuf[32768]; // crazy MSFT definition! - why this should need to be non-const!
+            Stroika_ATTRIBUTE_INDETERMINATE TCHAR cmdLineBuf[32768]; // crazy MSFT definition! - why this should need to be non-const!
             Characters::CString::Copy (cmdLineBuf, std::size (cmdLineBuf), cmdLine.As<String> ().AsSDKString ().c_str ());
 
             optional<Mapping<SDKString, SDKString>> childEnvironment = ChildEnvironment_ (options);
@@ -1533,7 +1533,7 @@ void ProcessRunner::Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRe
                  *  Fill child-process' stdin with the source document.
                  */
                 if (in != nullptr) {
-                    byte stdinBuf[kStackBufReadAtATimeSize_];
+                    Stroika_ATTRIBUTE_INDETERMINATE byte stdinBuf[kStackBufReadAtATimeSize_];
                     // blocking read to 'in' til it reaches EOF (returns 0)
                     //
                     // The child may end its input before taking all of it - exiting early, as head can. That is its choice, so the

@@ -229,7 +229,7 @@ namespace {
                 if (readable) {
                     // don't know how much, but doesn't matter, since read allows returning just one byte if thats all thats available
                     // But MUST check if is EOF or real data available
-                    char buf[1024];
+                    Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
 #if qStroika_Platform_POSIX
                     int tmp = Handle_ErrNoResultInterruption ([&] () -> int { return ::recv (fSD_, buf, std::size (buf), MSG_PEEK); });
 #elif qStroika_Platform_Windows

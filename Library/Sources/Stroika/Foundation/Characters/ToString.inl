@@ -81,8 +81,8 @@ namespace Stroika::Foundation::Characters {
                 return IntegerToString_ (static_cast<int> (t), flags);
             }
             else {
-                char  buf[numeric_limits<T>::digits + 4]; // enough for octal, a sign or the 0x
-                char* p = std::begin (buf);
+                Stroika_ATTRIBUTE_INDETERMINATE char buf[numeric_limits<T>::digits + 4]; // enough for octal, a sign or the 0x
+                char*                                p = std::begin (buf);
                 switch (flags) {
                     case ios_base::dec:
                         return String{span<const char>{std::begin (buf), to_chars (p, std::end (buf), t).ptr}};
@@ -503,9 +503,9 @@ namespace Stroika::Foundation::Characters {
                 // default), %e and %f - each within the type's precision, where shortest round-trip digits that fit are the
                 // correctly rounded ones - and the shortest chars_format::general (kRoundTrip)
                 if (cPunctuation) {
-                    constexpr unsigned int kTypeDigits = numeric_limits<FLOAT_TYPE>::digits10;
-                    char                   buf[numeric_limits<FLOAT_TYPE>::max_digits10 + 16];
-                    auto                   text = [&] (to_chars_result r) {
+                    constexpr unsigned int               kTypeDigits = numeric_limits<FLOAT_TYPE>::digits10;
+                    Stroika_ATTRIBUTE_INDETERMINATE char buf[numeric_limits<FLOAT_TYPE>::max_digits10 + 16];
+                    auto                                 text = [&] (to_chars_result r) {
                         Assert (r.ec == errc{});
                         return String{span<const char>{buf, r.ptr}};
                     };
@@ -811,7 +811,7 @@ namespace Stroika::Foundation::Characters {
             requires (not same_as<T, bool>)
         {
             Require (2 <= o.fRadix and o.fRadix <= 36);
-            char digits[numeric_limits<T>::digits + 2]; // enough for base 2, and a sign
+            Stroika_ATTRIBUTE_INDETERMINATE char digits[numeric_limits<T>::digits + 2]; // enough for base 2, and a sign
             auto [ptr, ec] = to_chars (std::begin (digits), std::end (digits), t, static_cast<int> (o.fRadix));
             Assert (ec == errc{});
             const char* d = digits;

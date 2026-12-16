@@ -374,8 +374,8 @@ void Led::DumpSupportedInterfaces (IUnknown* obj, const char* objectName, const 
             throw GetLastError ();
         }
         for (DWORD i = 0;; ++i) {
-            char  subKey[MAX_PATH];
-            DWORD subKeySize = sizeof (subKey);
+            Stroika_ATTRIBUTE_INDETERMINATE char subKey[MAX_PATH];
+            DWORD                                subKeySize = sizeof (subKey);
             if (::RegEnumKeyExA (interfaceKey, i, subKey, &subKeySize, 0, 0, 0, 0) == ERROR_SUCCESS) {
                 try {
                     CLSID iid;
@@ -392,9 +392,9 @@ void Led::DumpSupportedInterfaces (IUnknown* obj, const char* objectName, const 
                         if (::RegOpenKeyExA (interfaceKey, subKey, 0, KEY_READ, &iKey) != ERROR_SUCCESS) {
                             throw GetLastError ();
                         }
-                        DWORD dwType = 0;
-                        TCHAR interfaceNameBuf[1024];
-                        DWORD interfaceNameBufSize = sizeof (interfaceNameBuf);
+                        DWORD                                 dwType = 0;
+                        Stroika_ATTRIBUTE_INDETERMINATE TCHAR interfaceNameBuf[1024];
+                        DWORD                                 interfaceNameBufSize = sizeof (interfaceNameBuf);
                         if (::RegQueryValueEx (iKey, _T(""), nullptr, &dwType, reinterpret_cast<LPBYTE> (interfaceNameBuf),
                                                &interfaceNameBufSize) == ERROR_SUCCESS) {
                             OutputDebugStringA (levelPrefix);
@@ -479,9 +479,9 @@ void Led::DumpObjectsInIterator (IEnumUnknown* iter, const char* iteratorName, c
     }
     IUnknown* nextObj = nullptr;
     for (size_t i = 0; SUCCEEDED (iter->Next (1, &nextObj, nullptr)); ++i) {
-        char nameBuf[1024];
+        Stroika_ATTRIBUTE_INDETERMINATE char nameBuf[1024];
         (void)snprintf (nameBuf, std::size (nameBuf), "obj#%d", static_cast<int> (i));
-        char levelPrefixBuf[1024];
+        Stroika_ATTRIBUTE_INDETERMINATE char levelPrefixBuf[1024];
         Assert (::strlen (levelPrefix) < sizeof (levelPrefixBuf) / 2); // assert MUCH less
         Characters::CString::Copy (levelPrefixBuf, std::size (levelPrefixBuf), levelPrefix);
         CString::Cat (levelPrefixBuf, std::size (levelPrefixBuf), "\t");
@@ -676,7 +676,7 @@ void Led_URLManager::Open_ActiveX (const string& url)
 string Led::MakeSophistsAppNameVersionURL (const string& relURL, const string& appName, const string& extraArgs)
 {
     Require (relURL.length () > 0 and relURL[0] == '/');
-    char fullVersionBuf[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char fullVersionBuf[1024];
     (void)snprintf (fullVersionBuf, std::size (fullVersionBuf), "%d", qStroika_Version_FullVersion);
     string fullURL = "http://www.sophists.com" + relURL + "?AppName=" + appName +
 #if qStroika_Platform_Windows

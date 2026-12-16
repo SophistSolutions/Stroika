@@ -331,7 +331,7 @@ namespace {
             try {
                 int err;
                 do {
-                    byte buf[10 * 1024];
+                    Stroika_ATTRIBUTE_INDETERMINATE byte buf[10 * 1024];
                     err = unzReadCurrentFile_ (fZipFile_, buf, static_cast<unsigned int> (std::size (buf)));
                     if (err < 0) [[unlikely]] {
                         fInSeekStream_.RethrowStreamFailure ();

@@ -4578,7 +4578,7 @@ void StyledTextIOWriter_RTF::WriteTagNValue (const char* tagStr, int value)
     Require (::strchr (tagStr, ' ') == 0); // we write trailing space, and better note be others!
     write ('\\');
     write (tagStr);
-    char buf[1024];
+    Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
     (void)snprintf (buf, std::size (buf), "%d", value);
     write (buf);
     write (' ');
@@ -4702,8 +4702,8 @@ void StyledTextIOWriter_RTF::WriteColorTable (WriterContext& writerContext)
 
     size_t entryCount = fColorTable->fEntries.size ();
     for (size_t i = 0; i < entryCount; ++i) {
-        Color c = fColorTable->LookupColor (i);
-        char  buf[1024];
+        Color                                c = fColorTable->LookupColor (i);
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
         (void)snprintf (buf, std::size (buf), "\\red%d\\green%d\\blue%d;", c.GetRed () >> 8, c.GetGreen () >> 8, c.GetBlue () >> 8);
         write (buf);
     }

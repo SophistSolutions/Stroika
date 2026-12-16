@@ -120,14 +120,14 @@ namespace {
     void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::IntegerType v, TextOut_& out)
     {
         static_assert (same_as<VariantValue::IntegerType, long long int>, "the format below is %lld");
-        wchar_t buf[1024];
+        Stroika_ATTRIBUTE_INDETERMINATE wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%lld", v);
         out.Write (buf);
     }
     void PrettyPrint_ (const OptionValues_& /*options*/, VariantValue::UnsignedIntegerType v, TextOut_& out)
     {
         static_assert (same_as<VariantValue::UnsignedIntegerType, unsigned long long int>, "the format below is %llu");
-        wchar_t buf[1024];
+        Stroika_ATTRIBUTE_INDETERMINATE wchar_t buf[1024];
         (void)::swprintf (buf, std::size (buf), L"%llu", v);
         out.Write (buf);
     }
@@ -175,7 +175,7 @@ namespace {
                     // JSON rule is Any code point except " or \ or control character. So OK to emit most large unicode chars - just not control chars
                     Character c = *i;
                     if (c.IsSurrogatePair ()) [[unlikely]] {
-                        wchar_t buf[20];
+                        Stroika_ATTRIBUTE_INDETERMINATE wchar_t buf[20];
                         (void)::swprintf (buf, std::size (buf), L"\\u%04x\\u%04x", c.GetSurrogatePair ().first, c.GetSurrogatePair ().second);
                         out.Write (buf);
                     }

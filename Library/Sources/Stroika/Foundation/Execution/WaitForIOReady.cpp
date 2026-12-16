@@ -268,7 +268,7 @@ namespace {
         }
         virtual void _ReadAllAvail () override
         {
-            char buf[64];
+            Stroika_ATTRIBUTE_INDETERMINATE char buf[64];
             while (::recv (fSocket_, buf, sizeof (buf), 0) != SOCKET_ERROR)
                 ;
             if (int e = ::WSAGetLastError (); e != WSAEWOULDBLOCK) {
@@ -316,7 +316,7 @@ namespace {
         virtual void _ReadAllAvail () override
         {
             // thread safety OK cuz only reading from Ptr (nobody writes) and socket rep internally synchronized
-            byte buf[1024];
+            Stroika_ATTRIBUTE_INDETERMINATE byte buf[1024];
             while (fReadSocket_.ReadNonBlocking (buf))
                 ;
         }

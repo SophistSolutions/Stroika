@@ -109,8 +109,8 @@ filesystem::path Execution::GetEXEPath ()
 filesystem::path Execution::GetEXEPath ([[maybe_unused]] pid_t processID)
 {
 #if qStroika_Platform_MacOS
-    char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
-    int  ret = ::proc_pidpath (processID, pathbuf, sizeof (pathbuf));
+    Stroika_ATTRIBUTE_INDETERMINATE char pathbuf[PROC_PIDPATHINFO_MAXSIZE];
+    int                                  ret = ::proc_pidpath (processID, pathbuf, sizeof (pathbuf));
     if (ret <= 0) {
         Throw (Exception{"proc_pidpath failed"sv}); // @todo - horrible reporting, but not obvious what this API is? proc_pidpath?
     }
@@ -121,9 +121,9 @@ filesystem::path Execution::GetEXEPath ([[maybe_unused]] pid_t processID)
     // readlink () isn't clear about finding the right size. The only way to tell it wasn't enuf (maybe) is
     // if all the bytes passed in are used. That COULD mean it all fit, or there was more. If we get that -
     // double buf size and try again
-    Memory::StackBuffer<SDKChar> buf{Memory::eUninitialized, 1024};
-    ssize_t                      n;
-    char                         linkNameBuf[1024];
+    Memory::StackBuffer<SDKChar>         buf{Memory::eUninitialized, 1024};
+    ssize_t                              n;
+    Stroika_ATTRIBUTE_INDETERMINATE char linkNameBuf[1024];
     (void)std::snprintf (linkNameBuf, sizeof (linkNameBuf), "/proc/%ld/exe", static_cast<long> (processID));
     while ((n = ::readlink (linkNameBuf, buf.data (), buf.GetSize ())) == buf.GetSize ()) {
         buf.GrowToSize_uninitialized (buf.GetSize () * 2);

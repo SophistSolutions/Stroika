@@ -141,7 +141,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                         }
                         else {
                             // the source's length is unknown, so read it to its end
-                            ELEMENT_TYPE buf[1024];
+                            Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[1024];
                             for (auto r = fRealIn_.ReadBlocking (span{buf}); not r.empty (); r = fRealIn_.ReadBlocking (span{buf})) {
                                 fBufferOfAllReadDataSoFar_.push_back (r);
                             }
@@ -156,8 +156,8 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 }
                 // fSeekOffset_ stays inside fBufferOfAllReadDataSoFar_, so a seek past it first reads (and keeps) the source up to there
                 while (static_cast<SeekOffsetType> (newOffset) > fBufferOfAllReadDataSoFar_.size ()) {
-                    ELEMENT_TYPE buf[1024];
-                    auto         r = fRealIn_.ReadBlocking (span{buf});
+                    Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[1024];
+                    auto                                         r = fRealIn_.ReadBlocking (span{buf});
                     if (r.empty ()) [[unlikely]] {
                         Execution::Throw (range_error{"seek"}); // the source ends before newOffset, and no more data can arrive
                     }
@@ -172,7 +172,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 Require (IsOpenRead ());
                 Assert (fSeekOffset_ <= fBufferOfAllReadDataSoFar_.size ());
                 if (fSeekOffset_ == fBufferOfAllReadDataSoFar_.size ()) [[unlikely]] {
-                    ELEMENT_TYPE buf[1024];
+                    Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[1024];
                     if (auto r = fRealIn_.Read (span{buf}, blockFlag)) {
                         fBufferOfAllReadDataSoFar_.push_back (*r); // continue, and fall through
                     }
@@ -266,7 +266,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     //  span would be empty - which is a precondition violation in Read (). Going
                     //  through a local also means fIntermediateBuffer_ is only touched once the read
                     //  has actually succeeded.
-                    ELEMENT_TYPE buf[INLINE_BUF_SIZE];
+                    Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[INLINE_BUF_SIZE];
                     if (auto bufR = fRealIn_.Read (span{buf}, blockFlag)) {
                         // we filled buffer (possibly with zero elements)
                         fIntermediateBuffer_.resize_uninitialized (0);

@@ -249,9 +249,9 @@ size_t TextStore::GetStartOfLineContainingPosition (size_t afterPos) const
      *  The main thing making this slightly non-trival is that we try to perform the charsearch
      *  using chunked reads to make things a bit faster.
      */
-    size_t       lastReadAtPos = afterPos; // set as past where we need the text to be to force a read
-    Led_tChar    charBuf[64];
-    const size_t kBufSize = sizeof (charBuf) / sizeof (charBuf[0]);
+    size_t                                    lastReadAtPos = afterPos; // set as past where we need the text to be to force a read
+    Stroika_ATTRIBUTE_INDETERMINATE Led_tChar charBuf[64];
+    const size_t                              kBufSize = sizeof (charBuf) / sizeof (charBuf[0]);
     Assert (afterPos < INT_MAX); // cuz of casts - cannot go up to UINT_MAX
     for (ptrdiff_t curPos = afterPos - 1; curPos > -1; --curPos) {
         Assert (curPos >= 0);
@@ -304,9 +304,9 @@ size_t TextStore::GetEndOfLineContainingPosition (size_t afterPos) const
      *  The main thing making this slightly non-trival is that we try to perform the charsearch
      *  using chunked reads to make things a bit faster.
      */
-    size_t       lastReadAtPos = 0; // flag no read so far
-    Led_tChar    charBuf[64];
-    const size_t kBufSize = sizeof (charBuf) / sizeof (charBuf[0]);
+    size_t                                    lastReadAtPos = 0; // flag no read so far
+    Stroika_ATTRIBUTE_INDETERMINATE Led_tChar charBuf[64];
+    const size_t                              kBufSize = sizeof (charBuf) / sizeof (charBuf[0]);
     for (size_t curPos = afterPos; curPos + 1 <= GetLength (); ++curPos) {
         if (lastReadAtPos == 0 or lastReadAtPos + kBufSize <= curPos) {
             lastReadAtPos = curPos;

@@ -282,10 +282,11 @@ namespace {
         array<byte, sizeof (ICMP::V4::PacketHeader)> quoted{};
         // its control messages: any packet information asked for (@see ConnectionlessSocket::Ptr::SetReceivePacketInfo), then the
         // error - a sock_extended_err, then the address of whoever sent the message (SO_EE_OFFENDER)
-        constexpr size_t       kErrorSize = sizeof (sock_extended_err) + sizeof (sockaddr_in6);
-        alignas (cmsghdr) byte control[CMSG_SPACE (sizeof (in6_pktinfo)) + CMSG_SPACE (sizeof (int)) + CMSG_SPACE (kErrorSize)];
-        iovec                  iov{quoted.data (), quoted.size ()};
-        msghdr                 m{};
+        constexpr size_t kErrorSize = sizeof (sock_extended_err) + sizeof (sockaddr_in6);
+        Stroika_ATTRIBUTE_INDETERMINATE alignas (cmsghdr)
+            byte control[CMSG_SPACE (sizeof (in6_pktinfo)) + CMSG_SPACE (sizeof (int)) + CMSG_SPACE (kErrorSize)];
+        iovec    iov{quoted.data (), quoted.size ()};
+        msghdr   m{};
         m.msg_iov        = &iov;
         m.msg_iovlen     = 1;
         m.msg_control    = control;

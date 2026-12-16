@@ -308,7 +308,7 @@ SearchResponder::SearchResponder (const Iterable<Advertisement>& advertisements,
                     for (ConnectionlessSocket::Ptr s : readyChecker.WaitQuietlyUntil (nextDue)) {
                         SocketAddress                              from;
                         optional<ConnectionlessSocket::PacketInfo> arrived;
-                        byte                                       buf[4 * 1024]; // not sure of max packet size
+                        Stroika_ATTRIBUTE_INDETERMINATE byte       buf[4 * 1024]; // not sure of max packet size
                         size_t                                     nBytesRead = s.ReceiveFrom (buf, 0, &from, &arrived).size ();
                         Assert (nBytesRead <= std::size (buf));
                         for (const Answer_& a : Answers_ (span{buf, nBytesRead}, advertisements, location, s, from, arrived, listeningOn)) {

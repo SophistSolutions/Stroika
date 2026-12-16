@@ -895,9 +895,9 @@ SystemConfiguration::ComputerNames Common::GetSystemConfiguration_ComputerNames 
     ComputerNames result;
 #if qStroika_Platform_POSIX
 #if defined(HOST_NAME_MAX)
-    char nameBuf[HOST_NAME_MAX + 1]; // size from http://man7.org/linux/man-pages/man2/gethostname.2.html
+    Stroika_ATTRIBUTE_INDETERMINATE char nameBuf[HOST_NAME_MAX + 1]; // size from http://man7.org/linux/man-pages/man2/gethostname.2.html
 #else
-    char nameBuf[1024]; // Mac XCode 11 doesn't define HOST_NAME_MAX
+    Stroika_ATTRIBUTE_INDETERMINATE char nameBuf[1024]; // Mac XCode 11 doesn't define HOST_NAME_MAX
 #endif
     Execution::ThrowPOSIXErrNoIfNegative (::gethostname (nameBuf, std::size (nameBuf)));
     nameBuf[std::size (nameBuf) - 1] = '\0'; // http://linux.die.net/man/2/gethostname says not necessarily nul-terminated

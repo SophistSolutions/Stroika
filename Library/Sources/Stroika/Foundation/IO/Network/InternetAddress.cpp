@@ -38,9 +38,9 @@ namespace {
     int inet_pton (int af, const char* src, void* dst)
     {
         IO::Network::Platform::Windows::WinSock::AssureStarted ();
-        struct sockaddr_storage ss{};
-        int                     size = sizeof (ss);
-        wchar_t                 src_copy[INET6_ADDRSTRLEN + 1]; // stupid non-const API
+        struct sockaddr_storage                 ss{};
+        int                                     size = sizeof (ss);
+        Stroika_ATTRIBUTE_INDETERMINATE wchar_t src_copy[INET6_ADDRSTRLEN + 1]; // stupid non-const API
         {
             const char* si = src;
             for (; *si != '\0'; ++si) {

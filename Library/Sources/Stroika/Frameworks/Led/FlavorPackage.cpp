@@ -183,7 +183,7 @@ bool FlavorPackageInternalizer::InternalizeFlavor_FILE (ReaderFlavorPackage& fla
         }
         Led_ClipFormat suggestedClipFormat = kBadClipFormat; // no guess - examine text later
 #else
-        char realFileName[1000]; // use MAX_PATH? ??? NO - GET REAL SIZE !!! X-TMP-HACK-LGP991213
+        Stroika_ATTRIBUTE_INDETERMINATE char realFileName[1000]; // use MAX_PATH? ??? NO - GET REAL SIZE !!! X-TMP-HACK-LGP991213
         realFileName[0]                    = '\0';
         Led_ClipFormat suggestedClipFormat = kBadClipFormat; // no guess - examine text later
 #endif
@@ -219,10 +219,10 @@ void FlavorPackageInternalizer::InternalizeFlavor_FILEGuessFormatsFromName (file
 {
 #if qStroika_Platform_Windows
     if (suggestedClipFormat != nullptr and *suggestedClipFormat == kBadClipFormat) {
-        TCHAR drive[_MAX_DRIVE];
-        TCHAR dir[_MAX_DIR];
-        TCHAR fname[_MAX_FNAME];
-        TCHAR ext[_MAX_EXT];
+        TCHAR                                 drive[_MAX_DRIVE];
+        Stroika_ATTRIBUTE_INDETERMINATE TCHAR dir[_MAX_DIR];
+        Stroika_ATTRIBUTE_INDETERMINATE TCHAR fname[_MAX_FNAME];
+        Stroika_ATTRIBUTE_INDETERMINATE TCHAR ext[_MAX_EXT];
         ::_tsplitpath_s (fileName.native ().c_str (), drive, dir, fname, ext);
         if (::_tcsicmp (ext, Led_SDK_TCHAROF (".txt")) == 0) {
             *suggestedClipFormat = kTEXTClipFormat;

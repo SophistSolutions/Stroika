@@ -521,9 +521,9 @@ Again:
             if (GetSrcStream ().current_offset () < 1024) {
                 size_t curPos = GetSrcStream ().current_offset ();
                 ScanTilAfterHTMLThingy (eTag);
-                string tmp = GrabString (curPos);
-                char   tagBuf[1024];
-                bool   isStartTag = true;
+                string                               tmp = GrabString (curPos);
+                Stroika_ATTRIBUTE_INDETERMINATE char tagBuf[1024];
+                bool                                 isStartTag = true;
                 ExtractHTMLTagIntoTagNameBuf (tmp.c_str (), tmp.length (), tagBuf, sizeof (tagBuf), &isStartTag);
                 if (isStartTag and (::strcmp (tagBuf, "html") == 0 or ::strcmp (tagBuf, "!doctype") == 0 or
                                     ::strcmp (tagBuf, "title") == 0 or ::strcmp (tagBuf, "head") == 0 or ::strcmp (tagBuf, "body") == 0)) {
@@ -786,8 +786,8 @@ void StyledTextIOReader_HTML::HandleHTMLThingy_Tag (const char* text, size_t nBy
 {
     RequireNotNull (text);
 
-    char tagBuf[1024];
-    bool isStartTag = true;
+    Stroika_ATTRIBUTE_INDETERMINATE char tagBuf[1024];
+    bool                                 isStartTag = true;
 
     ExtractHTMLTagIntoTagNameBuf (text, nBytes, tagBuf, sizeof (tagBuf), &isStartTag);
 
@@ -2352,10 +2352,10 @@ bool StyledTextIOWriter_HTML::IsTagOnStack (WriterContext& writerContext, const 
 
 static inline string PrintColorString (Color color)
 {
-    unsigned short red    = color.GetRed () >> 8;
-    unsigned short greeen = color.GetGreen () >> 8;
-    unsigned short blue   = color.GetBlue () >> 8;
-    char           buf[1024];
+    unsigned short                       red    = color.GetRed () >> 8;
+    unsigned short                       greeen = color.GetGreen () >> 8;
+    unsigned short                       blue   = color.GetBlue () >> 8;
+    Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
     buf[0]        = '"';
     buf[1]        = NumToHexChar_ (red >> 4);
     buf[2]        = NumToHexChar_ (red % 16);
@@ -2414,8 +2414,8 @@ void StyledTextIOWriter_HTML::EmitBodyFontInfoChange (WriterContext& writerConte
     }
     else {
         if (not IsTagOnStack (writerContext, "span")) {
-            char   sprintfBuffer[1024];
-            string cssInfo = "style=\"";
+            Stroika_ATTRIBUTE_INDETERMINATE char sprintfBuffer[1024];
+            string                               cssInfo = "style=\"";
             cssInfo += "font-family: '" + String::FromSDKString (newOne.GetFontName ()).AsNarrowSDKString () + "'; ";
             cssInfo += (snprintf (sprintfBuffer, std::size (sprintfBuffer), "font-size: %dpt; ", newOne.GetPointSize ()), sprintfBuffer);
             cssInfo += "color: " + PrintColorString (newOne.GetTextColor ());
@@ -2481,7 +2481,7 @@ string StyledTextIOWriter_HTML::MapOutputTextFromWString (const wstring& text)
             result.append (&c, 1);
         }
         else {
-            char buf[1024];
+            Stroika_ATTRIBUTE_INDETERMINATE char buf[1024];
             (void)snprintf (buf, std::size (buf), "&#%d;", static_cast<unsigned int> (*i));
             result += buf;
         }

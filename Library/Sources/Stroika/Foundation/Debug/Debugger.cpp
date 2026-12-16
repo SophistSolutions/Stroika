@@ -37,8 +37,8 @@ namespace {
     // From https://stackoverflow.com/questions/3596781/how-to-detect-if-the-current-process-is-being-run-by-gdb
     bool DebuggerIsAttached_ ()
     {
-        char    buf[4096];
-        ssize_t num_read;
+        Stroika_ATTRIBUTE_INDETERMINATE char buf[4096];
+        ssize_t                              num_read;
         {
             const int status_fd = ::open ("/proc/self/status", O_RDONLY);
             if (status_fd == -1)

@@ -154,8 +154,8 @@ namespace {
     };
     RawName_ GetNameInfo_ (const sockaddr_storage& sa, socklen_t saLength)
     {
-        char hbuf[NI_MAXHOST];
-        int  flags = NI_NAMEREQD;
+        Stroika_ATTRIBUTE_INDETERMINATE char hbuf[NI_MAXHOST];
+        int                                  flags = NI_NAMEREQD;
 #if defined(NI_IDN)
         flags |= NI_IDN;
 #endif
