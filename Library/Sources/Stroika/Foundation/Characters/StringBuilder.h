@@ -359,6 +359,21 @@ namespace Stroika::Foundation::Characters {
     private:
         Memory::InlineBuffer<BufferElementType, kInlineBufferSize> fData_{}; // not nul-terminated
 
+    private:
+        /*
+         *  Only meaningful when BufferElementType is char8_t, where ASCII text is stored as is (and so a String can be made from
+         *  it without examining it again). True means everything in fData_ is known to be ASCII; false means it is, or may be,
+         *  something else (set false by appending what is not known to be ASCII, and true again only by clear ()).
+         */
+        bool fKnownAllASCII_{true};
+
+    private:
+        /*
+         *  Appends characters the caller knows are all ASCII, without examining them.
+         */
+        nonvirtual void AppendKnownASCII_ (span<const ASCII> s);
+        nonvirtual void NoteMaybeNotASCII_ () noexcept;
+
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
         [[deprecated ("Since Stroika v3.0d1, use span{} argument")]] StringBuilder (const wchar_t* start, const wchar_t* end)

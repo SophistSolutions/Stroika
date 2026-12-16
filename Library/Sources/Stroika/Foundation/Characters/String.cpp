@@ -792,6 +792,14 @@ inline auto String::mk_nocheck_ (span<const CHAR_T> s) -> shared_ptr<_IRep>
     return MakeSharedPtr<DynamicallyAllocatedString::Rep<CHAR_T>> (s);
 }
 
+String String::mkFromKnownASCII_ (span<const ASCII> s)
+{
+    if (s.empty ()) {
+        return String{mkEmpty_ ()};
+    }
+    return String{mk_nocheck_ (s)};
+}
+
 template <>
 auto String::mk_ (basic_string<char>&& s) -> shared_ptr<_IRep>
 {

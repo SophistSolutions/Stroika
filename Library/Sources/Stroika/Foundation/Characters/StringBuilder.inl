@@ -51,6 +51,9 @@ namespace Stroika::Foundation::Characters {
             if constexpr (same_as<CHAR_T, BufferElementType> or (same_as<BufferElementType, char8_t> and same_as<CHAR_T, ASCII>) or
                           (sizeof (CHAR_T) == sizeof (BufferElementType) and (same_as<CHAR_T, wchar_t> or same_as<BufferElementType, wchar_t>))) {
                 // easy case - just resize buffer, and copy data in
+                if constexpr (not same_as<CHAR_T, ASCII>) {
+                    NoteMaybeNotASCII_ (); // copied without looking at it
+                }
                 size_t i = fData_.size ();
                 fData_.GrowToSize_uninitialized (i + spanSize);
                 if constexpr (same_as<CHAR_T, BufferElementType>) {
@@ -58,6 +61,54 @@ namespace Stroika::Foundation::Characters {
                 }
                 else {
                     Memory::CopyBytes (Memory::SpanBytesCast<span<const BufferElementType>> (s), span<BufferElementType>{fData_}.subspan (i));
+                }
+            }
+            else if constexpr (same_as<BufferElementType, char8_t>) {
+                //
+                // Transcoding to UTF-8: the source is ASCII until proven otherwise, and ASCII is its own UTF-8. So narrow each character
+                // straight into the buffer, noting as we go if any was not ASCII - one pass, which a compiler can vectorize when the
+                // characters are checked a block at a time - and only from the first character that is not ASCII use the general
+                // (slow) conversion.
+                //
+                auto characterCode = [] (CHAR_T c) -> char32_t {
+                    if constexpr (same_as<CHAR_T, Character>) {
+                        return c.GetCharacterCode ();
+                    }
+                    else {
+                        return static_cast<char32_t> (static_cast<make_unsigned_t<CHAR_T>> (c));
+                    }
+                };
+                constexpr size_t kBlockSize_ = 32;
+
+                size_t oldSize = fData_.size ();
+                fData_.GrowToSize_uninitialized (oldSize + spanSize);
+                BufferElementType* dst            = fData_.data () + oldSize;
+                size_t             nCopiedAsASCII = 0;
+                for (; nCopiedAsASCII + kBlockSize_ <= spanSize; nCopiedAsASCII += kBlockSize_) {
+                    char32_t anyBitsAboveASCII = 0;
+                    for (size_t j = nCopiedAsASCII; j < nCopiedAsASCII + kBlockSize_; ++j) {
+                        char32_t c = characterCode (s[j]);
+                        dst[j]     = static_cast<BufferElementType> (c);
+                        anyBitsAboveASCII |= c;
+                    }
+                    if (anyBitsAboveASCII > 0x7f) [[unlikely]] {
+                        break; // the scalar loop below finds which
+                    }
+                }
+                for (; nCopiedAsASCII < spanSize; ++nCopiedAsASCII) {
+                    char32_t c = characterCode (s[nCopiedAsASCII]);
+                    if (c > 0x7f) [[unlikely]] {
+                        break;
+                    }
+                    dst[nCopiedAsASCII] = static_cast<BufferElementType> (c);
+                }
+                if (nCopiedAsASCII != spanSize) [[unlikely]] {
+                    fData_.resize (oldSize + nCopiedAsASCII); // drop the rest (and the part of the block copied past the first non-ASCII)
+                    NoteMaybeNotASCII_ ();
+                    auto                                   hardWaySpan = s.subspan (nCopiedAsASCII);
+                    Memory::StackBuffer<BufferElementType> buf{Memory::eUninitialized,
+                                                               UTFConvert::ComputeTargetBufferSize<BufferElementType> (hardWaySpan)};
+                    Append (UTFConvert::kThe.ConvertSpan (hardWaySpan, span{buf}));
                 }
             }
             else {
@@ -100,6 +151,25 @@ namespace Stroika::Foundation::Characters {
         }
     }
     template <typename OPTIONS>
+    inline void StringBuilder<OPTIONS>::AppendKnownASCII_ (span<const ASCII> s)
+    {
+        if constexpr (same_as<BufferElementType, char8_t>) {
+            size_t i = fData_.size ();
+            fData_.GrowToSize_uninitialized (i + s.size ());
+            Memory::CopyBytes (Memory::SpanBytesCast<span<const BufferElementType>> (s), span<BufferElementType>{fData_}.subspan (i));
+        }
+        else {
+            Append (s);
+        }
+    }
+    template <typename OPTIONS>
+    inline void StringBuilder<OPTIONS>::NoteMaybeNotASCII_ () noexcept
+    {
+        if constexpr (same_as<BufferElementType, char8_t>) {
+            fKnownAllASCII_ = false;
+        }
+    }
+    template <typename OPTIONS>
     template <IUNICODECanUnambiguouslyConvertFrom CHAR_T>
     inline void StringBuilder<OPTIONS>::Append (span<CHAR_T> s)
     {
@@ -134,6 +204,12 @@ namespace Stroika::Foundation::Characters {
     template <typename OPTIONS>
     inline void StringBuilder<OPTIONS>::Append (const String& s)
     {
+        if constexpr (same_as<BufferElementType, char8_t>) {
+            if (optional<span<const ASCII>> ascii = s.template PeekData<ASCII> ()) {
+                AppendKnownASCII_ (*ascii); // PeekData<ASCII> promises it is all ASCII
+                return;
+            }
+        }
         Memory::StackBuffer<BufferElementType> ignored; // could use char8_t maybe here - optimizing for ASCII case or BufferElementType
         span<const BufferElementType>          p = s.GetData (&ignored);
         if (not p.empty ()) {
@@ -261,18 +337,24 @@ namespace Stroika::Foundation::Characters {
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fAssertExternallySynchronized_};
         Require (sz <= this->size ());
-        fData_.resize (sz);
+        fData_.resize (sz); // a prefix of ASCII text is ASCII, so fKnownAllASCII_ stays right
     }
     template <typename OPTIONS>
     inline void StringBuilder<OPTIONS>::clear () noexcept
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fAssertExternallySynchronized_};
         fData_.resize (0);
+        fKnownAllASCII_ = true;
     }
     template <typename OPTIONS>
     inline String StringBuilder<OPTIONS>::str () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fAssertExternallySynchronized_};
+        if constexpr (same_as<BufferElementType, char8_t>) {
+            if (fKnownAllASCII_) {
+                return String::mkFromKnownASCII_ (span<const ASCII>{reinterpret_cast<const ASCII*> (fData_.data ()), fData_.size ()});
+            }
+        }
         return String{span{fData_}};
     }
     template <typename OPTIONS>
@@ -342,6 +424,7 @@ namespace Stroika::Foundation::Characters {
     inline auto StringBuilder<OPTIONS>::data () -> span<BufferElementType>
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fAssertExternallySynchronized_}; // doesn't do much good bit a little
+        NoteMaybeNotASCII_ (); // the caller may store anything through the span
         return span{fData_.data (), fData_.size ()};
     }
     template <typename OPTIONS>

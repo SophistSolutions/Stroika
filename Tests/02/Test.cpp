@@ -1723,6 +1723,112 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Characters, StringBuilder_AppendASCIIThenNotThenClearThenASCIIAgain_)
+    {
+        Debug::TraceContextBumper ctx{"StringBuilder_AppendASCIIThenNotThenClearThenASCIIAgain_"};
+        // texts of lengths that put the first non-ASCII character in many positions of the blocks an Append copies at a time
+        auto check = []<typename CHAR_T> (const basic_string<CHAR_T>& ascii, const basic_string<CHAR_T>& nonASCIISuffix) {
+            for (size_t nAscii : {0u, 1u, 5u, 31u, 32u, 33u, 63u, 64u, 65u, 100u, 200u}) {
+                basic_string<CHAR_T> a;
+                for (size_t i = 0; i < nAscii; ++i) {
+                    a += ascii[i % ascii.size ()];
+                }
+                basic_string<CHAR_T> mixed = a + nonASCIISuffix + a;
+                String               expectedA{a}; // for these types String{} must agree with what the builder makes
+                String               expectedMixed{mixed};
+                StringBuilder        sb;
+                sb.Append (span<const CHAR_T>{a});
+                EXPECT_EQ (sb.As<String> (), expectedA);
+                EXPECT_EQ (sb.size (), a.size ());
+                sb.Append (span<const CHAR_T>{a});
+                EXPECT_EQ (sb.As<String> (), expectedA + expectedA);
+                sb.clear ();
+                EXPECT_EQ (sb.As<String> (), String{});
+                sb.Append (span<const CHAR_T>{mixed});
+                EXPECT_EQ (sb.As<String> (), expectedMixed);
+                EXPECT_EQ (sb.str (), expectedMixed);
+                sb.Append (span<const CHAR_T>{a});
+                EXPECT_EQ (sb.As<String> (), expectedMixed + expectedA);
+                sb.clear (); // not ASCII was seen, but clear () forgets
+                sb.Append (span<const CHAR_T>{a});
+                EXPECT_EQ (sb.As<String> (), expectedA);
+                EXPECT_EQ (sb.As<u8string> (), expectedA.As<u8string> ());
+                sb = expectedMixed; // operator= clears, then appends
+                EXPECT_EQ (sb.As<String> (), expectedMixed);
+                sb = expectedA;
+                EXPECT_EQ (sb.As<String> (), expectedA);
+                sb.Append (expectedMixed);
+                EXPECT_EQ (sb.As<String> (), expectedA + expectedMixed);
+                sb = a.empty () ? String{} : expectedA;
+                sb.Append (expectedA);
+                EXPECT_EQ (sb.As<String> (), expectedA + (a.empty () ? String{} : expectedA));
+            }
+        };
+        check (wstring{L"0123456789 abcdefghij"}, wstring{L"\u00e9\u20ac"});
+        check (wstring{L"0123456789 abcdefghij"}, wstring{L"\u00e9"});
+        check (u16string{u"0123456789 abcdefghij"}, u16string{u"\u00e9\u20ac"});
+        check (u16string{u"0123456789 abcdefghij"}, u16string{u"\U0001f600"}); // surrogate pair
+        check (u32string{U"0123456789 abcdefghij"}, u32string{U"\u00e9\u20ac"});
+        check (u32string{U"0123456789 abcdefghij"}, u32string{U"\U0001f600"});
+        check (u8string{u8"0123456789 abcdefghij"}, u8string{u8"\u00e9\u20ac"});
+        {
+            // char (ASCII) input must be ASCII: appended, and still fine after non-ASCII text, and after clear ()
+            StringBuilder sb;
+            sb << "abc"sv;
+            EXPECT_EQ (sb.As<String> (), "abc");
+            sb << L"\u00e9";
+            sb << "def"sv;
+            EXPECT_EQ (sb.As<String> (), String{L"abc\u00e9def"});
+            sb.clear ();
+            sb << "xyz";
+            EXPECT_EQ (sb.As<String> (), "xyz");
+            sb << 'q';
+            EXPECT_EQ (sb.As<String> (), "xyzq");
+        }
+        {
+            // Character, one at a time and as a span
+            StringBuilder sb;
+            sb.Append (Character{'a'});
+            EXPECT_EQ (sb.As<String> (), "a");
+            sb.Append (Character{static_cast<char32_t> (0x20ac)});
+            EXPECT_EQ (sb.As<String> (), String{L"a\u20ac"});
+            sb.clear ();
+            Character cs[40];
+            for (auto& c : cs) {
+                c = Character{'z'};
+            }
+            sb.Append (span<const Character>{cs});
+            EXPECT_EQ (sb.As<String> (), String{string (40, 'z')});
+            cs[35] = Character{static_cast<char32_t> (0xe9)};
+            sb.clear ();
+            sb.Append (span<const Character>{cs});
+            EXPECT_EQ (sb.size (), 40u);
+            EXPECT_EQ (sb.As<String> ().length (), 40u);
+            EXPECT_EQ (sb.As<String> ()[35], Character{static_cast<char32_t> (0xe9)});
+            EXPECT_EQ (sb.As<String> ()[36], Character{'z'});
+        }
+        {
+            // text written through data () is not assumed to be ASCII
+            StringBuilder sb{"abc"};
+            auto          d = sb.data ();
+            d[1]            = static_cast<char8_t> (0xc3);
+            d[2]            = static_cast<char8_t> (0xa9);
+            EXPECT_EQ (sb.As<String> (), String{L"a\u00e9"});
+        }
+        {
+            // the other buffer types take the same appends
+            StringBuilder<StringBuilderSupport::Options<char32_t>> sb;
+            sb << L"abc";
+            sb << L"\u00e9";
+            EXPECT_EQ (sb.As<String> (), String{L"abc\u00e9"});
+            sb.clear ();
+            sb << L"abc";
+            EXPECT_EQ (sb.As<String> (), "abc");
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Characters, Append_)
     {
         Debug::TraceContextBumper ctx{"Append_"};

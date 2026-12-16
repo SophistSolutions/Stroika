@@ -59,6 +59,9 @@ namespace Stroika::Foundation::Containers {
 
 namespace Stroika::Foundation::Characters {
 
+    template <typename OPTIONS>
+    class StringBuilder; // friend of String
+
     /*
      *  \brief On Windows, affects the behavior of String::As<filesystem::path> ()
      * 
@@ -1585,6 +1588,15 @@ namespace Stroika::Foundation::Characters {
         template <typename CHAR_T>
         static shared_ptr<_IRep> mk_nocheck_ (span<const CHAR_T> s)
             requires (same_as<CHAR_T, ASCII> or same_as<CHAR_T, Latin1> or same_as<CHAR_T, char16_t> or same_as<CHAR_T, char32_t>);
+
+    private:
+        /*
+         *  Make a String from characters the caller already knows are all ASCII (checked only by assertion, in Debug builds) -
+         *  as mk_nocheck_ does, but for a caller outside String: StringBuilder, which tracks whether what it holds is ASCII.
+         */
+        static String mkFromKnownASCII_ (span<const ASCII> s);
+        template <typename OPTIONS>
+        friend class StringBuilder;
 
     private:
         template <unsigned_integral T>
