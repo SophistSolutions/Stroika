@@ -177,35 +177,6 @@ jobs:
             done
             apt-get autoremove -qq -y || true
             apt-get clean -qq -y || true
-      - name: Save space (Before Start of Builds)
-        shell: "bash"
-        if: always()
-        env:
-          DEBIAN_FRONTEND: noninteractive
-          APT_REMOVE_PACKAGES: ${{ join(matrix.extra_apt_remove_packages, ' ') }}
-        run: |
-          echo "Before cleanup:" ; df -h
-          df
-          apt-get remove -y clang-*-doc clang-*-examples || true
-          apt-get remove -y manpages* || true
-          apt-get autoremove -y || true
-          apt-get clean || true
-          npm cache clean --force || true
-          rm -rf Archive License.txt
-
-          # Keep this hack around in case I discover a way to make it work, but for now it doesn't due to how layers work in docker images --LGP 2025-12-12
-          echo "extra_apt_remove_packages=\"${APT_REMOVE_PACKAGES}\""
-          if [[ -z "$APT_REMOVE_PACKAGES" ]] ; then
-            echo "matrix.extra_apt_remove_packages is empty."
-          else
-            for package in $APT_REMOVE_PACKAGES; do
-              echo "apt-get remove -y $package"
-              apt-get remove -y "$package" || true
-            done
-            apt-get autoremove -y || true
-          fi
-
-          echo "After cleanup:" ; df -h
       # Conan's cache (Building-Stroika.md, "Conan's cache") from this job's last run, so the third-party components it built
       # are not built again - kept in the checkout (.conan-home), where both the steps (in the container) and the cache
       # actions find it: each matrix entry's own (named for its displayTargetName: a package is built for one configuration,
