@@ -120,7 +120,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
                 if (auto rl = fRealIn_.RemainingLength ()) {
-                    return MapOffsetFromReal2Mine_ (*rl);
+                    return (fBufferOfAllReadDataSoFar_.size () - fSeekOffset_) + *rl; // what is buffered ahead of us, plus what the source has left
                 }
                 return nullopt;
             }
@@ -181,13 +181,6 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     return result;
                 }
                 return nullopt;
-            }
-
-        private:
-            nonvirtual SeekOffsetType MapOffsetFromReal2Mine_ (SeekOffsetType so) const
-            {
-                return static_cast<SeekOffsetType> (static_cast<SignedSeekOffsetType> (so) + static_cast<SignedSeekOffsetType> (fRealIn_.GetOffset ()) -
-                                                    static_cast<SignedSeekOffsetType> (fSeekOffset_));
             }
 
         private:

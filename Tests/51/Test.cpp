@@ -1059,6 +1059,85 @@ namespace {
 }
 
 namespace {
+    // an unseekable source that knows how much is left of it; its offsets count from 0 at its start
+    template <typename ELEMENT_TYPE>
+    class UnSeekableKnownLengthRep_ : public InputStream::IRep<ELEMENT_TYPE> {
+    public:
+        UnSeekableKnownLengthRep_ (span<const ELEMENT_TYPE> data)
+            : fData_{data}
+        {
+        }
+        virtual bool IsSeekable () const override
+        {
+            return false;
+        }
+        virtual void CloseRead () override
+        {
+            fOpen_ = false;
+        }
+        virtual bool IsOpenRead () const override
+        {
+            return fOpen_;
+        }
+        virtual SeekOffsetType GetReadOffset () const override
+        {
+            return fOffset_;
+        }
+        virtual optional<size_t> AvailableToRead () override
+        {
+            return fData_.size () - fOffset_;
+        }
+        virtual optional<SeekOffsetType> RemainingLength () override
+        {
+            return fData_.size () - fOffset_;
+        }
+        virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling) override
+        {
+            size_t n = min (intoBuffer.size (), fData_.size () - static_cast<size_t> (fOffset_));
+            Memory::CopySpanData (fData_.subspan (static_cast<size_t> (fOffset_), n), intoBuffer);
+            fOffset_ += n;
+            return intoBuffer.subspan (0, n);
+        }
+
+    private:
+        span<const ELEMENT_TYPE> fData_;
+        SeekOffsetType           fOffset_{0};
+        bool                     fOpen_{true};
+    };
+
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverUnSeekable_RemainingLengthCountsFromWrapPoint_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverUnSeekable_RemainingLengthCountsFromWrapPoint_"};
+        // Elements read from the source before it is wrapped are not part of the seekable stream: its offsets
+        // and RemainingLength () count from the wrap point.
+        InputStream::Ptr<byte> source{Memory::MakeSharedPtr<UnSeekableKnownLengthRep_<byte>> (as_bytes (span{kABCs_, kABCsLen_}))};
+        EXPECT_FALSE (source.IsSeekable ());
+        byte head[5];
+        EXPECT_EQ (source.ReadBlocking (span{head}).size (), sizeof (head));
+        InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (source, eSeekable);
+        EXPECT_TRUE (s.IsSeekable ());
+        constexpr size_t kLeft = kABCsLen_ - sizeof (head);
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_EQ (s.RemainingLength (), kLeft);
+        byte three[3];
+        EXPECT_EQ (s.ReadBlocking (span{three}).size (), sizeof (three));
+        EXPECT_EQ (s.GetOffset (), 3u);
+        EXPECT_EQ (s.RemainingLength (), kLeft - 3);
+        EXPECT_EQ (s.Seek (Whence::eFromEnd, 0), kLeft);
+        EXPECT_EQ (s.GetOffset (), kLeft);
+        EXPECT_EQ (s.RemainingLength (), 0u);
+        EXPECT_EQ (s.Seek (Whence::eFromEnd, -2), kLeft - 2);
+        optional<byte> b = s.ReadBlocking ();
+        ASSERT_TRUE (b.has_value ());
+        EXPECT_EQ (to_integer<char> (*b), 'y');
+        EXPECT_EQ (s.Seek (0), 0u); // the first element after the wrap point
+        b = s.ReadBlocking ();
+        ASSERT_TRUE (b.has_value ());
+        EXPECT_EQ (to_integer<char> (*b), 'f');
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, ToSeekableInputStream_SeekPastEnd_)
     {
         Debug::TraceContextBumper ctx{"ToSeekableInputStream_SeekPastEnd_"};
