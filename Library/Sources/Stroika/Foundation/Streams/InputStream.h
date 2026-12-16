@@ -300,6 +300,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          * 
          *        But for a disk file, you MIGHT (not always - like unix special files) know the length of the file. This is for that case.
          *
+         *  \note If it throws, the stream's offset may have moved: a stream may find its end by seeking there and back (a file
+         *        does), and a failure part way leaves the offset wherever it was then.
+         *
          *  \pre IsOpen ()
          */
         nonvirtual optional<SeekOffsetType> RemainingLength () const;
@@ -693,6 +696,8 @@ namespace Stroika::Foundation::Streams::InputStream {
     public:
         /**
          *  \brief returns nullopt if not known (typical, and the default) - but sometimes it is known, and quite helpful)
+         *
+         *  \note May seek to find the end; if it throws, the offset may have moved (as Ptr::RemainingLength documents).
          */
         virtual optional<SeekOffsetType> RemainingLength ();
 
