@@ -308,7 +308,7 @@ namespace Stroika::Foundation::Streams::InputStream {
             while (n < sizeof (POD_TYPE)) {
                 auto ni = this->ReadBlocking (byteSpan.subspan (n, sizeof (POD_TYPE) - n)).size ();
                 if (ni == 0) {
-                    Execution::Throw (EOFException{true});
+                    Execution::Throw (EOFException{n == 0 ? eNothingRead : ePartialRead}); // n == 0: the stream was already at its end
                 }
                 n += ni;
             }

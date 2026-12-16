@@ -17,19 +17,38 @@
 namespace Stroika::Foundation::Streams {
 
     /**
+     *  \brief Whether a read that ended in EOFException got any of the elements it asked for
+     */
+    enum class EOFRead {
+        eNothingRead, ///< the stream ended before any of the elements asked for
+        ePartialRead, ///< some of the elements asked for were read, then the stream ended
+    };
+    using EOFRead::eNothingRead;
+    using EOFRead::ePartialRead;
+
+    /**
      *  \brief - the stream ended prematurely, so that the requested operation could not be completed.
      *
      *  This is NOT thrown when the data is not just available yet. This is thrown when the data is known to
      *  never be available.
+     *
+     *  \par Example Usage
+     *      \code
+     *          Execution::Throw (EOFException{ePartialRead}); // half a record read, then the stream ended
+     *      \endcode
      */
     class EOFException : public Execution::Exception<runtime_error> {
     private:
         using inherited = Execution::Exception<runtime_error>;
 
     public:
-        EOFException (bool partialReadCompleted = false);
+        EOFException (EOFRead read = eNothingRead);
+        [[deprecated ("Since Stroika v3.0d26 use EOFException{ePartialRead} for true, EOFException{} for false")]] EOFException (bool partialReadCompleted);
 
     public:
+        /**
+         *  \brief true iff constructed with ePartialRead
+         */
         nonvirtual bool GetPartialReadCompleted () const;
 
     public:

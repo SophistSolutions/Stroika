@@ -132,7 +132,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                     break;
                 case Z_BUF_ERROR:
                     if (_fDecompressing_ and isAtSrcEOF) {
-                        Execution::Throw (Streams::EOFException{true}); // source ended inside the compressed data
+                        Execution::Throw (Streams::EOFException{Streams::ePartialRead}); // source ended inside the compressed data
                     }
                     [[fallthrough]];
                 default:
@@ -144,7 +144,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 goto Again;
             }
             if (pulledOut == 0 and isAtSrcEOF and not _fAtEndOfZLibStream_ and _fDecompressing_) {
-                Execution::Throw (Streams::EOFException{true}); // source ended inside the compressed data
+                Execution::Throw (Streams::EOFException{Streams::ePartialRead}); // source ended inside the compressed data
             }
             return pulledOut;
         }

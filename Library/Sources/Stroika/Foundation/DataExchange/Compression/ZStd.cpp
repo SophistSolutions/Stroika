@@ -409,7 +409,7 @@ namespace {
                     }
                     else if (decompressResults.fConsumedInputBytes_ == 0) {
                         Assert (fInAtEOF_ and fInFrame_);
-                        Execution::Throw (Streams::EOFException{true}); // source ended inside a frame
+                        Execution::Throw (Streams::EOFException{Streams::ePartialRead}); // source ended inside a frame
                     }
                 }
             }

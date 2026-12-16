@@ -964,9 +964,18 @@ namespace {
             }
         }
         {
-            // not enough bytes for one record
-            InputStream::Ptr<byte> s = MemoryStream::New<byte> (as_bytes (span{kRecs_}).subspan (0, sizeof (Rec_) - 1));
-            EXPECT_THROW (s.ReadRaw<Rec_> (), EOFException);
+            // not enough bytes for one record: EOFException, saying whether any of the record was read
+            auto partialReadOf = [] (InputStream::Ptr<byte> s) -> optional<bool> {
+                try {
+                    (void)s.ReadRaw<Rec_> ();
+                }
+                catch (const EOFException& e) {
+                    return e.GetPartialReadCompleted ();
+                }
+                return nullopt; // did not throw
+            };
+            EXPECT_EQ (partialReadOf (MemoryStream::New<byte> (as_bytes (span{kRecs_}).subspan (0, sizeof (Rec_) - 1))), optional<bool>{true});
+            EXPECT_EQ (partialReadOf (MemoryStream::New<byte> ()), optional<bool>{false}); // at the end already: none of it
         }
         {
             // WriteRaw writes the bytes ReadRaw reads back: one record (its type named), then a span of them
