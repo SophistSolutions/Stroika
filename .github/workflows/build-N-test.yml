@@ -544,13 +544,17 @@ jobs:
         timeout-minutes: 120
         run: |
           docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make third-party-components
-      # as for Linux: the packages this run used
+      # as for Linux: the packages this run used - but not the tools Conan only downloads (strawberryperl, to build OpenSSL;
+      # WIX): fetching them again, when needed, costs about what restoring them does, and leaving them out keeps the caches
+      # under the repository's 10 GB (the third-party step copied them into Builds already)
       - name: Conan's cache, to save
         shell: "bash"
         run: |
           unused_for=$(( ($(date +%s) - CONAN_CACHE_RESTORED_AT) / 60 + 1 ))m
           docker exec buildContainer conan remove "*#*:*" --lru=$unused_for --confirm
           docker exec buildContainer conan remove "*#*" --lru=$unused_for --confirm
+          docker exec buildContainer conan remove "stroika-strawberryperl/*" --confirm
+          docker exec buildContainer conan remove "stroika-wix/*" --confirm
           docker exec buildContainer conan cache clean "*" --source --build --temp
       - name: Save Conan's cache
         uses: actions/cache/save@v6
