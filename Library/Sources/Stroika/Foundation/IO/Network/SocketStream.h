@@ -55,6 +55,9 @@ namespace Stroika::Foundation::IO::Network::SocketStream {
      *           InputStream::Ptr<byte>              in  = BufferedInputStream::New<byte> (socketStream);  // not important, but a good idea, to avoid excessive read/write calls
      *           OutputStream::Ptr<byte>             out = BufferedOutputStream::New<byte> (socketStream); // more important so we don't write multiple packets
      *      \endcode
+     *
+     *  \note Made eInternallySynchronized, the stream is full duplex: one thread can Write while another's Read waits for data.
+     *        Closing it (CloseRead, CloseWrite) waits for a Read or Write under way. @see InternallySynchronizedInputOutputStream::FullDuplexOptions
      */
     Ptr New (Execution::InternallySynchronized internallySynchronized, const ConnectionOrientedStreamSocket::Ptr& sd);
     Ptr New (const ConnectionOrientedStreamSocket::Ptr& sd);

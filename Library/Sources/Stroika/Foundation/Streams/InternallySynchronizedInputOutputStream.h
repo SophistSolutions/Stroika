@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <mutex>
+#include <variant>
 
 #include "Stroika/Foundation/Streams/InputOutputStream.h"
 
@@ -30,6 +31,26 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
          * "The InternallySynchronized stream wrappers", for the alternatives, and why not.
          */
         using MutexType = recursive_mutex;
+
+        /**
+         *  false: one lock serializes every call. A Read that waits for data holds it, so a Write from another thread waits
+         *  till that Read returns.
+         *
+         *  true (full duplex): the read side (Read, SeekRead, IsOpenRead, ...) and the write side (Write, Flush, IsOpenWrite,
+         *  ...) each have their own lock, so one thread can write while another's Read waits for data, as a socket allows.
+         *  Calls about the whole stream - CloseRead, CloseWrite (a rep's close may look at the other side) and IsSeekable -
+         *  take both locks. Only for a rep whose read side and write side share no other state, and do not call each other.
+         */
+        static constexpr bool kFullDuplex{false};
+    };
+
+    /**
+     *  \brief DefaultOptions, but full duplex - for a rep whose read and write sides are independent, as a socket's are
+     *
+     *  @see DefaultOptions::kFullDuplex
+     */
+    struct FullDuplexOptions : DefaultOptions {
+        static constexpr bool kFullDuplex{true};
     };
 
     /**

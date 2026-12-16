@@ -148,7 +148,8 @@ auto SocketStream::New (Execution::InternallySynchronized internallySynchronized
 {
     switch (internallySynchronized) {
         case Execution::eInternallySynchronized:
-            return InternallySynchronizedInputOutputStream::New<Rep_> ({}, sd);
+            // full duplex: a socket's reads and writes are independent, so one thread may write while another waits to read
+            return InternallySynchronizedInputOutputStream::New<Rep_> (InternallySynchronizedInputOutputStream::FullDuplexOptions{}, sd);
         case Execution::eNotKnownInternallySynchronized:
             return New (sd);
         default:

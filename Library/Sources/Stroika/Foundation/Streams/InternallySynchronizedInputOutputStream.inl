@@ -19,88 +19,114 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
             Rep_ (const Rep_&) = delete;
             virtual bool IsSeekable () const override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] BothSidesLock_ critSec = LockBothSides_ ();
                 return BASE_REP_TYPE::IsSeekable ();
             }
             virtual void CloseRead () override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] BothSidesLock_ critSec = LockBothSides_ ();
                 BASE_REP_TYPE::CloseRead ();
             }
             virtual bool IsOpenRead () const override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 return BASE_REP_TYPE::IsOpenRead ();
             }
             virtual SeekOffsetType GetReadOffset () const override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::GetReadOffset ();
             }
             virtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::SeekRead (whence, offset);
             }
             virtual optional<size_t> AvailableToRead () override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::AvailableToRead ();
             }
             virtual optional<SeekOffsetType> RemainingLength () override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::RemainingLength ();
             }
             virtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::Read (intoBuffer, blockFlag);
             }
             virtual void CloseWrite () override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] BothSidesLock_ critSec = LockBothSides_ ();
                 BASE_REP_TYPE::CloseWrite ();
             }
             virtual bool IsOpenWrite () const override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{WriteSideMutex_ ()};
                 return BASE_REP_TYPE::IsOpenWrite ();
             }
             virtual SeekOffsetType GetWriteOffset () const override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{WriteSideMutex_ ()};
                 Require (IsOpenWrite ());
                 return BASE_REP_TYPE::GetWriteOffset ();
             }
             virtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{WriteSideMutex_ ()};
                 Require (IsOpenWrite ());
                 return BASE_REP_TYPE::SeekWrite (whence, offset);
             }
             virtual void Write (span<const ElementType> elts) override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{WriteSideMutex_ ()};
                 Require (IsOpenWrite ());
                 BASE_REP_TYPE::Write (elts);
             }
             virtual void Flush () override
             {
-                [[maybe_unused]] lock_guard critSec{fCriticalSection_};
+                [[maybe_unused]] lock_guard critSec{WriteSideMutex_ ()};
                 Require (IsOpenWrite ());
                 BASE_REP_TYPE::Flush ();
             }
 
         private:
-            // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid fCriticalSection_ out over the base rep
+            using MutexType_ = typename OPTIONS::MutexType;
+
+            // The lock for a call about the whole stream: (full duplex) both sides' mutexes, else the one
+            using BothSidesLock_ = conditional_t<OPTIONS::kFullDuplex, scoped_lock<MutexType_, MutexType_>, lock_guard<MutexType_>>;
+            BothSidesLock_ LockBothSides_ () const
+            {
+                if constexpr (OPTIONS::kFullDuplex) {
+                    return BothSidesLock_{fReadSideCriticalSection_, fWriteSideCriticalSection_};
+                }
+                else {
+                    return BothSidesLock_{fReadSideCriticalSection_};
+                }
+            }
+            // The mutex for a write-side call: (full duplex) the write side's own, else the read side's, which every call then locks
+            MutexType_& WriteSideMutex_ () const
+            {
+                if constexpr (OPTIONS::kFullDuplex) {
+                    return fWriteSideCriticalSection_;
+                }
+                else {
+                    return fReadSideCriticalSection_;
+                }
+            }
+
+        private:
+            // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid the mutex below out over the base rep
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY OPTIONS fOptions_;
-            mutable typename OPTIONS::MutexType                 fCriticalSection_;
+            mutable MutexType_ fReadSideCriticalSection_; // full duplex: the read side's; otherwise every call's
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY mutable conditional_t<OPTIONS::kFullDuplex, MutexType_, monostate> fWriteSideCriticalSection_; // full duplex: the write side's
         };
         template <typename ELEMENT_TYPE, typename OPTIONS>
         struct Rep2_ : InputOutputStream::IRep<ELEMENT_TYPE> {

@@ -205,6 +205,13 @@ Rejected, and why:
 A gap this design leaves: a special Ptr's extra methods (as above) are not locked on an internally synchronized
 stream - the wrapper cannot know them.
 
+The InputOutput wrapper takes one lock for every call by default, so a `Read` waiting for data holds it, and another
+thread's `Write` waits till that `Read` returns. A rep whose read and write sides share no state - a socket's - asks for
+`FullDuplexOptions`: each side then has its own lock, and the calls about the whole stream (`CloseRead`, `CloseWrite`,
+`IsSeekable`) take both, through `std::scoped_lock`, which cannot deadlock taking two. `SocketStream::New
+(eInternallySynchronized, ...)` does. It cannot be the default: the wrapper cannot tell whether a rep's two sides share
+state - a `MemoryStream`'s do.
+
 ### Threads and cancellation
 
 A Stroika thread can be canceled - aborted, by `Thread::Ptr::Abort ()` - which standard C++ offers only as a

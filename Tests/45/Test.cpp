@@ -1636,6 +1636,41 @@ namespace {
         auto moreData = textReader.ReadAll (); // fine, but will be empty
         EXPECT_TRUE (moreData.empty ());
     }
+    // An internally synchronized SocketStream is full duplex: a Write goes through while another thread's Read waits for data
+    GTEST_TEST (Foundation_IO_Network, SocketStreamInternallySynchronizedWritesWhileAReadWaits_)
+    {
+        Debug::TraceContextBumper ctx{"SocketStreamInternallySynchronizedWritesWhileAReadWaits_"};
+        using namespace IO::Network;
+        auto [mySocket, peerSocket]   = ConnectionOrientedStreamSocket::NewPair (SocketAddress::INET);
+        SocketStream::Ptr      s      = SocketStream::New (Execution::eInternallySynchronized, mySocket);
+        constexpr byte         kHi_[] = {byte{'h'}, byte{'i'}};
+        Execution::Thread::Ptr reader = Execution::Thread::New (
+            [&] () {
+                byte buf[1];
+                (void)s.ReadBlocking (span{buf}); // waits: the peer sends nothing till the write below is done
+            },
+            Execution::Thread::eAutoStart);
+        Execution::Sleep (250ms); // give the read time to start waiting
+        Execution::Thread::Ptr writer = Execution::Thread::New ([&] () { s.Write (span{kHi_}); }, Execution::Thread::eAutoStart);
+        try {
+            writer.WaitForDone (5s);
+        }
+        catch (...) {
+            ADD_FAILURE () << "the Write waited for the other thread's Read";
+        }
+        // the peer answers, so the read returns - and a write that waited for it then goes through
+        peerSocket.Write (span{kHi_});
+        reader.WaitForDone ();
+        writer.WaitForDone ();
+        // what the Write sent arrived
+        byte   got[2]{};
+        size_t n = 0;
+        while (n < size (got)) {
+            n += peerSocket.Read (span{got}.subspan (n)).size ();
+        }
+        EXPECT_EQ (got[0], byte{'h'});
+        EXPECT_EQ (got[1], byte{'i'});
+    }
 }
 
 namespace {
