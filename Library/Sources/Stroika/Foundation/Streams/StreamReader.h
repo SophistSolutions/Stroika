@@ -147,6 +147,8 @@ namespace Stroika::Foundation::Streams {
     public:
         /**
          *  \brief Logically the same as InputStream::Ptr<ELEMENT_TYPE>::Seek () - but without being 'synchronized' it maybe a different value than the underlying stream
+         *
+         *  An offset outside the stream throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
          */
         nonvirtual SeekOffsetType Seek (SeekOffsetType offset);
         nonvirtual SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset);

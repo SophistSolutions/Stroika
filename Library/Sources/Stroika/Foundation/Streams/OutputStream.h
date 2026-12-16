@@ -22,15 +22,6 @@
  *  TODO:
  *      @todo   https://github.com/SophistSolutions/Stroika/issues/1130 (STK-998) - support EWouldBlock on output stream writes (like we do for InputStream)
  * 
- *      @todo   Consider if Seek () past end of stream on writable stream should be
- *              allowed. Often - like in UNIX - this works - and you can then write there,
- *              and this creates a hole in the file read back as zeros.
- *
- *              Its easier to DISALLOW this now, and then lift the restriction, and later allow it,
- *              so since I'm unsure, disallow for now. This can always be simulated with an extra
- *              zero write, and it assuming no seek past EOF makes implementations simpler, and
- *              definition more consistent (read).
- *
  *      @todo   Add ability to SetEOF (); You can SEEK, but if you seek backwards, and start writing - that doesn't change EOF. EOF
  *              remains fixed as max written to. DODUCMNET THIS (for text and binary) - and provide a SetEOF() method
  *              (maybe just for seekable streams)? Maybe add rule that SetEOF () can only go backwards (shorten). Then call
@@ -72,9 +63,8 @@ namespace Stroika::Foundation::Streams::OutputStream {
      *          extended so that an exception (or extra method to ask about last write) could include information
      *          about partial writes, but for now - I don't see any reason.
      *
-     *  Note - when you Seek() away from the end of an output stream, and then write, you automatically
-     *  extend the stream to the point seeked to, and if you seek back (less) than the end and write, this overwrites
-     *  instead of inserting.
+     *  Note - writing at the end of an output stream extends it, and if you Seek () back from the end and write, this overwrites
+     *  instead of inserting. A Seek () past the end is refused (@see Stream.h, "Seeking").
      *
      *  Note - Write is sufficient to guarantee the data is written, but it may be buffered until you call
      *  the destructor on the OutputStream (last reference goes away) or until you call Flush ().
@@ -123,7 +113,8 @@ namespace Stroika::Foundation::Streams::OutputStream {
          * The new position, measured in bytes, is obtained by adding offset bytes to the position
          *  specified by whence.
          *
-         *  Seek () past the end of stream is NOT legal (may reconsider).
+         *  A Seek () to an offset before the start or past the end (the stream's length so far) throws range_error, leaving the offset
+         *  unchanged (@see Stream.h, "Seeking", for the rule every seekable stream follows).
          *
          *  Seek () returns the new resulting position (measured from the start of the stream - same as GetOffset).
          *
@@ -408,6 +399,10 @@ namespace Stroika::Foundation::Streams::OutputStream {
         virtual SeekOffsetType GetWriteOffset () const = 0;
 
     public:
+        /**
+         *  An offset outside the stream - before its start, or past its end - throws range_error, leaving the offset unchanged
+         *  (@see Stream.h, "Seeking", for the rule every override follows).
+         */
         virtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) = 0;
 
     public:

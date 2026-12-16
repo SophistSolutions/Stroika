@@ -317,13 +317,19 @@ namespace {
                 case eFromEnd: {
                     // @todo DECIDE IF SeekRead needs blockFlag???
                     // and fix/simplify code here!!! for blockflag
-                    Character c;
+                    SeekOffsetType origOffset = _fOffset;
+                    Character      c;
                     while (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable)) {
                         if (o->size () == 0) {
                             break; // read til EOF
                         }
                     }
-                    SeekTo_ (_fOffset + offset);
+                    Streams::SignedSeekOffsetType newOffset = static_cast<Streams::SignedSeekOffsetType> (_fOffset) + offset;
+                    if (newOffset < 0 or newOffset > static_cast<Streams::SignedSeekOffsetType> (_fOffset)) [[unlikely]] {
+                        SeekBackwardTo_ (origOffset);
+                        Throw (kException_);
+                    }
+                    SeekTo_ (static_cast<SeekOffsetType> (newOffset));
                 } break;
             }
             return _fOffset;
@@ -333,12 +339,14 @@ namespace {
         void SeekFowardTo_ (SeekOffsetType offset)
         {
             static const auto kException_ = range_error{"seek"};
+            SeekOffsetType    origOffset  = _fOffset;
             // easy - keep reading
             while (_fOffset < offset) {
                 Character c;
                 // @todo Seek may require NoDataAvailableHandling flag!!!
                 // @todo fix data missing logic... - need datanotavailhandling flag arg
                 if (auto o = Read (span{&c, 1}, NoDataAvailableHandling::eBlockIfNoDataAvailable); o && o->size () == 0) [[unlikely]] {
+                    SeekBackwardTo_ (origOffset); // the stream ends before offset: the characters read stay cached, the offset is as it was
                     Throw (kException_);
                 }
             }

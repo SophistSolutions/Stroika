@@ -263,7 +263,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          * The new position, measured in Stream element increments, is obtained by adding offset value to the position
          *  specified by whence.
          *
-         *  Seek () past the end of stream or before the start is legal (not assertion error) - but may result in an exception (possibly not until next read).
+         *  A Seek () to an offset before the start or past the end throws range_error, leaving the offset unchanged
+         *  (@see Stream.h, "Seeking", for the rule every seekable stream follows).
          *
          *  Seek () returns the new resulting position (measured from the start of the stream - same as GetOffset).
          *
@@ -668,6 +669,9 @@ namespace Stroika::Foundation::Streams::InputStream {
     public:
         /*
          *  \pre IsSeekable ()
+         *
+         *  An offset outside the stream - before its start, or past its end - throws range_error, leaving the offset unchanged
+         *  (@see Stream.h, "Seeking", for the rule every override follows).
          *
          *  \note this could have just be called 'Seek' but we want to be able to mix InputStream::IRep and OutputStream::IRep without conflict.
          * 

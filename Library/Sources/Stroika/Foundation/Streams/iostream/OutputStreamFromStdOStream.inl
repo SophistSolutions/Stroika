@@ -68,18 +68,30 @@ namespace Stroika::Foundation::Streams::iostream::OutputStreamFromStdOStream {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenWrite ());
                 Require (IsSeekable ());
+                auto*     buf     = fOriginalStreamRef_.rdbuf ();
+                streamoff current = buf->pubseekoff (0, ios_base::cur, ios_base::out);
+                streamoff end     = buf->pubseekoff (0, ios_base::end, ios_base::out);
+                if (current < 0 or end < 0) [[unlikely]] {
+                    static const Execution::Exception<runtime_error> kException_{"Failed to seek in ostream"sv};
+                    Execution::Throw (kException_);
+                }
+                streamoff target{};
                 switch (whence) {
                     case eFromStart:
-                        fOriginalStreamRef_.seekp (offset, ios::beg);
+                        target = offset;
                         break;
                     case eFromCurrent:
-                        fOriginalStreamRef_.seekp (offset, ios::cur);
+                        target = current + offset;
                         break;
                     case eFromEnd:
-                        fOriginalStreamRef_.seekp (offset, ios::end);
+                        target = end + offset;
                         break;
                 }
-                return fOriginalStreamRef_.tellp ();
+                if (target < 0 or target > end) [[unlikely]] {
+                    buf->pubseekpos (current, ios_base::out); // back where it was
+                    Execution::Throw (range_error{"seek"});
+                }
+                return static_cast<SeekOffsetType> (static_cast<streamoff> (buf->pubseekpos (target, ios_base::out)));
             }
             virtual void Write (span<const ELEMENT_TYPE> elts) override
             {

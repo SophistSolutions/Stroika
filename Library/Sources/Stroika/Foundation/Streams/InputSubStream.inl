@@ -79,9 +79,15 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                         effectiveRealTarget = static_cast<SignedSeekOffsetType> (fOffsetMine2Real_) + offset;
                         break;
                     case eFromEnd:
-                        // without a forced end, the end of the real stream is ours
-                        effectiveRealTarget =
-                            static_cast<SignedSeekOffsetType> (fForcedEndInReal_ ? *fForcedEndInReal_ : fRealIn_.Seek (eFromEnd, 0)) + offset;
+                        if (fForcedEndInReal_) {
+                            effectiveRealTarget = static_cast<SignedSeekOffsetType> (*fForcedEndInReal_) + offset;
+                        }
+                        else {
+                            // without a forced end, the end of the real stream is ours - and a Seek that throws leaves its offset alone
+                            SeekOffsetType realOffset = fRealIn_.GetOffset ();
+                            effectiveRealTarget       = static_cast<SignedSeekOffsetType> (fRealIn_.Seek (eFromEnd, 0)) + offset;
+                            fRealIn_.Seek (eFromStart, realOffset);
+                        }
                         break;
                     default:
                         effectiveRealTarget = 0; // silence warning
@@ -145,7 +151,7 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                 }
                 if (fForcedEndInReal_) {
                     if (offset > static_cast<SignedSeekOffsetType> (*fForcedEndInReal_)) [[unlikely]] {
-                        Execution::Throw (EOFException::kThe);
+                        Execution::Throw (range_error ("offset past end"));
                     }
                 }
             }

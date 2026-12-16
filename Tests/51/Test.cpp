@@ -5,6 +5,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstring>
+#include <functional>
 #include <iostream>
 #include <sstream>
 
@@ -12,11 +13,13 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/BufferedInputStream.h"
 #include "Stroika/Foundation/Streams/BufferedOutputStream.h"
 #include "Stroika/Foundation/Streams/Copy.h"
+#include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
 #include "Stroika/Foundation/Streams/InputSubStream.h"
 #include "Stroika/Foundation/Streams/IterableToInputStream.h"
 #include "Stroika/Foundation/Streams/LoggingInputOutputStream.h"
@@ -1242,6 +1245,165 @@ namespace {
         EXPECT_EQ (s.RemainingLength (), 0u);
         EXPECT_EQ (s.IsAtEOF (eDontBlock), optional<bool>{true});
     }
+}
+
+namespace {
+    /*
+     *  A seekable stream's offsets run from 0 to its length, the end included: a Seek to any of them succeeds, and a Seek to
+     *  one outside throws range_error - whatever the Whence - leaving the offset where it was.
+     */
+    template <typename STREAM>
+    void CheckSeekRule_ (STREAM& s, SeekOffsetType length)
+    {
+        const SignedSeekOffsetType len = static_cast<SignedSeekOffsetType> (length);
+        // the argument that, from offset 'cur', makes the offset 'target' (it may be outside the stream)
+        auto arg = [&] (Whence whence, SignedSeekOffsetType target, SignedSeekOffsetType cur) -> SignedSeekOffsetType {
+            switch (whence) {
+                case Whence::eFromStart:
+                    return target;
+                case Whence::eFromCurrent:
+                    return target - cur;
+                case Whence::eFromEnd:
+                    return target - len;
+            }
+            return 0;
+        };
+        for (Whence whence : {Whence::eFromStart, Whence::eFromCurrent, Whence::eFromEnd}) {
+            SCOPED_TRACE (whence == Whence::eFromStart ? "eFromStart" : whence == Whence::eFromCurrent ? "eFromCurrent" : "eFromEnd");
+            // inside, the start and the end themselves included
+            s.Seek (Whence::eFromStart, 1);
+            EXPECT_EQ (s.Seek (whence, arg (whence, len, 1)), length);
+            EXPECT_EQ (s.GetOffset (), length);
+            s.Seek (Whence::eFromStart, 1);
+            EXPECT_EQ (s.Seek (whence, arg (whence, 0, 1)), 0u);
+            EXPECT_EQ (s.GetOffset (), 0u);
+            s.Seek (Whence::eFromStart, 1);
+            EXPECT_EQ (s.Seek (whence, arg (whence, len - 1, 1)), length - 1);
+            // outside - from the middle, the start and the end
+            for (SignedSeekOffsetType from : {SignedSeekOffsetType{1}, SignedSeekOffsetType{0}, len}) {
+                s.Seek (Whence::eFromStart, from);
+                EXPECT_THROW (s.Seek (whence, arg (whence, len + 1, from)), range_error);
+                EXPECT_EQ (s.GetOffset (), static_cast<SeekOffsetType> (from));
+                EXPECT_THROW (s.Seek (whence, arg (whence, -1, from)), range_error);
+                EXPECT_EQ (s.GetOffset (), static_cast<SeekOffsetType> (from));
+            }
+        }
+    }
+
+    constexpr SeekOffsetType kSeekRuleLength_ = kABCsLen_;
+
+    InputStream::Ptr<byte> MemoryABCs_ ()
+    {
+        return MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+    }
+
+    struct SeekRuleRow_ {
+        const char*       fName;
+        function<void ()> fCheck;
+    };
+    const SeekRuleRow_ kSeekRuleRows_[] = {
+        {"MemoryStream_Input",
+         [] () {
+             auto s = MemoryABCs_ ();
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"MemoryStream_Output",
+         [] () {
+             MemoryStream::Ptr<byte> io = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+             OutputStream::Ptr<byte> s  = io;
+             s.Seek (Whence::eFromEnd, 0);
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"SharedMemoryStream_Input",
+         [] () {
+             SharedMemoryStream::Ptr<byte> io = SharedMemoryStream::New<byte> ();
+             io.Write (as_bytes (span{kABCs_, kABCsLen_}));
+             InputStream::Ptr<byte> s = io;
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"SharedMemoryStream_Output",
+         [] () {
+             SharedMemoryStream::Ptr<byte> io = SharedMemoryStream::New<byte> ();
+             io.Write (as_bytes (span{kABCs_, kABCsLen_}));
+             OutputStream::Ptr<byte> s = io;
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"ExternallyOwnedSpanInputStream",
+         [] () {
+             InputStream::Ptr<byte> s = ExternallyOwnedSpanInputStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"BLOB",
+         [] () {
+             InputStream::Ptr<byte> s = Memory::BLOB{as_bytes (span{kABCs_, kABCsLen_})}.As<InputStream::Ptr<byte>> ();
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"IterableToInputStream",
+         [] () {
+             InputStream::Ptr<Characters::Character> s = IterableToInputStream::New<Characters::Character> (Characters::String{kABCs_});
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"InputSubStream_WithEnd",
+         [] () {
+             InputStream::Ptr<byte> s = InputSubStream::New<byte> (MemoryABCs_ (), 2, 22);
+             CheckSeekRule_ (s, 20);
+         }},
+        {"InputSubStream_NoEnd",
+         [] () {
+             InputStream::Ptr<byte> s = InputSubStream::New<byte> (MemoryABCs_ (), 6, nullopt);
+             CheckSeekRule_ (s, 20);
+         }},
+        {"BufferedInputStream_OverSeekable",
+         [] () {
+             InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (MemoryABCs_ ());
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"BufferedInputStream_OverUnSeekable",
+         [] () {
+             stringstream backing{kABCs_};
+             InputStream::Ptr<byte> s = BufferedInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), eSeekable);
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"ToSeekableInputStream",
+         [] () {
+             stringstream           backing{kABCs_};
+             InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable));
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"StreamReader",
+         [] () {
+             InputStream::Ptr<byte> source = MemoryABCs_ ();
+             StreamReader<byte>     s{source};
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"BinaryToText_SeekableReader",
+         [] () {
+             InputStream::Ptr<Characters::Character> s = BinaryToText::Reader::New (MemoryABCs_ (), eSeekable);
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"InputStreamFromStdIStream",
+         [] () {
+             stringstream           backing{kABCs_};
+             InputStream::Ptr<byte> s = InputStreamFromStdIStream::New<byte> (backing, eSeekable);
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+        {"OutputStreamFromStdOStream",
+         [] () {
+             stringstream            backing;
+             OutputStream::Ptr<byte> s = OutputStreamFromStdOStream::New<byte> (backing);
+             s.Write (as_bytes (span{kABCs_, kABCsLen_}));
+             CheckSeekRule_ (s, kSeekRuleLength_);
+         }},
+    };
+
+    class SeekRule_ : public testing::TestWithParam<SeekRuleRow_> {};
+    TEST_P (SeekRule_, OutsideTheStreamThrowsRangeError_OffsetUnchanged_)
+    {
+        Debug::TraceContextBumper ctx{"SeekRule_"};
+        GetParam ().fCheck ();
+    }
+    INSTANTIATE_TEST_SUITE_P (Foundation_Streams, SeekRule_, testing::ValuesIn (kSeekRuleRows_),
+                              [] (const testing::TestParamInfo<SeekRuleRow_>& info) { return string{info.param.fName}; });
 }
 
 namespace {

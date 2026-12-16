@@ -206,24 +206,35 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (SeekOffsetType offset)
     {
-        Require (offset < static_cast<SeekOffsetType> (numeric_limits<SignedSeekOffsetType>::max ()));
+        if (offset > static_cast<SeekOffsetType> (numeric_limits<SignedSeekOffsetType>::max ())) [[unlikely]] {
+            Execution::Throw (range_error{"seek"}); // no stream is that long
+        }
         return Seek (Whence::eFromStart, static_cast<SignedSeekOffsetType> (offset));
     }
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (Whence whence, SignedSeekOffsetType offset)
     {
+        SignedSeekOffsetType target{};
         switch (whence) {
             case eFromCurrent:
-                fOffset_ += offset;
+                target = static_cast<SignedSeekOffsetType> (fOffset_) + offset;
                 break;
             case eFromStart:
-                fOffset_ = offset;
+                target = offset;
                 break;
             case eFromEnd:
-                fStrm_.Seek (eFromEnd, offset);
+                fStrm_.Seek (eFromEnd, offset); // throws, leaving this reader where it is, for an offset outside the stream
                 fOffset_ = fStrm_.GetOffset ();
-                break;
+                return fOffset_;
         }
+        if (target < 0) [[unlikely]] {
+            Execution::Throw (range_error{"seek"});
+        }
+        if (static_cast<SeekOffsetType> (target) > fFarthestReadInUnderlyingStream_) {
+            // beyond what this reader has read, the underlying stream says whether the target is in it (it throws if not)
+            fStrm_.Seek (eFromStart, target);
+        }
+        fOffset_ = static_cast<SeekOffsetType> (target);
         return fOffset_;
     }
     template <typename ELEMENT_TYPE>

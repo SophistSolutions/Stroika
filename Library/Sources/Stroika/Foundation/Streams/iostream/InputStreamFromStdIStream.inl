@@ -138,19 +138,31 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
                 Require (IsOpenRead ());
                 Require (IsSeekable ());
                 fOriginalStreamRef_.clear (); // in case we hit eof (causing fail) - eof gets cleared by seeking, but not failbit - it appears...--LGP 2024-02-11
+                // the streambuf's seeks, not seekg's: they say, with -1, that they could not seek (the stream's own state is no help)
+                auto*     buf     = fOriginalStreamRef_.rdbuf ();
+                streamoff current = buf->pubseekoff (0, ios_base::cur, ios_base::in);
+                streamoff end     = buf->pubseekoff (0, ios_base::end, ios_base::in);
+                if (current < 0 or end < 0) [[unlikely]] {
+                    static const Execution::Exception<runtime_error> kException_{"Failed to seek in istream"sv};
+                    Execution::Throw (kException_);
+                }
+                streamoff target{};
                 switch (whence) {
                     case eFromStart:
-                        fOriginalStreamRef_.seekg (offset, ios::beg);
+                        target = offset;
                         break;
                     case eFromCurrent:
-                        fOriginalStreamRef_.seekg (offset, ios::cur);
+                        target = current + offset;
                         break;
                     case eFromEnd:
-                        fOriginalStreamRef_.seekg (offset, ios::end);
+                        target = end + offset;
                         break;
                 }
-                // instead of tellg () - avoids issue with EOF where fail bit set???
-                return fOriginalStreamRef_.rdbuf ()->pubseekoff (0, ios_base::cur, ios_base::in);
+                if (target < 0 or target > end) [[unlikely]] {
+                    buf->pubseekpos (current, ios_base::in); // back where it was
+                    Execution::Throw (range_error{"seek"});
+                }
+                return static_cast<SeekOffsetType> (static_cast<streamoff> (buf->pubseekpos (target, ios_base::in)));
             }
 
         private:

@@ -119,6 +119,17 @@ namespace {
     }
 #endif
 
+    SeekOffsetType LSeek_ (int fd, SignedSeekOffsetType offset, int whence)
+    {
+#if qStroika_Platform_Linux
+        return static_cast<SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek64 (fd, offset, whence)));
+#elif qStroika_Platform_Windows
+        return static_cast<SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::_lseeki64 (fd, offset, whence)));
+#else
+        return static_cast<SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek (fd, offset, whence)));
+#endif
+    }
+
     class Rep_ : public InputStream::IRep<byte> {
     public:
         Rep_ ()            = delete;
@@ -229,9 +240,9 @@ namespace {
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fSeekable_ == eSeekable) {
-                auto saved = GetReadOffset ();
-                auto eof   = SeekRead (Whence::eFromEnd, 0);
-                SeekRead (eFromStart, saved);
+                SeekOffsetType saved = LSeek_ (fFD_, 0, SEEK_CUR);
+                SeekOffsetType eof   = LSeek_ (fFD_, 0, SEEK_END);
+                (void)LSeek_ (fFD_, static_cast<SignedSeekOffsetType> (saved), SEEK_SET);
                 Ensure (eof >= saved);
                 return eof - saved;
             }
@@ -299,13 +310,7 @@ namespace {
         virtual Streams::SeekOffsetType GetReadOffset () const override
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-#if qStroika_Platform_Windows
-            return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::_lseeki64 (fFD_, 0, SEEK_CUR)));
-#elif qStroika_Platform_Linux
-            return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek64 (fFD_, 0, SEEK_CUR)));
-#else
-            return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek (fFD_, 0, SEEK_CUR)));
-#endif
+            return LSeek_ (fFD_, 0, SEEK_CUR);
         }
         virtual Streams::SeekOffsetType SeekRead (Streams::Whence whence, Streams::SignedSeekOffsetType offset) override
         {
@@ -315,40 +320,26 @@ namespace {
 #endif
             static const auto                                 kException_ = range_error{"seek"};
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+            // lseek lets an offset past the end through, so the target is checked against the file's size (its end) first
+            SeekOffsetType       current = LSeek_ (fFD_, 0, SEEK_CUR);
+            SeekOffsetType       end     = LSeek_ (fFD_, 0, SEEK_END);
+            SignedSeekOffsetType target{};
             switch (whence) {
-                case eFromStart: {
-                    if (offset < 0) [[unlikely]] {
-                        Execution::Throw (kException_);
-                    }
-#if qStroika_Platform_Windows
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::_lseeki64 (fFD_, offset, SEEK_SET)));
-#elif qStroika_Platform_Linux
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek64 (fFD_, offset, SEEK_SET)));
-#else
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek (fFD_, offset, SEEK_SET)));
-#endif
-                } break;
-                case eFromCurrent: {
-#if qStroika_Platform_Windows
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::_lseeki64 (fFD_, offset, SEEK_CUR)));
-#elif qStroika_Platform_Linux
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek64 (fFD_, offset, SEEK_CUR)));
-#else
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek (fFD_, offset, SEEK_CUR)));
-#endif
-                } break;
-                case eFromEnd: {
-#if qStroika_Platform_Windows
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::_lseeki64 (fFD_, offset, SEEK_END)));
-#elif qStroika_Platform_Linux
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek64 (fFD_, offset, SEEK_END)));
-#else
-                    return static_cast<Streams::SeekOffsetType> (ThrowPOSIXErrNoIfNegative (::lseek (fFD_, offset, SEEK_END)));
-#endif
-                } break;
+                case eFromStart:
+                    target = offset;
+                    break;
+                case eFromCurrent:
+                    target = static_cast<SignedSeekOffsetType> (current) + offset;
+                    break;
+                case eFromEnd:
+                    target = static_cast<SignedSeekOffsetType> (end) + offset;
+                    break;
             }
-            RequireNotReached ();
-            return 0;
+            if (target < 0 or static_cast<SeekOffsetType> (target) > end) [[unlikely]] {
+                (void)LSeek_ (fFD_, static_cast<SignedSeekOffsetType> (current), SEEK_SET); // back where it was
+                Execution::Throw (kException_);
+            }
+            return LSeek_ (fFD_, target, SEEK_SET);
         }
 
     private:

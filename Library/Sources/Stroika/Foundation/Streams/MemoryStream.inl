@@ -121,7 +121,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                         }
                         SeekOffsetType uOffset = static_cast<SeekOffsetType> (offset);
                         if (uOffset > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fReadCursor_ = fData_.begin () + static_cast<size_t> (uOffset);
                     } break;
@@ -133,7 +133,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                         }
                         SeekOffsetType uNewOffset = static_cast<SeekOffsetType> (newOffset);
                         if (uNewOffset > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fReadCursor_ = fData_.begin () + static_cast<size_t> (uNewOffset);
                     } break;
@@ -144,7 +144,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                         }
                         SeekOffsetType uNewOffset = static_cast<SeekOffsetType> (newOffset);
                         if (uNewOffset > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fReadCursor_ = fData_.begin () + static_cast<size_t> (uNewOffset);
                     } break;
@@ -168,7 +168,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                             Execution::Throw (kSeekException_);
                         }
                         if (static_cast<SeekOffsetType> (offset) > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fWriteCursor_ = fData_.begin () + static_cast<size_t> (offset);
                     } break;
@@ -179,7 +179,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                             Execution::Throw (kSeekException_);
                         }
                         if (static_cast<size_t> (newOffset) > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fWriteCursor_ = fData_.begin () + static_cast<size_t> (newOffset);
                     } break;
@@ -189,7 +189,7 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                             Execution::Throw (kSeekException_);
                         }
                         if (static_cast<size_t> (newOffset) > fData_.size ()) [[unlikely]] {
-                            Execution::Throw (EOFException::kThe);
+                            Execution::Throw (kSeekException_);
                         }
                         fWriteCursor_ = fData_.begin () + static_cast<size_t> (newOffset);
                     } break;

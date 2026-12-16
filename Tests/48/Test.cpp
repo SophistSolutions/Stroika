@@ -393,6 +393,65 @@ namespace {
     }
 
     /*
+     *  A file's offsets run from 0 to its size, the end included: a Seek to one of them succeeds, and a Seek outside them throws
+     *  range_error - whatever the Whence - leaving the offset where it was (@see Streams::Stream, "Seeking").
+     */
+    template <typename STREAM>
+    void CheckFileSeekRule_ (const STREAM& s, Streams::SeekOffsetType length)
+    {
+        using Streams::SignedSeekOffsetType;
+        using Streams::Whence;
+        const SignedSeekOffsetType len = static_cast<SignedSeekOffsetType> (length);
+        auto arg = [&] (Whence whence, SignedSeekOffsetType target, SignedSeekOffsetType cur) -> SignedSeekOffsetType {
+            switch (whence) {
+                case Whence::eFromStart:
+                    return target;
+                case Whence::eFromCurrent:
+                    return target - cur;
+                case Whence::eFromEnd:
+                    return target - len;
+            }
+            return 0;
+        };
+        for (Whence whence : {Whence::eFromStart, Whence::eFromCurrent, Whence::eFromEnd}) {
+            s.Seek (Whence::eFromStart, 1);
+            EXPECT_EQ (s.Seek (whence, arg (whence, len, 1)), length);
+            EXPECT_EQ (s.GetOffset (), length);
+            s.Seek (Whence::eFromStart, 1);
+            EXPECT_EQ (s.Seek (whence, arg (whence, 0, 1)), 0u);
+            for (SignedSeekOffsetType from : {SignedSeekOffsetType{1}, SignedSeekOffsetType{0}, len}) {
+                s.Seek (Whence::eFromStart, from);
+                EXPECT_THROW (s.Seek (whence, arg (whence, len + 1, from)), range_error);
+                EXPECT_EQ (s.GetOffset (), static_cast<Streams::SeekOffsetType> (from));
+                EXPECT_THROW (s.Seek (whence, arg (whence, -1, from)), range_error);
+                EXPECT_EQ (s.GetOffset (), static_cast<Streams::SeekOffsetType> (from));
+            }
+        }
+    }
+    GTEST_TEST (Foundation_IO_FileSystem, FileStreams_SeekOutsideTheFileThrowsRangeError_OffsetUnchanged_)
+    {
+        Debug::TraceContextBumper ctx{"FileStreams_SeekOutsideTheFileThrowsRangeError_OffsetUnchanged_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-SeekRule";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+        filesystem::create_directories (folder);
+        filesystem::path file = folder / "a.bin";
+        {
+            auto out = FileOutputStream::New (file);
+            out.Write (Memory::BLOB::FromRaw (string{"abcdefghijklmnopqrstuvwxyz"}));
+            CheckFileSeekRule_ (out, 26);
+        }
+        EXPECT_EQ (filesystem::file_size (file), 26u); // refused seeks left the file as it was
+        auto in = FileInputStream::New (file);
+        CheckFileSeekRule_ (in, 26);
+        in.Seek (0);
+        EXPECT_EQ (in.RemainingLength (), optional<Streams::SeekOffsetType>{26u}); // what a seek past the end could no longer break
+    }
+
+    /*
      *  A temporary file's name is not the same in each run, nor in each process - two processes in one folder must not try the
      *  same names in the same order: ::srand (1) before each of two creates gives each what every process starts with, were
      *  the names ::rand ()'s.

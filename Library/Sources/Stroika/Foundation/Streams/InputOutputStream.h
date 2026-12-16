@@ -141,14 +141,14 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
 
     public:
         /**
-         *
+         *  \brief an offset outside the stream throws range_error, leaving the write offset unchanged (@see Stream.h, "Seeking")
          */
         nonvirtual SeekOffsetType SeekWrite (SignedSeekOffsetType offset) const;
         nonvirtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) const;
 
     public:
         /**
-         *
+         *  \brief an offset outside the stream throws range_error, leaving the read offset unchanged (@see Stream.h, "Seeking")
          */
         nonvirtual SeekOffsetType SeekRead (SignedSeekOffsetType offset) const;
         nonvirtual SeekOffsetType SeekRead (Whence whence, SignedSeekOffsetType offset) const;

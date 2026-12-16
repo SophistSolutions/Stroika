@@ -122,6 +122,22 @@ namespace Stroika::Foundation::Streams {
      *     o   Seek Offsets are in elements of the kind of stream (e.g in Bytes for a Stream<byte>, and
      *         in Characters for a Stream<Character>).
      *
+     *     o   Seeking (\em the rule for every seekable stream, input and output):
+     *             - A seekable stream's offsets run from 0, its start, to its length, its end - the end itself included. A Seek ()
+     *               to any offset in [0, length] succeeds, whichever Whence, and returns the new offset.
+     *             - A Seek () to an offset below 0, or above the length (as it is at the time of the Seek), throws std::range_error:
+     *               at the Seek (), never at a later Read, never an assertion, and for every Whence. A Seek () that throws leaves the
+     *               stream's offset as it was.
+     *             - So GetOffset () is never past the end, and the length minus the offset is never negative.
+     *             - An output stream's length is as much as has been written (or, for a file, its size): writing at the end extends
+     *               the stream, and a Seek () past the end is refused - nothing fills a gap, so a caller who wants one writes the
+     *               elements.
+     *             - Where the length can grow (a SharedMemoryStream being written, a file someone appends to), it is the length at
+     *               the time of the Seek ().
+     *             - A stream that cannot know its length without reading it (a BufferedInputStream made seekable over a stream that is
+     *               not) reads ahead, on a forward Seek (), as far as the target: if its source ends first, the Seek () throws
+     *               range_error, with the offset unchanged.
+     *
      *     o   Two important subclasses of Stream<> are InputStream::Ptr<> (for reading) and OutputStream::Ptr<> for
      *         writing. So that each can maintain its own intrinsic current offset (separate seek offset
      *         for reading and writing) in mixed (input/output) streams, the actual offset APIs and
