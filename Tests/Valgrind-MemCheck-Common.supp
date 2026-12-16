@@ -51,15 +51,16 @@
 #   the Threads test (RegressionTest11_AbortSubAbort_), once. Not a bug: having run a stop_callback registered by another
 #   thread, request_stop releases that callback's semaphore, then futex-wakes it (libstdc++'s stop_token); the other thread,
 #   waiting in ~stop_callback, can see the release without sleeping, return, and pop the frame holding the callback before
-#   the wake. FUTEX_WAKE uses the address only as a key, reading nothing there. Drop it if libstdc++ stops waking after the
-#   release.
+#   the wake. FUTEX_WAKE uses the address only as a key, reading nothing there. The `*`s match _M_request_stop inlined (its
+#   bare name) or kept out of line (`_ZNSt10stop_token13_Stop_state_t15_M_request_stopEv.isra.0`, the Service sample, 26.04,
+#   12/15). Drop it if libstdc++ stops waking after the release.
 {
    libstdc++ request_stop: futex-wakes a stop_callback's semaphore after its owner may have returned
    Memcheck:Param
    futex(futex)
    fun:syscall
    ...
-   fun:_M_request_stop
+   fun:*_M_request_stop*
 }
 
 #   BlockAllocator's chunks - never freed, by design (Memory/BlockAllocator.h). Configured --valgrind enable, memcheck tracks
