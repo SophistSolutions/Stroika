@@ -149,9 +149,11 @@ Beyond the per-row notes above:
   so; its code does - configure's comment has the link). The 2 is for links that cannot reach it (CMake's,
   with make before 4.4, as on Ubuntu 22.04 and 24.04; Ninja): there `-flto=auto`, and `-flto=jobserver`,
   start one job per CPU in every link at once, overloading the machine.
-- **Sanitizer and valgrind coverage is narrower than the compiler coverage above** - every sanitizer
-  configuration is a `g++` one, and GitHub Actions runs no sanitizer or valgrind job at all. Dynamic
-  analysis happens in the per-release regression runs.
+- **Sanitizer and valgrind coverage is narrower than the compiler coverage above** - `configure` gives a Debug
+  configuration AddressSanitizer and UndefinedBehaviorSanitizer by default (neither on Ubuntu 22.04, no ASan on
+  macOS, ASan alone with MSVC), so GitHub Actions' Debug jobs run them; ThreadSanitizer is one g++ job (on
+  v3-Release); GitHub Actions runs no valgrind job. The rest of the dynamic analysis happens in the per-release
+  regression runs.
 - **Third-party components are optional** and can be turned off or pointed at system copies per
   configuration, so "supported" for a compiler does not imply every optional component builds with
   it. `fmtlib` is the exception - it is a polyfill, pulled in automatically where `<format>` is
