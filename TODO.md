@@ -23,9 +23,6 @@ Generally will track stuff here between releases
      What follows here has no issue.
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
-   - **ProcessRunner: one Process_Runner_ for both platforms** (LGP 2026-12-14): Process_Runner_POSIX_ and
-     Process_Runner_Windows_ now take the same arguments - declare one private Process_Runner_ (ProcessRunner.h), keep the
-     two definitions under the .cpp's platform #if, and drop the #if at its two call sites.
 
 ## Watching
 

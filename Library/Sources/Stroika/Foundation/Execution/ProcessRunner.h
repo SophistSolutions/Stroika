@@ -369,17 +369,11 @@ namespace Stroika::Foundation::Execution {
                                             const Streams::OutputStream::Ptr<byte>& err) const;
 
     private:
-#if qStroika_Platform_POSIX
-        static void Process_Runner_POSIX_ (const shared_ptr<DetailedRunnableRep_>& runneeDetails,
-                                           const optional<filesystem::path>& executable, const CommandLine& cmdLine,
-                                           const ProcessRunner::Options& options, const Streams::InputStream::Ptr<byte>& in,
-                                           const Streams::OutputStream::Ptr<byte>& out, const Streams::OutputStream::Ptr<byte>& err);
-#elif qStroika_Platform_Windows
-        static void Process_Runner_Windows_ (const shared_ptr<DetailedRunnableRep_>& runneeDetails,
-                                             const optional<filesystem::path>& executable, const CommandLine& cmdLine,
-                                             const ProcessRunner::Options& options, const Streams::InputStream::Ptr<byte>& in,
-                                             const Streams::OutputStream::Ptr<byte>& out, const Streams::OutputStream::Ptr<byte>& err);
-#endif
+        // Runs the program and waits for it: the platform's part of ProcessRunner, defined once for POSIX and once for Windows
+        // (ProcessRunner.cpp)
+        static void Process_Runner_ (const shared_ptr<DetailedRunnableRep_>& runneeDetails, const optional<filesystem::path>& executable,
+                                     const CommandLine& cmdLine, const ProcessRunner::Options& options, const Streams::InputStream::Ptr<byte>& in,
+                                     const Streams::OutputStream::Ptr<byte>& out, const Streams::OutputStream::Ptr<byte>& err);
 
     private:
         optional<filesystem::path>                  fExecutable_; // if omitted, derived from fArgs[0]
