@@ -119,7 +119,7 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                 }
                 return fForcedEndInReal_ ? nullopt : realRemaining; // with a forced end, but the real stream's length unknown, we cannot say if it reaches that end
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};

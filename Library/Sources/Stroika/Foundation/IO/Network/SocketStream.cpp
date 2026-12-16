@@ -84,7 +84,7 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // maybe in some cases we can answer this like closed, but not generally
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (IsOpenRead ());
             optional<span<byte>> result;
@@ -95,7 +95,7 @@ namespace {
                 case NoDataAvailableHandling::eDontBlock: {
                     result = fSD_.ReadNonBlocking (intoBuffer);
                     if (result == nullopt) {
-                        return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                        return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // nothing available without blocking (@see InputStream::IRep::Read)
                     }
                 } break;
                 default:
@@ -103,7 +103,7 @@ namespace {
             }
             Assert (result);
             fReadSeekOffset_ += result->size ();
-            return result;
+            return *result;
         }
         virtual SeekOffsetType GetWriteOffset () const override
         {

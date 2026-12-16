@@ -338,9 +338,9 @@ namespace {
         ::close (fds[1]);
 #endif
         // the write end closed: end of input is something to read, so a non-blocking read returns 0 bytes, not nullopt
-        r = in.ReadNonBlocking (span{buf});
-        ASSERT_TRUE (r.has_value ());
-        EXPECT_EQ (r->size (), 0u);
+        auto atEnd = in.ReadNonBlocking (span{buf});
+        ASSERT_TRUE (atEnd.has_value ());
+        EXPECT_EQ (atEnd->size (), 0u);
     }
     GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamDontBlockOnARegularFileHasData_)
     {

@@ -193,11 +193,11 @@ namespace Stroika::Foundation::Execution {
             {
             }
             // Intentionally ignore Seek, because that could be used to estimate total file size and anything contributing to progress must be an actual READ
-            virtual optional<span<T>> Read (span<T> intoBuffer, Streams::NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<T>, Streams::EWouldBlock> Read (span<T> intoBuffer, Streams::NoDataAvailableHandling blockFlag) override
             {
-                optional<span<T>> r = inherited::fRealIn.Read (intoBuffer, blockFlag);
+                auto r = inherited::fRealIn.Read (intoBuffer, blockFlag);
                 if (not r) {
-                    return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                    return r; // nothing available without blocking (@see InputStream::IRep::Read)
                 }
                 Streams::SeekOffsetType curOff = inherited::fRealIn.GetOffset ();
                 fHighWaterMark_                = max (curOff, fHighWaterMark_);

@@ -34,7 +34,7 @@ namespace Stroika::Foundation::Streams::InputStream {
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->SeekRead (eFromStart, offset); });
         ElementType elts[1]; // typically not useful to know if more than one available, and typically more costly to read extras we will toss out
         try {
-            optional<span<ELEMENT_TYPE>> o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
+            auto o = this->Read (span{elts}, NoDataAvailableHandling::eDontBlock);
             return o ? o->size () : optional<size_t>{};
         }
         catch (...) {
@@ -171,20 +171,12 @@ namespace Stroika::Foundation::Streams::InputStream {
     }
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const
-        -> optional<span<ElementType>>
+        -> Common::StdCompat::expected<span<ElementType>, EWouldBlock>
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         Require (IsOpen ()); // note - its OK for Write() side of input stream to be closed
         Require (not intoBuffer.empty ());
         return GetRepRWRef ().Read (intoBuffer, blockFlag);
-    }
-    template <typename ELEMENT_TYPE>
-    inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const -> span<ElementType>
-    {
-        if (auto o = Read (intoBuffer, blockFlag)) [[likely]] {
-            return *o;
-        }
-        Execution::Throw (EWouldBlock::kThe);
     }
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadBlocking () const -> optional<ElementType>
@@ -196,7 +188,9 @@ namespace Stroika::Foundation::Streams::InputStream {
     template <typename ELEMENT_TYPE>
     inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadBlocking (span<ElementType> intoBuffer) const -> span<ElementType>
     {
-        return Memory::ValueOf (Read (intoBuffer, NoDataAvailableHandling::eBlockIfNoDataAvailable));
+        auto r = Read (intoBuffer, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // blocking reads never report would-block
+        return *r;
     }
     template <typename ELEMENT_TYPE>
     auto InputStream::Ptr<ELEMENT_TYPE>::ReadBlocking (Memory::InlineBuffer<ElementType>* intoBuffer, ElementType upToSentinel) const
@@ -212,7 +206,8 @@ namespace Stroika::Foundation::Streams::InputStream {
         return span{intoBuffer->data (), intoBuffer->size ()};
     }
     template <typename ELEMENT_TYPE>
-    inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadNonBlocking (span<ElementType> intoBuffer) const -> optional<span<ElementType>>
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadNonBlocking (span<ElementType> intoBuffer) const
+        -> Common::StdCompat::expected<span<ElementType>, EWouldBlock>
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         Require (IsOpen ()); // note - its OK for Write() side of input stream to be closed
@@ -253,14 +248,14 @@ namespace Stroika::Foundation::Streams::InputStream {
             ELEMENT_TYPE   ignored{};
             SeekOffsetType saved = GetOffset ();
             [[maybe_unused]] auto&& cleanup = Execution::Finally ([&, this] () noexcept { this->Seek (saved); }); // @todo Seek() could throw/terminate
-            optional<span<ELEMENT_TYPE>> o = this->ReadNonBlocking (span{&ignored, 1});
+            auto o = this->ReadNonBlocking (span{&ignored, 1});
 #if 0
             // before Stroika 3.0d23, we had this WRONG code.
             return not o.has_value ();
 #endif
             if (o) {
-                // ReadNonBlocking returns nullopt ONLY if blockFlag = eNonBlocking AND there is NO data available without blocking.
-                // a return of NOT missing, but an empty span implies EOF.
+                // ReadNonBlocking returns the unexpected EWouldBlock ONLY if there is NO data available without blocking.
+                // a return of a value, but an empty span implies EOF.
                 return o->empty ();
             }
             else {
@@ -279,9 +274,9 @@ namespace Stroika::Foundation::Streams::InputStream {
     {
         // DEPRECATED
         try {
-            return this->Read (span{intoStart, intoEnd}, NoDataAvailableHandling::eDontBlock).size ();
-        }
-        catch (const EWouldBlock& e) {
+            if (auto o = this->Read (span{intoStart, intoEnd}, NoDataAvailableHandling::eDontBlock)) {
+                return o->size ();
+            }
             return nullopt;
         }
         catch (...) {
@@ -488,6 +483,18 @@ namespace Stroika::Foundation::Streams::InputStream {
             readCursor += eltsReadThisTime;
         }
         return intoBuffer.subspan (0, elementsRead);
+    }
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <typename ELEMENT_TYPE>
+    inline auto InputStream::Ptr<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const -> span<ElementType>
+    {
+        return Execution::ThrowIfFailed (Read (intoBuffer, blockFlag));
     }
 
 }

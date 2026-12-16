@@ -68,9 +68,9 @@ namespace Stroika::Foundation::Streams {
         /**
          * \brief Read into data referenced by span argument - and using argument blocking strategy (default blocking)
          * 
-         *  returns nullopt ONLY if blockFlag = eNonBlocking AND there is NO data available without blocking.
+         *  returns the unexpected EWouldBlock ONLY if blockFlag = eDontBlock AND there is NO data available without blocking.
          * 
-         *  a return of NOT missing, but an empty span implies EOF.
+         *  a return of a value, but an empty span implies EOF.
          * 
          * BLOCKING until data is available, but can return with fewer elements than argument span-size
          * without prejudice about how much more is available.
@@ -82,12 +82,12 @@ namespace Stroika::Foundation::Streams {
          *  @see ReadAll () to read all the data from the stream at once.
          *
          *  @see ReadBlocking ()    - often simplest to use API
-         *  @see ReadOrThrow ()
+         *  @see Execution::ThrowIfFailed () - ThrowIfFailed (Read (...)) throws EWouldBlock instead of returning it
          *  @see ReadNonBlocking ()
          * 
          *   \see also InputStream::Ptr::Read () - identical API (except non-const)
          */
-        nonvirtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag);
+        nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag);
 
     public:
         /**
@@ -107,29 +107,13 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
-         * \brief read into intoBuffer - returning nullopt if would block, and else returning subspan of input with read data present
+         * \brief read into intoBuffer - returning the unexpected EWouldBlock if would block, and else returning subspan of input with read data present
          * 
          *  same as Read (intoBuffer, NoDataAvailableHandling::eDontBlock)
          * 
          *     \see also InputStream::Ptr::ReadBlocking () - identical API(except non-const)
          */
-        nonvirtual optional<span<ElementType>> ReadNonBlocking (span<ElementType> intoBuffer);
-
-    public:
-        /**
-         * \brief Read (either one or into argument span) and taking NoDataAvailableHandling blockFlag), and throw if would block
-         *
-         * same as Read() APIs, but instead of returning optional, for cases where nullopt would be returned, throw EWouldBlock
-         * 
-         * \note if blockFlag == eBlockIfNoDataAvailable, this amounts to *Read(...args), since it will never generate an
-         *       eWouldBlock exception;
-         * 
-         *  when to use this variant? If implementing API where you are handed a blockFlag, but want to KISS, and
-         *  just throw if EWouldBlock ..
-         * 
-         *     \see also InputStream::Ptr::ReadOrThrow () - identical API(except non-const)
-         */
-        nonvirtual span<ElementType> ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag);
+        nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> ReadNonBlocking (span<ElementType> intoBuffer);
 
     public:
         /**
@@ -256,6 +240,8 @@ namespace Stroika::Foundation::Streams {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use ThrowIfFailed (Read (...))")]] span<ElementType> ReadOrThrow (span<ElementType> intoBuffer,
+                                                                                                               NoDataAvailableHandling blockFlag);
         [[deprecated ("Since Stroika v3.0d5 use Read/1-span")]] size_t Read (ElementType* intoStart, ElementType* intoEnd)
         {
             return Read (span{intoStart, intoEnd}).size ();

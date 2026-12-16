@@ -214,7 +214,8 @@ namespace {
                 Require (IsOpenRead ());
                 return fEnd - fCur;
             }
-            virtual optional<span<byte>> Read (span<byte> intoBuffer, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer,
+                                                                                        [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};

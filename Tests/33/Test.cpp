@@ -1387,7 +1387,9 @@ namespace {
         send.Set ();
         optional<span<byte>> received;
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not received and Time::GetTickCount () < giveUpAt;) {
-            received = stream.ReadNonBlocking (span{buf});
+            if (auto r = stream.ReadNonBlocking (span{buf})) {
+                received = *r;
+            }
             Execution::Sleep (10ms);
         }
         ASSERT_TRUE (received.has_value ()) << "what the server sent was never read";

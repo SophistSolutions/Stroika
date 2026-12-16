@@ -10,6 +10,8 @@
 #include <optional>
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/StdCompat.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Memory/InlineBuffer.h"
 #include "Stroika/Foundation/Streams/EWouldBlock.h"
@@ -135,9 +137,10 @@ namespace Stroika::Foundation::Streams::InputStream {
      *          more efficient (depends - you have extra flag being copied around, but you avoid the cost of handling exceptions
      *          - which wins the performance balance depends on the costs of a throw, and the frequency of a throw.
      * 
-     *          Stroika Streams generally use the throw (EWouldBlock) approach. However, in the 'Rep' classes, they use the
-     *          return optional approach, and this is exposed through the ReadNonBlocking Ptr API. Plus they expose an
-     *          AvailableToRead () API;
+     *          Stroika Streams return it: a non-blocking Read (the reps', and the Ptr's Read (..., eDontBlock) and
+     *          ReadNonBlocking) reports would-block as the error side of an expected<..., EWouldBlock> -
+     *          Execution::ThrowIfFailed turns that into a throw. Only would-block: other failures still throw. They also
+     *          expose an AvailableToRead () API.
      * 
      *          So generally - the Stroika approach is that for the casual observer (defaults) - things just work with blocking
      *          reads, but if you need to do non-blocking reads, this is pretty straightforward.
@@ -311,9 +314,12 @@ namespace Stroika::Foundation::Streams::InputStream {
         /**
          * \brief Read into data referenced by span argument - and using argument blocking strategy (default blocking)
          * 
-         *  returns nullopt ONLY if blockFlag = eNonBlocking AND there is NO data available without blocking.
+         *  returns the unexpected EWouldBlock ONLY if blockFlag = eDontBlock AND there is NO data available without blocking
+         *  (no activity stack is captured in that EWouldBlock; @see EWouldBlock, and Execution::ThrowIfFailed () to throw it).
+         *  Only would-block is returned: any other failure (an I/O error, say) throws, as from a blocking Read - unlike a
+         *  Quietly API, which returns its failures.
          * 
-         *  a return of NOT missing, but an empty span implies EOF.
+         *  a return of a value, but an empty span implies EOF.
          * 
          * BLOCKING until data is available, but can return with fewer elements than argument span-size
          * without prejudice about how much more is available.
@@ -325,10 +331,10 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  @see ReadAll () to read all the data from the stream at once.
          *
          *  @see ReadBlocking ()    - often simplest to use API
-         *  @see ReadOrThrow ()
          *  @see ReadNonBlocking ()
+         *  @see Execution::ThrowIfFailed () - ThrowIfFailed (Read (...)) throws EWouldBlock instead of returning it
          */
-        nonvirtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const;
+        nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const;
 
     public:
         /**
@@ -349,25 +355,11 @@ namespace Stroika::Foundation::Streams::InputStream {
 
     public:
         /**
-         * \brief read into intoBuffer - returning nullopt if would block, and else returning subspan of input with read data present
+         * \brief read into intoBuffer - returning the unexpected EWouldBlock if would block, and else returning subspan of input with read data present
          * 
          *  same as Read (intoBuffer, NoDataAvailableHandling::eDontBlock)
          */
-        nonvirtual optional<span<ElementType>> ReadNonBlocking (span<ElementType> intoBuffer) const;
-
-    public:
-        /**
-         * \brief Read (either one or into argument span) and taking NoDataAvailableHandling blockFlag option arg), and throw if would block
-         *
-         * same as Read() APIs, but instead of returning optional, for cases where nullopt would be returned, throw EWouldBlock
-         * 
-         * \note if blockFlag == eBlockIfNoDataAvailable, this amounts to *Read(...args), since it will never generate an
-         *       eWouldBlock exception;
-         * 
-         *  when to use this variant? If implementing API where you are handed a blockFlag, but want to KISS, and
-         *  just throw if EWouldBlock ..
-         */
-        nonvirtual span<ElementType> ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) const;
+        nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> ReadNonBlocking (span<ElementType> intoBuffer) const;
 
     public:
         /**
@@ -555,17 +547,18 @@ namespace Stroika::Foundation::Streams::InputStream {
             requires (same_as<ELEMENT_TYPE, Characters::Character>)
         {
             Characters::Character c;
-            if (ReadOrThrow (span{&c, 1}, blockFlag).size () == 1) [[likely]] {
+            if (Execution::ThrowIfFailed (Read (span{&c, 1}, blockFlag)).size () == 1) [[likely]] {
                 return c;
             }
             return '\0';
         }
-        [[deprecated ("Since Stroika v3.0d14 Instead call ReadBlocking()to get nullopt result for EOF - or ReadOrThrow() if ever called "
-                      "with eNonBlocking")]] optional<ElementType>
+        [[deprecated (
+            "Since Stroika v3.0d14 Instead call ReadBlocking()to get nullopt result for EOF - or ThrowIfFailed (Read (...)) if ever "
+            "called with eNonBlocking")]] optional<ElementType>
         Read (NoDataAvailableHandling blockFlag = NoDataAvailableHandling::eBlockIfNoDataAvailable) const
         {
             ELEMENT_TYPE b; // intentionally uninitialized in case POD-type, filled in by Read or not used
-            return this->ReadOrThrow (span{&b, 1}, blockFlag).size () == 0 ? optional<ElementType>{} : b;
+            return Execution::ThrowIfFailed (this->Read (span{&b, 1}, blockFlag)).size () == 0 ? optional<ElementType>{} : b;
         }
         [[deprecated ("Since Stroika v3.0d14 Consider PeekBlocking")]] optional<ElementType>
         Peek (NoDataAvailableHandling blockFlag = NoDataAvailableHandling::eBlockIfNoDataAvailable) const
@@ -585,10 +578,12 @@ namespace Stroika::Foundation::Streams::InputStream {
             Require (this->IsSeekable ());
             Require (IsOpen ());
             SeekOffsetType saved  = GetOffset ();
-            auto           result = this->Read (intoBuffer, blockFlag);
+            auto           result = Execution::ThrowIfFailed (this->Read (intoBuffer, blockFlag));
             this->Seek (saved);
             return result;
         }
+        [[deprecated ("Since Stroika v3.0d26 use ThrowIfFailed (Read (...))")]] span<ElementType> ReadOrThrow (span<ElementType> intoBuffer,
+                                                                                                               NoDataAvailableHandling blockFlag) const;
         [[deprecated ("Since Stroika v3.0d5 use IsDataAvailableToRead ()")]] optional<size_t> ReadNonBlocking () const;
         [[deprecated ("Since Stroika v3.0d5 use Read (span, NoDataAvailableHandling::eDontBlock )")]] optional<size_t>
         ReadNonBlocking (ElementType* intoStart, ElementType* intoEnd) const;
@@ -710,11 +705,12 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  without prejudice about how much more is available.
          * 
          *  Blocking:
-         *      o   If blockFlag == eBlockIfNoDataAvailable, always blocks until data available and returns non-nullopt span
-         *      o   if blockFlag == eDontBlock, will return nullopt if would block, and else number of elements read
-         *      In EITHER case, NEVER throws EWouldBlock (can throw other stuff). That is done by Ptr wrapper.
+         *      o   If blockFlag == eBlockIfNoDataAvailable, always blocks until data available and returns a value (never the error)
+         *      o   if blockFlag == eDontBlock, will return the unexpected EWouldBlock::kThe (written
+         *          Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe}) if would block, and else the elements read
+         *      In EITHER case, NEVER throws EWouldBlock (can throw other stuff). Callers wanting a throw use Execution::ThrowIfFailed.
          */
-        virtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) = 0;
+        virtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) = 0;
     };
 
 }

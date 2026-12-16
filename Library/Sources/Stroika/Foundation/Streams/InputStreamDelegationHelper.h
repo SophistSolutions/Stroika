@@ -58,7 +58,7 @@ namespace Stroika::Foundation::Streams {
         {
             return fRealIn.RemainingLength ();
         }
-        virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             return fRealIn.Read (intoBuffer, blockFlag);
         }

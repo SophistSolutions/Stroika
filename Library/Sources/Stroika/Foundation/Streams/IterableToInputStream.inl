@@ -58,7 +58,8 @@ namespace Stroika::Foundation::Streams::IterableToInputStream {
                 AssertNotImplemented ();
                 return nullopt; // pretty easy, but @todo
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};

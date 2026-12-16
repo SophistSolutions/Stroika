@@ -114,7 +114,7 @@ namespace {
         {
             return nullopt; // generally cannot tell without side-effects on input stream
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ()); // API rule for streams
 
@@ -135,7 +135,10 @@ namespace {
                 FillOutputBufCache_ (blockFlag);
                 if (fOutputBufCache_.empty ()) {
                     // if fill failed, either cuz non-blocking, or EOF
-                    return fStage_ == Stage_::eDone ? span<byte>{} : optional<span<byte>>{};
+                    if (fStage_ == Stage_::eDone) {
+                        return span<byte>{};
+                    }
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
                 }
             }
         }
@@ -194,9 +197,9 @@ namespace {
                         }
                         // Read argument windows into fInputBuf_, just after any bytes already read
                         if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
-                            if (optional<span<byte>> n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
+                            if (auto n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
                                 if (n->empty ()) {
-                                    fInAtEOF_ = true; // an empty span (as opposed to nullopt) means the source is at EOF
+                                    fInAtEOF_ = true; // an empty span (as opposed to would-block) means the source is at EOF
                                 }
                                 else {
                                     fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());
@@ -206,7 +209,7 @@ namespace {
 
                         Assert (fOutputBufCache_.empty ());
                         if (fRawUnprocessedInputBytes_.empty ()) {
-                            // If nothing available to compress, either input at EOF, or must return nullopt and wait for more
+                            // If nothing available to compress, either input at EOF, or must report would-block and wait for more
                             if (fInAtEOF_) {
                                 fStage_ = Stage_::eEndOutput; // if the source is definitely at EOF, then fRawUnprocessedInputBytes_ contains all that is left
                                 goto EndOutput;
@@ -327,7 +330,7 @@ namespace {
         {
             return nullopt; // generally cannot tell without side-effects on input stream
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ()); // API rule for streams
 
@@ -351,7 +354,10 @@ namespace {
                     if (blockFlag == NoDataAvailableHandling::eBlockIfNoDataAvailable) {
                         return span<byte>{};
                     }
-                    return fInAtEOF_ ? span<byte>{} : optional<span<byte>>{}; // nullopt only means 'would block'
+                    if (fInAtEOF_) {
+                        return span<byte>{};
+                    }
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // the error only means 'would block'
                 }
             }
         }
@@ -382,9 +388,9 @@ namespace {
                 }
                 // Read argument windows into fInputBuf_, just after any bytes already read
                 if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
-                    if (optional<span<byte>> n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
+                    if (auto n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
                         if (n->empty ()) {
-                            fInAtEOF_ = true; // an empty span (as opposed to nullopt) means the source is at EOF
+                            fInAtEOF_ = true; // an empty span (as opposed to would-block) means the source is at EOF
                         }
                         else {
                             fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size () + n->size ());

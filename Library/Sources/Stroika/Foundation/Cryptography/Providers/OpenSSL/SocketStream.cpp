@@ -343,7 +343,7 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // maybe in some cases we can answer this like closed, but not generally
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             // SSL_read returns 0 at the end of the stream (the peer's close_notify; Read returns it again each time asked), and fewer
             // bytes than asked for whenever it has no more yet: both as Read's contract says. A TLS stream that ends without
@@ -375,7 +375,7 @@ namespace {
                     // nothing till a whole TLS record has come
                     optional<int> r = ::SSL_pending (fSSLConnection_.get ()) > 0 ? read () : SSLWithoutWaiting_ (fSSLConnection_.get (), read);
                     if (not r) {
-                        return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                        return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // nothing available without blocking (@see InputStream::IRep::Read)
                     }
                     if (*r > 0) {
                         result = intoBuffer.subspan (0, *r);
@@ -394,7 +394,7 @@ namespace {
             }
             Assert (result);
             fReadSeekOffset_ += result->size ();
-            return result;
+            return *result;
         }
         virtual SeekOffsetType GetWriteOffset () const override
         {

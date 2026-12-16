@@ -19,6 +19,13 @@ namespace Stroika::Foundation::Streams {
     /**
      *  \brief - a read (typically) or write operation would have blocked, and the XXX flag was passed to a Stream read
      * 
+     *  Stream reads report this as the error side of an expected (Read (..., eDontBlock) returns
+     *  expected<span<T>, EWouldBlock>), by returning a copy of kThe:
+     *      Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe}
+     *  No activity stack is captured there: Execution::Throw stamps the activity stack if and when it is thrown (e.g. by
+     *  Execution::ThrowIfFailed). A caller wanting more context declares an Execution::Activity around its Read, and calls
+     *  ThrowIfFailed (Read (...)).
+     * 
      *  \see NoDataAvailableHandling
      */
     class EWouldBlock : public Execution::Exception<runtime_error> {

@@ -106,7 +106,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 fZStream_.avail_in = 0;
             }
         }
-        // return number of bytes definitely copied into intoBuffer, else nullopt on EWOULDBLOCK
+        // return number of bytes definitely copied into intoBuffer, else nullopt on would-block
         template <invocable<bool> PROCESS>
         optional<size_t> PullEnufForDeflate1Byte_ (NoDataAvailableHandling blockFlag, span<byte> intoBuffer, PROCESS processInputZLibFunction)
         {
@@ -183,7 +183,8 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             }
         }
         template <invocable<bool> PROCESS>
-        optional<span<byte>> _Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag, PROCESS processInputZLibFunction)
+        Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> _Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag,
+                                                                             PROCESS processInputZLibFunction)
         {
             Require (not intoBuffer.empty ()); // API rule for streams
             Require (IsOpenRead ());
@@ -208,7 +209,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 return intoBuffer.subspan (0, pulledOut);
             }
             else {
-                return nullopt;
+                return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
             }
         }
     };
@@ -246,7 +247,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         {
             return nullopt; // generally cannot tell without side-effects on input stream
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             return _Read (intoBuffer, blockFlag, [this] (bool isEOF) { return DoProcess_ (isEOF); });
@@ -280,7 +281,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         {
             return nullopt; // generally cannot tell without side-effects on input stream
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             return _Read (intoBuffer, blockFlag, [this] (bool isEOF) { return DoProcess_ (isEOF); });

@@ -612,7 +612,7 @@ namespace {
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
             byte buf[1024];
             try {
-                if (optional<span<byte>> r = in.ReadNonBlocking (span{buf})) {
+                if (auto r = in.ReadNonBlocking (span{buf})) {
                     if (r->empty ()) {
                         return nullopt; // closed
                     }

@@ -144,7 +144,8 @@ namespace {
         {
             return nullopt; // generally cannot tell without side-effects on input stream
         }
-        virtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<ElementType>, Streams::EWouldBlock> Read (span<ElementType>       intoBuffer,
+                                                                                           NoDataAvailableHandling blockFlag) override
         {
             /*
              *  Keep track if unread bytes in fOutBuf_ - bounded by fOutBufStart_ and fOutBufEnd_.
@@ -155,7 +156,7 @@ namespace {
             Require (not intoBuffer.empty ());
             Require (IsOpenRead ());
             if (not PreRead_ (blockFlag)) {
-                return nullopt;
+                return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
             }
             if (fOutBufStart_ < fOutBufEnd_) {
                 size_t n2Copy = min<size_t> (fOutBufEnd_ - fOutBufStart_, intoBuffer.size ());

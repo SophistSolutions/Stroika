@@ -56,7 +56,7 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
                 Require (IsOpenRead ());
                 return BASE_REP_TYPE::RemainingLength ();
             }
-            virtual optional<span<ElementType>> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 [[maybe_unused]] lock_guard critSec{fReadSideCriticalSection_};
                 Require (IsOpenRead ());
@@ -177,7 +177,7 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
                 Require (IsOpenRead ());
                 return fStream2Wrap.RemainingLength ();
             }
-            virtual size_t Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 [[maybe_unused]] lock_guard critSec{fCriticalSection_};
                 Require (IsOpenRead ());

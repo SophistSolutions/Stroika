@@ -58,7 +58,8 @@ namespace Stroika::Foundation::Streams::ExternallyOwnedSpanInputStream {
                 Ensure (fEnd_ >= fCursor_);
                 return static_cast<size_t> (fEnd_ - fCursor_);
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Require (IsOpenRead ());

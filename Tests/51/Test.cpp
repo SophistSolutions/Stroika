@@ -291,8 +291,8 @@ namespace {
     }
 
     /*
-     *  A seekable text reader whose source has nothing yet answers a non-blocking read with nullopt - and reads the text once it
-     *  comes. Before Stroika v3.0d26 it threw EWouldBlock, where InputStream's IRep::Read promises nullopt.
+     *  A seekable text reader whose source has nothing yet answers a non-blocking read with the unexpected EWouldBlock - and reads the text
+     *  once it comes. Before Stroika v3.0d26 it threw EWouldBlock, where InputStream's IRep::Read promises it is returned.
      */
     GTEST_TEST (Foundation_Streams, TextReaderSeekable_NothingYet_ReadNonBlocking_)
     {
@@ -304,7 +304,7 @@ namespace {
         Character buf[3];
         EXPECT_FALSE (tr.ReadNonBlocking (span{buf}).has_value ());
         source.Write (as_bytes (span{"hi", 2}));
-        optional<span<Character>> r = tr.ReadNonBlocking (span{buf});
+        auto r = tr.ReadNonBlocking (span{buf});
         ASSERT_TRUE (r.has_value ());
         EXPECT_EQ (Characters::String{*r}, "hi");
     }
@@ -735,11 +735,11 @@ namespace {
 
 namespace {
     /*
-     *  An InputStream::IRep::Read (eDontBlock) with nothing available yet - but not at EOF - returns nullopt (never
-     *  throws EWouldBlock). Checks that a reading stream, layered over a source that has no data yet, passes that on, and then
+     *  An InputStream::IRep::Read (eDontBlock) with nothing available yet - but not at EOF - returns the unexpected EWouldBlock (never
+     *  throws it). Checks that a reading stream, layered over a source that has no data yet, passes that on, and then
      *  delivers the data once it arrives.
      */
-    void CheckReadNonBlockingNulloptThenData_ (const InputStream::Ptr<byte>& s, SharedMemoryStream::Ptr<byte> source)
+    void CheckReadNonBlockingWouldBlockThenData_ (const InputStream::Ptr<byte>& s, SharedMemoryStream::Ptr<byte> source)
     {
         byte buf[10];
         try {
@@ -759,20 +759,21 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"ToSeekableInputStream_ReadNonBlockingNoDataYet_"};
         auto                      source = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
-        CheckReadNonBlockingNulloptThenData_ (ToSeekableInputStream::New<byte> (source), source);
+        CheckReadNonBlockingWouldBlockThenData_ (ToSeekableInputStream::New<byte> (source), source);
     }
     GTEST_TEST (Foundation_Streams, MakeInputStreamWithProgress_ReadNonBlockingNoDataYet_)
     {
         Debug::TraceContextBumper ctx{"MakeInputStreamWithProgress_ReadNonBlockingNoDataYet_"};
         auto                      source = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
-        CheckReadNonBlockingNulloptThenData_ (Execution::MakeInputStreamWithProgress<byte> (source, Execution::ProgressMonitor::Updater{nullptr}), source);
+        CheckReadNonBlockingWouldBlockThenData_ (
+            Execution::MakeInputStreamWithProgress<byte> (source, Execution::ProgressMonitor::Updater{nullptr}), source);
     }
     GTEST_TEST (Foundation_Streams, InputSubStream_ReadNonBlockingNoDataYet_)
     {
         Debug::TraceContextBumper ctx{"InputSubStream_ReadNonBlockingNoDataYet_"};
         // an end short of the buffer's size sends Read down the path that shortens the read to fit the end
         auto source = SharedMemoryStream::New<byte> ();
-        CheckReadNonBlockingNulloptThenData_ (InputSubStream::New<byte> (source, nullopt, 5), source);
+        CheckReadNonBlockingWouldBlockThenData_ (InputSubStream::New<byte> (source, nullopt, 5), source);
     }
 }
 
@@ -1095,7 +1096,7 @@ namespace {
         {
             return fData_.size () - fOffset_;
         }
-        virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling) override
+        virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, Streams::EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling) override
         {
             size_t n = min (intoBuffer.size (), fData_.size () - static_cast<size_t> (fOffset_));
             Memory::CopySpanData (fData_.subspan (static_cast<size_t> (fOffset_), n), intoBuffer);

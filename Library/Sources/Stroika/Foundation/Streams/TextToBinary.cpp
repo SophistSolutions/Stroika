@@ -74,7 +74,7 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // possible, but not easy...
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             // NB: CURRENTLY HARDWIRE CONVERT TO UTF8- but later allow params to specify convert-to
             Require (IsOpenRead ());
@@ -115,7 +115,7 @@ namespace {
             }
             else {
                 Assert (blockFlag == eDontBlock);
-                return nullopt; // nothing pre-read, and nothing available upstream, so nothing yet
+                return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // nothing pre-read, and nothing available upstream, so nothing yet
             }
         }
         virtual SeekOffsetType GetReadOffset () const override

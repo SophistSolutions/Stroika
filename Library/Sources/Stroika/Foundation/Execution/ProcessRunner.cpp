@@ -1154,7 +1154,7 @@ void ProcessRunner::Process_Runner_ (const shared_ptr<DetailedRunnableRep_>& run
             // sent, and the run goes on to the child's output and exit status - as Python's and Go's do.
             bool childEndedItsInput = false;
             while (not childEndedItsInput) {
-                if (optional<span<byte>> bytesReadFromStdIn = in.ReadNonBlocking (span{stdinBuf})) {
+                if (auto bytesReadFromStdIn = in.ReadNonBlocking (span{stdinBuf})) {
                     Assert (bytesReadFromStdIn->size () <= std::size (stdinBuf));
                     if (bytesReadFromStdIn->empty ()) {
                         break;

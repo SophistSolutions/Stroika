@@ -56,9 +56,9 @@ namespace Stroika::Foundation::Streams::LoggingInputOutputStream {
             {
                 return fRealStream_.AvailableToRead ();
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
-                optional<span<ELEMENT_TYPE>> result = fRealStream_.Read (intoBuffer, blockFlag);
+                auto result = fRealStream_.Read (intoBuffer, blockFlag);
                 if (result) {
                     fLogInput_.Write (*result);
                 }

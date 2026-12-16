@@ -61,7 +61,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 Require (IsOpenRead ());
                 return fReader_.Seek (whence, offset);
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
@@ -166,7 +166,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 fSeekOffset_ = static_cast<SeekOffsetType> (newOffset);
                 return fSeekOffset_;
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
@@ -177,7 +177,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                         fBufferOfAllReadDataSoFar_.push_back (*r); // continue, and fall through
                     }
                     else {
-                        return nullopt; // no data pre-read, and nothing available upstream
+                        return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // no data pre-read, and nothing available upstream
                     }
                 }
                 if (fSeekOffset_ <= fBufferOfAllReadDataSoFar_.size ()) [[likely]] {
@@ -187,7 +187,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                     fSeekOffset_ += n2Read;
                     return result;
                 }
-                return nullopt;
+                return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
             }
 
         private:
@@ -253,7 +253,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                 }
                 return nullopt; // if nothing upstream available (but not zero/eof)
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 Require (IsOpenRead ());
@@ -275,7 +275,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                         n                               = bufR->size ();
                     }
                     else {
-                        return nullopt; // no new information, don't change state so can Read again
+                        return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // no new information, don't change state so can Read again
                     }
                 }
                 // if we get here, and n = 0, really EOF, cuz return above on NOT-AVAIL case

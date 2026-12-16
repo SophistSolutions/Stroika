@@ -61,7 +61,8 @@ namespace Stroika::Foundation::Streams::MemoryStream {
                 Ensure (fData_.end () >= fReadCursor_);
                 return static_cast<size_t> (fData_.end () - fReadCursor_);
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, [[maybe_unused]] NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer,
+                                                                                       [[maybe_unused]] NoDataAvailableHandling blockFlag) override
             {
                 Require (IsOpenRead ());
                 Require (not intoBuffer.empty ());

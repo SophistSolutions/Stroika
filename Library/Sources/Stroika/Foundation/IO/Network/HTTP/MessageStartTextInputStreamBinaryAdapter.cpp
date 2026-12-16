@@ -64,7 +64,7 @@ namespace {
                 gotNOTHING,
             };
             state s = gotNOTHING;
-            while (optional<span<Character>> o = Read (span{&c, &c + 1}, NoDataAvailableHandling::eDontBlock)) {
+            while (auto o = Read (span{&c, &c + 1}, NoDataAvailableHandling::eDontBlock)) {
                 if (o->size () == 0) {
                     return true; // tricky corner case - EOF in header - treat as available so we process whole header
                 }
@@ -176,7 +176,7 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // could do a bit better, but not  important here - generally can do no better
         }
-        virtual optional<span<Character>> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<Character>, Streams::EWouldBlock> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ());
             Require (IsOpenRead ());
@@ -200,10 +200,10 @@ namespace {
                     }
                 }
 
-                byte*                startReadAt = fAllDataReadBuf_.begin () + fBufferFilledUpValidBytes_;
-                optional<span<byte>> r           = fSource_.Read (span{startReadAt, roomLeftInBuf}, blockFlag);
+                byte* startReadAt = fAllDataReadBuf_.begin () + fBufferFilledUpValidBytes_;
+                auto  r           = fSource_.Read (span{startReadAt, roomLeftInBuf}, blockFlag);
                 if (not r) {
-                    return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // nothing available without blocking (@see InputStream::IRep::Read)
                 }
                 size_t n = r->size ();
                 Assert (n <= roomLeftInBuf);

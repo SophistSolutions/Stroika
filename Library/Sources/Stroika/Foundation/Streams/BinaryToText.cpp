@@ -62,9 +62,9 @@ namespace {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             // only converting a character shows that one can be read without blocking - so convert one, and keep it for Read
             if (fPendingCharacters_.empty ()) {
-                Character                 c;
-                optional<span<Character>> converted = ConvertUpstream_ (span{&c, 1}, eDontBlock);
-                if (converted == nullopt) {
+                Character c;
+                auto      converted = ConvertUpstream_ (span{&c, 1}, eDontBlock);
+                if (not converted) {
                     return nullopt;
                 }
                 if (converted->empty ()) {
@@ -79,22 +79,22 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // possible, but not easy...
         }
-        virtual optional<span<Character>> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<Character>, EWouldBlock> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ());
             Require (IsOpenRead ());
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            optional<span<Character>>                         result;
             if (fPendingCharacters_.empty ()) {
-                result = ConvertUpstream_ (intoBuffer, blockFlag);
+                auto result = ConvertUpstream_ (intoBuffer, blockFlag);
+                if (result) {
+                    _fOffset += result->size ();
+                }
+                return result;
             }
-            else {
-                result = Memory::CopyBytes (span{fPendingCharacters_}.subspan (0, min (intoBuffer.size (), fPendingCharacters_.size ())), intoBuffer);
-                fPendingCharacters_.Remove (0, result->size ());
-            }
-            if (result) {
-                _fOffset += result->size ();
-            }
+            span<Character> result =
+                Memory::CopyBytes (span{fPendingCharacters_}.subspan (0, min (intoBuffer.size (), fPendingCharacters_.size ())), intoBuffer);
+            fPendingCharacters_.Remove (0, result.size ());
+            _fOffset += result.size ();
             return result;
         }
         virtual SeekOffsetType GetReadOffset () const override
@@ -106,8 +106,8 @@ namespace {
 
     private:
         /*
-         *  Read bytes from _fSource and convert them - at least one character, into intoBuffer: returning nullopt if that would
-         *  block (with eDontBlock), and an empty span at the end of the input.
+         *  Read bytes from _fSource and convert them - at least one character, into intoBuffer: reporting would-block (the unexpected
+         *  EWouldBlock) if that would block (with eDontBlock), and an empty span at the end of the input.
          *
          *  It reads no more bytes than intoBuffer has room for characters (each takes at least one), but to finish a character
          *  begun - one byte at a time. So it takes from _fSource nothing past the characters it converts but the first bytes of the
@@ -118,7 +118,7 @@ namespace {
          *  Input ending inside a character: its bytes are one more invalid character - a replacement character, or the exception
          *  CodeCvt throws (@see CodeCvt::Options::fInvalidCharacterReplacement).
          */
-        optional<span<Character>> ConvertUpstream_ (span<Character> intoBuffer, NoDataAvailableHandling blockFlag)
+        Common::StdCompat::expected<span<Character>, EWouldBlock> ConvertUpstream_ (span<Character> intoBuffer, NoDataAvailableHandling blockFlag)
         {
             Require (fPendingCharacters_.empty ());
             // the bytes left over are this conversion's now; any it leaves go back
@@ -127,11 +127,11 @@ namespace {
             while (true) {
                 size_t had = bytes.size ();
                 bytes.GrowToSize_uninitialized (max (intoBuffer.size (), had + 1));
-                optional<span<byte>> read = _fSource.Read (span{bytes}.subspan (had), blockFlag);
+                auto read = _fSource.Read (span{bytes}.subspan (had), blockFlag);
                 bytes.resize_uninitialized (had + (read ? read->size () : 0));
-                if (read == nullopt) {
+                if (not read) {
                     fUnconvertedBytes_.push_back (span{bytes});
-                    return nullopt;
+                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
                 }
                 // into intoBuffer - but where finishing a character needed more bytes than that has room for characters, into one
                 // with room for them all
@@ -220,7 +220,7 @@ namespace {
             }
             return inherited::AvailableToRead ();
         }
-        virtual optional<span<Character>> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<Character>, EWouldBlock> Read (span<Character> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ());
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
@@ -259,8 +259,8 @@ namespace {
             constexpr size_t kMinCachedReadSize_{512};
             if (intoBuffer.size () >= kMinCachedReadSize_ or not fReadAheadAllowed_) {
                 auto result = inherited::Read (intoBuffer, blockFlag);
-                if (result == nullopt) {
-                    return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                if (not result) {
+                    return result; // nothing available without blocking (@see InputStream::IRep::Read)
                 }
                 if (result->size () != 0) {
                     if (origOffset + result->size () > numeric_limits<size_t>::max ()) [[unlikely]] {
@@ -277,8 +277,8 @@ namespace {
                 Character        buf[kUseCacheSize_]; // use wchar_t and cast to Character* so we get this array uninitialized
                 auto             readIntoBuf =
                     inherited::Read (span{reinterpret_cast<Character*> (std::begin (buf)), reinterpret_cast<Character*> (std::end (buf))}, blockFlag);
-                if (readIntoBuf == nullopt) {
-                    return nullopt; // nothing available without blocking (@see InputStream::IRep::Read)
+                if (not readIntoBuf) {
+                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe}; // nothing available without blocking (@see InputStream::IRep::Read)
                 }
                 size_t n = min (intoBuffer.size (), readIntoBuf->size ());
                 if (n != 0) {

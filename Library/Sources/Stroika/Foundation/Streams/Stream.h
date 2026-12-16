@@ -75,14 +75,14 @@ namespace Stroika::Foundation::Streams {
     class IRep;
 
     /**
-     *  \brief If eDontBlock passed to most Stream APIs, then when the code would do a blocking read, instead it will return nullopt or throw EWouldBlock
+     *  \brief If eDontBlock passed to most Stream APIs, then when the code would do a blocking read, instead it will return the unexpected EWouldBlock or throw it
      * 
      *  \note the idea of 'blocking' is somewhat vague. In the context of streams, it simply refers to behavior of reading at least one element (or writing all requested elements).
      * 
      *  For reading, the low level Read () API (that everything is built off of) - will take a span<Element> and not return until it has at least one read. Failure to read
      *  more is nearly meaningless, and is fine. If it is KNOWN you are at EOF - end of stream - then and only then can the Read return 0 elements read.
      * 
-     *  But if you cannot read at least one (say reading from a socket and no data is available), then Read () can return the special value nullopt.
+     *  But if you cannot read at least one (say reading from a socket and no data is available), then Read () can return the special value unexpected EWouldBlock.
      * 
      *  For Writing - the Stream Write API (for simplicity sake) doesn't allow for incomplete writes. It blocks until all elements are written.
      * 
@@ -92,7 +92,7 @@ namespace Stroika::Foundation::Streams {
      */
     enum class NoDataAvailableHandling {
         /**
-         *  Don't block EITHER translates into a THROW of EWouldBlock or returning of nullopt, depending
+         *  Don't block EITHER translates into a THROW of EWouldBlock or returning of an expected whose error is EWouldBlock, depending
          *  on the API where this flag is used.
          */
         eDontBlock,

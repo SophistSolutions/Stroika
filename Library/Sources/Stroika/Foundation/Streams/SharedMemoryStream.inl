@@ -112,14 +112,14 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 Require (IsOpenRead ());
                 return nullopt; // pretty easy but @todo
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Require (IsOpenRead ());
                 Execution::Thread::CheckForInterruption (); // a cancellation point (@see InputStream::Ptr::Read) - even with data ready
                 typename SynchronizedState_::WriteLock state{fState_};
                 if (not ReadyToRead_<INTERNALLY_SYNCHRONIZED> (state, blockFlag)) {
-                    return nullopt;
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
                 }
                 State_& s = state.rwref ();
                 Assert ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));
@@ -342,14 +342,14 @@ namespace Stroika::Foundation::Streams::SharedMemoryStream {
                 Require (IsOpenRead ());
                 return nullopt; // pretty easy but @todo
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Require (IsOpenRead ());
                 Execution::Thread::CheckForInterruption (); // a cancellation point (@see InputStream::Ptr::Read) - even with data ready
                 typename SynchronizedState_::WriteLock state{fState_};
                 if (not ReadyToRead_<INTERNALLY_SYNCHRONIZED> (state, blockFlag)) {
-                    return nullopt;
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
                 }
                 State_& s = state.rwref ();
                 Assert ((s.fData.begin () <= s.fReadCursor) and (s.fReadCursor <= s.fData.end ()));

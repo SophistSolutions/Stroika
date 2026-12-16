@@ -87,7 +87,7 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
                 buf->pubseekpos (current, ios_base::in); // back where it was
                 return static_cast<SeekOffsetType> (end - current);
             }
-            virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
+            virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {
                 Require (not intoBuffer.empty ());
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
@@ -96,7 +96,7 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
                     return span<ELEMENT_TYPE>{};
                 }
                 if (blockFlag == NoDataAvailableHandling::eDontBlock and AvailableToRead () == nullopt) {
-                    return nullopt;
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
                 }
                 if constexpr (kTranscodes) {
                     // intoBuffer.size () wchar_ts make at most that many Characters - and so do they with one more, completing a

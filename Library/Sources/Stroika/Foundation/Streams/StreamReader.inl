@@ -124,7 +124,8 @@ namespace Stroika::Foundation::Streams {
         }
     }
     template <typename ELEMENT_TYPE>
-    inline optional<span<ELEMENT_TYPE>> StreamReader<ELEMENT_TYPE>::Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag)
+    inline auto StreamReader<ELEMENT_TYPE>::Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<span<ElementType>, EWouldBlock>
     {
         Require (not intoBuffer.empty ());
         // if already cached, return from cache. Note - even if only one element is in the Cache, that's enough to return
@@ -135,8 +136,8 @@ namespace Stroika::Foundation::Streams {
         if (auto osz = Read_Slow_Case_ (intoBuffer, blockFlag)) {
             return intoBuffer.subspan (0, *osz);
         }
-        Assert (blockFlag == NoDataAvailableHandling::eDontBlock); // Read_Slow_Case_ only returns nullopt in this case - if no data available
-        return nullopt;                                            //
+        Assert (blockFlag == NoDataAvailableHandling::eDontBlock); // Read_Slow_Case_ only returns nullopt (would block) in this case - if no data available
+        return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
     }
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::ReadBlocking () -> optional<ElementType>
@@ -148,7 +149,9 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::ReadBlocking (span<ElementType> intoBuffer) -> span<ElementType>
     {
-        return Memory::ValueOf (Read (intoBuffer, NoDataAvailableHandling::eBlockIfNoDataAvailable));
+        auto r = Read (intoBuffer, NoDataAvailableHandling::eBlockIfNoDataAvailable);
+        Assert (r.has_value ()); // blocking reads never report would-block
+        return *r;
     }
     template <typename ELEMENT_TYPE>
     auto StreamReader<ELEMENT_TYPE>::ReadBlocking (Memory::InlineBuffer<ElementType>* intoBuffer, ElementType upToSentinel) -> span<ElementType>
@@ -163,20 +166,13 @@ namespace Stroika::Foundation::Streams {
         return span{intoBuffer->data (), intoBuffer->size ()};
     }
     template <typename ELEMENT_TYPE>
-    inline auto StreamReader<ELEMENT_TYPE>::ReadNonBlocking (span<ElementType> intoBuffer) -> optional<span<ElementType>>
+    inline auto StreamReader<ELEMENT_TYPE>::ReadNonBlocking (span<ElementType> intoBuffer)
+        -> Common::StdCompat::expected<span<ElementType>, EWouldBlock>
     {
         // Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         //        Require (IsOpen ()); // note - its OK for Write() side of input stream to be closed
         Require (not intoBuffer.empty ());
         return Read (intoBuffer, NoDataAvailableHandling::eDontBlock);
-    }
-    template <typename ELEMENT_TYPE>
-    inline auto StreamReader<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) -> span<ElementType>
-    {
-        if (auto o = Read (intoBuffer, blockFlag)) [[likely]] {
-            return *o;
-        }
-        Execution::Throw (EWouldBlock::kThe);
     }
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::Peek () -> optional<ElementType>
@@ -375,7 +371,7 @@ namespace Stroika::Foundation::Streams {
     {
         Stroika_ATTRIBUTE_INDETERMINATE ElementType buf[kDefaultReadBufferSize_];
         fStrm_.Seek (fOffset_); // check if get_offset not same in case not seekable) - or handle not seekable case
-        if (optional<span<ElementType>> o = fStrm_.Read (buf, blockFlag)) {
+        if (auto o = fStrm_.Read (buf, blockFlag)) {
             size_t nRecordsRead = o->size ();
             if (nRecordsRead == 0) {
                 // not much point in caching - at eof
@@ -385,9 +381,21 @@ namespace Stroika::Foundation::Streams {
             FillCacheWith_ (fOffset_, Memory::SpanBytesCast<span<InlineBufferElementType_>> (span{buf, nRecordsRead}));
             return Memory::ValueOf (ReadFromCache_ (into)); // we just cached bytes a the right offset so this must succeed
         }
-        // if upstream read returned nullopt, implies would-block
+        // the upstream read reported would-block
         Assert (blockFlag == NoDataAvailableHandling::eDontBlock);
         return nullopt;
+    }
+
+    /*
+     ********************************************************************************
+     ***************************** DEPRECATED BELOW *********************************
+     ********************************************************************************
+     */
+
+    template <typename ELEMENT_TYPE>
+    inline auto StreamReader<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) -> span<ElementType>
+    {
+        return Execution::ThrowIfFailed (Read (intoBuffer, blockFlag));
     }
 
 }

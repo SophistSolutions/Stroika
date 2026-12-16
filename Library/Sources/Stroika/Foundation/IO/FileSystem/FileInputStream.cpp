@@ -247,7 +247,7 @@ namespace {
                 return nullopt;
             }
         }
-        virtual optional<span<byte>> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (not intoBuffer.empty ());
             size_t nRequested = intoBuffer.size ();
@@ -264,7 +264,7 @@ namespace {
                 int    pollResult = Execution::Handle_ErrNoResultInterruption ([&] () { return ::poll (&pollData, 1, 0); });
                 Assert (pollResult >= 0);
                 if (pollResult == 0) {
-                    return nullopt; // if no data available, return nullopt
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // if no data available, would block
                 }
                 else {
                     // if there is data available, safe to perform normal read = fall-thru
@@ -273,7 +273,7 @@ namespace {
 #if qStroika_Platform_Windows
                 // _read of a pipe or a console waits for data, so look first
                 if (not AvailableWithoutWaiting_ (fFD_)) {
-                    return nullopt;
+                    return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
                 }
 #endif
             }
