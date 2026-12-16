@@ -11,8 +11,6 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
 
     namespace Private_ {
 
-        [[noreturn]] void ThrowCannotSeekFromEnd_ ();
-
         // this case easy, delegate to StreamReader to do all the work
         template <typename ELEMENT_TYPE>
         class Rep_Seekable_FromSeekable_ : public IRep_<ELEMENT_TYPE> {
@@ -142,7 +140,13 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
                             break;
                         }
                         else {
-                            Private_::ThrowCannotSeekFromEnd_ ();
+                            // the source's length is unknown, so read it to its end
+                            ELEMENT_TYPE buf[1024];
+                            for (auto r = fRealIn_.ReadBlocking (span{buf}); not r.empty (); r = fRealIn_.ReadBlocking (span{buf})) {
+                                fBufferOfAllReadDataSoFar_.push_back (r);
+                            }
+                            newOffset = static_cast<SignedSeekOffsetType> (fBufferOfAllReadDataSoFar_.size ()) + offset;
+                            break;
                         }
                     default:
                         RequireNotReached ();

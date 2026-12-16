@@ -27,7 +27,9 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
      *  adding seekability.
      * 
      *  If the argument stream is already seekable, New () just returns its argument (so perhaps a misnomer but I thought better
-     *  to follow factory pattern).
+     *  to follow factory pattern). Otherwise it returns BufferedInputStream::New (in, eSeekable): a seekable stream whose offsets
+     *  count from 0 at the element \p in was at when wrapped (the first element read from it), never negative, and so Seek (0)
+     *  goes back there. A Seek (eFromEnd, ...) when the source's RemainingLength () is not known reads the source to its end.
      * 
      *  \par Example Usage
      *      \code
@@ -52,13 +54,11 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
      *  it when asked to both validate against a schema and report parse events, because that reads twice.
      * 
      *  \note this helper does not require it be given the input stream at SeekOffset 0, but for pretty obvious reasons
-     *        it cannot produce a stream that permits seeking backwards from where it starts. This is checked via assertions.
+     *        it cannot produce a stream that permits seeking backwards from where it starts: a seek before the start throws range_error.
      * 
      *  \note this helper may be problematic with very large streams, as it caches the stream in memory as it reads, and would
      *        eventually run out.
      * 
-     *  \note ELEMENT_TYPE is effectively limited to byte today: SeekRead () accumulates into the cache through
-     *        a hardcoded 'byte' buffer, so instantiating this for any other element type will not compile.
      */
     template <typename ELEMENT_TYPE>
     auto New (const Ptr<ELEMENT_TYPE>& in) -> Ptr<ELEMENT_TYPE>;

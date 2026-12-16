@@ -1152,6 +1152,51 @@ namespace {
         EXPECT_EQ (source.GetOffset (), sourceOffset);
         EXPECT_EQ (s.GetOffset (), 0u);
     }
+
+    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_OffsetsCountFromWrapPoint_)
+    {
+        Debug::TraceContextBumper ctx{"ToSeekableInputStream_OffsetsCountFromWrapPoint_"};
+        // Elements read from the source before it is wrapped are not part of the seekable stream.
+        InputStream::Ptr<byte> source{Memory::MakeSharedPtr<UnSeekableKnownLengthRep_<byte>> (as_bytes (span{kABCs_, kABCsLen_}))};
+        byte                   head[2];
+        EXPECT_EQ (source.ReadBlocking (span{head}).size (), sizeof (head));
+        InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (source);
+        EXPECT_TRUE (s.IsSeekable ());
+        EXPECT_EQ (s.GetOffset (), 0u);
+        byte first[3];
+        EXPECT_EQ (s.ReadBlocking (span{first}).size (), sizeof (first));
+        EXPECT_EQ (std::memcmp (first, kABCs_ + 2, sizeof (first)), 0); // the 3rd source element first
+        EXPECT_EQ (s.GetOffset (), 3u);
+        EXPECT_EQ (s.Seek (0), 0u);
+        byte again[3];
+        EXPECT_EQ (s.ReadBlocking (span{again}).size (), sizeof (again));
+        EXPECT_EQ (std::memcmp (again, first, sizeof (first)), 0);
+        EXPECT_THROW (s.Seek (Whence::eFromCurrent, -4), range_error);
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_OffsetsCountFromWrapPoint_NonByteElements_)
+    {
+        Debug::TraceContextBumper ctx{"ToSeekableInputStream_OffsetsCountFromWrapPoint_NonByteElements_"};
+        static const int          kInts_[] = {10, 11, 12, 13, 14, 15, 16, 17};
+        InputStream::Ptr<int>     source{Memory::MakeSharedPtr<UnSeekableKnownLengthRep_<int>> (span<const int>{kInts_})};
+        int                       head[2];
+        EXPECT_EQ (source.ReadBlocking (span{head}).size (), 2u);
+        InputStream::Ptr<int> s = ToSeekableInputStream::New<int> (source);
+        EXPECT_TRUE (s.IsSeekable ());
+        EXPECT_EQ (s.GetOffset (), 0u);
+        int first[3];
+        EXPECT_EQ (s.ReadBlocking (span{first}).size (), 3u);
+        EXPECT_EQ (first[0], 12); // the 3rd source element first
+        EXPECT_EQ (s.Seek (0), 0u);
+        int again[3];
+        EXPECT_EQ (s.ReadBlocking (span{again}).size (), 3u);
+        EXPECT_EQ (again[0], 12);
+        EXPECT_EQ (again[2], 14);
+        EXPECT_EQ (s.Seek (Whence::eFromEnd, -1), 5u);
+        EXPECT_EQ (s.ReadBlocking ().value_or (0), 17);
+    }
 }
 
 namespace {

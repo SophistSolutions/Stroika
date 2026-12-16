@@ -1,5 +1,4 @@
 target_sources (stroika-foundation PRIVATE
-    BufferedInputStream.cpp
     EOFException.cpp
     InputStream.cpp
     TextToBinary.cpp
