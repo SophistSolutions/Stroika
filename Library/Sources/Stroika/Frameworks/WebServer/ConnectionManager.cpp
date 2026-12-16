@@ -93,7 +93,7 @@ namespace {
             s.SetAutomaticTCPDisconnectOnClose (nullopt); // that graceful close waits for the client
             Stroika_ATTRIBUTE_INDETERMINATE byte buf[4 * 1024];
             for (size_t nRead = 0; nRead < 64 * 1024;) { // bounded: a client still sending cannot hold the caller
-                optional<span<byte>> r = s.ReadNonBlocking (span{buf});
+                auto r = s.ReadNonBlocking (span{buf});
                 if (not r or r->empty ()) {
                     break;
                 }

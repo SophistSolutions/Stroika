@@ -87,23 +87,23 @@ namespace {
         virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
             Require (IsOpenRead ());
-            optional<span<byte>> result;
+            span<byte> result;
             switch (blockFlag) {
                 case NoDataAvailableHandling::eBlockIfNoDataAvailable:
                     result = fSD_.Read (intoBuffer);
                     break;
                 case NoDataAvailableHandling::eDontBlock: {
-                    result = fSD_.ReadNonBlocking (intoBuffer);
-                    if (result == nullopt) {
-                        return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // nothing available without blocking (@see InputStream::IRep::Read)
+                    auto r = fSD_.ReadNonBlocking (intoBuffer);
+                    if (not r) {
+                        return r; // nothing available without blocking (@see InputStream::IRep::Read)
                     }
+                    result = *r;
                 } break;
                 default:
                     RequireNotReached ();
             }
-            Assert (result);
-            fReadSeekOffset_ += result->size ();
-            return *result;
+            fReadSeekOffset_ += result.size ();
+            return result;
         }
         virtual SeekOffsetType GetWriteOffset () const override
         {

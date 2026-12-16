@@ -2156,6 +2156,44 @@ namespace {
         EXPECT_EQ (available, std::size (kSent_));
     }
 #endif
+
+    // ReadNonBlocking () reports there being nothing to read yet as the unexpected Streams::EWouldBlock, and what was sent once it arrives
+    GTEST_TEST (Foundation_IO_Network, ConnectionOrientedStreamSocket_ReadNonBlocking_WouldBlock_)
+    {
+        Debug::TraceContextBumper ctx{"ConnectionOrientedStreamSocket_ReadNonBlocking_WouldBlock_"};
+        using namespace ListenerBind_;
+        ConnectionOrientedMasterSocket::Ptr listener = Listen_ (SocketAddress{V4::kLocalhost, 0});
+        ConnectionOrientedStreamSocket::Ptr client   = ConnectionOrientedStreamSocket::New (SocketAddress::INET, Socket::STREAM);
+        client.Connect (*listener.GetLocalAddress (), 10s);
+        ConnectionOrientedStreamSocket::Ptr server = listener.Accept ();
+        std::byte                           buf[16];
+        // (an expected<..., EWouldBlock> cannot be assigned to - the exception holds a mutex - so each result is its own variable)
+        auto nothingYet = server.ReadNonBlocking (span{buf});
+        ASSERT_FALSE (nothingYet.has_value ());
+        EXPECT_THROW (Execution::ThrowIfFailed (nothingYet), Streams::EWouldBlock);
+        const std::byte kSent_[]{std::byte{1}, std::byte{2}, std::byte{3}};
+        client.Write (span{kSent_});
+        size_t nRead{};
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; nRead == 0 and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (10ms);
+            if (auto r = server.ReadNonBlocking (span{buf})) {
+                nRead = r->size ();
+            }
+        }
+        EXPECT_EQ (nRead, std::size (kSent_));
+        client.Close ();
+        optional<size_t> atEOF;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not atEOF.has_value () and Time::GetTickCount () < giveUpAt;) {
+            if (auto r = server.ReadNonBlocking (span{buf})) {
+                atEOF = r->size ();
+            }
+            else {
+                Execution::Sleep (10ms);
+            }
+        }
+        ASSERT_TRUE (atEOF.has_value ());
+        EXPECT_EQ (*atEOF, 0u); // the client closed: EOF is a value, not would-block
+    }
 }
 
 #endif

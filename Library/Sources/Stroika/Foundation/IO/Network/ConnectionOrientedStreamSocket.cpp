@@ -193,13 +193,13 @@ namespace {
             }
             return result;
         }
-        virtual optional<span<byte>> ReadNonBlocking (span<byte> into) const override
+        virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> ReadNonBlocking (span<byte> into) const override
         {
             AssertExternallySynchronizedChecker::ReadContext declareContext{this->fThisAssertExternallySynchronized};
             if (AvailableToRead ().has_value ()) {
                 return Read (into);
             }
-            return nullopt;
+            return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe};
         }
         virtual optional<size_t> AvailableToRead () const override
         {

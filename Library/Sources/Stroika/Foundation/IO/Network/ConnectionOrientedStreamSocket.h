@@ -6,6 +6,8 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/Common/StdCompat.h"
+#include "Stroika/Foundation/Streams/EWouldBlock.h"
 #include "Stroika/Foundation/Time/Duration.h"
 
 #include "Stroika/Foundation/IO/Network/Socket.h"
@@ -136,13 +138,17 @@ namespace Stroika::Foundation::IO::Network {
             /**
              *  \brief Non-blocking read: cross between AvailableToRead () and Read(): read as many bytes into 'into' bytes as will fit and are available
              *
+             *  Returns the unexpected Streams::EWouldBlock if no data is available (and the socket is not at EOF), and else the bytes
+             *  read: an empty span is EOF. As with Streams::InputStream::Ptr::ReadNonBlocking (), no activity stack is captured in
+             *  that EWouldBlock, until Execution::ThrowIfFailed throws it.
+             *
              *  \note Though ReadNonBlocking () is a const method, can be done concurrently with most other const ConnectionOrientedStreamSocket methods,
              *        it is illegal (because useless and confusing) to do two reads (or ReadNonBlocking) at the same time. Read and Write maybe
              *        done simultaneously, from different threads.
              *
              *  \pre into.size () >= 1
              */
-            nonvirtual optional<span<byte>> ReadNonBlocking (span<byte> into) const;
+            nonvirtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> ReadNonBlocking (span<byte> into) const;
 
         public:
             /**
@@ -329,18 +335,18 @@ namespace Stroika::Foundation::IO::Network {
         public:
             virtual ~_IRep () = default;
             // return true on success, and false on failure (if e != nullptr) - if e == nullptr - just throws as normal
-            virtual void                 Connect (const SocketAddress& sockAddr, const optional<Time::Duration>& timeout) const = 0;
-            virtual span<byte>           Read (span<byte> into) const                                                           = 0;
-            virtual optional<span<byte>> ReadNonBlocking (span<byte> into) const                                                = 0;
-            virtual optional<size_t>     AvailableToRead () const                                                               = 0;
-            virtual void                 Write (span<const byte> data) const                                                    = 0;
-            virtual optional<IO::Network::SocketAddress> GetPeerAddress () const                                                = 0;
-            virtual optional<Time::DurationSeconds>      GetAutomaticTCPDisconnectOnClose () const                              = 0;
-            virtual void             SetAutomaticTCPDisconnectOnClose (const optional<Time::DurationSeconds>& waitFor)          = 0;
-            virtual KeepAliveOptions GetKeepAlives () const                                                                     = 0;
-            virtual void             SetKeepAlives (const KeepAliveOptions& keepAliveOptions)                                   = 0;
-            virtual bool             GetTCPNoDelay () const                                                                     = 0;
-            virtual void             SetTCPNoDelay (bool noDelay)                                                               = 0;
+            virtual void       Connect (const SocketAddress& sockAddr, const optional<Time::Duration>& timeout) const       = 0;
+            virtual span<byte> Read (span<byte> into) const                                                                 = 0;
+            virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> ReadNonBlocking (span<byte> into) const   = 0;
+            virtual optional<size_t>                                              AvailableToRead () const                  = 0;
+            virtual void                                                          Write (span<const byte> data) const       = 0;
+            virtual optional<IO::Network::SocketAddress>                          GetPeerAddress () const                   = 0;
+            virtual optional<Time::DurationSeconds>                               GetAutomaticTCPDisconnectOnClose () const = 0;
+            virtual void             SetAutomaticTCPDisconnectOnClose (const optional<Time::DurationSeconds>& waitFor)      = 0;
+            virtual KeepAliveOptions GetKeepAlives () const                                                                 = 0;
+            virtual void             SetKeepAlives (const KeepAliveOptions& keepAliveOptions)                               = 0;
+            virtual bool             GetTCPNoDelay () const                                                                 = 0;
+            virtual void             SetTCPNoDelay (bool noDelay)                                                           = 0;
         };
 
         /**

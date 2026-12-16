@@ -43,7 +43,7 @@ namespace Stroika::Foundation::IO::Network {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};
         return _ref ().Read (into);
     }
-    inline optional<span<byte>> ConnectionOrientedStreamSocket::Ptr::ReadNonBlocking (span<byte> into) const
+    inline Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> ConnectionOrientedStreamSocket::Ptr::ReadNonBlocking (span<byte> into) const
     {
         Require (not into.empty ());
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{this->_fThisAssertExternallySynchronized};

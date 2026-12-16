@@ -547,7 +547,7 @@ namespace {
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
             byte buf[1024];
             try {
-                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
+                if (auto r = s.ReadNonBlocking (span{buf})) {
                     if (r->empty ()) {
                         return received; // end of stream
                     }
@@ -570,7 +570,7 @@ namespace {
         for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; Time::GetTickCount () < giveUpAt;) {
             byte buf[1024];
             try {
-                if (optional<span<byte>> r = s.ReadNonBlocking (span{buf})) {
+                if (auto r = s.ReadNonBlocking (span{buf})) {
                     if (r->empty ()) {
                         return nullopt; // closed
                     }
