@@ -2747,15 +2747,21 @@ namespace {
     {
         const Memory::BLOB original = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
         const Memory::BLOB trailer  = Memory::BLOB::FromHex ("58");
+        // EXPECT_THROW is kept out of the if constexpr branches: in a branch discarded (zlib not built in), MSVC warns that its
+        // label is unreferenced (C4102, as of 19.52)
+        auto checkBytesAfterThrow = [&] (const function<Memory::BLOB (const Memory::BLOB&)>& compress,
+                                         const function<Memory::BLOB (const Memory::BLOB&)>& decompress) {
+            Memory::BLOB compressed = compress (original);
+            EXPECT_EQ (decompress (compressed), original);
+            EXPECT_THROW (decompress (compressed + trailer), DataExchange::BadFormatException);
+        };
         if constexpr (Compression::Deflate::kSupported) {
-            Memory::BLOB compressed = Compression::Deflate::Compress::New ().Transform (original);
-            EXPECT_EQ (Compression::Deflate::Decompress::New ().Transform (compressed), original);
-            EXPECT_THROW (Compression::Deflate::Decompress::New ().Transform (compressed + trailer), DataExchange::BadFormatException);
+            checkBytesAfterThrow ([] (const Memory::BLOB& b) { return Compression::Deflate::Compress::New ().Transform (b); },
+                                  [] (const Memory::BLOB& b) { return Compression::Deflate::Decompress::New ().Transform (b); });
         }
         if constexpr (Compression::GZip::kSupported) {
-            Memory::BLOB compressed = Compression::GZip::Compress::New ().Transform (original);
-            EXPECT_EQ (Compression::GZip::Decompress::New ().Transform (compressed), original);
-            EXPECT_THROW (Compression::GZip::Decompress::New ().Transform (compressed + trailer), DataExchange::BadFormatException);
+            checkBytesAfterThrow ([] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                                  [] (const Memory::BLOB& b) { return Compression::GZip::Decompress::New ().Transform (b); });
         }
         if constexpr (Compression::ZStd::kSupported) {
             // ZStd reads concatenated frames as one stream, so both frames' data come back
