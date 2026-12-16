@@ -1044,10 +1044,10 @@ namespace {
         }
         // A block allocated as its thread ends - after the thread's caches went back to the shared list - comes from the shared
         // list alone. Making a chunk for it fails here (bad_alloc: a chunk is at least ten of these blocks, more memory than
-        // any machine has): the shared list must still serve other threads - and fail them as plainly, not keep them waiting
-        struct Huge_ {
-            byte fBytes[sizeof (void*) == 8 ? size_t{1024} * 1024 * 1024 * 1024 : size_t{400} * 1024 * 1024];
-        };
+        // any machine has): the shared list must still serve other threads - and fail them as plainly, not keep them waiting.
+        // The pool itself, not BlockAllocator<T>: no type can be that big everywhere (MSVC refuses an array over 2 GB, C2148 - as of 19.52)
+        static constexpr size_t kHugeSize_ = sizeof (void*) == 8 ? size_t{1024} * 1024 * 1024 * 1024 : size_t{400} * 1024 * 1024;
+        using HugePool_                    = Memory::Private_::BlockAllocationPool_<kHugeSize_>;
         enum Outcome_ {
             eNotRun,
             eBadAlloc,
@@ -1059,8 +1059,7 @@ namespace {
             ~Late_ ()
             {
                 try {
-                    BlockAllocator<Huge_> a;
-                    a.deallocate (a.allocate (1), 1);
+                    HugePool_::Deallocate (HugePool_::Allocate (kHugeSize_));
                     sLateOutcome = eAllocated;
                 }
                 catch (const bad_alloc&) {
@@ -1083,8 +1082,7 @@ namespace {
         sOtherThreadEnded = false;
         thread other{[] () {
             try {
-                BlockAllocator<Huge_> a;
-                a.deallocate (a.allocate (1), 1);
+                HugePool_::Deallocate (HugePool_::Allocate (kHugeSize_));
             }
             catch (const bad_alloc&) {
             }
