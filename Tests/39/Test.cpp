@@ -54,6 +54,27 @@ namespace {
             EXPECT_EQ (strcmp (e.what (), "HiMom"), 0); // IF THIS FAILS SEE qCompilerAndStdLib_Debug32_asan_Poison_Buggy
         }
     }
+
+    // an exception can be assigned - so an expected<T, E> holding one can be (a stream's Read result, reused in a loop)
+    GTEST_TEST (Foundation_Execution_Exceptions, ExceptionsCanBeAssigned_)
+    {
+        Debug::TraceContextBumper ctx{"ExceptionsCanBeAssigned_"};
+        static_assert (is_copy_assignable_v<Exception<>>);
+        static_assert (is_copy_assignable_v<Common::StdCompat::expected<int, Exception<>>>);
+        Exception<> e{"first"};
+        EXPECT_EQ (strcmp (e.what (), "first"), 0); // its message built, before it is replaced
+        Exception<> other{"second"};
+        other.ImbueActivities (Containers::Stack<Activity<>>{});
+        e = other;
+        EXPECT_EQ (strcmp (e.what (), "second"), 0);
+        ASSERT_TRUE (e.GetActivities ().has_value ()); // copied: specified, and empty
+        EXPECT_TRUE (e.GetActivities ()->empty ());
+        Common::StdCompat::expected<int, Exception<>> r = 1;
+
+        r = Common::StdCompat::unexpected<Exception<>>{other};
+        ASSERT_FALSE (r.has_value ());
+        EXPECT_EQ (strcmp (r.error ().what (), "second"), 0);
+    }
 }
 
 namespace {

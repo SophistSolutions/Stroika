@@ -78,6 +78,18 @@ ExceptionStringHelper::ExceptionStringHelper (const ExceptionStringHelper& src)
     fSDKCharString_    = src.fSDKCharString_;
 }
 
+ExceptionStringHelper& ExceptionStringHelper::operator= (const ExceptionStringHelper& rhs)
+{
+    if (this != &rhs) {
+        ExceptionStringHelper copy{rhs}; // under rhs's lock alone: the two locks are never held at once, so no order to keep
+        lock_guard            lk{fBuildMutex_};
+        fActivities_      = move (copy.fActivities_);
+        fRawErrorMessage_ = move (copy.fRawErrorMessage_);
+        fBuilt_           = false; // the message is built again, from these, when next asked for
+    }
+    return *this;
+}
+
 bool Execution::Private_::ShouldImbueActivities_ (const ExceptionStringHelper& e) noexcept
 {
     // cheap first: an exception which specified activities is never overwritten. AnyCurrentActivities () is

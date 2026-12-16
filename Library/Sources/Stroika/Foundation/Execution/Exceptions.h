@@ -80,6 +80,15 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
+         *  \brief Copies the message and the activities, so an exception - and an expected<T, E> holding one - can be assigned.
+         *
+         *  \note   ***This invalidates any pointer previously returned by what ()***, as @see ImbueActivities () does: the
+         *          message is rebuilt from the copied parts when next asked for.
+         */
+        nonvirtual ExceptionStringHelper& operator= (const ExceptionStringHelper& rhs);
+
+    public:
+        /**
          *  Return error message without added 'activities'.
          */
         nonvirtual Characters::String GetBasicErrorMessage () const;
