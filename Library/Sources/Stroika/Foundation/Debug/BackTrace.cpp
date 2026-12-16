@@ -20,6 +20,9 @@
 #if qStroika_Platform_Linux
 #include <link.h>
 #endif
+#if qStroika_Platform_Windows
+#include <Windows.h>
+#endif
 
 // Built with the thread sanitizer? Debug::kBuiltWithThreadSanitizer's test, as an #if needs it (Sanitizer.h)
 #if defined(__SANITIZE_THREAD__)
@@ -53,7 +56,6 @@
 #include <stacktrace>
 #elif qStroika_Platform_Windows and qStroika_HasComponent_boost
 #define qImplementWith_Boost_ 1
-#include <Windows.h>
 // BOOST_STACKTRACE_USE_WINDBG seems to be default on windows, and very slow
 #define BOOST_STACKTRACE_USE_WINDBG_CACHED 1
 #include <boost/stacktrace.hpp>
@@ -225,6 +227,41 @@ namespace {
     }
 #endif
 
+#if qStroika_Platform_Windows
+    // This applies only to a backtrace captured from code that Windows runs while holding its loader lock: e.g. a thread's
+    // thread_local destructors, which run as the thread ends, or a DLL's DllMain, which constructs and destroys the DLL's
+    // static objects. Naming frames there deadlocks, so such a backtrace gets the frames' addresses only; everywhere else,
+    // frames are named as usual.
+    // The loader lock (one per process) is the lock Windows takes to start or end a thread, and to load or unload a DLL - so a
+    // new thread must wait for it before it can start. std::stacktrace_entry::description () and boost's stacktrace (both use
+    // dbgeng) start a thread the first time they name a frame, and wait for it - which, while the lock is held, never happens
+    // (as of MSVC 19.52, Windows 11).
+    // RtlIsThreadWithinLoaderCallout is ntdll's - exported, though not documented: where it is missing, WithinLoaderLock_ ()
+    // returns false, and frames are named as before.
+    bool WithinLoaderLock_ ()
+    {
+        using RtlIsThreadWithinLoaderCallout_ = BOOLEAN (NTAPI*) ();
+        static const auto sIsWithin_          = reinterpret_cast<RtlIsThreadWithinLoaderCallout_> (
+            ::GetProcAddress (::GetModuleHandleW (L"ntdll.dll"), "RtlIsThreadWithinLoaderCallout"));
+        return sIsWithin_ != nullptr and sIsWithin_ () != FALSE;
+    }
+
+    // each frame's address only - capturing them names nothing, so is safe holding the loader lock
+    dont_inline string CaptureAddresses_ (unsigned int skipFrames, unsigned int maxFrames)
+    {
+        Stroika_ATTRIBUTE_INDETERMINATE void* frames[128];
+        USHORT n = ::RtlCaptureStackBackTrace (skipFrames, min<DWORD> (maxFrames, static_cast<DWORD> (size (frames))), frames, nullptr);
+        stringstream out;
+        for (USHORT i = 0; i < n; ++i) {
+            stringstream frame;
+            frame << "[0x" << hex << reinterpret_cast<uintptr_t> (frames[i]) << "]";
+            WriteFrame_ (out, i, frame.str ());
+        }
+        out << "(addresses only: within Windows' loader lock, naming them would deadlock)" << Characters::kEOL<char>;
+        return out.str ();
+    }
+#endif
+
 #if defined(qImplementWith_Boost_)
     // boost skips its own frames (its constructors are force-inlined; init and collect skip themselves) - so skip just ours,
     // and let it apply the limit too
@@ -287,6 +324,11 @@ dont_inline wstring Debug::BackTrace::Capture ([[maybe_unused]] const BackTrace:
     [[maybe_unused]] unsigned int skipFrames = options.fSkipFrames.value_or (BackTrace::Options::sDefault_SkipFrames) + 2;
     [[maybe_unused]] unsigned int maxFrames  = options.fMaxFrames.value_or (BackTrace::Options::sDefault_MaxFrames);
     [[maybe_unused]] bool includeSourceLines = options.fIncludeSourceLines.value_or (BackTrace::Options::sDefault_IncludeSourceLines);
+#if qStroika_Platform_Windows
+    if (WithinLoaderLock_ ()) {
+        return Characters::NarrowSDK2Wide (CaptureAddresses_ (skipFrames, maxFrames), eIgnoreErrors);
+    }
+#endif
 #if defined(qImplementWith_LibBacktrace_)
     string text = CaptureWithLibBacktrace_ (skipFrames, maxFrames, includeSourceLines);
 #elif defined(qImplementWith_StdStacktrace_)
