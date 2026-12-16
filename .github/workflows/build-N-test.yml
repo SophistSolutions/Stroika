@@ -292,6 +292,8 @@ jobs:
         with:
           name: Sample apps (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          # kept 7 days from a push, 28 from a run started by hand, 90 (GitHub's longest) from v3-Release or a tag
+          retention-days: ${{ (github.ref == 'refs/heads/v3-Release' || github.ref_type == 'tag') && 90 || github.event_name == 'workflow_dispatch' && 28 || 7 }}
           path: |
             Builds/${{ matrix.config_name }}/*Samples-*
       - name: Archive Log Data
@@ -300,6 +302,7 @@ jobs:
         with:
           name: Log Data (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          retention-days: 90 # GitHub's longest: small, and a failure's evidence
           path: |
             ${{ env.ARTIFACTS_DIR }}PerformanceDump.txt
             ${{ env.ARTIFACTS_DIR_BUILDLOGS }}
@@ -424,6 +427,7 @@ jobs:
         with:
           name: Log Data (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          retention-days: 90 # GitHub's longest: small, and a failure's evidence
           path: |
             Builds/${{ matrix.config_name }}/PerformanceDump.txt
             /tmp/LOGS-ARCHIVE
@@ -433,6 +437,8 @@ jobs:
         with:
           name: Sample apps (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          # kept 7 days from a push, 28 from a run started by hand, 90 (GitHub's longest) from v3-Release or a tag
+          retention-days: ${{ (github.ref == 'refs/heads/v3-Release' || github.ref_type == 'tag') && 90 || github.event_name == 'workflow_dispatch' && 28 || 7 }}
           path: |
             Builds/${{ matrix.config_name }}/Samples-*
 
@@ -642,6 +648,7 @@ jobs:
         with:
           name: Log Data (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          retention-days: 90 # GitHub's longest: small, and a failure's evidence
           path: |
             ${{ env.ARTIFACTS_DIR }}PerformanceDump.txt
             ${{ env.ARTIFACTS_DIR }}BUILD_LOGS
@@ -651,6 +658,8 @@ jobs:
         with:
           name: Sample apps (${{ matrix.displayTargetName }})
           if-no-files-found: warn
+          # kept 7 days from a push, 28 from a run started by hand, 90 (GitHub's longest) from v3-Release or a tag
+          retention-days: ${{ (github.ref == 'refs/heads/v3-Release' || github.ref_type == 'tag') && 90 || github.event_name == 'workflow_dispatch' && 28 || 7 }}
           path: |
             ${{ env.ARTIFACTS_DIR }}Samples-*
 
@@ -729,6 +738,7 @@ jobs:
       uses: actions/upload-artifact@v7
       with:
         name: Log Data (codeql-analyze)
+        retention-days: 90 # GitHub's longest: small, and a failure's evidence
         if-no-files-found: warn
         path: |
           IntermediateFiles/Release/CMake/Samples/**/*-Installer-Build-Output.txt
