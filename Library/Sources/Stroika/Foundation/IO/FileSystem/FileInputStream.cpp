@@ -24,7 +24,6 @@
 #include "Stroika/Foundation/Execution/Activity.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
-#include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitForIOReady.h"
@@ -283,17 +282,21 @@ namespace {
              *  Standard blocking read
              */
 #if qStroika_Platform_Windows
+            int n = -1;
             if (fCanBlock_) {
                 // A read blocked on a pipe or a console waits in the kernel, where Abort ()'s APC cannot reach it (the wait is not
-                // alertable) - so wait for data first: look, then sleep (Execution::Sleep sees an abort), the interval growing so a
-                // chatty pipe is seen quickly and an idle one is polled seldom. Another reader of the pipe can still take the data
-                // in between: then the read blocks.
-                for (auto interval = 1ms; not AvailableWithoutWaiting_ (fFD_); interval = min (interval * 2, 10ms)) {
-                    Execution::Sleep (interval);
-                }
+                // alertable) - so let Abort () cancel it; the cancelled read fails, and that failure is the abort
+                Execution::Thread::AbortCancelsSynchronousIOInContext cancelOnAbort;
+                n = ::_read (fFD_, intoBuffer.data (), Common::StdCompat::saturating_cast<unsigned int> (nRequested));
             }
-            return intoBuffer.subspan (0, static_cast<size_t> (ThrowPOSIXErrNoIfNegative (::_read (
-                                              fFD_, intoBuffer.data (), Common::StdCompat::saturating_cast<unsigned int> (nRequested)))));
+            else {
+                n = ::_read (fFD_, intoBuffer.data (), Common::StdCompat::saturating_cast<unsigned int> (nRequested));
+            }
+            if (n < 0) {
+                Execution::Thread::CheckForInterruption ();
+                ThrowPOSIXErrNoIfNegative (n);
+            }
+            return intoBuffer.subspan (0, static_cast<size_t> (n));
 #else
             if (fCanBlock_) {
                 // A read blocked on a pipe or a tty sees an abort only through its one signal - lost if it came just before the
