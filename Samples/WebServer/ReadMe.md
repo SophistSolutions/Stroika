@@ -29,6 +29,14 @@ To test this example:
     ./Builds/Debug/Samples-WebServer/WebServer --https --quit-after 60
     curl -k https://localhost:8080/
     ~~~
+  - Or HTTPS with a real certificate: give --pem the PEM file(s) holding its private key, its certificate, and the
+    intermediate certificates its CA issued it through (a CA's `fullchain.pem` has the certificates in that order; the key
+    may be in the same file or another, and --pem may be given more than once). The intermediates are sent with the
+    certificate, so a client that trusts only the CA's root can verify it
+    ~~~bash
+    ./Builds/Debug/Samples-WebServer/WebServer --pem mydomain.key --pem fullchain.pem --quit-after 60
+    curl --cacert root.pem https://mydomain.example.com:8080/
+    ~~~
 
 Source Code:
  - [Sources/WebServer.cpp](Sources/WebServer.cpp)

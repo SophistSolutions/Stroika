@@ -7,6 +7,7 @@
 
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
+#include "Stroika/Foundation/Cryptography/PKI/PEMFile.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/CommandLine.h"
@@ -204,8 +205,16 @@ int main (int argc, const char* argv[])
         const CommandLine::Option kQuitAfterO_{
             .fLongName = "quit-after"sv, .fSupportsArgument = true, .fHelpOptionText = "automatically quit after <argument> seconds"sv};
         const CommandLine::Option kHTTPSO_{.fLongName = "https"sv, .fHelpOptionText = "serve HTTPS, with a self-signed certificate for localhost"sv};
-        const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_, kHTTPSO_};
+        const CommandLine::Option kPEMO_{
+            .fLongName         = "pem"sv,
+            .fSupportsArgument = true,
+            .fRepeatable       = true,
+            .fHelpOptionText   = "serve HTTPS (as --https does) with the private key and certificates in the PEM file <argument> - "
+                                 "the server's certificate first, then the intermediate certificates its CA issued it through, "
+                                 "in order (as a CA's fullchain.pem has them); may be given more than once, to read them from several files"sv};
+        const Sequence<CommandLine::Option> kAllOptions_{StandardCommandLineOptions::kHelp, kPortO_, kQuitAfterO_, kHTTPSO_, kPEMO_};
         bool                                https = false;
+        Sequence<filesystem::path>          pemFiles; // from --pem
 
         try {
             CommandLine::OptionValues args = cmdLine.ApplyOptions (kAllOptions_);
@@ -214,7 +223,8 @@ int main (int argc, const char* argv[])
                 return EXIT_SUCCESS;
             }
             portNumber = args.GetArgumentValue<uint16_t> (kPortO_);
-            https      = args.Has (kHTTPSO_);
+            pemFiles   = args.GetArguments<filesystem::path> (kPEMO_);
+            https      = args.Has (kHTTPSO_) or not pemFiles.empty ();
             if (optional<double> o = args.GetArgument<double> (kQuitAfterO_)) {
                 quitAfter = Time::DurationSeconds{*o};
             }
@@ -245,11 +255,37 @@ int main (int argc, const char* argv[])
 
         optional<Cryptography::SSL::ServerContext::Options> tls;
         if (https) {
-            // a certificate made now, signed by itself - so a browser warns before using it (and curl needs -k). A real one would
-            // come from a PEM file (Cryptography::PKI::PEMFile). Stroika built without OpenSSL throws here
+            // Stroika built without OpenSSL throws here
             using namespace Cryptography::PKI;
-            tls = Cryptography::SSL::ServerContext::Options{
-                .fCertificate = Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}})};
+            if (pemFiles.empty ()) {
+                // a certificate made now, signed by itself - so a browser warns before using it (and curl needs -k)
+                tls = Cryptography::SSL::ServerContext::Options{
+                    .fCertificate = Certificate::New (Certificate::SelfSignedCertParams{.fSubject = {.fCommonName = "localhost"sv}})};
+            }
+            else {
+                // a real one: the first certificate found is the server's own, the rest its CA's intermediates (--pem)
+                PrivateKey::Ptr            key;
+                Certificate::Ptr           certificate;
+                Sequence<Certificate::Ptr> intermediates;
+                for (const filesystem::path& f : pemFiles) {
+                    PEMFile::Ptr pem = PEMFile::New (f);
+                    if (not key) {
+                        key = pem.GetByType<PrivateKey::Ptr> ().FirstValue (nullptr);
+                    }
+                    for (const Certificate::Ptr& c : pem.GetByType<Certificate::Ptr> ()) {
+                        if (certificate == nullptr) {
+                            certificate = c;
+                        }
+                        else {
+                            intermediates += c;
+                        }
+                    }
+                }
+                if (key == nullptr or certificate == nullptr) {
+                    Throw (InvalidCommandLineArgument{"--pem files must hold a private key and a certificate"sv});
+                }
+                tls = Cryptography::SSL::ServerContext::Options{.fCertificate = make_tuple (key, certificate), .fCertificateChain = intermediates};
+            }
         }
         MyWebServer_ myWebServer{portNumber, tls};                                 // listen and dispatch while this object exists
         if (quit.WaitQuietly (quitAfter) == WaitableEvent::WaitStatus::eTimeout) { // wait quitAfter seconds, or till Ctrl-C or SIGTERM
