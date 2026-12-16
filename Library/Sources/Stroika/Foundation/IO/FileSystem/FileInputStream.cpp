@@ -54,20 +54,18 @@ using Streams::SeekOffsetType;
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
 
 namespace {
-#if qStroika_Platform_POSIX
-    // a read or write of a pipe, a socket or a tty can block; one of a regular file cannot
+    // a read or write of a pipe, a socket, a tty or a console can block; one of a regular (disk) file cannot
     bool CanBlock_ (int fd)
     {
+#if qStroika_Platform_POSIX
         struct stat s{};
         return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
-    }
 #elif qStroika_Platform_Windows
-    // a read of a pipe or a console can block; one of a disk file cannot
-    bool CanBlock_ (int fd)
-    {
         return ::GetFileType (reinterpret_cast<HANDLE> (::_get_osfhandle (fd))) != FILE_TYPE_DISK;
+#endif
     }
 
+#if qStroika_Platform_Windows
     // The bytes a read of fd returns without waiting, or nullopt if it would wait. End of input counts as available (the read
     // returns 0 bytes at once), as does anything not known to wait.
     optional<size_t> AvailableWithoutWaiting_ (int fd)

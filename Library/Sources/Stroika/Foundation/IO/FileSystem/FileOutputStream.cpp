@@ -12,6 +12,8 @@
 #include <unistd.h>
 #elif qStroika_Platform_Windows
 #include <io.h>
+
+#include <windows.h>
 #endif
 
 #include "Stroika/Foundation/Characters/Format.h"
@@ -51,14 +53,16 @@ using Execution::Platform::Windows::ThrowIfZeroGetLastError;
 using Memory::MakeSharedPtr;
 
 namespace {
-#if qStroika_Platform_POSIX
-    // a read or write of a pipe, a socket or a tty can block; one of a regular file cannot
+    // a read or write of a pipe, a socket, a tty or a console can block; one of a regular (disk) file cannot
     bool CanBlock_ (int fd)
     {
+#if qStroika_Platform_POSIX
         struct stat s{};
         return ::fstat (fd, &s) != 0 or not S_ISREG (s.st_mode);
-    }
+#elif qStroika_Platform_Windows
+        return ::GetFileType (reinterpret_cast<HANDLE> (::_get_osfhandle (fd))) != FILE_TYPE_DISK;
 #endif
+    }
 
     class Rep_ : public Streams::OutputStream::IRep<byte> {
     public:
@@ -91,8 +95,8 @@ namespace {
                 fFD_ = ::open (fileName.generic_string ().c_str (), O_WRONLY | O_CREAT | appendFlag2Or, kCreateMode_);
             } while (fFD_ < 0 and errno == EINTR);
             FileSystem::Exception::ThrowPOSIXErrNoIfNegative (fFD_, fileName);
-            fCanBlock_ = CanBlock_ (fFD_);
 #endif
+            fCanBlock_ = CanBlock_ (fFD_);
         }
         Rep_ (FileDescriptorType fd, AdoptFDPolicy adoptFDPolicy, SeekableFlag seekableFlag, FlushFlag flushFlag)
             : fFD_{fd}
@@ -100,9 +104,7 @@ namespace {
             , fAdoptFDPolicy_{adoptFDPolicy}
             , fSeekable_{seekableFlag == SeekableFlag::eSeekable}
         {
-#if qStroika_Platform_POSIX
             fCanBlock_ = CanBlock_ (fFD_);
-#endif
         }
         ~Rep_ ()
         {
@@ -166,7 +168,20 @@ namespace {
             const byte*     end = elts.data () + elts.size ();
             while (i < end) {
 #if qStroika_Platform_Windows
-                int n = ThrowPOSIXErrNoIfNegative (_write (fFD_, i, Common::StdCompat::saturating_cast<unsigned int> (end - i)));
+                int n = -1;
+                if (fCanBlock_) {
+                    // A write blocked on a full pipe waits in the kernel, where Abort ()'s APC cannot reach it (the wait is not
+                    // alertable) - so let Abort () cancel it; the cancelled write fails, and that failure is the abort
+                    Execution::Thread::AbortCancelsSynchronousIOInContext cancelOnAbort;
+                    n = _write (fFD_, i, Common::StdCompat::saturating_cast<unsigned int> (end - i));
+                }
+                else {
+                    n = _write (fFD_, i, Common::StdCompat::saturating_cast<unsigned int> (end - i));
+                }
+                if (n < 0) {
+                    Execution::Thread::CheckForInterruption ();
+                    ThrowPOSIXErrNoIfNegative (n);
+                }
 #else
                 if (fCanBlock_) {
                     // A write blocked on a full pipe sees an abort only through its one signal - lost if it came just before the
@@ -255,9 +270,7 @@ namespace {
         bool                                                                            fSeekable_{true};
         optional<filesystem::path>                                                      fFileName_;
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
-#if qStroika_Platform_POSIX
-        bool fCanBlock_{false}; // @see CanBlock_
-#endif
+        bool                                                                            fCanBlock_{false}; // @see CanBlock_
     };
 }
 

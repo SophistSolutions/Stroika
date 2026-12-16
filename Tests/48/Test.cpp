@@ -250,22 +250,41 @@ namespace {
 #endif
             });
     }
-#if qStroika_Platform_POSIX
     GTEST_TEST (Foundation_IO_FileSystem, FileOutputStreamWriteToAFullPipeSeesAnAbort_)
     {
         Debug::TraceContextBumper ctx{"FileOutputStreamWriteToAFullPipeSeesAnAbort_"};
         int                       fds[2];
+        char                      chunk[4096]{};
+#if qStroika_Platform_POSIX
         ASSERT_EQ (::pipe (fds), 0);
         [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { ::close (fds[0]); });
         // fill the pipe - in big writes, then single bytes, to the last byte - so a write blocks
-        int  flags = ::fcntl (fds[1], F_GETFL);
-        char chunk[4096]{};
+        int flags = ::fcntl (fds[1], F_GETFL);
         ASSERT_EQ (::fcntl (fds[1], F_SETFL, flags | O_NONBLOCK), 0);
         for (size_t n : {sizeof (chunk), size_t{1}}) {
             while (::write (fds[1], chunk, n) > 0) {
             }
         }
         ASSERT_EQ (::fcntl (fds[1], F_SETFL, flags), 0);
+#elif qStroika_Platform_Windows
+        ASSERT_EQ (::_pipe (fds, 4096, _O_BINARY), 0);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            if (fds[0] >= 0) {
+                ::_close (fds[0]);
+            }
+        });
+        // fill the pipe: in no-wait mode a write that does not fit completes at once with 0 bytes written
+        HANDLE writeEnd = reinterpret_cast<HANDLE> (::_get_osfhandle (fds[1]));
+        DWORD  mode     = PIPE_NOWAIT;
+        ASSERT_TRUE (::SetNamedPipeHandleState (writeEnd, &mode, nullptr, nullptr));
+        for (DWORD n : {static_cast<DWORD> (sizeof (chunk)), DWORD{1}}) {
+            DWORD written = 0;
+            while (::WriteFile (writeEnd, chunk, n, &written, nullptr) and written != 0) {
+            }
+        }
+        mode = PIPE_WAIT;
+        ASSERT_TRUE (::SetNamedPipeHandleState (writeEnd, &mode, nullptr, nullptr));
+#endif
         auto out = FileOutputStream::New (fds[1], FileStream::AdoptFDPolicy::eCloseOnDestruction);
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
@@ -273,13 +292,18 @@ namespace {
                 out.Write (span{&b, 1}); // blocks: the pipe is full, and nothing reads from it
             },
             [&] () {
-                // called only if the abort did not end the write: drain the pipe, so the write has room and returns
+        // called only if the abort did not end the write: make room for it, so the write returns
+#if qStroika_Platform_POSIX
                 ::fcntl (fds[0], F_SETFL, ::fcntl (fds[0], F_GETFL) | O_NONBLOCK);
                 while (::read (fds[0], chunk, sizeof (chunk)) > 0) {
                 }
+#elif qStroika_Platform_Windows
+                // closing the read end fails the blocked write (a broken pipe)
+                ::_close (fds[0]);
+                fds[0] = -1;
+#endif
             });
     }
-#endif
 
     GTEST_TEST (Foundation_IO_FileSystem, FileInputStreamDontBlockOnAPipeWithNoData_)
     {

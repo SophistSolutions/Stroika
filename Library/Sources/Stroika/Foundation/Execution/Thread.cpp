@@ -116,6 +116,50 @@ Thread::SuppressInterruptionInContext::~SuppressInterruptionInContext ()
      */
 }
 
+#if qStroika_Platform_Windows
+/*
+ ********************************************************************************
+ ************** Thread::AbortCancelsSynchronousIOInContext **********************
+ ********************************************************************************
+ */
+
+Thread::AbortCancelsSynchronousIOInContext::AbortCancelsSynchronousIOInContext ()
+{
+    shared_ptr<Ptr::Rep_> rep =
+#if qCompilerAndStdLib_thread_local_static_inline_twice_Buggy
+        Ptr::sCurrentThreadRep_BWA_ ().lock ();
+#else
+        Ptr::sCurrentThreadRep_.lock ();
+#endif
+    if (rep == nullptr or t_InterruptionSuppressDepth_ > 0) {
+        return;
+    }
+    bool abortPending = false;
+    {
+        lock_guard critSec{rep->fCancelMutex_};
+        // Abort () sets fAbortRequested_ before it takes fCancelMutex_: so an abort that does not see the flag set here
+        // comes after this check, and cancels the I/O this context covers
+        abortPending = rep->fAbortRequested_;
+        if (not abortPending) {
+            rep->fInCancellableSynchronousIO_ = true;
+        }
+    }
+    if (abortPending) {
+        CheckForInterruption (); // throws: interruption is not suppressed
+    }
+    fRep_ = move (rep);
+}
+
+Thread::AbortCancelsSynchronousIOInContext::~AbortCancelsSynchronousIOInContext ()
+{
+    if (fRep_ != nullptr) {
+        fRep_->fInCancellableSynchronousIO_ = false;
+        // wait out an Abort () still canceling, so its cancel cannot land on I/O this thread does next
+        lock_guard critSec{fRep_->fCancelMutex_};
+    }
+}
+#endif
+
 /*
  ********************************************************************************
  ************************** Thread::AbortException ******************************
@@ -543,6 +587,19 @@ void Thread::Ptr::Rep_::NotifyOfInterruptionFromAnyThread_ ()
         if (not ::QueueUserAPC (&CalledInRepThreadAbortProc_, GetNativeHandle (), reinterpret_cast<ULONG_PTR> (this))) [[unlikely]] {
             // fails (ERROR_GEN_FAILURE) once the thread has exited - fine, nothing left to interrupt
             Assert (IsDone_ ());
+        }
+        /*
+         *  The APC does not reach a synchronous I/O call (it waits non-alertably), so cancel that too. fAbortRequested_ was set
+         *  before this point, and the context's constructor tests it and sets its flag under fCancelMutex_, as we test the flag
+         *  under it: so either the constructor sees the abort (and throws), or we see the flag. CancelSynchronousIo finds nothing
+         *  to cancel until the thread's I/O request is pending, so retry through that short window; once it succeeds the I/O
+         *  is cancelled and we are done.
+         */
+        {
+            lock_guard critSec{fCancelMutex_};
+            while (fInCancellableSynchronousIO_ and not ::CancelSynchronousIo (GetNativeHandle ())) {
+                ::SwitchToThread ();
+            }
         }
 #endif
     }

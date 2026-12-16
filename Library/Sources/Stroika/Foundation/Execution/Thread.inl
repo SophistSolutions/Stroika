@@ -96,9 +96,21 @@ namespace Stroika::Foundation::Execution {
         bool fThrowInterruptExceptionInsideUserAPC_{false};
 #endif
 
+#if qStroika_Platform_Windows
+    private:
+        // Between an AbortCancelsSynchronousIOInContext's construction and destruction fInCancellableSynchronousIO_ is true, and
+        // the abort path cancels the thread's synchronous I/O. fCancelMutex_ is held by whoever is canceling, and by the
+        // context as it ends, so a cancel never lands on I/O the thread starts after the context.
+        mutex        fCancelMutex_;
+        atomic<bool> fInCancellableSynchronousIO_{false};
+#endif
+
     private:
         friend class Ptr;
         friend void CheckForInterruption ();
+#if qStroika_Platform_Windows
+        friend class AbortCancelsSynchronousIOInContext;
+#endif
     };
 
     /*

@@ -336,6 +336,9 @@ namespace Stroika::Foundation::Execution {
         class Ptr {
         private:
             class Rep_;
+#if qStroika_Platform_Windows
+            friend class AbortCancelsSynchronousIOInContext;
+#endif
 
         public:
             /**
@@ -935,6 +938,47 @@ namespace Stroika::Foundation::Execution {
             ~SuppressInterruptionInContext ();
         };
 
+#if qStroika_Platform_Windows
+        /**
+         *  \brief While one of these exists, Abort () of this thread cancels the thread's blocking synchronous I/O (Windows only).
+         *
+         *  A synchronous ReadFile or WriteFile on a pipe waits in the kernel, not alertably, so the APC Abort () queues cannot
+         *  reach it (a read or write of a full or empty pipe, say, blocks until its peer acts). Declare one of these around such
+         *  a call: Abort () then also cancels the call (CancelSynchronousIo), which fails with ERROR_OPERATION_ABORTED. The call's
+         *  caller then does CheckForInterruption (), so the failure surfaces as the thread's abort.
+         *
+         *  The constructor is a cancellation point: it throws AbortException if an abort is already pending, so no abort is lost
+         *  between the caller's last check and the call. An abort that comes after the constructor, even just before the call
+         *  has started waiting, cancels it - Abort () retries the cancel until it reaches the call. So if the call first waits
+         *  for something else (the C library's lock on a descriptor, held by another thread's blocked write), Abort () waits as long.
+         *
+         *  Does nothing in a thread not created by Thread::New (), or while interruption is suppressed
+         *  (SuppressInterruptionInContext). Not nestable.
+         *
+         *  \par Example Usage
+         *      \code
+         *          {
+         *              Thread::AbortCancelsSynchronousIOInContext cancelOnAbort;
+         *              n = ::_write (fd, data, size);
+         *          }
+         *          if (n < 0) {
+         *              Thread::CheckForInterruption ();    // a cancelled write is the thread's abort
+         *              ... throw the errno
+         *          }
+         *      \endcode
+         */
+        class AbortCancelsSynchronousIOInContext {
+        public:
+            AbortCancelsSynchronousIOInContext ();
+            AbortCancelsSynchronousIOInContext (const AbortCancelsSynchronousIOInContext&)            = delete;
+            AbortCancelsSynchronousIOInContext& operator= (const AbortCancelsSynchronousIOInContext&) = delete;
+            ~AbortCancelsSynchronousIOInContext ();
+
+        private:
+            shared_ptr<Ptr::Rep_> fRep_; // null if this thread is not a Stroika thread, or interruption is suppressed
+        };
+#endif
+
         /**
          *  No arg- constructor is available for use in applications like thread pools. Also, a variety
          *  of cases, its handy to declare a Thread data member (and init in CTOR), but not
@@ -1051,6 +1095,9 @@ namespace Stroika::Foundation::Execution {
         class AbortException;
 
         class SuppressInterruptionInContext;
+#if qStroika_Platform_Windows
+        class AbortCancelsSynchronousIOInContext;
+#endif
 
 #if qStroika_Foundation_Execution_Thread_SupportThreadStatistics
         /**
