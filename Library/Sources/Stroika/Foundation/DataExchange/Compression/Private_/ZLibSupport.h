@@ -6,6 +6,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Execution/FeatureNotSupportedException.h"
+#include "Stroika/Foundation/Streams/EOFException.h"
 
 #include "Stroika/Foundation/DataExchange/Compression/Common.h"
 
@@ -63,8 +64,11 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         bool _fAtEndOfZLibStream_{false}; // zlib reported Z_STREAM_END: at EOF, whatever bytes follow in the source are left unread
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
-        BaseRep_ (const Streams::InputStream::Ptr<byte>& in)
+        bool _fDecompressing_; // when true, the source ending before zlib reports Z_STREAM_END is an error (truncated input)
+
+        BaseRep_ (const Streams::InputStream::Ptr<byte>& in, bool decompressing)
             : fInStream_{in}
+            , _fDecompressing_{decompressing}
         {
         }
         virtual ~BaseRep_ () = default;
@@ -126,6 +130,11 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 case Z_STREAM_END:
                     _fAtEndOfZLibStream_ = true;
                     break;
+                case Z_BUF_ERROR:
+                    if (_fDecompressing_ and isAtSrcEOF) {
+                        Execution::Throw (Streams::EOFException{true}); // source ended inside the compressed data
+                    }
+                    [[fallthrough]];
                 default:
                     ThrowIfZLibErr_ (ret);
             }
@@ -133,6 +142,9 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             Assert (pulledOut <= outBufSize);
             if (pulledOut == 0 and not isAtSrcEOF and not _fAtEndOfZLibStream_) {
                 goto Again;
+            }
+            if (pulledOut == 0 and isAtSrcEOF and not _fAtEndOfZLibStream_ and _fDecompressing_) {
+                Execution::Throw (Streams::EOFException{true}); // source ended inside the compressed data
             }
             return pulledOut;
         }
@@ -193,7 +205,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
     struct DeflateRep_ final : BaseRep_, Memory::UseBlockAllocationIfAppropriate<DeflateRep_> {
         Compress::Options fOptions_;
         DeflateRep_ (const Streams::InputStream::Ptr<byte>& in, Compress::Options o, bool useGZip)
-            : BaseRep_{in}
+            : BaseRep_{in, false}
             , fOptions_{o}
         {
             Require (not o.fCompressionLevel.has_value () or (0 <= o.fCompressionLevel and o.fCompressionLevel <= 1));
@@ -237,7 +249,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
     };
     struct InflateRep_ final : BaseRep_, Memory::UseBlockAllocationIfAppropriate<InflateRep_> {
         InflateRep_ (const Streams::InputStream::Ptr<byte>& in, bool gzip)
-            : BaseRep_{in}
+            : BaseRep_{in, true}
         {
             // see http://zlib.net/manual.html  for meaning of params and http://www.lemoda.net/c/zlib-open-read/ for example
             constexpr int windowBits       = 15;

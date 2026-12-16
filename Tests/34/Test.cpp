@@ -2668,6 +2668,78 @@ namespace {
 }
 
 namespace {
+    // Reading a decompressing stream to its end throws EOFException when the compressed data was cut short (blocking or not);
+    // the same data complete reads to a clean EOF
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckTruncatedCompressedInput_ (COMPRESS compress, DECOMPRESS decompress)
+    {
+        vector<byte> bytes (64 * 1024);
+        for (size_t i = 0; i < bytes.size (); ++i) {
+            bytes[i] = static_cast<byte> ((i * 7 + i / 13) % 251);
+        }
+        const Memory::BLOB original{bytes};
+        const Memory::BLOB compressed = compress (original);
+        const Memory::BLOB truncated{span<const byte>{compressed.begin (), compressed.size () - 3}};
+        auto               readToEnd = [&] (const Memory::BLOB& src, NoDataAvailableHandling blockFlag) {
+            Streams::InputStream::Ptr<byte> in = decompress (Streams::MemoryStream::New<byte> (src));
+            size_t                          total{};
+            for (int i = 0; i < 100000; ++i) {
+                byte                 buf[1024];
+                optional<span<byte>> s = in.Read (span{buf}, blockFlag);
+                if (s.has_value ()) {
+                    if (s->empty ()) {
+                        return total;
+                    }
+                    total += s->size ();
+                }
+            }
+            ADD_FAILURE () << "never reached the end";
+            return total;
+        };
+        for (NoDataAvailableHandling blockFlag : {NoDataAvailableHandling::eBlockIfNoDataAvailable, NoDataAvailableHandling::eDontBlock}) {
+            EXPECT_EQ (readToEnd (compressed, blockFlag), original.size ());
+            EXPECT_THROW (readToEnd (truncated, blockFlag), Streams::EOFException);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_Deflate_TruncatedInputThrows_)
+    {
+        if constexpr (not Compression::Deflate::kSupported) {
+            GTEST_SKIP () << "Deflate not built in";
+        }
+        else {
+            CheckTruncatedCompressedInput_ (
+                [] (const Memory::BLOB& b) { return Compression::Deflate::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::Deflate::Decompress::New ().Transform (in); });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_GZip_TruncatedInputThrows_)
+    {
+        if constexpr (not Compression::GZip::kSupported) {
+            GTEST_SKIP () << "GZip not built in";
+        }
+        else {
+            CheckTruncatedCompressedInput_ (
+                [] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::GZip::Decompress::New ().Transform (in); });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_ZStd_TruncatedInputThrows_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        else {
+            CheckTruncatedCompressedInput_ (
+                [] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::ZStd::Decompress::New ().Transform (in); });
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_CloseDecompressStream_)
     {
         if constexpr (not Compression::Deflate::kSupported) {

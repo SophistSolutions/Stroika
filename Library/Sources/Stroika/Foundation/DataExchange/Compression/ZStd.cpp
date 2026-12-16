@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Execution/FeatureNotSupportedException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Streams/EOFException.h"
 
 #if qStroika_HasComponent_zstd
 #include <zstd.h>
@@ -259,6 +260,7 @@ namespace {
     struct DecompressingByteStreamRep_ final : InputStream::IRep<byte>, Memory::UseBlockAllocationIfAppropriate<DecompressingByteStreamRep_> {
         Streams::InputStream::Ptr<byte> fInStream_;       // the provided input stream (need not be seekable)
         bool                            fInAtEOF_{false}; // fInStream_ has returned an empty span (EOF)
+        bool                            fInFrame_{false}; // ZStd has started a frame it has not yet finished
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{Memory::eUninitialized, ::ZSTD_DStreamInSize ()}; // used to cache extra input (compressed) bytes not yet proceessed
         span<byte> fRawUnprocessedInputBytes_{}; // empty or subspan of fInputBuf_
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fOutBuf_{
@@ -391,21 +393,23 @@ namespace {
                 }
 
                 Assert (fOutputBufCache_.empty ());
-                if (fRawUnprocessedInputBytes_.empty ()) {
+                if (fRawUnprocessedInputBytes_.empty () and not(fInAtEOF_ and fInFrame_)) {
                     return; // all we can do... either at EOF, or no more non-blocking data available
                 }
                 else {
-                    // Now if we have any input bytes to decompress
+                    // Now if we have any input bytes to decompress (or, at EOF inside a frame, to flush what ZStd still holds)
                     DecompressResult_ decompressResults = DoZStd_Decompress_ (fCtx_, fRawUnprocessedInputBytes_, span{fOutBuf_});
                     fRawUnprocessedInputBytes_          = fRawUnprocessedInputBytes_.subspan (decompressResults.fConsumedInputBytes_);
+                    fInFrame_                           = decompressResults.fRemaining != 0;
 
                     // if anything produced, adjust cache(s) and return it
                     if (decompressResults.fProducedOutputBytes_ > 0) {
                         fOutputBufCache_ = span{fOutBuf_}.subspan (0, decompressResults.fProducedOutputBytes_);
                         return;
                     }
-                    else {
-                        Assert (decompressResults.fConsumedInputBytes_ > 0); // keep going - making progress - buffered internally in fCtx_
+                    else if (decompressResults.fConsumedInputBytes_ == 0) {
+                        Assert (fInAtEOF_ and fInFrame_);
+                        Execution::Throw (Streams::EOFException{true}); // source ended inside a frame
                     }
                 }
             }
