@@ -37,6 +37,11 @@
  *  is for debugging purposes (looking for memory leaks). But others may have other
  *  reasons.
  *
+ *  Measured (Linux, g++ Release): block allocation makes Stroika faster overall - its containers' nodes about twice as fast -
+ *  and many small objects take less memory (no per-block header); but each size's pool keeps that size's peak, so a program's
+ *  peak memory can be higher. The numbers: https://github.com/SophistSolutions/Stroika/issues/1329; open questions (other
+ *  platforms, peak memory): https://github.com/SophistSolutions/Stroika/issues/1356
+ *
  *      Defaults to 1
  */
 #ifndef qStroika_Foundation_Memory_PreferBlockAllocation

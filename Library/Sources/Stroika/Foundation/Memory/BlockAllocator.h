@@ -17,39 +17,14 @@
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
  *
  *
- *  @todo   Consider doing GetMem_Util_ code outside of the context of the lock-guard, and if
- *          we get multiple results, just patch them into the linked list. That way in case of
- *          multithreading (when we're paging in free pool) - we'll do less busy waiting. But, this would
- *          be at the cost of possibly allocating too many blocks when two threads both run out of memory
- *          in the same pool at the same time - though that could be undone).
- *
- *  @todo   Compact() method could be smart enough to move items in free pool that are from
- *          mostly used up pools to the head of the free list, and move mostly unused blocks
- *          to the end of the free pool, which over time should probably tend to defragment
- *          the pools.
- *
- *  @todo   BlockAllocator<T> could hugely benefit from some optimistic locking
- *          strategy - like in http://www.open-std.org/jtc1/sc22/wg21/docs/papers/2012/n3341.pdf
- *
- *          Make sure when we experiment with that - we include it here as one of our first
- *          optimization points!
- *
- *          There is now a C++ semi-standard for this, and working implementations (I haven't tried). But my current
- *          lock-free approach maybe better.
- *
- *  @todo   Maybe use TRAITS on BlockAllocator to define some stuff
- *          about strategies (options) - like how to share pools?
- *
- *  @todo   BlockAllocator<>::Compact ()
- *              o   not sure this is useful, or worth the effort, but since
- *                  Sterl wrote it - leave it in for a while - til I get clearer experience.
- *
- *              o   BlockAllocationPool_<SIZE>::Compact () algorithm uses vector, which could fail if
- *                  we are so fragmented we cannot allocate the large contiguous block needed for the vector<>.
- *                  Catch-22. Maybe find a less costly strategy?
- *
- *              o   I make have broken something in Compact() routine when I transcribed it from Sterl's code.
- *                  never tested (by me).
+ *  @todo   Compact () does nothing in the default (lock-free) build, and being per type, it cannot reach the pools that
+ *          matter (String reps, container nodes - an application cannot name their types). Worth fixing for a program short
+ *          of memory, with idle time to clean up in: run it holding the shared list's sentinel (as
+ *          BlockAllocationPool_::WithSharedList_ does), add a CompactAll () over every pool (pools registering as they make
+ *          their first chunk), and test it. It can free a chunk only when all its blocks are free on the shared list (none
+ *          live, none in a thread's cache); a chunk (about 16 KB) goes back to malloc, which returns memory to the OS only
+ *          when it trims - so CompactAll () would call malloc_trim () where there is one (glibc).
+ *          https://github.com/SophistSolutions/Stroika/issues/1355
  */
 
 namespace Stroika::Foundation::Memory {
@@ -138,20 +113,14 @@ namespace Stroika::Foundation::Memory {
 
     public:
         /**
-          * Return to the free store all deallocated blocks which can be returned.
+          * \brief Return to the free store the chunks of this size all of whose blocks are free (best effort).
           *
-          * This takes O (N), where N is the total number of extant operator new allocations for this size.
+          * \note In the default build, whose shared free list is lock-free, this does nothing (@see the @todo at the top of this file).
           *
-          * It also currently uses a large block of contiguous memory, which could fail.
-          *
-          * But it might sometimes return memory from a particular data structure (fixed element size pool) to
-          * the general free store.
-          *
-          * Also - beware - this locks out other threads (from allocation/deallocation) during execution (which can take a while).
-          *
-          * Best effort: each thread keeps a small cache of free blocks of each size.
-          * This first returns the calling thread's cache of this size to the shared free list, but cannot reach another thread's: a
-          * block in one is not returned (until its thread ends, or next frees enough blocks of this size), and keeps its chunk.
+          * Otherwise it first returns the calling thread's cache of this size to the shared free list - another thread's it cannot
+          * reach, and a chunk with a block in one, or with a block in use, stays. It sorts the free blocks of this size, so takes
+          * O (N log N), and locks out other threads' allocation and deallocation of this size meanwhile; if it cannot allocate the
+          * vector it sorts them in, it does nothing.
           *
           * \note Similar to shrink_to_fit
           */
