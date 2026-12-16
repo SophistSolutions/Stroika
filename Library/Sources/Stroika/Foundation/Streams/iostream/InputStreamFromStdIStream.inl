@@ -75,8 +75,17 @@ namespace Stroika::Foundation::Streams::iostream::InputStreamFromStdIStream {
                 if constexpr (kTranscodes) {
                     return nullopt; // Characters left cannot be known without reading them
                 }
-                AssertNotImplemented ();
-                return nullopt; // pretty easy, but @todo
+                if (fSeekable_ == eNotSeekable) {
+                    return nullopt;
+                }
+                auto*     buf     = fOriginalStreamRef_.rdbuf ();
+                streamoff current = buf->pubseekoff (0, ios_base::cur, ios_base::in);
+                streamoff end     = buf->pubseekoff (0, ios_base::end, ios_base::in);
+                if (current < 0 or end < 0) [[unlikely]] {
+                    return nullopt; // the stream's buffer cannot say
+                }
+                buf->pubseekpos (current, ios_base::in); // back where it was
+                return static_cast<SeekOffsetType> (end - current);
             }
             virtual optional<span<ELEMENT_TYPE>> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling blockFlag) override
             {

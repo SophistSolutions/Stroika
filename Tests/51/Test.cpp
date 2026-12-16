@@ -1245,6 +1245,24 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Streams, InputStreamFromStdIStream_RemainingLength_)
+    {
+        Debug::TraceContextBumper ctx{"InputStreamFromStdIStream_RemainingLength_"};
+        // A seekable istream's end is known, so what remains of it is; an unseekable one's is not.
+        stringstream           backing{kABCs_};
+        InputStream::Ptr<byte> seekable = InputStreamFromStdIStream::New<byte> (backing, eSeekable);
+        EXPECT_EQ (seekable.RemainingLength (), optional<SeekOffsetType>{kABCsLen_});
+        byte head[10];
+        EXPECT_EQ (seekable.ReadBlocking (span{head}).size (), sizeof (head));
+        EXPECT_EQ (seekable.RemainingLength (), optional<SeekOffsetType>{kABCsLen_ - sizeof (head)});
+        EXPECT_EQ (seekable.GetOffset (), sizeof (head)); // asking did not move it
+        stringstream           backing2{kABCs_};
+        InputStream::Ptr<byte> unseekable = InputStreamFromStdIStream::New<byte> (backing2, eNotSeekable);
+        EXPECT_EQ (unseekable.RemainingLength (), nullopt);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Streams, OutputStreamFromStdOStream_CloseFlushes_)
     {
         Debug::TraceContextBumper ctx{"OutputStreamFromStdOStream_CloseFlushes_"};
