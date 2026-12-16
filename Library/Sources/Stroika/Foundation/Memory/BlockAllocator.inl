@@ -108,8 +108,10 @@ namespace Stroika::Foundation::Memory {
          *      o   Valgrind's memcheck, configured --valgrind enable: each pool is a memcheck memory pool (named by its head
          *          link's address), whose blocks memcheck tracks as it does malloc's - a use after free reported with where
          *          the block was allocated and freed, a block handed out read as uninitialized, a leak as of the object.
-         *  Each is called only under the pool's lock: a block changed outside it could be one another thread has just been
-         *  handed. With neither tool, these do nothing.
+         *  Each is called by the thread a block belongs to at that moment: under the pool's lock for a block on the shared list
+         *  (once the lock is released, another thread may be handed it), without it for one in the thread's own cache - so two
+         *  threads may be (un)poisoning neighboring blocks at once (@see BlockAllocationPool_::kBlockSize_). With neither tool,
+         *  these do nothing.
          */
         inline void ChunkAdded_ ([[maybe_unused]] const void* pool, [[maybe_unused]] void* chunk, [[maybe_unused]] size_t size) noexcept
         {
@@ -252,6 +254,17 @@ namespace Stroika::Foundation::Memory {
             alignas (void*) static inline conditional_t<qStroika_Foundation_Memory_BlockAllocator_UseLockFree_, atomic<void*>, void*> sHeadLink_{nullptr};
 
         private:
+            /*
+             *  The blocks lie kBlockSize_ apart: SIZE, rounded up so each block's free-list link is aligned - and, built with the
+             *  address sanitizer, to its 8-byte shadow granule (a chunk, from malloc, starts on one). ASan records of a granule
+             *  only how many bytes from its start are addressable: so two blocks sharing one cannot be poisoned apart, and two
+             *  threads (un)poisoning them at once - each in its own thread's cache, no lock held - race on that granule's shadow
+             *  byte (__asan_poison_memory_region is not thread-safe, as of g++ 16), which can leave a block in use marked freed.
+             *  BlockAllocator<T> rounds a size only to sizeof (void*): 4 bytes, in a 32-bit build.
+             */
+            static constexpr size_t kBlockSize_ = Math::RoundUpTo (SIZE, Debug::kBuiltWithAddressSanitizer ? size_t{8} : sizeof (void*));
+
+        private:
             static constexpr size_t ComputeChunks_ ();
             static void**           GetMem_Util_ ();
 
@@ -274,7 +287,7 @@ namespace Stroika::Foundation::Memory {
              *      o   When a thread ends, its caches go back to the shared list.
              */
             static constexpr size_t kCacheBytes_        = 8 * 1024;
-            static constexpr size_t kMaxCachedBlocks_   = Math::AtLeast (Math::AtMost (kCacheBytes_ / SIZE, size_t{32}), size_t{2});
+            static constexpr size_t kMaxCachedBlocks_   = Math::AtLeast (Math::AtMost (kCacheBytes_ / kBlockSize_, size_t{32}), size_t{2});
             static constexpr size_t kBlocksPerTransfer_ = kMaxCachedBlocks_ / 2;
             static_assert (kBlocksPerTransfer_ >= 1 and kMaxCachedBlocks_ - kBlocksPerTransfer_ >= 1);
 
@@ -584,7 +597,7 @@ namespace Stroika::Foundation::Memory {
             batch       = chunk;
             got         = DetachBlocks_ (rest, kBlocksPerTransfer_, &batchTail);
             AssertNotNull (rest);
-            GiveToSharedList_ (rest, reinterpret_cast<byte*> (chunk) + (ComputeChunks_ () - 1) * SIZE);
+            GiveToSharedList_ (rest, reinterpret_cast<byte*> (chunk) + (ComputeChunks_ () - 1) * kBlockSize_);
         }
         Assert (got >= 1);
         void* result = batch;
@@ -668,10 +681,10 @@ namespace Stroika::Foundation::Memory {
                     break;
                 byte* next = (byte*)links[index + i];
                 byte* prev = (byte*)links[index + i - 1];
-                if (canDelete and ((next - prev) != SIZE)) {
+                if (canDelete and ((next - prev) != kBlockSize_)) {
                     canDelete = false; // don't break here, as have to find end up this block, which could be further on
                 }
-                if (static_cast<size_t> (abs (next - deleteCandidate) / SIZE) >= kChunks) {
+                if (static_cast<size_t> (abs (next - deleteCandidate) / kBlockSize_) >= kChunks) {
                     Assert (not canDelete);
                     break;
                 }
@@ -715,7 +728,7 @@ namespace Stroika::Foundation::Memory {
          */
         constexpr size_t kTargetMallocSize_ = 16360; // 16384 = 16K - leave a few bytes sluff...
 
-        return Math::AtLeast (static_cast<size_t> (kTargetMallocSize_ / SIZE), static_cast<size_t> (10));
+        return Math::AtLeast (static_cast<size_t> (kTargetMallocSize_ / kBlockSize_), static_cast<size_t> (10));
     }
     template <size_t SIZE>
 #if qStroika_FeatureSupported_Valgrind
@@ -736,15 +749,15 @@ namespace Stroika::Foundation::Memory {
          */
         void** newLinks;
         if constexpr (qStroika_Foundation_Memory_BlockAllocator_UseMallocDirectly_) {
-            newLinks = (void**)::malloc (kChunks * SIZE);
+            newLinks = (void**)::malloc (kChunks * kBlockSize_);
             Execution::ThrowIfNull (newLinks);
         }
         else {
-            newLinks = (void**)new char[kChunks * SIZE];
+            newLinks = (void**)new char[kChunks * kBlockSize_];
         }
         AssertNotNull (newLinks);
         /*
-         *  Create a 'linked list' of blocks - all of size SIZE. The first element of each block is a pointer to the next
+         *  Create a 'linked list' of blocks - kBlockSize_ apart. The first element of each block is a pointer to the next
          *  block. The last block must be NULL-terminated.
          * 
          *      @todo MAYBE make this a member of the class, and use it elsewhere for the linked-list logic
@@ -756,14 +769,14 @@ namespace Stroika::Foundation::Memory {
             auto nextLinkAlias = reinterpret_cast<linkedListElt*> (newLinks);
             // the first kChunk-1 links point to the next guy
             for (size_t i = 1; i < kChunks; ++i) {
-                auto nextNextLink    = reinterpret_cast<linkedListElt*> (reinterpret_cast<byte*> (nextLinkAlias) + SIZE);
+                auto nextNextLink    = reinterpret_cast<linkedListElt*> (reinterpret_cast<byte*> (nextLinkAlias) + kBlockSize_);
                 nextLinkAlias->fNext = nextNextLink;
                 nextLinkAlias        = nextNextLink;
             }
             // The FINAL link must be NULL-terminated
             nextLinkAlias->fNext = nullptr;
         }
-        ChunkAdded_ (&sHeadLink_, newLinks, kChunks * SIZE);
+        ChunkAdded_ (&sHeadLink_, newLinks, kChunks * kBlockSize_);
         return newLinks;
     }
 

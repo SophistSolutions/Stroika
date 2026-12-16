@@ -959,6 +959,54 @@ namespace {
         EXPECT_EQ (consumed.load (), kProducers_ * kPerProducer_);
     }
 
+    GTEST_TEST (Foundation_Memory, BlockAllocator_ThreadsAllocatingAndFreeingNeighboringBlocksAtOnce_)
+    {
+        Debug::TraceContextBumper ctx{"BlockAllocator_ThreadsAllocatingAndFreeingNeighboringBlocksAtOnce_"};
+        // Each producer hands its blocks, one at a time, to a consumer, which checks and frees each as the producer allocates
+        // the next - often the block beside it: so two threads, each through its own cache, (un)poison neighboring blocks at
+        // once. Built with the address sanitizer, a block in use left marked free stops the test (use-after-poison).
+        // 44 bytes, the size a 32-bit build's BlockAllocator gives a 44-byte type: half of such blocks would start midway
+        // through one of ASan's 8-byte shadow granules. The pool itself, since a 64-bit build rounds no type to 44 bytes.
+        constexpr size_t kSize_      = 44;
+        using Pool_                  = Memory::Private_::BlockAllocationPool_<kSize_>;
+        using Words_                 = uint32_t[kSize_ / sizeof (uint32_t)];
+        constexpr unsigned kPairs_   = 3;
+        constexpr unsigned kPerPair_ = 30000;
+        constexpr unsigned kRounds_  = 3; // each round's threads end, returning their caches to the shared list
+        atomic<unsigned>   failures{0};
+        for (unsigned round = 0; round < kRounds_; ++round) {
+            atomic<Words_*> slots[kPairs_]{};
+            OnThreads_ (2 * kPairs_, [&] (unsigned t) {
+                atomic<Words_*>& slot = slots[t / 2];
+                for (uint32_t i = 0; i < kPerPair_; ++i) {
+                    if (t % 2 == 0) {
+                        Words_* p = static_cast<Words_*> (Pool_::Allocate (kSize_));
+                        for (auto& w : *p) {
+                            w = i;
+                        }
+                        while (slot.load () != nullptr) {
+                            this_thread::yield ();
+                        }
+                        slot.store (p);
+                    }
+                    else {
+                        Words_* p;
+                        while ((p = slot.exchange (nullptr)) == nullptr) {
+                            this_thread::yield ();
+                        }
+                        for (auto w : *p) {
+                            if (w != i) {
+                                ++failures;
+                            }
+                        }
+                        Pool_::Deallocate (p);
+                    }
+                }
+            });
+        }
+        EXPECT_EQ (failures.load (), 0u);
+    }
+
     GTEST_TEST (Foundation_Memory, BlockAllocator_BlocksOfAnExitedThreadAreReused_)
     {
         Debug::TraceContextBumper ctx{"BlockAllocator_BlocksOfAnExitedThreadAreReused_"};
