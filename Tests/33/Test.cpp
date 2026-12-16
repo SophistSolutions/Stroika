@@ -1393,6 +1393,114 @@ namespace {
         ASSERT_TRUE (received.has_value ()) << "what the server sent was never read";
         EXPECT_TRUE (equal (received->begin (), received->end (), begin (kData_), end (kData_)));
     }
+    // The two ends of a TLS connection made over a socket pair. A handshake waits for the other side's, so the server's side runs
+    // on its own thread, which calls serverBody with its stream.
+    struct SSLStreamPair_ {
+        IO::Network::ConnectionOrientedStreamSocket::Ptr fClientSocket = nullptr;
+        IO::Network::ConnectionOrientedStreamSocket::Ptr fServerSocket = nullptr;
+        Execution::WaitableEvent                         fTestOver; // for a serverBody to wait for, when it has nothing more to do
+        optional<Execution::Thread::CleanupPtr>          fServerThread;
+        Cryptography::SSL::SocketStream::Ptr             fClientStream;
+
+        SSLStreamPair_ (const function<void (Cryptography::SSL::SocketStream::Ptr)>& serverBody)
+        {
+            tie (fClientSocket, fServerSocket) = IO::Network::ConnectionOrientedStreamSocket::NewPair (IO::Network::SocketAddress::INET);
+            Cryptography::SSL::ServerContext::Options serverOptions{
+                .fCertificate = Cryptography::PKI::Certificate::New (Cryptography::PKI::Certificate::SelfSignedCertParams{
+                    .fSubject = {.fCountry = "US"sv, .fOrganization = "MyCompany Inc."sv, .fCommonName = "localhost"sv}})};
+            fServerThread.emplace (
+                Execution::Thread::CleanupPtr::eDirectlyWait,
+                Execution::Thread::New ([this, serverOptions,
+                                         serverBody] () { serverBody (Cryptography::SSL::SocketStream::New (fServerSocket, serverOptions)); },
+                                        Execution::Thread::eAutoStart));
+            fClientStream = Cryptography::SSL::SocketStream::New (fClientSocket, Cryptography::SSL::ClientContext::Options{});
+        }
+        ~SSLStreamPair_ ()
+        {
+            fTestOver.Set ();
+        }
+
+        // Writes into the client's socket, bypassing its TLS stream, till the socket takes no more: the server's side reads nothing, so
+        // what the client then sends waits for room. (What the server's side would read is garbage, as it is not TLS.)
+        void FillTheClientsSendDirection ()
+        {
+            fClientSocket.SetSendTimeout (200ms);
+            // The kernel's buffers can still grow, or drain a little, after a first wait for room times out: done when five waits
+            // in a row time out, even for one byte.
+            const byte kChunk_[16 * 1024]{};
+            size_t     chunkSize = sizeof (kChunk_);
+            for (unsigned int timedOutInARow = 0; timedOutInARow < 5;) {
+                try {
+                    fClientSocket.Write (span{kChunk_, chunkSize});
+                    timedOutInARow = 0;
+                }
+                catch (const system_error& e) {
+                    if (e.code () != errc::timed_out) {
+                        throw;
+                    }
+                    ++timedOutInARow;
+                    chunkSize = 1;
+                }
+            }
+            fClientSocket.SetSendTimeout (nullopt); // the TLS stream's own writes wait on that timeout too
+        }
+
+        // Ends whatever a call on the client's stream is waiting for: the server's side ends, and closes its socket - which, with
+        // data it never read, resets the connection
+        void ResetTheConnection ()
+        {
+            fTestOver.Set ();
+            fServerThread->Join ();
+            fServerSocket.Close ();
+        }
+    };
+
+    // A TLS stream's CloseWrite () sends close_notify without waiting for room: when the socket takes no more, Thread::Abort () ends it
+    GTEST_TEST (Foundation_Cryptography, SSLStreamCloseWriteSeesAnAbort_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamCloseWriteSeesAnAbort_"};
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr) { pair.fTestOver.Wait (); }};
+        pair.FillTheClientsSendDirection ();
+        Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { pair.fClientStream.CloseWrite (); }, [&] () { pair.ResetTheConnection (); });
+        EXPECT_FALSE (pair.fClientStream.IsOpenWrite ()) << "an abort ends CloseWrite with the stream closed for writing all the same";
+    }
+    // After CloseWrite the peer reads the end of the stream - from close_notify, with the connection still open
+    GTEST_TEST (Foundation_Cryptography, SSLStreamCloseWriteGivesThePeerAnEOF_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamCloseWriteGivesThePeerAnEOF_"};
+        optional<String>          serverReceived;
+        bool                      serverSawEOFAgain{};
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr stream) {
+            serverReceived = Streams::BinaryToText::Reader::New (stream).ReadAll (); // until close_notify
+            byte buf[10];
+            serverSawEOFAgain = stream.ReadBlocking (span{buf}).empty ();
+        }};
+        pair.fClientStream.Write (as_bytes (span{"Hello"sv}));
+        pair.fClientStream.CloseWrite ();
+        pair.fServerThread->Join ();
+        EXPECT_EQ (serverReceived, "Hello"sv);
+        EXPECT_TRUE (serverSawEOFAgain);
+        EXPECT_FALSE (pair.fClientStream.IsOpenWrite ());
+        EXPECT_TRUE (pair.fClientStream.IsOpenRead ());
+    }
+    // Destroying a TLS stream does not wait for room to send close_notify
+    GTEST_TEST (Foundation_Cryptography, SSLStreamDestroyedWithTheSocketFullDoesNotBlock_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamDestroyedWithTheSocketFullDoesNotBlock_"};
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr) { pair.fTestOver.Wait (); }};
+        pair.FillTheClientsSendDirection ();
+        Execution::WaitableEvent      destroyed;
+        Execution::Thread::CleanupPtr destroyer{Execution::Thread::CleanupPtr::eDirectlyWait, Execution::Thread::New (
+                                                                                                  [&] () {
+                                                                                                      pair.fClientStream = nullptr;
+                                                                                                      destroyed.Set ();
+                                                                                                  },
+                                                                                                  Execution::Thread::eAutoStart)};
+        if (destroyed.WaitQuietly (5s) != Execution::WaitableEvent::WaitStatus::eTriggered) {
+            ADD_FAILURE () << "destroying the stream is waiting for room in the socket";
+            pair.ResetTheConnection (); // ends the wait
+        }
+    }
 }
 #endif
 #endif

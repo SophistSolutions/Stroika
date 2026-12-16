@@ -23,6 +23,7 @@
 #include "Stroika/Foundation/Cryptography/Providers/OpenSSL/Exception.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Exceptions.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/OperationNotSupportedException.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
@@ -150,8 +151,8 @@ namespace {
     }
 
     /*
-     *  Runs call - an SSL_read on ssl - waiting for nothing: its result, for the caller to judge, or nullopt where the call would
-     *  have to wait (to read, or to write - a TLS read can need a write).
+     *  Runs call - an SSL_read or SSL_shutdown on ssl - waiting for nothing: its result, for the caller to judge, or nullopt
+     *  where the call would have to wait (to read, or to write - a TLS read can need a write).
      */
     template <invocable CALL>
     optional<int> SSLWithoutWaiting_ (::SSL* ssl, CALL&& call)
@@ -247,9 +248,17 @@ namespace {
         }
         ~Rep_ ()
         {
-            // SSL_shutdown logic highly questionable.. - DRAFT
-            if (fSSLConnection_ and SSL_get_shutdown (fSSLConnection_.get ()) == 0) {
-                ::SSL_shutdown (fSSLConnection_.get ());
+            // Tell the peer, if that takes no waiting, that this end is done (close_notify) - so it reads the end of the stream, not
+            // a truncated one. A destructor neither blocks on the network nor throws: where the socket has no room, or the
+            // connection is gone, the peer sees the socket close instead.
+            if (fSSLConnection_ and (::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_SENT_SHUTDOWN) == 0) {
+                try {
+                    (void)SSLWithoutWaiting_ (fSSLConnection_.get (), [this] () { return SendCloseNotify_ (); });
+                }
+                catch (...) {
+                    // making the socket non-blocking failed (the socket was closed, say): nothing more to try
+                }
+                ::ERR_clear_error ();
             }
         }
 
@@ -261,12 +270,19 @@ namespace {
         virtual void CloseWrite () override
         {
             if (IsOpenWrite ()) {
-                if (::SSL_get_shutdown (fSSLConnection_.get ()) == 0) {
-                    ::SSL_shutdown (fSSLConnection_.get ());
-                }
-                fOpenForWrite_ = false;
-                if (not fOpenForRead_) {
-                    fSSLConnection_.reset ();
+                // closed for writing however sending close_notify ends (an abort or timeout included), as FileOutputStream::CloseWrite is
+                [[maybe_unused]] auto&& cleanup = Execution::Finally ([this] () noexcept {
+                    ::ERR_clear_error (); // a failed close_notify leaves its error in this thread's queue
+                    fOpenForWrite_ = false;
+                    if (not fOpenForRead_) {
+                        fSSLConnection_.reset ();
+                    }
+                });
+                if ((::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_SENT_SHUTDOWN) == 0) {
+                    // One close_notify is enough: the peer's is not waited for. A peer that has gone (a reset connection, a broken
+                    // pipe) fails the send, which is not an error in closing - nothing is left to tell it. Waiting for room to send
+                    // can be ended by an abort, or by the socket's send timeout (errc::timed_out), and those do throw.
+                    (void)SSLInterruptibly_ (fSSLConnection_.get (), SO_SNDTIMEO, [this] () { return SendCloseNotify_ (); });
                 }
             }
             Ensure (not IsOpenWrite ());
@@ -397,6 +413,18 @@ namespace {
         virtual ::SSL* Get_SSL () const override
         {
             return fSSLConnection_.get ();
+        }
+
+    private:
+        /*
+         *  Sends close_notify, and returns what SSL_shutdown does once it has: 1 - or <= 0 where it could not (the connection is
+         *  gone, or it must wait). SSL_shutdown returns 0 when it has sent close_notify but the peer's has not come, which
+         *  OpenSSL says not to pass to SSL_get_error, as SSLInterruptibly_ and SSLWithoutWaiting_ do: that is success here.
+         */
+        int SendCloseNotify_ ()
+        {
+            int r = ::SSL_shutdown (fSSLConnection_.get ());
+            return r == 0 ? 1 : r;
         }
     };
 }
