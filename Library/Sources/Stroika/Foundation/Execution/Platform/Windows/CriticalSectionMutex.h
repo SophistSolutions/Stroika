@@ -13,6 +13,7 @@
 #endif
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Debug/Assertions.h"
 
 /**
  *
