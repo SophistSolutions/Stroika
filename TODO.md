@@ -43,10 +43,6 @@ never appear in a list of what to do next.
   it recurs on 26, retry `npm run build` once at that Makefile line. Drop this entry if CI stays clean to the 3.0d26
   release. Once 26 is LTS, Windows-Cygwin's Dockerfile goes back to its commented-out nodejs-lts line.
 
-- **WATCH: the VS 2022 docker image's intermittent save failure - each Windows image run** (LGP 2026-11-03):
-  Windows-VS2k22/Dockerfile installs the current Edge WebView2 before VS, so the VS installer's own background update -
-  which can leave a layer docker cannot save - never runs. In each vs2k22 job's install step log, the updater lines
-  should show no install. If the step still fails with hcsshim::ImportLayer (0x3): was the updater still downloading (a
-  `DoDownloadPackage` with no `[Running installer]` after it)? Now and then, check the two Microsoft reports linked in
-  that step's comment: once either is fixed, try the build without the step. Drop the logging and this entry if CI stays
-  clean to the 3.0d26 release.
+- **WATCH: can Windows-VS2k22's WebView2 step go? - at each release** (LGP 2026-11-03): check the two Microsoft reports
+  named in that step's comment in Build/Docker/Windows-VS2k22/Dockerfile; once either is fixed, try the image build
+  without the step.

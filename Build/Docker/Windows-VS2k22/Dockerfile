@@ -122,8 +122,6 @@ ARG USE_UniversalBuildTools=""
 # GitHub) with
 #       hcsshim::ImportLayer failed in Win32: The system cannot find the path specified. (0x3)
 # each time with WebView2 still at 131: the RUN had ended during the update's download - hence the WebView2 step above.
-# The RUN ends by logging WebView2's versions, its updater's downloads and installs, and the processes still running, in
-# case it recurs; the WATCH in TODO.md.
 SHELL ["cmd", "/S", "/C"]
 # RUN  (wmic logicaldisk get deviceid, freespace, size, description)
 RUN %TEMP%\vs_buildtools.exe \
@@ -141,12 +139,7 @@ RUN %TEMP%\vs_buildtools.exe \
     %REMOVE_WINSDK% \
     --quiet --wait --norestart --noUpdateInstaller \
     & (IF ERRORLEVEL 3010 IF NOT ERRORLEVEL 3011 cmd /c exit 0) \
-    & (CALL cmd /c exit %^ERRORLEVEL% || (CALL powershell -NoProfile -Command "& { param($rc) Get-Content $env:TEMP\dd_bootstrapper_*.log, $env:TEMP\dd_setup_*_errors.log -ErrorAction SilentlyContinue; exit $rc }" %^ERRORLEVEL% & EXIT)) \
-    & ECHO ==== Edge WebView2 at the end of the VS install: \
-    & DIR /B "%ProgramFiles(x86)%\Microsoft\EdgeWebView\Application" \
-    & TYPE "%ProgramData%\Microsoft\EdgeUpdate\Log\MicrosoftEdgeUpdate.log" | FINDSTR /L /C:"[DllEntry]" /C:"DoDownloadPackage" /C:"[Running installer]" /C:"[InstallerResult]" \
-    & powershell -NoProfile -Command "Get-CimInstance Win32_Process | Sort-Object ProcessId | Format-Table -AutoSize -Wrap ProcessId, Name, @{n='MB';e={[int]($_.WorkingSetSize / 1MB)}}, CommandLine | Out-String -Width 250" \
-    & cmd /c exit 0
+    & (CALL cmd /c exit %^ERRORLEVEL% || (CALL powershell -NoProfile -Command "& { param($rc) Get-Content $env:TEMP\dd_bootstrapper_*.log, $env:TEMP\dd_setup_*_errors.log -ErrorAction SilentlyContinue; exit $rc }" %^ERRORLEVEL% & EXIT))
 
 # ### NOTE TO RUN
 # ###     docker run -v c:\Sandbox:c:\Sandbox -it sophistsolutionsinc/stroika-buildvm-windows-cygin-vs2k22
