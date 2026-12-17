@@ -1087,9 +1087,11 @@ namespace {
     GTEST_TEST (Foundation_Memory, BlockAllocator_StillServesASizeAfterItsChunkCouldNotBeMadeAsAThreadEnded_)
     {
         Debug::TraceContextBumper ctx{"BlockAllocator_StillServesASizeAfterItsChunkCouldNotBeMadeAsAThreadEnded_"};
+        DISABLE_COMPILER_MSC_WARNING_START (4127) // warning C4127: conditional expression is constant - VS2022 (19.44), not VS2026 (19.51)
         if (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer or Debug::IsRunningUnderValgrind ()) {
             GTEST_SKIP () << "the sanitizers and valgrind stop the process at the failed allocation this needs";
         }
+        DISABLE_COMPILER_MSC_WARNING_END (4127)
         // A block allocated as its thread ends - after the thread's caches went back to the shared list - comes from the shared
         // list alone. Making a chunk for it fails here (bad_alloc: a chunk is at least ten of these blocks, more memory than
         // any machine has): the shared list must still serve other threads - and fail them as plainly, not keep them waiting.

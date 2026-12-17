@@ -334,11 +334,11 @@ namespace {
         EXPECT_EQ (tr.SeekBlocking (Whence::eFromEnd, -1), 5u);
         optional<Character> c = tr.ReadBlocking ();
         ASSERT_TRUE (c.has_value ());
-        EXPECT_EQ (c->GetCharacterCode (), 'f');
+        EXPECT_EQ (c->GetCharacterCode (), U'f');
         EXPECT_EQ (tr.SeekBlocking (Whence::eFromEnd, -6), 0u);
         c = tr.ReadBlocking ();
         ASSERT_TRUE (c.has_value ());
-        EXPECT_EQ (c->GetCharacterCode (), 'a');
+        EXPECT_EQ (c->GetCharacterCode (), U'a');
     }
 
     /*
