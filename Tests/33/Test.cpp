@@ -1469,7 +1469,9 @@ namespace {
         Debug::TraceContextBumper ctx{"SSLStreamCloseWriteSeesAnAbort_"};
         SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr) { pair.fTestOver.Wait (); }};
         pair.FillTheClientsSendDirection ();
-        Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { pair.fClientStream.CloseWrite (); }, [&] () { pair.ResetTheConnection (); });
+        // the OS can still find room for close_notify (@see IfTheCallReturns)
+        Stroika::Frameworks::Test::ExpectAbortEnds ([&] () { pair.fClientStream.CloseWrite (); }, [&] () { pair.ResetTheConnection (); },
+                                                    Stroika::Frameworks::Test::IfTheCallReturns::eSkipWithWarning);
         EXPECT_FALSE (pair.fClientStream.IsOpenWrite ()) << "an abort ends CloseWrite with the stream closed for writing all the same";
     }
     // After CloseWrite the peer reads the end of the stream - from close_notify, with the connection still open

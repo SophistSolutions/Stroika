@@ -227,7 +227,7 @@ void Test::WarnTestIssue (const Foundation::Characters::String& issue)
  ********************************************************************************
  */
 
-void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop)
+void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop, IfTheCallReturns ifTheCallReturns)
 {
     atomic<bool>           running{false};
     atomic<bool>           returned{false};
@@ -272,7 +272,15 @@ void Test::ExpectAbortEnds (const function<void ()>& io, const function<void ()>
         ADD_FAILURE () << "the call ended by another exception, not the abort";
     }
     if (returned) {
-        ADD_FAILURE () << "the call returned, so it never blocked: the test checked nothing";
+        switch (ifTheCallReturns) {
+            case IfTheCallReturns::eFail:
+                ADD_FAILURE () << "the call returned, so it never blocked: the test checked nothing";
+                break;
+            case IfTheCallReturns::eSkipWithWarning:
+                WarnTestIssue ("ExpectAbortEnds: the call returned, so it never blocked: on this machine the test checks nothing");
+                SkipTestPart ("the call never blocked on this machine");
+                break;
+        }
     }
 }
 #endif

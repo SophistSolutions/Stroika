@@ -1961,7 +1961,8 @@ namespace {
             [&] () {
                 // called only if the abort did not end the write: closing the client's end makes the write fail, which ends it
                 client.Close ();
-            });
+            },
+            Stroika::Frameworks::Test::IfTheCallReturns::eSkipWithWarning); // the OS can grow its buffers past 64MB
     }
 #endif
     // A write to a connection the peer has closed throws - and raises no SIGPIPE, whose default action would end this program

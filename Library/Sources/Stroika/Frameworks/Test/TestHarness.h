@@ -165,6 +165,20 @@ namespace Stroika::Frameworks::Test {
 #define SkipTestPart(reason) [] (const auto& reason_) { GTEST_SKIP () << reason_; }(reason)
 
     /**
+     *  \brief What ExpectAbortEnds does when io returns: the call never blocked, so the test checked nothing
+     *
+     *  eFail suits a setup that makes the call block on any machine: e.g. a Read where nothing is ever sent, or a Write to a pipe
+     *  filled to its last byte. eSkipWithWarning suits a setup where the machine decides whether the call blocks: e.g. a Write
+     *  to a socket whose buffers were filled, which blocks only while the OS does not grow them - and Windows resizes a socket's
+     *  send buffer as it sends. A call that returns there says nothing about Stroika, so the test warns (WarnTestIssue) and is
+     *  reported SKIPPED (SkipTestPart), rather than FAILED.
+     */
+    enum class IfTheCallReturns {
+        eFail,
+        eSkipWithWarning,
+    };
+
+    /**
      *  \brief Fails the current test unless Thread::Abort () ends a call that the aborted thread is blocked in
      *
      *  A thread blocked in I/O - a socket Read with nothing to read, an Accept with no one connecting, a Write to a full pipe -
@@ -176,7 +190,8 @@ namespace Stroika::Frameworks::Test {
      *  waits up to 5 seconds for it to end. The current test then fails (by gtest's ADD_FAILURE, so the test goes on running) if:
      *      o   the thread has not ended: the abort did not stop the call;
      *      o   io ended by an exception other than Thread::AbortException: the call failed some other way;
-     *      o   io returned: the call never blocked, so the test checked nothing.
+     *      o   io returned: the call never blocked, so the test checked nothing. With IfTheCallReturns::eSkipWithWarning, the
+     *          test instead warns and is reported SKIPPED (@see IfTheCallReturns).
      *
      *  So io makes only the call, and the test sets up everything else before ExpectAbortEnds (a large buffer to write, say):
      *  time io spends before the call puts off the call till after the abort - leaving only its check for an abort on entry
@@ -221,7 +236,7 @@ namespace Stroika::Frameworks::Test {
      *                                                      [&] () { client.Close (); });
      *      \endcode
      */
-    void ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop);
+    void ExpectAbortEnds (const function<void ()>& io, const function<void ()>& stop, IfTheCallReturns ifTheCallReturns = IfTheCallReturns::eFail);
 #endif
 
     /**
