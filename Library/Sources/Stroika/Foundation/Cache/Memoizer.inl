@@ -20,10 +20,10 @@ namespace Stroika::Foundation::Cache {
     }
     template <typename RESULT, template <qStroika_template_template_BWA (typename, typename)> class CACHE, typename... ARGS>
         requires (ICache<CACHE<tuple<ARGS...>, RESULT>, tuple<ARGS...>, RESULT>)
-    RESULT Memoizer<RESULT, CACHE, ARGS...>::operator() (ARGS... args)
+    inline RESULT Memoizer<RESULT, CACHE, ARGS...>::operator() (const ARGS&... args)
     {
         // Lookup the value in the cache, and if that fails, call fFunction_ (and add that to the cache)
-        return fCache_.LookupValue (make_tuple (args...), [&] (const tuple<ARGS...>& t) { return apply (fFunction_, t); });
+        return fCache_.LookupValue (tuple<ARGS...>{args...}, [&] (const tuple<ARGS...>&) { return fFunction_ (args...); });
     }
 
     /*

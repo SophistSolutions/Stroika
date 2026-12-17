@@ -335,15 +335,15 @@ namespace Stroika::Foundation::Cache {
         return result;
     }
     template <typename KEY, typename VALUE, LRUCacheSupport::ITraits<KEY, VALUE> TRAITS>
-    VALUE LRUCache<KEY, VALUE, TRAITS>::LookupValue (typename Common::ArgByValueType<KEY>                          key,
-                                                     const function<VALUE (typename Common::ArgByValueType<KEY>)>& valueFetcher)
+    template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (invocable<typename Common::ArgByValueType<KEY>>) FETCHER>
+    inline VALUE LRUCache<KEY, VALUE, TRAITS>::LookupValue (typename Common::ArgByValueType<KEY> key, FETCHER&& valueFetcher)
     {
         auto v = Lookup (key);
         if (v.has_value ()) {
             return *v;
         }
         else {
-            VALUE newV = valueFetcher (key);
+            VALUE newV = forward<FETCHER> (valueFetcher) (key);
             Add (key, newV);
             return newV;
         }

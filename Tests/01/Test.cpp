@@ -323,6 +323,36 @@ namespace {
 }
 
 namespace {
+    namespace Test5b_MemoizerCopies_Private_ {
+        struct Counted_ {
+            static inline int sCopies{};
+            int               fValue{};
+            Counted_ (int v)
+                : fValue{v}
+            {
+            }
+            Counted_ (const Counted_& src)
+                : fValue{src.fValue}
+            {
+                ++sCopies;
+            }
+            Counted_& operator= (const Counted_&)        = default;
+            bool      operator== (const Counted_&) const = default;
+        };
+    }
+    GTEST_TEST (Foundation_Caching, Memoizer_CopiesEachArgumentOnceOnAHit_)
+    {
+        using namespace Test5b_MemoizerCopies_Private_;
+        Memoizer<int, LRUCache, Counted_> memoizer{[] (Counted_ c) { return c.fValue + 1; }};
+        const Counted_                    arg{1};
+        EXPECT_EQ (memoizer (arg), 2); // a miss: into the key, and into the function's argument
+        Counted_::sCopies = 0;
+        EXPECT_EQ (memoizer (arg), 2); // a hit
+        EXPECT_EQ (Counted_::sCopies, 1) << "one copy: into the lookup key";
+    }
+}
+
+namespace {
     namespace Test6_CallerStalenessCache_ {
         // FROM Example Usage in ???
         namespace Private_ {

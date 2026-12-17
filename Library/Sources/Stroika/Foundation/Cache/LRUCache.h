@@ -397,11 +397,15 @@ namespace Stroika::Foundation::Cache {
          *          }
          *      \endcode
          * 
+         *  \note - the valueFetcher is any callable (not a function<>), so a lambda is called directly. Before Stroika v3.0d26
+         *          it was a const function<>&, which a call built.
+         *
          *  \note - LookupValue () only caches successful lookups, and propagates any exceptions looking up.
          *          To negatively cache, be sure you use an optional<X> for the VALUE type, and then you can wrap
          *          the LookupValue function with try/catch and on failure, cache nullopt.
          */
-        nonvirtual VALUE LookupValue (typename Common::ArgByValueType<KEY> key, const function<VALUE (typename Common::ArgByValueType<KEY>)>& valueFetcher);
+        template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (invocable<typename Common::ArgByValueType<KEY>>) FETCHER>
+        nonvirtual VALUE LookupValue (typename Common::ArgByValueType<KEY> key, FETCHER&& valueFetcher);
 
     public:
         /**

@@ -81,8 +81,12 @@ namespace Stroika::Foundation::Cache {
     public:
         /**
          *  \note this function is not const, because it modifies the state of the object/cache.
+         *
+         *  \note the arguments are taken by const&: a call that hits the cache copies each once (into the lookup key), and
+         *        one that misses once more (into the function, as it takes them).
+         *        Before Stroika v3.0d26 they were taken by value, and copied twice on every call.
          */
-        nonvirtual RESULT operator() (ARGS... args);
+        nonvirtual RESULT operator() (const ARGS&... args);
 
     private:
         function<RESULT (ARGS...)>    fFunction_;
