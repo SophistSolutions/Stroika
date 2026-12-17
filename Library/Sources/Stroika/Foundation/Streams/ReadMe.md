@@ -75,7 +75,10 @@ two quite different ways - which look the same in code, so code written for one 
   cut off, a record half read. Other failures (an I/O error, a decryption error) throw.
 - `AvailableToRead ()`: how many elements a read can return without blocking - 0 at EOF, nullopt if not known.
   `RemainingLength ()`: elements left to the end, where that is known.
-- For many small reads, `StreamReader` buffers ahead and is much faster.
+- For many small reads, `StreamReader` buffers ahead and is much faster. To read a stream that cannot seek (e.g. a socket)
+  through a `StreamReader`, construct it with `StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false}`. The
+  reader can then peek, seek back a short way, and read lines (`ReadLine ()`), all from what it has already read ahead;
+  it leaves the stream wherever that read-ahead got to.
 
 ## Writing ([OutputStream.h](OutputStream.h))
 

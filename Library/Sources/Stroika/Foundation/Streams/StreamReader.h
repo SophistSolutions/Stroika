@@ -19,6 +19,25 @@
 
 namespace Stroika::Foundation::Streams {
 
+    namespace StreamReaderSupport {
+        /**
+         *  \brief how a StreamReader treats the stream it reads - @see StreamReader::GetOptions ()
+         */
+        struct Options {
+            /**
+             *  true (the default): when the reader is done, the stream it read is left at the reader's offset - so the caller can
+             *  go on reading the stream itself, as if the reader had read only what the caller took from it. That needs a stream
+             *  that can seek: StreamReader::SynchronizeToUnderlyingStream () (which the destructor calls) seeks the stream back over
+             *  what the reader read ahead.
+             *
+             *  false: the reader also takes a stream that cannot seek (e.g. a socket, a pipe). It leaves that stream wherever its
+             *  read-ahead got to, so the caller should not read the stream itself afterwards. On such a stream the reader serves a
+             *  seek back from what it has cached (@see StreamReader::Seek ()).
+             */
+            bool fSynchronizeToUnderlyingStream{true};
+        };
+    }
+
     /**
      *  \brief StreamReader is an non-essential Stream utility, adding simplicity of use for a common use case, and a significant performance boost.
      * 
@@ -27,7 +46,10 @@ namespace Stroika::Foundation::Streams {
      *
      *  StreamReader is an unnecessary class for using the Streams library, but it is easy to use, has a similar API to InputStream<T>::Ptr, and significantly more performant.
      * 
-     *  \note Stream reader is always fully seekable, and requires its argument (construction time) to be fully seekable as well.
+     *  \note A StreamReader is always seekable - over a stream that cannot seek, within limits (@see Seek ()). By default it
+     *        requires the stream it reads to be seekable as well. With StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
+     *        false, it also reads a stream that cannot seek (e.g. a SocketStream): it reads ahead of the caller, and leaves the
+     *        stream wherever that read-ahead got to.
      * 
      *  \note Similar to BufferedInputStream - but that provides an actual Stream object, and is slightly less performant for direct use.
      * 
@@ -47,33 +69,37 @@ namespace Stroika::Foundation::Streams {
          *        StreamReader, or grave disorder may result. StreamReader assumes its the only one seeking and reading
          *        through the input stream. See SynchronizeToUnderlyingStream ().
          * 
-         *  \note At destruction, StreamReader automatically calls SynchronizeToUnderlyingStream
+         *  \note At destruction, StreamReader automatically calls SynchronizeToUnderlyingStream - but only if
+         *        options.fSynchronizeToUnderlyingStream is true (the default).
          * 
-         *  \pre underlyingReadFromStreamAdopted.Seekable ();       // so it can read ahead and synchronize back in dtor
-         * 
-         *  \note a future version of StreamReader might allow underlyingReadFromStreamAdopted.Seekable () and just pre-read to allow seeking, but then
-         *        'synchronize' feature wont work
+         *  \pre underlyingReadFromStreamAdopted.IsSeekable () or not options.fSynchronizeToUnderlyingStream     // so it can read ahead and synchronize back in dtor
          */
-        StreamReader (const typename InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted);
+        StreamReader (const typename InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted, const StreamReaderSupport::Options& options = {});
         StreamReader ()                    = delete;
         StreamReader (const StreamReader&) = delete;
 
     public:
         /**
-         *  \note this does IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
+         *  \note with GetOptions ().fSynchronizeToUnderlyingStream this does IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
          */
         ~StreamReader ();
 
     public:
         /**
-         * \brief Read into data referenced by span argument - and using argument blocking strategy (default blocking)
+         *  \brief the options this reader was constructed with
+         */
+        nonvirtual const StreamReaderSupport::Options& GetOptions () const;
+
+    public:
+        /**
+         *  \brief Usually call ReadBlocking () instead - this form is for code that passes on its caller's choice: read into intoBuffer, blocking or not as blockFlag says
          * 
          *  returns the unexpected EWouldBlock ONLY if blockFlag = eDontBlock AND there is NO data available without blocking.
          * 
          *  a return of a value, but an empty span implies EOF.
          * 
-         * BLOCKING until data is available, but can return with fewer elements than argument span-size
-         * without prejudice about how much more is available.
+         *  With eBlockIfNoDataAvailable it blocks until data is available, but can return with fewer elements than argument span-size
+         *  without prejudice about how much more is available.
          *
          *  \note It is legal to call Read () if its already returned EOF, but then it MUST return EOF again.
          *
@@ -91,7 +117,7 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
-         *  \brief ReadBlocking () reads either a single element, or fills in argument intoBuffer - but never blocks (nor throws EWouldBlock)
+         *  \brief ReadBlocking () reads either a single element, or fills in argument intoBuffer - blocking as long as needed, so it never returns or throws EWouldBlock
          * 
          *  ReadBlocking ():
          *      Reads a single element (blocking as long as needed) - or nullopt when at EOF.
@@ -131,11 +157,24 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
-         *  \brief seek this reader's offset (@see GetOffset ()) - not the underlying stream's
+         *  \brief Usually call SeekBlocking () instead - this form is for code that passes on its caller's choice: seek this reader's offset (@see GetOffset ()) - not the underlying stream's
          *
          *  With eDontBlock, where the underlying stream's seek would wait for data, it returns the unexpected EWouldBlock: this
          *  reader's offset is unchanged, and what the underlying stream read ahead stays buffered, so a retry continues from there.
          *  An offset outside the stream throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
+         *
+         *  Over a stream that cannot seek (only with options.fSynchronizeToUnderlyingStream false):
+         *      o   A seek forward reads on to the target, caching what it reads, as Read () does. So with eDontBlock it can return
+         *          EWouldBlock: the offset is then unchanged, and what it read ahead stays cached. If the stream ends before the
+         *          target, the seek throws range_error.
+         *      o   A seek back is served from what the reader has cached. A seek back of up to 1024 elements from the farthest point
+         *          read is always served (the reader keeps far more than that); a target no longer cached is a precondition
+         *          violation. The cache holds only a bounded window of what was read, so a seek back is for a short look-behind.
+         *      o   eFromEnd requires a stream that can seek: on a socket, the end is known only when the peer closes, so finding it
+         *          could wait indefinitely.
+         *
+         *  \pre (whence == eFromEnd) implies the underlying stream IsSeekable ()
+         *  \pre on a stream that cannot seek, a target before the offset is within what the reader still has cached
          *
          *  \see also InputStream::Ptr::Seek () - identical API (except non-const)
          */
@@ -167,6 +206,30 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
+         *  \brief Logically the same as InputStream::Ptr<Character>::ReadLine () - but also over a stream that cannot seek
+         *
+         *  Reads a line ending in a bare CR, a bare LF, or CRLF, and returns it with its terminator; an empty string iff at EOF. It
+         *  reads ahead only through this reader (Peek ()), so unlike InputStream::Ptr::ReadLine () it needs no seekable stream.
+         *
+         *  This API is always blocking.
+         */
+        nonvirtual Characters::String ReadLine ()
+            requires (same_as<ELEMENT_TYPE, Characters::Character>);
+
+    public:
+        /**
+         *  \brief Logically the same as InputStream::Ptr<Character>::ReadLines (), reading through this reader
+         *
+         *  The returned Iterable refers to this reader: it must not be used after the reader is destroyed, and its iteration
+         *  moves this reader's offset.
+         *
+         *  This API is always blocking.
+         */
+        nonvirtual Traversal::Iterable<Characters::String> ReadLines ()
+            requires (same_as<ELEMENT_TYPE, Characters::Character>);
+
+    public:
+        /**
          *  \brief returns nullopt if nothing known available, zero if known EOF, and any other number of elements (typically 1) if that number know to be available to read
          *
          *  \see also (different) RemainingLength ()
@@ -190,6 +253,8 @@ namespace Stroika::Foundation::Streams {
          *  If you must use the underlying stream along-side StreamReader, you can use
          *  SynchronizeToUnderlyingStream and SynchronizeFromUnderlyingStream to allow each class to update
          *  each other.
+         *
+         *  \pre GetOptions ().fSynchronizeToUnderlyingStream     // else the underlying stream cannot seek back to this reader's offset
          */
         nonvirtual void SynchronizeToUnderlyingStream ();
 
@@ -246,6 +311,7 @@ namespace Stroika::Foundation::Streams {
 
     private:
         typename InputStream::Ptr<ElementType> fStrm_;
+        StreamReaderSupport::Options           fOptions_;
         SeekOffsetType                         fOffset_{0};
         SeekOffsetType                         fFarthestReadInUnderlyingStream_{0};
         CacheBlock_                            fCacheBlocks_[kCountPingPingBufs_];
@@ -253,6 +319,7 @@ namespace Stroika::Foundation::Streams {
 
     private:
         nonvirtual optional<ElementType> Peek1FromCache_ () const;
+        nonvirtual bool                  IsInCache_ (SeekOffsetType offset) const;
         nonvirtual optional<ElementType> Read1FromCache_ ();
         nonvirtual optional<size_t> ReadFromCache_ (span<ElementType> into);
         nonvirtual void             FillCacheWith_ (SeekOffsetType s, span<InlineBufferElementType_> into);

@@ -1,6 +1,9 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
+#include "Stroika/Foundation/Characters/String.h"
+#include "Stroika/Foundation/Characters/StringBuilder.h"
+#include "Stroika/Foundation/Traversal/Generator.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
 namespace Stroika::Foundation::Streams {
@@ -109,19 +112,25 @@ namespace Stroika::Foundation::Streams {
      */
 
     template <typename ELEMENT_TYPE>
-    StreamReader<ELEMENT_TYPE>::StreamReader (const typename Streams::InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted)
+    StreamReader<ELEMENT_TYPE>::StreamReader (const typename Streams::InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted,
+                                              const StreamReaderSupport::Options&                    options)
         : fStrm_{underlyingReadFromStreamAdopted}
+        , fOptions_{options}
         , fOffset_{underlyingReadFromStreamAdopted.GetOffset ()}
     {
-        Require (underlyingReadFromStreamAdopted.IsSeekable ());
+        Require (underlyingReadFromStreamAdopted.IsSeekable () or not options.fSynchronizeToUnderlyingStream);
     }
     template <typename ELEMENT_TYPE>
     StreamReader<ELEMENT_TYPE>::~StreamReader ()
     {
-        // @todo perhaps CTOR flag to control if we do this or not
-        if (fStrm_.IsOpen ()) { // a closed stream cannot be sought, and there is nothing left to synchronize
+        if (fOptions_.fSynchronizeToUnderlyingStream and fStrm_.IsOpen ()) { // a closed stream cannot be sought, and there is nothing left to synchronize
             IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
         }
+    }
+    template <typename ELEMENT_TYPE>
+    inline const StreamReaderSupport::Options& StreamReader<ELEMENT_TYPE>::GetOptions () const
+    {
+        return fOptions_;
     }
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag)
@@ -190,7 +199,7 @@ namespace Stroika::Foundation::Streams {
     {
         // @todo maybe able to better optimize this with peeks, and avoid seek
         SeekOffsetType saved  = fOffset_;
-        auto           result = this->Read (intoBuffer);
+        auto           result = this->ReadBlocking (intoBuffer);
         fOffset_              = saved;
         return result;
     }
@@ -248,6 +257,7 @@ namespace Stroika::Foundation::Streams {
                 target = offset;
                 break;
             case eFromEnd:
+                Require (fStrm_.IsSeekable ()); // on a stream that cannot seek the end is known only once the peer closes: finding it may wait indefinitely
                 if (auto r = seekUnderlying (eFromEnd, offset); not r) { // throws, leaving this reader where it is, for an offset outside the stream
                     return r;
                 }
@@ -256,6 +266,29 @@ namespace Stroika::Foundation::Streams {
         }
         if (target < 0) [[unlikely]] {
             Execution::Throw (range_error{"seek"});
+        }
+        if (not fStrm_.IsSeekable ()) [[unlikely]] {
+            // the underlying stream cannot seek, so this reader reads on, or goes back over what it cached
+            auto seekTo = static_cast<SeekOffsetType> (target);
+            if (seekTo < fOffset_) {
+                Require (IsInCache_ (seekTo));
+                fOffset_ = seekTo;
+                return fOffset_;
+            }
+            SeekOffsetType                              savedOffset = fOffset_;
+            Stroika_ATTRIBUTE_INDETERMINATE ElementType skipped[kDefaultReadBufferSize_];
+            while (fOffset_ < seekTo) {
+                auto r = Read (span{skipped, static_cast<size_t> (min<SeekOffsetType> (seekTo - fOffset_, kDefaultReadBufferSize_))}, blockFlag);
+                if (not r) {
+                    fOffset_ = savedOffset; // what was read stays cached, so a retry continues from there
+                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+                }
+                if (r->empty ()) {
+                    fOffset_ = savedOffset;
+                    Execution::Throw (range_error{"seek"}); // the stream ended before the target
+                }
+            }
+            return fOffset_;
         }
         if (static_cast<SeekOffsetType> (target) > fFarthestReadInUnderlyingStream_) {
             // beyond what this reader has read, the underlying stream says whether the target is in it (it throws if not)
@@ -283,6 +316,38 @@ namespace Stroika::Foundation::Streams {
         return elementsRead;
     }
     template <typename ELEMENT_TYPE>
+    Characters::String StreamReader<ELEMENT_TYPE>::ReadLine ()
+        requires (same_as<ELEMENT_TYPE, Characters::Character>)
+    {
+        Characters::StringBuilder result;
+        while (optional<Characters::Character> c = ReadBlocking ()) {
+            result.push_back (*c);
+            if (*c == '\n') {
+                break;
+            }
+            if (*c == '\r') {
+                // if CR is followed by LF, that is part of the terminator too
+                if (Peek () == Characters::Character{'\n'}) {
+                    result.push_back (Memory::ValueOf (ReadBlocking ()));
+                }
+                break;
+            }
+        }
+        return result.str ();
+    }
+    template <typename ELEMENT_TYPE>
+    Traversal::Iterable<Characters::String> StreamReader<ELEMENT_TYPE>::ReadLines ()
+        requires (same_as<ELEMENT_TYPE, Characters::Character>)
+    {
+        return Traversal::CreateGenerator<Characters::String> ([this] () -> optional<Characters::String> {
+            Characters::String line = ReadLine ();
+            if (line.empty ()) {
+                return nullopt;
+            }
+            return line;
+        });
+    }
+    template <typename ELEMENT_TYPE>
     inline optional<size_t> StreamReader<ELEMENT_TYPE>::AvailableToRead () const
     {
         if (fFarthestReadInUnderlyingStream_ > fOffset_) {
@@ -303,6 +368,7 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline void StreamReader<ELEMENT_TYPE>::SynchronizeToUnderlyingStream ()
     {
+        Require (fOptions_.fSynchronizeToUnderlyingStream);
         fStrm_.SeekBlocking (GetOffset ());
     }
     template <typename ELEMENT_TYPE>
@@ -328,7 +394,9 @@ namespace Stroika::Foundation::Streams {
             case NoDataAvailableHandling::eBlockIfNoDataAvailable:
                 return not Peek ().has_value ();
             case NoDataAvailableHandling::eDontBlock:
-                fStrm_.SeekBlocking (fOffset_); // the underlying stream is not necessarily where this reader is
+                if (fStrm_.GetOffset () != fOffset_) {
+                    fStrm_.SeekBlocking (fOffset_); // the underlying stream is not necessarily where this reader is
+                }
                 return fStrm_.IsAtEOF (NoDataAvailableHandling::eDontBlock);
             default:
                 AssertNotReached ();
@@ -350,6 +418,16 @@ namespace Stroika::Foundation::Streams {
             }
         }
         return nullopt;
+    }
+    template <typename ELEMENT_TYPE>
+    inline bool StreamReader<ELEMENT_TYPE>::IsInCache_ (SeekOffsetType offset) const
+    {
+        for (const CacheBlock_& b : fCacheBlocks_) {
+            if (b.GetStart () <= offset and offset < b.GetEnd ()) {
+                return true;
+            }
+        }
+        return false;
     }
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::Read1FromCache_ () -> optional<ElementType>
@@ -403,7 +481,9 @@ namespace Stroika::Foundation::Streams {
     optional<size_t> StreamReader<ELEMENT_TYPE>::Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag)
     {
         Stroika_ATTRIBUTE_INDETERMINATE ElementType buf[kDefaultReadBufferSize_];
-        fStrm_.SeekBlocking (fOffset_); // check if get_offset not same in case not seekable) - or handle not seekable case
+        if (fStrm_.GetOffset () != fOffset_) { // reading forward never differs, so a stream that cannot seek is never sought
+            fStrm_.SeekBlocking (fOffset_);
+        }
         if (auto o = fStrm_.Read (buf, blockFlag)) {
             size_t nRecordsRead = o->size ();
             if (nRecordsRead == 0) {

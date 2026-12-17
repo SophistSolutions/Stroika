@@ -357,7 +357,7 @@ namespace Stroika::Foundation::Streams::InputStream {
          *
          *  ReadBlocking () returns the span itself, with no expected to unwrap, and plain blocking code is the simplest to write,
          *  read and debug. Code that must not wait calls ReadNonBlocking (). This form is for code that passes on a choice its own
-         *  caller made, as a wrapper stream's rep does (BufferedInputStream's, say): with the named forms alone it would have to
+         *  caller made, as a wrapper stream's rep does (e.g. BufferedInputStream's): with the named forms alone it would have to
          *  branch on the flag, and the two return different types.
          *
          *  \par Example Usage
@@ -375,7 +375,7 @@ namespace Stroika::Foundation::Streams::InputStream {
          *
          *  returns the unexpected EWouldBlock ONLY if blockFlag = eDontBlock AND there is NO data available without blocking
          *  (no activity stack is captured in that EWouldBlock; @see EWouldBlock, and Execution::ThrowIfFailed () to throw it).
-         *  Only would-block is returned: any other failure (an I/O error, say) throws, as from a blocking Read - unlike a
+         *  Only would-block is returned: any other failure (e.g. an I/O error) throws, as from a blocking Read - unlike a
          *  Quietly API, which returns its failures.
          * 
          *  a return of a value, but an empty span implies EOF.
@@ -443,6 +443,11 @@ namespace Stroika::Foundation::Streams::InputStream {
          * Same as ReadBlocking () - reading one element, but \pre IsSeekable, and seeks back to original position - nullopt implies
          *  \note    PeekBlocking will block if no data available
          * 
+         *  PeekBlocking () requires a stream that can seek. To look ahead in a stream that cannot seek (e.g. a SocketStream), a
+         *  caller can read it through a StreamReader constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
+         *  false: that StreamReader's Peek () works on any stream, because it peeks into what the reader has already read ahead.
+         *  Or the caller can wrap the stream with ToSeekableInputStream::New (), which makes it seekable by keeping what it reads.
+         *
          *      \pre IsSeekable ()
          */
         nonvirtual optional<ElementType> PeekBlocking () const;
@@ -517,6 +522,10 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  ReadLine() will return an empty string iff EOF.
          *
          *      \pre IsSeekable () to implement read-ahead required for CRLF mapping support 
+         *
+         *  To read lines from a stream that cannot seek (e.g. a SocketStream), a caller can read it through a
+         *  StreamReader<Character> constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false, and call
+         *  that reader's ReadLine (). Or, to keep using this API, the caller can wrap the stream with ToSeekableInputStream::New ().
          *
          *  This API is always blocking.
          */
