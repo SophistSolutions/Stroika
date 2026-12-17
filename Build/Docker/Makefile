@@ -37,9 +37,14 @@ ifneq ($(filter Windows,$(StroikaHostOSNames)),)
 #
 # to build this you may need  --storage-opts "size 100GB", but that currently doesn't work with build, so set
 # in docker windows configuration settings (can get from docker gui - settings/Docker Engine)
-# Build with -m 4GB cuz default of 1GB pages alot
 #EXTRA_DOCKER_BUILD_ARGS= --storage-opts "size 100GB" 
 #
+# Docker's Hyper-V isolation (its default on Windows 10 and 11) gives each build step 1 GB of memory: too little for the
+# Edge WebView2 installer (Windows-VS2k22/Dockerfile), which then fails to unpack its package (0x80040902; WebView2 159,
+# 2026-12). Process isolation (Windows Server, so GitHub's runners) sets no such limit.
+ifeq ($(shell docker info --format "{{.Isolation}}" 2>/dev/null),hyperv)
+EXTRA_DOCKER_BUILD_ARGS+= --memory 4g
+endif
 endif
 
 
