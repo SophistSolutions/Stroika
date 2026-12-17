@@ -62,9 +62,9 @@ Connection::MyMessage_::MyMessage_ (const ConnectionOrientedStreamSocket::Ptr&  
     , fMsgHeaderInTextStream{HTTP::MessageStartTextInputStreamBinaryAdapter::New (rwRequest ().GetInputStream ())}
 {
     if (autoComputeETagResponse) {
-        this->rwResponse ().autoComputeETag = *autoComputeETagResponse;
+        this->rwResponse ().autoComputeETag (*autoComputeETagResponse);
     }
-    this->rwResponse ().automaticTransferChunkSize = automaticTransferChunkSize; // nullopt: the Response's default
+    this->rwResponse ().automaticTransferChunkSize (automaticTransferChunkSize); // nullopt: the Response's default
 }
 
 Connection::MyMessage_::ReadHeadersResult Connection::MyMessage_::ReadHeaders ()
@@ -570,10 +570,10 @@ void Connection::AnswerRejectedRequest_ (const IO::Network::HTTP::Exception& e) 
 {
     Response& answer = fMessage_->rwResponse ();
     try {
-        answer.statusAndOverrideReason = make_tuple (e.GetStatus (), e.GetReason ());
-        answer.rwHeaders ().connection = Headers::eClose;
-        answer.rwHeaders ().date       = DateTime::NowUTC ();
-        answer.contentType             = DataExchange::InternetMediaTypes::kText_PLAIN;
+        answer.statusAndOverrideReason (make_tuple (e.GetStatus (), e.GetReason ()));
+        answer.rwHeaders ().connection (Headers::eClose);
+        answer.rwHeaders ().date (DateTime::NowUTC ());
+        answer.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
         answer.writeln (Characters::ToString (e));
         answer.End ();
     }
@@ -589,21 +589,21 @@ void Connection::ApplyDefaultResponseHeaders_ ()
         fMessage_->rwResponse ().rwHeaders () += *fDefaultGETResponseHeaders_;
     }
     // https://tools.ietf.org/html/rfc7231#section-7.1.1.2  : ...An origin server MUST send a Date header field in all other cases
-    fMessage_->rwResponse ().rwHeaders ().date = DateTime::NowUTC ();
+    fMessage_->rwResponse ().rwHeaders ().date (DateTime::NowUTC ());
 
     // @todo can short-circuit the acceptEncoding logic if not bodyHasEntity...(but careful about checking that cuz no content yet
     // so may need to revisit the bodyHasEntity logic) - just look at METHOD of request and http-status - oh - that cannot check
     // yet/until done... so maybe need other check like bodyCannotHaveEntity - stuff can check before filled out response?
-    if (optional<HTTP::ContentEncodings> acceptEncoding = fMessage_->request ().headers ().acceptEncoding) {
+    if (optional<HTTP::ContentEncodings> acceptEncoding = fMessage_->request ().headers ().acceptEncoding ()) {
         if (not fMessage_->rwResponse ().bodyEncoding ().has_value ()) {
             if (optional<HTTP::ContentEncoding> ce = PreferredContentEncoding_ (*acceptEncoding, fSupportedCompressionEncodings_)) {
-                fMessage_->rwResponse ().bodyEncoding = HTTP::ContentEncodings{*ce};
+                fMessage_->rwResponse ().bodyEncoding (HTTP::ContentEncodings{*ce});
             }
         }
     }
 
     if (this->request ().headers ().ifNoneMatch () and this->response ().autoComputeETag ()) {
-        this->rwResponse ().automaticTransferChunkSize = Response::kNoChunkedTransfer; // cannot start response xfer til we've computed etag (meaning seen all the body bytes)
+        this->rwResponse ().automaticTransferChunkSize (Response::kNoChunkedTransfer); // cannot start response xfer til we've computed etag (meaning seen all the body bytes)
     }
 }
 
@@ -627,7 +627,7 @@ bool Connection::ApplyKeepAlive_ ()
     }
     // From https://www.w3.org/Protocols/rfc2616/rfc2616-sec14.html
     //      HTTP/1.1 applications that do not support persistent connections MUST include the "close" connection option in every message.
-    this->rwResponse ().rwHeaders ().connection = thisMessageKeepAlive ? Headers::eKeepAlive : Headers::eClose;
+    this->rwResponse ().rwHeaders ().connection (thisMessageKeepAlive ? Headers::eKeepAlive : Headers::eClose);
     if (thisMessageKeepAlive) {
         // say what is left of the connection's limits - how long it may stay idle (in whole seconds, rounded down), how many
         // requests it may yet serve - so a client can stop using it before it is closed
@@ -640,7 +640,7 @@ bool Connection::ApplyKeepAlive_ ()
             advertised.fTimeout = Time::DurationSeconds{floor (idleLimit.count ())};
         }
         if (advertised.fMessages or advertised.fTimeout) {
-            this->rwResponse ().rwHeaders ().keepAlive = advertised;
+            this->rwResponse ().rwHeaders ().keepAlive (advertised);
         }
     }
     return thisMessageKeepAlive;
@@ -689,16 +689,16 @@ void Connection::DiscardUnreadRequestBody_ ()
 bool Connection::EndResponse_ (bool keepAlive)
 {
     SetState_ (State_Flag_::eFlushing_Start);
-    if (not this->response ().responseStatusSent () and HTTP::IsOK (this->response ().status)) {
+    if (not this->response ().responseStatusSent () and HTTP::IsOK (this->response ().status ())) {
         if (auto requestedINoneMatch = this->request ().headers ().ifNoneMatch ()) {
-            if (auto actualETag = this->response ().headers ().ETag ()) {
+            if (auto actualETag = this->response ().currentETag ()) {
                 bool ctm = this->response ().chunkedTransferMode ();
                 if (ctm) {
                     DbgTrace ("Warning - disregarding ifNoneMatch request (though it matched) - cuz in chunked transfer mode"_f);
                 }
                 if (requestedINoneMatch->fETags.Contains (*actualETag) and not ctm) {
                     DbgTrace ("Updating OK response to NotModified (due to ETag match)"_f);
-                    this->rwResponse ().status = HTTP::StatusCodes::kNotModified; // this assignment automatically prevents sending data
+                    this->rwResponse ().status (HTTP::StatusCodes::kNotModified); // this assignment automatically prevents sending data
                 }
             }
         }

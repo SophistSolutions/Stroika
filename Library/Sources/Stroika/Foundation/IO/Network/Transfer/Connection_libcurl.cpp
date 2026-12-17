@@ -343,7 +343,7 @@ namespace {
 
             if (fOptions_.fAuthentication and
                 fOptions_.fAuthentication->GetOptions () == Connection::Options::Authentication::Options::eProactivelySendAuthentication) {
-                useRequest.fOverrideHeaders.authorization = fOptions_.fAuthentication->GetAuthToken (); // replacing the request's
+                useRequest.fOverrideHeaders.authorization (fOptions_.fAuthentication->GetAuthToken ()); // replacing the request's
             }
             // the request's header lines, in order: one name's lines must keep theirs (RFC 9110, 5.3)
             Sequence<KeyValuePair<String, String>> overrideHeaders = useRequest.fOverrideHeaders.As<> ();

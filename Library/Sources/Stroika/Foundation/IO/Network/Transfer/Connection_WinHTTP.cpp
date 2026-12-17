@@ -502,10 +502,10 @@ namespace {
             }
             // We must have an empty 'accept-encoding' to prevent being sent stuff in gzip/deflate format, which WinHTTP
             // appears to not decode (and neither do I) - so it is added, empty, below.
-            useRequest.fOverrideHeaders.acceptEncoding = nullopt;
+            useRequest.fOverrideHeaders.acceptEncoding (nullopt);
             if (fOptions_.fAuthentication and
                 fOptions_.fAuthentication->GetOptions () == Connection::Options::Authentication::Options::eProactivelySendAuthentication) {
-                useRequest.fOverrideHeaders.authorization = fOptions_.fAuthentication->GetAuthToken ();
+                useRequest.fOverrideHeaders.authorization (fOptions_.fAuthentication->GetAuthToken ());
             }
             // the request's header lines, in order: one name's lines must keep theirs (RFC 9110, 5.3)
             Sequence<KeyValuePair<String, String>> headerLines = useRequest.fOverrideHeaders.As<> ();

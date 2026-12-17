@@ -37,24 +37,24 @@ struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
                 rethrow_exception (e);
             }
             catch (const IO::Network::HTTP::Exception& ee) {
-                if (response.responseStatusSent) {
+                if (response.responseStatusSent ()) {
                     DbgTrace ("response failed after sending the status: {}"_f, current_exception ()); // else horse has left the barn
                     response.Abort ();
                 }
                 else {
-                    response.statusAndOverrideReason = make_tuple (ee.GetStatus (), ee.GetReason ());
-                    response.contentType             = DataExchange::InternetMediaTypes::kText_PLAIN;
+                    response.statusAndOverrideReason (make_tuple (ee.GetStatus (), ee.GetReason ()));
+                    response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
                     response.writeln (Characters::ToString (ee));
                 }
             }
             catch (...) {
-                if (response.responseStatusSent) {
+                if (response.responseStatusSent ()) {
                     DbgTrace ("response failed after sending the status: {}"_f, current_exception ()); // else horse has left the barn
                     response.Abort ();
                 }
                 else {
-                    response.status      = IO::Network::HTTP::StatusCodes::kInternalError;
-                    response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                    response.status (IO::Network::HTTP::StatusCodes::kInternalError);
+                    response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
                     if (fExceptionText_ == eShowSensitiveData) {
                         response.writeln (Characters::ToString (e));
                     }

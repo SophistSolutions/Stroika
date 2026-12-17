@@ -221,7 +221,7 @@ namespace {
             //      -- LGP 2022-12-09
             Set<String> v = NullCoalesce (result.fDefaultResponseHeaders.vary ());
             v += HTTP::HeaderName::kOrigin;
-            result.fDefaultResponseHeaders.vary = v;
+            result.fDefaultResponseHeaders.vary (v);
         }
         return result;
     }

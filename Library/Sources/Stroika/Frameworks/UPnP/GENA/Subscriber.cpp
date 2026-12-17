@@ -259,13 +259,13 @@ void Subscriber::HandleNotify (WebServer::Message& m)
     const optional<String>    nt       = request.headers ().LookupOne ("NT"sv);
     const optional<String>    nts      = request.headers ().LookupOne ("NTS"sv);
     if (not nt or not nts) {
-        response.status = HTTP::StatusCodes::kBadRequest;
+        response.status (HTTP::StatusCodes::kBadRequest);
         return;
     }
     const optional<String> sid     = request.headers ().LookupOne ("SID"sv);
     const optional<String> current = fRep_->fSID_.load ();
     if (not fRep_->fActive_ or nt != "upnp:event"sv or nts != "upnp:propchange"sv or (current and sid != current)) {
-        response.status = HTTP::StatusCodes::kPreconditionFailed;
+        response.status (HTTP::StatusCodes::kPreconditionFailed);
         return;
     }
     Event e{.fSEQ = Number::ParseQuietly<uint32_t> (request.headers ().LookupOne ("SEQ"sv).value_or (String{})).value_or (0)};
@@ -273,7 +273,7 @@ void Subscriber::HandleNotify (WebServer::Message& m)
         e.fVariables = PropertySet_ (m.rwRequest ().GetBody (), fRep_->fOptions_.fXMLOptions);
     }
     catch (const DataExchange::BadFormatException&) {
-        response.status = HTTP::StatusCodes::kBadRequest; // not a property set
+        response.status (HTTP::StatusCodes::kBadRequest); // not a property set
         return;
     }
     fRep_->fOnEvent_ (e);

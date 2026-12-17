@@ -9,7 +9,6 @@
 #include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
-#include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaType.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
@@ -35,15 +34,15 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     class Response {
     public:
         Response (const Response&) = delete;
-        Response (Response&& src);
+        Response (Response&& src)  = default;
         Response (const optional<Headers>& initialHeaders = {});
 
     public:
         ~Response () = default;
 
     public:
-        nonvirtual Response& operator= (const Response&) = delete;
-        nonvirtual Response& operator= (Response&& rhs) noexcept;
+        nonvirtual Response& operator= (const Response&)         = delete;
+        nonvirtual Response& operator= (Response&& rhs) noexcept = default;
 
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
     public:
@@ -63,7 +62,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * \note - this returns an INTERNAL POINTER to the Response, so be SURE to remember this with respect to
          *         thread safety, and lifetime (thread safety checked/enforced in debug builds with SetAssertExternallySynchronizedCheckerContext);
          */
-        Common::ReadOnlyProperty<const IO::Network::HTTP::Headers&> headers;
+        nonvirtual const IO::Network::HTTP::Headers& headers () const;
 
     public:
         /**
@@ -71,22 +70,26 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  and that this is only done while the transaction is in progress.
          * 
          * It is legal to call anytime before Flush. Illegal to call after flush. 
-         * It is legal to call to replace existing headers values.
+         * It is legal to call to replace existing headers values (the overload taking Headers).
          * 
          * \note - this returns an INTERNAL POINTER to the Response, so be SURE to remember this with respect to
          *         thread safety, and lifetime (thread safety checked/enforced in debug builds with SetAssertExternallySynchronizedCheckerContext);
          */
-        Common::ExtendableProperty<IO::Network::HTTP::Headers&> rwHeaders;
+        nonvirtual IO::Network::HTTP::Headers& rwHeaders ();
+        nonvirtual void                        rwHeaders (const IO::Network::HTTP::Headers& newHeaders); ///< \brief replace all the headers
 
     public:
         /**
-         *  \brief set the status. use statusAndOverride to also specify a non-default status reason
+         *  \brief the status. use statusAndOverrideReason to also specify a non-default status reason
          * 
          * The Default Status is 200 IO::Network::HTTP::StatusCodes::kOK.
          *
+         * Setting the status clears any override reason.
+         *
          * @see statusAndOverrideReason
          */
-        Common::ExtendableProperty<Status> status;
+        nonvirtual Status status () const;
+        nonvirtual void   status (Status newStatus); ///< \brief set the status (and clear any override reason)
 
     public:
         /**
@@ -97,14 +100,16 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * The overrideReason - if specified (not empty) will be used associated with the given status in the HTTP response, and otherwise one will
          * be automatically generated based on the status.
          */
-        Common::ExtendableProperty<tuple<Status, optional<String>>> statusAndOverrideReason;
+        nonvirtual tuple<Status, optional<String>> statusAndOverrideReason () const;
+        nonvirtual void statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason); ///< \brief set the status and its override reason
 
     public:
         /**
          *  Access the HTTP request body Content-Type, if any given
          *  A short-hand, equivalent to fetching headers().contentType(), provided because this is such a commonly accessed part of Request.
          */
-        Common::ExtendableProperty<optional<InternetMediaType>> contentType;
+        nonvirtual optional<InternetMediaType> contentType () const;
+        nonvirtual void contentType (const optional<InternetMediaType>& newContentType); ///< \brief set the Content-Type header (as rwHeaders ().contentType (...))
 
     public:
         /**

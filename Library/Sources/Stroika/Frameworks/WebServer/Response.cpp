@@ -39,7 +39,6 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::WebServer;
 
 using IO::Network::HTTP::ClientErrorException;
-using PropertyChangedEventResultType = Common::PropertyCommon::PropertyChangedEventResultType;
 
 using Debug::AssertExternallySynchronizedChecker;
 using Memory::BLOB;
@@ -70,268 +69,49 @@ namespace {
 static_assert (not copyable<Response>); // enforce Satisfies Concepts
 static_assert (movable<Response>);
 
-Response::Response (Response&& src)
-    // Would be nice to use inherited src move, but PITA, because then would need to duplicate creating the properties below.
-    : Response{src.fSocket_, src.fProtocolOutputStream_, src.headers ()}
-{
-    fState_                                     = src.fState_;
-    fHeadMode_                                  = src.fHeadMode_;
-    fAborted_                                   = src.fAborted_;
-    fAutoTransferChunkSize_                     = src.fAutoTransferChunkSize_;
-    fBodyEncoding_                              = move (src.fBodyEncoding_);
-    fBodyRawStream_                             = move (src.fBodyRawStream_);
-    fBodyRawStreamLength_                       = move (src.fBodyRawStreamLength_);
-    fBodyRowStreamLengthWhenLastChunkGenerated_ = move (src.fBodyRowStreamLengthWhenLastChunkGenerated_);
-    fBodyCompressedStream_                      = move (src.fBodyCompressedStream_);
-    fUseOutStream_                              = move (src.fUseOutStream_);
-    fCodePage_                                  = move (src.fCodePage_);
-    fCodeCvt_                                   = move (src.fCodeCvt_);
-    fETagDigester_                              = move (src.fETagDigester_);
-}
-
 Response::Response (const IO::Network::Socket::Ptr& s, const Streams::OutputStream::Ptr<byte>& outStream, const optional<HTTP::Headers>& initialHeaders)
     : inherited{initialHeaders}
-    , autoComputeETag{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                          const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::autoComputeETag);
-                          AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                          return thisObj->fETagDigester_.has_value ();
-                      },
-                      [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const bool newAutoComputeETag) {
-                          Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::autoComputeETag);
-                          AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                          Require (thisObj->state () == State::ePreparingHeaders);
-                          Require (thisObj->fBodyRawStreamLength_ == 0);
-                          if (newAutoComputeETag) {
-                              thisObj->fETagDigester_ = ETagDigester_{};
-                          }
-                          else {
-                              thisObj->fETagDigester_ = nullopt;
-                          }
-                      }}
-    , automaticTransferChunkSize{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-              const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::automaticTransferChunkSize);
-              AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              return thisObj->fAutoTransferChunkSize_;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const optional<size_t>& newAutoComputeValue) {
-              Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::automaticTransferChunkSize);
-              AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              Require (thisObj->state () == State::ePreparingHeaders);
-              thisObj->fAutoTransferChunkSize_ = newAutoComputeValue;
-          }}
-    , bodyEncoding{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                       const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::bodyEncoding);
-                       AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                       return thisObj->fBodyEncoding_;
-                   },
-                   [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newCT) {
-                       Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::bodyEncoding);
-                       AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                       thisObj->fBodyEncoding_ = newCT;
-                   }}
-    , chunkedTransferMode{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::chunkedTransferMode);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        auto                                             te = thisObj->headers ().transferEncoding ();
-        return te and te->Contains (HTTP::TransferEncoding::kChunked);
-    }}
-    , codeCvt{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::codeCvt);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        if (thisObj->fCodeCvt_ == nullopt) {
-            AssertExternallySynchronizedChecker::WriteContext declareContext2{const_cast<Response*> (thisObj)->_fThisAssertExternallySynchronized};
-            // https://github.com/SophistSolutions/Stroika/issues/1115 (STK-983)
-            thisObj->fCodeCvt_ = Characters::CodeCvt<>{thisObj->fCodePage_};
-        }
-        return *thisObj->fCodeCvt_;
-    }}
-    , codePage{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                   const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::codePage);
-                   AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   return thisObj->fCodePage_;
-               },
-               [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newCodePage) {
-                   Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::codePage);
-                   AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   Require (thisObj->headersCanBeSet ());
-                   Require (thisObj->fBodyRawStreamLength_ == 0);
-                   bool diff           = thisObj->fCodePage_ != newCodePage;
-                   thisObj->fCodePage_ = newCodePage;
-                   if (diff) {
-                       if (auto ct = thisObj->headers ().contentType ()) {
-                           thisObj->rwHeaders ().contentType = thisObj->AdjustContentTypeForCodePageIfNeeded_ (*ct);
-                       }
-                       thisObj->fCodeCvt_ = nullopt;
-                   }
-               }}
-    , contentType{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                      const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::contentType);
-                      AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      return thisObj->headers ().contentType ();
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newCT) {
-                      Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::contentType);
-                      AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      thisObj->rwHeaders ().contentType = newCT;
-                  }}
-    , hasEntityBody{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::hasEntityBody);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        if (thisObj->fHeadMode_) {
-            return false;
-        }
-        if (thisObj->status () == HTTP::StatusCodes::kNotModified) {
-            return false;
-        }
-        return thisObj->fBodyRawStreamLength_ > 0; //??? - better way to tell???
-    }}
-    , headersCanBeSet{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::headersCanBeSet);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fState_ == State::ePreparingHeaders;
-    }}
-    , headMode{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                   const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::headMode);
-                   AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   return thisObj->fHeadMode_;
-               },
-               [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newHeadMode) {
-                   Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::headMode);
-                   AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   Require (thisObj->fState_ == State::ePreparingHeaders);
-                   if (newHeadMode) {
-                       thisObj->fHeadMode_ = true;
-                   }
-                   else {
-                       Require (thisObj->fHeadMode_ == newHeadMode);
-                   }
-               }}
-    , location{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                   const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::location);
-                   AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   return thisObj->headers ().location ();
-               },
-               [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newLoc) {
-                   Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::location);
-                   AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                   thisObj->rwHeaders ().location = newLoc;
-               }}
-    , responseAborted{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::responseAborted);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fAborted_;
-    }}
-    , responseCompleted{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::responseCompleted);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fState_ == State::eCompleted;
-    }}
-    , responseStatusSent{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::responseStatusSent);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fState_ != State::ePreparingHeaders;
-    }}
-    , state{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::state);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fState_;
-    }}
     , fSocket_{s}
     , fProtocolOutputStream_{outStream}
     , fBodyRawStream_{Streams::SharedMemoryStream::New<byte> (Streams::SharedMemoryStream::Options{
           .fInternallySynchronized = Execution::InternallySynchronized::eNotKnownInternallySynchronized, .fSeekable = false})}
     , fUseOutStream_{Streams::BufferedOutputStream::New<byte> (outStream)}
 {
-    if constexpr (qStroika_Foundation_Debug_AssertionsChecked) {
-        DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wunused-lambda-capture\""); // sadly no way to [[maybe_unused]] on captures
-        this->status.rwPropertyChangedHandlers ().push_front ([this] ([[maybe_unused]] const auto& propertyChangedEvent) {
-            Require (not this->responseStatusSent ());
-            return PropertyChangedEventResultType::eContinueProcessing;
-        });
-        this->statusAndOverrideReason.rwPropertyChangedHandlers ().push_front ([this] ([[maybe_unused]] const auto& propertyChangedEvent) {
-            Require (not this->responseStatusSent ());
-            return PropertyChangedEventResultType::eContinueProcessing;
-        });
-        this->rwHeaders.rwPropertyReadHandlers ().push_front ([this] (HTTP::Headers* h) {
-            Require (this->headersCanBeSet ());
-            return h;
-        });
-        this->rwHeaders.rwPropertyChangedHandlers ().push_front ([this] ([[maybe_unused]] const auto& propertyChangedEvent) {
-            Require (this->headersCanBeSet ());
-            return PropertyChangedEventResultType::eContinueProcessing;
-        });
-        DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wunused-lambda-capture\"");
-    }
-    this->rwHeaders ().transferEncoding.rwPropertyChangedHandlers ().push_front ([this] ([[maybe_unused]] const auto& propertyChangedEvent) {
-        AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
-        Require (this->headersCanBeSet ());
-        return PropertyChangedEventResultType::eContinueProcessing;
-    });
-    // auto-compute the content-length unless chunked transfer
-    this->rwHeaders ().contentLength.rwPropertyReadHandlers ().push_front ([this] ([[maybe_unused]] const auto& baseValue) -> optional<uint64_t> {
-        if (this->chunkedTransferMode ()) {
-            return nullopt;
-        }
-        if (this->fHeadMode_) {
-            // https://stackoverflow.com/questions/27868314/avoiding-content-length-in-head-response
-            //      // https://www.rfc-editor.org/rfc/rfc7231#section-4.3.2
-            //      The server SHOULD send the same header fields in response to a HEAD request as it would
-            //      have sent if the request had been a GET,
-            //      except that the payload header fields (Section 3.3) MAY be omitted.
-            return nullopt;
-        }
-        // in non-chunked mode, we count on all the 'writes' having been completed
-        if (fBodyCompressedStream_ != nullptr) {
-            return fBodyCompressedStream_.GetOffset ();
-        }
-        if (this->fBodyRawStream_ != nullptr) {
-            return fBodyRawStreamLength_;
-        }
-        AssertNotReached ();
-        return nullopt;
-    });
-    this->rwHeaders ().contentLength.rwPropertyChangedHandlers ().push_front ([] ([[maybe_unused]] const auto& propertyChangedEvent) {
-        RequireNotReached (); // since v3.0d7 - disallow
-        return PropertyChangedEventResultType::eSilentlyCutOffProcessing;
-    });
-    // auto-compute the etag if autoComputeETag (fETagDigester_.has_value()) is true
-    this->rwHeaders ().ETag.rwPropertyReadHandlers ().push_front ([this] (const auto& baseETagValue) -> optional<HTTP::ETag> {
-        // return the current tag 'so far' (if we are auto-computing)
-        if (fETagDigester_) {
-            auto copy = *fETagDigester_; // copy cuz this could get called multiple times and Complete only allowed to be called once
-            return HTTP::ETag{copy.Complete ()};
-        }
-        return baseETagValue; // if we are not auto-computing
-    });
-    this->rwHeaders ().ETag.rwPropertyChangedHandlers ().push_front ([this] ([[maybe_unused]] const auto& propertyChangedEvent) {
-        Require (this->headersCanBeSet ());
-        AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
-        // if someone explicitly sets the etag, then stop auto-computing it
-        this->autoComputeETag = false;
-        return PropertyChangedEventResultType::eContinueProcessing;
-    });
 }
 
-Response& Response::operator= (Response&& rhs) noexcept
+optional<HTTP::ETag> Response::currentETag () const
 {
-    inherited::operator= (move (rhs));
-    fSocket_                                    = rhs.fSocket_;
-    fProtocolOutputStream_                      = rhs.fProtocolOutputStream_;
-    fState_                                     = rhs.fState_;
-    fHeadMode_                                  = rhs.fHeadMode_;
-    fAborted_                                   = rhs.fAborted_;
-    fAutoTransferChunkSize_                     = rhs.fAutoTransferChunkSize_;
-    fBodyEncoding_                              = move (rhs.fBodyEncoding_);
-    fBodyRawStream_                             = move (rhs.fBodyRawStream_);
-    fBodyRawStreamLength_                       = move (rhs.fBodyRawStreamLength_);
-    fBodyRowStreamLengthWhenLastChunkGenerated_ = move (rhs.fBodyRowStreamLengthWhenLastChunkGenerated_);
-    fBodyCompressedStream_                      = move (rhs.fBodyCompressedStream_);
-    fUseOutStream_                              = move (rhs.fUseOutStream_);
-    fCodePage_                                  = move (rhs.fCodePage_);
-    fCodeCvt_                                   = move (rhs.fCodeCvt_);
-    fETagDigester_                              = move (rhs.fETagDigester_);
-    return *this;
+    AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+    if (auto e = headers ().ETag ()) {
+        return e;
+    }
+    if (fETagDigester_ and not chunkedTransferMode ()) {
+        auto copy = *fETagDigester_; // copy cuz Complete only allowed to be called once, and more may be written
+        return HTTP::ETag{copy.Complete ()};
+    }
+    return nullopt;
+}
+
+void Response::SetComputedHeaders_ ()
+{
+    // A Content-Length the handler set describes the body as written, so it is wrong once a body encoding changed the body sent
+    Require (not(headers ().contentLength () and fBodyCompressedStream_ != nullptr and not chunkedTransferMode ()));
+    if (not chunkedTransferMode () and not fHeadMode_ and not headers ().contentLength ()) {
+        // https://www.rfc-editor.org/rfc/rfc7231#section-4.3.2 - a HEAD response may omit the payload header fields
+        // in non-chunked mode, we count on all the 'writes' having been completed
+        if (fBodyCompressedStream_ != nullptr) {
+            inherited::rwHeaders ().contentLength (fBodyCompressedStream_.GetOffset ());
+        }
+        else {
+            Assert (fBodyRawStream_ != nullptr);
+            inherited::rwHeaders ().contentLength (fBodyRawStreamLength_);
+        }
+    }
+    if (not headers ().ETag ()) {
+        if (auto e = currentETag ()) {
+            inherited::rwHeaders ().ETag (e);
+        }
+    }
 }
 
 void Response::StateTransition_ (State to)
@@ -343,6 +123,7 @@ void Response::StateTransition_ (State to)
     if (to != fState_) {
         if (fState_ == State::ePreparingHeaders and to == State::eHeadersSent) {
             ApplyBodyEncodingIfNeeded_ ();
+            SetComputedHeaders_ ();
             {
                 auto   curStatusInfo = this->statusAndOverrideReason ();
                 Status curStatus     = get<0> (curStatusInfo);
@@ -382,16 +163,16 @@ void Response::ApplyBodyEncodingIfNeeded_ ()
         auto applyBodyEncoding = [this] (HTTP::ContentEncoding ce) {
             if (this->chunkedTransferMode ()) {
                 if (kTransferEncodingCompressionDoesntAppearToWorkWithBrowsers_) {
-                    rwHeaders ().contentEncoding = ce;
+                    rwHeaders ().contentEncoding (ce);
                 }
                 else {
                     HTTP::TransferEncodings htc = *headers ().transferEncoding ();
                     htc.Prepend (HTTP::TransferEncoding{ce.As<HTTP::TransferEncoding::AtomType> ()});
-                    rwHeaders ().transferEncoding = htc;
+                    rwHeaders ().transferEncoding (htc);
                 }
             }
             else {
-                rwHeaders ().contentEncoding = ce;
+                rwHeaders ().contentEncoding (ce);
             }
         };
         Compression::Ptr currentCompression; // @todo could support multiple compression schemes, but I don't see the point - so don't
@@ -553,10 +334,10 @@ void Response::Redirect (const URI& url)
     }
 
     // PERHAPS should clear some header values???
-    auto& updatableHeaders      = this->rwHeaders ();
-    updatableHeaders.connection = IO::Network::HTTP::Headers::eClose;
-    updatableHeaders.location   = url;
-    this->status                = HTTP::StatusCodes::kMovedPermanently;
+    auto& updatableHeaders = this->rwHeaders ();
+    updatableHeaders.connection (IO::Network::HTTP::Headers::eClose);
+    updatableHeaders.location (url);
+    this->status (HTTP::StatusCodes::kMovedPermanently);
     if (fState_ == State::ePreparingHeaders) {
         StateTransition_ (State::eHeadersSent); // this flushes the headers
     }
@@ -581,7 +362,7 @@ void Response::write (const span<const byte>& bytes)
 
     size_t thisChunkSize = fBodyRawStreamLength_ - fBodyRowStreamLengthWhenLastChunkGenerated_; // compute when to chunk based on raw write size not compressed size cuz easier - for now --LGP 2024-06-26
     if (thisChunkSize > fAutoTransferChunkSize_.value_or (kAutomaticTransferChunkSize_Default) and not chunkedTransferMode ()) {
-        rwHeaders ().transferEncoding = HTTP::TransferEncoding::kChunked;
+        rwHeaders ().transferEncoding (HTTP::TransferEncodings{HTTP::TransferEncoding::kChunked});
     }
 
     if (fState_ == State::ePreparingHeaders and chunkedTransferMode ()) {

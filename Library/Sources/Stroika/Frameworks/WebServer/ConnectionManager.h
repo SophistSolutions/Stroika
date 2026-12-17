@@ -102,7 +102,7 @@ namespace Stroika::Frameworks::WebServer {
              *  It can be used for specifying any non-standard HTTP headers to add to all responded (like X-Foobar: value).
              *  It can be used to specify a default 'Server' header - by default, kDefault_Headers's.
              *  This is equivalent to adding an interceptor early in the interceptor chain, and calling
-             *      response.rwHeaders = fDefaultResponseHeaders;
+             *      response.rwHeaders (fDefaultResponseHeaders);
              * 
              *  Probably not a good idea to specify things like contentLength, etc here. That may produce bad results.
              *  @todo consider listing a stronger set of requirements for what headings can and cannot be set?)

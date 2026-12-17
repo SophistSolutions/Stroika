@@ -39,54 +39,7 @@ static_assert (not copyable<Response>); // ensure 'Satisfies Concepts' valid
 static_assert (movable<Response>);
 
 Response::Response (const optional<Headers>& initialHeaders)
-    : headers{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> const IO::Network::HTTP::Headers& {
-        const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::headers);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fHeaders_;
-    }}
-    , rwHeaders{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> IO::Network::HTTP::Headers& {
-                    const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::rwHeaders);
-                    AssertExternallySynchronizedChecker::WriteContext declareContext{
-                        const_cast<Response*> (thisObj)->_fThisAssertExternallySynchronized}; // not ReadContext cuz rw object returned
-                    return const_cast<IO::Network::HTTP::Headers&> (thisObj->fHeaders_);
-                },
-                [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newHeaders) {
-                    Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::rwHeaders);
-                    AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                    thisObj->fHeaders_ = newHeaders;
-                }}
-    , status{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                 const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::status);
-                 AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                 return get<0> (thisObj->fStatusAndOverrideReason_);
-             },
-             [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, auto newStatus) {
-                 Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::status);
-                 AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                 thisObj->fStatusAndOverrideReason_ = make_tuple (newStatus, optional<String>{}); // if setting status, clear override string
-             }}
-    , statusAndOverrideReason{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-              const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::statusAndOverrideReason);
-              AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              return thisObj->fStatusAndOverrideReason_;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newStatusAndOverride) {
-              Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::statusAndOverrideReason);
-              AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              thisObj->fStatusAndOverrideReason_ = newStatusAndOverride;
-          }}
-    , contentType{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                      const Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::contentType);
-                      AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      return thisObj->headers ().contentType ();
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newCT) {
-                      Response* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Response::contentType);
-                      AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      thisObj->rwHeaders ().contentType = newCT;
-                  }}
-    , fStatusAndOverrideReason_{make_tuple (StatusCodes::kOK, optional<String>{})}
+    : fStatusAndOverrideReason_{make_tuple (StatusCodes::kOK, optional<String>{})}
     , fHeaders_{Memory::NullCoalesce (initialHeaders)}
 {
 }

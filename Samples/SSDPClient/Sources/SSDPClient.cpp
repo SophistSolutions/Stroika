@@ -258,7 +258,7 @@ int main (int argc, const char* argv[])
                                                           s->HandleNotify (m);
                                                       }
                                                       else {
-                                                          m.rwResponse ().status = IO::Network::HTTP::StatusCodes::kPreconditionFailed; // no such subscription
+                                                          m.rwResponse ().status (IO::Network::HTTP::StatusCodes::kPreconditionFailed); // no such subscription
                                                       }
                                                   }}});
         }

@@ -451,10 +451,7 @@ namespace Stroika::Foundation::Common {
      *  because you can suppress update or handle it differently yourself.
      * 
      *  Use Cases:
-     *    -  HTTP Response
-     *       - IO::Network::HTTP::Response base class
-     *       - Frameworks::WebServer::Response subclass
-     *         in Response::rwHeader() property, I want to (in subclass) ASSERT that state is in-progress (or some such)
+     *    -  a subclass that wants to ASSERT, in a property it inherits, that the object is in some state (e.g. in-progress)
      *
      *   VIABLE APPROACHES:
      *     - Implement 'events' so when a property changes a hook gets called (possibly even before/after hooks, with before hooks

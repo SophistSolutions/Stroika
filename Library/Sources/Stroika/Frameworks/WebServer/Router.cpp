@@ -121,8 +121,8 @@ struct Router::Rep_ final : Interceptor::_IRep {
                 //      The method specified in the Request-Line is not allowed for the resource identified by the Request-URI.
                 //      The response MUST include an Allow header containing a list of valid methods for the requested resource.
                 Assert (not o->empty ());
-                m.rwResponse ().rwHeaders ().allow = o;
-                static const auto kException_      = ClientErrorException{HTTP::StatusCodes::kMethodNotAllowed};
+                m.rwResponse ().rwHeaders ().allow (o);
+                static const auto kException_ = ClientErrorException{HTTP::StatusCodes::kMethodNotAllowed};
                 Throw (kException_);
             }
             DbgTrace ("Router 404: (...url={})"_f, m.request ().url ());
@@ -155,11 +155,11 @@ struct Router::Rep_ final : Interceptor::_IRep {
             }
         }
         if (allowedOrigin) {
-            response.rwHeaders ().accessControlAllowOrigin = allowedOrigin;
+            response.rwHeaders ().accessControlAllowOrigin (allowedOrigin);
             if (fAllowedOrigins_) {
                 // see https://fetch.spec.whatwg.org/#cors-protocol-and-http-caches to see why we need to add Vary response
                 // if response depends on origin (so not '*')
-                response.rwHeaders ().vary = Memory::NullCoalesce (response.headers ().vary ()) + String{HTTP::HeaderName::kOrigin};
+                response.rwHeaders ().vary (Memory::NullCoalesce (response.headers ().vary ()) + String{HTTP::HeaderName::kOrigin});
                 // credentials only beside an origin allowed by name - on a preflight and an ordinary response alike: a browser
                 // refuses them beside * (https://fetch.spec.whatwg.org/#cors-protocol-and-credentials), and true is their only value
                 if (fAllowCredentials_) {
@@ -222,7 +222,7 @@ struct Router::Rep_ final : Interceptor::_IRep {
         for (Iterator<tuple<RequestHandler, Sequence<String>>> handlerEtc = Lookup_ (HTTP::Methods::kGet, ExtractHostRelPath_ (request.url ()), request);
              handlerEtc; ++handlerEtc) {
             // do something to response so 'in HEAD mode' and won't write
-            response.headMode = true;
+            response.headMode (true);
             HandleCORSInNormallyHandledMessage_ (request, response);
             bool handled = false;
             get<RequestHandler> (*handlerEtc) (message, get<Sequence<String>> (*handlerEtc), handled);
@@ -258,7 +258,7 @@ struct Router::Rep_ final : Interceptor::_IRep {
                 responseHeaders.Set (HTTP::HeaderName::kAccessControlMaxAge, fAccessControlMaxAgeValue_);
             }
             HandleCORSInNormallyHandledMessage_ (request, response); // include access-origin-header
-            response.status = HTTP::StatusCodes::kNoContent;
+            response.status (HTTP::StatusCodes::kNoContent);
         }
         else {
             DbgTrace ("Router 404: (...url={})"_f, request.url ());

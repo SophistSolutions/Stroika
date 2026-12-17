@@ -434,12 +434,12 @@ void SOAP::HandleRequest (WebServer::Message& m, const function<Response (const 
     WebServer::Response&           response = m.rwResponse ();
     // its body must be text/xml (with any charset), or it is refused: 415
     if (optional<InternetMediaType> ct = m.request ().headers ().contentType (); not ct or not InternetMediaTypeRegistry::sThe.IsA (kTextXML_, *ct)) {
-        response.status = HTTP::StatusCodes::kUnsupportedMediaType;
+        response.status (HTTP::StatusCodes::kUnsupportedMediaType);
         return;
     }
-    response.contentType = kContentType;
-    auto answerFault     = [&] (const Fault& fault) {
-        response.status = HTTP::StatusCodes::kInternalError; // how SOAP says it failed: section 6.2
+    response.contentType (kContentType);
+    auto answerFault = [&] (const Fault& fault) {
+        response.status (HTTP::StatusCodes::kInternalError); // how SOAP says it failed: section 6.2
         response.write (Serialize (fault, options));
     };
     Request request;

@@ -13,7 +13,6 @@
 #include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
-#include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Cryptography/Digest/Algorithm/MD5.h"
 #include "Stroika/Foundation/Cryptography/Digest/Digester.h"
 #include "Stroika/Foundation/DataExchange/Compression/Common.h"
@@ -54,7 +53,7 @@ namespace Stroika::Frameworks::WebServer {
      *  \note Set headers (with this->rwHeaders()...) as early as practical (before calling write or Flush).
      *  \note To use chunked transfer encoding, specify automaticTransferChunkSize
      *      \code
-     *        response->rwHeaders ().automaticTransferChunkSize = 1024; // will begin chunking when this is exceeded on some write call
+     *        response->automaticTransferChunkSize (1024); // will begin chunking when this is exceeded on some write call
      *        ... then do 
      *        response->write (...);
      *      \endcode
@@ -79,8 +78,9 @@ namespace Stroika::Frameworks::WebServer {
      * 
      *  \todo   Add API "write-content-encoded" - so caller can pass in pre-content-encoded content (e.g. an existing .zip file data)
      * 
-     *  \note   Technically, its possible to want to specify the Content-Length as a parameter/property. But we prohibit
-     *          this for simplicity sake (since 3.0d7) - since its much simpler to just always let it be computed as needed.
+     *  \note   Content-Length is computed as the headers are sent, unless the handler set it itself (headers ().contentLength ()),
+     *          which is simpler left to this class. A Content-Length set by the handler describes the body as written, so it may
+     *          not be combined with a body encoding that was applied (\pre checked as the headers are sent).
      *
      *          We want NO Content-Length if using chunked transfer:
      *              "The Content-Length header field MUST NOT be sent if these two lengths are different (i.e., if a Transfer-Encoding
@@ -100,7 +100,7 @@ namespace Stroika::Frameworks::WebServer {
          */
         Response ()                = delete;
         Response (const Response&) = delete;
-        Response (Response&& src);
+        Response (Response&& src)  = default;
         Response (const IO::Network::Socket::Ptr& s, const Streams::OutputStream::Ptr<byte>& outStream,
                   const optional<HTTP::Headers>& initialHeaders = nullopt);
 
@@ -111,18 +111,59 @@ namespace Stroika::Frameworks::WebServer {
         ~Response () = default;
 
     public:
-        nonvirtual Response& operator= (const Response&) = delete;
-        nonvirtual Response& operator= (Response&&) noexcept;
+        nonvirtual Response& operator= (const Response&)     = delete;
+        nonvirtual Response& operator= (Response&&) noexcept = default;
 
     public:
         /**
-         *  If true, and if possible, and not already present, an eTag value will be automatically added to the response headers.
+         *  As HTTP::Response::rwHeaders (), and in Debug builds checks that the headers can still be set.
+         *
+         *  \pre this->headersCanBeSet ()
+         *
+         *  \note This and the setters of status and statusAndOverrideReason below hide (are not virtual overrides of) the
+         *        HTTP::Response ones: their checks apply when called through a WebServer::Response, not a plain HTTP::Response&.
+         */
+        nonvirtual HTTP::Headers& rwHeaders ();
+        nonvirtual void           rwHeaders (const HTTP::Headers& newHeaders); ///< \brief replace all the headers
+
+    public:
+        using inherited::status;
+        /**
+         *  \pre not this->responseStatusSent ()
+         */
+        nonvirtual void status (Status newStatus); ///< \brief set the status (and clear any override reason)
+
+    public:
+        using inherited::statusAndOverrideReason;
+        /**
+         *  \pre not this->responseStatusSent ()
+         */
+        nonvirtual void statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason); ///< \brief set the status and its override reason
+
+    public:
+        /**
+         *  \brief the ETag this response will be sent with, if it ended now
+         *
+         *  This is headers ().ETag () if set. Otherwise, when autoComputeETag () and not chunkedTransferMode (), the digest of the body
+         *  written so far. (headers ().ETag () holds the digest only once the status line and headers are sent: nothing computed is put
+         *  in the headers before then.)
+         */
+        nonvirtual optional<HTTP::ETag> currentETag () const;
+
+    public:
+        /**
+         *  If true, and if possible, and not already present, an eTag value will be automatically added to the response headers
+         *  as the status line and headers are sent (so an ETag set explicitly in the headers wins).
+         *
+         *  Setting an ETag yourself does not turn this off: the explicit ETag wins, but the body is still hashed, so also set
+         *  autoComputeETag (false) to save that work.
          * 
          *  As of Stroika 2.1b10, this is not done for 'chunked' transfer responses, because we don't yet support trailers.
          * 
          *  \pre this->state == ePreparingHeaders (before first write to body) to set
          */
-        Common::Property<bool> autoComputeETag;
+        nonvirtual bool autoComputeETag () const;
+        nonvirtual void autoComputeETag (bool autoComputeETagValue); ///< \brief set the autoComputeETag
 
     public:
         /**
@@ -150,7 +191,8 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre value == nullopt or value > 0   (zero chunk size wouldn't make sense)
          */
-        Common::Property<optional<size_t>> automaticTransferChunkSize;
+        nonvirtual optional<size_t> automaticTransferChunkSize () const;
+        nonvirtual void automaticTransferChunkSize (const optional<size_t>& automaticTransferChunkSizeValue); ///< \brief set the automaticTransferChunkSize
 
     public:
         /**
@@ -174,10 +216,11 @@ namespace Stroika::Frameworks::WebServer {
          *  \note - this is typically NOT set directly by users, and is set by the connection/message, based on the request
          *        'Accept-Encoding' headers.
          * 
-         *  \pre this->headersCanBeSet() to set property
+         *  \pre this->headersCanBeSet() to set
          *  \pre all provided encodings, the library is built to support (caller should check)
          */
-        Common::Property<optional<HTTP::ContentEncodings>> bodyEncoding;
+        nonvirtual optional<HTTP::ContentEncodings> bodyEncoding () const;
+        nonvirtual void bodyEncoding (const optional<HTTP::ContentEncodings>& bodyEncodingValue); ///< \brief set the bodyEncoding
 
     public:
         /**
@@ -187,7 +230,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note CANNOT change after responseStatusSent()
          */
-        Common::ReadOnlyProperty<bool> chunkedTransferMode;
+        nonvirtual bool chunkedTransferMode () const;
 
     public:
         /**
@@ -196,7 +239,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \see https://github.com/SophistSolutions/Stroika/issues/1115 (STK-983)
          */
-        Common::ReadOnlyProperty<Characters::CodeCvt<>> codeCvt;
+        nonvirtual Characters::CodeCvt<> codeCvt () const;
 
     public:
         /*
@@ -207,7 +250,7 @@ namespace Stroika::Frameworks::WebServer {
          *  and any other content type that returns true to InternetMediaType::IsA (InternetMediaTypes::Wildcards::kText) the codepage is added to the content-type as in:
          *          "text/html; charset=UTF-8"
          *
-         * codePage.Set ()
+         * codePage (value)
          *      \pre this->headersCanBeSet()
          *      \pre TotalBytesWritten == 0
          * 
@@ -217,21 +260,23 @@ namespace Stroika::Frameworks::WebServer {
          *         the character set will be automatically folded into the used contentType. To avoid this, 
          *         Use UpdateHeader() to modify the contenttype field directly.
          * 
-         *  \pre this->headersCanBeSet() to set property
+         *  \pre this->headersCanBeSet() to set
          */
-        Common::Property<Characters::CodePage> codePage;
+        nonvirtual Characters::CodePage codePage () const;
+        nonvirtual void                 codePage (const Characters::CodePage& codePageValue); ///< \brief set the codePage
 
     public:
         /*
-         * \brief Common::Property <optional<InternetMediaType>> contentType is a short-hand for headers().contentType (or rwHeaders().contentType);
+         * \brief the contentType is a short-hand for headers().contentType (or rwHeaders().contentType);
          *
-         *  \pre this->headersCanBeSet() to set property
+         *  \pre this->headersCanBeSet() to set
          * 
          *  NOTE - if DataExchange::InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::Wildcards::kText, contentType), then
          *  the character set will be automatically folded into the used contentType (on WRITES to the property - not reads).
          *      @todo revisit this - I think I always use character set if you use write API taking strings)--LGP 2024-06-22
          */
-        Common::Property<optional<InternetMediaType>> contentType;
+        nonvirtual optional<InternetMediaType> contentType () const;
+        nonvirtual void contentType (const optional<InternetMediaType>& contentTypeValue); ///< \brief set the contentType
 
     public:
         /**
@@ -243,7 +288,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *   \see https://www.w3.org/Protocols/rfc2616/rfc2616-sec7.html#sec7
          */
-        Common::ReadOnlyProperty<bool> hasEntityBody;
+        nonvirtual bool hasEntityBody () const;
 
     public:
         /**
@@ -253,7 +298,7 @@ namespace Stroika::Frameworks::WebServer {
          *        change over time, but the current implementation only allows setting headers while in the preparingHeaders state
          *        (so in other words, before any calls to Flush or write).
          */
-        Common::ReadOnlyProperty<bool> headersCanBeSet;
+        nonvirtual bool headersCanBeSet () const;
 
     public:
         /**
@@ -261,34 +306,36 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre not this->responseStatusSent()
          */
-        Common::Property<bool> headMode;
+        nonvirtual bool headMode () const;
+        nonvirtual void headMode (bool headModeValue); ///< \brief set the headMode
 
     public:
         /**
          *  \brief rarely used, but used in 'Created' 201 responses, and redirects
          */
-        Common::Property<optional<URI>> location;
+        nonvirtual optional<URI> location () const;
+        nonvirtual void          location (const optional<URI>& locationValue); ///< \brief set the location
 
     public:
         /**
          *  Returns true iff the response has been aborted with a call to response.Abort ()
          *  \note - responseAborted() implies responseCompleted();
          */
-        Common::ReadOnlyProperty<bool> responseAborted;
+        nonvirtual bool responseAborted () const;
 
     public:
         /**
          *  Returns true once the response has been completed and fully flushed. No further calls to write() are allowed at that point.
          *  \note -  responseCompleted() doesn't mean correctly - could be responseAborted too.
          */
-        Common::ReadOnlyProperty<bool> responseCompleted;
+        nonvirtual bool responseCompleted () const;
 
     public:
         /**
          *  Returns true once the response status code has been sent (so most things cannot be changed after this); note responseStatus and
          *  the initial bunch of headers (excluding trailers) all set at the same time (so this also checks for all non-trial headers being sent).
          */
-        Common::ReadOnlyProperty<bool> responseStatusSent;
+        nonvirtual bool responseStatusSent () const;
 
     public:
         /**
@@ -315,7 +362,7 @@ namespace Stroika::Frameworks::WebServer {
          *  \note as the design of the HTTP server changes, the list of States may change, so better to check properties
          *        like headersCanBeSet, or responseStatusSent, rather than checking the state explicitly.
          */
-        Common::ReadOnlyProperty<State> state;
+        nonvirtual State state () const;
 
     public:
         /**
@@ -421,6 +468,13 @@ namespace Stroika::Frameworks::WebServer {
 
     private:
         nonvirtual void FlushNextChunkIfNeeded_ ();
+
+    private:
+        /*
+         *  Adds to the headers, just before they are sent, the ones this class computes: Content-Length (unless chunked, or a HEAD
+         *  response, or already set) and ETag (when autoComputeETag, and not already set).
+         */
+        nonvirtual void SetComputedHeaders_ ();
 
     private:
         nonvirtual void StateTransition_ (State to);

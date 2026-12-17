@@ -237,7 +237,7 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
         return [=] (WebServer::Message& m) {
             ExpectedMethod (m.request (), webServiceDescription);
             if (webServiceDescription.fResponseType) {
-                m.rwResponse ().contentType = *webServiceDescription.fResponseType;
+                m.rwResponse ().contentType (*webServiceDescription.fResponseType);
             }
             m.rwResponse ().write (f (&m));
         };

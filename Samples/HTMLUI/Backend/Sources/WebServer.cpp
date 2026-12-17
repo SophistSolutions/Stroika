@@ -57,7 +57,7 @@ using namespace Stroika::Samples::HTMLUI;
 namespace {
     const Headers kDefaultResponseHeaders_{[] () {
         Headers h;
-        h.server = "Stroika-Sample-HTMLUI/"_k + AppVersion::kVersion.AsMajorMinorString ();
+        h.server ("Stroika-Sample-HTMLUI/"_k + AppVersion::kVersion.AsMajorMinorString ());
         return h;
     }()};
 }
@@ -218,7 +218,7 @@ public:
               Route{"api/connections/?"_RegEx,
                     [this] (Message& m) {
                         ActiveCallCounter_ acc{*this};
-                        m.rwResponse ().contentType = InternetMediaTypes::kText_PLAIN;
+                        m.rwResponse ().contentType (InternetMediaTypes::kText_PLAIN);
                         m.rwResponse ().writeln ("{"sv);
                         m.rwResponse ().writeln ("  \"tickCount\": {},"_f(Time::GetTickCount ()));
                         m.rwResponse ().writeln ("  \"connections\": ["sv);
@@ -241,8 +241,8 @@ public:
               Route{HTTP::MethodsRegEx::kGet, "api/resource/(.+)"_RegEx,
                     [this] (Message& m, const String& resID) {
                         ActiveCallCounter_ acc{*this};
-                        auto               r        = fWSImpl_->resource_GET (resID);
-                        m.rwResponse ().contentType = r.fType;
+                        auto               r = fWSImpl_->resource_GET (resID);
+                        m.rwResponse ().contentType (r.fType);
                         m.rwResponse ().write (r.fData);
                     }}
 

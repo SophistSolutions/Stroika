@@ -146,7 +146,7 @@ namespace {
                             VariantValue obj2PatchVV = patch.Apply (kMapper.FromObject (obj2Patch));
                             obj2Patch                = kMapper.ToObject<ObjMapperableObj_> (obj2PatchVV);
                             sData_.rwget ().rwref ().Add (obj2Patch);
-                            m.rwResponse ().status = IO::Network::HTTP::StatusCodes::kNoContent;
+                            m.rwResponse ().status (IO::Network::HTTP::StatusCodes::kNoContent);
                         }}
 
                   ,

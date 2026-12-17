@@ -54,317 +54,6 @@ namespace {
  ********************************************************************************
  */
 
-Headers::Headers ()
-    : acceptEncoding{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<ContentEncodings> {
-                         const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::acceptEncoding);
-                         AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                         return thisObj->fAcceptEncodings_;
-                     },
-                     [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newAcceptEncodings) {
-                         Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::acceptEncoding);
-                         AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                         thisObj->fAcceptEncodings_ = newAcceptEncodings;
-                     }}
-    , accessControlAllowOrigin{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<String> {
-              const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::accessControlAllowOrigin);
-              AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-              return thisObj->LookupOne (HeaderName::kAccessControlAllowOrigin);
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& accessControlAllowOrigin) {
-              Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::accessControlAllowOrigin);
-              AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-              thisObj->SetExtras_ (HeaderName::kAccessControlAllowOrigin, accessControlAllowOrigin);
-          }}
-    , allow{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<Containers::Set<String>> {
-                const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::allow);
-                AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                if (auto hdr = thisObj->LookupOne (HeaderName::kAllow)) {
-                    return Containers::Set<String>{hdr->Tokenize ({','})};
-                }
-                return nullopt;
-            },
-            [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& allowed) {
-                Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::allow);
-                AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                thisObj->SetExtras_ (HeaderName::kAllow, allowed ? String::Join (*allowed) : optional<String>{});
-            }}
-    , authorization{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<String> {
-                        const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::authorization);
-                        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                        return thisObj->fAuthorization_;
-                    },
-                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newAuth) {
-                        Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::authorization);
-                        AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                        thisObj->fAuthorization_ = newAuth;
-                    }}
-    , cacheControl{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<CacheControl> {
-                       const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::cacheControl);
-                       AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                       return thisObj->fCacheControl_;
-                   },
-                   [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& cacheControl) {
-                       Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::cacheControl);
-                       AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                       thisObj->fCacheControl_ = cacheControl;
-                   }}
-    , connection{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<ConnectionValue> {
-                     const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::connection);
-                     AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                     if (auto connectionHdr = thisObj->LookupOne (HeaderName::kConnection)) {
-                         if (kHeaderNameEqualsComparer (*connectionHdr, kKeepAlive_)) {
-                             return eKeepAlive;
-                         }
-                         else if (kHeaderNameEqualsComparer (*connectionHdr, kClose_)) {
-                             return eClose;
-                         }
-                     }
-                     return nullopt;
-                 },
-                 [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& connectionValue) {
-                     Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::connection);
-                     AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                     optional<String>                                  v;
-                     if (connectionValue) {
-                         switch (*connectionValue) {
-                             case ConnectionValue::eKeepAlive:
-                                 v = kKeepAlive_;
-                                 break;
-                             case ConnectionValue::eClose:
-                                 v = kClose_;
-                                 break;
-                         }
-                     }
-                     thisObj->SetExtras_ (HeaderName::kConnection, v);
-                 }}
-    , contentEncoding{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<ContentEncodings> {
-                          const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentEncoding);
-                          AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                          return thisObj->fContentEncoding_;
-                      },
-                      [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, auto newContentEncoding) {
-                          Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentEncoding);
-                          AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                          thisObj->fContentEncoding_ = newContentEncoding;
-                      }}
-    , contentLength{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<uint64_t> {
-                        const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentLength);
-                        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                        return thisObj->fContentLength_;
-                    },
-                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, auto contentLength) {
-                        Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentLength);
-                        AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                        thisObj->fContentLength_ = contentLength;
-                    }}
-    , contentType{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                      const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentType);
-                      AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                      return thisObj->fContentType_;
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& contentType) {
-                      Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentType);
-                      AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                      thisObj->fContentType_ = contentType;
-                  }}
-    , contentDisposition{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<String> {
-                             const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentDisposition);
-                             AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                             return thisObj->LookupOne (HeaderName::kContentDisposition);
-                         },
-                         [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& hdrVal) {
-                             Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::contentDisposition);
-                             AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                             thisObj->SetExtras_ (HeaderName::kContentDisposition, hdrVal);
-                         }}
-    , date{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-               const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::date);
-               AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               return thisObj->fDate_;
-           },
-           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& d) {
-               Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::date);
-               AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               thisObj->fDate_ = d ? d->AsUTC () : d;
-           }}
-    , cookie{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                 const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::cookie);
-                 AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                 return Memory::NullCoalesce (thisObj->fCookieList_);
-             },
-             [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& cookies) {
-                 Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::cookie);
-                 AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                 thisObj->fCookieList_ = cookies.cookieDetails ().empty () ? optional<CookieList>{} : cookies;
-             }}
-    , ETag{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-               const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::ETag);
-               AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               return thisObj->fETag_;
-           },
-           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& etag) {
-               Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::ETag);
-               AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               thisObj->fETag_ = etag;
-           }}
-    , host{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-               const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::host);
-               AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               return thisObj->fHost_;
-           },
-           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& host) {
-               Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::host);
-               AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               thisObj->fHost_ = host;
-           }}
-    , ifNoneMatch{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                      const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::ifNoneMatch);
-                      AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                      return thisObj->fIfNoneMatch_;
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& ifNoneMatch) {
-                      Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::ifNoneMatch);
-                      AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                      thisObj->fIfNoneMatch_ = ifNoneMatch;
-                  }}
-    , keepAlive{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<HTTP::KeepAlive> {
-                    const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::keepAlive);
-                    AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                    if (auto hdrValue = thisObj->LookupOne (HeaderName::kKeepAlive)) {
-                        return HTTP::KeepAlive::Parse (*hdrValue);
-                    }
-                    return nullopt;
-                },
-                [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& keepAliveValue) {
-                    Headers*         thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::keepAlive);
-                    optional<String> v;
-                    if (keepAliveValue) {
-                        v = keepAliveValue->AsValue ();
-                    }
-                    thisObj->SetExtras_ (HeaderName::kKeepAlive, v);
-                }}
-    , location{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<URI> {
-                   const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::location);
-                   AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                   if (auto hdr = thisObj->LookupOne (HeaderName::kLocation)) {
-                       return URI::Parse (*hdr);
-                   }
-                   return nullopt;
-               },
-               [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const optional<URI>& location) {
-                   Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::location);
-                   thisObj->SetExtras_ (HeaderName::kLocation, location ? location->As<String> () : optional<String>{});
-               }}
-    , origin{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<URI> {
-                 const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::origin);
-                 AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                 if (auto hdr = thisObj->LookupOne (HeaderName::kOrigin)) {
-                     return URI::Parse (*hdr);
-                 }
-                 return nullopt;
-             },
-             [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const optional<URI>& origin) {
-                 Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::origin);
-                 thisObj->SetExtras_ (HeaderName::kOrigin, origin ? origin->As<String> () : optional<String>{});
-             }}
-    , server{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<String> {
-                 const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::server);
-                 AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                 return thisObj->LookupOne (HeaderName::kServer);
-             },
-             [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const optional<String>& server) {
-                 Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::server);
-                 AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                 thisObj->SetExtras_ (HeaderName::kServer, server);
-             }}
-    , setCookie{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                    const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::setCookie);
-                    AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                    return Memory::NullCoalesce (thisObj->fSetCookieList_);
-                },
-                [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& cookies) {
-                    Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::setCookie);
-                    AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                    thisObj->fSetCookieList_ = cookies.cookieDetails ().empty () ? optional<CookieList>{} : cookies;
-                }}
-    , transferEncoding{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                           const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::transferEncoding);
-                           AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                           return thisObj->fTransferEncoding_;
-                       },
-                       [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newTransferEncodings) {
-                           Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::transferEncoding);
-                           AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                           if (newTransferEncodings && newTransferEncodings->length () == 1 &&
-                               newTransferEncodings->Contains (TransferEncoding::kIdentity)) {
-                               thisObj->fTransferEncoding_ = nullopt;
-                           }
-                           else {
-                               thisObj->fTransferEncoding_ = newTransferEncodings;
-                           }
-                       }}
-    , vary{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<Containers::Set<String>> {
-               const Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::vary);
-               AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               return thisObj->fVary_;
-           },
-           [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const optional<Containers::Set<String>>& vary) {
-               Headers* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Headers::vary);
-               AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-               thisObj->fVary_ = vary;
-           }}
-{
-}
-
-Headers::Headers (const Headers& src)
-    : Headers{}
-{
-    AssertExternallySynchronizedChecker::ReadContext declareContext{src.fThisAssertExternallySynchronized_};
-    // NOTE properties and fields refer to the same thing. COULD copy properties, but cheaper to just 'initialize' the fields
-    // However, cannot mix initialize with calling delegated CTOR, so do the slightly more inefficient way to avoid duplicative code
-    fExtraHeaders_     = src.fExtraHeaders_;
-    fAcceptEncodings_  = src.fAcceptEncodings_;
-    fAuthorization_    = src.fAuthorization_;
-    fCacheControl_     = src.fCacheControl_;
-    fContentEncoding_  = src.fContentEncoding_;
-    fContentType_      = src.fContentType_;
-    fCookieList_       = src.fCookieList_;
-    fDate_             = src.fDate_;
-    fHost_             = src.fHost_;
-    fIfNoneMatch_      = src.fIfNoneMatch_;
-    fSetCookieList_    = src.fSetCookieList_;
-    fTransferEncoding_ = src.fTransferEncoding_;
-    fVary_             = src.fVary_;
-    // for extended properties, we must call the property function to get the callbacks called
-    fContentLength_ = src.contentLength ();
-    fETag_          = src.ETag ();
-}
-
-Headers::Headers (Headers&& src)
-    : Headers{}
-{
-    AssertExternallySynchronizedChecker::WriteContext declareContext{src.fThisAssertExternallySynchronized_};
-    // NOTE properties and fields refer to the same thing. COULD copy properties, but cheaper to just 'initialize' the fields
-    // However, cannot mix initialize with calling delegated CTOR, so do the slightly more inefficent way to avoid duplicative code
-    fExtraHeaders_     = move (src.fExtraHeaders_);
-    fAcceptEncodings_  = move (src.fAcceptEncodings_);
-    fAuthorization_    = move (src.fAuthorization_);
-    fCacheControl_     = move (src.fCacheControl_);
-    fContentEncoding_  = move (src.fContentEncoding_);
-    fContentType_      = move (src.fContentType_);
-    fCookieList_       = move (src.fCookieList_);
-    fDate_             = move (src.fDate_);
-    fHost_             = move (src.fHost_);
-    fIfNoneMatch_      = move (src.fIfNoneMatch_);
-    fSetCookieList_    = move (src.fSetCookieList_);
-    fTransferEncoding_ = move (src.fTransferEncoding_);
-    fVary_             = move (src.fVary_);
-    // for extended properties, we must call the property function to get the callbacks called
-    fContentLength_ = src.contentLength ();
-    fETag_          = src.ETag ();
-}
-
 Headers::Headers (const Iterable<pair<String, String>>& src)
     : Headers{}
 {
@@ -381,60 +70,127 @@ Headers::Headers (const Iterable<KeyValuePair<String, String>>& src)
     }
 }
 
-Headers& Headers::operator= (const Headers& rhs)
-{
-    AssertExternallySynchronizedChecker::ReadContext  critSec1{rhs.fThisAssertExternallySynchronized_};
-    AssertExternallySynchronizedChecker::WriteContext critSec2{fThisAssertExternallySynchronized_};
-    if (this != &rhs) {
-        fExtraHeaders_     = rhs.fExtraHeaders_;
-        fAcceptEncodings_  = rhs.fAcceptEncodings_;
-        fAuthorization_    = rhs.fAuthorization_;
-        fCacheControl_     = rhs.fCacheControl_;
-        fContentLength_    = rhs.fContentLength_;
-        fContentEncoding_  = rhs.fContentEncoding_;
-        fContentType_      = rhs.fContentType_;
-        fCookieList_       = rhs.fCookieList_;
-        fDate_             = rhs.fDate_;
-        fETag_             = rhs.fETag_;
-        fHost_             = rhs.fHost_;
-        fIfNoneMatch_      = rhs.fIfNoneMatch_;
-        fSetCookieList_    = rhs.fSetCookieList_;
-        fTransferEncoding_ = rhs.fTransferEncoding_;
-        fVary_             = rhs.fVary_;
-    }
-    return *this;
-}
-
-Headers& Headers::operator= (Headers&& rhs) noexcept
-{
-    AssertExternallySynchronizedChecker::WriteContext critSec1{rhs.fThisAssertExternallySynchronized_};
-    AssertExternallySynchronizedChecker::WriteContext critSec2{fThisAssertExternallySynchronized_};
-    if (this != &rhs) {
-        fExtraHeaders_     = move (rhs.fExtraHeaders_);
-        fAcceptEncodings_  = move (rhs.fAcceptEncodings_);
-        fAuthorization_    = move (rhs.fAuthorization_);
-        fCacheControl_     = move (rhs.fCacheControl_);
-        fContentLength_    = move (rhs.fContentLength_);
-        fContentEncoding_  = move (rhs.fContentEncoding_);
-        fContentType_      = move (rhs.fContentType_);
-        fCookieList_       = move (rhs.fCookieList_);
-        fDate_             = move (rhs.fDate_);
-        fETag_             = move (rhs.fETag_);
-        fHost_             = move (rhs.fHost_);
-        fIfNoneMatch_      = move (rhs.fIfNoneMatch_);
-        fSetCookieList_    = move (rhs.fSetCookieList_);
-        fTransferEncoding_ = move (rhs.fTransferEncoding_);
-        fVary_             = move (rhs.fVary_);
-    }
-    return *this;
-}
-
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
 void Headers::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<AssertExternallySynchronizedChecker::SharedContext>& sharedContext)
 {
     fThisAssertExternallySynchronized_.SetAssertExternallySynchronizedCheckerContext (sharedContext);
 }
 #endif
+
+optional<Containers::Set<String>> Headers::allow () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (auto hdr = LookupOne (HeaderName::kAllow)) {
+        return Containers::Set<String>{hdr->Tokenize ({','})};
+    }
+    return nullopt;
+}
+void Headers::allow (const optional<Containers::Set<String>>& allowValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    SetExtras_ (HeaderName::kAllow, allowValue ? String::Join (*allowValue) : optional<String>{});
+}
+
+optional<Headers::ConnectionValue> Headers::connection () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (auto connectionHdr = LookupOne (HeaderName::kConnection)) {
+        if (kHeaderNameEqualsComparer (*connectionHdr, kKeepAlive_)) {
+            return eKeepAlive;
+        }
+        else if (kHeaderNameEqualsComparer (*connectionHdr, kClose_)) {
+            return eClose;
+        }
+    }
+    return nullopt;
+}
+void Headers::connection (const optional<ConnectionValue>& connectionValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    optional<String>                                  v;
+    if (connectionValue) {
+        switch (*connectionValue) {
+            case ConnectionValue::eKeepAlive:
+                v = kKeepAlive_;
+                break;
+            case ConnectionValue::eClose:
+                v = kClose_;
+                break;
+        }
+    }
+    SetExtras_ (HeaderName::kConnection, v);
+}
+
+void Headers::date (const optional<Time::DateTime>& dateValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    fDate_ = dateValue ? dateValue->AsUTC () : dateValue;
+}
+
+void Headers::cookie (const CookieList& cookieValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    fCookieList_ = cookieValue.cookieDetails ().empty () ? optional<CookieList>{} : cookieValue;
+}
+
+optional<HTTP::KeepAlive> Headers::keepAlive () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (auto hdrValue = LookupOne (HeaderName::kKeepAlive)) {
+        return HTTP::KeepAlive::Parse (*hdrValue);
+    }
+    return nullopt;
+}
+void Headers::keepAlive (const optional<HTTP::KeepAlive>& keepAliveValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    SetExtras_ (HeaderName::kKeepAlive, keepAliveValue ? keepAliveValue->AsValue () : optional<String>{});
+}
+
+optional<URI> Headers::location () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (auto hdr = LookupOne (HeaderName::kLocation)) {
+        return URI::Parse (*hdr);
+    }
+    return nullopt;
+}
+void Headers::location (const optional<URI>& locationValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    SetExtras_ (HeaderName::kLocation, locationValue ? locationValue->As<String> () : optional<String>{});
+}
+
+optional<URI> Headers::origin () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (auto hdr = LookupOne (HeaderName::kOrigin)) {
+        return URI::Parse (*hdr);
+    }
+    return nullopt;
+}
+void Headers::origin (const optional<URI>& originValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    SetExtras_ (HeaderName::kOrigin, originValue ? originValue->As<String> () : optional<String>{});
+}
+
+void Headers::setCookie (const CookieList& setCookieValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    fSetCookieList_ = setCookieValue.cookieDetails ().empty () ? optional<CookieList>{} : setCookieValue;
+}
+
+void Headers::transferEncoding (const optional<TransferEncodings>& transferEncodingValue)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    if (transferEncodingValue and transferEncodingValue->length () == 1 and transferEncodingValue->Contains (TransferEncoding::kIdentity)) {
+        fTransferEncoding_ = nullopt;
+    }
+    else {
+        fTransferEncoding_ = transferEncodingValue;
+    }
+}
 
 optional<String> Headers::LookupOne (const String& name) const
 {
@@ -572,7 +328,7 @@ void Headers::AddAll (const Headers& headers)
         fCacheControl_ = *headers.fCacheControl_;
     }
     if (auto cl = headers.contentLength ()) {
-        this->contentLength = *cl;
+        this->contentLength (*cl);
     }
     if (headers.fContentEncoding_) {
         fContentEncoding_ = *headers.fContentEncoding_;
@@ -648,14 +404,14 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fContentEncoding_ != nullopt) ? 1 : 0;
         }
-        this->contentEncoding = value ? ContentEncodings::Parse (*value) : optional<ContentEncodings>{};
+        this->contentEncoding (value ? ContentEncodings::Parse (*value) : optional<ContentEncodings>{});
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kContentLength)) {
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fContentLength_ != nullopt) ? 1 : 0;
         }
-        this->contentLength = value ? ParseContentLength_ (*value) : optional<uint64_t>{};
+        this->contentLength (value ? ParseContentLength_ (*value) : optional<uint64_t>{});
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kContentType)) {
@@ -757,7 +513,7 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
         if (nRemovals != nullptr) {
             *nRemovals = (value == nullopt and fTransferEncoding_ != nullopt) ? 1 : 0;
         }
-        this->transferEncoding = value ? TransferEncodings::Parse (*value) : optional<TransferEncodings>{};
+        this->transferEncoding (value ? TransferEncodings::Parse (*value) : optional<TransferEncodings>{});
         return true;
     }
     else if (kHeaderNameEqualsComparer (headerName, HeaderName::kVary)) {

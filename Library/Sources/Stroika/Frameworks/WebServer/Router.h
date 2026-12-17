@@ -103,7 +103,7 @@ namespace Stroika::Frameworks::WebServer {
          *      \code
          *          Route{"resource/(.+)"_RegEx, [this] (Message& m, const String& resID) {
          *              auto r = fWSImpl_->resource_GET (resID);
-         *              m.rwResponse().contentType  = get<InternetMediaType> (r);
+         *              m.rwResponse ().contentType (get<InternetMediaType> (r));
          *              m.rwResponse().write (get<BLOB> (r));
          *          }},
          *      \endcode

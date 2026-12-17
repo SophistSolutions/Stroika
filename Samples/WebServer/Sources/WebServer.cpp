@@ -61,7 +61,7 @@ namespace {
      */
     const Headers kDefaultResponseHeaders_{[] () {
         Headers h;
-        h.server = "Stroika-Sample-WebServer/"_k + AppVersion::kVersion.AsMajorMinorString ();
+        h.server ("Stroika-Sample-WebServer/"_k + AppVersion::kVersion.AsMajorMinorString ());
         return h;
     }()};
 
@@ -106,7 +106,7 @@ namespace {
                        ,
                        Route{"FRED/?"_RegEx,
                              [] (Request&, Response& response) {
-                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+                                 response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
                                  response.write ("FRED"sv);
                              }}
 
@@ -138,16 +138,16 @@ namespace {
              *  Control aspects of the response, like chunked transfer (before writing).
              */
             if (request.url ().LookupQueryArg ("useChunked"sv) == "true"sv) {
-                response.automaticTransferChunkSize = 25;
+                response.automaticTransferChunkSize (25);
             }
             else if (request.url ().LookupQueryArg ("useChunked"sv) == "false"sv) {
-                response.automaticTransferChunkSize = Response::kNoChunkedTransfer;
+                response.automaticTransferChunkSize (Response::kNoChunkedTransfer);
             }
             else {
                 // use the default if requester didn't specify
             }
 
-            response.contentType = DataExchange::InternetMediaTypes::kHTML;
+            response.contentType (DataExchange::InternetMediaTypes::kHTML);
             /*
              *  \note can also use HTMLViewCompiler to generate 'server side html' using more standard html syntax...
              */
@@ -169,7 +169,7 @@ namespace {
             auto      stats       = this->fConnectionMgr_.statistics ();
             auto      connections = this->fConnectionMgr_.connections (); // but sometimes when debugging/exploring....
             Response& r           = m.rwResponse ();
-            r.contentType         = DataExchange::InternetMediaTypes::kText_PLAIN;
+            r.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
             r.writeln ("statistics: {");
             r.writeln ("  {},"_f(stats));
             r.writeln ("}");
@@ -184,8 +184,8 @@ namespace {
         // Can declare arguments as Message& message
         static void SetAppState_ (Message& message)
         {
-            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kHTML;
-            String argsAsString               = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
+            message.rwResponse ().contentType (DataExchange::InternetMediaTypes::kHTML);
+            String argsAsString = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
             message.rwResponse ().writeln ("<html><body><p>Hi SetAppState ("sv + argsAsString + ")</p></body></html>");
         }
     };
