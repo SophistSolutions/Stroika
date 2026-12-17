@@ -363,6 +363,23 @@ namespace {
         EXPECT_TRUE ((same_as<decltype (Factory::Memoizer::Make<Test5_Memoizer_Private_::MyCache_> (std::move (f))),
                               Memoizer<int, Test5_Memoizer_Private_::MyCache_, int, int>>));
     }
+    GTEST_TEST (Foundation_Caching, Memoizer_FactoryMakeTakesALambdaHeldInAVariable_)
+    {
+        unsigned int calls = 0;
+        auto         f     = [&calls] (int a, int b) {
+            ++calls;
+            return a + b;
+        };
+        const auto cf = f;
+        // an lvalue: Make (FUNCTION&&) deduces FUNCTION as a reference to the lambda (a const one, for cf)
+        auto memoizer      = Factory::Memoizer::Make (f);
+        auto constMemoizer = Factory::Memoizer::Make (cf);
+        EXPECT_TRUE ((same_as<decltype (memoizer), Memoizer<int, LRUCache, int, int>>));
+        EXPECT_TRUE ((same_as<decltype (constMemoizer), Memoizer<int, LRUCache, int, int>>));
+        EXPECT_EQ (memoizer (1, 2), 3);
+        EXPECT_EQ (memoizer (1, 2), 3);
+        EXPECT_EQ (calls, 1u);
+    }
 }
 
 namespace {

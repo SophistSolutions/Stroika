@@ -75,9 +75,12 @@ namespace Stroika::Foundation::Common {
      * Specialize for pointers to member function
      * 
      *  \note this doesn't work for function objects that have templated operator() - such as String::EqualsComparer, since there is no type to extract.
+     *
+     *  \note T may be a reference to the function object, or const - as a template's forwarding reference (FUNCTION&& f)
+     *        deduces FUNCTION for an lvalue: FunctionTraits<F&> is FunctionTraits<F>.
      */
     template <typename T>
-    struct FunctionTraits : public FunctionTraits<decltype (&T::operator())> {};
+    struct FunctionTraits : public FunctionTraits<decltype (&remove_cvref_t<T>::operator())> {};
     template <typename CLASS_TYPE, typename RETURN_TYPE, typename... ARGS>
     struct FunctionTraits<RETURN_TYPE (CLASS_TYPE::*) (ARGS...) const> {
     private:
