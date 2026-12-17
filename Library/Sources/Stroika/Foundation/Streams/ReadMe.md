@@ -46,6 +46,12 @@ two quite different ways - which look the same in code, so code written for one 
   // Write a VariantValue to a file, as JSON
   Variant::JSON::Writer{}.Write (v, IO::FileSystem::FileOutputStream::New (path));
 
+  // Read a stream a block at a time - at least one element per read (perhaps fewer than asked), an empty span at EOF
+  byte buf[1024];
+  for (span<byte> r = in.ReadBlocking (span{buf}); not r.empty (); r = in.ReadBlocking (span{buf})) {
+      ...
+  }
+
   // Read what a socket has, without waiting
   byte buf[1024];
   if (auto r = socketStream.ReadNonBlocking (span{buf})) {
@@ -60,6 +66,11 @@ two quite different ways - which look the same in code, so code written for one 
 
 - `ReadBlocking (span)` returns at least one element - perhaps fewer than asked - or an empty span at EOF.
   `ReadAll ()` reads to EOF, `ReadLines ()` reads text by line, `ReadRaw<T> ()` reads binary records.
+- Reach first for `ReadBlocking ()` - and `SeekBlocking ()` to seek: plain blocking code is the simplest to write, read
+  and debug, and it returns the span itself, with no `expected` to unwrap. A read has two other spellings, each for a
+  reason: `ReadNonBlocking ()`, for code that must not wait, and `Read (span, blockFlag)`, for code that passes on its
+  caller's choice, as a wrapper stream does (with only the named forms, it would have to branch on the flag). A seek has
+  the same three: `SeekBlocking ()`, `SeekNonBlocking ()` and `Seek (..., blockFlag)`.
 - EOF is an ordinary return (an empty span). `EOFException` means the data ended where it must not: a compressed stream
   cut off, a record half read. Other failures (an I/O error, a decryption error) throw.
 - `AvailableToRead ()`: how many elements a read can return without blocking - 0 at EOF, nullopt if not known.
