@@ -353,6 +353,19 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Caching, Memoizer_FactoryMakeUsesTheCacheItIsGiven_)
+    {
+        auto f = [] (int a, int b) { return a + b; };
+        // the Memoizer's type names its cache template, so a Make<CACHE> that ignored CACHE would be a different type
+        EXPECT_TRUE ((same_as<decltype (Factory::Memoizer::Make (std::move (f))), Memoizer<int, LRUCache, int, int>>));
+        EXPECT_TRUE ((same_as<decltype (Factory::Memoizer::Make<LRUCache> (std::move (f))), Memoizer<int, LRUCache, int, int>>));
+        EXPECT_TRUE ((same_as<decltype (Factory::Memoizer::Make<TimedCache> (std::move (f))), Memoizer<int, TimedCache, int, int>>));
+        EXPECT_TRUE ((same_as<decltype (Factory::Memoizer::Make<Test5_Memoizer_Private_::MyCache_> (std::move (f))),
+                              Memoizer<int, Test5_Memoizer_Private_::MyCache_, int, int>>));
+    }
+}
+
+namespace {
     namespace Test6_CallerStalenessCache_ {
         // FROM Example Usage in ???
         namespace Private_ {
