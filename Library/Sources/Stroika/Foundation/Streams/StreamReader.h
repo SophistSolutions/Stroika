@@ -11,6 +11,7 @@
 #include <vector>
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
 
 /**
@@ -229,10 +230,32 @@ namespace Stroika::Foundation::Streams {
     public:
         /**
          *  \brief Logically the same as InputStream::Ptr<ELEMENT_TYPE>::ReadAll ()
-         * 
-         *      @todo add other overloads from InputStream::Ptr::ReadAll() - ...
+         *
+         *  ReadAll (size_t upTo), for a StreamReader<Character> or a StreamReader<byte>
+         *      Reads from the current offset until EOF or until upTo elements are read (whichever comes first), and returns all of
+         *      it: a String for a StreamReader<Character>, a Memory::BLOB for a StreamReader<byte>. Since the reader may not be at
+         *      the start of the stream, this is all that remains, not necessarily all that was in the stream; and since upTo elements
+         *      may be read before EOF, the reader may or may not be at EOF afterwards.
+         *
+         *      \pre upTo >= 1
+         *
+         *  ReadAll (span<ElementType> intoBuffer)
+         *      Like ReadBlocking (), but it reads all the elements that fit in intoBuffer before returning, where a read
+         *      guarantees only one. It returns a subspan of intoBuffer, shorter than intoBuffer only if EOF came first.
+         *
+         *      \pre not intoBuffer.empty ()
+         *
+         *  This API is always blocking: it blocks if the stream is not KNOWN to be at EOF, and has run out of data.
+         *
+         *  @see InputStream::Ptr::ReadAll () - identical API (except non-const)
          */
-        nonvirtual size_t ReadAll (ElementType* intoStart, ElementType* intoEnd);
+        nonvirtual Characters::String ReadAll (size_t upTo = numeric_limits<size_t>::max ())
+            requires (same_as<ELEMENT_TYPE, Characters::Character>);
+        nonvirtual Memory::BLOB ReadAll (size_t upTo = numeric_limits<size_t>::max ()) ///< \brief ReadAll (), into a BLOB
+            requires (same_as<ELEMENT_TYPE, byte>);
+        template <typename ELEMENT_TYPE2, size_t EXTENT2_T>
+        nonvirtual span<ElementType> ReadAll (span<ELEMENT_TYPE2, EXTENT2_T> intoBuffer) ///< \brief ReadAll (), into intoBuffer: the subspan it filled
+            requires (same_as<ELEMENT_TYPE, ELEMENT_TYPE2>);
 
     public:
         /**
@@ -382,6 +405,7 @@ namespace Stroika::Foundation::Streams {
                                                                                                                NoDataAvailableHandling blockFlag);
         [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (SeekOffsetType offset);
         [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (Whence whence, SignedSeekOffsetType offset);
+        [[deprecated ("Since Stroika v3.0d26 use span overload")]] size_t           ReadAll (ElementType* intoStart, ElementType* intoEnd);
         [[deprecated ("Since Stroika v3.0d5 use Read/1-span")]] size_t              Read (ElementType* intoStart, ElementType* intoEnd)
         {
             return Read (span{intoStart, intoEnd}).size ();

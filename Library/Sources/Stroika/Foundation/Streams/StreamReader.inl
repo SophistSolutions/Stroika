@@ -3,6 +3,7 @@
  */
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
+#include "Stroika/Foundation/Memory/StackBuffer.h"
 #include "Stroika/Foundation/Traversal/Generator.h"
 #include "Stroika/Foundation/Traversal/Range.h"
 
@@ -291,20 +292,57 @@ namespace Stroika::Foundation::Streams {
         return fOffset_;
     }
     template <typename ELEMENT_TYPE>
-    size_t StreamReader<ELEMENT_TYPE>::ReadAll (ElementType* intoStart, ElementType* intoEnd)
+    Characters::String StreamReader<ELEMENT_TYPE>::ReadAll (size_t upTo)
+        requires (same_as<ELEMENT_TYPE, Characters::Character>)
     {
+        Require (upTo >= 1);
+        Characters::StringBuilder result;
+        for (size_t nEltsLeft = upTo; nEltsLeft > 0;) {
+            Stroika_ATTRIBUTE_INDETERMINATE Characters::Character buf[16 * 1024];
+            size_t                                                n = ReadBlocking (span{buf}.first (min (nEltsLeft, size (buf)))).size ();
+            if (n == 0) {
+                break; // irrevocable EOF
+            }
+            Assert (n <= nEltsLeft);
+            nEltsLeft -= n;
+            result.Append (span{buf, n});
+        }
+        return result;
+    }
+    template <typename ELEMENT_TYPE>
+    Memory::BLOB StreamReader<ELEMENT_TYPE>::ReadAll (size_t upTo)
+        requires (same_as<ELEMENT_TYPE, byte>)
+    {
+        Require (upTo >= 1);
+        Memory::StackBuffer<byte> result;
+        for (size_t nEltsLeft = upTo; nEltsLeft > 0;) {
+            Stroika_ATTRIBUTE_INDETERMINATE byte buf[64 * 1024];
+            size_t                               n = ReadBlocking (span{buf}.first (min (nEltsLeft, size (buf)))).size ();
+            if (n == 0) {
+                break; // irrevocable EOF
+            }
+            Assert (n <= nEltsLeft);
+            nEltsLeft -= n;
+            result.push_back (span{buf, n});
+        }
+        return Memory::BLOB{result};
+    }
+    template <typename ELEMENT_TYPE>
+    template <typename ELEMENT_TYPE2, size_t EXTENT2_T>
+    auto StreamReader<ELEMENT_TYPE>::ReadAll (span<ELEMENT_TYPE2, EXTENT2_T> intoBuffer) -> span<ElementType>
+        requires (same_as<ELEMENT_TYPE, ELEMENT_TYPE2>)
+    {
+        Require (not intoBuffer.empty ());
+        // a read may return fewer elements than asked for without prejudice about more being available, so keep reading until the buffer is full or EOF
         size_t elementsRead{};
-        for (ElementType* readCursor = intoStart; readCursor < intoEnd;) {
-            size_t eltsReadThisTime = ReadBlocking (span{readCursor, intoEnd}).size ();
-            Assert (eltsReadThisTime <= static_cast<size_t> (intoEnd - readCursor));
+        while (elementsRead < intoBuffer.size ()) {
+            size_t eltsReadThisTime = ReadBlocking (intoBuffer.subspan (elementsRead)).size ();
             if (eltsReadThisTime == 0) {
-                // irrevocable EOF
-                break;
+                break; // irrevocable EOF
             }
             elementsRead += eltsReadThisTime;
-            readCursor += eltsReadThisTime;
         }
-        return elementsRead;
+        return intoBuffer.subspan (0, elementsRead);
     }
     template <typename ELEMENT_TYPE>
     Characters::String StreamReader<ELEMENT_TYPE>::ReadLine ()
@@ -604,6 +642,11 @@ namespace Stroika::Foundation::Streams {
     inline auto StreamReader<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) -> span<ElementType>
     {
         return Execution::ThrowIfFailed (Read (intoBuffer, blockFlag));
+    }
+    template <typename ELEMENT_TYPE>
+    inline size_t StreamReader<ELEMENT_TYPE>::ReadAll (ElementType* intoStart, ElementType* intoEnd)
+    {
+        return ReadAll (span{intoStart, intoEnd}).size ();
     }
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType StreamReader<ELEMENT_TYPE>::Seek (SeekOffsetType offset)

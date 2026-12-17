@@ -1974,7 +1974,7 @@ namespace {
         {
             StreamReader<byte> r{MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_})), kNoSync_};
             byte               all[100];
-            EXPECT_EQ (r.ReadAll (all, all + 100), kABCsLen_);
+            EXPECT_EQ (r.ReadAll (span{all}).size (), kABCsLen_);
             EXPECT_EQ (std::memcmp (all, kABCs_, kABCsLen_), 0);
             EXPECT_EQ (r.GetOffset (), kABCsLen_);
         }
@@ -2075,7 +2075,7 @@ namespace {
         EXPECT_FALSE (r.IsAtEOF ());
         EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{false});
         byte all[100];
-        EXPECT_EQ (r.ReadAll (all, all + 100), kABCsLen_);
+        EXPECT_EQ (r.ReadAll (span{all}).size (), kABCsLen_);
         EXPECT_TRUE (r.IsAtEOF ());
         EXPECT_EQ (r.IsAtEOF (eDontBlock), optional<bool>{true});
         EXPECT_EQ (r.IsAtEOF (eBlockIfNoDataAvailable), optional<bool>{true});
@@ -2138,6 +2138,78 @@ namespace {
             EXPECT_EQ (r.ReadBlocking (), optional<Character>{Character{'y'}});
             EXPECT_EQ (r.ReadLine (), "z");
         }
+    }
+}
+
+namespace {
+    // what the ReadAll () tests read, over a seekable source and over one that cannot seek
+    template <typename FUNCTION>
+    void ForBytesSeekableAndNot_ (FUNCTION&& f)
+    {
+        f (StreamReader<byte>{MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}))});
+        f (StreamReader<byte>{MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_})), kNoSync_});
+    }
+    template <typename FUNCTION>
+    void ForTextSeekableAndNot_ (FUNCTION&& f)
+    {
+        {
+            wstringstream backing{L"abcdefghijklmnopqrstuvwxyz"};
+            f (StreamReader<Character>{InputStreamFromStdIStream::New<Character> (backing)});
+        }
+        {
+            wstringstream backing{L"abcdefghijklmnopqrstuvwxyz"};
+            f (StreamReader<Character>{MakeUnseekableText_ (backing), kNoSync_});
+        }
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadAll_String_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadAll_String_"};
+        ForTextSeekableAndNot_ ([] (StreamReader<Character>&& r) { EXPECT_EQ (r.ReadAll (), "abcdefghijklmnopqrstuvwxyz"); });
+        ForTextSeekableAndNot_ ([] (StreamReader<Character>&& r) {
+            EXPECT_EQ (r.ReadAll (5), "abcde"); // upTo stops short of EOF, and a second call continues
+            EXPECT_EQ (r.ReadAll (5), "fghij");
+            EXPECT_EQ (r.ReadAll (100), "klmnopqrstuvwxyz");
+            EXPECT_EQ (r.ReadAll (), ""); // at EOF
+        });
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadAll_BLOB_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadAll_BLOB_"};
+        const Memory::BLOB        kAll = Memory::BLOB{as_bytes (span{kABCs_, kABCsLen_})};
+        ForBytesSeekableAndNot_ ([&] (StreamReader<byte>&& r) { EXPECT_EQ (r.ReadAll (), kAll); });
+        ForBytesSeekableAndNot_ ([&] (StreamReader<byte>&& r) {
+            EXPECT_EQ (r.ReadAll (5), Memory::BLOB{as_bytes (span{"abcde", 5})}); // upTo stops short of EOF, and a second call continues
+            EXPECT_EQ (r.ReadAll (5), Memory::BLOB{as_bytes (span{"fghij", 5})});
+            EXPECT_EQ (r.ReadAll (100), Memory::BLOB{as_bytes (span{"klmnopqrstuvwxyz", 16})});
+            EXPECT_TRUE (r.ReadAll ().empty ()); // at EOF
+        });
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadAll_Span_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadAll_Span_"};
+        ForBytesSeekableAndNot_ ([] (StreamReader<byte>&& r) {
+            byte       buf[10];
+            span<byte> got = r.ReadAll (span{buf}); // a buffer the stream can fill
+            EXPECT_EQ (got.size (), 10u);
+            EXPECT_EQ (got.data (), buf);
+            EXPECT_EQ (std::memcmp (buf, kABCs_, 10), 0);
+            byte       rest[100];
+            span<byte> got2 = r.ReadAll (span{rest}); // a buffer longer than what is left: a shorter subspan
+            EXPECT_EQ (got2.size (), kABCsLen_ - 10);
+            EXPECT_EQ (got2.data (), rest);
+            EXPECT_EQ (std::memcmp (rest, kABCs_ + 10, kABCsLen_ - 10), 0);
+            EXPECT_EQ (r.GetOffset (), kABCsLen_);
+            EXPECT_TRUE (r.ReadAll (span{rest}).empty ()); // at EOF
+        });
+        ForTextSeekableAndNot_ ([] (StreamReader<Character>&& r) {
+            Character buf[10];
+            EXPECT_EQ (r.ReadAll (span{buf}).size (), 10u);
+            EXPECT_EQ (buf[9], Character{'j'});
+            Character       rest[100];
+            span<Character> got = r.ReadAll (span{rest});
+            EXPECT_EQ (got.size (), 16u);
+            EXPECT_EQ (rest[15], Character{'z'});
+        });
     }
 }
 

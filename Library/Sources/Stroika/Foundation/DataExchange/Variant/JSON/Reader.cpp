@@ -421,19 +421,19 @@ namespace {
         switch (initialChar) {
             case 'f': {
                 Character buf[4];
-                if (in.ReadAll (begin (buf), end (buf)) == 4 and buf[0] == 'a' and buf[1] == 'l' and buf[2] == 's' and buf[3] == 'e') {
+                if (in.ReadAll (span{buf}).size () == 4 and buf[0] == 'a' and buf[1] == 'l' and buf[2] == 's' and buf[3] == 'e') {
                     return VariantValue{false};
                 }
             } break;
             case 't': {
                 Character buf[3];
-                if (in.ReadAll (begin (buf), end (buf)) == 3 and buf[0] == 'r' and buf[1] == 'u' and buf[2] == 'e') {
+                if (in.ReadAll (span{buf}).size () == 3 and buf[0] == 'r' and buf[1] == 'u' and buf[2] == 'e') {
                     return VariantValue{true};
                 }
             } break;
             case 'n': {
                 Character buf[3];
-                if (in.ReadAll (begin (buf), end (buf)) == 3 and buf[0] == 'u' and buf[1] == 'l' and buf[2] == 'l') {
+                if (in.ReadAll (span{buf}).size () == 3 and buf[0] == 'u' and buf[1] == 'l' and buf[2] == 'l') {
                     return VariantValue{};
                 }
             } break;
