@@ -22,7 +22,8 @@ CTEST_PREAMBLE_ = re.compile(
     rb"test \d+$| +Start +\d+: )"
 )
 TEST_PREAMBLE_ = re.compile(rb"^\d+: (Test command|Working Directory|Test timeout computed to be): ")
-ENVIRONMENT_ = re.compile(rb"^(\d+): Environment variables: *$")  # then its variables, a line each
+# then a line each: its variables (the test's ENVIRONMENT property), or the changes made to them (ENVIRONMENT_MODIFICATION)
+ENVIRONMENT_ = re.compile(rb"^(\d+): Environment variable(s| modifications): *$")
 ENVIRONMENT_VARIABLE_ = re.compile(rb"^(\d+):  [^ =]+=")
 TEST_OUTPUT_ = re.compile(rb"^\d+: ?")
 RESULT_ = rb" *\d+/\d+ Test +#\d+: "  # a test's result line - its count right-aligned (" 1/58 Test  #1: ")
