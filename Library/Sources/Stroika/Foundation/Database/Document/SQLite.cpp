@@ -577,7 +577,8 @@ namespace {
 
         const Options fOptions_;
         const bool    fAllowUserDefinedRowID_{false};
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+        // not _VCFORCE: MSVC (19.52, x64 Release) put this member, empty there, on the first byte of fOptions_, which then changed
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
 
         struct CollectionRep_ final : Stroika::Foundation::Database::Document::Collection::IRep {
             shared_ptr<ConnectionRep_> fConnectionRep_; // save to bump reference count
