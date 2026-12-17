@@ -106,26 +106,29 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
+         *  @name All reads: every overload of Read (), ReadBlocking () and ReadNonBlocking ()
+         *
+         *  This applies to each of them. Each one's own comment, below, says only what is particular to it.
+         *
+         *  A read that returns data returns at least one element, perhaps fewer than its buffer holds, without prejudice about
+         *  how much more is available. An empty span means EOF (from ReadBlocking () of one element, nullopt), and a read after
+         *  EOF returns EOF again.
+         *
+         *  \pre not intoBuffer.empty (), for every read into a span (all but ReadBlocking () of one element)
+         */
+        ///@{
+        /**
          *  \brief Usually call ReadBlocking () instead - this form is for code that passes on its caller's choice: read into intoBuffer, blocking or not as blockFlag says
          * 
-         *  returns the unexpected EWouldBlock ONLY if blockFlag = eDontBlock AND there is NO data available without blocking.
-         * 
-         *  a return of a value, but an empty span implies EOF.
-         * 
-         *  With eBlockIfNoDataAvailable it blocks until data is available, but can return with fewer elements than argument span-size
-         *  without prejudice about how much more is available.
+         *  It returns the unexpected EWouldBlock only if blockFlag is eDontBlock and no data is available without blocking. With
+         *  eBlockIfNoDataAvailable it blocks until data is available.
          *
-         *  \note It is legal to call Read () if its already returned EOF, but then it MUST return EOF again.
-         *
-         *  \pre not intoBuffer.empty ()
-         *
-         *  @see ReadAll () to read all the data from the stream at once.
-         *
+         *  @see "All reads", above: what applies to every read
          *  @see ReadBlocking ()    - often simplest to use API
-         *  @see Execution::ThrowIfFailed () - ThrowIfFailed (Read (...)) throws EWouldBlock instead of returning it
          *  @see ReadNonBlocking ()
-         * 
-         *   \see also InputStream::Ptr::Read () - identical API (except non-const)
+         *  @see Execution::ThrowIfFailed () - ThrowIfFailed (Read (...)) throws EWouldBlock instead of returning it
+         *  @see ReadAll () to read all the data from the stream at once.
+         *  \see also InputStream::Ptr::Read () - identical API (except non-const)
          */
         nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> Read (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag);
 
@@ -139,6 +142,7 @@ namespace Stroika::Foundation::Streams {
          *  ReadBlocking(span<ElementType> intoBuffer) 
          *      fills in subspan with at least one element (or zero if at EOF)
          * 
+         *  @see "All reads", above: what applies to every read
          *  \see also InputStream::Ptr::ReadBlocking () - identical API (except non-const)
          */
         nonvirtual optional<ElementType> ReadBlocking ();
@@ -151,9 +155,11 @@ namespace Stroika::Foundation::Streams {
          * 
          *  same as Read (intoBuffer, NoDataAvailableHandling::eDontBlock)
          * 
-         *     \see also InputStream::Ptr::ReadBlocking () - identical API(except non-const)
+         *  @see "All reads", above: what applies to every read
+         *  \see also InputStream::Ptr::ReadNonBlocking () - identical API (except non-const)
          */
         nonvirtual Common::StdCompat::expected<span<ElementType>, EWouldBlock> ReadNonBlocking (span<ElementType> intoBuffer);
+        ///@}
 
     public:
         /**
@@ -171,25 +177,30 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
-         *  \brief Usually call SeekBlocking () instead - this form is for code that passes on its caller's choice: seek this reader's offset (@see GetOffset ()) - not the underlying stream's
+         *  @name All seeks: every overload of Seek (), SeekBlocking () and SeekNonBlocking ()
          *
-         *  With eDontBlock, where the underlying stream's seek would wait for data, it returns the unexpected EWouldBlock: this
-         *  reader's offset is unchanged, and what the underlying stream read ahead stays buffered, so a retry continues from there.
-         *  An offset outside the stream throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
+         *  This applies to each of them. Each one's own comment, below, says only what is particular to it.
          *
-         *  Over a stream that cannot seek (only with options.fSynchronizeToUnderlyingStream false):
-         *      o   A seek forward reads on to the target, keeping what it reads, and moves the offset only once it gets there. So
-         *          with eDontBlock it can return EWouldBlock: the offset is then unchanged, and a retry goes on from what was read.
-         *          If the stream ends before the target, the seek throws range_error, and the offset is unchanged.
-         *      o   A seek back is served from what the reader kept. A seek back to a target at most GetOptions ().fLookBack elements
-         *          before the farthest point read (the farthest the offset has been) is always served; one further back is a
-         *          precondition violation.
-         *      o   A target before where the reader started throws range_error: the reader never read it.
-         *      o   eFromEnd finds the end from the stream's RemainingLength (), where that is known, and otherwise by reading on to the
-         *          end, as a seek forward does. On a socket, that waits until the peer closes.
+         *  A seek moves this reader's offset (@see GetOffset ()), not the underlying stream's. An offset outside the stream
+         *  throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
+         *
+         *  A reader reads a stream that cannot seek only if it was constructed with options.fSynchronizeToUnderlyingStream false:
+         *  otherwise its constructor requires a seekable stream. Over such a stream, the reader seeks over what it has read and
+         *  kept, reading on to a target ahead of it - for a seek from the end (eFromEnd), on to the end, which on a socket waits
+         *  until the peer closes. It keeps all it reads until it gets there, and after that at least GetOptions ().fLookBack
+         *  elements behind the farthest point read (the farthest the offset has been): a seek back further than that is a
+         *  precondition violation. Its stream starts where the reader started, so a target before that is outside it.
          *
          *  \pre on a stream that cannot seek, a target before the offset is at most GetOptions ().fLookBack before the farthest point read
+         */
+        ///@{
+        /**
+         *  \brief Usually call SeekBlocking () instead - this form is for code that passes on its caller's choice
          *
+         *  With eDontBlock, where the seek would wait for data, it returns the unexpected EWouldBlock: this reader's offset is
+         *  unchanged, and what was read ahead stays buffered, so a retry continues from there.
+         *
+         *  @see "All seeks", above: what applies to every seek
          *  \see also InputStream::Ptr::Seek () - identical API (except non-const)
          */
         nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> Seek (SeekOffsetType offset, NoDataAvailableHandling blockFlag);
@@ -199,6 +210,8 @@ namespace Stroika::Foundation::Streams {
     public:
         /**
          *  \brief Seek (..., eBlockIfNoDataAvailable): the new offset
+         *
+         *  @see "All seeks", above: what applies to every seek
          */
         nonvirtual SeekOffsetType SeekBlocking (SeekOffsetType offset);
         nonvirtual SeekOffsetType SeekBlocking (Whence whence, SignedSeekOffsetType offset); ///< \brief SeekBlocking (), relative to whence
@@ -206,9 +219,12 @@ namespace Stroika::Foundation::Streams {
     public:
         /**
          *  \brief Seek (..., eDontBlock): the new offset, or the unexpected EWouldBlock where the seek would wait for data
+         *
+         *  @see "All seeks", above: what applies to every seek
          */
         nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (SeekOffsetType offset);
         nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekNonBlocking (Whence whence, SignedSeekOffsetType offset); ///< \brief SeekNonBlocking (), relative to whence
+        ///@}
 
     public:
         /**
