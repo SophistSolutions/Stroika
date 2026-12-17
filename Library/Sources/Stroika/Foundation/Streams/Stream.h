@@ -126,8 +126,9 @@ namespace Stroika::Foundation::Streams {
      *             - A seekable stream's offsets run from 0, its start, to its length, its end - the end itself included. A Seek ()
      *               to any offset in [0, length] succeeds, whichever Whence, and returns the new offset.
      *             - A Seek () to an offset below 0, or above the length (as it is at the time of the Seek), throws std::range_error:
-     *               at the Seek (), never at a later Read, never an assertion, and for every Whence. A Seek () that throws leaves the
-     *               stream's offset as it was.
+     *               at the Seek (), never at a later Read, never an assertion, and for every Whence. That range_error leaves the
+     *               stream's offset as it was (the target is checked before the offset moves); another failure in a Seek () (an
+     *               I/O error) promises nothing about where the offset is left.
      *             - So GetOffset () is never past the end, and the length minus the offset is never negative.
      *             - An output stream's length is as much as has been written (or, for a file, its size): writing at the end extends
      *               the stream, and a Seek () past the end is refused - nothing fills a gap, so a caller who wants one writes the
@@ -143,14 +144,14 @@ namespace Stroika::Foundation::Streams {
      *         for reading and writing) in mixed (input/output) streams, the actual offset APIs and
      *         logic are in those subclasses.
      *
-     *     o   Stream APIs are intrinsically blocking (except see InputStream::Ptr<>::ReadNonBlocking() and APIs that take optional non-blocking parameter).
-     *         This makes working with them much simpler, since code using Streams doesn't need to be written to handle
-     *         both blocking and non-blocking behavior, and be surprised when a 'mode' is set on a stream making it non-blocking.
+     *     o   A blocking API, with no mode: every read blocks until it has data, unless that one call asks not to
+     *         (InputStream::Ptr<>::ReadNonBlocking (), or a NoDataAvailableHandling argument). Nothing switches a stream into a
+     *         non-blocking mode, so code using Streams is plain blocking code - simpler, and cancelable (a blocked read is a
+     *         cancellation point) - and never has to handle both behaviors (@see ReadMe.md).
      *
      *     o   Relationship with std iostream:
      *             Stroika streams are in some ways similar to iostreams. They are interoperable with iostreams
-     *             through the Streams::iostream::(InputStreamFromStdIStream, InputStreamToStdIStream,
-     *             OutputStreamFromStdIStream, OutputStreamToStdIStream) classes.
+     *             through Streams::iostream::InputStreamFromStdIStream and Streams::iostream::OutputStreamFromStdOStream.
      *
      *             o   Stroika Streams are much easier to create (just a few intuitive virtual methods
      *                 to override in the rep, whereas creating your own kind of basic_istream/ostream is much harder).

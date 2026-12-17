@@ -4,98 +4,137 @@ This folder contains all the Stroika Library [Foundation](../)::Streams source c
 
 ## Overview
 
-A Stream\<ELEMENT_TYPE> is a sequence of data elements made available over time. These elements
-are typically 'Bytes' - or 'Characters' - but can be any copyable type.
+A stream is a sequence of elements made available over time: usually `std::byte` or `Character`, but any copyable type.
+An input stream is read, an output stream written, and an input-output stream both - in one of two quite different ways
+(see "Input-output streams: two kinds", below).
 
+- **A blocking API, with no mode.** Every read blocks until it has data - unless that one call asks not to. Nothing
+  switches a stream into a non-blocking mode, as Berkeley sockets' `O_NONBLOCK`, Java NIO's `configureBlocking` or Rust's
+  `set_nonblocking` do, so code never meets a stream that behaves otherwise than it was written for. So:
+  - You write plain blocking code - far simpler to write, read and debug, with the state of an operation on the stack.
+  - It is safe to cancel: a blocked read is a cancellation point - aborting its thread (`Execution::Thread::Ptr::Abort ()`)
+    ends it, with `Thread::AbortException`.
+  - Code given a stream never has to handle both behaviors. Only a stream's implementer (its rep) handles both.
+  - When you need non-blocking, it is there, per call: `ReadNonBlocking ()`, or `Read (..., eDontBlock)`, returns
+    `expected<span, EWouldBlock>` - would-block is the error side, other failures still throw.
+- **Smart pointers.** A stream is made by a `New ()` and used through a `Ptr`: copying a `Ptr` copies a reference to the
+  same stream, sharing its data and its offset.
+- **Offsets count elements** - bytes in a stream of `byte`, characters in a stream of `Character`.
 
-## Example
+## Input-output streams: two kinds
+
+An `InputOutputStream::Ptr` is an input stream and an output stream in one object. Its two sides are related in one of
+two quite different ways - which look the same in code, so code written for one kind is easily wrong for the other:
+
+|                               | Connected: one sequence of data                                                     | Separate: two streams                                                   |
+| ----------------------------- | ----------------------------------------------------------------------------------- | ----------------------------------------------------------------------- |
+| Examples                      | `MemoryStream`, `SharedMemoryStream`                                                | `IO::Network::SocketStream`, `Cryptography::SSL::SocketStream`          |
+| A read returns                | what was written - by you, or by another thread                                     | what the peer sent - never your own writes                              |
+| A read at the end of the data | `MemoryStream`: EOF, until more is written; `SharedMemoryStream`: waits for more    | waits for the peer to send more (EOF once the peer closes its side)     |
+| Offsets                       | the read and write offsets are positions in the same data                           | unrelated: each counts its own side                                     |
+| Seeking                       | yes                                                                                 | no                                                                      |
+| `CloseWrite ()`               | no more is coming: a reader at the end gets EOF (`SharedMemoryStream` stops waiting) | a half close: the peer reads EOF, and you can still read its reply      |
+
+## Examples
+
   ~~~
-  VariantValue v = mapper.FromObject (tmp);   // Map object to a VariantValue
+  // Read a text file, line by line (decoded by its byte order mark, else as UTF-8)
+  for (String line : BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (path)).ReadLines ()) {
+      ...
+  }
 
-  DbgTrace ("v = {}"_f, v);
-  cerr << "v = {}"_f (v) << endl;   // OR STDIO
+  // Write a VariantValue to a file, as JSON
+  Variant::JSON::Writer{}.Write (v, IO::FileSystem::FileOutputStream::New (path));
 
- // Serialize using any serialization writer defined in Stroika::Foundation::DataExchange::Variant (we selected JSON)
- Streams::MemoryStream::Ptr<byte> tmpStream = Streams::MemoryStream::New<byte> ();
- Variant::JSON::Writer{}.Write (v, tmpStream);
-
- // You can persist these to file if you wish
-  {
-      IO::FileSystem::FileOutputStream::Ptr tmpFileStream =
-          IO::FileSystem::FileOutputStream::New (IO::FileSystem::WellKnownLocations::GetTemporary () / "t.txt");
-      Variant::JSON::Writer{}.Write (v, tmpFileStream);
+  // Read what a socket has, without waiting
+  byte buf[1024];
+  if (auto r = socketStream.ReadNonBlocking (span{buf})) {
+      // *r: the bytes read - empty at EOF
+  }
+  else {
+      // nothing has arrived yet (r.error () is EWouldBlock)
   }
   ~~~
 
-## Design Overview
+## Reading ([InputStream.h](InputStream.h))
 
-- A Stream\<ELEMENT_TYPE> is a sequence of data elements made available over time.
-  These elements are typically 'std::byte' - or 'Characters' - but can be
-  any copyable type.
+- `ReadBlocking (span)` returns at least one element - perhaps fewer than asked - or an empty span at EOF.
+  `ReadAll ()` reads to EOF, `ReadLines ()` reads text by line, `ReadRaw<T> ()` reads binary records.
+- EOF is an ordinary return (an empty span). `EOFException` means the data ended where it must not: a compressed stream
+  cut off, a record half read. Other failures (an I/O error, a decryption error) throw.
+- `AvailableToRead ()`: how many elements a read can return without blocking - 0 at EOF, nullopt if not known.
+  `RemainingLength ()`: elements left to the end, where that is known.
+- For many small reads, `StreamReader` buffers ahead and is much faster.
 
-- Streams are created, and then handled ONLY through smart pointers. Assigning Streams
-  merely copies the 'smart pointer' to that same underlying stream. This means that offsets
-  and underlying data, are all shared.
+## Writing ([OutputStream.h](OutputStream.h))
 
-- Streams have two parallel hierarchies, which mirror one another, of smart pointers and related
-  'virtual rep' objects which provide the API which implementers override.
+- `Write ()` blocks until it has written every element: there is no partial or non-blocking write (#1130).
+- A stream flushes itself when it is closed or destroyed, so you need not call `Flush ()`. But it is good practice to call
+  `Flush ()` or `Close ()` when you are done: they throw a failure (a full disk, a peer gone), where a destructor's flush
+  can only suppress it - it shows only in the log.
 
-- Seek Offsets are in elements of the kind of stream (e.g in Bytes for a Stream::Ptr<byte>, and
-  in Characters for a Stream::Ptr<Character>).
+## Seeking ([Stream.h](Stream.h), "Seeking", has the full rule)
 
-- Two important subclasses of Stream<> are InputStream::Ptr<> (for reading) and OutputStream::Ptr<> (for
-  writing). So that each can maintain its own intrinsic current offset (separate seek offset
-  for reading and writing) in mixed (input/output) streams, the actual offset APIs and
-  logic are in those subclasses.
+- `IsSeekable ()`: a file and a `MemoryStream` can seek; a socket, a pipe and a decompressing stream cannot.
+- A seekable stream's offsets run from 0 to its length. A `Seek ()` to a target outside that throws `range_error`, at the
+  `Seek ()`, leaving the offset unchanged - every stream checks the target before it moves. Other failures in a seek (an
+  I/O error) promise nothing about where the offset is left.
+- To seek in a stream that cannot: `ToSeekableInputStream::New (in)` keeps what it reads, so it can go back.
+- A seek can wait for data (a stream made seekable reads ahead to its target), so `SeekNonBlocking ()` reports
+  would-block as reads do.
 
-- Stream APIs are intrinsically blocking (with exceptions below). This makes working with them simpler, since code
-  using Streams doesn't need to be written to handle both blocking and non-blocking behavior.
-  You can always use the stack to maintain the context of your operation (clearer than closures)
-  and never be surprised when a 'mode' is set on a stream making it non-blocking.
+## Kinds of streams
 
-  Note however, you CAN call certain 'async like' APIs to 'read-non-blocking', and check if data is available, to avoid blocking. Currently no 'callback' mechanism for async when data available - maybe with C++ 20 support for async?
+- **In memory:** `MemoryStream` (write, then read it back), `SharedMemoryStream` (a pipe between threads),
+  `ExternallyOwnedSpanInputStream`, `IterableToInputStream`.
+- **Files and sockets:** `IO::FileSystem::FileInputStream` / `FileOutputStream`,
+  [IO::Network::SocketStream](../IO/Network/SocketStream.h), [Cryptography::SSL::SocketStream](../Cryptography/SSL/SocketStream.h).
+- **Text:** `BinaryToText::Reader` decodes bytes into `Character`s; `TextToBinary::Writer` encodes them. Formatting text
+  is not a stream's job.
+- **Wrappers:** `BufferedInputStream`, `BufferedOutputStream`, `InputSubStream` (a range of another stream),
+  `LoggingInputOutputStream`.
+- **Transforms:** [DataExchange::Compression](../DataExchange/Compression/) (Deflate, GZip, ZStd) and
+  [Cryptography::Encoding](../Cryptography/Encoding/OpenSSLCryptoStream.h) (encryption).
+- **std iostreams:** `iostream::InputStreamFromStdIStream`, `iostream::OutputStreamFromStdOStream`.
 
-- Relationship with std iostream
+## Thread safety
 
-  Stroika streams are in many ways similar to iostreams. They are interoperable with iostreams
-  through the Streams::iostream::(InputStreamFromStdIStream, InputStreamToStdIStream,
-  OutputStreamFromStdIStream, OutputStreamToStdIStream) classes.
+- By default a stream is used by one thread at a time, like a std container: the `Ptr` follows the C++ standard's rules,
+  and the stream behind it is not internally synchronized - Debug builds assert on overlapping use.
+- `New (eInternallySynchronized, ...)` (most streams have one) puts a mutex around each of the stream's calls, so threads
+  can share it. It locks that stream's calls only - not a stream it reads from or writes to. `SharedMemoryStream` is
+  internally synchronized by default.
+- @see [Thread-Safety.md](../../../../../Documentation/Thread-Safety.md), "The InternallySynchronized stream wrappers".
 
-  - Stroika Streams are much easier to create (just a few intuitive virtual methods
-    to override.
+## Writing a stream
 
-  - Stroika streams are unrelated to formatting of text (@todo what other mechanism do we offer?)
+This is a large difference from std iostreams, where writing a stream of your own (a `std::streambuf`) is notoriously
+hard. Here an input stream is a handful of plain virtual methods - `Read`, `GetReadOffset`, `IsSeekable`, `CloseRead`,
+`IsOpenRead` (and `SeekRead` if it can seek, `AvailableToRead` if it cannot) - and an output stream likewise.
 
-  - Stroika Streams are much easier to use and understand, with better internal error checking,
-    (like thread safety), and simpler, more consistent naming for offets/seeking, and seekability.
+Derive a rep from `InputStream::IRep<T>` (or `OutputStream::IRep<T>`, or both), and return a `Ptr` to it from your
+`New ()`. The `Ptr` checks the preconditions (open, a non-empty buffer), so the rep need not. Its contract (the IRep
+docs in [InputStream.h](InputStream.h) and [OutputStream.h](OutputStream.h)):
 
-  - Stroika supports non-seekable streams (needed for things like sockets, and certain special files, like
-    Linux procfs files).
+- `Read (span, blockFlag)` returns at least one element, or an empty span only at EOF. With `eDontBlock`, rather than
+  wait it returns `unexpected<EWouldBlock>` - it never throws `EWouldBlock`.
+- A read that blocks is a cancellation point: it must end when its thread is aborted.
+- `SeekRead ()` only if `IsSeekable ()`: an offset outside the stream throws `range_error`.
+- A stream that cannot seek must override `AvailableToRead ()` (the default reads, then seeks back).
 
-  - Due to more orthoganal API, easier to provide intuitive simple adapters mapping one kind of stream
-    to another (such as binary streams to streams of text, like the .net TextReader).
+## Compared with other stream libraries
 
-  - (@todo - fill in more differences if there are any more?)
+|                       | Stroika                               | std iostreams            | .NET                               | Java                                    | Rust                                   |
+| --------------------- | ------------------------------------- | ------------------------ | ---------------------------------- | --------------------------------------- | -------------------------------------- |
+| Non-blocking reads    | per call - no mode                    | none                     | async methods (`ReadAsync`)        | NIO: a channel mode (`configureBlocking`) | a mode (`set_nonblocking`)             |
+| Would-block reported  | `expected<..., EWouldBlock>`          | -                        | -                                  | NIO: a read of 0                        | `ErrorKind::WouldBlock`                |
+| Cancel a blocked read | abort its thread                      | no                       | async methods (`CancellationToken`) | NIO: an interrupt closes the channel    | no                                     |
+| Errors                | exceptions                            | state flags, or exceptions | exceptions                        | exceptions                              | `Result`                               |
+| Text                  | a stream of `Character`, through the `BinaryToText::Reader` / `TextToBinary::Writer` adapters | the same stream, formatted | `TextReader` / `TextWriter`      | `Reader` / `Writer`                     | bytes; `read_to_string`, `lines`       |
+| Seek past the end     | `range_error`                         | allowed (a file)         | allowed                            | allowed                                 | allowed                                |
+| A stream variable is  | a shared `Ptr` (reference)            | the stream, not copyable | a reference                        | a reference                             | the stream (owned)                     |
 
-- Relationship with .Net Streams
+## Not yet
 
-  - Vaguely similar.
-
-  - Reader/Writer classes not really needed, because the reading assistance APIs (like readlines) are baked
-    into InputStreamPtr<>/OutputStream<>
-
-  - Seekability handed similarly
-
-  - Stroika Streams do have APIs to read/write asynchronously (though not primary) and ability to check 'CanRead' - effectively (though should consider using that dotnet name???)
-
-  - more???
-
-- Relationship with Java8 Streams
-
-  - These were inspirational. But Java Streams package is much more complex, with tons of tie
-    ins to threaded processing, map reduce etc.
-
-  - I currently have stuff like 'filter' built-in to Iterable. But maybe here would be sensible, and possibly
-    better?
-
-  - As I have more time to consider this, I may move to more of an approach like Java8 Streams.
+- Non-blocking writes (#1130).
+- A deadline for a blocking read or write - per thread (#1354, planned for 3.0d27).

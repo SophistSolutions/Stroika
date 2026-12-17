@@ -26,17 +26,13 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
 
     /**
      *  \note   Design Note:
-     *      There are two principle cases of combining input and output streams into an InputOutputStream:
-     *          1>  where there the sequences of data are unrelated
-     *          2>  where writes to the input side of the stream 'appears' in the 'output' side of the stream.
+     *      There are two quite different kinds of InputOutputStream (ReadMe.md, "Input-output streams: two kinds", compares them):
+     *          1>  connected - one sequence of data: writes to the output side appear on reads of the input side (MemoryStream)
+     *          2>  separate - two unrelated sequences: writes go to a peer, and reads come from it (SocketStream)
      *
      *      Stroika used to have two kinds of input output streams - BinaryTiedStream, and BinaryInputOutputStream.
      *      However, that distinction was abandoned in v2.0a97, since there appeared to be no reason to capture this distinction
      *      (we may want to revisit, but that's the plan for now - LGP 2017-01-28)
-     *
-     *      An InputOutputStream<> could be either one of these two cases - where writes to one side appear on reads
-     *      of the other side (such as @see MemoryStream), or where they are unrelated, such as with
-     *      @see SocketStream.
      */
 
     /**
