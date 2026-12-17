@@ -28,11 +28,9 @@ on:
         required: false
         default: false
 
-# Sets permissions of the GITHUB_TOKEN to allow deployment to GitHub Pages
+# The GITHUB_TOKEN may read the repository; a job that needs more says so (codeql-analyze, deploy-doxygen)
 permissions:
   contents: read
-  pages: write
-  id-token: write
 
 #   There is deliberately no `concurrency:` group with cancel-in-progress here. Considered and
 #   declined 2026-09-22.
@@ -53,44 +51,59 @@ permissions:
 jobs:
   LinuxMatrixPrep:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
     - name: Check out code into the Go module directory
       uses: actions/checkout@v7
     - id: set-matrix
+      # the ref and the input reach the script as environment variables, and jq as arguments - never pasted into its text
+      env:
+        REF: ${{ github.ref }}
+        RUN_ALL: ${{ github.event.inputs.run_all }}
       run: |
-        branchName=$(echo '${{ github.ref }}' | sed 's,refs/heads/,,g')  
-        matrix=$(jq --arg branchName "$branchName" 'map( 
-            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ("${{github.event.inputs.run_all}}"=="true") and (.run_on_branch!="never")) | select(.build_job=="Linux")
+        branchName=$(echo "$REF" | sed 's,refs/heads/,,g')
+        matrix=$(jq --arg branchName "$branchName" --arg runAll "$RUN_ALL" 'map(
+            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ($runAll=="true") and (.run_on_branch!="never")) | select(.build_job=="Linux")
         )' .github/workflows/build-N-test-Matrix.json)                
         echo "matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
   MacOSMatrixPrep:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
     - name: Check out code into the Go module directory
       uses: actions/checkout@v7
     - id: set-matrix
+      # the ref and the input reach the script as environment variables, and jq as arguments - never pasted into its text
+      env:
+        REF: ${{ github.ref }}
+        RUN_ALL: ${{ github.event.inputs.run_all }}
       run: |
-        branchName=$(echo '${{ github.ref }}' | sed 's,refs/heads/,,g')  
-        matrix=$(jq --arg branchName "$branchName" 'map( 
-            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ("${{github.event.inputs.run_all}}"=="true") and (.run_on_branch!="never")) | select(.build_job=="MacOS")
+        branchName=$(echo "$REF" | sed 's,refs/heads/,,g')
+        matrix=$(jq --arg branchName "$branchName" --arg runAll "$RUN_ALL" 'map(
+            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ($runAll=="true") and (.run_on_branch!="never")) | select(.build_job=="MacOS")
         )' .github/workflows/build-N-test-Matrix.json)                
         echo "matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
   WindowsMatrixPrep:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
     - name: Check out code into the Go module directory
       uses: actions/checkout@v7
     - id: set-matrix
+      # the ref and the input reach the script as environment variables, and jq as arguments - never pasted into its text
+      env:
+        REF: ${{ github.ref }}
+        RUN_ALL: ${{ github.event.inputs.run_all }}
       run: |
-        branchName=$(echo '${{ github.ref }}' | sed 's,refs/heads/,,g')  
-        matrix=$(jq --arg branchName "$branchName" 'map( 
-            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ("${{github.event.inputs.run_all}}"=="true") and (.run_on_branch!="never")) | select(.build_job=="Windows")
+        branchName=$(echo "$REF" | sed 's,refs/heads/,,g')
+        matrix=$(jq --arg branchName "$branchName" --arg runAll "$RUN_ALL" 'map(
+            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ($runAll=="true") and (.run_on_branch!="never")) | select(.build_job=="Windows")
         )' .github/workflows/build-N-test-Matrix.json)                
         echo "matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
 
@@ -666,6 +679,7 @@ jobs:
   codeql-analyze:
     name: codeql-analyze
     runs-on: ubuntu-latest
+    timeout-minutes: 180
     permissions:
       actions: read
       contents: read
@@ -832,7 +846,9 @@ jobs:
 
   doxygen:
     runs-on: ubuntu-latest
-    container: sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests
+    timeout-minutes: 60
+    container:
+      image: sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests:${{github.event.inputs.container_version || 'v3'}}
     steps:
       - uses: actions/checkout@v7
       - name: Build System Info (container version ${{github.event.inputs.container_version || 'v3'}})
@@ -869,11 +885,18 @@ jobs:
   deploy-doxygen:
     needs: doxygen
     if: github.event.inputs.deploy_doxygen == 'true' || github.ref == 'refs/heads/v3-Release' 
+    # the GITHUB_TOKEN deploys to GitHub Pages: no other job may
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     runs-on: ubuntu-latest
-    container: sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests
+    timeout-minutes: 60
+    container:
+      image: sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests:${{github.event.inputs.container_version || 'v3'}}
     steps:
       - name: Checkout
         uses: actions/checkout@v7
