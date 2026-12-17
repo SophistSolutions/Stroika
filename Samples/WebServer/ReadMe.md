@@ -37,6 +37,12 @@ To test this example:
     ./Builds/Debug/Samples-WebServer/WebServer --pem mydomain.key --pem fullchain.pem --quit-after 60
     curl --cacert root.pem https://mydomain.example.com:8080/
     ~~~
+  - Or try --pem with the test chain in [TestData](TestData/ReadMe.md): a certificate for localhost, issued through an
+    intermediate CA by a test root CA (the regression tests run just this)
+    ~~~bash
+    ./Builds/Debug/Samples-WebServer/WebServer --pem Samples/WebServer/TestData/localhost.pem --quit-after 60
+    curl --cacert Samples/WebServer/TestData/root.pem https://localhost:8080/
+    ~~~
 
 Source Code:
  - [Sources/WebServer.cpp](Sources/WebServer.cpp)

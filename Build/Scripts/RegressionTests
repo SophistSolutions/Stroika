@@ -492,6 +492,15 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 	fi
 	SAMPLE_APPS_2_TEST+=("Samples-WebServer/WebServer --quit-after 10")
 	SAMPLE_APPS_2_TEST+=("Samples-WebService/WebService --quit-after 10")
+	# HTTPS, with the key and certificates of a test chain for localhost (the HTTPS test below checks what it serves)
+	HTTPS_SAMPLE_APP_="Samples-WebServer/WebServer --pem Samples/WebServer/TestData/localhost.pem --port 8443"
+	SAMPLE_APPS_2_TEST+=("$HTTPS_SAMPLE_APP_ --quit-after 10")
+
+	# Whether a configuration can run a sample app's line: one serving HTTPS (--pem) needs Stroika built with OpenSSL
+	SampleAppRunsIn_ ()
+	{
+		[[ "$1" != *--pem* ]] || [ "`Build/Scripts/GetConfigurationParameter $2 qFeatureFlag_OpenSSL`" != "no" ]
+	}
 
 	echo "Running SAMPLE_APP basic tests..."
 	echo >>$TEST_OUT_FILE 2>&1
@@ -505,6 +514,9 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 
 			RunPrefix=`Build/Scripts/GetConfigurationParameter $cfg RunPrefix`
 			for app in "${SAMPLE_APPS_2_TEST[@]}" ; do
+				if ! SampleAppRunsIn_ "$app" $cfg ; then
+					continue;
+				fi
 				if [ "${RunPrefix}" = "" ] ; then
 					EXE_RUN_="${BUILDS_ROOT_}${cfg}/${app}"
 				else
@@ -529,6 +541,52 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		done; 
 	echo "</Running SAMPLE_APP basic tests>" >>$TEST_OUT_FILE 2>&1
 
+	echo "Running SAMPLE_APP HTTPS test (Samples/WebServer --pem, verified by curl)..."
+	echo >>$TEST_OUT_FILE 2>&1
+	echo >>$TEST_OUT_FILE 2>&1
+	echo "<HTTPS SAMPLE_APP test>" >>$TEST_OUT_FILE 2>&1
+		# Samples/WebServer serves the test chain in Samples/WebServer/TestData - localhost.pem holds a key, a certificate for
+		# localhost, and the intermediate CA that issued it - and curl, trusting only the chain's root (root.pem), fetches a page.
+		# That verifies only if the server sends the intermediate with its certificate, as a CA-issued one needs.
+		# --ssl-no-revoke: Windows' own curl (Schannel) otherwise asks whether the certificate is revoked, and fails, as the test
+		# CAs name no server to ask; other curls ignore it.
+		CURL_RUN_="curl --silent --show-error --fail --ssl-no-revoke --retry 20 --retry-connrefused --retry-delay 1 --cacert Samples/WebServer/TestData/root.pem https://localhost:8443/"
+		if command -v curl >/dev/null 2>&1 ; then
+			for cfg in ${LOCAL_CONFIGS} ; do
+				if [ `Build/Scripts/GetConfigurationParameter $cfg CrossCompiling` == 'true' ] || ! SampleAppRunsIn_ "$HTTPS_SAMPLE_APP_" $cfg ; then
+					continue;
+				fi
+				RunPrefix=`Build/Scripts/GetConfigurationParameter $cfg RunPrefix`
+				EXE_RUN_="${RunPrefix:+$RunPrefix }${BUILDS_ROOT_}${cfg}/${HTTPS_SAMPLE_APP_} --quit-after 60"
+				echo -n "  $PREFIX_OUT_LABEL" "$EXE_RUN_, then $CURL_RUN_..." >>$TEST_OUT_FILE 2>&1
+				STAGE_STARTAT_INT=$(date +%s)
+				tmpfile=$(mktemp /tmp/stkregtst.XXXXXX)
+				# exec, so SERVER_PID_ is the server's own (--quit-after ends it, should the kill below not)
+				eval "exec $EXE_RUN_" >$tmpfile 2>&1 &
+				SERVER_PID_=$!
+				# the server takes a moment to start listening: curl retries a refused connection. Each status is taken by ||, as
+				# the ERR trap (at the top) would end this script on a 77 - which from curl means it could not read root.pem
+				CURL_STATUS_=0
+				CURL_OUT_=$($CURL_RUN_ 2>&1 >/dev/null) || CURL_STATUS_=$?
+				kill $SERVER_PID_ 2>/dev/null || true
+				wait $SERVER_PID_ 2>/dev/null || true
+				if [ $CURL_STATUS_ -eq 0 ] ; then
+					echo -n "SUCCESS..." >>$TEST_OUT_FILE
+				else
+					echo "**FAILED**" >>$TEST_OUT_FILE
+					echo "FAILED TEST OUTPUT (curl's, then the server's):" >>$TEST_OUT_FILE
+					echo "$CURL_OUT_" >>$TEST_OUT_FILE
+					cat $tmpfile >>$TEST_OUT_FILE
+				fi
+				rm -f $tmpfile
+				STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
+				echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+			done;
+		else
+			echo "  $PREFIX_OUT_LABEL" "skipped: no curl on this machine" >>$TEST_OUT_FILE 2>&1
+		fi
+	echo "</HTTPS SAMPLE_APP test>" >>$TEST_OUT_FILE 2>&1
+
 
 	echo >>$TEST_OUT_FILE 2>&1
 	echo >>$TEST_OUT_FILE 2>&1
@@ -537,6 +595,9 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		if [[ ("$INCLUDE_VALGRIND_MEMCHECK_TESTS" -ne 0 ) && ("$NUM_LOCAL_TEST_VALGRINDCONFIGURATIONS" -ne 0 ) ]] ; then
 			for cfg in ${LOCAL_VALGRIND_CONFIGS} ; do
 				for app in "${SAMPLE_APPS_2_TEST[@]}" ; do
+					if ! SampleAppRunsIn_ "$app" $cfg ; then
+						continue;
+					fi
 					SUPPRESSION_LINES_="--suppressions=Tests/Valgrind-MemCheck-Common.supp"
 					echo -n "valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app ..."
 					echo -n "$PREFIX_OUT_LABEL" "valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app..." >>$TEST_OUT_FILE 2>&1
