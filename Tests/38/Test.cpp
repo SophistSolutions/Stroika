@@ -1478,12 +1478,30 @@ namespace {
 
             Database::Document::Collection::Ptr c = p->CreateCollection ("table"sv);
             Mapping<String, IDType>             idOf; // each document's ID, by its name
-            unsigned int                        n = 0;
+            const bool                          givesIDs = p.GetOptions ().fAddAllowsExternallySpecifiedIDs;
+            unsigned int                        n        = 0;
+            optional<IDType>                    lastID;
             for (DOC_ d : kDocs_) {
-                if (p.GetOptions ().fAddAllowsExternallySpecifiedIDs) {
-                    d.Add (kID, "00000000-0000-0000-0000-{:012}"_f(++n)); // a GUID: every engine takes one
+                optional<IDType> given;
+                if (givesIDs) {
+                    given = "00000000-0000-0000-0000-{:012}"_f(++n); // a GUID: every engine takes one
+                    d.Add (kID, *given);
                 }
-                idOf.Add (d.LookupValue ("name"sv).As<String> (), c.Add (d));
+                IDType id = c.Add (d);
+                // each ID checked as it is added - the rows below need the ID given, or IDs in the order added - and a failure
+                // reports all that decided it, so it says which step went wrong; it stops the test, as every ID row would fail
+                auto whatDecidedIt = [&] () {
+                    return "Add returned {} for {} (ContainsKey (kID): {}); GetOptions ().fAddAllowsExternallySpecifiedIDs: {} before the Adds, {} now"_f(
+                        id, Characters::ToString (d), d.ContainsKey (kID), givesIDs, p.GetOptions ().fAddAllowsExternallySpecifiedIDs);
+                };
+                if (given) {
+                    ASSERT_EQ (id, *given) << whatDecidedIt ();
+                }
+                if (lastID) {
+                    ASSERT_LT (*lastID, id) << whatDecidedIt ();
+                }
+                lastID = id;
+                idOf.Add (d.LookupValue ("name"sv).As<String> (), id);
             }
             auto withIDs = [&] (const FE::Operation& op) {
                 return visit (
