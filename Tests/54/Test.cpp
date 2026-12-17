@@ -61,6 +61,7 @@
 #include "Stroika/Foundation/Memory/StackBuffer.h"
 #include "Stroika/Foundation/Streams/ExternallyOwnedSpanInputStream.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
 #include "Stroika/Foundation/Time/Realtime.h"
@@ -599,6 +600,119 @@ namespace {
             out << L"01234567890123456789";
         }
         EXPECT_TRUE (extractor (out).length () == 31 * 20);
+    }
+}
+
+namespace {
+    /*
+     *  Reading an in-memory stream to its end: std::istringstream against Stroika's. Each side makes a stream holding its own
+     *  copy of the same data - an istringstream, a MemoryStream - and then reads it a byte at a time, 4K at a time, or (for
+     *  text) a line at a time.
+     */
+    namespace Test_StreamReading_ {
+        // bytes 0, 1, ... 250, 0, 1, ...
+        string MakeBytes_ (size_t n)
+        {
+            string result (n, '\0');
+            for (size_t i = 0; i < n; ++i) {
+                result[i] = static_cast<char> (i % 251);
+            }
+            return result;
+        }
+        const string& Bytes64K_ ()
+        {
+            static const string kBytes_ = MakeBytes_ (64 * 1024);
+            return kBytes_;
+        }
+        const string& Bytes1M_ ()
+        {
+            static const string kBytes_ = MakeBytes_ (1024 * 1024);
+            return kBytes_;
+        }
+        void ByteAtATime_istringstream_ ()
+        {
+            istringstream in{Bytes64K_ ()};
+            size_t        n = 0;
+            while (in.get () != char_traits<char>::eof ()) {
+                ++n;
+            }
+            EXPECT_EQ (n, Bytes64K_ ().size ());
+        }
+        void ByteAtATime_StreamReader_ ()
+        {
+            StreamReader<byte> in{MemoryStream::New<byte> (as_bytes (span{Bytes64K_ ()}))};
+            size_t             n = 0;
+            while (in.ReadBlocking ()) {
+                ++n;
+            }
+            EXPECT_EQ (n, Bytes64K_ ().size ());
+        }
+        void ByteAtATime_InputStream_ ()
+        {
+            InputStream::Ptr<byte> in = MemoryStream::New<byte> (as_bytes (span{Bytes64K_ ()}));
+            size_t                 n  = 0;
+            while (in.ReadBlocking ()) {
+                ++n;
+            }
+            EXPECT_EQ (n, Bytes64K_ ().size ());
+        }
+        void FourKAtATime_istringstream_ ()
+        {
+            istringstream                        in{Bytes1M_ ()};
+            Stroika_ATTRIBUTE_INDETERMINATE char buf[4 * 1024];
+            size_t                               n = 0;
+            while (in.read (buf, sizeof (buf)), in.gcount () != 0) {
+                n += static_cast<size_t> (in.gcount ());
+            }
+            EXPECT_EQ (n, Bytes1M_ ().size ());
+        }
+        void FourKAtATime_StreamReader_ ()
+        {
+            StreamReader<byte>                   in{MemoryStream::New<byte> (as_bytes (span{Bytes1M_ ()}))};
+            Stroika_ATTRIBUTE_INDETERMINATE byte buf[4 * 1024];
+            size_t                               n = 0;
+            for (span<byte> r; not(r = in.ReadBlocking (span{buf})).empty ();) {
+                n += r.size ();
+            }
+            EXPECT_EQ (n, Bytes1M_ ().size ());
+        }
+        // lines of text of about 50 characters, the same in a wstring and as Characters
+        constexpr size_t kLines_ = 1000;
+        const wstring&   TextAsWString_ ()
+        {
+            static const wstring kText_ = [] () {
+                wstring result;
+                for (size_t i = 0; i < kLines_; ++i) {
+                    result += L"line " + to_wstring (i) + L": the quick brown fox jumps over the lazy dog\n";
+                }
+                return result;
+            }();
+            return kText_;
+        }
+        const vector<Character>& TextAsCharacters_ ()
+        {
+            static const vector<Character> kText_ (TextAsWString_ ().begin (), TextAsWString_ ().end ());
+            return kText_;
+        }
+        void LineAtATime_getline_ ()
+        {
+            wistringstream in{TextAsWString_ ()};
+            wstring        line;
+            size_t         nLines = 0;
+            while (getline (in, line)) {
+                ++nLines;
+            }
+            EXPECT_EQ (nLines, kLines_);
+        }
+        void LineAtATime_StreamReader_ ()
+        {
+            StreamReader<Character> in{MemoryStream::New<Character> (span{TextAsCharacters_ ()})};
+            size_t                  nLines = 0;
+            while (not in.ReadLine ().empty ()) {
+                ++nLines;
+            }
+            EXPECT_EQ (nLines, kLines_);
+        }
     }
 }
 
@@ -3031,6 +3145,21 @@ namespace {
                 Test_StreamBuilderStringBuildingWithExtract_<StringBuilder<>> ([] (const StringBuilder<>& w) { return w.As<String> (); });
             },
             "StringBuilder", 220000, 0.53, &failedTests);
+        /*
+         *  Reading an in-memory stream to its end (@see namespace Test_StreamReading_). The text case reads a MemoryStream<Character>,
+         *  the analog of a wistringstream: each holds its own copy of the characters.
+         *
+         *  These thresholds are provisional, as the MSVC numbers they are for are not yet seen. Each is about 1.5 times the worst
+         *  median measured on Linux (g++-16 and clang++-22 Release, six runs each), and above every run measured there.
+         */
+        Tester ("Read bytes one at a time", Test_StreamReading_::ByteAtATime_istringstream_, "istringstream::get ()",
+                Test_StreamReading_::ByteAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking ()", 5500, 1.3, &failedTests);
+        Tester ("Read bytes one at a time, without a StreamReader", Test_StreamReading_::ByteAtATime_istringstream_, "istringstream::get ()",
+                Test_StreamReading_::ByteAtATime_InputStream_, "InputStream::Ptr<byte>::ReadBlocking ()", 5500, 1.4, &failedTests);
+        Tester ("Read bytes 4K at a time", Test_StreamReading_::FourKAtATime_istringstream_, "istringstream::read ()",
+                Test_StreamReading_::FourKAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking (span)", 36000, 2.8, &failedTests);
+        Tester ("Read text a line at a time", Test_StreamReading_::LineAtATime_getline_, "getline (wistringstream)",
+                Test_StreamReading_::LineAtATime_StreamReader_, "StreamReader<Character>::ReadLine ()", 40000, 7.0, &failedTests);
         Tester ("Sequence<int> basics", Test_SequenceVectorAdditionsAndCopies_<vector<int>>, "vector<int>",
                 Test_SequenceVectorAdditionsAndCopies_<Sequence<int>>, "Sequence<int>", 125000, 1.9, &failedTests);
         /*
