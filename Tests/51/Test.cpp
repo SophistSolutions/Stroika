@@ -5,6 +5,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <cstring>
+#include <fstream>
 #include <functional>
 #include <iostream>
 #include <sstream>
@@ -13,6 +14,8 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Thread.h"
+#include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
+#include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
@@ -822,6 +825,100 @@ namespace {
         EXPECT_EQ (std::memcmp (two, "vw", 2), 0);
         EXPECT_EQ (s.SeekBlocking (eFromCurrent, -1), 2u);
         EXPECT_EQ (s.GetOffset (), 2u);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_Unseekable_ReadsUpToStart_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_Unseekable_ReadsUpToStart_"};
+        // over a stream that cannot seek, the sub-stream reads its way up to start: a few elements, and many buffers' worth
+        string text;
+        while (text.size () < 100'000) {
+            text += kABCs_;
+        }
+        for (size_t start : {size_t{20}, size_t{70'000}}) {
+            stringstream backing{text};
+            InputStream::Ptr<byte> s = InputSubStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), start, nullopt);
+            EXPECT_FALSE (s.IsSeekable ());
+            EXPECT_EQ (s.GetOffset (), 0u);
+            Memory::BLOB rest = s.ReadAll ();
+            EXPECT_EQ (rest.size (), text.size () - start) << "start=" << start;
+            EXPECT_EQ (std::memcmp (rest.data (), text.data () + start, min (rest.size (), text.size () - start)), 0) << "start=" << start;
+        }
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_StartThatCannotBeMet_Throws_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_StartThatCannotBeMet_Throws_"};
+        // refused with range_error, whether or not the stream read can seek
+        auto abcs = [] () { return MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})); };
+        // start past the end of the stream read: in memory, in a file, and one that cannot seek
+        EXPECT_THROW (InputSubStream::New<byte> (abcs (), kABCsLen_ + 1, nullopt), range_error);
+        {
+            IO::FileSystem::ScopedTmpFile f{"InputSubStream.txt"};
+            ofstream{filesystem::path{f}, ios::binary} << kABCs_;
+            EXPECT_THROW (InputSubStream::New<byte> (IO::FileSystem::FileInputStream::New (f), kABCsLen_ + 1, nullopt), range_error);
+        }
+        {
+            stringstream backing{kABCs_};
+            EXPECT_THROW (InputSubStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), kABCsLen_ + 1, nullopt), range_error);
+        }
+        // a stream that cannot seek, already read past start
+        {
+            stringstream           backing{kABCs_};
+            InputStream::Ptr<byte> unseekable = InputStreamFromStdIStream::New<byte> (backing, eNotSeekable);
+            byte                   ten[10];
+            EXPECT_EQ (unseekable.ReadAll (span{ten}).size (), 10u);
+            EXPECT_THROW (InputSubStream::New<byte> (unseekable, 5, nullopt), range_error);
+        }
+        // but a start at the stream's very end is met: the sub-stream is empty
+        EXPECT_EQ (InputSubStream::New<byte> (abcs (), kABCsLen_, nullopt).ReadAll ().size (), 0u);
+        {
+            stringstream backing{kABCs_};
+            EXPECT_EQ (
+                InputSubStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), kABCsLen_, nullopt).ReadAll ().size (), 0u);
+        }
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_EndBeforeStart_IsEmpty_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_EndBeforeStart_IsEmpty_"};
+        // an end before start - or, with no start given, before the current offset - makes an empty stream: its offset 0 is its end
+        auto                   abcs = [] () { return MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})); };
+        InputStream::Ptr<byte> s    = InputSubStream::New<byte> (abcs (), 10, 5);
+        EXPECT_EQ (s.GetOffset (), 0u);
+        EXPECT_EQ (s.RemainingLength (), 0u);
+        EXPECT_EQ (s.ReadAll ().size (), 0u);
+        EXPECT_EQ (s.SeekBlocking (0), 0u);
+        EXPECT_EQ (s.SeekBlocking (eFromEnd, 0), 0u);
+        InputStream::Ptr<byte> from10 = abcs ();
+        EXPECT_EQ (from10.SeekBlocking (10), 10u);
+        EXPECT_EQ (InputSubStream::New<byte> (from10, nullopt, 5).ReadAll ().size (), 0u);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_EndPastTheStreamsEnd_EndsWithIt_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_EndPastTheStreamsEnd_EndsWithIt_"};
+        // an end past the end of the stream read is allowed: the sub-stream ends where that stream does - a seek from its end too
+        InputStream::Ptr<byte> s = InputSubStream::New<byte> (MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})), 20, 100); // "uvwxyz"
+        EXPECT_EQ (s.RemainingLength (), 6u);
+        EXPECT_EQ (s.SeekBlocking (eFromEnd, -2), 4u);
+        byte two[2];
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 2u);
+        EXPECT_EQ (std::memcmp (two, "yz", 2), 0);
+        EXPECT_EQ (s.ReadBlocking (span{two}).size (), 0u);
+        // and reading a stream that cannot seek
+        stringstream           backing{kABCs_};
+        InputStream::Ptr<byte> u    = InputSubStream::New<byte> (InputStreamFromStdIStream::New<byte> (backing, eNotSeekable), 20, 100);
+        Memory::BLOB           rest = u.ReadAll ();
+        EXPECT_EQ (rest.size (), 6u);
+        EXPECT_EQ (std::memcmp (rest.data (), "uvwxyz", min<size_t> (rest.size (), 6)), 0);
+    }
+    GTEST_TEST (Foundation_Streams, InputSubStream_InternallySynchronized_)
+    {
+        Debug::TraceContextBumper ctx{"InputSubStream_InternallySynchronized_"};
+        // New (InternallySynchronized, ...) makes the same sub-stream, either way
+        for (Execution::InternallySynchronized sync : {Execution::eInternallySynchronized, Execution::eNotKnownInternallySynchronized}) {
+            InputStream::Ptr<byte> s = InputSubStream::New<byte> (sync, MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_})), 2, 8);
+            Memory::BLOB           all = s.ReadAll ();
+            EXPECT_EQ (all.size (), 6u);
+            EXPECT_EQ (std::memcmp (all.data (), "cdefgh", min<size_t> (all.size (), 6)), 0);
+        }
     }
 }
 

@@ -17,24 +17,28 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                 , fOffsetMine2Real_{start.value_or (realIn.GetOffset ())}
                 , fForcedEndInReal_{end}
             {
+                if (fForcedEndInReal_ and *fForcedEndInReal_ < fOffsetMine2Real_) {
+                    fForcedEndInReal_ = fOffsetMine2Real_; // an end before start makes an empty stream (@see New) - its offset 0 at its end
+                }
+                // a start realIn cannot get to throws range_error (@see New)
                 if (start) {
                     // seek up to zero point, to begin with, avoiding ambiguity about when this gets done (could be done lazily as well, but I think behavior less clear then)
                     if (fRealIn_.IsSeekable ()) {
-                        fRealIn_.SeekBlocking (Whence::eFromStart, *start);
+                        fRealIn_.SeekBlocking (Whence::eFromStart, *start); // a start past its end throws range_error (@see InputStream::Ptr::Seek)
                     }
                     else {
-                        // else read to advance, and silently ignore if already past start. That might make sense? and at any rate is well defined
+                        // else read up to start - a buffer at a time, however far that is - and drop what is read
                         SeekOffsetType realSeekOffset = realIn.GetOffset ();
-                        if (realSeekOffset < *start) {
-                            Assert (*start - realSeekOffset < sizeof (size_t)); // NYI crazy corner case
-                            Memory::StackBuffer<ELEMENT_TYPE> buf;
-                            if constexpr (is_trivially_copyable_v<ELEMENT_TYPE>) {
-                                buf.resize_uninitialized (static_cast<size_t> (*start - realSeekOffset));
+                        if (realSeekOffset > *start) [[unlikely]] {
+                            Execution::Throw (range_error{"InputSubStream: the stream it reads cannot seek, and is already past start"});
+                        }
+                        Stroika_ATTRIBUTE_INDETERMINATE ELEMENT_TYPE buf[Memory::StackBufferSupport::DefaultInlineSize<ELEMENT_TYPE> ()];
+                        for (SeekOffsetType toSkip = *start - realSeekOffset; toSkip > 0;) {
+                            size_t n = realIn.ReadAll (span{buf}.first (static_cast<size_t> (min<SeekOffsetType> (toSkip, size (buf))))).size ();
+                            if (n == 0) [[unlikely]] {
+                                Execution::Throw (range_error{"InputSubStream: start past the end of the stream it reads"});
                             }
-                            else {
-                                buf.resize (static_cast<size_t> (*start - realSeekOffset));
-                            }
-                            (void)realIn.ReadAll (span{buf}); // read exactly that many elements, and drop them on the floor
+                            toSkip -= n;
                         }
                     }
                 }
@@ -83,7 +87,12 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                         break;
                     case eFromEnd:
                         if (fForcedEndInReal_) {
-                            effectiveRealTarget = static_cast<SignedSeekOffsetType> (*fForcedEndInReal_) + offset;
+                            // the end given - or the real stream's end, where it knows its length, and that comes first
+                            SeekOffsetType myEndInReal = *fForcedEndInReal_;
+                            if (optional<SeekOffsetType> realRemaining = fRealIn_.RemainingLength ()) {
+                                myEndInReal = min (myEndInReal, fRealIn_.GetOffset () + *realRemaining);
+                            }
+                            effectiveRealTarget = static_cast<SignedSeekOffsetType> (myEndInReal) + offset;
                         }
                         else {
                             // without a forced end, the end of the real stream is ours - and a Seek that throws leaves its offset alone
@@ -192,7 +201,10 @@ namespace Stroika::Foundation::Streams::InputSubStream {
             case Execution::eInternallySynchronized:
                 return InternallySynchronizedInputStream::New<Private_::Rep_<ELEMENT_TYPE>> ({}, realIn, start, end);
             case Execution::eNotKnownInternallySynchronized:
-                return New<ELEMENT_TYPE> (start, end);
+                return New<ELEMENT_TYPE> (realIn, start, end);
+            default:
+                RequireNotReached ();
+                return Ptr<ELEMENT_TYPE>{};
         }
     }
 
