@@ -64,11 +64,14 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         bool _fAtEndOfZLibStream_{false}; // zlib reported Z_STREAM_END: at EOF, whatever bytes follow in the source are left unread
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
-        bool _fDecompressing_; // when true, the source ending before zlib reports Z_STREAM_END is an error (truncated input)
+        bool _fDecompressing_;      // when true, the source ending before zlib reports Z_STREAM_END is an error (truncated input)
+        bool _fCombineMembers_;     // when true, a gzip member ending is followed by the next member, if the bytes after it start one
+        bool _fMemberEnded_{false}; // a gzip member ended, and whether another follows is not yet decided
 
-        BaseRep_ (const Streams::InputStream::Ptr<byte>& in, bool decompressing)
+        BaseRep_ (const Streams::InputStream::Ptr<byte>& in, bool decompressing, bool combineMembers = false)
             : fInStream_{in}
             , _fDecompressing_{decompressing}
+            , _fCombineMembers_{combineMembers}
         {
         }
         virtual ~BaseRep_ () = default;
@@ -106,6 +109,38 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 fZStream_.avail_in = 0;
             }
         }
+        // A gzip member ended: see if the bytes after it start another (1f 8b). If so zlib goes on with it, else the stream ends there,
+        // leaving the bytes (a seekable source is sought back over them). Returns false if it would block (eDontBlock) - call again.
+        bool DecideNextMember_ (NoDataAvailableHandling blockFlag)
+        {
+            Assert (_fMemberEnded_ and not _fAtEndOfZLibStream_);
+            if (fZStream_.avail_in < 2) {
+                // gather at least 2 bytes into the start of fInBuf_, keeping what zlib has not consumed
+                if (fZStream_.avail_in != 0 and fZStream_.next_in != reinterpret_cast<Bytef*> (begin (fInBuf_))) {
+                    ::memmove (begin (fInBuf_), fZStream_.next_in, fZStream_.avail_in);
+                }
+                fZStream_.next_in = reinterpret_cast<Bytef*> (begin (fInBuf_));
+                while (fZStream_.avail_in < 2) {
+                    if (blockFlag == NoDataAvailableHandling::eDontBlock and fInStream_.AvailableToRead () == nullopt) {
+                        return false;
+                    }
+                    size_t n = fInStream_.ReadBlocking (span{fInBuf_}.subspan (fZStream_.avail_in)).size ();
+                    if (n == 0) {
+                        break; // source at EOF
+                    }
+                    fZStream_.avail_in += static_cast<uInt> (n);
+                }
+            }
+            _fMemberEnded_ = false;
+            if (fZStream_.avail_in >= 2 and fZStream_.next_in[0] == 0x1f and fZStream_.next_in[1] == 0x8b) {
+                ThrowIfZLibErr_ (::inflateReset (&fZStream_));
+            }
+            else {
+                _fAtEndOfZLibStream_ = true;
+                GiveBackUnconsumedInput_ ();
+            }
+            return true;
+        }
         // return number of bytes definitely copied into intoBuffer, else nullopt on would-block
         template <invocable<bool> PROCESS>
         optional<size_t> PullEnufForDeflate1Byte_ (NoDataAvailableHandling blockFlag, span<byte> intoBuffer, PROCESS processInputZLibFunction)
@@ -116,6 +151,14 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 return 0;
             }
         Again:
+            if (_fMemberEnded_) {
+                if (not DecideNextMember_ (blockFlag)) {
+                    return nullopt;
+                }
+                if (_fAtEndOfZLibStream_) {
+                    return 0;
+                }
+            }
             if (blockFlag == NoDataAvailableHandling::eDontBlock and fZStream_.avail_in == 0 and fInStream_.AvailableToRead () == nullopt) {
                 // if non-blocking call, no data pre-available in zstream, and nothing in upstream, NoDataAvailable!
                 // note MAY not be enuf in zbuf to read a full byte of output, but OK - will come back here
@@ -137,8 +180,13 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                 case Z_OK:
                     break;
                 case Z_STREAM_END:
-                    _fAtEndOfZLibStream_ = true;
-                    GiveBackUnconsumedInput_ ();
+                    if (_fCombineMembers_) {
+                        _fMemberEnded_ = true;
+                    }
+                    else {
+                        _fAtEndOfZLibStream_ = true;
+                        GiveBackUnconsumedInput_ ();
+                    }
                     break;
                 case Z_BUF_ERROR:
                     if (_fDecompressing_ and isAtSrcEOF) {
@@ -150,6 +198,9 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             }
             ptrdiff_t pulledOut = outBufSize - fZStream_.avail_out;
             Assert (pulledOut <= outBufSize);
+            if (pulledOut == 0 and _fMemberEnded_) {
+                goto Again; // nothing produced by that member's end: decide now about the next
+            }
             if (pulledOut == 0 and not isAtSrcEOF and not _fAtEndOfZLibStream_) {
                 goto Again;
             }
@@ -259,8 +310,8 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         }
     };
     struct InflateRep_ final : BaseRep_, Memory::UseBlockAllocationIfAppropriate<InflateRep_> {
-        InflateRep_ (const Streams::InputStream::Ptr<byte>& in, bool gzip)
-            : BaseRep_{in, true}
+        InflateRep_ (const Streams::InputStream::Ptr<byte>& in, bool gzip, bool combineMembers)
+            : BaseRep_{in, true, combineMembers}
         {
             // see http://zlib.net/manual.html  for meaning of params and http://www.lemoda.net/c/zlib-open-read/ for example
             constexpr int windowBits       = 15;

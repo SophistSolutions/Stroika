@@ -264,6 +264,10 @@ namespace {
         Streams::InputStream::Ptr<byte> fInStream_;       // the provided input stream (need not be seekable)
         bool                            fInAtEOF_{false}; // fInStream_ has returned an empty span (EOF)
         bool                            fInFrame_{false}; // ZStd has started a frame it has not yet finished
+        bool fCombineParts_;            // read every part (frame); else end after the first part (skippable frames, then one data frame)
+        bool fAtEnd_{false};            // the stream ended before the source did: what follows its last frame is left in the source
+        bool fFramesSeen_{false};       // a frame has been read to its end
+        bool fFrameIsSkippable_{false}; // the frame ZStd is in (or last was) a skippable frame: metadata, no data
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{Memory::eUninitialized, ::ZSTD_DStreamInSize ()}; // used to cache extra input (compressed) bytes not yet proceessed
         span<byte> fRawUnprocessedInputBytes_{}; // empty or subspan of fInputBuf_
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fOutBuf_{
@@ -276,8 +280,9 @@ namespace {
     public:
         DecompressingByteStreamRep_ ()                                   = delete;
         DecompressingByteStreamRep_ (const DecompressingByteStreamRep_&) = delete;
-        DecompressingByteStreamRep_ (const Streams::InputStream::Ptr<byte>& in)
+        DecompressingByteStreamRep_ (const Streams::InputStream::Ptr<byte>& in, bool combineParts)
             : fInStream_{in}
+            , fCombineParts_{combineParts}
         {
             Execution::ThrowIfNull (fCtx_ = ::ZSTD_createDCtx ());
         }
@@ -319,7 +324,7 @@ namespace {
                 }
                 FillOutputBufCache_ (NoDataAvailableHandling::eDontBlock); // pull and process what we can without blocking
                 if (fOutputBufCache_.empty ()) {
-                    if (fInAtEOF_) {
+                    if (fInAtEOF_ or fAtEnd_) {
                         return 0;
                     }
                     return nullopt;
@@ -354,7 +359,7 @@ namespace {
                     if (blockFlag == NoDataAvailableHandling::eBlockIfNoDataAvailable) {
                         return span<byte>{};
                     }
-                    if (fInAtEOF_) {
+                    if (fInAtEOF_ or fAtEnd_) {
                         return span<byte>{};
                     }
                     return Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}; // the error only means 'would block'
@@ -363,6 +368,15 @@ namespace {
         }
 
     private:
+        // The stream ended inside fInputBuf_: leave a seekable source just after the last frame. An unseekable source cannot take
+        // them back, so it is left somewhere past the end (see Compression/Common.h).
+        void GiveBackUnconsumedInput_ ()
+        {
+            if (not fRawUnprocessedInputBytes_.empty () and fInStream_.IsSeekable ()) {
+                fInStream_.SeekBlocking (Whence::eFromCurrent, -static_cast<SignedSeekOffsetType> (fRawUnprocessedInputBytes_.size ()));
+            }
+            fRawUnprocessedInputBytes_ = {};
+        }
         struct DecompressResult_ {
             size_t fConsumedInputBytes_{};
             size_t fProducedOutputBytes_{};
@@ -379,6 +393,9 @@ namespace {
         void FillOutputBufCache_ (NoDataAvailableHandling blockFlag)
         {
             while (true) {
+                if (fAtEnd_) {
+                    return;
+                }
                 // Combine existing fInputBuf_ cached data with a bit more we try to read, so we pass as big a chunk as possible to ZStd lib
                 // Slide any unprocessed bytes to the start of fInputBuf_, so the Read below appends after them without overwriting them
                 if (not fRawUnprocessedInputBytes_.empty () and fRawUnprocessedInputBytes_.data () != fInputBuf_.data ()) {
@@ -387,7 +404,8 @@ namespace {
                     fRawUnprocessedInputBytes_ = span{fInputBuf_}.first (fRawUnprocessedInputBytes_.size ());
                 }
                 // Read argument windows into fInputBuf_, just after any bytes already read
-                if (fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
+                // (a frame start needs 4 bytes, to see its magic number; otherwise read only when ZStd has no input left)
+                if (fRawUnprocessedInputBytes_.size () < (fInFrame_ ? 1 : 4) and fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
                     if (auto n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
                         if (n->empty ()) {
                             fInAtEOF_ = true; // an empty span (as opposed to would-block) means the source is at EOF
@@ -403,10 +421,42 @@ namespace {
                     return; // all we can do... either at EOF, or no more non-blocking data available
                 }
                 else {
+                    if (not fInFrame_) {
+                        // at the start of a frame: see its magic number (the source ending leaves fewer than 4 bytes)
+                        if (fRawUnprocessedInputBytes_.size () < 4 and not fInAtEOF_) {
+                            if (blockFlag == NoDataAvailableHandling::eDontBlock) {
+                                return;
+                            }
+                            continue;
+                        }
+                        optional<uint32_t> magic;
+                        if (fRawUnprocessedInputBytes_.size () >= 4) {
+                            magic = static_cast<uint32_t> (fRawUnprocessedInputBytes_[0]) |
+                                    static_cast<uint32_t> (fRawUnprocessedInputBytes_[1]) << 8 |
+                                    static_cast<uint32_t> (fRawUnprocessedInputBytes_[2]) << 16 |
+                                    static_cast<uint32_t> (fRawUnprocessedInputBytes_[3]) << 24;
+                        }
+                        bool isSkippable = magic.has_value () and (*magic & ZSTD_MAGIC_SKIPPABLE_MASK) == ZSTD_MAGIC_SKIPPABLE_START;
+                        // The first frame must be one (else ZStd rejects the data). Otherwise, combining, bytes that start no frame
+                        // are not ours: the stream ends before them.
+                        if (fCombineParts_ and fFramesSeen_ and not(isSkippable or magic == ZSTD_MAGICNUMBER)) {
+                            fAtEnd_ = true;
+                            GiveBackUnconsumedInput_ ();
+                            return;
+                        }
+                        fFrameIsSkippable_ = isSkippable;
+                    }
                     // Now if we have any input bytes to decompress (or, at EOF inside a frame, to flush what ZStd still holds)
                     DecompressResult_ decompressResults = DoZStd_Decompress_ (fCtx_, fRawUnprocessedInputBytes_, span{fOutBuf_});
                     fRawUnprocessedInputBytes_          = fRawUnprocessedInputBytes_.subspan (decompressResults.fConsumedInputBytes_);
                     fInFrame_                           = decompressResults.fRemaining != 0;
+                    if (not fInFrame_) {
+                        fFramesSeen_ = true;
+                        if (not fCombineParts_ and not fFrameIsSkippable_) {
+                            fAtEnd_ = true; // the part's data frame is done: read no further
+                            GiveBackUnconsumedInput_ ();
+                        }
+                    }
 
                     // if anything produced, adjust cache(s) and return it
                     if (decompressResults.fProducedOutputBytes_ > 0) {
@@ -453,10 +503,15 @@ Compression::Ptr ZStd::Decompress::New ([[maybe_unused]] const ZStd::Decompress:
 {
 #if qStroika_HasComponent_zstd
     struct MyRep_ final : IRep, public Memory::UseBlockAllocationIfAppropriate<MyRep_> {
+        ZStd::Decompress::Options               fOptions_;
         shared_ptr<DecompressingByteStreamRep_> fDelegate2;
-        virtual InputStream::Ptr<byte>          Transform (const InputStream::Ptr<byte>& src)
+        MyRep_ (const ZStd::Decompress::Options& o)
+            : fOptions_{o}
         {
-            fDelegate2 = Memory::MakeSharedPtr<DecompressingByteStreamRep_> (src);
+        }
+        virtual InputStream::Ptr<byte> Transform (const InputStream::Ptr<byte>& src)
+        {
+            fDelegate2 = Memory::MakeSharedPtr<DecompressingByteStreamRep_> (src, fOptions_.fCombineParts);
             return InputStream::Ptr<byte>{fDelegate2};
         }
         virtual optional<Compression::Stats> GetStats () const
@@ -464,7 +519,7 @@ Compression::Ptr ZStd::Decompress::New ([[maybe_unused]] const ZStd::Decompress:
             return nullopt;
         }
     };
-    return Compression::Ptr{Memory::MakeSharedPtr<MyRep_> ()};
+    return Compression::Ptr{Memory::MakeSharedPtr<MyRep_> (o)};
 #else
     Execution::Throw (kNotSuppExcept_);
 #endif

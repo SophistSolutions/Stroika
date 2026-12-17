@@ -2734,9 +2734,22 @@ namespace {
             GTEST_SKIP () << "GZip not built in";
         }
         else {
-            CheckSourceLeftAfterCompressedData_ (
-                [] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
-                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::GZip::Decompress::New ().Transform (in); });
+            CheckSourceLeftAfterCompressedData_ ([] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                                                 [] (const Streams::InputStream::Ptr<byte>& in) {
+                                                     return Compression::GZip::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                                                 });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_ZStd_SourceLeftAfterCompressedData_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        else {
+            CheckSourceLeftAfterCompressedData_ ([] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                                                 [] (const Streams::InputStream::Ptr<byte>& in) {
+                                                     return Compression::ZStd::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                                                 });
         }
     }
 }
@@ -2764,10 +2777,139 @@ namespace {
                                   [] (const Memory::BLOB& b) { return Compression::GZip::Decompress::New ().Transform (b); });
         }
         if constexpr (Compression::ZStd::kSupported) {
-            // ZStd reads concatenated frames as one stream, so both frames' data come back
+            // ZStd reads concatenated frames as one stream (by default), so both frames' data come back
             Memory::BLOB frame1 = Compression::ZStd::Compress::New ().Transform (original);
             Memory::BLOB frame2 = Compression::ZStd::Compress::New ().Transform (original + original);
             EXPECT_EQ (Compression::ZStd::Decompress::New ().Transform (frame1 + frame2), original + original + original);
+        }
+    }
+}
+
+namespace {
+    // By default (Decompress::Options::fCombineParts) every part (gzip member, zstd frame) is read, and the stream ends where the
+    // source does, or at bytes that start no part, which are left in the source
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckCombineParts_ (COMPRESS compress, DECOMPRESS decompress)
+    {
+        vector<byte> bytes (40 * 1024);
+        for (size_t i = 0; i < bytes.size (); ++i) {
+            bytes[i] = static_cast<byte> ((i * 7 + i / 13) % 251);
+        }
+        const Memory::BLOB first  = Memory::BLOB{bytes};
+        const Memory::BLOB second = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        const Memory::BLOB c1     = compress (first);
+        const Memory::BLOB c2     = compress (second);
+        const Memory::BLOB extra  = Memory::BLOB::FromHex ("585a59");
+
+        EXPECT_EQ (decompress (c1 + c2), first + second);
+        EXPECT_THROW (decompress (c1 + c2 + extra), DataExchange::BadFormatException);
+
+        // seekable: both parts, and the source is left just after them
+        Streams::InputStream::Ptr<byte> src = Streams::MemoryStream::New<byte> (c1 + c2 + extra);
+        EXPECT_EQ (ReadAllBlocking_ (decompress (src)), first + second);
+        EXPECT_EQ (src.GetOffset (), c1.size () + c2.size ());
+        EXPECT_EQ (src.ReadAll (), extra);
+
+        // unseekable
+        Streams::InputStream::Ptr<byte> unseekable =
+            Streams::BufferedInputStream::New<byte> (Streams::MemoryStream::New<byte> (c1 + c2), Streams::SeekableFlag::eNotSeekable);
+        EXPECT_FALSE (unseekable.IsSeekable ());
+        EXPECT_EQ (ReadAllBlocking_ (decompress (unseekable)), first + second);
+
+        // not blocking
+        for (const Memory::BLOB& all : {c1 + c2, c1 + c2 + extra}) {
+            Streams::InputStream::Ptr<byte> in = decompress (Streams::MemoryStream::New<byte> (all));
+            Memory::BLOB                    got;
+            bool                            atEOF = false;
+            for (int i = 0; i < 100000 and not atEOF; ++i) {
+                byte buf[1024];
+                auto s = in.Read (span{buf}, NoDataAvailableHandling::eDontBlock);
+                if (s.has_value ()) {
+                    if (s->empty ()) {
+                        atEOF = true;
+                    }
+                    got = got + Memory::BLOB{*s};
+                }
+            }
+            EXPECT_TRUE (atEOF);
+            EXPECT_EQ (got, first + second);
+        }
+    }
+    // Without fCombineParts each Transform reads one part, from a seekable source: a loop gives a BLOB per part
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckNotCombineParts_ (COMPRESS compress, DECOMPRESS decompressOnePart)
+    {
+        const Memory::BLOB data[] = {Memory::BLOB::FromHex ("aa1234abcd01010102030405"), Memory::BLOB::FromHex ("0102"),
+                                     Memory::BLOB::FromHex ("ffeeddccbbaa99")};
+        Streams::InputStream::Ptr<byte> src = Streams::MemoryStream::New<byte> (compress (data[0]) + compress (data[1]) + compress (data[2]));
+        vector<Memory::BLOB> parts;
+        while (not src.IsAtEOF ()) {
+            parts.push_back (decompressOnePart (src).ReadAll ());
+        }
+        EXPECT_EQ (parts.size (), 3u);
+        if (parts.size () == 3) {
+            EXPECT_EQ (parts[0], data[0]);
+            EXPECT_EQ (parts[1], data[1]);
+            EXPECT_EQ (parts[2], data[2]);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_GZip_CombineParts_)
+    {
+        if constexpr (not Compression::GZip::kSupported) {
+            GTEST_SKIP () << "GZip not built in";
+        }
+        else {
+            CheckCombineParts_ ([] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                                [] (const auto& in) { return Compression::GZip::Decompress::New ().Transform (in); });
+            CheckNotCombineParts_ ([] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                                   [] (const Streams::InputStream::Ptr<byte>& in) {
+                                       return Compression::GZip::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                                   });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_ZStd_CombineParts_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        else {
+            CheckCombineParts_ ([] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                                [] (const auto& in) { return Compression::ZStd::Decompress::New ().Transform (in); });
+            CheckNotCombineParts_ ([] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                                   [] (const Streams::InputStream::Ptr<byte>& in) {
+                                       return Compression::ZStd::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                                   });
+        }
+    }
+    // A zstd skippable frame (metadata, no data) is read with the frame after it
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_ZStd_SkippableFrames_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        else {
+            const Memory::BLOB skippable = Memory::BLOB::FromHex ("502a4d1803000000010203");
+            const Memory::BLOB first     = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+            const Memory::BLOB second    = Memory::BLOB::FromHex ("0102");
+            const Memory::BLOB c1        = Compression::ZStd::Compress::New ().Transform (first);
+            const Memory::BLOB c2        = Compression::ZStd::Compress::New ().Transform (second);
+            const Memory::BLOB all       = skippable + c1 + skippable + c2;
+
+            EXPECT_EQ (Compression::ZStd::Decompress::New ().Transform (all), first + second);
+
+            Streams::InputStream::Ptr<byte> src = Streams::MemoryStream::New<byte> (all);
+            vector<Memory::BLOB>            parts;
+            while (not src.IsAtEOF ()) {
+                parts.push_back (Compression::ZStd::Decompress::New ({{.fCombineParts = false}}).Transform (src).ReadAll ());
+            }
+            EXPECT_EQ (parts.size (), 2u);
+            if (parts.size () == 2) {
+                EXPECT_EQ (parts[0], first);
+                EXPECT_EQ (parts[1], second);
+            }
         }
     }
 }

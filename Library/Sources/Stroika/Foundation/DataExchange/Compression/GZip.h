@@ -39,9 +39,9 @@ namespace Stroika::Foundation::DataExchange::Compression::GZip {
      * 
      *  \note if not kSupported, these 'New ()' functions just throw FeatureNotSupportedException{}
      *
-     *  \note A Decompress stream ends where the compressed data ends (the end of the first member) - it reads no further. Read
-     *        to its end, it leaves a SEEKABLE source just after the compressed data, so what follows can be read from the source
-     *        (a second gzip member, say).
+     *  \note A Decompress stream reads each gzip member, one after another, as gunzip does - or only the first, without
+     *        fCombineParts (@see Compression::Decompress::Options::fCombineParts). Read to its end, it leaves a SEEKABLE source
+     *        just after the compressed data, so what follows can be read from the source.
      *        An unseekable source cannot be given back what the decompressor read ahead: it is left somewhere past the end. To read on
      *        from exactly there, pass a seekable source - Streams::ToSeekableInputStream::New (in), or
      *        Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
@@ -55,9 +55,9 @@ namespace Stroika::Foundation::DataExchange::Compression::GZip {
         Ptr New (const Options& o = {});
     }
     namespace Decompress {
-        struct Options : Compression::Compress::Options {
+        struct Options : Compression::Decompress::Options {
             // NYI (see https://stackoverflow.com/questions/72499500/whats-special-about-deflateinit2-that-prevents-deflatesetheader-be-used-with-de)
-            optional<Memory::BLOB> fDictionary;
+            optional<Memory::BLOB> fDictionary{};
         };
         Ptr New (const Options& o = {});
     }

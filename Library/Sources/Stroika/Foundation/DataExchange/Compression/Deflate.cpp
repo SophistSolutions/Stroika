@@ -70,7 +70,7 @@ Compression::Ptr Deflate::Decompress::New ([[maybe_unused]] const Deflate::Decom
         shared_ptr<Private_::InflateRep_> fDelegate2;
         virtual InputStream::Ptr<byte>    Transform (const InputStream::Ptr<byte>& src)
         {
-            fDelegate2 = MakeSharedPtr<Private_::InflateRep_> (src, false);
+            fDelegate2 = MakeSharedPtr<Private_::InflateRep_> (src, false, false);
             return InputStream::Ptr<byte>{fDelegate2};
         }
         virtual optional<Compression::Stats> GetStats () const

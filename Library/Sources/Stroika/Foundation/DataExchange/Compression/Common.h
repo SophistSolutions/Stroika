@@ -72,15 +72,26 @@ namespace Stroika::Foundation::DataExchange::Compression {
         /**
          *  \brief Transform (InputStream) returns a stream of the transformed data.
          *
-         *  A DECOMPRESSING stream ends where the compressed data ends (for GZip, at the end of the first member) - it does not
-         *  look at what follows. If the source is seekable, the stream leaves it just after the compressed data once read to its
-         *  end, so a caller can go on to read what follows (a second gzip member, say). An unseekable source cannot be given
-         *  bytes back: it is left somewhere past the end of the compressed data. To read on from exactly there, pass a seekable
-         *  source - Streams::ToSeekableInputStream::New (in), or
-         *  Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
+         *  A DECOMPRESSING stream ends where the compressed data ends: after its last part - or its first, without
+         *  Decompress::Options::fCombineParts. If the source is seekable, the stream leaves it just after the compressed data
+         *  once read to its end, so a caller can go on to read what follows. An unseekable source cannot be given bytes back:
+         *  it is left somewhere past the end of the compressed data. To read on from exactly there, pass a seekable source -
+         *  Streams::ToSeekableInputStream::New (in), or Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
          *
          *  Transform (BLOB) transforms a whole buffer, and throws DataExchange::BadFormatException if bytes follow the end of the
-         *  compressed data (a decompressor of concatenated frames, as ZStd, takes them all as its data).
+         *  compressed data.
+         *
+         *  \par Example Usage - a whole .gz file, however many parts it has
+         *      \code
+         *          BLOB log = GZip::Decompress::New ().Transform (IO::FileSystem::FileInputStream::New ("app.log.gz")).ReadAll ();
+         *      \endcode
+         *
+         *  \par Example Usage - separately compressed things, one after another: one BLOB each (in seekable)
+         *      \code
+         *          while (not in.IsAtEOF ()) {
+         *              BLOB thing = GZip::Decompress::New ({{.fCombineParts = false}}).Transform (in).ReadAll ();
+         *          }
+         *      \endcode
          */
         nonvirtual InputStream::Ptr<byte> Transform (const InputStream::Ptr<byte>& src);
         nonvirtual BLOB                   Transform (const BLOB& src); ///< \brief whole buffer; throws if bytes follow the data
@@ -102,8 +113,32 @@ namespace Stroika::Foundation::DataExchange::Compression {
     }
     namespace Decompress {
         /**
+         *  Each format's Decompress::Options derives from this one; to set its fields with designated initializers, give them
+         *  their own level of braces: GZip::Decompress::New ({{.fCombineParts = false}}).
          */
-        struct Options {};
+        struct Options {
+            /**
+             *  \brief Read each part of the compressed data - gzip's members, zstd's frames - into one stream, as gunzip does;
+             *         else end the stream with the first part.
+             *
+             *  A gzip file is a series of members (RFC 1952), a zstd file a series of frames (RFC 8878), so 'cat a.gz b.gz' makes
+             *  one gzip file, which decompresses to a's data, then b's. A part follows the one before it directly. With
+             *  fCombineParts, the stream goes on into a part that follows, and ends where the source does, or at bytes that do not
+             *  start another part of its format, which it leaves in the source (@see Ptr::Transform).
+             *
+             *  Set it false where each part is a separate thing - read them one Transform each (@see Ptr::Transform's example).
+             *
+             *  Pitfalls of fCombineParts:
+             *      o   Junk after the last part that happens to start as a part would (gzip's 2 bytes 1f 8b, zstd's 4) is read
+             *          as one: the stream throws, after returning all of the real data.
+             *      o   It reads past the last part, to see if another follows: from a source that does not end (a socket kept
+             *          open), the stream ends only when more bytes arrive, or the source ends.
+             *
+             *  A zstd skippable frame (metadata, no data) is no part of its own: it is read with the frame after it. Deflate's
+             *  data (RFC 1950) is a single part, so this changes nothing there.
+             */
+            bool fCombineParts{true};
+        };
     }
 
 }

@@ -65,10 +65,15 @@ Compression::Ptr GZip::Decompress::New ([[maybe_unused]] const GZip::Decompress:
 {
 #if qStroika_HasComponent_zlib
     struct MyRep_ final : IRep, public Memory::UseBlockAllocationIfAppropriate<MyRep_> {
-        shared_ptr<InflateRep_>        fDelegate2;
+        GZip::Decompress::Options fOptions_;
+        shared_ptr<InflateRep_>   fDelegate2;
+        MyRep_ (const GZip::Decompress::Options& o)
+            : fOptions_{o}
+        {
+        }
         virtual InputStream::Ptr<byte> Transform (const InputStream::Ptr<byte>& src)
         {
-            fDelegate2 = Memory::MakeSharedPtr<InflateRep_> (src, true);
+            fDelegate2 = Memory::MakeSharedPtr<InflateRep_> (src, true, fOptions_.fCombineParts);
             return InputStream::Ptr<byte>{fDelegate2};
         }
         virtual optional<Compression::Stats> GetStats () const
@@ -76,7 +81,7 @@ Compression::Ptr GZip::Decompress::New ([[maybe_unused]] const GZip::Decompress:
             return nullopt;
         }
     };
-    return Compression::Ptr{Memory::MakeSharedPtr<MyRep_> ()};
+    return Compression::Ptr{Memory::MakeSharedPtr<MyRep_> (o)};
 #else
     Execution::Throw (kNotSuppExcept_);
 #endif

@@ -74,30 +74,30 @@ namespace Stroika::Foundation::DataExchange::Compression::ZStd {
     }
     namespace Decompress {
         /**
-         * @brief  As of Stroika v3.0d22 - options ignored
+         * @brief  As of Stroika v3.0d26 - only fCombineParts is used; the rest are ignored
          */
-        struct Options : Compression::Compress::Options {
+        struct Options : Compression::Decompress::Options {
             /**
              * @brief  defaults to ZSTD_DStreamInSize
              */
-            optional<size_t> fInBufSize;
+            optional<size_t> fInBufSize{};
 
             /**
              * @brief  defaults to ZSTD_DStreamOutSize
              */
-            optional<size_t> fOutBufSize;
+            optional<size_t> fOutBufSize{};
 
             /**
              */
-            optional<Memory::BLOB> fDictionary;
+            optional<Memory::BLOB> fDictionary{};
 
             /**
              */
-            optional<size_t> fMaxMemory;
+            optional<size_t> fMaxMemory{};
 
             /**
              */
-            optional<unsigned int> fThreads;
+            optional<unsigned int> fThreads{};
         };
         Ptr New (const Options& o = {});
     }
