@@ -221,7 +221,6 @@ namespace Stroika::Foundation::Streams::OutputStream {
     public:
         /**
          *  Put the output stream in a state where it cannot be written to anymore.
-         *  If argument 'reset' is true, this also clears the smart pointer (calls Stream<>::reset()).
          *
          *  It is generally unneeded to ever call Close () - as streams are closed automatically when the final
          *  reference to them is released (shared_ptr).
