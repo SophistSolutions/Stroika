@@ -24,11 +24,12 @@ ARG VS_18_9_1=https://download.visualstudio.microsoft.com/download/pr/7834fc97-5
 ARG VS_18_10_3=https://download.visualstudio.microsoft.com/download/pr/e5f740e0-92f9-49d7-ab3b-5d17b84108fd/283d526008bf3ac56ec2c6aeb3102b8ca68b9af75643c8f5d0ee58060a1886bb/vs_BuildTools.exe
 ARG VS_18_11_0=https://download.visualstudio.microsoft.com/download/pr/4ee8a2e7-bc71-435a-8180-6703ab4d2017/89341fb2edf12ef29977078fdc72a9e47767ce6895cc297f274bc4a379db4c71/vs_BuildTools.exe
 ARG VS_18_12_1=https://download.visualstudio.microsoft.com/download/pr/646c5a89-4d3a-4f43-985e-9c4c6771f304/6a3058c089e2564cac188178cf918d4cca106ea007f04c9f8bc52d7f5d7fe20f/vs_BuildTools.exe
+ARG VS_18_13_2=https://download.visualstudio.microsoft.com/download/pr/9c7f87fc-cb71-46b9-8031-d25fdb20ff5a/d21268058d4c823964e42a1dd475b60df473f95ea2a0d4bcdb71b47311c2ab91/vs_BuildTools.exe
 
 # $ProgressPreference = 'SilentlyContinue': Windows PowerShell's progress display slows Invoke-WebRequest many times
 # over, and docker build never shows it.
 SHELL ["powershell"]
-RUN $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest "$env:VS_18_12_1" \
+RUN $ProgressPreference = 'SilentlyContinue'; Invoke-WebRequest "$env:VS_18_13_2" \
     -OutFile "$env:TEMP\vs_buildtools.exe" -UseBasicParsing
 
 #
