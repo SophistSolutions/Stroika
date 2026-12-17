@@ -1488,17 +1488,12 @@ namespace {
                     d.Add (kID, *given);
                 }
                 IDType id = c.Add (d);
-                // each ID checked as it is added - the rows below need the ID given, or IDs in the order added - and a failure
-                // reports all that decided it, so it says which step went wrong; it stops the test, as every ID row would fail
-                auto whatDecidedIt = [&] () {
-                    return "Add returned {} for {} (ContainsKey (kID): {}); GetOptions ().fAddAllowsExternallySpecifiedIDs: {} before the Adds, {} now"_f(
-                        id, Characters::ToString (d), d.ContainsKey (kID), givesIDs, p.GetOptions ().fAddAllowsExternallySpecifiedIDs);
-                };
+                // the rows below need the ID given, or IDs in the order added
                 if (given) {
-                    ASSERT_EQ (id, *given) << whatDecidedIt ();
+                    ASSERT_EQ (id, *given);
                 }
                 if (lastID) {
-                    ASSERT_LT (*lastID, id) << whatDecidedIt ();
+                    ASSERT_LT (*lastID, id);
                 }
                 lastID = id;
                 idOf.Add (d.LookupValue ("name"sv).As<String> (), id);
