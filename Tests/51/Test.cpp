@@ -1943,10 +1943,15 @@ namespace {
         {
             StreamReader<byte> r{source};
             EXPECT_TRUE (r.GetOptions ().fSynchronizeToUnderlyingStream);
+            EXPECT_EQ (r.GetOptions ().fLookBack, optional<size_t>{1024});
         }
         {
             StreamReader<byte> r{source, kNoSync_};
             EXPECT_FALSE (r.GetOptions ().fSynchronizeToUnderlyingStream);
+        }
+        {
+            StreamReader<byte> r{source, StreamReaderSupport::Options{.fLookBack = nullopt}};
+            EXPECT_FALSE (r.GetOptions ().fLookBack.has_value ());
         }
     }
     GTEST_TEST (Foundation_Streams, StreamReader_DefaultOptions_PutsSeekableStreamBackAtTheReadersOffset_)
@@ -2133,6 +2138,222 @@ namespace {
             EXPECT_EQ (r.ReadBlocking (), optional<Character>{Character{'y'}});
             EXPECT_EQ (r.ReadLine (), "z");
         }
+    }
+}
+
+namespace {
+    // bytes 0, 1, ... 250, 0, 1, ...: what is at an offset says where it came from
+    vector<byte> MakeCountingBytes_ (size_t n)
+    {
+        vector<byte> data (n);
+        for (size_t i = 0; i < n; ++i) {
+            data[i] = static_cast<byte> (i % 251);
+        }
+        return data;
+    }
+    // reads exactly into.size () elements (a read can return fewer than asked); false if the stream ends first
+    template <typename READER>
+    bool ReadExactly_ (READER& r, span<byte> into)
+    {
+        for (size_t got = 0; got < into.size ();) {
+            size_t n = r.ReadBlocking (into.subspan (got)).size ();
+            if (n == 0) {
+                return false;
+            }
+            got += n;
+        }
+        return true;
+    }
+
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_SeekPastTheEndOfALongStream_ReadsOnFromWhereItWas_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_SeekPastTheEndOfALongStream_ReadsOnFromWhereItWas_"};
+        // the seek reads the whole stream on the way to its end - far more than the reader keeps behind its offset
+        const vector<byte> data = MakeCountingBytes_ (1000 * 1000);
+        StreamReader<byte> r{MakeUnseekableBytes_ (span<const byte>{data}), kNoSync_};
+        byte               ten[10];
+        ASSERT_TRUE (ReadExactly_ (r, span{ten}));
+        EXPECT_THROW ((void)r.SeekBlocking (data.size () + 1), range_error);
+        EXPECT_EQ (r.GetOffset (), 10u);
+        vector<byte> rest (data.size () - 10);
+        ASSERT_TRUE (ReadExactly_ (r, span{rest}));
+        EXPECT_EQ (std::memcmp (rest.data (), data.data () + 10, rest.size ()), 0);
+        EXPECT_FALSE (r.ReadBlocking ().has_value ());
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_SeekNonBlockingForward_ThatWouldBlock_ReadsOnFromWhereItWasAndRetries_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_SeekNonBlockingForward_ThatWouldBlock_ReadsOnFromWhereItWasAndRetries_"};
+        const vector<byte>        data = MakeCountingBytes_ (400 * 1000);
+        auto                      pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        StreamReader<byte>        r{pipe, kNoSync_};
+        pipe.Write (span<const byte>{data}.first (250 * 1000));
+        byte five[5];
+        ASSERT_TRUE (ReadExactly_ (r, span{five}));
+        // it reads all the pipe has - far more than the reader keeps behind its offset - and would wait for the rest
+        EXPECT_FALSE (r.SeekNonBlocking (300 * 1000).has_value ());
+        EXPECT_EQ (r.GetOffset (), 5u);
+        ASSERT_TRUE (ReadExactly_ (r, span{five}));
+        EXPECT_EQ (std::memcmp (five, data.data () + 5, 5), 0);
+        // and once the rest arrives, the retry gets there
+        pipe.Write (span<const byte>{data}.subspan (250 * 1000));
+        auto s = r.SeekNonBlocking (300 * 1000);
+        ASSERT_TRUE (s.has_value ());
+        EXPECT_EQ (*s, 300 * 1000u);
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{data[300 * 1000]});
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_SeekBeforeWhereItStarted_ThrowsRangeError_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_SeekBeforeWhereItStarted_ThrowsRangeError_"};
+        InputStream::Ptr<byte>    source = MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_}));
+        byte                      head[5];
+        ASSERT_TRUE (ReadExactly_ (source, span{head}));
+        StreamReader<byte> r{source, kNoSync_};
+        EXPECT_EQ (r.GetOffset (), 5u);
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{byte{'f'}});
+        EXPECT_THROW ((void)r.SeekBlocking (4), range_error);
+        EXPECT_THROW ((void)r.SeekBlocking (eFromCurrent, -2), range_error);
+        EXPECT_EQ (r.GetOffset (), 6u);
+        EXPECT_EQ (r.SeekBlocking (5), 5u); // where it started
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{byte{'f'}});
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_SeekFromEnd_ReadsOnToTheEnd_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_SeekFromEnd_ReadsOnToTheEnd_"};
+        auto                      pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        StreamReader<byte>        r{pipe, kNoSync_};
+        pipe.Write (as_bytes (span{kABCs_, kABCsLen_}));
+        EXPECT_FALSE (r.SeekNonBlocking (eFromEnd, -3).has_value ()); // its end is not known until the pipe ends
+        EXPECT_EQ (r.GetOffset (), 0u);
+        pipe.CloseWrite ();
+        EXPECT_EQ (r.SeekBlocking (eFromEnd, -3), kABCsLen_ - 3);
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{byte{'x'}});
+        EXPECT_THROW ((void)r.SeekBlocking (eFromEnd, 1), range_error);
+        EXPECT_EQ (r.SeekBlocking (0), 0u); // what it read on the way is kept
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{byte{'a'}});
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_SeekFromEnd_KnownLength_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_SeekFromEnd_KnownLength_"};
+        StreamReader<byte>        r{MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_})), kNoSync_};
+        EXPECT_EQ (r.SeekBlocking (eFromEnd, -3), kABCsLen_ - 3);
+        EXPECT_EQ (r.ReadBlocking (), optional<byte>{byte{'x'}});
+        EXPECT_THROW ((void)r.SeekBlocking (eFromEnd, -static_cast<SignedSeekOffsetType> (kABCsLen_) - 1), range_error);
+        EXPECT_EQ (r.GetOffset (), kABCsLen_ - 2);
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_LookBack_SeekBackThatFarIsServedAfterReadingFarMore_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_LookBack_SeekBackThatFarIsServedAfterReadingFarMore_"};
+        // a look-back longer than the reader's blocks, so what it keeps spans several
+        constexpr size_t   kLookBack_ = 150 * 1000;
+        const vector<byte> data       = MakeCountingBytes_ (2 * 1000 * 1000);
+        StreamReader<byte> r{MakeUnseekableBytes_ (span<const byte>{data}),
+                             StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false, .fLookBack = kLookBack_}};
+        vector<byte>       buf (7919); // reads that do not line up with the reader's blocks
+        vector<byte>       back (kLookBack_);
+        size_t             nextCheck = 300 * 1000;
+        while (r.GetOffset () < data.size ()) {
+            size_t n = r.ReadBlocking (span{buf}).size ();
+            ASSERT_GT (n, 0u);
+            ASSERT_EQ (std::memcmp (buf.data (), data.data () + static_cast<size_t> (r.GetOffset ()) - n, n), 0);
+            if (r.GetOffset () >= nextCheck) {
+                // all the way back - twice, the second from partway, still that far from the farthest point read - and on again
+                size_t farthest = static_cast<size_t> (r.GetOffset ());
+                ASSERT_EQ (r.SeekBlocking (farthest - kLookBack_), farthest - kLookBack_);
+                ASSERT_TRUE (ReadExactly_ (r, span{back}.first (kLookBack_ / 2)));
+                ASSERT_EQ (r.SeekBlocking (farthest - kLookBack_), farthest - kLookBack_);
+                ASSERT_TRUE (ReadExactly_ (r, span{back}));
+                ASSERT_EQ (std::memcmp (back.data (), data.data () + farthest - kLookBack_, kLookBack_), 0);
+                ASSERT_EQ (r.GetOffset (), farthest);
+                nextCheck += 300 * 1000;
+            }
+        }
+        EXPECT_EQ (r.GetOffset (), data.size ());
+        EXPECT_FALSE (r.ReadBlocking ().has_value ());
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_Unseekable_LookBackNullopt_KeepsAll_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_Unseekable_LookBackNullopt_KeepsAll_"};
+        const vector<byte>        data = MakeCountingBytes_ (1000 * 1000);
+        StreamReader<byte>        r{MakeUnseekableBytes_ (span<const byte>{data}),
+                                    StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false, .fLookBack = nullopt}};
+        vector<byte>              all (data.size ());
+        ASSERT_TRUE (ReadExactly_ (r, span{all}));
+        EXPECT_FALSE (r.ReadBlocking ().has_value ());
+        EXPECT_EQ (r.SeekBlocking (0), 0u);
+        ASSERT_TRUE (ReadExactly_ (r, span{all}));
+        EXPECT_EQ (all, data);
+    }
+    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_LookBack_OverUnseekable_ReadInOddChunksAcrossSeveralBlocks_)
+    {
+        Debug::TraceContextBumper ctx{"ToSeekableInputStream_LookBack_OverUnseekable_ReadInOddChunksAcrossSeveralBlocks_"};
+        constexpr size_t          kLookBack_ = 100 * 1000;
+        const vector<byte>        data       = MakeCountingBytes_ (1500 * 1000);
+        InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (MakeUnseekableBytes_ (span<const byte>{data}), {.fLookBack = kLookBack_});
+        EXPECT_TRUE (s.IsSeekable ());
+        const size_t kChunks_[] = {1, 4093, 65537, 3, 7919};
+        vector<byte> buf (65537);
+        for (size_t i = 0; s.GetOffset () < data.size (); ++i) {
+            span<byte> got = s.ReadBlocking (span{buf}.first (kChunks_[i % size (kChunks_)]));
+            ASSERT_FALSE (got.empty ());
+            ASSERT_EQ (std::memcmp (got.data (), data.data () + static_cast<size_t> (s.GetOffset ()) - got.size (), got.size ()), 0);
+            if (i % 7 == 6) {
+                // back as far as the look-back reaches, and on again
+                size_t farthest = static_cast<size_t> (s.GetOffset ());
+                size_t target   = farthest > kLookBack_ ? farthest - kLookBack_ : 0;
+                ASSERT_EQ (s.SeekBlocking (target), target);
+                vector<byte> again (farthest - target);
+                ASSERT_TRUE (ReadExactly_ (s, span{again}));
+                ASSERT_EQ (std::memcmp (again.data (), data.data () + target, again.size ()), 0);
+            }
+        }
+        EXPECT_EQ (s.GetOffset (), data.size ());
+        EXPECT_TRUE (s.ReadBlocking (span{buf}).empty ());
+    }
+    GTEST_TEST (Foundation_Streams, ToSeekableInputStream_LookBack_SeekFromEnd_)
+    {
+        Debug::TraceContextBumper ctx{"ToSeekableInputStream_LookBack_SeekFromEnd_"};
+        constexpr size_t          kLookBack_ = 1000;
+        const vector<byte>        data       = MakeCountingBytes_ (300 * 1000);
+        auto                      check      = [&] (const InputStream::Ptr<byte>& source) {
+            InputStream::Ptr<byte> s = ToSeekableInputStream::New<byte> (source, {.fLookBack = kLookBack_});
+            byte                   ten[10];
+            ASSERT_TRUE (ReadExactly_ (s, span{ten}));
+            EXPECT_EQ (s.SeekBlocking (eFromEnd, -100), data.size () - 100);
+            byte last[100];
+            ASSERT_TRUE (ReadExactly_ (s, span{last}));
+            EXPECT_EQ (std::memcmp (last, data.data () + data.size () - 100, 100), 0);
+            EXPECT_TRUE (s.ReadBlocking (span{ten}).empty ());
+            // back as far as the look-back reaches from there
+            EXPECT_EQ (s.SeekBlocking (eFromEnd, -static_cast<SignedSeekOffsetType> (kLookBack_)), data.size () - kLookBack_);
+            vector<byte> tail (kLookBack_);
+            ASSERT_TRUE (ReadExactly_ (s, span{tail}));
+            EXPECT_EQ (std::memcmp (tail.data (), data.data () + data.size () - kLookBack_, kLookBack_), 0);
+            EXPECT_THROW ((void)s.SeekBlocking (eFromEnd, 1), range_error);
+        };
+        // its length known
+        check (MakeUnseekableBytes_ (span<const byte>{data}));
+        // not known: read to the end to find it
+        auto pipe = SharedMemoryStream::New<byte> (SharedMemoryStream::Options{.fSeekable = false});
+        pipe.Write (span<const byte>{data});
+        pipe.CloseWrite ();
+        check (pipe);
+    }
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_SeekableOverUnSeekable_LookBack_SeekNonBlocking_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_SeekableOverUnSeekable_LookBack_SeekNonBlocking_"};
+        CheckSeekNonBlockingOverUnSeekablePipe_ (
+            [] (const InputStream::Ptr<byte>& pipe) { return BufferedInputStream::New<byte> (pipe, eSeekable, {.fLookBack = 16}); });
+    }
+    GTEST_TEST (Foundation_Streams, BufferedInputStream_InternallySynchronized_LookBack_)
+    {
+        Debug::TraceContextBumper ctx{"BufferedInputStream_InternallySynchronized_LookBack_"};
+        InputStream::Ptr<byte>    s = BufferedInputStream::New<byte> (
+            Execution::eInternallySynchronized, MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_})), eSeekable, {.fLookBack = 4});
+        EXPECT_TRUE (s.IsSeekable ());
+        byte ten[10];
+        ASSERT_TRUE (ReadExactly_ (s, span{ten}));
+        EXPECT_EQ (s.SeekBlocking (eFromCurrent, -4), 6u);
+        EXPECT_EQ (s.ReadBlocking (), optional<byte>{byte{'g'}});
     }
 }
 #endif

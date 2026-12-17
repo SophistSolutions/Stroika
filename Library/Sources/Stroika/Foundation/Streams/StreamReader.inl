@@ -49,7 +49,7 @@ namespace Stroika::Foundation::Streams {
         return result;
     }
     template <typename ELEMENT_TYPE>
-    optional<size_t> StreamReader<ELEMENT_TYPE>::CacheBlock_::ReadFromCache (SeekOffsetType* actualOffset, span<ElementType> into)
+    optional<size_t> StreamReader<ELEMENT_TYPE>::CacheBlock_::ReadFromCache (SeekOffsetType* actualOffset, span<ElementType> into) const
     {
         using namespace Traversal;
         size_t cacheWindowSize = fCacheWindowBuf_.size ();
@@ -79,7 +79,7 @@ namespace Stroika::Foundation::Streams {
         return nullopt;
     }
     template <typename ELEMENT_TYPE>
-    void StreamReader<ELEMENT_TYPE>::CacheBlock_::FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into)
+    void StreamReader<ELEMENT_TYPE>::CacheBlock_::FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into, size_t maxSize)
     {
         // adjust so smarter to not make cache too big...
         size_t         oldCacheSize = fCacheWindowBuf_.GetSize ();
@@ -93,7 +93,7 @@ namespace Stroika::Foundation::Streams {
             // if we are going to actually allocate memory anyhow, then do it once, by grabbing largest chunk we
             // (are ever likely to) ask for.
             if (oldCacheSize + nToWrite > fCacheWindowBuf_.kMinCapacity) {
-                fCacheWindowBuf_.reserve (kMaxBufferedChunkSize_);
+                fCacheWindowBuf_.reserve (maxSize);
             }
             fCacheWindowBuf_.resize_uninitialized (oldCacheSize + nToWrite);
             std::copy (into.begin (), into.end (), fCacheWindowBuf_.begin () + oldCacheSize);
@@ -117,6 +117,10 @@ namespace Stroika::Foundation::Streams {
         : fStrm_{underlyingReadFromStreamAdopted}
         , fOptions_{options}
         , fOffset_{underlyingReadFromStreamAdopted.GetOffset ()}
+        , fStartOffset_{fOffset_}
+        , fMaxBlockSize_{underlyingReadFromStreamAdopted.IsSeekable ()
+                             ? kMaxBufferedChunkSize_
+                             : clamp<size_t> (options.fLookBack.value_or (numeric_limits<size_t>::max ()) / 4, kMaxBufferedChunkSize_, 16 * kMaxBufferedChunkSize_)}
     {
         Require (underlyingReadFromStreamAdopted.IsSeekable () or not options.fSynchronizeToUnderlyingStream);
     }
@@ -257,7 +261,14 @@ namespace Stroika::Foundation::Streams {
                 target = offset;
                 break;
             case eFromEnd:
-                Require (fStrm_.IsSeekable ()); // on a stream that cannot seek the end is known only once the peer closes: finding it may wait indefinitely
+                if (not fStrm_.IsSeekable ()) [[unlikely]] {
+                    auto end = FindEndOfUnseekable_ (blockFlag);
+                    if (not end) {
+                        return end;
+                    }
+                    target = static_cast<SignedSeekOffsetType> (*end) + offset;
+                    break;
+                }
                 if (auto r = seekUnderlying (eFromEnd, offset); not r) { // throws, leaving this reader where it is, for an offset outside the stream
                     return r;
                 }
@@ -268,27 +279,7 @@ namespace Stroika::Foundation::Streams {
             Execution::Throw (range_error{"seek"});
         }
         if (not fStrm_.IsSeekable ()) [[unlikely]] {
-            // the underlying stream cannot seek, so this reader reads on, or goes back over what it cached
-            auto seekTo = static_cast<SeekOffsetType> (target);
-            if (seekTo < fOffset_) {
-                Require (IsInCache_ (seekTo));
-                fOffset_ = seekTo;
-                return fOffset_;
-            }
-            SeekOffsetType                              savedOffset = fOffset_;
-            Stroika_ATTRIBUTE_INDETERMINATE ElementType skipped[kDefaultReadBufferSize_];
-            while (fOffset_ < seekTo) {
-                auto r = Read (span{skipped, static_cast<size_t> (min<SeekOffsetType> (seekTo - fOffset_, kDefaultReadBufferSize_))}, blockFlag);
-                if (not r) {
-                    fOffset_ = savedOffset; // what was read stays cached, so a retry continues from there
-                    return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
-                }
-                if (r->empty ()) {
-                    fOffset_ = savedOffset;
-                    Execution::Throw (range_error{"seek"}); // the stream ended before the target
-                }
-            }
-            return fOffset_;
+            return SeekUnseekable_ (static_cast<SeekOffsetType> (target), blockFlag);
         }
         if (static_cast<SeekOffsetType> (target) > fFarthestReadInUnderlyingStream_) {
             // beyond what this reader has read, the underlying stream says whether the target is in it (it throws if not)
@@ -420,14 +411,14 @@ namespace Stroika::Foundation::Streams {
         return nullopt;
     }
     template <typename ELEMENT_TYPE>
-    inline bool StreamReader<ELEMENT_TYPE>::IsInCache_ (SeekOffsetType offset) const
+    bool StreamReader<ELEMENT_TYPE>::IsInCache_ (SeekOffsetType offset) const
     {
         for (const CacheBlock_& b : fCacheBlocks_) {
             if (b.GetStart () <= offset and offset < b.GetEnd ()) {
                 return true;
             }
         }
-        return false;
+        return FindOlderBlock_ (offset) != nullptr;
     }
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::Read1FromCache_ () -> optional<ElementType>
@@ -468,35 +459,139 @@ namespace Stroika::Foundation::Streams {
         // try not to overfill any one cache block, but if the amount being read will fit, append to the current cache block
         // dont start a new one
         size_t thisFillSize = into.size ();
-        if (fCacheBlocks_[fCacheBlockLastFilled_].GetEnd () != this->fOffset_ or
-            fCacheBlocks_[fCacheBlockLastFilled_].GetSize () + thisFillSize > kMaxBufferedChunkSize_) {
+        if (fCacheBlocks_[fCacheBlockLastFilled_].GetEnd () != s or fCacheBlocks_[fCacheBlockLastFilled_].GetSize () + thisFillSize > fMaxBlockSize_) {
             ++fCacheBlockLastFilled_;
             if (fCacheBlockLastFilled_ >= std::size (fCacheBlocks_)) {
                 fCacheBlockLastFilled_ = 0;
             }
+            if (not fStrm_.IsSeekable ()) [[unlikely]] {
+                // what the block about to be refilled holds cannot be read again from the stream
+                KeepForLookBack_ (&fCacheBlocks_[fCacheBlockLastFilled_]);
+            }
         }
-        fCacheBlocks_[fCacheBlockLastFilled_].FillCacheWith (s, into);
+        fCacheBlocks_[fCacheBlockLastFilled_].FillCacheWith (s, into, fMaxBlockSize_);
     }
     template <typename ELEMENT_TYPE>
-    optional<size_t> StreamReader<ELEMENT_TYPE>::Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag)
+    optional<size_t> StreamReader<ELEMENT_TYPE>::FillCacheFromStream_ (SeekOffsetType at, NoDataAvailableHandling blockFlag)
     {
+        // read the next chunk of the underlying stream, from at, into the cache: the number of elements read (0 at EOF), or
+        // nullopt if that would block
         Stroika_ATTRIBUTE_INDETERMINATE ElementType buf[kDefaultReadBufferSize_];
-        if (fStrm_.GetOffset () != fOffset_) { // reading forward never differs, so a stream that cannot seek is never sought
-            fStrm_.SeekBlocking (fOffset_);
+        if (fStrm_.GetOffset () != at) { // reading forward never differs, so a stream that cannot seek is never sought
+            fStrm_.SeekBlocking (at);
         }
-        if (auto o = fStrm_.Read (buf, blockFlag)) {
-            size_t nRecordsRead = o->size ();
-            if (nRecordsRead == 0) {
-                // not much point in caching - at eof
-                return 0;
-            }
+        auto o = fStrm_.Read (buf, blockFlag);
+        if (not o) {
+            Assert (blockFlag == NoDataAvailableHandling::eDontBlock); // the upstream read reported would-block
+            return nullopt;
+        }
+        if (not o->empty ()) {
             fFarthestReadInUnderlyingStream_ = max (fFarthestReadInUnderlyingStream_, fStrm_.GetOffset ());
-            FillCacheWith_ (fOffset_, Memory::SpanBytesCast<span<InlineBufferElementType_>> (span{buf, nRecordsRead}));
-            return Memory::ValueOf (ReadFromCache_ (into)); // we just cached bytes a the right offset so this must succeed
+            FillCacheWith_ (at, Memory::SpanBytesCast<span<InlineBufferElementType_>> (*o));
         }
-        // the upstream read reported would-block
-        Assert (blockFlag == NoDataAvailableHandling::eDontBlock);
-        return nullopt;
+        return o->size ();
+    }
+    template <typename ELEMENT_TYPE>
+    dont_inline optional<size_t> StreamReader<ELEMENT_TYPE>::Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag)
+    {
+        // out of line, so Read () - which calls this only when the cache misses - stays small enough to be inlined where it is called
+        if (const CacheBlock_* b = FindOlderBlock_ (fOffset_)) [[unlikely]] {
+            return b->ReadFromCache (&fOffset_, into); // over a stream that cannot seek, back before the ping-pong blocks
+        }
+        optional<size_t> n = FillCacheFromStream_ (fOffset_, blockFlag);
+        if (not n or *n == 0) {
+            return n; // would block, or at EOF: nothing to cache
+        }
+        return Memory::ValueOf (ReadFromCache_ (into)); // we just cached elements at the right offset so this must succeed
+    }
+    template <typename ELEMENT_TYPE>
+    inline SeekOffsetType StreamReader<ELEMENT_TYPE>::LookBackStart_ () const
+    {
+        // the first offset the look-back must keep: fLookBack before the farthest point read - where the offset is, or was
+        // before its last seek back
+        SeekOffsetType farthest = max (fFarthestOffset_, fOffset_);
+        if (fOptions_.fLookBack and farthest > *fOptions_.fLookBack) {
+            return farthest - *fOptions_.fLookBack;
+        }
+        return 0;
+    }
+    template <typename ELEMENT_TYPE>
+    auto StreamReader<ELEMENT_TYPE>::FindOlderBlock_ (SeekOffsetType offset) const -> const CacheBlock_*
+    {
+        if (fOlderBlocks_.empty () or offset >= fOlderBlocks_.back ().GetEnd ()) {
+            return nullptr; // offset is past them all, as it is when the reader reads on from the farthest point read
+        }
+        // they are in order, one after another: only the last that starts at or before offset can hold it
+        auto i = upper_bound (fOlderBlocks_.begin (), fOlderBlocks_.end (), offset,
+                              [] (SeekOffsetType o, const CacheBlock_& b) { return o < b.GetStart (); });
+        if (i == fOlderBlocks_.begin () or offset >= prev (i)->GetEnd ()) {
+            return nullptr;
+        }
+        return &*prev (i);
+    }
+    template <typename ELEMENT_TYPE>
+    void StreamReader<ELEMENT_TYPE>::KeepForLookBack_ (CacheBlock_* b)
+    {
+        // over a stream that cannot seek: b, a ping-pong block about to be refilled, moves to fOlderBlocks_ if the look-back still
+        // needs what it holds; the older blocks it no longer needs go (all before b, so if b goes, they do too)
+        Require (not fStrm_.IsSeekable ());
+        SeekOffsetType keepFrom = LookBackStart_ ();
+        fOlderBlocks_.erase (fOlderBlocks_.begin (), find_if (fOlderBlocks_.begin (), fOlderBlocks_.end (),
+                                                              [=] (const CacheBlock_& ob) { return ob.GetEnd () > keepFrom; }));
+        if (b->GetSize () != 0 and b->GetEnd () > keepFrom) {
+            CacheBlock_ emptied; // not CacheBlock_{}, which would first zero all its inline buffer
+            fOlderBlocks_.push_back (exchange (*b, std::move (emptied)));
+        }
+    }
+    template <typename ELEMENT_TYPE>
+    dont_inline auto StreamReader<ELEMENT_TYPE>::FindEndOfUnseekable_ (NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        Require (not fStrm_.IsSeekable ());
+        if (optional<SeekOffsetType> remaining = fStrm_.RemainingLength ()) {
+            return fStrm_.GetOffset () + *remaining;
+        }
+        // read on to the end, keeping what is read, the offset unchanged - so after EWouldBlock a retry goes on from there
+        while (true) {
+            optional<size_t> n = FillCacheFromStream_ (fStrm_.GetOffset (), blockFlag);
+            if (not n) {
+                return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+            }
+            if (*n == 0) {
+                return fStrm_.GetOffset ();
+            }
+        }
+    }
+    template <typename ELEMENT_TYPE>
+    dont_inline auto StreamReader<ELEMENT_TYPE>::SeekUnseekable_ (SeekOffsetType target, NoDataAvailableHandling blockFlag)
+        -> Common::StdCompat::expected<SeekOffsetType, EWouldBlock>
+    {
+        // the underlying stream cannot seek, so this reader goes back over what it kept, or reads on. Out of line (as
+        // FindEndOfUnseekable_ is), so Seek () stays small over a stream that can seek
+        Require (not fStrm_.IsSeekable ());
+        if (target < fStartOffset_) [[unlikely]] {
+            Execution::Throw (range_error{"seek"}); // the reader never read what is before where it started
+        }
+        if (target < fOffset_) {
+            Require (target >= LookBackStart_ ());
+            Assert (IsInCache_ (target));
+            fFarthestOffset_ = max (fFarthestOffset_, fOffset_);
+            fOffset_         = target;
+            return fOffset_;
+        }
+        // keep what is read, and move the offset only once at the target: a seek that fails leaves it unchanged, and after
+        // EWouldBlock a retry goes on from what was read
+        while (fStrm_.GetOffset () < target) {
+            optional<size_t> n = FillCacheFromStream_ (fStrm_.GetOffset (), blockFlag);
+            if (not n) {
+                return Common::StdCompat::unexpected<EWouldBlock>{EWouldBlock::kThe};
+            }
+            if (*n == 0) {
+                Execution::Throw (range_error{"seek"}); // the stream ended before the target
+            }
+        }
+        fOffset_ = target;
+        return fOffset_;
     }
 
     /*

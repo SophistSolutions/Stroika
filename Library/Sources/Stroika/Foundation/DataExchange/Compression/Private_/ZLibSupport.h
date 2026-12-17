@@ -54,6 +54,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
     struct BaseRep_ : public InputStream::IRep<byte> {
     private:
         static constexpr size_t CHUNK_ = 16384;
+        static_assert (CHUNK_ <= Decompress::kSourceLookBack); // GiveBackUnconsumedInput_ seeks back over what is left of fInBuf_
 
     public:
         Streams::InputStream::Ptr<byte> fInStream_; // consider wrapping in StreamReader for efficiency sake - maybe unhelpful due to CHUNK logic below

@@ -75,8 +75,9 @@ namespace Stroika::Foundation::DataExchange::Compression {
          *  A DECOMPRESSING stream ends where the compressed data ends: after its last part - or its first, without
          *  Decompress::Options::fCombineParts. If the source is seekable, the stream leaves it just after the compressed data
          *  once read to its end, so a caller can go on to read what follows. An unseekable source cannot be given bytes back:
-         *  it is left somewhere past the end of the compressed data. To read on from exactly there, pass a seekable source -
-         *  Streams::ToSeekableInputStream::New (in), or Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
+         *  it is left somewhere past the end of the compressed data. To read on from exactly there, make the source seekable:
+         *  Streams::ToSeekableInputStream::New (in, {.fLookBack = Decompress::kSourceLookBack}) keeps only what a decompressor
+         *  may give back, so reading part after part from a socket takes bounded memory.
          *
          *  Transform (BLOB) transforms a whole buffer, and throws DataExchange::BadFormatException if bytes follow the end of the
          *  compressed data.
@@ -86,8 +87,9 @@ namespace Stroika::Foundation::DataExchange::Compression {
          *          BLOB log = GZip::Decompress::New ().Transform (IO::FileSystem::FileInputStream::New ("app.log.gz")).ReadAll ();
          *      \endcode
          *
-         *  \par Example Usage - separately compressed things, one after another: one BLOB each (in seekable)
+         *  \par Example Usage - separately compressed things, one after another: one BLOB each
          *      \code
+         *          InputStream::Ptr<byte> in = Streams::ToSeekableInputStream::New<byte> (socketStream, {.fLookBack = Decompress::kSourceLookBack});
          *          while (not in.IsAtEOF ()) {
          *              BLOB thing = GZip::Decompress::New ({{.fCombineParts = false}}).Transform (in).ReadAll ();
          *          }
@@ -139,6 +141,22 @@ namespace Stroika::Foundation::DataExchange::Compression {
              */
             bool fCombineParts{true};
         };
+
+        /**
+         *  \brief The furthest a decompressor seeks its source back - so a source made seekable with
+         *         Streams::ToSeekableInputStream::New (in, {.fLookBack = kSourceLookBack}) serves it, in bounded memory
+         *
+         *  A decompressor reads its source a buffer at a time; where the compressed data ends inside a buffer, it gives back the
+         *  bytes after it by seeking the source back over them (@see Ptr::Transform). So this must be at least each
+         *  decompressor's input buffer: zlib's, for GZip and Deflate (Private_/ZLibSupport.h's CHUNK_, static_assert-ed against
+         *  this), and zstd's (ZSTD_DStreamInSize (), which ZStd.cpp caps at this). It is the power of two above the larger,
+         *  zstd's, for headroom.
+         *
+         *  It is a limit, not an allocation: nothing holds this much unless a caller asks it to. A source that cannot seek, made
+         *  seekable with fLookBack = kSourceLookBack, holds about this much of what it read (plus the block or two it read last),
+         *  where without fLookBack it would keep all it read.
+         */
+        inline constexpr size_t kSourceLookBack = 256 * 1024;
     }
 
 }

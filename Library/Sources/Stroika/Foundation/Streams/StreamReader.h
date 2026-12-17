@@ -6,7 +6,9 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <algorithm>
 #include <memory>
+#include <vector>
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
@@ -35,6 +37,18 @@ namespace Stroika::Foundation::Streams {
              *  seek back from what it has cached (@see StreamReader::Seek ()).
              */
             bool fSynchronizeToUnderlyingStream{true};
+
+            /**
+             *  fLookBack says how far back from the farthest point read (the farthest the reader's offset has been) the reader keeps
+             *  what it read; nullopt keeps all of it.
+             *
+             *  It matters only over a stream that cannot seek. There a seek back is served from what the reader kept: a seek back to
+             *  a target at most fLookBack elements before the farthest point read is always served, and one further back is a
+             *  precondition violation (@see StreamReader::Seek ()). The reader then holds about fLookBack elements, plus the block or
+             *  two it read last. Over a stream that can seek, the reader seeks the stream again instead, so it keeps only its last
+             *  blocks (some tens of thousands of elements), whatever fLookBack says.
+             */
+            optional<size_t> fLookBack{1024};
         };
     }
 
@@ -164,17 +178,17 @@ namespace Stroika::Foundation::Streams {
          *  An offset outside the stream throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
          *
          *  Over a stream that cannot seek (only with options.fSynchronizeToUnderlyingStream false):
-         *      o   A seek forward reads on to the target, caching what it reads, as Read () does. So with eDontBlock it can return
-         *          EWouldBlock: the offset is then unchanged, and what it read ahead stays cached. If the stream ends before the
-         *          target, the seek throws range_error.
-         *      o   A seek back is served from what the reader has cached. A seek back of up to 1024 elements from the farthest point
-         *          read is always served (the reader keeps far more than that); a target no longer cached is a precondition
-         *          violation. The cache holds only a bounded window of what was read, so a seek back is for a short look-behind.
-         *      o   eFromEnd requires a stream that can seek: on a socket, the end is known only when the peer closes, so finding it
-         *          could wait indefinitely.
+         *      o   A seek forward reads on to the target, keeping what it reads, and moves the offset only once it gets there. So
+         *          with eDontBlock it can return EWouldBlock: the offset is then unchanged, and a retry goes on from what was read.
+         *          If the stream ends before the target, the seek throws range_error, and the offset is unchanged.
+         *      o   A seek back is served from what the reader kept. A seek back to a target at most GetOptions ().fLookBack elements
+         *          before the farthest point read (the farthest the offset has been) is always served; one further back is a
+         *          precondition violation.
+         *      o   A target before where the reader started throws range_error: the reader never read it.
+         *      o   eFromEnd finds the end from the stream's RemainingLength (), where that is known, and otherwise by reading on to the
+         *          end, as a seek forward does. On a socket, that waits until the peer closes.
          *
-         *  \pre (whence == eFromEnd) implies the underlying stream IsSeekable ()
-         *  \pre on a stream that cannot seek, a target before the offset is within what the reader still has cached
+         *  \pre on a stream that cannot seek, a target before the offset is at most GetOptions ().fLookBack before the farthest point read
          *
          *  \see also InputStream::Ptr::Seek () - identical API (except non-const)
          */
@@ -295,13 +309,16 @@ namespace Stroika::Foundation::Streams {
     private:
         struct CacheBlock_ {
             CacheBlock_ () = default;
+            // moves never throw (a block's buffer is trivially copyable), so a vector of blocks moves them as it grows, never copies
+            CacheBlock_ (CacheBlock_&&) noexcept                     = default;
+            CacheBlock_&          operator= (CacheBlock_&&) noexcept = default;
             size_t                GetSize () const;
             SeekOffsetType        GetStart () const;
             SeekOffsetType        GetEnd () const;
             optional<ElementType> Peek1FromCache (SeekOffsetType actualOffset) const;
             optional<ElementType> Read1FromCache (SeekOffsetType* actualOffset);
-            optional<size_t>      ReadFromCache (SeekOffsetType* actualOffset, span<ElementType> into);
-            void                  FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into);
+            optional<size_t>      ReadFromCache (SeekOffsetType* actualOffset, span<ElementType> into) const;
+            void                  FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into, size_t maxSize);
 
         private:
             // Cache uses wchar_t instead of Character so can use resize_uninitialized () - requires is_trivially_constructible
@@ -318,12 +335,30 @@ namespace Stroika::Foundation::Streams {
         size_t                                 fCacheBlockLastFilled_{0};
 
     private:
+        // the look-back over a stream that cannot seek (@see StreamReaderSupport::Options::fLookBack); unused over one that can
+        SeekOffsetType fStartOffset_; // where the reader started: it never read what is before
+        // kMaxBufferedChunkSize_ over a stream that can seek. Over one that cannot, a block is about a quarter of the look-back
+        // (all of it, with no bound), within limits: the fewer blocks kept, the less their fixed overhead (an inline buffer each) costs
+        size_t         fMaxBlockSize_;
+        SeekOffsetType fFarthestOffset_{0}; // the farthest fOffset_ has been, as of its last seek back (@see LookBackStart_ ())
+        // blocks fCacheBlocks_ moved on from that the look-back still needs: in order, one after another, and all before fCacheBlocks_
+        vector<CacheBlock_> fOlderBlocks_;
+
+    private:
         nonvirtual optional<ElementType> Peek1FromCache_ () const;
         nonvirtual bool                  IsInCache_ (SeekOffsetType offset) const;
         nonvirtual optional<ElementType> Read1FromCache_ ();
         nonvirtual optional<size_t> ReadFromCache_ (span<ElementType> into);
         nonvirtual void             FillCacheWith_ (SeekOffsetType s, span<InlineBufferElementType_> into);
+        nonvirtual optional<size_t> FillCacheFromStream_ (SeekOffsetType at, NoDataAvailableHandling blockFlag);
         nonvirtual optional<size_t> Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag);
+
+    private:
+        nonvirtual SeekOffsetType     LookBackStart_ () const;
+        nonvirtual const CacheBlock_* FindOlderBlock_ (SeekOffsetType offset) const;
+        nonvirtual void               KeepForLookBack_ (CacheBlock_* b);
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> FindEndOfUnseekable_ (NoDataAvailableHandling blockFlag);
+        nonvirtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekUnseekable_ (SeekOffsetType target, NoDataAvailableHandling blockFlag);
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling

@@ -12,12 +12,12 @@ namespace Stroika::Foundation::Streams::ToSeekableInputStream {
      */
 
     template <typename ELEMENT_TYPE>
-    auto New (const Ptr<ELEMENT_TYPE>& in) -> Ptr<ELEMENT_TYPE>
+    auto New (const Ptr<ELEMENT_TYPE>& in, const Options& options) -> Ptr<ELEMENT_TYPE>
     {
         if (in.IsSeekable ()) {
             return in;
         }
-        return BufferedInputStream::New<ELEMENT_TYPE> (in, SeekableFlag::eSeekable);
+        return BufferedInputStream::New<ELEMENT_TYPE> (in, SeekableFlag::eSeekable, options);
     }
 
 }

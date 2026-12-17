@@ -63,6 +63,7 @@
 #include "Stroika/Foundation/Streams/InputStreamDelegationHelper.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Streams/SharedMemoryStream.h"
+#include "Stroika/Foundation/Streams/ToSeekableInputStream.h"
 
 #include "Stroika/Frameworks/Test/TestHarness.h"
 
@@ -2910,6 +2911,81 @@ namespace {
                 EXPECT_EQ (parts[0], first);
                 EXPECT_EQ (parts[1], second);
             }
+        }
+    }
+}
+
+namespace {
+    // Parts one after another, one Transform each, from a source that cannot seek - made seekable keeping only what a decompressor
+    // may give back (Decompress::kSourceLookBack), so far less than the source: each part's data comes back exactly
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckPartsFromUnseekableSourceWithBoundedLookBack_ (COMPRESS compress, DECOMPRESS decompressOnePart)
+    {
+        // data that compresses poorly, so each part is far longer than the look-back
+        auto noise = [] (size_t n, unsigned int seed) {
+            mt19937      rng{seed};
+            vector<byte> bytes (n);
+            for (byte& b : bytes) {
+                b = static_cast<byte> (rng ());
+            }
+            return Memory::BLOB{bytes};
+        };
+        const Memory::BLOB data[] = {noise (700 * 1024, 1), Memory::BLOB::FromHex ("aa1234abcd01010102030405"), noise (900 * 1024, 2)};
+        Memory::BLOB       all;
+        for (const Memory::BLOB& d : data) {
+            all = all + compress (d);
+        }
+        Streams::InputStream::Ptr<byte> unseekable =
+            Streams::BufferedInputStream::New<byte> (Streams::MemoryStream::New<byte> (all), Streams::SeekableFlag::eNotSeekable);
+        Streams::InputStream::Ptr<byte> src =
+            Streams::ToSeekableInputStream::New<byte> (unseekable, {.fLookBack = Compression::Decompress::kSourceLookBack});
+        vector<Memory::BLOB> parts;
+        while (not src.IsAtEOF ()) {
+            parts.push_back (decompressOnePart (src).ReadAll ());
+        }
+        ASSERT_EQ (parts.size (), size (data));
+        for (size_t i = 0; i < size (data); ++i) {
+            EXPECT_EQ (parts[i], data[i]);
+        }
+    }
+}
+
+namespace {
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_Deflate_PartsFromUnseekableSourceWithBoundedLookBack_)
+    {
+        if constexpr (not Compression::Deflate::kSupported) {
+            GTEST_SKIP () << "Deflate not built in";
+        }
+        else {
+            CheckPartsFromUnseekableSourceWithBoundedLookBack_ (
+                [] (const Memory::BLOB& b) { return Compression::Deflate::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::Deflate::Decompress::New ().Transform (in); });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_GZip_PartsFromUnseekableSourceWithBoundedLookBack_)
+    {
+        if constexpr (not Compression::GZip::kSupported) {
+            GTEST_SKIP () << "GZip not built in";
+        }
+        else {
+            CheckPartsFromUnseekableSourceWithBoundedLookBack_ (
+                [] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) {
+                    return Compression::GZip::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                });
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_ZStd_PartsFromUnseekableSourceWithBoundedLookBack_)
+    {
+        if constexpr (not Compression::ZStd::kSupported) {
+            GTEST_SKIP () << "ZStd not built in";
+        }
+        else {
+            CheckPartsFromUnseekableSourceWithBoundedLookBack_ (
+                [] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                [] (const Streams::InputStream::Ptr<byte>& in) {
+                    return Compression::ZStd::Decompress::New ({{.fCombineParts = false}}).Transform (in);
+                });
         }
     }
 }

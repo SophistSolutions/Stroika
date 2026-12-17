@@ -43,8 +43,7 @@ namespace Stroika::Foundation::DataExchange::Compression::GZip {
      *        fCombineParts (@see Compression::Decompress::Options::fCombineParts). Read to its end, it leaves a SEEKABLE source
      *        just after the compressed data, so what follows can be read from the source.
      *        An unseekable source cannot be given back what the decompressor read ahead: it is left somewhere past the end. To read on
-     *        from exactly there, pass a seekable source - Streams::ToSeekableInputStream::New (in), or
-     *        Streams::BufferedInputStream::New (in, Streams::SeekableFlag::eSeekable).
+     *        from exactly there, pass a seekable source (@see Compression::Ptr::Transform).
      *        Compression::Ptr::Transform (BLOB) throws DataExchange::BadFormatException when bytes follow the compressed data.
      */
     namespace Compress {

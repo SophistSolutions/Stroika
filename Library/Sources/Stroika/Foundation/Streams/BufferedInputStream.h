@@ -13,17 +13,31 @@
  *  \file
  *
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
- *
- *  TODO:
- *      @todo   Seekable! Must think out if this should mixin Seekable or not. I THINK it must be.
- *              I THINK if one SEEKS this, but the underlying
- *              class doesn't support seeking, we MAY need to either BUFFER MORE, or throw not supported.
  */
 
 namespace Stroika::Foundation::Streams::BufferedInputStream {
 
     template <typename ELEMENT_TYPE>
     class Ptr;
+
+    /**
+     *  \brief How New () makes a seekable stream over a source that cannot seek
+     */
+    struct Options {
+        /**
+         *  fLookBack says how far back from the farthest point read (the farthest the stream's offset has been) the stream keeps
+         *  what it read; nullopt (the default) keeps all of it.
+         *
+         *  It matters only for a seekable stream over a source that cannot seek (New (in, eSeekable), as ToSeekableInputStream::New
+         *  makes). There a seek back to a target at most fLookBack elements before the farthest point read is always served, and
+         *  one further back is a precondition violation. When the code reading the stream seeks back only a short way (e.g. a
+         *  decompressor reading part after part: @see DataExchange::Compression::Decompress::kSourceLookBack), a caller can bound
+         *  fLookBack, so that a long source is read in bounded memory.
+         *
+         *  @see StreamReaderSupport::Options::fLookBack
+         */
+        optional<size_t> fLookBack;
+    };
 
     /**
      *  @brief  BufferedInputStream is an InputStream::Ptr<ELEMENT_TYPE> which provides buffered access.
@@ -34,9 +48,9 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
      *        stream is not seekable. If seekable is unspecified (nullopt), the resulting stream is seekable
      *        iff the source stream is seekable.
      * 
-     *        Specifying true (seekable) when the source stream is not seekable is allowed, but requires enuf
-     *        memory to buffer the ENTIRE contents of the stream (other cases just buffer a bit so require more
-     *        modest amounts of memory).
+     *        Specifying true (seekable) when the source stream is not seekable is allowed. The stream then keeps what it reads in
+     *        memory: all of it, unless options.fLookBack bounds how far back it keeps (@see Options). The other cases buffer only
+     *        a little, so they need far less memory.
      * 
      *        This can be used to turn ANY non-seekable stream into a seekable one (but NOTE - that means its a
      *        different stream, and the underlying original stream will be left at an arbitrary seek point).
@@ -57,10 +71,11 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
      */
     template <typename ELEMENT_TYPE>
-    Ptr<ELEMENT_TYPE> New (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, optional<Streams::SeekableFlag> seekable = {});
+    Ptr<ELEMENT_TYPE> New (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, optional<Streams::SeekableFlag> seekable = {},
+                           const Options& options = {});
     template <typename ELEMENT_TYPE>
     Ptr<ELEMENT_TYPE> New (Execution::InternallySynchronized internallySynchronized, const typename InputStream::Ptr<ELEMENT_TYPE>& realIn,
-                           optional<Streams::SeekableFlag> seekable = {});
+                           optional<Streams::SeekableFlag> seekable = {}, const Options& options = {});
 
     namespace Private_ {
         template <typename ELEMENT_TYPE>
@@ -69,7 +84,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
         };
         template <typename ELEMENT_TYPE>
         class Rep_Seekable_FromSeekable_;
-        template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE>
+        template <typename ELEMENT_TYPE>
         class Rep_Seekable_FromUnSeekable_;
         template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE>
         class Rep_UnSeekable_;

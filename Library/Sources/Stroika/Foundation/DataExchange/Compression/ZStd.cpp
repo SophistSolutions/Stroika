@@ -271,7 +271,9 @@ namespace {
         bool fAtEnd_{false};            // the stream ended before the source did: what follows its last frame is left in the source
         bool fFramesSeen_{false};       // a frame has been read to its end
         bool fFrameIsSkippable_{false}; // the frame ZStd is in (or last was) a skippable frame: metadata, no data
-        Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{Memory::eUninitialized, ::ZSTD_DStreamInSize ()}; // used to cache extra input (compressed) bytes not yet proceessed
+        // used to cache extra input (compressed) bytes not yet proceessed; GiveBackUnconsumedInput_ seeks back over what is left of it
+        Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fInputBuf_{
+            Memory::eUninitialized, min (::ZSTD_DStreamInSize (), Compression::Decompress::kSourceLookBack)};
         span<byte> fRawUnprocessedInputBytes_{}; // empty or subspan of fInputBuf_
         Memory::InlineBuffer<byte, kSmallSoBlockAllocWorksWellNotInlineAnyhow_> fOutBuf_{
             Memory::eUninitialized, ::ZSTD_DStreamOutSize ()}; // used to cache extra output (uncompressed) bytes not yet returned (NOTE - CStreamOutSize maybe wrong to use here)

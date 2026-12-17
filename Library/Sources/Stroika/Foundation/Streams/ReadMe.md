@@ -78,8 +78,8 @@ two quite different ways - which look the same in code, so code written for one 
   `RemainingLength ()`: elements left to the end, where that is known.
 - For many small reads, `StreamReader` buffers ahead and is much faster. To read a stream that cannot seek (e.g. a socket)
   through a `StreamReader`, construct it with `StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false}`. The
-  reader can then peek, seek back a short way, and read lines (`ReadLine ()`), all from what it has already read ahead;
-  it leaves the stream wherever that read-ahead got to.
+  reader can then peek, seek back a short way (up to `fLookBack` elements), and read lines (`ReadLine ()`), all from what
+  it has already read ahead; it leaves the stream wherever that read-ahead got to.
 
 ## Writing ([OutputStream.h](OutputStream.h))
 
@@ -94,7 +94,9 @@ two quite different ways - which look the same in code, so code written for one 
 - A seekable stream's offsets run from 0 to its length. A `Seek ()` to a target outside that throws `range_error`, at the
   `Seek ()`, leaving the offset unchanged - every stream checks the target before it moves. Other failures in a seek (an
   I/O error) promise nothing about where the offset is left.
-- To seek in a stream that cannot: `ToSeekableInputStream::New (in)` keeps what it reads, so it can go back.
+- To seek in a stream that cannot: `ToSeekableInputStream::New (in)` keeps what it reads, so it can go back. It keeps all
+  of it - or, with `{.fLookBack = n}`, only the last n elements, enough for a reader that goes back only a short way (e.g.
+  a decompressor).
 - A seek can wait for data (a stream made seekable reads ahead to its target), so `SeekNonBlocking ()` reports
   would-block as reads do.
 
