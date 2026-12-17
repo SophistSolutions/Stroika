@@ -222,37 +222,30 @@ namespace Stroika::Foundation::Streams::OutputStream {
         /**
          *  Put the output stream in a state where it cannot be written to anymore.
          *
-         *  It is generally unneeded to ever call Close () - as streams are closed automatically when the final
-         *  reference to them is released (shared_ptr).
-         *
-         *  But - this can be handy - in that it allows for exception handling. Exceptions closing out an output stream - doing
-         *  final writes - cannot be reported if done by destroying objects (cannot throw from dtor) - so Close () assures
-         *  a clean shutdown with exceptions being propagated during the cleanup.
+         *  A caller rarely needs to call Close (): when the last Ptr to a stream goes, the stream is destroyed, and it flushes and
+         *  releases what it holds (e.g. a FileOutputStream closes its file). But a failure while doing that (e.g. a full disk)
+         *  cannot be thrown from the rep's destructor: there it is suppressed, and shows only in the debug trace log (DbgTrace).
+         *  Close () (or Flush ()) gives that failure a place to be thrown. And Close () ends the stream at once, for every Ptr
+         *  that shares it.
          *
          *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr,
          *        and IsOpen () is false). To release it as well, call reset () after Close ().
          *
-         *  \note Most calls on an OutputStream after it is closed are illegal, and result in Require () errors. It is up
-         *        to the caller/user of the shared output streams to assure they don't use them after being closed. Note - if that
-         *        sounds hard its not: it naturally falls out of normal usage.
-         *
-         *        The rationale is just that I can think of no useful case where a caller might want to allow writing after close, and
-         *        have that translated into an exception, and this choice is more performant (and could be reversed more easily
-         *        than the opposite policy if I change my mind).
+         *  \note Using a stream after it is closed (e.g. Write, Seek) is a Require failure, not an exception. The code that shares
+         *        a stream is the one to make sure nothing uses it after Close () - which falls out of normal use.
          *
          *  \note Close () - and IsOpen () are intentionally duplicated in InputStream () and OutputStream () classes. This is so
          *        you can close down the OutputStream side of an InputOutputStream, and leave open the InputStream side - so it sees EOF.
          *
-         *  \note When a subtype stream (like BufferedOutputStream) aggregates another stream, it is left to that subclass
-         *        whether or not closing the top level stream also Closes the sub-stream. Typically, if the class designer intends
-         *        you to think of the ownership as 'aggregation' - close of this stream will close any aggregated streams, but
-         *        if this class is designed to 'reference' other streams, it will not close them.
-         *
-         *        See the stream documentation for that stream class to see how it handles Close.
+         *  \note Close () on a stream that wraps another stream (e.g. a BufferedOutputStream, an encrypting stream, ...) closes the
+         *        stream it wraps as well. Letting a wrapper go - destroying it, or reset () on its last Ptr - flushes what it buffered
+         *        into the stream it wraps, then only drops the wrapper's own Ptr to that stream: the stream stays open while anything
+         *        else holds a Ptr to it, and is destroyed only when its last Ptr goes. So to stop using a wrapper while the stream it
+         *        wraps continues in use elsewhere, let it go: calling Close () on it would close the wrapped stream as well.
          *
          *  \note Close () may be called on a stream already closed (since Stroika v3.0d26) - e.g. after a wrapper that closes
          *        the stream it wraps, or on a cleanup path that cannot know whether the normal path closed it; it then does
-         *        nothing. Using a closed stream (Write, Seek, ...) is still a Require failure.
+         *        nothing.
          */
         nonvirtual void Close () const;
 

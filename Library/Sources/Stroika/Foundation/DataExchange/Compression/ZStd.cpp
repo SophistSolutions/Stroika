@@ -79,7 +79,10 @@ namespace {
         virtual void CloseRead () override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            fInStream_ = nullptr;
+            if (fInStream_ != nullptr) {
+                fInStream_.Close ();
+                fInStream_.reset ();
+            }
             Ensure (not IsOpenRead ());
         }
         virtual bool IsOpenRead () const override
@@ -300,7 +303,10 @@ namespace {
         virtual void CloseRead () override
         {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-            fInStream_ = nullptr;
+            if (fInStream_ != nullptr) {
+                fInStream_.Close ();
+                fInStream_.reset ();
+            }
             Ensure (not IsOpenRead ());
         }
         virtual bool IsOpenRead () const override

@@ -18,7 +18,8 @@ An input stream is read, an output stream written, and an input-output stream bo
   - When you need non-blocking, it is there, per call: `ReadNonBlocking ()`, or `Read (..., eDontBlock)`, returns
     `expected<span, EWouldBlock>` - would-block is the error side, other failures still throw.
 - **Smart pointers.** A stream is made by a `New ()` and used through a `Ptr`: copying a `Ptr` copies a reference to the
-  same stream, sharing its data and its offset.
+  same stream, sharing its data and its offset. When its last `Ptr` goes, the stream is destroyed, and it releases what it
+  holds (e.g. a file stream closes its file) - so a caller need not call `Close ()`.
 - **Offsets count elements** - bytes in a stream of `byte`, characters in a stream of `Character`.
 
 ## Input-output streams: two kinds
@@ -107,6 +108,9 @@ two quite different ways - which look the same in code, so code written for one 
   is not a stream's job.
 - **Wrappers:** `BufferedInputStream`, `BufferedOutputStream`, `InputSubStream` (a range of another stream),
   `LoggingInputOutputStream`.
+  `Close ()` on a wrapper closes the stream it wraps. Letting a wrapper go (destroying it, or `reset ()` on its last
+  `Ptr`) only drops its own `Ptr` to that stream, which stays open while anything else holds a `Ptr` to it. So to stop
+  using a view into a stream that continues (e.g. an `InputSubStream` over a connection), let it go rather than closing it.
 - **Transforms:** [DataExchange::Compression](../DataExchange/Compression/) (Deflate, GZip, ZStd) and
   [Cryptography::Encoding](../Cryptography/Encoding/OpenSSLCryptoStream.h) (encryption).
 - **std iostreams:** `iostream::InputStreamFromStdIStream`, `iostream::OutputStreamFromStdOStream`.

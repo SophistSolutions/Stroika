@@ -3006,6 +3006,60 @@ namespace {
 }
 
 namespace {
+    // Close () on a stream that wraps another closes the wrapped stream; letting the wrapper go never does
+    template <typename COMPRESS, typename DECOMPRESS>
+    void CheckCloseClosesWhatItReads_ (COMPRESS compress, DECOMPRESS decompress)
+    {
+        const Memory::BLOB original = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        {
+            auto source = Streams::MemoryStream::New<byte> (original);
+            auto t      = compress (source);
+            EXPECT_TRUE (source.IsOpenRead ());
+            t.Close ();
+            EXPECT_FALSE (source.IsOpenRead ());
+        }
+        {
+            auto source = Streams::MemoryStream::New<byte> (original);
+            auto t      = compress (source);
+            t.reset ();
+            EXPECT_TRUE (source.IsOpenRead ());
+        }
+        const Memory::BLOB compressed = compress (Streams::MemoryStream::New<byte> (original)).ReadAll ();
+        {
+            auto source = Streams::MemoryStream::New<byte> (compressed);
+            auto t      = decompress (source);
+            EXPECT_TRUE (source.IsOpenRead ());
+            t.Close ();
+            EXPECT_FALSE (source.IsOpenRead ());
+        }
+        {
+            auto source = Streams::MemoryStream::New<byte> (compressed);
+            auto t      = decompress (source);
+            t.reset ();
+            EXPECT_TRUE (source.IsOpenRead ());
+        }
+    }
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_CloseClosesWhatItReads_)
+    {
+        if constexpr (Compression::Deflate::kSupported) {
+            CheckCloseClosesWhatItReads_ (
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::Deflate::Compress::New ().Transform (in); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::Deflate::Decompress::New ().Transform (in); });
+        }
+        if constexpr (Compression::GZip::kSupported) {
+            CheckCloseClosesWhatItReads_ (
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::GZip::Compress::New ().Transform (in); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::GZip::Decompress::New ().Transform (in); });
+        }
+        if constexpr (Compression::ZStd::kSupported) {
+            CheckCloseClosesWhatItReads_ (
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::ZStd::Compress::New ().Transform (in); },
+                [] (const Streams::InputStream::Ptr<byte>& in) { return Compression::ZStd::Decompress::New ().Transform (in); });
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_DestroyBeforeReadingToEOF_)
     {
         // Destroying a compressing or decompressing stream that has not been read to its end is not an error
