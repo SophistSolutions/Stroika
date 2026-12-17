@@ -541,7 +541,7 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 					echo -n "valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app ..."
 					echo -n "$PREFIX_OUT_LABEL" "valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app..." >>$TEST_OUT_FILE 2>&1
 					STAGE_STARTAT_INT=$(date +%s)
-					valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app 2>&1 > /dev/null
+					valgrind -q --tool=memcheck --gen-suppressions=all $SUPPRESSION_LINES_ --log-file=valgrind-log.tmp ${BUILDS_ROOT_}$cfg/$app > /dev/null 2>&1
 					if [ -s valgrind-log.tmp ] ; then
 						### on a line of its own, not after the '...' above - the summary finds valgrind's lines by their leading ==PID==
 						echo >> $TEST_OUT_FILE; cat valgrind-log.tmp >> $TEST_OUT_FILE
