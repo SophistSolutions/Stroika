@@ -99,9 +99,28 @@ namespace Stroika::Frameworks::WebServer {
          *  In most cases, this stream will be artificially narrowed to just the body part of the request.
          *  When a Content-Length is known, that is used to limit the stream. When a Transfer-Coding is used, that will return the apparent (decoded) bytes (NYI).
          *
+         *  A request's Content-Encoding is decoded (RFC 9110, section 8.4): of its listed codings, applied in that order, the stream
+         *  undoes the last first - so it gives the bytes as the sender had them before encoding. The codings decoded are deflate,
+         *  gzip and zstd (each where its Compression::XXX::kSupported); "identity" is no coding. A body of no bytes
+         *  is empty whatever its Content-Encoding. Headers' contentLength () still counts the bytes as sent - the encoded ones.
+         *  A coding not decoded (any other, or one not built in) throws a ClientErrorException of status 415 Unsupported Media Type;
+         *  the Connection checks this before a request's handler runs, and answers 415 itself.
+         *
          *  \pre This may ONLY be called after the headers have been set (read) -- TODO DOCUMENT HOW THIS CAN BE CHECKED AND VERIFIED - I THINK ANSWER RESIDES IN CONNECTION OBJECT
+         *
+         *  \note GetBody () and GetBodyVariantValue () read this stream, so they too give the decoded bytes.
+         *  \note A body that is not what its Content-Encoding says (not gzip, say) fails as it is read, with what the
+         *        decompressor throws.
          */
         nonvirtual Streams::InputStream::Ptr<byte> GetBodyStream ();
+
+    public:
+        /**
+         *  \brief the body's bytes as sent: bounded as GetBodyStream () is, but with any Content-Encoding NOT decoded
+         *
+         *  \pre As for GetBodyStream ()
+         */
+        nonvirtual Streams::InputStream::Ptr<byte> GetRawBodyStream ();
 
     public:
         /**
@@ -112,7 +131,8 @@ namespace Stroika::Frameworks::WebServer {
 
     private:
         Streams::InputStream::Ptr<byte> fInputStream_;
-        Streams::InputStream::Ptr<byte> fBodyInputStream_;
+        Streams::InputStream::Ptr<byte> fRawBodyInputStream_; // the body as sent (limited by its Content-Length)
+        Streams::InputStream::Ptr<byte> fBodyInputStream_;    // fRawBodyInputStream_, its Content-Encoding decoded
         optional<Memory::BLOB>          fBody_;
     };
 

@@ -504,6 +504,15 @@ Connection::ReadAndProcessResult Connection::ReadAndProcessMessage () noexcept
                                            .fRequestURI     = fMessage_->request ().url (),
                                            .fHandlingThread = std::this_thread::get_id ()});
 #endif
+        try {
+            if (fMessage_->request ().headers ().contentEncoding ()) {
+                (void)fMessage_->rwRequest ().GetBodyStream (); // throws for a Content-Encoding not decoded: RFC 9110, section 8.4 - answered 415
+            }
+        }
+        catch (const IO::Network::HTTP::Exception& e) {
+            AnswerRejectedRequest_ (e); // its body is left unread, so the connection closes
+            return eClose;
+        }
         ApplyDefaultResponseHeaders_ ();
         bool keepAlive = ApplyKeepAlive_ ();
         InvokeInterceptorChain_ (); // builds the response: the Router (CORS, then the matching route's handler - the application's code), within the fault handler and any other interceptors
@@ -673,7 +682,7 @@ void Connection::DiscardUnreadRequestBody_ ()
             DbgTrace ("Assuring all data read; REQ={}"_f, request ().ToString ());
         }
         // @todo - this can be more efficient in the rare case we ignore the body - but that's rare enough to not matter much
-        (void)fMessage_->rwRequest ().GetBody ();
+        (void)fMessage_->rwRequest ().GetRawBodyStream ().ReadAll (); // as sent: no need to decode what no handler read
     }
 }
 

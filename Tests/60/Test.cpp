@@ -15,6 +15,8 @@
 #include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
 #include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
+#include "Stroika/Foundation/DataExchange/Compression/GZip.h"
+#include "Stroika/Foundation/DataExchange/Compression/ZStd.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/DataExchange/JSON/Patch.h"
 #include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
@@ -1402,6 +1404,144 @@ namespace {
         catch (const RequiredComponentMissingException&) {
             DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
         }
+    }
+}
+
+namespace {
+    // POSTs body to the server on kRouterTestPort_ as the given Content-Encoding header value says ("" for no such header),
+    // and returns everything the server sent before closing the connection
+    string PostWithContentEncoding_ (string_view path, string_view contentEncoding, const BLOB& body)
+    {
+        string request = "POST /"s + string{path} + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\n"s;
+        if (not contentEncoding.empty ()) {
+            request += "Content-Encoding: "s + string{contentEncoding} + "\r\n"s;
+        }
+        request += "Content-Length: "s + to_string (body.size ()) + "\r\n\r\n"s + body.As<string> ();
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{request}));
+        optional<string> response = ReadUntilClosed_ (client);
+        EXPECT_TRUE (response) << "the server left the connection open";
+        return response.value_or (string{});
+    }
+
+    // routes: "echo" answers with the request body as GetBody () gives it; "echojson" with GetBodyVariantValue ()'s "name" member
+    Sequence<Route> BodyEchoRoutes_ (bool* handlerRan = nullptr)
+    {
+        auto echo = [=] (Request& request, Response& response) {
+            if (handlerRan != nullptr) {
+                *handlerRan = true;
+            }
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write (request.GetBody ().As<string> ());
+        };
+        auto echoJSON = [] (Request& request, Response& response) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write (request.GetBodyVariantValue ().As<Mapping<String, VariantValue>> ().LookupValue ("name"sv).As<String> ());
+        };
+        return Sequence<Route>{Route{HTTP::MethodsRegEx::kPost, "echo"_RegEx, echo}, Route{HTTP::MethodsRegEx::kPost, "echojson"_RegEx, echoJSON}};
+    }
+
+    bool EndsWith_ (const string& s, string_view suffix)
+    {
+        return s.size () >= suffix.size () and s.compare (s.size () - suffix.size (), suffix.size (), suffix) == 0;
+    }
+
+    const BLOB kBodyText_ = "Some request body, repeated: Some request body, repeated: Some request body, repeated"_blob;
+
+    /*
+     *  A request body sent with a Content-Encoding the server supports reaches the handler decoded (RFC 9110, 8.4); one with no
+     *  coding, or "identity", is unchanged.
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_GZip_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_GZip_"};
+        if constexpr (DataExchange::Compression::GZip::kSupported) {
+            ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+            BLOB              compressed = DataExchange::Compression::GZip::Compress::New ().Transform (kBodyText_);
+            string            response   = PostWithContentEncoding_ ("echo"sv, "gzip"sv, compressed);
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+            // the coding's name is case-insensitive
+            response = PostWithContentEncoding_ ("echo"sv, "GZip"sv, compressed);
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+            // GetBodyVariantValue () parses the decoded body
+            BLOB json = DataExchange::Compression::GZip::Compress::New ().Transform (BLOB{"{\"name\": \"Fred\"}"_blob});
+            response  = PostWithContentEncoding_ ("echojson"sv, "gzip"sv, json);
+            EXPECT_TRUE (EndsWith_ (response, "Fred"sv)) << response;
+        }
+        else {
+            GTEST_SKIP () << "built without zlib";
+        }
+    }
+
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_Deflate_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_Deflate_"};
+        if constexpr (DataExchange::Compression::Deflate::kSupported) {
+            ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+            string            response =
+                PostWithContentEncoding_ ("echo"sv, "deflate"sv, DataExchange::Compression::Deflate::Compress::New ().Transform (kBodyText_));
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+        }
+        else {
+            GTEST_SKIP () << "built without zlib";
+        }
+    }
+
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_ZStd_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_ZStd_"};
+        if constexpr (DataExchange::Compression::ZStd::kSupported) {
+            ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+            string response = PostWithContentEncoding_ ("echo"sv, "zstd"sv, DataExchange::Compression::ZStd::Compress::New ().Transform (kBodyText_));
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+        }
+        else {
+            GTEST_SKIP () << "built without zstd";
+        }
+    }
+
+    // codings are listed in the order applied, so decoded in reverse
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_TwoCodings_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_TwoCodings_"};
+        if constexpr (DataExchange::Compression::GZip::kSupported and DataExchange::Compression::ZStd::kSupported) {
+            ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+            BLOB              twice = DataExchange::Compression::ZStd::Compress::New ().Transform (
+                DataExchange::Compression::GZip::Compress::New ().Transform (kBodyText_));
+            string response = PostWithContentEncoding_ ("echo"sv, "gzip, zstd"sv, twice);
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+        }
+        else {
+            GTEST_SKIP () << "built without zlib or zstd";
+        }
+    }
+
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_IdentityAndNone_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_IdentityAndNone_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+        for (string_view ce : {""sv, "identity"sv}) {
+            string response = PostWithContentEncoding_ ("echo"sv, ce, kBodyText_);
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+        }
+    }
+
+    // a coding the server cannot decode is answered 415 (RFC 9110, 8.4), without the handler seeing the body
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_Unknown_Answers415_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_Unknown_Answers415_"};
+        bool               handlerRan = false;
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ (&handlerRan)};
+        for (string_view ce : {"br"sv, "x-unheard-of"sv, "gzip, x-unheard-of"sv}) {
+            string response = PostWithContentEncoding_ ("echo"sv, ce, kBodyText_);
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 415")) << ce << ": " << response;
+        }
+        EXPECT_FALSE (handlerRan);
     }
 }
 #endif

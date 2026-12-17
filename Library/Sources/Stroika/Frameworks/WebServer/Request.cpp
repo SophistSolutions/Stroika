@@ -9,11 +9,15 @@
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
+#include "Stroika/Foundation/DataExchange/Compression/GZip.h"
+#include "Stroika/Foundation/DataExchange/Compression/ZStd.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Throw.h"
+#include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Versions.h"
 #include "Stroika/Foundation/Streams/InputSubStream.h"
@@ -96,6 +100,42 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
 #endif
     AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
     if (fBodyInputStream_ == nullptr) {
+        Streams::InputStream::Ptr<byte> decoded = GetRawBodyStream ();
+        // a body with no bytes - including one with no Content-Length, read as empty - has nothing to decode (a decompressor
+        // would take it for truncated)
+        if (auto encodings = headers ().contentEncoding (); encodings and headers ().contentLength ().value_or (0) != 0) {
+            // the codings are listed in the order applied, so are undone in reverse; (RFC 9110, section 8.4)
+            for (size_t i = encodings->size (); i-- > 0;) {
+                using IO::Network::HTTP::ContentEncoding;
+                using namespace DataExchange;
+                const ContentEncoding& ce = (*encodings)[i];
+                if (ce == ContentEncoding::kIdentity) {
+                    continue;
+                }
+                else if (ce == ContentEncoding::kDeflate and Compression::Deflate::kSupported) {
+                    decoded = Compression::Deflate::Decompress::New ().Transform (decoded);
+                }
+                else if (ce == ContentEncoding::kGZip and Compression::GZip::kSupported) {
+                    decoded = Compression::GZip::Decompress::New ().Transform (decoded);
+                }
+                else if (ce == ContentEncoding::kZStd and Compression::ZStd::kSupported) {
+                    decoded = Compression::ZStd::Decompress::New ().Transform (decoded);
+                }
+                else {
+                    Execution::Throw (IO::Network::HTTP::ClientErrorException{IO::Network::HTTP::StatusCodes::kUnsupportedMediaType,
+                                                                              "Unsupported request Content-Encoding ({})"_f(ce)});
+                }
+            }
+        }
+        fBodyInputStream_ = decoded;
+    }
+    return fBodyInputStream_;
+}
+
+Streams::InputStream::Ptr<byte> Request::GetRawBodyStream ()
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
+    if (fRawBodyInputStream_ == nullptr) {
         /*
          *  According to https://www.w3.org/Protocols/rfc2616/rfc2616-sec4.html:
          *      The presence of a message-body in a request is signaled by the inclusion of
@@ -103,7 +143,7 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
          */
         // if we have a content-length, read that many bytes.
         if (optional<uint64_t> cl = headers ().contentLength ()) {
-            fBodyInputStream_ = InputSubStream::New<byte> (fInputStream_, {}, fInputStream_.GetOffset () + static_cast<size_t> (*cl));
+            fRawBodyInputStream_ = InputSubStream::New<byte> (fInputStream_, {}, fInputStream_.GetOffset () + static_cast<size_t> (*cl));
         }
         else {
             /*
@@ -117,11 +157,10 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
              *
              *  For now - EMPTY is a better failure mode than reading everything and hanging...
              */
-            fBodyInputStream_ = MemoryStream::New<byte> ();
+            fRawBodyInputStream_ = MemoryStream::New<byte> ();
         }
-        // @todo See https://github.com/SophistSolutions/Stroika/issues/891 (STK-758) - zip compression support
     }
-    return fBodyInputStream_;
+    return fRawBodyInputStream_;
 }
 
 String Request::ToString (SensitiveData sensitiveData) const
