@@ -2,10 +2,10 @@
 
 # EXAMPLE RUN:
 #       ./Build/Scripts/RunLocalWindowsDockerRegressionTests
-#       CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-cygwin-vs2k22 USE_TEST_BASENAME=Windows_Cygwin-VS2k22-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests
-#       CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22 USE_TEST_BASENAME=Windows_MSYS-VS2k22-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests
+#       CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-cygwin-vs2k22 USE_TEST_BASENAME=Windows-Cygwin-VS2k22-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests
+#       CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22 USE_TEST_BASENAME=Windows-MSYS-VS2k22-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests
 #
-#       for var in "Cygwin-VS2k22" "MSYS-VS2k22" ; do LCV=`echo "${var}" | tr '[:upper:]' '[:lower:]'` CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-${LCV} USE_TEST_BASENAME=Windows_${var}-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests ; done
+#       for var in "Cygwin-VS2k22" "MSYS-VS2k22" "Cygwin-VS2k26" "MSYS-VS2k26" ; do LCV=`echo "${var}" | tr '[:upper:]' '[:lower:]'` CONTAINER_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-${LCV} USE_TEST_BASENAME=Windows-${var}-In-Docker ./Build/Scripts/RunLocalWindowsDockerRegressionTests ; done
 #
 # MONGO_CONNECTION_STRING, if set, goes into the container: the mongo server the Database test tests against (else it skips them).
 #
@@ -16,7 +16,7 @@
 #
 CONTAINER_IMAGE="${CONTAINER_IMAGE:-sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22}"
 CONTAINER_NAME="${CONTAINER_NAME:-DockerWindowsStroikaRegressionTester1}"
-USE_TEST_BASENAME="${USE_TEST_BASENAME:-Windows_MSYS-VS2k22-In-Docker}"
+USE_TEST_BASENAME="${USE_TEST_BASENAME:-Windows-MSYS-VS2k22-In-Docker}"
 BRANCH="${BRANCH:-v3-Dev}"
 VERSION=`./Build/Scripts/ExtractVersionInformation STROIKA_VERSION FullVersionString`
 DOCKER="${DOCKER:-docker.exe}"
@@ -50,44 +50,41 @@ fi
 # from its folder's - and no retries
 CONAN_CACHE_COPY_="/MT:16 /DCOPY:DAT /R:0 /W:0 /NFL /NDL /NJH /NP"
 
-[[ "$($DOCKER ps -a | grep $CONTAINER_NAME)" ]] && $DOCKER rm -f $CONTAINER_NAME
+[[ "$($DOCKER ps -a | grep $CONTAINER_NAME)" ]] && $DOCKER rm -f $CONTAINER_NAME > /dev/null
 
 # FYI possible error: https://stackoverflow.com/questions/67162945/docker-for-windows-the-requested-resource-is-in-use-error-when-mem-limit-is-set
 
-echo "Running docker build (${CONTAINER_IMAGE} for ${USE_TEST_BASENAME})(usually takes about 6 hrs)"
+echo "Running the regression tests in a container of ${CONTAINER_IMAGE}, for ${USE_TEST_BASENAME} (usually about 7 hours)"
 $DOCKER run \
     ${DOCKER_RUN_ARGS_} \
     -v `cygpath --windows --absolute --mixed .`:c:/LAUNCHEDFROM \
-    $CONTAINER_IMAGE
+    $CONTAINER_IMAGE > /dev/null
 
 $DOCKER exec \
     $CONTAINER_NAME \
     bash -c "git clone https://github.com/SophistSolutions/Stroika.git --branch $BRANCH"
 
-# (powershell, so no POSIX shell converts robocopy's /options to paths; "complete": the last copy out finished)
+# (powershell, so no POSIX shell converts robocopy's /options to paths; "complete": the last copy out finished). As when
+# copying it out, below, robocopy's output goes to a log in the container, and only its counts and any errors are shown.
 if [[ -n "${CONAN_CACHE_VOLUME}" ]] ; then
     echo "Copying in Conan's cache, from volume ${CONAN_CACHE_VOLUME}"
-    $DOCKER exec $CONTAINER_NAME powershell -Command "if (Test-Path C:\conan-cache\complete) { robocopy C:\conan-cache C:\conan /E /XF complete ${CONAN_CACHE_COPY_}; exit [int](\$LASTEXITCODE -ge 8) } else { 'none' }"
+    $DOCKER exec $CONTAINER_NAME powershell -Command "if (Test-Path C:\conan-cache\complete) { robocopy C:\conan-cache C:\conan /E /XF complete ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-in.log > \$null; \$rc = \$LASTEXITCODE; Select-String -Path C:\conan-copy-in.log -Pattern 'Total\s+Copied','^\s*(Dirs|Files|Bytes) :',' ERROR ' | ForEach-Object Line; exit [int](\$rc -ge 8) } else { 'none' }"
 fi
 RUN_START_=$(date +%s)
 
 # NB: https://github.com/SophistSolutions/Stroika/issues/895 -  -l needed for building openssl on MSYS
+# The results come out through the bind mount (c:/LAUNCHEDFROM, above): docker cp from the stopped container used to work,
+# but left Docker Desktop's installation corrupt.
 $DOCKER exec \
     --env USE_TEST_BASENAME=$USE_TEST_BASENAME \
     --env "MONGO_CONNECTION_STRING=$MONGO_CONNECTION_STRING" \
     $CONTAINER_NAME \
     bash -l -c "export PARALELLMAKEFLAG=-j${CPUS_}; cd c:/Stroika; ./Build/Scripts/RegressionTests; cp Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-OUT.txt c:/launchedfrom/Tests/HistoricalRegressionTestResults/; cp Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-* c:/launchedfrom/Tests/HistoricalPerformanceRegressionTestResults/"
 
-echo "Done with build, and copied out results to (Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86-$VERSION.txt Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86_64-$VERSION.txt)"
-# Try copy with (above) -v bind-mount, because stopping and copying now (used to work) - causes docker destkop installation to fail/become corrupt
-# $DOCKER exec \
-#     --env USE_TEST_BASENAME=$USE_TEST_BASENAME \
-#     $CONTAINER_NAME \
-#     bash -l -c "cd c:/Stroika; cp Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt c:/launchedfrom/Tests/HistoricalRegressionTestResults/"
-# $DOCKER exec \
-#     --env USE_TEST_BASENAME=$USE_TEST_BASENAME \
-#     $CONTAINER_NAME \
-#     bash -l -c "cd c:/Stroika; cp Tests/HistoricalRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-* c:/launchedfrom/Tests/HistoricalPerformanceRegressionTestResults/"
+echo "Done; the results, copied out:"
+echo "    Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt"
+echo "    Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86-$VERSION.txt"
+echo "    Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86_64-$VERSION.txt"
 
 # Only when the run used Conan's cache: one that failed before building used none, and removing all it did not use would
 # empty the cache. A run touches the folder of each recipe it uses (which is how conan remove --lru knows).
@@ -95,18 +92,15 @@ if [[ -n "${CONAN_CACHE_VOLUME}" ]] ; then
     if $DOCKER exec $CONTAINER_NAME powershell -Command "exit [int](-not (Get-ChildItem C:\conan\p -Directory -ErrorAction Ignore | Where-Object LastWriteTimeUtc -ge ([DateTimeOffset]::FromUnixTimeSeconds(${RUN_START_}).UtcDateTime)))" ; then
         UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
         echo "Copying out Conan's cache, to volume ${CONAN_CACHE_VOLUME}, less what this run did not use (unused for ${UNUSED_FOR_})"
-        $DOCKER exec $CONTAINER_NAME bash -l -c "conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm"
+        # what it removes goes to a log in the container (a line per recipe, with every binary's ID); only the counts are shown
+        $DOCKER exec $CONTAINER_NAME bash -l -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > C:/conan-remove.log 2>&1; echo \"Removed from it: \$(grep -o \"'[0-9a-f]\{40\}'\" C:/conan-remove.log | wc -l) binaries, \$(grep -c 'Removed recipe and all binaries' C:/conan-remove.log) recipe revisions (the list: C:/conan-remove.log, in the container)\""
         # robocopy lists each file /MIR purges, /NFL /NDL notwithstanding (Server Core ltsc2025's) - thousands, for a package
         # dropped - so its output goes to a log in the container, and only its summary and any errors are shown
-        $DOCKER exec $CONTAINER_NAME powershell -Command "Remove-Item -ErrorAction Ignore C:\conan-cache\complete; robocopy C:\conan C:\conan-cache /MIR ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-out.log; \$rc = \$LASTEXITCODE; Select-String -Path C:\conan-copy-out.log -Pattern 'Total\s+Copied','^\s*(Dirs|Files|Bytes) :',' ERROR ' | ForEach-Object Line; if (\$rc -ge 8) { exit 1 }; New-Item C:\conan-cache\complete > \$null"
+        $DOCKER exec $CONTAINER_NAME powershell -Command "Remove-Item -ErrorAction Ignore C:\conan-cache\complete; robocopy C:\conan C:\conan-cache /MIR ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-out.log > \$null; \$rc = \$LASTEXITCODE; Select-String -Path C:\conan-copy-out.log -Pattern 'Total\s+Copied','^\s*(Dirs|Files|Bytes) :',' ERROR ' | ForEach-Object Line; if (\$rc -ge 8) { exit 1 }; New-Item C:\conan-cache\complete > \$null"
     else
         echo "Conan's cache unused (the run failed before building): volume ${CONAN_CACHE_VOLUME} left as it was"
     fi
 fi
 
-$DOCKER stop $CONTAINER_NAME
-# echo "Done with build, so copying out results to (Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86-$VERSION.txt Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86_64-$VERSION.txt)"
-# $DOCKER cp $CONTAINER_NAME:Stroika/Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt Tests/HistoricalRegressionTestResults/
-# $DOCKER cp $CONTAINER_NAME:Stroika/Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86-$VERSION.txt Tests/HistoricalPerformanceRegressionTestResults/
-# $DOCKER cp $CONTAINER_NAME:Stroika/Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86_64-$VERSION.txt Tests/HistoricalPerformanceRegressionTestResults/
+$DOCKER stop $CONTAINER_NAME > /dev/null
 echo "Container $CONTAINER_NAME stopped but still around to examine/post-mortem"

@@ -2,4 +2,7 @@
 # if [ -f ~/.bashrc ]; then . ~/.bashrc; fi ## ~/ doesn't work in MSYS bash for some reason (// not well recieved)
 if [ -f /.bashrc ]; then . /.bashrc; fi
 
-echo "See Getting-Started-With-Stroika.md"
+# only in an interactive shell: a script's login shell (e.g. docker exec ... bash -l -c ...) has no use for it
+if [[ $- == *i* ]]; then
+    echo "See Getting-Started-With-Stroika.md"
+fi
