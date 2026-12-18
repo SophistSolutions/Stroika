@@ -2214,6 +2214,154 @@ namespace {
 }
 
 namespace {
+    // the lines ReadLine () returns from text, each with its terminator - a bare CR, a bare LF, or CRLF
+    vector<Characters::String> SplitLines_ (const wstring& text)
+    {
+        vector<Characters::String> result;
+        size_t                     start = 0;
+        for (size_t i = 0; i < text.size (); ++i) {
+            if (text[i] == L'\r' and i + 1 < text.size () and text[i + 1] == L'\n') {
+                ++i; // CRLF is one terminator
+            }
+            if (text[i] == L'\n' or text[i] == L'\r') {
+                result.push_back (Characters::String{text.substr (start, i + 1 - start)});
+                start = i + 1;
+            }
+        }
+        if (start < text.size ()) {
+            result.push_back (Characters::String{text.substr (start)}); // a last line with no terminator
+        }
+        return result;
+    }
+    // about n characters of lines of many lengths, empty ones too, ending in LF, CR and CRLF in turn
+    wstring MakeLines_ (size_t n)
+    {
+        const wchar_t* const kTerminators_[] = {L"\n", L"\r", L"\r\n"};
+        wstring              result;
+        for (size_t i = 0; result.size () < n; ++i) {
+            result += wstring (i % 300, static_cast<wchar_t> (L'a' + i % 26)) + kTerminators_[i % 3];
+        }
+        return result;
+    }
+    // reads text a line at a time, over a seekable source and over one that cannot seek: each line SplitLines_ says, then EOF
+    void CheckReadLine_ (const wstring& text)
+    {
+        const vector<Characters::String> lines = SplitLines_ (text);
+        auto                             check = [&] (StreamReader<Character>&& r) {
+            for (const Characters::String& l : lines) {
+                ASSERT_EQ (r.ReadLine (), l);
+            }
+            EXPECT_TRUE (r.ReadLine ().empty ()); // empty iff EOF - and again
+            EXPECT_TRUE (r.ReadLine ().empty ());
+        };
+        {
+            wstringstream backing{text};
+            check (StreamReader<Character>{InputStreamFromStdIStream::New<Character> (backing)});
+        }
+        {
+            wstringstream backing{text};
+            check (StreamReader<Character>{MakeUnseekableText_ (backing), kNoSync_});
+        }
+    }
+
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadLine_LinesLongerThanACacheBlock_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadLine_LinesLongerThanACacheBlock_"};
+        // a reader caches what it reads in blocks of some tens of thousands of characters, so each of these lines spans several
+        constexpr size_t kLong_ = 200 * 1000;
+        CheckReadLine_ (wstring (kLong_, L'a') + L"\n" + wstring (kLong_, L'b') + L"\r\n" + wstring (kLong_, L'c') + L"\r" + wstring (kLong_, L'd'));
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadLine_TerminatorWhereTheCacheEnds_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadLine_TerminatorWhereTheCacheEnds_"};
+        // a reader reads 8K characters at a time, into cache blocks of 64K (StreamReader's kDefaultReadBufferSize_ and
+        // kMaxBufferedChunkSize_): so put each terminator where the first read ends, and where the first block does, and just
+        // before and after them - a CRLF there has its CR as the last character cached, and its LF only after the cache is filled
+        // again
+        for (size_t cacheEnd : {size_t{8 * 1024}, size_t{64 * 1024}}) {
+            for (size_t at = cacheEnd - 2; at <= cacheEnd + 1; ++at) {
+                for (const wchar_t* terminatorThenMore : {L"\r\ny\n", L"\ry", L"\ny", L"\r\r\n"}) {
+                    CheckReadLine_ (wstring (at, L'x') + terminatorThenMore);
+                }
+            }
+        }
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadLine_ManyLines_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadLine_ManyLines_"};
+        // far more than a cache block of lines, then a last line with no terminator
+        CheckReadLine_ (MakeLines_ (300 * 1000) + L"no terminator");
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadLine_AfterASeekBack_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadLine_AfterASeekBack_"};
+        // over a stream that cannot seek, a seek back this far is served from the look-back: blocks older than the two it reads into
+        constexpr size_t                 kLookBack_ = 256 * 1024;
+        const wstring                    text       = MakeLines_ (600 * 1000);
+        const vector<Characters::String> lines      = SplitLines_ (text);
+        auto                             check      = [&] (StreamReader<Character>&& r) {
+            vector<SeekOffsetType> starts; // where each line starts
+            for (const Characters::String& l : lines) {
+                starts.push_back (r.GetOffset ());
+                ASSERT_EQ (r.ReadLine (), l);
+            }
+            EXPECT_TRUE (r.ReadLine ().empty ());
+            // back to the first line that starts within the look-back, and on from there to EOF again
+            size_t first = static_cast<size_t> (
+                find_if (starts.begin (), starts.end (), [&] (SeekOffsetType s) { return s >= text.size () - kLookBack_; }) - starts.begin ());
+            ASSERT_LT (first, lines.size ());
+            EXPECT_EQ (r.SeekBlocking (starts[first]), starts[first]);
+            for (size_t i = first; i < lines.size (); ++i) {
+                ASSERT_EQ (r.ReadLine (), lines[i]);
+            }
+            EXPECT_TRUE (r.ReadLine ().empty ());
+        };
+        {
+            wstringstream backing{text};
+            check (StreamReader<Character>{InputStreamFromStdIStream::New<Character> (backing)});
+        }
+        {
+            wstringstream backing{text};
+            check (StreamReader<Character>{MakeUnseekableText_ (backing),
+                                           StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false, .fLookBack = kLookBack_}});
+        }
+    }
+    GTEST_TEST (Foundation_Streams, StreamReader_ReadBlocking_UpToSentinel_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_ReadBlocking_UpToSentinel_"};
+        // fields of many lengths, separated by '&': one far longer than a cache block, a '&' as the last element of the reader's
+        // first read (8K, StreamReader's kDefaultReadBufferSize_) and one as the first of its second - and a last field with no '&'
+        vector<vector<byte>> fields;
+        for (size_t n : {size_t{8 * 1024 - 1}, size_t{0}, size_t{200 * 1000}, size_t{1}, size_t{64 * 1024}, size_t{3}}) {
+            vector<byte> f (n);
+            for (size_t i = 0; i < n; ++i) {
+                f[i] = static_cast<byte> ('a' + i % 26);
+            }
+            fields.push_back (f);
+        }
+        vector<byte> data;
+        for (size_t i = 0; i < fields.size (); ++i) {
+            data.insert (data.end (), fields[i].begin (), fields[i].end ());
+            if (i + 1 < fields.size ()) {
+                data.push_back (byte{'&'});
+            }
+        }
+        auto check = [&] (StreamReader<byte>&& r) {
+            for (size_t i = 0; i < fields.size (); ++i) {
+                Memory::InlineBuffer<byte> buf;
+                span<byte>                 got = r.ReadBlocking (&buf, byte{'&'});
+                ASSERT_TRUE (std::equal (got.begin (), got.end (), fields[i].begin (), fields[i].end ()));
+                EXPECT_EQ (buf.size (), got.size () + (i + 1 < fields.size () ? 1 : 0)); // the buffer holds the sentinel too
+            }
+            Memory::InlineBuffer<byte> buf;
+            EXPECT_TRUE (r.ReadBlocking (&buf, byte{'&'}).empty ()); // at EOF
+        };
+        check (StreamReader<byte>{MemoryStream::New<byte> (span<const byte>{data})});
+        check (StreamReader<byte>{MakeUnseekableBytes_ (span<const byte>{data}), kNoSync_});
+    }
+}
+
+namespace {
     // bytes 0, 1, ... 250, 0, 1, ...: what is at an offset says where it came from
     vector<byte> MakeCountingBytes_ (size_t n)
     {

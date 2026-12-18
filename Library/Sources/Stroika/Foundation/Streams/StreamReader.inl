@@ -80,6 +80,16 @@ namespace Stroika::Foundation::Streams {
         return nullopt;
     }
     template <typename ELEMENT_TYPE>
+    inline auto StreamReader<ELEMENT_TYPE>::CacheBlock_::CachedFrom (SeekOffsetType actualOffset) const -> span<const ElementType>
+    {
+        if (fCacheWindowBufStart_ <= actualOffset and actualOffset < GetEnd ()) {
+            span<const InlineBufferElementType_> held{fCacheWindowBuf_.data (), fCacheWindowBuf_.size ()};
+            // the buffer holds each element as an InlineBufferElementType_ of the same size (e.g. a Character as its char32_t)
+            return Memory::SpanBytesCast<span<const ElementType>> (held.subspan (static_cast<size_t> (actualOffset - fCacheWindowBufStart_)));
+        }
+        return {};
+    }
+    template <typename ELEMENT_TYPE>
     void StreamReader<ELEMENT_TYPE>::CacheBlock_::FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into, size_t maxSize)
     {
         // adjust so smarter to not make cache too big...
@@ -171,9 +181,14 @@ namespace Stroika::Foundation::Streams {
     auto StreamReader<ELEMENT_TYPE>::ReadBlocking (Memory::InlineBuffer<ElementType>* intoBuffer, ElementType upToSentinel) -> span<ElementType>
     {
         Require (intoBuffer->size () == 0);
-        while (auto oe = ReadBlocking ()) {
-            intoBuffer->push_back (*oe); // include the sentinel
-            if (*oe == upToSentinel) {
+        while (true) {
+            // through the sentinel, or as far as the cache holds the elements before it
+            span<const ElementType> run = ReadThrough_ ([=] (const ElementType& e) { return e == upToSentinel; });
+            if (run.empty ()) {
+                break; // EOF
+            }
+            intoBuffer->push_back (run); // include the sentinel
+            if (run.back () == upToSentinel) {
                 return span{intoBuffer->data (), intoBuffer->size () - 1}; // dont include the sentinel
             }
         }
@@ -349,12 +364,17 @@ namespace Stroika::Foundation::Streams {
         requires (same_as<ELEMENT_TYPE, Characters::Character>)
     {
         Characters::StringBuilder result;
-        while (optional<Characters::Character> c = ReadBlocking ()) {
-            result.push_back (*c);
-            if (*c == '\n') {
+        while (true) {
+            // through the next CR or LF, or as far as the cache holds the characters before it
+            span<const Characters::Character> run = ReadThrough_ ([] (Characters::Character c) { return c == '\n' or c == '\r'; });
+            if (run.empty ()) {
+                break; // EOF
+            }
+            result.Append (run);
+            if (run.back () == '\n') {
                 break;
             }
-            if (*c == '\r') {
+            if (run.back () == '\r') {
                 // if CR is followed by LF, that is part of the terminator too
                 if (Peek () == Characters::Character{'\n'}) {
                     result.push_back (Memory::ValueOf (ReadBlocking ()));
@@ -541,6 +561,35 @@ namespace Stroika::Foundation::Streams {
             return n; // would block, or at EOF: nothing to cache
         }
         return Memory::ValueOf (ReadFromCache_ (into)); // we just cached elements at the right offset so this must succeed
+    }
+    template <typename ELEMENT_TYPE>
+    template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (predicate<ELEMENT_TYPE>) IS_LAST>
+    auto StreamReader<ELEMENT_TYPE>::ReadThrough_ (IS_LAST isLast) -> span<const ElementType>
+    {
+        // the cached elements from the offset on, in the block holding it - looking where a read looks (@see ReadFromCache_ and
+        // Read_Slow_Case_): in the ping-pong blocks, the last filled first, then in the look-back's older blocks
+        auto cachedFromOffset = [this] () -> span<const ElementType> {
+            for (size_t i = 0; i < std::size (fCacheBlocks_); ++i) {
+                span<const ElementType> r = fCacheBlocks_[(fCacheBlockLastFilled_ + i) % std::size (fCacheBlocks_)].CachedFrom (fOffset_);
+                if (not r.empty ()) {
+                    return r;
+                }
+            }
+            const CacheBlock_* b = FindOlderBlock_ (fOffset_);
+            return b == nullptr ? span<const ElementType>{} : b->CachedFrom (fOffset_);
+        };
+        span<const ElementType> cached = cachedFromOffset ();
+        if (cached.empty ()) {
+            if (not Peek ().has_value ()) {
+                return {}; // EOF
+            }
+            cached = cachedFromOffset (); // Peek () read through the cache, so it holds the offset now
+            Assert (not cached.empty ());
+        }
+        auto last = find_if (cached.begin (), cached.end (), isLast);
+        span<const ElementType> run = cached.first (last == cached.end () ? cached.size () : static_cast<size_t> (last - cached.begin ()) + 1);
+        fOffset_ += run.size ();
+        return run;
     }
     template <typename ELEMENT_TYPE>
     inline SeekOffsetType StreamReader<ELEMENT_TYPE>::LookBackStart_ () const

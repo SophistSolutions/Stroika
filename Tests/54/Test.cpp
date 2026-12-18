@@ -3159,7 +3159,7 @@ namespace {
         Tester ("Read bytes 4K at a time", Test_StreamReading_::FourKAtATime_istringstream_, "istringstream::read ()",
                 Test_StreamReading_::FourKAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking (span)", 36000, 2.8, &failedTests);
         Tester ("Read text a line at a time", Test_StreamReading_::LineAtATime_getline_, "getline (wistringstream)",
-                Test_StreamReading_::LineAtATime_StreamReader_, "StreamReader<Character>::ReadLine ()", 40000, 7.0, &failedTests);
+                Test_StreamReading_::LineAtATime_StreamReader_, "StreamReader<Character>::ReadLine ()", 40000, 3.3, &failedTests);
         Tester ("Sequence<int> basics", Test_SequenceVectorAdditionsAndCopies_<vector<int>>, "vector<int>",
                 Test_SequenceVectorAdditionsAndCopies_<Sequence<int>>, "Sequence<int>", 125000, 1.9, &failedTests);
         /*

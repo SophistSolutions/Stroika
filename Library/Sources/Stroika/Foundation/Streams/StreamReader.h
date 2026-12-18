@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include <algorithm>
+#include <concepts>
 #include <memory>
 #include <vector>
 
@@ -357,7 +358,9 @@ namespace Stroika::Foundation::Streams {
             optional<ElementType> Peek1FromCache (SeekOffsetType actualOffset) const;
             optional<ElementType> Read1FromCache (SeekOffsetType* actualOffset);
             optional<size_t>      ReadFromCache (SeekOffsetType* actualOffset, span<ElementType> into) const;
-            void                  FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into, size_t maxSize);
+            // the elements this block holds from actualOffset on (empty if it does not hold actualOffset): a view of its buffer
+            span<const ElementType> CachedFrom (SeekOffsetType actualOffset) const;
+            void                    FillCacheWith (SeekOffsetType s, span<InlineBufferElementType_> into, size_t maxSize);
 
         private:
             // Cache uses wchar_t instead of Character so can use resize_uninitialized () - requires is_trivially_constructible
@@ -391,6 +394,18 @@ namespace Stroika::Foundation::Streams {
         nonvirtual void             FillCacheWith_ (SeekOffsetType s, span<InlineBufferElementType_> into);
         nonvirtual optional<size_t> FillCacheFromStream_ (SeekOffsetType at, NoDataAvailableHandling blockFlag);
         nonvirtual optional<size_t> Read_Slow_Case_ (span<ElementType> into, NoDataAvailableHandling blockFlag);
+
+    private:
+        /*
+         *  Reads the elements from the offset through the first one isLast is true of - but no further than the end of the cache
+         *  block holding the offset - and returns them: empty only at EOF. It fills the cache at the offset first where it must, as
+         *  any read does, then takes the run from the cache at once; and like any read from the cache, it moves only the offset.
+         *  The span is a view of the cache, valid until this reader is next used.
+         *
+         *  So a caller reading up to a terminator (e.g. ReadLine ()) copies a run of elements at once, not one at a time.
+         */
+        template <qCompilerAndStdLib_ConstraintDiffersInTemplateRedeclaration_BWA (predicate<ELEMENT_TYPE>) IS_LAST>
+        nonvirtual span<const ElementType> ReadThrough_ (IS_LAST isLast);
 
     private:
         nonvirtual SeekOffsetType     LookBackStart_ () const;
