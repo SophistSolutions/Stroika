@@ -334,8 +334,6 @@ jobs:
     env:
       # vm has 3 virtual CPUs, but 8GB ram, so jobs=3 (empirical), and QUICK_BUILD avoids some internal testing --LGP 2025-05-08
       MAKEFLAGS: "--jobs=3 QUICK_BUILD=1"
-      # Workaround for LIBIDB2 not found https://github.com/actions/runner-images/issues/9638
-      LIBRARY_PATH: "/opt/homebrew/lib"
     steps:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -349,7 +347,6 @@ jobs:
           system_profiler SPDeveloperToolsDataType
           sw_vers
           echo "    XCode: `xcodebuild -version | tr '\n' ';'`"
-          echo "LIBRARY_PATH = $LIBRARY_PATH"
           echo "hw.ncpu=" $(sysctl -n hw.ncpu)
           echo "hw.memsize=" $(sysctl -n hw.memsize)
       # If we had docker ability, most of these would be built into a docker file

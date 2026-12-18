@@ -10,7 +10,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --trace2file enable --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
         "run_on_branch": "v3-Release"
     },
@@ -22,7 +22,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --trace2file enable --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
         "run_on_branch": "v3-Release"
     },
@@ -67,7 +67,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --trace2file enable --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os --all-available-third-party-components",
         "run_on_branch": "v3-Release"
     },
@@ -117,7 +117,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --stdlib libc++ --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
         "run_on_branch": "v3-Release"
     },
@@ -129,7 +129,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --stdlib libc++ --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
         "run_on_branch": "v3-Release"
     },
@@ -190,7 +190,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false)",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --stdlib libstdc++ --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os",
         "run_on_branch": "v3-Release"
     },
@@ -272,7 +272,7 @@
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "ThreadSanitizer - privileged, to set the runner's vm.mmap_rnd_bits=28 (@see build-N-test.yml); -Os, no debug symbols, no boost: as the other Debug g++ entries, to fit the runner's disk",
+        "#": "ThreadSanitizer - privileged, to set the runner's vm.mmap_rnd_bits=28 (@see build-N-test.yml); -Os and no debug symbols, as the other Debug g++ entries; no boost, to fit the runner's disk",
         "privileged": true,
         "extra_config_args": "--apply-default-debug-flags --trace2file enable --sanitize none,thread --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os --boost no",
         "run_on_branch": "v3-Release"
@@ -298,7 +298,7 @@
         "#container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
-        "#": "try avoid runs out of disk space (-Os, and debug symbols false); ALSO needed --boost no cuz -Os wasn't enuf",
+        "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk; --boost no: to fit the runner's disk",
         "extra_config_args": "--apply-default-debug-flags --trace2file enable --debug-symbols false --append-CXXFLAGS -Os --append-CFLAGS -Os --boost no",
         "run_on_branch": "v3-Release"
     },
