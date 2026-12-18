@@ -415,7 +415,7 @@ namespace {
                 }
                 // Read argument windows into fInputBuf_, just after any bytes already read
                 // (a frame start needs 4 bytes, to see its magic number; otherwise read only when ZStd has no input left)
-                if (fRawUnprocessedInputBytes_.size () < (fInFrame_ ? 1 : 4) and fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
+                if (fRawUnprocessedInputBytes_.size () < (fInFrame_ ? 1u : 4u) and fRawUnprocessedInputBytes_.size () < fInputBuf_.size ()) {
                     if (auto n = fInStream_.Read (span{fInputBuf_}.subspan (fRawUnprocessedInputBytes_.size ()), blockFlag)) {
                         if (n->empty ()) {
                             fInAtEOF_ = true; // an empty span (as opposed to would-block) means the source is at EOF

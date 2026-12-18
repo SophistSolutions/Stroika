@@ -16,6 +16,7 @@
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
 #include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
+#include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Memory/Common.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
@@ -1195,15 +1196,15 @@ namespace {
         }
         virtual Common::StdCompat::expected<span<ELEMENT_TYPE>, Streams::EWouldBlock> Read (span<ELEMENT_TYPE> intoBuffer, NoDataAvailableHandling) override
         {
-            size_t n = min (intoBuffer.size (), fData_.size () - static_cast<size_t> (fOffset_));
-            Memory::CopySpanData (fData_.subspan (static_cast<size_t> (fOffset_), n), intoBuffer);
+            size_t n = Math::AtMost (intoBuffer.size (), fData_.size () - fOffset_);
+            Memory::CopySpanData (fData_.subspan (fOffset_, n), intoBuffer);
             fOffset_ += n;
             return intoBuffer.subspan (0, n);
         }
 
     private:
         span<const ELEMENT_TYPE> fData_;
-        SeekOffsetType           fOffset_{0};
+        size_t                   fOffset_{0};
         bool                     fOpen_{true};
     };
 
