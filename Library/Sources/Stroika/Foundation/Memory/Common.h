@@ -15,6 +15,15 @@
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Concepts.h"
 
+// Memory::OffsetOf works at compile time too - with C++26 reflection (and expansion statements)
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L and defined(__cpp_expansion_statements) and                        \
+    __cpp_expansion_statements >= 202506L and not qCompilerAndStdLib_reflection_GLIBCXX_DEBUG_Buggy
+#define qStroika_Foundation_Memory_Private_HasConstexprOffsetOf_ 1
+#include <meta>
+#else
+#define qStroika_Foundation_Memory_Private_HasConstexprOffsetOf_ 0
+#endif
+
 /**
  */
 
@@ -339,48 +348,32 @@ namespace Stroika::Foundation::Memory {
     remove_cvref_t<FROM_SPAN> Remove (FROM_SPAN&& spanToEdit, FROM_SPAN&& reservedSpan, size_t from, size_t to) noexcept;
 
     /**
-     *  \brief use Memory::OffsetOf(&CLASS::MEMBER) in place of offsetof(CLASS,MEMBER) to avoid compiler warnings, and cuz easier to 
-     *         map from other constructors (e.g. StructFieldMetaInfo) cuz ptr to member legit C++ object, whereas CLASS and MEMBER are not.
-     * 
-     *  REPLACE calls to:
-     *       offsetof (CLASS, MEMBER)
-     * with:
-     *       OffsetOf (&CLASS::MEMBER)
-     * 
-     *  \note   The current implementation exploits UNDEFINED BEHAVIOR.
-     * 
-     *          expr.add-5.sentence-2
-     *              "If the expressions P and Q point to, respectively, elements x[i] and x[j] of 
-     *              the same array object x, the expression P - Q has the value i - j; otherwise, the behavior is undefined.
-     * 
+     *  \brief OffsetOf (&CLASS::MEMBER) is offsetof (CLASS, MEMBER), from a pointer to the member - with no warning for a class
+     *         that is not standard-layout, and constexpr with C++26 reflection
+     *
+     *  A pointer to a member is a C++ value, unlike offsetof's CLASS and MEMBER, so code that has one (e.g. StructFieldMetaInfo,
+     *  GetObjectOwningField) can get its offset.
+     *
+     *  At run time, it takes the member's address in storage for a CLASS that is never constructed. Before C++26, C++ has no
+     *  portable way to get an offset from a pointer to a member, so this is not strictly legal - neither is offsetof for a class
+     *  that is not standard-layout - but every compiler Stroika supports does what it means, and the optimizer makes it a
+     *  constant. Foundation::Memory's test checks it against the member's offset in a constructed object, on classes of
+     *  several shapes.
+     *
+     *  With C++26 reflection it works at compile time too - for a member declared in CLASS itself, that OffsetOf can access
+     *  (e.g. a public one).
+     *
      *  \par Example Usage
      *      \code
-     *          struct  Person {
-     *              String  firstName;
-     *              String  lastName;
+     *          struct Person {
+     *              String firstName;
+     *              String lastName;
      *          };
-     *          constexpr size_t kOffset_ = OffsetOf(&Person::lastName);
-     *          static_assert (OffsetOf (&Person::firstName) == 0);         // NOTE - we WANT this to work, but for now cannot get constexpr stuff working
+     *          size_t offset = OffsetOf (&Person::lastName);
+     *          Assert (offset == offsetof (Person, lastName)); // this is true, but offsetof (Person, lastName) might give a warning where Person is not standard-layout
      *      \endcode
-     * 
-     *  \par Example Usage
-     *      \code
-     *          struct X1 {
-     *              int a;
-     *              int b;
-     *          };
-     *          void DoTest ()
-     *          {
-     *              assert (OffsetOf (&X1::a) == 0);
-     *              assert (OffsetOf (&X1::b) >= sizeof (int));
-     *          }
-     *      \endcode
-     * 
-     *  @see https://gist.github.com/graphitemaster/494f21190bb2c63c5516
+     *
      *  @see https://en.cppreference.com/w/cpp/types/offsetof
-     *  @see https://stackoverflow.com/questions/65940393/c-why-the-restriction-on-offsetof-for-non-standard-layout-objects-or-how-t
-     * 
-     *  \note   Tricky to get this to work with constexpr. See implementation for details.
      */
     template <typename OUTER_OBJECT, typename DATA_MEMBER_TYPE>
     constexpr size_t OffsetOf (DATA_MEMBER_TYPE (OUTER_OBJECT::* dataMember));

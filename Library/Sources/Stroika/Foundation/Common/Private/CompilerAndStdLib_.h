@@ -1546,6 +1546,22 @@ Response.h:373:30: error: no match for ‘operator==’ (operand types are ‘un
 #endif
 
 /*
+ *  libstdc++'s debug mode (_GLIBCXX_DEBUG) cannot iterate a vector of reflections (std::meta::info) - e.g. what
+ *  nonstatic_data_members_of returns: its checked iterator's functions are not consteval, as a reflection's type requires:
+ *
+ *      /usr/include/c++/16/debug/safe_iterator.h:481:56: error: consteval-only expressions are only allowed in a constant-evaluated context
+ *      /usr/include/c++/16/debug/safe_iterator.h:480:7: error: function of consteval-only type must be declared 'consteval'
+ */
+#ifndef qCompilerAndStdLib_reflection_GLIBCXX_DEBUG_Buggy
+#if defined(_GLIBCXX_RELEASE) and defined(_GLIBCXX_DEBUG)
+// still broken in libstdc++ 16.2
+#define qCompilerAndStdLib_reflection_GLIBCXX_DEBUG_Buggy CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_GLIBCXX_RELEASE <= 16)
+#else
+#define qCompilerAndStdLib_reflection_GLIBCXX_DEBUG_Buggy 0
+#endif
+#endif
+
+/*
  *  NOT a bug - a choice the standard leaves to each library: whether copying a std::shared_ptr (its use-count increment) is an
  *  acquire. Every library's decrement is acq_rel (the last owner must see the others' uses before it deletes), and use_count ()
  *  a relaxed load; shared_ptr itself needs no ordering from the increment:

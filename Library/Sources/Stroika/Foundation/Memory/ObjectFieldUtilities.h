@@ -71,7 +71,7 @@ namespace Stroika::Foundation::Memory {
      *        to c++ standard, but I'm not sure what todo otherwise, it it seems to work otherwise.
      *        Posted to stackoverflow to find a better, more portable way: https://stackoverflow.com/questions/65940393/c-why-the-restriction-on-offsetof-for-non-standard-layout-objects-or-how-t
      * 
-     *        See Docs on Memory::OffsetOf() - experiments to find a way to do this portably.
+     *        Memory::OffsetOf's doc says why it works all the same.
      */
     template <typename APPARENT_MEMBER_TYPE, typename OUTER_OBJECT, typename AGGREGATED_OBJECT_TYPE>
     OUTER_OBJECT* GetObjectOwningField (APPARENT_MEMBER_TYPE* aggregatedMember, AGGREGATED_OBJECT_TYPE (OUTER_OBJECT::* aggregatedPtrToMember));

@@ -369,206 +369,48 @@ namespace Stroika::Foundation::Memory {
      ********************************************************************************
      */
 
+#if qStroika_Foundation_Memory_Private_HasConstexprOffsetOf_
     namespace Private_ {
-        namespace OffsetOfImpl_ {
-            namespace UsingRecursiveSideStruct_ {
-                // OffsetOf_ BASED ON CODE FROM - https://gist.github.com/graphitemaster/494f21190bb2c63c5516
-#pragma pack(push, 1)
-                template <typename MEMBER, size_t N_PAD_BYTES>
-                struct Pad {
-                    char   pad[N_PAD_BYTES];
-                    MEMBER m;
-                };
-#pragma pack(pop)
-                template <typename MEMBER>
-                struct Pad<MEMBER, 0> {
-                    MEMBER m;
-                };
-
-                DISABLE_COMPILER_MSC_WARNING_START (4324);
-                template <typename BASE, typename MEMBER, size_t O>
-                struct MakeUnion {
-                    union U {
-                        char           c;
-                        BASE           base;
-                        Pad<MEMBER, O> pad;
-                        constexpr U () noexcept
-                            : c{} {};
-                        ~U () = delete;
-                    };
-                    //constexpr static U* u{};      // old code did this, but doesn't work if MEMBER field has type which is not allowed to be constexpr --LGP 2023-08-20
-                    constexpr static U* u{nullptr}; // don't actually allocate an object (maybe use declval instead?) - cuz else U not literal type sometimes if MEMBER obj type not literal
-                };
-                DISABLE_COMPILER_MSC_WARNING_END (4324);
-
-                template <typename MEMBER, typename BASE_CLASS, typename ORIG_CLASS>
-                struct offset_of_impl {
-                    template <size_t off, auto union_part = MakeUnion<BASE_CLASS, MEMBER, off>::u>
-                    // This gets called with nullptr as 'object' for computing diff below to avoid ever building the object (cuz just computing offsets)
-                    Stroika_Foundation_Debug_ATTRIBUTE_NO_SANITIZE_UNDEFINED static constexpr ptrdiff_t offset2 (MEMBER ORIG_CLASS::* member)
-                    {
-                        if constexpr (off > sizeof (BASE_CLASS)) {
-                            throw 1;
-                        }
-                        else {
-                            const auto diff1 = &((static_cast<const ORIG_CLASS*> (&union_part->base))->*member);
-                            const auto diff2 = &union_part->pad.m;
-                            if (diff1 > diff2) {
-                                constexpr auto MIN = (sizeof (MEMBER) < alignof (ORIG_CLASS)) ? sizeof (MEMBER) : alignof (ORIG_CLASS);
-                                return offset2<off + MIN> (member);
-                            }
-                            else {
-                                return off;
-                            }
-                        }
+        // C++26: the data member of OUTER_OBJECT that dataMember points to, found among its members, at compile time - only one
+        // that this function can access: C++ refuses to reach the others
+        template <typename OUTER_OBJECT, typename DATA_MEMBER_TYPE>
+        consteval size_t OffsetOfByReflection_ (DATA_MEMBER_TYPE (OUTER_OBJECT::* dataMember))
+        {
+            constexpr auto kAllMembers_ = std::meta::access_context::unchecked ();
+            template for (constexpr auto m : std::define_static_array (std::meta::nonstatic_data_members_of (^^OUTER_OBJECT, kAllMembers_)))
+            {
+                if constexpr (not std::meta::is_bit_field (m) and is_same_v<typename[:std::meta::type_of (m):], DATA_MEMBER_TYPE> and
+                              std::meta::is_accessible (m, std::meta::access_context::current ())) {
+                    if (std::meta::extract<DATA_MEMBER_TYPE OUTER_OBJECT::*> (m) == dataMember) {
+                        return static_cast<size_t> (std::meta::offset_of (m).bytes);
                     }
-                };
-
-                template <class MEMBER, class BASE_CLASS>
-                tuple<MEMBER, BASE_CLASS> get_types (MEMBER BASE_CLASS::*); // never defined, never really called, just used to extract types with decltype()
-
-                template <class TheBase = void, class TT>
-                inline constexpr size_t offset_of (TT member)
-                {
-                    using T      = decltype (get_types (declval<TT> ()));
-                    using Member = tuple_element_t<0, T>;
-                    using Orig   = tuple_element_t<1, T>;
-                    using Base   = conditional_t<is_void_v<TheBase>, Orig, TheBase>;
-                    return static_cast<size_t> (offset_of_impl<Member, Base, Orig>::template offset2<0> (member));
                 }
             }
-
-            namespace RequiringDefaultConstructibleObjectType_ {
-                // @see https://gist.github.com/graphitemaster/494f21190bb2c63c5516 for more info on maybe how to
-                template <typename T1, typename T2>
-                struct offset_of {
-                    static constexpr size_t offset (T1 T2::* member)
-                    {
-                        union X {
-                            array<char, sizeof (T2)> bytes;
-                            T2                       obj;
-                            X () {};
-                            ~X () {};
-                        } objAsUnion;
-                        /*
-                         * &&& maybe not undefined anymore
-                         *  UNDEFINED BEHAVIOR: it is undefined, but for the following reason: expr.add-5.sentence-2
-                         * "If the expressions P and Q point to, respectively, elements x[i] and x[j] of 
-                         * the same array object x, the expression P - Q has the value i - j; otherwise, the behavior is undefined."]
-                         */
-                        return size_t (&(objAsUnion.obj.*member)) - size_t (&objAsUnion.obj);
-                    }
-                };
-            }
-
-            namespace UsingAlignedByteArrayBuf_ {
-                template <typename FIELD_VALUE_TYPE, typename OWNING_OBJECT>
-                inline size_t offset_of (FIELD_VALUE_TYPE OWNING_OBJECT::* member)
-                {
-                    // Still not totally legal for non-std-layout classes, but seems to work, and I haven't found a better way
-                    //      --LGP 2021-05-27
-                    alignas (OWNING_OBJECT) byte buf[sizeof (OWNING_OBJECT)]{};
-                    const OWNING_OBJECT&         o = *reinterpret_cast<const OWNING_OBJECT*> (&buf);
-                    auto result = size_t (reinterpret_cast<const char*> (&(o.*member)) - reinterpret_cast<const char*> (&o));
-                    // Avoid #include - Ensure (result <= sizeof (OWNING_OBJECT));
-                    return result;
-                }
-            }
-
-            namespace UseExplicitDefaultConstructibleStaticInstance_ {
-                // @see https://gist.github.com/graphitemaster/494f21190bb2c63c5516 for more info on maybe how to
-                // get this working with constexpr and without static object
-                template <typename T1, typename T2>
-                struct offset_of_ {
-                    static inline constexpr T2 sObj_{};
-                    static constexpr size_t    offset (T1 T2::* member)
-                    {
-                        /*
-                         *  UNDEFINED BEHAVIOR: it is undefined, but for the following reason: expr.add-5.sentence-2
-                         * "If the expressions P and Q point to, respectively, elements x[i] and x[j] of 
-                         * the same array object x, the expression P - Q has the value i - j; otherwise, the behavior is undefined."]
-                         */
-                        return size_t (&(offset_of_<T1, T2>::sObj_.*member)) - size_t (&offset_of_<T1, T2>::sObj_);
-                    }
-                };
-            }
-
-            namespace UsingSimpleUnionToConstructActualObj_ {
-
-                template <typename OUTER_OBJECT, typename DATA_MEMBER_TYPE>
-                inline constexpr size_t offset_of (DATA_MEMBER_TYPE (OUTER_OBJECT::* dataMember))
-                {
-                    // NOT real assert - just tmphack to test
-                    //   auto a1 = Private_::OffsetOfImpl_::UsingRecursiveSideStruct_::offset_of<OUTER_OBJECT> (dataMember);
-                    //    auto a2 = Private_::OffsetOfImpl_::UsingAlignedByteArrayBuf_ (dataMember);
-                    //   auto a3 = Private_::OffsetOfImpl_::RequiringDefaultConstructibleObjectType_::offset_of<DATA_MEMBER_TYPE, OUTER_OBJECT>::offset (dataMember);
-                    //WeakAssert (a1 == a2);
-
-                    union X {
-                        array<char, sizeof (OUTER_OBJECT)> bytes;
-                        OUTER_OBJECT                       obj;
-                        X () {};
-                        ~X () {};
-                    } objAsUnion;
-
-                    //     auto a4 = size_t (&(objAsUnion.obj.*dataMember)) - size_t (&objAsUnion.bytes);
-
-                    /*
-                * &&& maybe not undefined anymore
-                 *  UNDEFINED BEHAVIOR: it is undefined, but for the following reason: expr.add-5.sentence-2
-                 * "If the expressions P and Q point to, respectively, elements x[i] and x[j] of 
-                 * the same array object x, the expression P - Q has the value i - j; otherwise, the behavior is undefined."]
-                 */
-                    return size_t (&(objAsUnion.obj.*dataMember)) - size_t (&objAsUnion.obj);
-
-                    //https://stackoverflow.com/questions/12141446/offset-from-member-pointer-without-temporary-instance
-                    // return Private_::OffsetOf2_::offset_of<OUTER_OBJECT> (dataMember);
-                }
-
-            }
+            throw "OffsetOf at compile time: only of a member declared in the class itself, and public";
         }
     }
+#endif
 
     template <typename OUTER_OBJECT, typename DATA_MEMBER_TYPE>
     inline constexpr size_t OffsetOf (DATA_MEMBER_TYPE (OUTER_OBJECT::* dataMember))
     {
-        //constexpr bool          kTestAllWays_ = false;
-        constexpr bool          kTestAllWays_ = true;
-        [[maybe_unused]] size_t r1;
-        [[maybe_unused]] size_t r2;
-        [[maybe_unused]] size_t r3;
-        [[maybe_unused]] size_t r4;
-        if constexpr (kTestAllWays_) {
-            /*
-             *  Setup to test/try each implementation. One with apparently best shot of working constexpr is UsingRecursiveSideStruct_
-             *  HOWEVER, it requires (on unix) setting -ftemplate-depth=5000 flags, and even then, doesn't really work constexpr (complains about dereferencing nullptr).
-             * 
-             *  Don't give up, but no success so far. MAYBE works OK/portably without the constexpr stuff. Dunno. Probably NOT for the same deref-nullptr reason.
-             */
-#if defined(_MSC_VER)
-            // Don't bother compiling for gcc/clang cuz fails on some compilers without -fdepth= flag, and no point since wont really work right even
-            // if you provide that flag. REVISIT in the future maybe, but for now don't even bother calling
-            r1 = Private_::OffsetOfImpl_::UsingRecursiveSideStruct_::offset_of<OUTER_OBJECT> (dataMember);
-#endif
-            r2 = Private_::OffsetOfImpl_::RequiringDefaultConstructibleObjectType_::offset_of<DATA_MEMBER_TYPE, OUTER_OBJECT>::offset (dataMember);
-            r3 = Private_::OffsetOfImpl_::UsingAlignedByteArrayBuf_::offset_of<DATA_MEMBER_TYPE, OUTER_OBJECT> (dataMember);
-            if constexpr (is_trivially_default_constructible_v<OUTER_OBJECT>) {
-                r4 = Private_::OffsetOfImpl_::UseExplicitDefaultConstructibleStaticInstance_::offset_of_<DATA_MEMBER_TYPE, OUTER_OBJECT>::offset (dataMember);
-            }
+#if qStroika_Foundation_Memory_Private_HasConstexprOffsetOf_
+        if consteval {
+            return Private_::OffsetOfByReflection_ (dataMember);
         }
-        size_t r5 = Private_::OffsetOfImpl_::UsingSimpleUnionToConstructActualObj_::offset_of<OUTER_OBJECT, DATA_MEMBER_TYPE> (dataMember);
-        size_t rr = r5;
-        if (not is_constant_evaluated () and kTestAllWays_) {
-#if defined(_MSC_VER)
-            Assert (r1 == rr);
 #endif
-            Assert (r2 == rr);
-            Assert (r3 == rr);
-            if constexpr (is_trivially_default_constructible_v<OUTER_OBJECT>) {
-                Assert (r4 == rr);
+        // the member's address in storage for an OUTER_OBJECT that is never constructed (@see OffsetOf)
+        union U_ {
+            OUTER_OBJECT fObject;
+            U_ ()
+            {
             }
-        }
-        return rr;
+            ~U_ ()
+            {
+            }
+        };
+        Stroika_ATTRIBUTE_INDETERMINATE U_ u;
+        return static_cast<size_t> (reinterpret_cast<uintptr_t> (&(u.fObject.*dataMember)) - reinterpret_cast<uintptr_t> (&u.fObject));
     }
 
     /*

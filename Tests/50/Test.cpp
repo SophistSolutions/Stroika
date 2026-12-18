@@ -680,6 +680,21 @@ namespace {
 #pragma pack(pop)
         DISABLE_COMPILER_MSC_WARNING_END (4324);
         DISABLE_COMPILER_MSC_WARNING_END (4121);
+        struct big {
+            char fBuf[4096];
+            int  fLast;
+        };
+        struct v { // not standard-layout: a vtable pointer
+            virtual ~v () = default;
+            int  i{};
+            char c{};
+        };
+        // the member's offset in a constructed object - what OffsetOf must agree with
+        template <typename OUTER, typename T>
+        size_t OffsetInObject (const OUTER& o, T OUTER::* member)
+        {
+            return static_cast<size_t> (reinterpret_cast<uintptr_t> (&(o.*member)) - reinterpret_cast<uintptr_t> (&o));
+        }
     }
 
     GTEST_TEST (Foundation_Memory, Test14_OffsetOf_)
@@ -725,6 +740,36 @@ namespace {
         EXPECT_EQ (OffsetOf (&al2::a), 0u);
         EXPECT_EQ (OffsetOf (&al2::b), 2u);
         EXPECT_EQ (OffsetOf (&al2::c), 6u);
+
+        // a large class too: OffsetOf's work does not grow with the class's size
+        EXPECT_EQ (OffsetOf (&big::fLast), sizeof (big::fBuf));
+
+        // as in a constructed object - also where offsetof is not defined
+        {
+            v vv;
+            EXPECT_EQ (OffsetOf (&v::i), OffsetInObject (vv, &v::i));
+            EXPECT_EQ (OffsetOf (&v::c), OffsetInObject (vv, &v::c));
+            al aa{};
+            EXPECT_EQ (OffsetOf (&al::arr), OffsetInObject (aa, &al::arr));
+            ab  abab{};
+            int ab::* inSecondBase = &ab::k;
+            EXPECT_EQ (OffsetOf (inSecondBase), OffsetInObject (abab, inSecondBase));
+            big bb{};
+            EXPECT_EQ (OffsetOf (&big::fLast), OffsetInObject (bb, &big::fLast));
+        }
+
+#if qStroika_Foundation_Memory_Private_HasConstexprOffsetOf_
+        // at compile time too
+        static_assert (OffsetOf (&s::c) == alignof (s) * 2);
+        static_assert (OffsetOf (&s2::e) == offsetof (s2, e));
+        static_assert (OffsetOf (&al::b) == 8);
+        static_assert (OffsetOf (&big::fLast) == sizeof (big::fBuf));
+        {
+            constexpr size_t kOffset = OffsetOf (&v::c);
+            v                vv;
+            EXPECT_EQ (kOffset, OffsetInObject (vv, &v::c));
+        }
+#endif
     }
 }
 
