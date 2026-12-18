@@ -738,10 +738,22 @@ namespace Stroika::Foundation::Common::StdCompat {
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
 #endif
 
-// DEPRECATED NAMES - since 3.0d26 (to be removed in v3.0a1): Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS now applies MSVC's
-// [[msvc::no_unique_address]] wherever it is used, so these are the same
-#define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
+    /**
+     *  \brief Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY - Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS, except on MSVC, where it is nothing: for an
+     *         empty member that may be declared where MSVC's layout bugs strike - it takes a byte there, and no space elsewhere
+     *
+     *  Use Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS where the member can be declared where MSVC lays it out right (its doc says where);
+     *  this where it cannot - e.g. a member that a macro declares among the other members of whatever class it is used in.
+     */
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy and defined(_MSC_VER)
+#define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY
+#else
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
+#endif
+
+// DEPRECATED NAME - since 3.0d26 (to be removed in v3.0a1): Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS now applies MSVC's
+// [[msvc::no_unique_address]] wherever it is used, so this is the same
+#define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
 
 // DEPRECATED NAMES - since 3.0d25 (to be removed in v3.0a1): these expand to attributes, not values, so by
 // Design-Overview.md "Macro names" they take the Stroika_ prefix, not q

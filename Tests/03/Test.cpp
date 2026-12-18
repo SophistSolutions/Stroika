@@ -1041,6 +1041,53 @@ namespace {
         EXPECT_NE ((CountedValue<int>{1, 2}), (CountedValue<int>{1, 3}));
     }
 }
+
+namespace {
+    namespace NoUniqueAddressVCBuggy_Test_ {
+        // MSVC's [[msvc::no_unique_address]] places a member on top of other data in these class shapes (@see
+        // Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS), so Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY must not apply it there
+        struct Empty_ {};
+        struct Empty2_ {};
+        // the base has such a member too, and the class declares data members after its own
+        struct BaseWithEmpty_ {
+            int64_t                                            fBase{1};
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY Empty_ fEmpty;
+        };
+        struct DerivedWithEmpty_ : BaseWithEmpty_ {
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY Empty2_ fEmpty2;
+            int64_t                                             fX{2};
+            int64_t                                             fY{3};
+        };
+        // such a member is the first data member of a class whose base is not empty
+        struct VirtualBase_ {
+            virtual ~VirtualBase_ () = default;
+        };
+        struct EmptyFirst_ : VirtualBase_ {
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY Empty_ fEmpty;
+            int64_t                                            fX{2};
+        };
+        // do the objects at a and b share a byte?
+        template <typename A, typename B>
+        bool Overlap_ (const A& a, const B& b)
+        {
+            auto pa = reinterpret_cast<uintptr_t> (&a);
+            auto pb = reinterpret_cast<uintptr_t> (&b);
+            return pa < pb + sizeof (B) and pb < pa + sizeof (A);
+        }
+    }
+    GTEST_TEST (Foundation_Common, NoUniqueAddressVCBuggy_)
+    {
+        Debug::TraceContextBumper ctx{"NoUniqueAddressVCBuggy_"};
+        using namespace NoUniqueAddressVCBuggy_Test_;
+        DerivedWithEmpty_ d;
+        EXPECT_FALSE (Overlap_ (d.fX, d.fBase));
+        EXPECT_FALSE (Overlap_ (d.fY, d.fBase));
+        EXPECT_FALSE (Overlap_ (d.fX, d.fY));
+        EXPECT_EQ (d.fBase + d.fX + d.fY, 6);
+        EmptyFirst_ e;
+        EXPECT_FALSE (Overlap_ (e.fX, static_cast<const VirtualBase_&> (e))); // its vtable pointer
+    }
+}
 #endif
 
 int main (int argc, const char* argv[])
