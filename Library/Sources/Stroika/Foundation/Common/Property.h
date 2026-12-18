@@ -11,10 +11,16 @@
 #include <functional>
 #include <mutex>
 #include <optional>
+#include <type_traits>
+#include <utility>
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
+#include <meta>
+#endif
 
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/TypeHints.h"
 #include "Stroika/Foundation/Execution/LazyInitialized.h" // tmp for deprecation impl
+#include "Stroika/Foundation/Memory/ObjectFieldUtilities.h"
 
 /**
  *  \note Code-Status:  <a href="Code-Status.md#Alpha">Alpha</a>
@@ -570,7 +576,202 @@ namespace Stroika::Foundation::Common {
         forward_list<PropertyChangedEventHandler> fPropertyChangedHandlers_;
     };
 
+    namespace Private_ {
+        // the type a Stroika_Property's GETTER returns: its value type
+        template <typename GETTER_PTR>
+        struct PropertyGetterResult_;
+        template <typename OWNER, typename T>
+        struct PropertyGetterResult_<T (OWNER::*) () const> {
+            using type = T;
+        };
+        template <typename OWNER, typename T>
+        struct PropertyGetterResult_<T (OWNER::*) () const noexcept> {
+            using type = T;
+        };
+    }
+
 }
+
+/**
+ *  \brief Stroika_Property (NAME, GETTER, SETTER) declares a member NAME of the class it is declared in (OWNER) that reads and
+ *         writes like a field, through OWNER's own GETTER and SETTER member functions - and stores nothing
+ *
+ *  NAME () and a conversion to the type GETTER returns call OWNER's GETTER (); NAME = v and NAME (v) call OWNER's SETTER (v) - with
+ *  any v one of SETTER's overloads takes. GETTER must be declared before it, and not overloaded (else Stroika_Property_WithDetails names the
+ *  type). The member is an empty object of a class nested in OWNER (NAME_Property_), so GETTER and SETTER may be private - and
+ *  usually are, the property being their public face.
+ *
+ *  OWNER names itself once, before its first property, with Stroika_PropertyOwner (OWNER). With reflection enabled (C++26 - e.g.
+ *  g++ 16 with -freflection) that line may be omitted: each property finds OWNER automatically.
+ *
+ *  \par Example Usage
+ *      \code
+ *          class Box {
+ *              Stroika_PropertyOwner (Box);    // may be omitted with reflection enabled (C++26)
+ *          private:
+ *              int  GetWidth_ () const;
+ *              void SetWidth_ (int w);
+ *          public:
+ *              Stroika_Property (width, GetWidth_, SetWidth_);
+ *          };
+ *          b.width = 5;                // or b.width (5)
+ *          int w = b.width ();         // or = b.width;
+ *      \endcode
+ *
+ *  It costs nothing: no space (Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY - except on MSVC, a byte), and nothing to copy or move -
+ *  OWNER's copy and move constructors and assignments can be = default (the values copy with the members GETTER reads).
+ *
+ *  \note   A property is not a value: write NAME () where a value is wanted and the conversion is not enough - e.g. auto x = o.NAME ();
+ *          (auto x = o.NAME; does not compile), o.NAME () == 3, if (o.NAME ()), and to assign one property from another
+ *          (a.NAME = b.NAME (); a.NAME = b.NAME; does not compile).
+ *
+ *  \note   It finds OWNER from its own address, less the member's offset in OWNER (Memory::GetObjectOwningField) - so OWNER
+ *          must have no virtual base.
+ */
+#define Stroika_Property(NAME, GETTER, SETTER)                                                                                              \
+    Stroika_Private_Property_ (typename Stroika::Foundation::Common::Private_::PropertyGetterResult_<decltype (&OwnerType_::GETTER)>::type, \
+                               NAME, GETTER, SETTER)
+
+/**
+ *  \brief Stroika_Property_WithDetails (T, NAME, GETTER, SETTER) is Stroika_Property with its value type T named, not deduced from GETTER - for
+ *         a GETTER that is overloaded, or declared after it
+ *
+ *  \note   T is a macro argument: a type with a comma in it (e.g. Mapping<String, String>) needs an alias.
+ */
+#define Stroika_Property_WithDetails(T, NAME, GETTER, SETTER) Stroika_Private_Property_ (T, NAME, GETTER, SETTER)
+
+/**
+ *  \brief Stroika_Property_WithLambdas (T, NAME, GETTER, SETTER) is Stroika_Property_WithDetails with GETTER and SETTER written in
+ *         place, as lambdas - e.g. for a property that just reads and writes a field
+ *
+ *  GETTER is called as GETTER (owner), SETTER as SETTER (owner, v). Written generic (const auto& self, auto& self), their bodies
+ *  compile only once OWNER is complete, so they may use OWNER's members declared after the property - private ones too. Neither
+ *  may capture anything.
+ *
+ *  \par Example Usage
+ *      \code
+ *          class Box {
+ *              Stroika_PropertyOwner (Box);    // may be omitted with reflection enabled (C++26)
+ *          public:
+ *              Stroika_Property_WithLambdas (int, width, [] (const auto& self) { return self.width_; },
+ *                                            [] (auto& self, int w) { self.width_ = w; });
+ *          private:
+ *              int width_{};
+ *          };
+ *      \endcode
+ *
+ *  \note   GETTER and SETTER are macro arguments: a comma in one outside parentheses (e.g. in braces, or in template arguments)
+ *          splits it - put such a lambda in parentheses.
+ */
+#define Stroika_Property_WithLambdas(T, NAME, GETTER, SETTER)                                                                              \
+    class NAME##_Property_ {                                                                                                               \
+        using OwnerType_               = Stroika_Private_PropertyOwnerType_ (NAME);                                                        \
+        static constexpr auto kGetter_ = GETTER;                                                                                           \
+        static constexpr auto kSetter_ = SETTER;                                                                                           \
+                                                                                                                                           \
+    public:                                                                                                                                \
+        using value_type = T;                                                                                                              \
+        value_type operator() () const                                                                                                     \
+        {                                                                                                                                  \
+            return kGetter_ (Owner_ ());                                                                                                   \
+        }                                                                                                                                  \
+        operator value_type () const                                                                                                       \
+        {                                                                                                                                  \
+            return kGetter_ (Owner_ ());                                                                                                   \
+        }                                                                                                                                  \
+        template <typename VALUE, typename O = OwnerType_>                                                                                 \
+            requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                 \
+                      requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                               \
+        NAME##_Property_& operator= (VALUE&& v)                                                                                            \
+        {                                                                                                                                  \
+            kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                 \
+            return *this;                                                                                                                  \
+        }                                                                                                                                  \
+        template <typename VALUE, typename O = OwnerType_>                                                                                 \
+            requires (requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                               \
+        void operator() (VALUE&& v)                                                                                                        \
+        {                                                                                                                                  \
+            kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                 \
+        }                                                                                                                                  \
+        Stroika_Private_PropertyCommon_ (NAME)                                                                                             \
+    };                                                                                                                                     \
+    Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY NAME##_Property_ NAME
+
+/**
+ *  \brief Stroika_PropertyOwner (OWNER), in OWNER before its first Stroika_Property, names the class its properties belong to
+ *
+ *  With reflection enabled (C++26 - e.g. g++ 16 with -freflection) it may be omitted: each property finds OWNER automatically.
+ *
+ *  Without reflection, a class derived from OWNER that declares properties of its own names itself too: else its properties do
+ *  not compile.
+ */
+#define Stroika_PropertyOwner(OWNER) using Stroika_Private_PropertyOwner_ = OWNER
+
+// a property's OWNER: with C++26 reflection the class its NAME_Property_ is declared in, else what Stroika_PropertyOwner names
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
+#define Stroika_Private_PropertyOwnerType_(NAME) [:std::meta::parent_of (^^NAME##_Property_):]
+#else
+#define Stroika_Private_PropertyOwnerType_(NAME) Stroika_Private_PropertyOwner_
+#endif
+
+// every property's class's own: only OWNER makes, copies and assigns one, and Owner_ () finds it
+#define Stroika_Private_PropertyCommon_(NAME)                                                                                              \
+private:                                                                                                                                   \
+    /* only OWNER makes, copies and assigns one - its copy or assignment copies nothing: the value lives in OWNER */                       \
+    friend OwnerType_;                                                                                                                     \
+    NAME##_Property_ ()                        = default;                                                                                  \
+    NAME##_Property_ (const NAME##_Property_&) = default;                                                                                  \
+    NAME##_Property_ (NAME##_Property_&&)      = default;                                                                                  \
+    NAME##_Property_& operator= (const NAME##_Property_&)                                                                                  \
+    {                                                                                                                                      \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    NAME##_Property_& operator= (NAME##_Property_&&)                                                                                       \
+    {                                                                                                                                      \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    OwnerType_& Owner_ ()                                                                                                                  \
+    {                                                                                                                                      \
+        return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
+    }                                                                                                                                      \
+    const OwnerType_& Owner_ () const                                                                                                      \
+    {                                                                                                                                      \
+        return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
+    }
+
+// Stroika_Property's and Stroika_Property_WithDetails's own: the property's class, and the member (VALUE_TYPE the type GETTER returns)
+#define Stroika_Private_Property_(VALUE_TYPE, NAME, GETTER, SETTER)                                                                        \
+    class NAME##_Property_ {                                                                                                               \
+        using OwnerType_ = Stroika_Private_PropertyOwnerType_ (NAME);                                                                      \
+                                                                                                                                           \
+    public:                                                                                                                                \
+        using value_type = VALUE_TYPE;                                                                                                     \
+        value_type operator() () const                                                                                                     \
+        {                                                                                                                                  \
+            return Owner_ ().GETTER ();                                                                                                    \
+        }                                                                                                                                  \
+        operator value_type () const                                                                                                       \
+        {                                                                                                                                  \
+            return Owner_ ().GETTER ();                                                                                                    \
+        }                                                                                                                                  \
+        /* O, OWNER as a template parameter, so OWNER's SETTER is looked up once OWNER is complete (clang looks at once) */                \
+        template <typename VALUE, typename O = OwnerType_>                                                                                 \
+            requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                 \
+                      requires (O& o, VALUE&& v) { o.SETTER (std::forward<VALUE> (v)); })                                                  \
+        NAME##_Property_& operator= (VALUE&& v)                                                                                            \
+        {                                                                                                                                  \
+            Owner_ ().SETTER (std::forward<VALUE> (v));                                                                                    \
+            return *this;                                                                                                                  \
+        }                                                                                                                                  \
+        template <typename VALUE, typename O = OwnerType_>                                                                                 \
+            requires (requires (O& o, VALUE&& v) { o.SETTER (std::forward<VALUE> (v)); })                                                  \
+        void operator() (VALUE&& v)                                                                                                        \
+        {                                                                                                                                  \
+            Owner_ ().SETTER (std::forward<VALUE> (v));                                                                                    \
+        }                                                                                                                                  \
+        Stroika_Private_PropertyCommon_ (NAME)                                                                                             \
+    };                                                                                                                                     \
+    Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY NAME##_Property_ NAME
 
 /*
  ********************************************************************************

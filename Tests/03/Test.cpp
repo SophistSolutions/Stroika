@@ -213,6 +213,126 @@ namespace {
 }
 
 namespace {
+    namespace Test_StroikaProperty_ {
+        // Stroika_Property's value type deduced from a getter; Stroika_Property_WithDetails's named, for an overloaded getter
+        class Box {
+            Stroika_PropertyOwner (Box);
+
+        private:
+            int GetWidth_ () const
+            {
+                return fWidth_;
+            }
+            void SetWidth_ (int w)
+            {
+                fWidth_ = w;
+            }
+            String Label_ () const
+            {
+                return fLabel_;
+            }
+            String Label_ (const String& prefix) const
+            {
+                return prefix + fLabel_;
+            }
+            void SetLabel_ (const String& l)
+            {
+                fLabel_ = l;
+            }
+
+        public:
+            Stroika_Property (width, GetWidth_, SetWidth_);
+            Stroika_Property_WithDetails (String, label, Label_, SetLabel_);
+
+        private:
+            int    fWidth_{};
+            String fLabel_;
+        };
+        // properties of its own, beside its base's
+        class Box3D : public Box {
+            Stroika_PropertyOwner (Box3D);
+            int GetDepth_ () const
+            {
+                return fDepth_;
+            }
+            void SetDepth_ (int d)
+            {
+                fDepth_ = d;
+            }
+            int fDepth_{};
+
+        public:
+            Stroika_Property (depth, GetDepth_, SetDepth_);
+        };
+        // getter and setter written in place, over a private field declared after them
+        class Panel {
+            Stroika_PropertyOwner (Panel);
+
+        public:
+            Stroika_Property_WithLambdas (
+                int, width, [] (const auto& self) { return self.width_; }, [] (auto& self, int w) { self.width_ = w; });
+
+        private:
+            int width_{};
+        };
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
+        // with reflection enabled, the owner finds itself
+        class Unnamed {
+            int GetN_ () const
+            {
+                return fN_;
+            }
+            void SetN_ (int n)
+            {
+                fN_ = n;
+            }
+            int fN_{};
+
+        public:
+            Stroika_Property (n, GetN_, SetN_);
+        };
+#endif
+    }
+    GTEST_TEST (Foundation_Common, StroikaProperty_)
+    {
+        using Test_StroikaProperty_::Box;
+        static_assert (same_as<decltype (Box{}.width ()), int>);
+        static_assert (same_as<decltype (Box{}.label ()), String>);
+        Box b;
+        b.width = 3;
+        EXPECT_EQ (b.width (), 3);
+        b.width (4);
+        int w = b.width;
+        EXPECT_EQ (w, 4);
+        b.label = String{"x"};
+        EXPECT_EQ (b.label (), "x"sv);
+        Box c   = b;
+        c.width = 5;
+        EXPECT_EQ (b.width (), 4);
+        EXPECT_EQ (c.width (), 5);
+        c = b;
+        EXPECT_EQ (c.width (), 4);
+        EXPECT_EQ (c.label (), "x"sv);
+        const Box& cb = b;
+        EXPECT_EQ (cb.width (), 4);
+        Test_StroikaProperty_::Box3D d;
+        d.width = 1;
+        d.depth = 2;
+        EXPECT_EQ (d.width (), 1);
+        EXPECT_EQ (d.depth (), 2);
+        Test_StroikaProperty_::Panel p;
+        p.width = 3;
+        EXPECT_EQ (p.width (), 3);
+        p.width (4);
+        int pw = p.width;
+        EXPECT_EQ (pw, 4);
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
+        Test_StroikaProperty_::Unnamed u;
+        u.n = 6;
+        EXPECT_EQ (u.n (), 6);
+#endif
+    }
+
     GTEST_TEST (Foundation_Common, CommonGUID_)
     {
         Debug::TraceContextBumper ctx{"{}::CommonGUID_"};
