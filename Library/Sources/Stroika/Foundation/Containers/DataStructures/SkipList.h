@@ -597,9 +597,11 @@ namespace Stroika::Foundation::Containers::DataStructures {
 #endif
 
     private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE KeyComparerType   fKeyThreeWayComparer_{};
-        size_t                                                        fLength_{0};
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable StatsType fStats_{};
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS KeyComparerType fKeyThreeWayComparer_{};
+        size_t                                              fLength_{0};
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable StatsType fStats_{};
     };
 
     /**

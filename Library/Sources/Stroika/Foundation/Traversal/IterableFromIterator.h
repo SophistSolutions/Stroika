@@ -81,9 +81,10 @@ namespace Stroika::Foundation::Traversal {
         protected:
             using _ContextObjectType = conditional_t<same_as<CONTEXT_FOR_EACH_ITERATOR, void>, Common::Empty, CONTEXT_FOR_EACH_ITERATOR>;
 
+#if not qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
         protected:
-            // FAILED: Assert; *fCountRunning == 0;Stroika::Foundation::Traversal::IterableFromIterator<struct Stroika::Foundation::Common::CountedValue<int,unsigned int>,void,void>::_Rep::_IteratorTracker::~_IteratorTracker;C:\Sandbox\Stroika\DevRoot\Library\Sources\Stroika\Foundation\Traversal\IterableFromIterator.inl: 18
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY _ContextObjectType _fContextForEachIterator;
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS _ContextObjectType _fContextForEachIterator;
+#endif
 
 #if qStroika_Foundation_Debug_AssertionsChecked
         protected:
@@ -100,6 +101,11 @@ namespace Stroika::Foundation::Traversal {
 
         private:
             mutable _IteratorTracker fIteratorTracker_;
+#endif
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        protected:
+            // last (after fIteratorTracker_): @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS _ContextObjectType _fContextForEachIterator;
 #endif
 
         public:

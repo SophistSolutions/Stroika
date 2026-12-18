@@ -264,13 +264,14 @@ namespace {
         }
 
     private:
-        int                                                                             fFD_;
-        FlushFlag                                                                       fFlushFlag;
-        AdoptFDPolicy                                                                   fAdoptFDPolicy_{AdoptFDPolicy::eCloseOnDestruction};
-        bool                                                                            fSeekable_{true};
-        optional<filesystem::path>                                                      fFileName_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
-        bool                                                                            fCanBlock_{false}; // @see CanBlock_
+        int                        fFD_;
+        FlushFlag                  fFlushFlag;
+        AdoptFDPolicy              fAdoptFDPolicy_{AdoptFDPolicy::eCloseOnDestruction};
+        bool                       fSeekable_{true};
+        optional<filesystem::path> fFileName_;
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        bool                                                                    fCanBlock_{false}; // @see CanBlock_
     };
 }
 

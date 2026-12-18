@@ -167,10 +167,11 @@ namespace {
         }
 
     protected:
-        InputStream::Ptr<byte>                      _fSource;
-        const Characters::CodeCvt<Character>        _fCharConverter;
-        SeekOffsetType                              _fOffset{0};
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        InputStream::Ptr<byte>               _fSource;
+        const Characters::CodeCvt<Character> _fCharConverter;
+        SeekOffsetType                       _fOffset{0};
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
     private:
         // bytes read from _fSource, not yet converted: the start of a character whose remaining bytes have not been read

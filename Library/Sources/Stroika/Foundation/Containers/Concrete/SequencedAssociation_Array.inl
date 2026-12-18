@@ -165,9 +165,15 @@ namespace Stroika::Foundation::Containers::Concrete {
         }
 
     private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
-        DataStructureImplType_                                                fData_; // in the order the elements were added
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        DataStructureImplType_                                        fData_; // in the order the elements were added
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
+        DataStructureImplType_                                        fData_; // in the order the elements were added
+#endif
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited; // for ArrayBasedContainerRepImpl

@@ -24,9 +24,6 @@ namespace Stroika::Foundation::Containers::Concrete {
     private:
         using inherited = Private_::SkipListBasedContainerRepImpl<Rep_<COMPARER>, IImplRepBase_>;
 
-    private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KeyExtractorType fKeyExtractor_;
-
     public:
         Rep_ (const KeyExtractorType& keyExtractor, const COMPARER& comparer)
             : fKeyExtractor_{keyExtractor}
@@ -178,8 +175,15 @@ namespace Stroika::Foundation::Containers::Concrete {
         using IteratorRep_ = Private_::IteratorImplHelper_<value_type, DataStructureImplType_, IterTraits_>;
 
     private:
-        DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        DataStructureImplType_                                     fData_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KeyExtractorType fKeyExtractor_;
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KeyExtractorType fKeyExtractor_;
+        DataStructureImplType_                                     fData_;
+#endif
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited;

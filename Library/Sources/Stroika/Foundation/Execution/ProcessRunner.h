@@ -376,13 +376,13 @@ namespace Stroika::Foundation::Execution {
                                      const Streams::OutputStream::Ptr<byte>& out, const Streams::OutputStream::Ptr<byte>& err);
 
     private:
-        optional<filesystem::path>                  fExecutable_; // if omitted, derived from fArgs[0]
-        CommandLine                                 fArgs_;
-        Options                                     fOptions_;
-        Streams::InputStream::Ptr<byte>             fStdIn_;  // just while we support deprecated API
-        Streams::OutputStream::Ptr<byte>            fStdOut_; // ""
-        Streams::OutputStream::Ptr<byte>            fStdErr_; // ""
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        optional<filesystem::path>          fExecutable_; // if omitted, derived from fArgs[0]
+        CommandLine                         fArgs_;
+        Options                             fOptions_;
+        Streams::InputStream::Ptr<byte>     fStdIn_;  // just while we support deprecated API
+        Streams::OutputStream::Ptr<byte>    fStdOut_; // ""
+        Streams::OutputStream::Ptr<byte>    fStdErr_; // ""
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
@@ -574,8 +574,8 @@ namespace Stroika::Foundation::Execution {
             Thread::CleanupPtr               fProcessRunner{Thread::CleanupPtr::eAbortBeforeWaiting};
             shared_ptr<DetailedRunnableRep_> fDetailedRunnableRep_;
         };
-        shared_ptr<Rep_>                            fRep_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        shared_ptr<Rep_>                    fRep_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
     private:
         friend class ProcessRunner;

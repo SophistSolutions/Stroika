@@ -581,12 +581,15 @@ namespace {
 namespace {
     template <Execution::InternallySynchronized SYNC_STYLE>
     struct AdminRep_ final : Stroika::Foundation::Database::Document::MongoDBClient::AdminConnection::IRep {
-        // Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY because ./Builds/Release/Tests/Test36.exe
-        //...[ RUN      ] Foundation_Database.SimpleMongoDBClientTest_
-        //    unknown file: error: SEH exception with code 0xc0000005 thrown in the test body.
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
         variant<mongocxx::client, mongocxx::pool::entry> fClientStorage_;
         mongocxx::client*                                fClientPtr_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+        variant<mongocxx::client, mongocxx::pool::entry> fClientStorage_;
+        mongocxx::client*                                fClientPtr_;
+#endif
 
         AdminRep_ (const AdminRep_&) = delete;
         AdminRep_ (const AdminConnection::Options& options)
@@ -942,13 +945,17 @@ namespace {
             }
         };
 
-        //Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY because: ./Builds/Release/Tests/Test36.exe
-        //..[ RUN      ] Foundation_Database.SimpleMongoDBClientTest_
-        //unknown file: error: SEH exception with code 0xc0000005 thrown in the test body.
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
         variant<mongocxx::client, mongocxx::pool::entry> fClientStorage_; // not directly used, but needed to free the resource when this connection obj goes away - and implicitly stored in database
         mongocxx::database        fDatabase_;
         const Connection::Options fOptions_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+        variant<mongocxx::client, mongocxx::pool::entry> fClientStorage_; // not directly used, but needed to free the resource when this connection obj goes away - and implicitly stored in database
+        mongocxx::database        fDatabase_;
+        const Connection::Options fOptions_;
+#endif
 
         ConnectionRep_ (const Connection::Options& options)
             : fOptions_{options}

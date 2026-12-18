@@ -174,10 +174,11 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                     }
                 }
             }
-            typename InputStream::Ptr<ELEMENT_TYPE>     fRealIn_;
-            SeekOffsetType                              fOffsetMine2Real_; // subtract from real offset to get our offset
-            optional<SeekOffsetType>                    fForcedEndInReal_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            typename InputStream::Ptr<ELEMENT_TYPE> fRealIn_;
+            SeekOffsetType                          fOffsetMine2Real_; // subtract from real offset to get our offset
+            optional<SeekOffsetType>                fForcedEndInReal_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
 

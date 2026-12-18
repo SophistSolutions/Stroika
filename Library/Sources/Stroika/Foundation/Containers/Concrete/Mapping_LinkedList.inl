@@ -34,12 +34,6 @@ namespace Stroika::Foundation::Containers::Concrete {
     public:
         nonvirtual Rep_& operator= (const Rep_&) = delete;
 
-    private:
-        // $ ./Builds/Release/Tests/Test17.exe
-        // [ RUN      ] Foundation_Containers_Mapping.Mapping_LinkedList
-        // unknown file: error: SEH exception with code 0xc0000005 thrown in the test body.
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
-
         // Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>::_IRep overrides
     public:
         virtual shared_ptr<typename Iterable<KeyValuePair<KEY_TYPE, MAPPED_VALUE_TYPE>>::_IRep> Clone () const override
@@ -178,8 +172,15 @@ namespace Stroika::Foundation::Containers::Concrete {
         using IteratorRep_           = Private_::IteratorImplHelper_<value_type, DataStructureImplType_>;
 
     private:
-        DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        DataStructureImplType_                                        fData_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const KEY_EQUALS_COMPARER fKeyEqualsComparer_;
+        DataStructureImplType_                                        fData_;
+#endif
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
     };
 
     /*

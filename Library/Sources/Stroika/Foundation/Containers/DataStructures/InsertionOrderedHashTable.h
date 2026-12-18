@@ -378,8 +378,9 @@ namespace Stroika::Foundation::Containers::DataStructures {
         uint32_t         fTombstones_{0};  // how many of fEntries_ are tombstones
         uint32_t         fBucketShift_{0}; // 32 - log2 (fBuckets_.size ()), for Bucket_
 
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE KeyHasherType         fKeyHasher_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE KeyEqualsComparerType fKeyEqualsComparer_;
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS KeyHasherType         fKeyHasher_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS KeyEqualsComparerType fKeyEqualsComparer_;
     };
 
     /**

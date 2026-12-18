@@ -711,39 +711,36 @@ namespace Stroika::Foundation::Common::StdCompat {
 #endif
 
     /**
-     * \brief Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS - used for the attribute [[no_unique_address]]
-     * 
-     *  MSVC accepts [[no_unique_address]] but ignores it, to keep its ABI, and supports [[msvc::no_unique_address]] instead
-     *  (see qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE)
+     *  \brief Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS - [[no_unique_address]]: an empty member (e.g. an empty comparer, or a Debug::AssertExternallySynchronizedChecker in a Release build) takes no space
+     *
+     *  Without it, an empty member takes a byte, plus padding. MSVC accepts [[no_unique_address]] but ignores it, to keep its ABI,
+     *  so on MSVC this is [[msvc::no_unique_address]] (qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE).
+     *
+     *  MSVC lays a class out wrongly - placing a member on top of other data - when its empty members marked with this sit in any
+     *  of three ways (qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy):
+     *      o   VS2026 (19.52; x64 and x86): the class's base has such a member too, and the class declares more data members after
+     *          its own. Each of those members is placed on the base's empty member - on top of the base's data, and of each other.
+     *      o   VS2026: the class has two such members of one type - which cannot share an address, so the second goes after the
+     *          first - and more data members after them. One of those can be placed on the second - on top of the member between.
+     *      o   VS2022 (19.44): the class has a base that is not empty, and such a member is the class's first data member. The next
+     *          member is placed at offset 0 - on top of the base (e.g. its vtable pointer).
+     *
+     *  So declare such members last in a class that has a base, or two of them of one type; a class with neither needs no care
+     *  (nor one whose bases are all empty, holding no such member - e.g. a tag type). Each member placed for this reason names
+     *  qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy: where that order differs from the one the code would otherwise have,
+     *  both orders are written, under #if on that define; where it does not, a comment on the member names it.
      */
 #if qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE && defined(_MSC_VER)
-#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
-#define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
-#else
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS [[msvc::no_unique_address]]
-#endif
 #elif __has_cpp_attribute(no_unique_address)
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS [[no_unique_address]]
 #else
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
 #endif
 
-    /**
-     * \brief [[msvc::no_unique_address]] isn't always broken in MSVC. Annotate with this
-     *        on things where its not broken.
-     */
-#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
-#define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE [[msvc::no_unique_address]]
-#else
+// DEPRECATED NAMES - since 3.0d26 (to be removed in v3.0a1): Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS now applies MSVC's
+// [[msvc::no_unique_address]] wherever it is used, so these are the same
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
-#endif
-
-    /**
-     * \brief Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY same as Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
-     * 
-     * EMPHASIZE that this is Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
-     * and not Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE cuz its known buggy
-     */
 #define Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS
 
 // DEPRECATED NAMES - since 3.0d25 (to be removed in v3.0a1): these expand to attributes, not values, so by

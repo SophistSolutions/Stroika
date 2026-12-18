@@ -179,8 +179,9 @@ namespace {
         {
         }
         struct REP : InputStream::IRep<byte>, public Memory::UseBlockAllocationIfAppropriate<REP> {
-            bool                                                                            fIsOpenForRead_{true};
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            bool fIsOpenForRead_{true};
+            // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
             BLOB fSavedBLOB_; // save ref to BLOB in case it goes out of scope before stream
             REP (const BLOB& b)
                 : fSavedBLOB_{b}

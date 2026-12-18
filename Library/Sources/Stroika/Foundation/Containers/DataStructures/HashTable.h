@@ -441,8 +441,9 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
         Memory::InlineBuffer<BucketType_, kBufferedBuckets_> fBuckets_;
 
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE KeyHasherType         fHasher_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE KeyEqualsComparerType fKeyComparer_;
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS KeyHasherType         fHasher_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS KeyEqualsComparerType fKeyComparer_;
 
         size_t fCachedSize_{0};
 

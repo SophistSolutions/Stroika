@@ -128,7 +128,8 @@ namespace Stroika::Foundation::Streams::iostream::OutputStreamFromStdOStream {
         private:
             basic_ostream<BASIC_OSTREAM_ELEMENT_TYPE, BASIC_OSTREAM_TRAITS_TYPE>& fOriginalStreamRef_;
             SeekOffsetType fOffset_{0}; // Characters written - kTranscodes only, where the ostream's offsets count its elements
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
 

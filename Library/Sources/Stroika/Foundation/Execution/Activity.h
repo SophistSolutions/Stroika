@@ -98,7 +98,8 @@ namespace Stroika::Foundation::Execution {
         virtual Characters::String AsString () const override;
 
     private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE CTOR_ARG fArg_;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS CTOR_ARG fArg_;
     };
 
     /**

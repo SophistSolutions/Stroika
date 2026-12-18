@@ -99,8 +99,8 @@ namespace Stroika::Foundation::Database::SQL {
         nonvirtual String ToString () const;
 
     protected:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
-        unique_ptr<IRep>                                                                       _fRep;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
+        unique_ptr<IRep>                                                               _fRep;
     };
 
     /**
@@ -154,7 +154,7 @@ namespace Stroika::Foundation::Database::SQL {
         virtual Disposition GetDisposition () const = 0;
 
     protected:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
 
     private:
         friend class Transaction;

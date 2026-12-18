@@ -61,7 +61,8 @@ namespace {
         using CollectionRep_ = Mapping<GUID, Document::Document>;
 
         const Document::LocalDocumentDB::Options fOptions_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
         // Each collection, by name - in a std::map, not a Mapping: the reference it gives to a stored collection lets a change be
         // made where the collection lives, so nothing clones it, nor takes it out to change and puts it back (@see #1344). Each
         // collection is still a copy-on-write Mapping, so one a caller still holds a copy of (a GetAll's) is cloned on its next change.

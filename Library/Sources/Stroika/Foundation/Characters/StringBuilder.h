@@ -354,7 +354,7 @@ namespace Stroika::Foundation::Characters {
         void erase (size_t from, size_t count);
 
     private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fAssertExternallySynchronized_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fAssertExternallySynchronized_;
 
     private:
         Memory::InlineBuffer<BufferElementType, kInlineBufferSize> fData_{}; // not nul-terminated

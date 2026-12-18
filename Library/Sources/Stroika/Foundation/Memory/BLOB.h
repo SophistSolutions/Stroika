@@ -397,8 +397,8 @@ namespace Stroika::Foundation::Memory {
         struct AdoptAndDeleteRep_; // for user allocated new byte[]....
 
     private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
-        shared_ptr<_IRep>                                                                      fRep_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        shared_ptr<_IRep>                                                              fRep_;
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling

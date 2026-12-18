@@ -160,8 +160,9 @@ namespace Stroika::Foundation::Containers::Concrete {
         }
 
     private:
-        DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+        DataStructureImplType_ fData_;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited; // for ArrayBasedContainerRepImpl

@@ -70,9 +70,10 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             }
 
         private:
-            typename InputStream::Ptr<ELEMENT_TYPE>     fRealIn_;
-            StreamReader<ELEMENT_TYPE>                  fReader_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            typename InputStream::Ptr<ELEMENT_TYPE> fRealIn_;
+            StreamReader<ELEMENT_TYPE>              fReader_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
 
         // a StreamReader that does not synchronize does the work: over a source that cannot seek, it keeps what it read - all of it,
@@ -142,10 +143,11 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             }
 
         private:
-            typename InputStream::Ptr<ELEMENT_TYPE>     fRealIn_;
-            StreamReader<ELEMENT_TYPE>                  fReader_;
-            SeekOffsetType                              fStart_; // the source's offset when wrapped: this stream's 0
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            typename InputStream::Ptr<ELEMENT_TYPE> fRealIn_;
+            StreamReader<ELEMENT_TYPE>              fReader_;
+            SeekOffsetType                          fStart_; // the source's offset when wrapped: this stream's 0
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
 
         // pretty easy/efficient case cuz we can throw away data as we go, and since not seekable, not many cases to analyze
@@ -251,7 +253,8 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             typename InputStream::Ptr<ELEMENT_TYPE>             fRealIn_;
             Memory::InlineBuffer<ELEMENT_TYPE, INLINE_BUF_SIZE> fIntermediateBuffer_;
             size_t                                              fReadOffsetIntoIntermediateBuf_{0};
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
 

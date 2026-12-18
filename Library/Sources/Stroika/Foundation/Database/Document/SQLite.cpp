@@ -577,8 +577,18 @@ namespace {
 
         const Options fOptions_;
         const bool    fAllowUserDefinedRowID_{false};
-        // not _VCFORCE: MSVC (19.52, x64 Release) put this member, empty there, on the first byte of fOptions_, which then changed
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        // held so sqlite shuts down only after fDB_ closes (@see Database::Private_::SQLiteLibrary)
+        shared_ptr<Database::Private_::SQLiteLibrary> fSQLiteLibrary_{Database::Private_::SQLiteLibrary::Reference ()};
+        ::sqlite3*                                    fDB_{};
+        // last: this class's base has such a member too (IRep's fAssertExternallySynchronizedChecker)
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable MyMaybeLock_<SYNC_STYLE> fMaybeLock_; // mutable cuz this is what we lock to assure internal sync for const/non-const methods
+        // held so sqlite shuts down only after fDB_ closes (@see Database::Private_::SQLiteLibrary)
+        shared_ptr<Database::Private_::SQLiteLibrary> fSQLiteLibrary_{Database::Private_::SQLiteLibrary::Reference ()};
+        ::sqlite3*                                    fDB_{};
+#endif
 
         struct CollectionRep_ final : Stroika::Foundation::Database::Document::Collection::IRep {
             shared_ptr<ConnectionRep_> fConnectionRep_; // save to bump reference count
@@ -1310,10 +1320,6 @@ namespace {
         {
             return Document::Connection::Private_::WrapLoggingExecuteHelper_ (forward<FUN> (f), this, fOptions_, collectionName, write);
         }
-
-        // held so sqlite shuts down only after fDB_ closes (@see Database::Private_::SQLiteLibrary)
-        shared_ptr<Database::Private_::SQLiteLibrary> fSQLiteLibrary_{Database::Private_::SQLiteLibrary::Reference ()};
-        ::sqlite3*                                    fDB_{};
     };
 }
 

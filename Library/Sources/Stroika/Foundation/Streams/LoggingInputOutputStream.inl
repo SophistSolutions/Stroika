@@ -118,7 +118,8 @@ namespace Stroika::Foundation::Streams::LoggingInputOutputStream {
             typename InputOutputStream::Ptr<ELEMENT_TYPE> fRealStream_;
             typename OutputStream::Ptr<ELEMENT_TYPE>      fLogInput_;
             typename OutputStream::Ptr<ELEMENT_TYPE>      fLogOutput_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
 

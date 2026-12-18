@@ -124,10 +124,17 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedInputOutputStream 
             }
 
         private:
-            // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid the mutex below out over the base rep
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY OPTIONS fOptions_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            // last: the two members that can be empty - fWriteSideCriticalSection_ (empty unless full duplex), then fOptions_
+            // (types and constants only), which is empty in either case
             mutable MutexType_ fReadSideCriticalSection_; // full duplex: the read side's; otherwise every call's
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY mutable conditional_t<OPTIONS::kFullDuplex, MutexType_, monostate> fWriteSideCriticalSection_; // full duplex: the write side's
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable conditional_t<OPTIONS::kFullDuplex, MutexType_, monostate> fWriteSideCriticalSection_; // full duplex: the write side's
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS OPTIONS fOptions_;
+#else
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS OPTIONS fOptions_;
+            mutable MutexType_                          fReadSideCriticalSection_; // full duplex: the read side's; otherwise every call's
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable conditional_t<OPTIONS::kFullDuplex, MutexType_, monostate> fWriteSideCriticalSection_; // full duplex: the write side's
+#endif
         };
         template <typename ELEMENT_TYPE, typename OPTIONS>
         struct Rep2_ : InputOutputStream::IRep<ELEMENT_TYPE> {

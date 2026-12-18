@@ -2700,15 +2700,15 @@ SUMMARY: AddressSanitizer: access-violation (<unknown module>)
 #endif
 
 /**
- *  NOT a bug - [[no_unique_address]] permits overlap, it does not require it.
+ *  NOT a bug: [[no_unique_address]] permits overlap, it does not require it.
  *
- *  This controls if you must use [[msvc::no_unique_address]] or [[no_unique_address]]: MSVC accepts [[no_unique_address]]
- *  but ignores it, to keep its ABI, and offers [[msvc::no_unique_address]] instead (as of MSVC 19.51).
+ *  It is 1 on MSVC, which accepts [[no_unique_address]] but ignores it, to keep its ABI, and offers [[msvc::no_unique_address]]
+ *  instead (as of MSVC 19.52). Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS (Common/StdCompat.h) uses it to pick the spelling.
  *
  *  Not version-gated (no CompilerAndStdLib_AssumeBuggyIfNewerCheck_): an ABI decision, not expected to change - and
  *  [[msvc::no_unique_address]] stays correct if it does.
  *
- *      example failure in
+ *  What it costs, e.g. - with [[no_unique_address]] alone, this fails on MSVC:
  *                  static_assert (sizeof (SharedByValue<int>) == sizeof (shared_ptr<int>)); // no space overhead for copier (by default)
  */
 #ifndef qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE
@@ -2727,18 +2727,26 @@ SUMMARY: AddressSanitizer: access-violation (<unknown module>)
 #endif
 
 /**
- *  This controls even [[msvc::no_unique_address]] is so broken unsafe to use in many places
- * 
+ *  MSVC's [[msvc::no_unique_address]] lays out some classes wrongly: it places a member on top of other data, so writing one
+ *  member silently changes another. Three class shapes are known to trigger it - two in VS2026, one in VS2022 - and one rule
+ *  avoids them all: Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS (Common/StdCompat.h) describes them.
+ *
+ *  So this define switches nothing off: it marks each member declared in the order that avoids the bug. Where that order differs
+ *  from the one the code would otherwise have, both are written, under #if on this define - so once MSVC is fixed, only the
+ *  #else remains; where it does not differ, a comment on the member names this define.
+ *
+ *  Seen as crashes in the container tests (e.g. a Bijection's two comparers, of one type, ahead of its data):
    [12] Foundation::Containers::Bijection - Builds/Debug26-nb/Tests/Test12.exe --gtest_brief
          unknown file: error: SEH exception with code 0xc0000005 thrown in the test body.         Stack trace:                           [  FAILED  ] Foundation_Containers_Bijection.all (30 ms)         [==========] 1 test from 1 test suite ran. (31 ms total)         [  PASSED  ] 0 tests.
-    [13] Foundation::Containers::Collection - Bui
+ *
+ *  and, in a VS2026 x64 Release build, as a SQLite connection's option that changed after the connection was made.
  */
 #ifndef qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
 
 #if defined(_MSC_VER)
 // first noticed broken in _MSC_VER_2k22_17Pt14_
 // still broken in _MSC_VER_v145_1951_
-// still broken in _MSC_VER_v145_1952_
+// still broken in _MSC_VER_v145_1952_ - in other class shapes than in VS2022 (@see Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS)
 #define qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy CompilerAndStdLib_AssumeBuggyIfNewerCheck_ (_MSC_VER <= _MSC_VER_v145_1952_)
 #else
 #define qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy 0

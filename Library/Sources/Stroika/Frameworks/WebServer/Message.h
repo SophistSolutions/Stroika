@@ -101,10 +101,10 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
-        optional<IO::Network::SocketAddress>        fPeerAddress_;
-        Request                                     fRequest_;
-        Response                                    fResponse_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        optional<IO::Network::SocketAddress> fPeerAddress_;
+        Request                              fRequest_;
+        Response                             fResponse_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 
 }

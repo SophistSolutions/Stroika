@@ -984,7 +984,7 @@ namespace Stroika::Foundation::Execution {
         mutable unsigned int fWriteLockCount_{0};
         // with waiting traits, what a WriteLock waits on, with a lock on fMutex_ (it holds no mutex of its own), and how many
         // threads wait - else empty
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE mutable typename Private_::WaitingOf_<TRAITS>::type fWaiting_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS mutable typename Private_::WaitingOf_<TRAITS>::type fWaiting_;
     };
 
     /**
@@ -1244,7 +1244,8 @@ namespace Stroika::Foundation::Execution {
     private:
         WriteLockType_ fWriteLock_; // can be empty if actual lock held elsewhere (like in caller/subclass)
         // with waiting traits, the Synchronized locked - whose condition variable a Wait waits on, and this lock's end wakes
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<Private_::IWaitableTraits_<TRAITS>, Synchronized*, Private_::NotWaitable_> fSynchronized_{};
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS conditional_t<Private_::IWaitableTraits_<TRAITS>, Synchronized*, Private_::NotWaitable_> fSynchronized_{};
 
     private:
         friend class Synchronized;

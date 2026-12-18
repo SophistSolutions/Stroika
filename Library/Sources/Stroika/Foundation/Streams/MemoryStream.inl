@@ -219,9 +219,10 @@ namespace Stroika::Foundation::Streams::MemoryStream {
         private:
             static inline const auto kSeekException_ = range_error{"seek"};
             vector<ElementType>      fData_; // subtle, but important data declared before cursors for initialization CTOR sake
-            typename vector<ElementType>::iterator      fReadCursor_;
-            typename vector<ElementType>::iterator      fWriteCursor_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            typename vector<ElementType>::iterator fReadCursor_;
+            typename vector<ElementType>::iterator fWriteCursor_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
     namespace Private_ {

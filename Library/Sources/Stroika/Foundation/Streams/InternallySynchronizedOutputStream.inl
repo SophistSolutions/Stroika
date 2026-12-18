@@ -134,9 +134,13 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
         }
 
     private:
-        // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid fCriticalSection_ out over the base rep
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY OPTIONS fOptions_;
-        mutable typename OPTIONS::MutexType                 fCriticalSection_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        mutable typename OPTIONS::MutexType         fCriticalSection_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS OPTIONS fOptions_;
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS OPTIONS fOptions_;
+        mutable typename OPTIONS::MutexType         fCriticalSection_;
+#endif
     };
 
     /*

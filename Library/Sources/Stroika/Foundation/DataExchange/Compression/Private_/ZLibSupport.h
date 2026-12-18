@@ -63,7 +63,8 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
         SeekOffsetType                              _fSeekOffset{};
         optional<byte> _fNextOutputByte_; // 'cached' next output byte - if not nullopt - magic needed to make AvailableToRead
         bool _fAtEndOfZLibStream_{false}; // zlib reported Z_STREAM_END: at EOF, whatever bytes follow in the source are left unread
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        // not first: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
 
         bool _fDecompressing_;      // when true, the source ending before zlib reports Z_STREAM_END is an error (truncated input)
         bool _fCombineMembers_;     // when true, a gzip member ending is followed by the next member, if the bytes after it start one

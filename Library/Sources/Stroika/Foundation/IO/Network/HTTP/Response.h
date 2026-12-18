@@ -119,7 +119,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     protected:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
 
     private:
         tuple<Status, optional<String>> fStatusAndOverrideReason_;

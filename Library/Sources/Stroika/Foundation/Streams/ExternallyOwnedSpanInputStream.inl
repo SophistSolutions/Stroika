@@ -121,10 +121,11 @@ namespace Stroika::Foundation::Streams::ExternallyOwnedSpanInputStream {
             }
 
         private:
-            const ELEMENT_TYPE*                         fStart_;
-            const ELEMENT_TYPE*                         fEnd_;
-            const ELEMENT_TYPE*                         fCursor_;
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+            const ELEMENT_TYPE* fStart_;
+            const ELEMENT_TYPE* fEnd_;
+            const ELEMENT_TYPE* fCursor_;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
     }
 

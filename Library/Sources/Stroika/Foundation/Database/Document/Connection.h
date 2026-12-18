@@ -188,7 +188,8 @@ namespace Stroika::Foundation::Database::Document::Connection {
 
     protected:
         // note this protects the LETTER (smart_ptr) not the envelope
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker _fAssertExternallySynchronizedChecker;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fAssertExternallySynchronizedChecker;
     };
 
     /**

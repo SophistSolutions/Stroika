@@ -344,7 +344,8 @@ namespace Stroika::Foundation::IO::Network {
                 return Time::GetTickCount () + Time::DurationSeconds{static_cast<double> (ms) / 1e3};
 #endif
             }
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized;
+            // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized;
         };
     }
 

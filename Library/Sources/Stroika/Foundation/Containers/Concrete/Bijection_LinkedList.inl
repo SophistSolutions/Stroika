@@ -36,11 +36,6 @@ namespace Stroika::Foundation::Containers::Concrete {
     public:
         nonvirtual Rep_& operator= (const Rep_&) = delete;
 
-    private:
-        const DataExchange::ValidationStrategy                                   fInjectivityViolationPolicy_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY const DOMAIN_EQUALS_COMPARER fDomainEqualsComparer_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY const RANGE_EQUALS_COMPARER  fRangeEqualsComparer_;
-
         // Iterable<pair<DOMAIN_TYPE, RANGE_TYPE>>::_IRep overrides
     public:
         virtual shared_ptr<typename Iterable<pair<DOMAIN_TYPE, RANGE_TYPE>>::_IRep> Clone () const override
@@ -217,8 +212,20 @@ namespace Stroika::Foundation::Containers::Concrete {
         using IteratorRep_           = Private_::IteratorImplHelper_<value_type, DataStructureImplType_>;
 
     private:
-        DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        DataStructureImplType_                 fData_;
+        const DataExchange::ValidationStrategy fInjectivityViolationPolicy_;
+        // last: the comparers - often of one type - then fChangeCounts_ @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const DOMAIN_EQUALS_COMPARER fDomainEqualsComparer_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const RANGE_EQUALS_COMPARER  fRangeEqualsComparer_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#else
+        const DataExchange::ValidationStrategy                           fInjectivityViolationPolicy_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const DOMAIN_EQUALS_COMPARER fDomainEqualsComparer_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS const RANGE_EQUALS_COMPARER  fRangeEqualsComparer_;
+        DataStructureImplType_                                           fData_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#endif
     };
 
     /*

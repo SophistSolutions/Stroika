@@ -222,7 +222,8 @@ namespace {
         byte*                                                          fOutBufStart_{nullptr};
         byte*                                                          fOutBufEnd_{nullptr};
         InputStream::Ptr<byte>                                         fRealIn_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 
     class OpenSSLOutputStreamRep_ : public OutputStream::IRep<byte>, private InOutStrmCommon_ {
@@ -305,8 +306,9 @@ namespace {
             fRealOut_.Write (span{outBuf, nBytesInOutBuf});
         }
 
-        OutputStream::Ptr<byte>                     fRealOut_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        OutputStream::Ptr<byte> fRealOut_;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 }
 

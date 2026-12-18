@@ -197,7 +197,7 @@ namespace Stroika::Foundation::Execution {
          *
          *  Empty with ConditionVariableSupport::MutexOwnership::eExternal: the mutex is then held elsewhere.
          */
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE conditional_t<MUTEX_OWNERSHIP == ConditionVariableSupport::MutexOwnership::eOwned, MutexType, Common::Empty> fMutex;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS conditional_t<MUTEX_OWNERSHIP == ConditionVariableSupport::MutexOwnership::eOwned, MutexType, Common::Empty> fMutex;
 
         /**
          *  ConditionVariable is a very THIN abstraction. Callers will often need to explicitly access/use the condition_variable

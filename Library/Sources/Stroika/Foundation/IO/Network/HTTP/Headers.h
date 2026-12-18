@@ -531,7 +531,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         optional<CookieList>                             fSetCookieList_; // store optional cuz often missing, and faster init
         optional<TransferEncodings>                      fTransferEncoding_;
         optional<Containers::Set<String>>                fVary_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
     template <>
     Sequence<KeyValuePair<String, String>> Headers::As () const;

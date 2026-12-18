@@ -1581,9 +1581,10 @@ namespace {
             }
             END_LIB_EXCEPTION_MAPPER_
         }
-        shared_ptr<const void>                      fLibrary_; // first, so destroyed last: Xerces lasts while anything of it does
-        shared_ptr<xercesc::DOMDocument>            fXMLDoc;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+        shared_ptr<const void>           fLibrary_; // first, so destroyed last: Xerces lasts while anything of it does
+        shared_ptr<xercesc::DOMDocument> fXMLDoc;
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
 }
 

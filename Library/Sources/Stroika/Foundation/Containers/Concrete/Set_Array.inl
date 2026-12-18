@@ -31,9 +31,6 @@ namespace Stroika::Foundation::Containers::Concrete {
         }
         Rep_ (const Rep_& from) = default;
 
-    private:
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS EQUALS_COMPARER fEqualsComparer_;
-
     public:
         nonvirtual Rep_& operator= (const Rep_&) = delete;
 
@@ -165,8 +162,15 @@ namespace Stroika::Foundation::Containers::Concrete {
         using IteratorRep_           = Private_::IteratorImplHelper_<value_type, DataStructureImplType_>;
 
     private:
-        DataStructureImplType_                      fData_;
-        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Private_::ContainerDebugChangeCounts_ fChangeCounts_;
+#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        DataStructureImplType_                              fData_;
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS EQUALS_COMPARER fEqualsComparer_;
+#else
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS EQUALS_COMPARER fEqualsComparer_;
+        DataStructureImplType_                              fData_;
+#endif
+        // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Private_::ContainerDebugChangeCounts_ fChangeCounts_;
 
     private:
         friend inherited;
