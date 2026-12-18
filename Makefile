@@ -15,7 +15,7 @@ endif
 # have to be built before the samples etc...
 .NOTPARALLEL:
 
-.PHONY:	all libraries tools tests samples documentation third-party-components run-tests skel-test install clean clobber library-clobber distclean apply-configuration-if-needed_ check-prerequisite-tools apply-configurations apply-configuration
+.PHONY:	all libraries tools tests samples documentation third-party-components run-tests skel-test install clean clobber library-clobber distclean apply-configuration-if-needed_ check-prerequisite-tools apply-configurations apply-configuration lint
 
 
 SHELL=/bin/bash
@@ -65,6 +65,9 @@ help:
 		"    tools:                       -    Builds the tools (HTMLViewCompiler)" \
 		"    tests:                       -    Builds the regression tests" \
 		"    format-code:                 -    Run Scripts/FormatCode (clang-format) on source code, and update it to conform to Stroika code formatting standards" \
+		"    lint:                        -    Runs the checks run before a release that the build does not - CheckSelfContainedHeaders, RunClangTidy" \
+		"                                      (CLANG_TIDY= names the clang-tidy), CheckMSVCClassLayouts: each that applies to the configuration's" \
+		"                                      compiler, on a configuration built in full (make all); LINT_FILES=REGEX checks only the files it matches" \
 		"    samples:                     -    Builds the samples (and their installers)" \
 		"    documentation:               -    Builds the documentation (doxygen's), if doxygen is installed - needing no configuration" \
 		"    third-party-components:      -    Builds the configuration's third-party components" \
@@ -272,6 +275,54 @@ format-code:
 	@Build/Scripts/FormatCode Tests '*.h' '*.inl' '*.cpp'
 	@Build/Scripts/FormatCode Tools '*.h' '*.inl' '*.cpp'
 	@Build/Scripts/FormatCode Build/Tools/Src '*.h' '*.inl' '*.cpp'
+
+
+#
+# lint: the checks run before a release (Documentation/Release-Process.md) that building and testing do not do - each that
+# applies to the configuration's compiler; one that does not, or whose tool is missing, says so in a line and is skipped.
+# Each runs even when another finds a problem, so one run shows them all; then the target fails if any found one. Run it on
+# a configuration built in full (make all): some sources include files the build generates. -jN: N jobs in each check
+# (none, as make: 1; -j alone: one per CPU);
+# LINT_FILES=REGEX: each checks only the files whose path (relative to the source tree) it matches.
+# Without CONFIGURATION: each configuration in turn. CI's lint jobs run it, on release runs (.github/workflows/build-N-test.yml),
+# as do the release regression runs (Build/Scripts/RegressionTests).
+#   Build/Scripts/CheckSelfContainedHeaders   any compiler: does each header compile as a source's first #include?
+#   Build/Scripts/RunClangTidy                g++, clang++: clang-tidy, with the checks .clang-tidy names - CLANG_TIDY= names
+#                                             the program, else the newest on PATH (clang-tidy, clang-tidy-NN); none, it is skipped
+#   Build/Scripts/CheckMSVCClassLayouts       MSVC: is each class laid out with its members apart?
+#
+ifeq ($(CONFIGURATION),)
+lint:
+	@found_=; for i in $(APPLY_CONFIGS) ; do\
+		$(MAKE) --no-print-directory lint CONFIGURATION=$$i MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) || found_="$$found_ $$i";\
+	done;\
+	if [ -n "$$found_" ]; then $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Lint found problems in:$$found_"; exit 1; fi
+else
+lint:
+	@$(StroikaSourceRoot)Build/Scripts/CheckValidConfiguration $(CONFIGURATION)
+	@if [ ! -f "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/compile_commands.json" ]; then\
+		$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Linting Stroika {$(CONFIGURATION)}: not built - lint needs it built in full first: make CONFIGURATION=$(CONFIGURATION) all";\
+		exit 1;\
+	fi
+	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Linting Stroika {$(CONFIGURATION)}:"
+	@$(StroikaFindJobs) && found_= && failed_= &&\
+	Check_ () { $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "$$1:";\
+		$(StroikaSourceRoot)Build/Scripts/$$1 --configuration $(CONFIGURATION) --jobs $${jobs_:-1} "$${@:2}" $(if $(LINT_FILES),"$(LINT_FILES)") ; rc_=$$?;\
+		if [ $$rc_ -eq 1 ]; then found_="$$found_ $$1"; elif [ $$rc_ -ne 0 ]; then failed_="$$failed_ $$1"; fi; } &&\
+	Skip_ () { $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "$$1: skipped - $$2"; } &&\
+	case "$$($(StroikaSourceRoot)Build/Scripts/GetConfigurationParameter $(CONFIGURATION) CXX)" in\
+		cl|cl.exe|*[/\\]cl|*[/\\]cl.exe) msvc_=true;;\
+		*) msvc_=false;;\
+	esac &&\
+	Check_ CheckSelfContainedHeaders &&\
+	if $$msvc_; then Skip_ RunClangTidy "not run on MSVC configurations";\
+	elif [ -z "$(CLANG_TIDY)" ] && ! compgen -c clang-tidy | grep -qE '^clang-tidy(-[0-9]+)?$$'; then Skip_ RunClangTidy "no clang-tidy on PATH (CLANG_TIDY= names one)";\
+	else Check_ RunClangTidy $(if $(CLANG_TIDY),--clang-tidy "$(CLANG_TIDY)"); fi &&\
+	if $$msvc_; then Check_ CheckMSVCClassLayouts; else Skip_ CheckMSVCClassLayouts "only for MSVC configurations"; fi &&\
+	if [ -n "$$found_" ]; then $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Lint {$(CONFIGURATION)} found problems:$$found_"; fi &&\
+	if [ -n "$$failed_" ]; then $(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Lint {$(CONFIGURATION)} could not run (the lines above say why):$$failed_"; fi &&\
+	if [ -n "$$found_$$failed_" ]; then exit 1; fi
+endif
 
 
 

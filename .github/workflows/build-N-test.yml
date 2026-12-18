@@ -777,10 +777,13 @@ jobs:
             sys.exit(1)
         EOF
 
-  # clang-tidy, with the checks .clang-tidy names, over Stroika's own sources (Build/Scripts/RunClangTidy) - in a release's run
-  # (v3-Release) and a run by hand with run_all, not on each push: it builds everything, then reads it all again. A finding fails
-  # the job, and the run's page shows each at its line.
-  clang-tidy:
+  # make lint - the checks run before a release that building and testing do not do (the top Makefile's lint target) - on
+  # each platform, in a release's run (v3-Release) and a run by hand with run_all, not on each push: each job builds
+  # everything, then reads it all again. A finding fails the job; its output is in the job's Log Data.
+  # Here: whether each header compiles as a source's first #include, and clang-tidy, with the checks .clang-tidy names (each
+  # finding also on the run's page, at its line).
+  lint-linux:
+    name: lint (Linux)
     if: github.ref == 'refs/heads/v3-Release' || github.event.inputs.run_all == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 240
@@ -827,19 +830,179 @@ jobs:
       - name: Make all
         run: |
           make all
-      - name: clang-tidy
+      - name: Make lint
         shell: bash
         run: |
           set -o pipefail
-          Build/Scripts/RunClangTidy --configuration Debug --clang-tidy clang-tidy-22 --jobs 4 | tee "${RUNNER_TEMP}/clang-tidy.txt"
+          make lint CONFIGURATION=Debug CLANG_TIDY=clang-tidy-22 | tee "${RUNNER_TEMP}/lint.txt"
       - name: Archive Log Data
         if: always()
         uses: actions/upload-artifact@v7
         with:
-          name: Log Data (clang-tidy)
+          name: Log Data (lint-linux)
           if-no-files-found: warn
           path: |
-            ${{ runner.temp }}/clang-tidy.txt
+            ${{ runner.temp }}/lint.txt
+            IntermediateFiles/Debug/CheckSelfContainedHeaders/**/*.txt
+
+  # make lint on macOS (lint-linux says when, and why): whether each header compiles as a source's first #include - and
+  # clang-tidy only if one is on PATH (Xcode has none): else make lint skips it, saying so. Built as the MacOS-26-XCode-26.3
+  # matrix entry builds, whose Conan cache (that job runs on each push) it restores.
+  lint-macos:
+    name: lint (macOS)
+    if: github.ref == 'refs/heads/v3-Release' || github.event.inputs.run_all == 'true'
+    runs-on: macos-26
+    timeout-minutes: 240
+    env:
+      # as the MacOS job's
+      MAKEFLAGS: "--jobs=3 QUICK_BUILD=1"
+    steps:
+      - uses: maxim-lobanov/setup-xcode@v1
+        with:
+          xcode-version: "26.3"
+      - uses: actions/checkout@v7
+      - name: Install Basic Build requirements
+        run: |
+          brew install -q gnu-sed
+          brew install -q p7zip
+          brew install -q autoconf
+          brew install -q libtool
+          brew install -q automake
+          brew install -q conan
+          Build/Scripts/MakeBuildRoot
+          make install-realpath
+      - name: Restore Conan's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .conan-home
+          key: conan-MacOS-26-XCode-26.3-${{ github.sha }}
+          restore-keys: conan-MacOS-26-XCode-26.3-
+      - name: Conan's cache, in the checkout
+        run: |
+          echo "CONAN_HOME=$GITHUB_WORKSPACE/.conan-home" >> "$GITHUB_ENV"
+      - name: Configure Release
+        run: |
+          ./configure Release --apply-default-release-flags --trace2file enable --third-party-sources false
+      - name: Make third-party-components
+        run: |
+          make third-party-components
+      - name: Save space
+        run: |
+          make clean
+      # all of it: some sources include files the build generates
+      - name: Make all
+        run: |
+          make all
+      - name: Make lint
+        shell: bash
+        run: |
+          set -o pipefail
+          make lint CONFIGURATION=Release | tee "${RUNNER_TEMP}/lint.txt"
+      - name: Archive Log Data
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Log Data (lint-macos)
+          if-no-files-found: warn
+          path: |
+            ${{ runner.temp }}/lint.txt
+            IntermediateFiles/Release/CheckSelfContainedHeaders/**/*.txt
+
+  # make lint on Windows (lint-linux says when, and why): whether each header compiles as a source's first #include, and
+  # whether MSVC lays out each class with its members apart (Build/Scripts/CheckMSVCClassLayouts) - with each supported
+  # Visual Studio, as each gets different class shapes wrong, in x86_64 Release (where
+  # Debug::AssertExternallySynchronizedChecker is empty). Built as those Windows matrix entries build, whose Conan caches
+  # (those jobs run on each push) it restores.
+  lint-windows:
+    name: lint (Windows ${{ matrix.visual_studio }})
+    if: github.ref == 'refs/heads/v3-Release' || github.event.inputs.run_all == 'true'
+    runs-on: windows-2025
+    # as the Windows job's
+    timeout-minutes: 240
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - visual_studio: VS2026
+            displayTargetName: windows-vs2k26-msys-x86_64-Release
+            container_image: sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k26
+          - visual_studio: VS2022
+            displayTargetName: windows-vs2k22-msys-x86_64-Release
+            container_image: sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22
+    env:
+      # as the Windows job's
+      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      USE_DOCKER_ROOT: "D:/docker"
+    steps:
+      - uses: actions/checkout@v7
+      # as the Windows job's step of the same name (which says why)
+      - name: Setup Docker to use ${{env.USE_DOCKER_ROOT}} as data-root
+        shell: powershell
+        run: |
+          mkdir ${{env.USE_DOCKER_ROOT}}
+          $configFile = "C:\ProgramData\Docker\config\daemon.json"
+          if (-not (Test-Path $configFile)) {
+            New-Item $configFile -ItemType File
+            $config = @{}
+          } else {
+            $config = Get-Content $configFile | ConvertFrom-Json
+          }
+          $config | Add-Member -MemberType NoteProperty -Name "data-root" -Value "${{env.USE_DOCKER_ROOT}}" -Force
+          $config | ConvertTo-Json -Depth 4 | Set-Content $configFile
+          Stop-Service Docker
+          $try = 0
+          while ($true) {
+            ++$try
+            Start-Service Docker -ErrorAction SilentlyContinue
+            if ((Get-Service Docker).Status -eq 'Running') { break }
+            Get-EventLog -LogName Application -Source docker -Newest 3 -ErrorAction SilentlyContinue | Format-List TimeGenerated, EntryType, Message
+            if ($try -ge 5) { throw "Docker did not start, in $try tries" }
+            echo "Docker did not start (try $try) - trying again"
+            Start-Sleep -Seconds 5
+          }
+      - name: Restore Conan's cache
+        uses: actions/cache/restore@v6
+        with:
+          path: .conan-home
+          key: conan-${{ matrix.displayTargetName }}-${{ github.sha }}
+          restore-keys: conan-${{ matrix.displayTargetName }}-
+      - name: Start docker build environment
+        shell: "bash"
+        run: |
+          docker run --interactive --memory 15G --cpus 4 --storage-opt 'size=120GB' \
+            -v "${GITHUB_WORKSPACE}:c:\Stroika" --env CONAN_HOME=c:/Stroika/.conan-home --detach --name buildContainer \
+            ${{ matrix.container_image }}:${{github.event.inputs.container_version || 'v3'}} bash
+      - name: Configure Release
+        shell: "bash"
+        run: |
+          docker exec --workdir c:/Stroika buildContainer sh -c "Build/Scripts/MakeBuildRoot && ./configure Release --arch x86_64 --apply-default-release-flags --trace2file enable --third-party-sources false"
+      - name: Make third-party-components
+        shell: "bash"
+        timeout-minutes: 120
+        run: |
+          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make third-party-components
+      # all of it: some sources include files the build generates
+      - name: Make all
+        shell: "bash"
+        timeout-minutes: 180
+        run: |
+          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make all
+      - name: Make lint
+        shell: "bash"
+        timeout-minutes: 120
+        run: |
+          set -o pipefail
+          docker exec --workdir c:/Stroika --env MAKEFLAGS="$MAKEFLAGS" buildContainer make lint CONFIGURATION=Release | tee lint.txt
+      - name: Archive Log Data
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: Log Data (lint-windows-${{ matrix.visual_studio }})
+          if-no-files-found: warn
+          path: |
+            lint.txt
+            IntermediateFiles/Release/CheckSelfContainedHeaders/**/*.txt
+            IntermediateFiles/Release/CheckMSVCClassLayouts/*.txt
 
   doxygen:
     runs-on: ubuntu-latest

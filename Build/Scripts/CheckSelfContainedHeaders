@@ -6,8 +6,8 @@
 #   configuration NAME compiles the library source nearest it (its compile_commands.json, which configuring it writes: make
 #   CONFIGURATION=NAME third-party-components is enough). A header that compiles only after some other is an include-order
 #   bug the build need not show, as no source of Stroika's own may include it first. HEADER-REGEX (searched in each header's
-#   path, relative to the source tree) checks only the headers it matches. Build/Scripts/RegressionTests runs it, with each
-#   run's first configuration.
+#   path, relative to the source tree) checks only the headers it matches. make lint runs it - as do CI's lint jobs and the
+#   release regression runs, through make lint.
 #
 #   Why: an application may #include Stroika's headers in any order, so each must include what it uses. One that compiles
 #   only after another breaks an application's build depending on what it happened to include first; an editor parsing it
@@ -18,7 +18,7 @@
 #   no source under any Platform/X/, or one whose own .cpp it does not build - an optional component it lacks, too), the
 #   deprecated ones (_DeprecatedFile_), and the drafts never compiled (DRAFTS, below).
 #
-#   For compilers taking g++'s options (g++, clang++): an MSVC configuration is refused.
+#   For g++ and clang++ (-fsyntax-only), and MSVC (cl's /Zs).
 #
 #   Prints each header that does not compile, with its first errors - each compiler's whole output is kept, in the
 #   configuration's IntermediateFiles directory, under CheckSelfContainedHeaders/. Exits 1 if any does not, 2 if nothing
@@ -27,7 +27,6 @@
 import argparse
 import concurrent.futures
 import json
-import ntpath
 import os
 import re
 import shlex
@@ -38,6 +37,7 @@ import sys
 sys.dont_write_bytecode = True  # no __pycache__ in the source tree, from the import below
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Lib", "Python"))
 import DirectoryLayout  # noqa: E402
+import MSVC  # noqa: E402
 
 LIBRARY_SOURCES = "Library/Sources/"
 DEFAULT_HEADERS = r"\.h$"
@@ -48,6 +48,8 @@ DRAFTS = (r"^Library/Sources/Stroika/Foundation/Containers/DataStructures/TO_BE_
           r"^Library/Sources/Stroika/Foundation/Containers/PriorityQueue\.h$")
 # a platform's headers outside a Platform/X/ directory, with no .cpp of their own to show it
 PLATFORM_HEADERS = {r"^Library/Sources/Stroika/Frameworks/Led/Platform/ATL\.h$": "Windows"}
+# headers with no .cpp of their own that need an optional component: each with a source the configuration builds only with it
+BUILT_WITH = {r"^Library/Sources/Stroika/Frameworks/Led/Platform/ATL\.h$": "Library/Sources/Stroika/Frameworks/Led/Platform/MFC.cpp"}
 
 # a compile command's options followed by a file they write - the object file, or a dependency file's - and those it needs
 # only to write them
@@ -60,14 +62,24 @@ def Die(msg):
     sys.exit(2)
 
 
+_windowsSourceRoot = None
+
+
 def Relative(path):
-    """path relative to the source tree"""
+    """path relative to the source tree - spelled as os.walk spells it, or as compile_commands.json does (C:/... on Windows)"""
+    global _windowsSourceRoot
+    if re.match(r"[A-Za-z]:[/\\]", path):  # Cygwin's and MSYS2's Pythons spell the source tree /cygdrive/c/..., /c/...
+        if _windowsSourceRoot is None:
+            _windowsSourceRoot = MSVC.WindowsPath(DirectoryLayout.STROIKA_SOURCE_ROOT) + "/"
+        path = path.replace("\\", "/")
+        if path.lower().startswith(_windowsSourceRoot.lower()):
+            return path[len(_windowsSourceRoot):]
     return os.path.relpath(os.path.normpath(path), os.path.normpath(DirectoryLayout.STROIKA_SOURCE_ROOT)).replace(os.sep, "/")
 
 
 def Source(entry):
     """the source a compile_commands.json entry compiles, relative to the source tree"""
-    return Relative(os.path.join(entry["directory"], entry["file"]))
+    return Relative(MSVC.Source(entry))
 
 
 def Compiler(entry):
@@ -80,7 +92,7 @@ def Arguments(entry):
 
 
 def SyntaxOnlyCommand(entry, translationUnit):
-    """entry's compile command, compiling translationUnit instead - syntax only, writing nothing"""
+    """entry's compile command (g++'s, clang++'s), compiling translationUnit instead - syntax only, writing nothing"""
     command = []
     skipNext = False
     for a in Arguments(entry):
@@ -112,8 +124,7 @@ def Main():
     if not librarySources:
         Die("No library source in " + configurationDir + "CMake/compile_commands.json")
     compiler = Compiler(librarySources[0])
-    if ntpath.basename(compiler).lower() in ("cl", "cl.exe"):
-        Die("MSVC configurations are not supported - check a clang or g++ configuration")
+    msvc = MSVC.IsMSVC(compiler)
     headers = sorted(Relative(os.path.join(d, f)) for (d, _, files) in os.walk(DirectoryLayout.STROIKA_SOURCE_ROOT + LIBRARY_SOURCES)
                      for f in files if f.endswith(".h"))
     headers = [h for h in headers if re.search(args.headerRegex, h)]
@@ -132,6 +143,8 @@ def Main():
             return "another platform's"
         if any(re.search(h, header) and p not in platforms for (h, p) in PLATFORM_HEADERS.items()):
             return "another platform's"
+        if any(re.search(h, header) and source not in builtSources for (h, source) in BUILT_WITH.items()):
+            return "not built in this configuration"
         if os.path.exists(DirectoryLayout.STROIKA_SOURCE_ROOT + header[:-2] + ".cpp") and header[:-2] + ".cpp" not in builtSources:
             return "not built in this configuration"
         with open(DirectoryLayout.STROIKA_SOURCE_ROOT + header, encoding="utf-8", errors="replace") as f:
@@ -151,7 +164,8 @@ def Main():
     if not headers:
         Die("Every header matching " + args.headerRegex + " is skipped: " + str(skipped))
 
-    scratchDir = configurationDir + "CheckSelfContainedHeaders/"  # each translation unit, and its compiler's output
+    # each translation unit, and its compiler's output - for cl a C:/... path, as cl takes it
+    scratchDir = (MSVC.WindowsPath(configurationDir + "CheckSelfContainedHeaders") if msvc else configurationDir + "CheckSelfContainedHeaders") + "/"
     shutil.rmtree(scratchDir, ignore_errors=True)
 
     def Check(header):
@@ -162,26 +176,42 @@ def Main():
         os.makedirs(os.path.dirname(translationUnit), exist_ok=True)
         with open(translationUnit, "w") as f:
             f.write("#include \"" + included + "\"\n")
-        r = subprocess.run(SyntaxOnlyCommand(entry, translationUnit), cwd=entry["directory"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
-                           encoding="utf-8", errors="replace")
+        if msvc:
+            (cl, arguments) = MSVC.CompilerAndArguments(entry)
+            quoted = '"' + translationUnit + '"' if re.search(r"\s", translationUnit) else translationUnit
+            r = MSVC.Run(cl, MSVC.Arguments(arguments, MSVC.Source(entry)) + " /Zs " + quoted, entry["directory"], translationUnit + ".rsp")
+            # less cl's echo of the source's name, which it always prints
+            output = "".join(l + "\n" for l in (r.stdout + r.stderr).decode(errors="replace").splitlines()
+                             if l.strip() != os.path.basename(translationUnit))
+        else:
+            r = subprocess.run(SyntaxOnlyCommand(entry, translationUnit), cwd=entry["directory"], stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                               encoding="utf-8", errors="replace")
+            output = r.stdout
         outputFile = scratchDir + included + ".txt"
         with open(outputFile, "w", encoding="utf-8") as f:
-            f.write(r.stdout)
-        return (header, r.returncode, r.stdout, outputFile)
+            f.write(output)
+        return (header, r.returncode, output, outputFile)
 
     print(str(len(headers)) + " headers, each the first #include of a translation unit, compiled (syntax only) by " + compiler +
           " as configuration " + args.configuration + " compiles the library source nearest it", flush=True)
     if skipped:
         print("Skipped: " + ", ".join(str(n) + " " + why for (why, n) in sorted(skipped.items())), flush=True)
     failed = 0
+    # the source tree, as a compiler's errors spell it (cl's: C:\...)
+    sourceRoots = [DirectoryLayout.STROIKA_SOURCE_ROOT]
+    if msvc:
+        windowsSourceRoot = MSVC.WindowsPath(DirectoryLayout.STROIKA_SOURCE_ROOT) + "/"
+        sourceRoots += [windowsSourceRoot, windowsSourceRoot.replace("/", "\\")]
     with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
         for (header, returnCode, output, outputFile) in pool.map(Check, headers):
             if returnCode != 0:
                 failed += 1
                 print("FAILS: " + header + " - " + outputFile)
-                errors = [l for l in output.splitlines() if " error: " in l or l.startswith("error: ")]
+                errors = [l for l in output.splitlines() if (MSVC.ERROR.search(l) if msvc else " error: " in l or l.startswith("error: "))]
                 for e in errors[:MAX_ERRORS] or output.splitlines()[-MAX_ERRORS:]:
-                    print("    " + e.replace(DirectoryLayout.STROIKA_SOURCE_ROOT, ""))
+                    for root in sourceRoots:
+                        e = e.replace(root, "")
+                    print("    " + e)
             elif output.strip() != "":
                 print("WARNINGS: " + header + " - " + outputFile)
     print(str(len(headers) - failed) + " of " + str(len(headers)) + " headers compile as a translation unit's first #include")

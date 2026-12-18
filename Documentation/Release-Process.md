@@ -70,6 +70,28 @@ run all builds on medusa-windows-dev except:
     >   docker/wsl windows builds
 (those get run on my laptop)
 
+## make lint on each platform
+
+`make lint` runs the checks a build does not (the top Makefile's `lint` target says which), each where it applies to the
+configuration's compiler. The release regression runs run it, on each platform's first configuration with assertions off
+(on Windows Release-x86, with each Visual Studio - and its layout check on Debug-x86 too), and so do CI's lint jobs on
+v3-Release - `lint (Linux)` (clang++-22 Debug), `lint (macOS)` (Release) and `lint (Windows VS2026)`, `lint (Windows
+VS2022)` (x86_64 Release). Read each one's output - the regression results' `<Make lint>` section, each job's Log Data -
+and, where neither ran it, run it on a built configuration, e.g.:
+
+```bash
+make lint CONFIGURATION=Release-x86_64
+```
+
+What each kind of finding means:
+- **CheckSelfContainedHeaders**: a header that compiles only after some other - an include-order bug. Make it include, or
+  declare, what it uses.
+- **RunClangTidy**: a bug of a kind `.clang-tidy` names (e.g. an exception that can escape a `noexcept` function). Fix it.
+- **CheckMSVCClassLayouts**: a real bug, on MSVC only - MSVC placed a member on top of other data, so writing one changes the
+  other. Order the class's members as Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS's doc (Common/StdCompat.h) says, with the order
+  MSVC needs behind `#if qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy`, so it is clear why; a class shape that doc
+  does not name yet goes in it, and in that define's comment (Common/Private/CompilerAndStdLib_.h).
+
 ## Review all the build logs
 
 If anything looks iffy, fix before release (repeat much of above). But when all tests pass adequately (or documneted issues in release notes) - then checkin/commit the release note files (see instructions in <Regression-Tests.md>)

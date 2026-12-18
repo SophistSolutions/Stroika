@@ -332,24 +332,55 @@ echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 echo "</Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
 
 
-# Does each header compile as a source's first #include? With the first configuration only: whether one does depends on the
-# compiler and its standard library, not on the configuration. Not on Windows: the script takes no MSVC configuration.
+# make lint: the checks run before a release that building and testing do not do (the top Makefile's lint target) - each
+# that applies to the configuration's compiler; one that does not, or whose tool is missing here, says so in a line, and is
+# no failure. On one configuration, built here: the first with assertions off, where MSVC's layout check finds the most (a
+# Debug::AssertExternallySynchronizedChecker member is empty only there) - whether a header compiles alone, or what
+# clang-tidy finds, depends on the compiler, not the configuration. On Windows that is Release-x86: CI's lint (Windows) job
+# checks x86_64.
 echo >>$TEST_OUT_FILE 2>&1
 echo >>$TEST_OUT_FILE 2>&1
-echo "<CheckSelfContainedHeaders>" >>$TEST_OUT_FILE 2>&1
+echo "<Make lint>" >>$TEST_OUT_FILE 2>&1
+STAGE_STARTAT_INT=$(date +%s)
+LINT_CONFIGURATION_=
+for i in $LOCAL_CONFIGS; do
+	case "$(Build/Scripts/GetConfigurationParameter "$i" AssertionsEnabled)" in
+		1|true) ;;
+		*) LINT_CONFIGURATION_=$i; break;;
+	esac
+done
+if [ -z "$LINT_CONFIGURATION_" ] ; then
+	LINT_CONFIGURATION_=$(echo $LOCAL_CONFIGS | tr -s ' \t' '\n' | grep -v '^$' | head -1)
+fi
+echo -n "Make lint ($LINT_CONFIGURATION_)..."
+echo "$PREFIX_OUT_LABEL" "make lint CONFIGURATION=$LINT_CONFIGURATION_ $PARALELLMAKEFLAG" >>$TEST_OUT_FILE 2>&1
+# the header check's WARNINGS lines are left out (the summary would count each as a warning): a header that warns alone
+# warns in the build too - and ModuleInit.h's own deprecated classes always do
+make lint CONFIGURATION="$LINT_CONFIGURATION_" $PARALELLMAKEFLAG 2>&1 | grep -v '^WARNINGS: ' >>$TEST_OUT_FILE
+if [ ${PIPESTATUS[0]} -ne 0 ]; then
+	# counted in the summary as a sample app's failure is - the lines above say which check found what
+	echo -n "**FAILED** "
+	echo "**FAILED**" >>$TEST_OUT_FILE
+fi
+STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
+echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
+echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+# MSVC's layout bugs strike some classes in one build and not the other - they depend on which members are empty, and a
+# Debug build's Debug::AssertExternallySynchronizedChecker is not - so on Windows the layout check also runs on the first
+# configuration with assertions on
+LINT_DEBUG_CONFIGURATION_=
 if Build/Scripts/HostOSMatches Windows ; then
-	echo "CheckSelfContainedHeaders...SKIPPED (no MSVC configuration)"
-	echo "$PREFIX_OUT_LABEL" "CheckSelfContainedHeaders...SKIPPED (no MSVC configuration)" >>$TEST_OUT_FILE 2>&1
-else
+	for i in $LOCAL_CONFIGS; do
+		case "$(Build/Scripts/GetConfigurationParameter "$i" AssertionsEnabled)" in
+			1|true) LINT_DEBUG_CONFIGURATION_=$i; break;;
+		esac
+	done
+fi
+if [ -n "$LINT_DEBUG_CONFIGURATION_" ] ; then
 	STAGE_STARTAT_INT=$(date +%s)
-	CHECK_HEADERS_CONFIGURATION_=$(Build/Scripts/GetConfigurations --quiet --all-default | tr -s ' \t' '\n' | grep -v '^$' | head -1)
-	echo -n "CheckSelfContainedHeaders ($CHECK_HEADERS_CONFIGURATION_)..."
-	echo "$PREFIX_OUT_LABEL" "Build/Scripts/CheckSelfContainedHeaders --configuration $CHECK_HEADERS_CONFIGURATION_ --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-5}" >>$TEST_OUT_FILE 2>&1
-	# its WARNINGS lines are left out (the summary would count each as a warning): a header that warns alone warns in the
-	# build too - and ModuleInit.h's own deprecated classes always do
-	Build/Scripts/CheckSelfContainedHeaders --configuration "$CHECK_HEADERS_CONFIGURATION_" --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-5} 2>&1 | grep -v '^WARNINGS: ' >>$TEST_OUT_FILE
-	if [ ${PIPESTATUS[0]} -ne 0 ]; then
-		# counted in the summary as a sample app's failure is - the lines above say which header, and why
+	echo -n "CheckMSVCClassLayouts ($LINT_DEBUG_CONFIGURATION_)..."
+	echo "$PREFIX_OUT_LABEL" "Build/Scripts/CheckMSVCClassLayouts --configuration $LINT_DEBUG_CONFIGURATION_ --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-1}" >>$TEST_OUT_FILE 2>&1
+	if ! Build/Scripts/CheckMSVCClassLayouts --configuration "$LINT_DEBUG_CONFIGURATION_" --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-1} >>$TEST_OUT_FILE 2>&1; then
 		echo -n "**FAILED** "
 		echo "**FAILED**" >>$TEST_OUT_FILE
 	fi
@@ -357,7 +388,7 @@ else
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 fi
-echo "</CheckSelfContainedHeaders>" >>$TEST_OUT_FILE 2>&1
+echo "</Make lint>" >>$TEST_OUT_FILE 2>&1
 
 
 

@@ -160,10 +160,13 @@ results are there to compare, and a job that WAS cancelled (e.g. by a newer push
 passing job. The OS matters as much as the compiler version: an Aug 2026 miscompile hit ubuntu-24.04's
 g++-14 while ubuntu-26.04's g++-14 was clean.
 
-**clang-tidy**, with the checks `.clang-tidy` names, runs in CI's `clang-tidy` job - on v3-Release and in a run by hand with
-run_all, not on each push - and fails it on any finding. To run it yourself, on a configuration built in full (some sources
-include files the build generates): `Build/Scripts/RunClangTidy --configuration Debug` (clang-tidy-NN on PATH, or
-`--clang-tidy`), with a regex to check only some sources.
+**`make lint`** runs the checks a build does not, each where it applies to the configuration's compiler:
+`Build/Scripts/CheckSelfContainedHeaders` for each, `RunClangTidy` (the checks `.clang-tidy` names) for g++ and clang++,
+`CheckMSVCClassLayouts` for MSVC. CI runs it on each platform - jobs `lint (Linux)`, `lint (macOS)`, `lint (Windows ...)`,
+on v3-Release and in a run by hand with run_all, not on each push - as do the release regression runs; a finding fails it.
+Run it on a configuration built in full (some sources include files the build generates): `make lint CONFIGURATION=Debug`
+(`CLANG_TIDY=` names the clang-tidy, `LINT_FILES=` a regex of paths to check), or one check alone:
+`Build/Scripts/RunClangTidy --configuration Debug`, with a regex to check only some sources.
 
 This is NOT the only place regression tests are run, just the most frequent and the easiest to reach;
 a green run here is good evidence, not proof of full coverage.

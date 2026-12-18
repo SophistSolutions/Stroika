@@ -1,0 +1,479 @@
+#!/usr/bin/env python3
+#
+#   CheckMSVCClassLayouts --configuration NAME [--jobs N] [FILE-REGEX]
+#
+#   Does MSVC lay out each class with its members apart? Its [[msvc::no_unique_address]] places a member on top of data laid
+#   out before it, in some class shapes (qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy): writing one member then silently
+#   changes another - no diagnostic, just corrupted fields and crashes. Stroika orders its members so that no known shape arises
+#   (Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS, in Common/StdCompat.h); this finds a member placed wrongly anyway.
+#
+#   Compiles each source of configuration NAME as its compile_commands.json says, with /Zs /d1reportAllClassLayout added:
+#   syntax only, writing nothing, cl printing the layout of each class it lays out. So build the configuration first - all of
+#   it (make CONFIGURATION=NAME all): some sources include files the build generates. FILE-REGEX (searched in each source's
+#   path, relative to the source tree) checks only the sources it matches.
+#
+#   Prints each class laid out wrongly once: the member placed on other data, with its offset and size, what it overlaps, the
+#   class's layout, and a source whose compile shows it - that source's whole layout report kept in the configuration's
+#   IntermediateFiles directory, under CheckMSVCClassLayouts/. Under GitHub Actions each is also an annotation, shown on the
+#   run's page. Exits 1 if there is any, 2 if a source could not be compiled (its errors are printed), else 0. A configuration
+#   MSVC does not compile has nothing to check: it says so, and exits 0.
+#
+import argparse
+import concurrent.futures
+import ctypes
+import json
+import os
+import re
+import shutil
+import sys
+import threading
+import time
+
+sys.dont_write_bytecode = True  # no __pycache__ in the source tree, from the import below
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "Lib", "Python"))
+import DirectoryLayout  # noqa: E402
+import MSVC  # noqa: E402
+
+LAYOUT_OPTIONS = " /Zs /d1reportAllClassLayout"
+MAX_ERRORS = 5
+
+#   What cl's layout report says of each class - e.g. of one VS2026 (19.52) gets wrong (Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS's
+#   doc says why), its members fP1 and fP2 placed on fBase1:
+#       class Derived   size(32):
+#               +---
+#        0      | +--- (base class Base)
+#        0      | | {vfptr}
+#        8      | | fBase1
+#       16      | | fBase2
+#        8      | | Empty fBaseEmpty
+#               | +---
+#       24      | fFlag
+#       25      | Empty fEmpty
+#        8      | fP1
+#        8      | fP2
+#               | <alignment member> (size=6)
+#               +---
+#   Each line is an offset, a tab, a "| " for each level of base class it is in, and what is there: a base class (its own
+#   layout nested in), {vfptr} or {vbptr}, padding, or a member - its type, then its name, but only the name for a scalar, a
+#   pointer or an array; a bit field's offset ends in "."; and a class's virtual bases follow it, each under a
+#   "+--- (virtual base X)". A member's type is not qualified: a class template's instance is in its decorated form
+#   (?$shared_ptr@VSQLiteLibrary@Private_@Database@Foundation@Stroika@@), any other class by its own name (Options).
+HEADER = re.compile(r"^class (?P<name>.+)\tsize\((?P<size>\d+)\):$")
+LINE = re.compile(r"^ *(?P<offset>\d+)?(?P<bitField>\.)?\t(?P<levels>(?:\| )*)(?P<what>.*)$")
+BASE = re.compile(r"^\+--- \(base class (?P<name>.+)\)$")
+VIRTUAL_BASE = "+--- (virtual base "
+BIT_FIELD_NAME = re.compile(r"^(?P<name>\S+) \(bitstart=")
+ANONYMOUS = "<unnamed-tag>"  # an anonymous union's (or struct's) own layout is reported under this name, in its class's scope
+# a class template's own layout - not an instance's - which cl reports too, naming its parameters (`template-type-parameter-1',
+# or decorated: $RBAAB for a type, (W_BAAB@) for a value) in place of arguments, each member at offset 0
+TEMPLATE_PARAMETER = re.compile(r"`template-|\$RBA[A-Z]*@|\(W_[A-Z]+@\)")
+
+
+def Die(msg):
+    sys.stderr.write(msg + "\n")
+    sys.exit(2)
+
+
+def Relative(path, sourceRoot):
+    """path relative to the source tree, where it is in it"""
+    return path[len(sourceRoot):] if path.lower().startswith(sourceRoot.lower()) else path
+
+
+#   A member's type undecorated (?$less@H is less<int>) by DbgHelp's UnDecorateSymbolName, given it as the type of a variable
+#   x. DbgHelp is part of Windows; its functions are not thread-safe.
+_unDecorateSymbolName = None
+_undecorated = {}
+_undecorateLock = threading.Lock()
+
+
+def Undecorate(decoratedTemplate):
+    global _unDecorateSymbolName
+    with _undecorateLock:
+        if decoratedTemplate not in _undecorated:
+            if _unDecorateSymbolName is None:
+                f = (ctypes.WinDLL if hasattr(ctypes, "WinDLL") else ctypes.CDLL)("dbghelp.dll").UnDecorateSymbolName
+                f.argtypes = [ctypes.c_char_p, ctypes.c_char_p, ctypes.c_uint32, ctypes.c_uint32]
+                f.restype = ctypes.c_uint32
+                _unDecorateSymbolName = f
+            buffer = ctypes.create_string_buffer(8192)
+            n = _unDecorateSymbolName(("?x@@3V" + decoratedTemplate + "@@A").encode(), buffer, len(buffer), 0)
+            text = buffer.value.decode(errors="replace") if n else ""
+            _undecorated[decoratedTemplate] = text[len("class "):-len(" x")] if text.startswith("class ") and text.endswith(" x") else None
+        return _undecorated[decoratedTemplate]
+
+
+def SplitScopes(name):
+    """name's parts, split at each :: outside template arguments, parentheses and `...' (a function, as a lambda's scope)"""
+    parts, depth, quoted, start, i = [], 0, 0, 0, 0
+    while i < len(name):
+        c = name[i]
+        if c == "`":
+            quoted += 1
+        elif c == "'" and quoted:
+            quoted -= 1
+        elif not quoted and c in "<(":
+            depth += 1
+        elif not quoted and c in ">)":
+            depth -= 1
+        elif not quoted and depth == 0 and name.startswith("::", i):
+            parts.append(name[start:i])
+            start = i + 2
+            i += 1
+        i += 1
+    return parts + [name[start:]]
+
+
+_normalized = {}
+
+# A class declared in a function: as a class's name the report spells its scope F::__lN; in a template's arguments, as F's
+# declaration and the block's number - e.g. `private: virtual void __cdecl NS::C::F(void)'::`2'. Group 1 is F, group 2 N.
+LOCAL_SCOPE = re.compile(r"`[^`']*?\b__(?:cdecl|stdcall|thiscall|vectorcall|fastcall|clrcall) ((?:[^`'()]|`[^`']*')+)"
+                         r"\((?:[^`'()]|`[^`']*')*\)[^`']*'::`(\d+)'")
+# An anonymous namespace, in a template's arguments, may be spelled by its internal name, e.g. A0x8e2fb028
+ANONYMOUS_NAMESPACE_INTERNAL = re.compile(r"\bA0x[0-9a-f]{8}(?=::)")
+
+
+def Normalize(name):
+    """name, spelled one way: the report spells a class one way as a class's name, another in a template's arguments"""
+    if name not in _normalized:
+        n = name.replace("`anonymous-namespace'", "`anonymous namespace'")
+        n = ANONYMOUS_NAMESPACE_INTERNAL.sub("`anonymous namespace'", n)
+        n = LOCAL_SCOPE.sub(r"\1::__l\2", n)
+        _normalized[name] = re.sub(r"\b(?:class|struct|union|enum) |\b__ptr(?:32|64)\b|\s", "", n)
+    return _normalized[name]
+
+
+class Entry:
+    """A line of a class's layout: what is at offset, level deep in its base classes (0: the class's own)"""
+    __slots__ = ("offset", "level", "bitField", "inVirtualBase", "what", "kind", "name", "type")
+
+    def __init__(self, offset, level, bitField, inVirtualBase, what):
+        self.offset, self.level, self.bitField, self.inVirtualBase, self.what = offset, level, bitField, inVirtualBase, what
+        self.type = None
+        if what.startswith("+---"):
+            m = BASE.match(what)
+            (self.kind, self.name) = ("base", m["name"]) if m else ("end", None)
+        elif what.startswith("{"):
+            (self.kind, self.name) = ("pointer", what)
+        elif what.startswith("<alignment member>") or what.startswith("(vtordisp"):
+            (self.kind, self.name) = ("padding", None)
+        elif bitField:
+            m = BIT_FIELD_NAME.match(what)
+            (self.kind, self.name) = ("member", m["name"] if m else what)
+        else:
+            self.kind = "member"
+            (self.type, self.name) = what.rsplit(" ", 1) if " " in what else (None, what)
+
+    def Describe(self):
+        """as the report says it, but a member's type undecorated"""
+        if self.kind == "base":
+            return "base " + self.name
+        if self.type is not None and self.type.startswith("?$"):
+            return (Undecorate(self.type) or self.type) + " " + self.name
+        return self.what
+
+
+class Layout:
+    __slots__ = ("name", "size", "entries", "lines")
+
+    def __init__(self, name, size):
+        (self.name, self.size, self.entries, self.lines) = (name, size, [], [])
+
+    def Own(self):
+        """what the class itself places: its bases, pointers, members and padding (not what its bases place, nor its virtual bases)"""
+        return [e for e in self.entries if e.level == 0 and not e.inVirtualBase and e.kind != "end"]
+
+    def SizeAsBase(self):
+        """its size as a base class: without its virtual bases, which the most derived class places"""
+        return min((e.offset for e in self.entries if e.inVirtualBase and e.offset is not None), default=self.size)
+
+
+def ParseReport(text):
+    """the layouts in cl's report - but not a class template's own"""
+    layouts = []
+    lines = text.splitlines()
+    i = 0
+    while i < len(lines):
+        m = HEADER.match(lines[i])
+        i += 1
+        if m is None:
+            continue
+        layout = Layout(m["name"], int(m["size"]))
+        inVirtualBase = False
+        while i < len(lines) and lines[i] != "":
+            layout.lines.append(lines[i])
+            l = LINE.match(lines[i])
+            i += 1
+            if l is None:
+                continue
+            level = len(l["levels"]) // 2
+            if level == 0:
+                inVirtualBase = inVirtualBase or l["what"].startswith(VIRTUAL_BASE)
+            else:
+                offset = int(l["offset"]) if l["offset"] else None
+                layout.entries.append(Entry(offset, level - 1, l["bitField"] is not None, inVirtualBase, l["what"]))
+        if not TEMPLATE_PARAMETER.search(layout.name):
+            layouts.append(layout)
+    return layouts
+
+
+_scopes = {}
+
+
+def Scopes(name):
+    """SplitScopes, remembered"""
+    if name not in _scopes:
+        _scopes[name] = SplitScopes(name)
+    return _scopes[name]
+
+
+def IsLocal(name):
+    """Is class name declared in a function - a scope the report names `...' or __lN (but `anonymous-namespace' is no function)?"""
+    return any(re.fullmatch(r"__l\d+", s) or (s.startswith("`") and not s.startswith("`anonymous")) for s in Scopes(name)[:-1])
+
+
+class Report:
+    """One source's layout report, and what it shows: which classes are empty, how big each is"""
+
+    def __init__(self, layouts):
+        self.byName = {}
+        for l in layouts:
+            self.byName.setdefault(l.name, []).append(l)
+        self.byLastScope = {}
+        self.anonymousMembers = {}  # class -> the names of the members of its anonymous unions (and structs)
+        for (name, named) in self.byName.items():
+            scopes = Scopes(name)
+            self.byLastScope.setdefault(Normalize(scopes[-1]), []).append(name)
+            if ANONYMOUS in scopes[1:]:
+                owner = "::".join(scopes[:scopes.index(ANONYMOUS, 1)])
+                self.anonymousMembers.setdefault(owner, set()).update(e.name for l in named for e in l.Own() if e.kind == "member")
+        self.empty = {}
+        self.hasEmptyMember = {}
+        self.memberTypes = {}
+        # a pointer's size, for {vfptr} and {vbptr}: a class holding only its vfptr's (else, so as never to overstate it, 1)
+        self.pointerSize = min((l.size for l in layouts if [e.kind for e in l.Own()] == ["pointer"]), default=1)
+
+    def Size(self, name):
+        return min(l.size for l in self.byName[name]) if name in self.byName else 1
+
+    def SizeAsBase(self, name):
+        return min(l.SizeAsBase() for l in self.byName[name]) if name in self.byName else 1
+
+    def HasEmptyMember(self, layout):
+        """Does the class, or a base of it, have a member whose type is empty (or might be)?"""
+        if layout.name not in self.hasEmptyMember:
+            self.hasEmptyMember[layout.name] = False  # while working it out
+            self.hasEmptyMember[layout.name] = any(
+                self.MemberType(layout.name, e)[0] is not False if e.kind == "member" else
+                any(self.HasEmptyMember(b) for b in self.byName.get(e.name, [])) for e in layout.Own() if e.kind in ("member", "base"))
+        return self.hasEmptyMember[layout.name]
+
+    def Empty(self, name):
+        """
+        Is class name empty - nothing in it but empty bases and members, so it needs no space where it may share an address?
+        None if the report cannot tell: no layout of it, or a member's type is ambiguous
+        """
+        if name not in self.empty:
+            self.empty[name] = None  # while working it out
+            verdicts = set(self.EmptyLayout(l) for l in self.byName.get(name, []))
+            self.empty[name] = verdicts.pop() if len(verdicts) == 1 else None
+        return self.empty[name]
+
+    def EmptyLayout(self, layout):
+        if layout.size != 1:
+            return False
+        sure = True
+        for e in layout.entries:
+            if e.inVirtualBase or e.kind == "pointer":
+                return False
+            if e.level != 0 or e.kind in ("end", "padding"):
+                continue
+            empty = self.Empty(e.name) if e.kind == "base" else self.MemberType(layout.name, e)[0]
+            if empty is False:
+                return False
+            sure = sure and empty is True
+        return True if sure else None
+
+    def MemberType(self, enclosing, entry):
+        """(is the member's type empty - True, False, or None if the report cannot tell -, its size)"""
+        if entry.type is None:  # a scalar, a pointer, an array or a bit field: never empty, at least a byte
+            return (False, 1)
+        key = (enclosing, entry.type)
+        if key not in self.memberTypes:
+            candidates = self.ClassesNamed(entry.type, enclosing)
+            verdicts = set(self.Empty(c) for c in candidates)
+            if not candidates:  # an enum: cl reports no layout for one
+                self.memberTypes[key] = (False, 1)
+            elif verdicts == {True}:
+                self.memberTypes[key] = (True, 0)
+            elif verdicts == {False}:
+                self.memberTypes[key] = (False, min(self.Size(c) for c in candidates))
+            else:
+                self.memberTypes[key] = (None, 1)
+        return self.memberTypes[key]
+
+    def ClassesNamed(self, type, enclosing):
+        """the classes a member's type, as the report spells it (unqualified), may be - the likeliest, where it can tell"""
+        if type.startswith("?$"):
+            undecorated = Undecorate(type)
+            candidates = self.byLastScope.get(Normalize(undecorated), []) if undecorated else []
+        else:
+            candidates = self.byLastScope.get(Normalize(type), [])
+        # one named in the enclosing class's template arguments (e.g. a lambda, given it as its comparer)
+        inArguments = [c for c in candidates if Normalize(c) in Normalize(enclosing)]
+        if inArguments:
+            return inArguments
+        # an enum named there (e.g. optional<GenderType_>'s value): cl reports no layout for one, so it is no class of that name
+        if not type.startswith("?$") and re.search(r"\benum (?:[^,<>]*::)?" + re.escape(type) + r"(?=[,>])", enclosing):
+            return []
+        # a class declared in a function, only where that function is in scope
+        candidates = [c for c in candidates if not IsLocal(c) or Normalize(enclosing).startswith(Normalize("::".join(Scopes(c)[:-1])))]
+        if len(candidates) <= 1:
+            return candidates
+        # one declared in the enclosing class, or around it (e.g. its own Options)
+        scopes = Scopes(enclosing)
+        for n in range(len(scopes), 0, -1):
+            scope = Normalize("::".join(scopes[:n]))
+            nested = [c for c in candidates if Normalize("::".join(Scopes(c)[:-1])) == scope]
+            if nested:
+                return nested
+        return candidates
+
+    def Misplaced(self, layout):
+        """[(a base or member placed on data laid out before it, its size, is it empty, [what it overlaps])], in the class's own layout"""
+        # [[msvc::no_unique_address]] changes a layout only through an empty member - MSVC reuses no tail padding, not even a
+        # non-empty [[msvc::no_unique_address]] member's (as of 19.52) - so a class with no empty member, nor a base with one,
+        # is laid out as it would be without the attribute. That leaves out unions, whose members all overlap.
+        if not self.HasEmptyMember(layout):
+            return []
+        own = [e for e in layout.Own() if e.kind != "padding"]
+        members = [e for e in own if e.kind == "member"]
+        # A union with an empty member (e.g. std::optional's, of an empty dummy and its value): all its members at one offset
+        if len(members) >= 2 and len(members) == len(own) and len(set(e.offset for e in members)) == 1:
+            return []
+        # An anonymous union's members are reported as the class's own, each at the union's offset - so they overlap each
+        # other. Its own layout is reported too, named as a class in the class's scope.
+        anonymous = self.anonymousMembers.get(layout.name, set())
+        placed = []  # (start, end, entry) of each base, pointer and member laid out so far that takes space
+        misplaced = []
+        for e in own:
+            if e.kind == "base":
+                # An empty base takes no space (the empty base optimization): what follows may start at its offset. So does
+                # one whose members are all empty [[msvc::no_unique_address]] ones (e.g. a comparer holding two empty functions).
+                empty = self.Empty(e.name)
+                if empty is True:
+                    continue
+                size = self.SizeAsBase(e.name) if empty is False else 1
+            elif e.kind == "pointer":
+                (empty, size) = (False, self.pointerSize)
+            else:
+                # An empty member marked [[msvc::no_unique_address]] takes no space: placing it on other data is what the
+                # attribute is for, and harmless - nothing is stored there.
+                (empty, size) = self.MemberType(layout.name, e)
+                if empty is True:
+                    continue
+            overlaps = [p for p in placed if p[0] < e.offset + max(size, 1) and e.offset < p[1]
+                        and not (e.name in anonymous and p[2].name in anonymous)
+                        and not (e.bitField and p[2].bitField and p[0] == e.offset)]  # bit fields share their allocation unit
+            if overlaps:
+                misplaced.append((e, size, empty, overlaps))
+            if empty is False:
+                placed.append((e.offset, e.offset + size, e))
+        return misplaced
+
+
+def Main():
+    parser = argparse.ArgumentParser(description="Does MSVC lay out each class with its members apart (none placed on other data)?")
+    parser.add_argument("--configuration", required=True,
+                        help="a built MSVC configuration: its compile_commands.json says how to compile each source")
+    parser.add_argument("--jobs", type=int, default=os.cpu_count() or 1, help="how many compiles to run at once (default: one per CPU)")
+    parser.add_argument("fileRegex", nargs="?", help="check only the sources whose path (relative to the source tree) this matches")
+    args = parser.parse_args()
+
+    configurationDir = DirectoryLayout.INTERMEDIATE_FILES_ROOT + args.configuration + "/"
+    try:
+        with open(configurationDir + "CMake/compile_commands.json") as f:
+            compileCommands = json.load(f)
+    except FileNotFoundError:
+        Die("No " + configurationDir + "CMake/compile_commands.json - build configuration " + args.configuration + " first: make CONFIGURATION=" +
+            args.configuration + " all")
+
+    sourceRoot = MSVC.WindowsPath(DirectoryLayout.STROIKA_SOURCE_ROOT) + "/"
+
+    sources = [e for e in compileCommands if MSVC.IsMSVC(MSVC.CompilerAndArguments(e)[0])]  # not the resource compiler's (rc)
+    if not sources:
+        print("Configuration " + args.configuration + " is not compiled by MSVC (cl): nothing to check")
+        sys.exit(0)
+    sources = sorted(sources, key=MSVC.Source)
+    if args.fileRegex is not None:
+        sources = [e for e in sources if re.search(args.fileRegex, Relative(MSVC.Source(e), sourceRoot))]
+    versions = [MSVC.Version(c) for c in sorted(set(MSVC.CompilerAndArguments(e)[0] for e in sources))]
+    print("MSVC " + ", ".join(versions) + ", " + str(len(sources)) + " sources of configuration " + args.configuration + ", " + str(args.jobs) +
+          " at once", flush=True)
+
+    scratchDir = MSVC.WindowsPath(configurationDir + "CheckMSVCClassLayouts") + "/"  # each compile's command line, and each report with a finding
+    shutil.rmtree(scratchDir, ignore_errors=True)
+    os.makedirs(scratchDir)
+
+    def Check(n, entry):
+        (compiler, arguments) = MSVC.CompilerAndArguments(entry)
+        r = MSVC.Run(compiler, MSVC.Arguments(arguments) + LAYOUT_OPTIONS, entry["directory"], scratchDir + str(n) + ".rsp")
+        report = r.stdout.decode(errors="replace")
+        source = Relative(MSVC.Source(entry), sourceRoot)
+        if r.returncode != 0:
+            errors = [l for l in (report + "\n" + r.stderr.decode(errors="replace")).splitlines() if MSVC.ERROR.search(l)]
+            return (source, report, None, errors or ["cl exited with " + str(r.returncode)])
+        return (source, report, ParseReport(report), [])
+
+    findings = {}  # (class, its layout) -> (layout, [what is misplaced], the first source showing it): each class, as laid out, once
+    checked = set()  # the same keys, for each class checked
+    failed = {}
+    start = time.time()
+    with concurrent.futures.ThreadPoolExecutor(max_workers=args.jobs) as pool:
+        for n, (source, text, layouts, errors) in enumerate(pool.map(Check, range(len(sources)), sources), 1):
+            if layouts is None:
+                failed[source] = errors
+            else:
+                report = Report(layouts)  # a member's type is unqualified: what it names depends on the source's classes
+                newFinding = False
+                for layout in layouts:
+                    key = (layout.name, tuple(layout.lines))
+                    if key not in checked:
+                        checked.add(key)
+                        misplaced = report.Misplaced(layout)
+                        if misplaced:
+                            findings[key] = (layout, misplaced, source)
+                            newFinding = True
+                if newFinding:
+                    with open(scratchDir + re.sub(r"[/\\:]", "_", source) + ".txt", "w", encoding="utf-8") as f:
+                        f.write(text)
+            if n % 50 == 0 or n == len(sources):
+                print("  " + str(n) + " of " + str(len(sources)) + " checked, " + str(len(findings)) + " findings so far (" +
+                      str(int(time.time() - start)) + "s)", flush=True)
+
+    for (source, errors) in sorted(failed.items()):
+        print("COULD NOT CHECK " + source + ":")
+        for e in errors[:MAX_ERRORS]:
+            print("    " + e)
+    print(str(len(sources) - len(failed)) + " sources compiled, " + str(len(set(name for (name, _) in checked))) + " classes checked: " +
+          str(len(findings)) + " laid out wrongly" + (":" if findings else ""))
+    annotations = []
+    for (layout, misplaced, source) in sorted(findings.values(), key=lambda f: f[0].name):
+        print("  " + layout.name + " - size " + str(layout.size) + ", as compiling " + source + " lays it out:")
+        for (e, size, empty, overlaps) in misplaced:
+            what = e.Describe() + " (offset " + str(e.offset) + ", size " + (str(size) if empty is False else "unknown") + ")"
+            onto = ", ".join(p[2].Describe() + " (offset " + str(p[0]) + ", size " + str(p[1] - p[0]) + ")" for p in overlaps)
+            print("    " + what + " overlaps " + onto)
+            annotations.append(layout.name + ": " + what + " overlaps " + onto + ", as compiling " + source + " lays it out")
+        print("    its layout (offset, what is there):")
+        for e in layout.Own():
+            print("      " + ("" if e.offset is None else str(e.offset) + ("." if e.bitField else "")).rjust(6) + "  " + e.Describe())
+    if findings:
+        print("Each source that showed one has its whole layout report kept in " + scratchDir)
+    if os.environ.get("GITHUB_ACTIONS") == "true":
+        for a in annotations:
+            print("::error title=MSVC class layout::" + a.replace("%", "%25").replace("\r", "%0D").replace("\n", "%0A"))
+    sys.exit(2 if failed else 1 if findings else 0)
+
+
+Main()
