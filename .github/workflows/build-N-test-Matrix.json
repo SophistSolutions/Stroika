@@ -295,7 +295,6 @@
         "compiler": "g++-15",
         "runs_on": "ubuntu-latest",
         "container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
-        "#container_image": "sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests",
         "cpp_version": "c++20",
         "config_name": "Debug",
         "#": "-Os: assertions with the optimizer on, which neither a -O0 Debug nor a Release build tests; no debug symbols: with them a Debug build nearly fills the runner's disk; --boost no: to fit the runner's disk",

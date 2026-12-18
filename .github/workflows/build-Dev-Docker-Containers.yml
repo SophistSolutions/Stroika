@@ -5,12 +5,8 @@ name: build-Dev-Docker-Containers
 
 on:
   # push:
+  # started by hand: each run builds and pushes every image in build-Dev-Docker-Containers-Matrix.json
   workflow_dispatch:
-    inputs:
-      run_all:
-        description: "run all"
-        required: false
-        default: "true"
 
 # The GITHUB_TOKEN may read the repository, no more: the images go to Docker Hub, with its own secrets
 permissions:
@@ -23,38 +19,20 @@ jobs:
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
-    - name: Check out code into the Go module directory
-      uses: actions/checkout@v7
+    - uses: actions/checkout@v7
     - id: set-matrix
-      # the ref and the input reach the script as environment variables, and jq as arguments - never pasted into its text
-      env:
-        REF: ${{ github.ref }}
-        RUN_ALL: ${{ github.event.inputs.run_all }}
       run: |
-        branchName=$(echo "$REF" | sed 's,refs/heads/,,g')
-        matrix=$(jq --arg branchName "$branchName" --arg runAll "$RUN_ALL" 'map(
-            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ($runAll=="true") and (.run_on_branch!="never")) | select(.build_job=="Linux")
-        )' .github/workflows/build-Dev-Docker-Containers-Matrix.json)                
-        echo "matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
+        echo "matrix={\"include\":$(jq --compact-output 'map(select(.build_job=="Linux"))' .github/workflows/build-Dev-Docker-Containers-Matrix.json)}" >> "$GITHUB_OUTPUT"
   WindowsMatrixPrep:
     runs-on: ubuntu-latest
     timeout-minutes: 10
     outputs:
       matrix: ${{ steps.set-matrix.outputs.matrix }}
     steps:
-    - name: Check out code into the Go module directory
-      uses: actions/checkout@v7
+    - uses: actions/checkout@v7
     - id: set-matrix
-      # the ref and the input reach the script as environment variables, and jq as arguments - never pasted into its text
-      env:
-        REF: ${{ github.ref }}
-        RUN_ALL: ${{ github.event.inputs.run_all }}
       run: |
-        branchName=$(echo "$REF" | sed 's,refs/heads/,,g')
-        matrix=$(jq --arg branchName "$branchName" --arg runAll "$RUN_ALL" 'map(
-            . | select((.run_on_branch==$branchName) or (.run_on_branch=="always") or ($runAll=="true")) | select(.build_job=="Windows")
-        )' .github/workflows/build-Dev-Docker-Containers-Matrix.json)                
-        echo "matrix={\"include\":$(echo $matrix)}" >> $GITHUB_OUTPUT
+        echo "matrix={\"include\":$(jq --compact-output 'map(select(.build_job=="Windows"))' .github/workflows/build-Dev-Docker-Containers-Matrix.json)}" >> "$GITHUB_OUTPUT"
   build-Linux:
     needs: LinuxMatrixPrep
     runs-on: ${{ matrix.runs_on }}
