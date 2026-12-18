@@ -202,8 +202,11 @@ Rejected, and why:
 - **Reps never calling their own virtual methods**, so a plain mutex would do: a convention across every rep that
   nothing enforces - a rep that breaks it deadlocks again.
 
-A gap this design leaves: a special Ptr's extra methods (as above) are not locked on an internally synchronized
-stream - the wrapper cannot know them.
+The wrapper cannot know a rep's own virtual methods, beyond its stream interface's - those a special Ptr's extra methods
+call, as above - so it does not lock them. The Output wrapper's rep, `InternallySynchronizedOutputStream::Rep`, is public
+for this: a rep with such methods makes its internally synchronized form a class derived from it, which overrides each of
+them to hold the wrapper's lock, from `_GetCriticalSection ()` - the same lock, or they would not exclude the stream's
+other calls. `BufferedOutputStream::New (eInternallySynchronized, ...)` does.
 
 The InputOutput wrapper takes one lock for every call by default, so a `Read` waiting for data holds it, and another
 thread's `Write` waits till that `Read` returns. A rep whose read and write sides share no state - a socket's - asks for

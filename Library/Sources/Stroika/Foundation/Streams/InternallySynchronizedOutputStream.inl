@@ -6,62 +6,6 @@
 namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
 
     namespace Private_ {
-        template <typename BASE_REP_TYPE, typename OPTIONS>
-        struct Rep_ final : Memory::InheritAndUseBlockAllocationIfAppropriate<Rep_<BASE_REP_TYPE, OPTIONS>, BASE_REP_TYPE> {
-            using ElementType = typename BASE_REP_TYPE::ElementType;
-            using inherited   = Memory::InheritAndUseBlockAllocationIfAppropriate<Rep_<BASE_REP_TYPE, OPTIONS>, BASE_REP_TYPE>;
-            template <typename... ARGS>
-            Rep_ (OPTIONS o, ARGS&&... args)
-                : inherited{forward<ARGS> (args)...}
-                , fOptions_{o}
-            {
-            }
-            Rep_ (const Rep_&) = delete;
-            virtual bool IsSeekable () const override
-            {
-                lock_guard critSec{fCriticalSection_};
-                return BASE_REP_TYPE::IsSeekable ();
-            }
-            virtual void CloseWrite () override
-            {
-                lock_guard critSec{fCriticalSection_};
-                BASE_REP_TYPE::CloseWrite ();
-            }
-            virtual bool IsOpenWrite () const override
-            {
-                lock_guard critSec{fCriticalSection_};
-                return BASE_REP_TYPE::IsOpenWrite ();
-            }
-            virtual SeekOffsetType GetWriteOffset () const override
-            {
-                lock_guard critSec{fCriticalSection_};
-                Require (IsOpenWrite ());
-                return BASE_REP_TYPE::GetWriteOffset ();
-            }
-            virtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) override
-            {
-                lock_guard critSec{fCriticalSection_};
-                Require (IsOpenWrite ());
-                return BASE_REP_TYPE::SeekWrite (whence, offset);
-            }
-            virtual void Write (span<const ElementType> elts) override
-            {
-                lock_guard critSec{fCriticalSection_};
-                Require (IsOpenWrite ());
-                BASE_REP_TYPE::Write (elts);
-            }
-            virtual void Flush () override
-            {
-                lock_guard critSec{fCriticalSection_};
-                Require (IsOpenWrite ());
-                BASE_REP_TYPE::Flush ();
-            }
-
-        private:
-            // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid fCriticalSection_ out over the base rep
-            Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY OPTIONS fOptions_;
-            mutable typename OPTIONS::MutexType                 fCriticalSection_;
-        };
         template <typename ELEMENT_TYPE, typename OPTIONS>
         struct Rep2_ : OutputStream::IRep<ELEMENT_TYPE> {
             using ElementType = ELEMENT_TYPE;
@@ -117,6 +61,86 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
 
     /*
      ********************************************************************************
+     ******** InternallySynchronizedOutputStream::Rep<BASE_REP_TYPE, OPTIONS> *******
+     ********************************************************************************
+     */
+
+    template <typename BASE_REP_TYPE, typename OPTIONS>
+    class Rep : public Memory::InheritAndUseBlockAllocationIfAppropriate<Rep<BASE_REP_TYPE, OPTIONS>, BASE_REP_TYPE> {
+    private:
+        using inherited = Memory::InheritAndUseBlockAllocationIfAppropriate<Rep<BASE_REP_TYPE, OPTIONS>, BASE_REP_TYPE>;
+
+    public:
+        using ElementType = typename BASE_REP_TYPE::ElementType;
+
+    public:
+        template <typename... ARGS>
+        Rep (OPTIONS o, ARGS&&... args)
+            : inherited{forward<ARGS> (args)...}
+            , fOptions_{o}
+        {
+        }
+        Rep (const Rep&) = delete;
+
+    public:
+        virtual bool IsSeekable () const override
+        {
+            lock_guard critSec{fCriticalSection_};
+            return BASE_REP_TYPE::IsSeekable ();
+        }
+        virtual void CloseWrite () override
+        {
+            lock_guard critSec{fCriticalSection_};
+            BASE_REP_TYPE::CloseWrite ();
+        }
+        virtual bool IsOpenWrite () const override
+        {
+            lock_guard critSec{fCriticalSection_};
+            return BASE_REP_TYPE::IsOpenWrite ();
+        }
+        virtual SeekOffsetType GetWriteOffset () const override
+        {
+            lock_guard critSec{fCriticalSection_};
+            Require (IsOpenWrite ());
+            return BASE_REP_TYPE::GetWriteOffset ();
+        }
+        virtual SeekOffsetType SeekWrite (Whence whence, SignedSeekOffsetType offset) override
+        {
+            lock_guard critSec{fCriticalSection_};
+            Require (IsOpenWrite ());
+            return BASE_REP_TYPE::SeekWrite (whence, offset);
+        }
+        virtual void Write (span<const ElementType> elts) override
+        {
+            lock_guard critSec{fCriticalSection_};
+            Require (IsOpenWrite ());
+            BASE_REP_TYPE::Write (elts);
+        }
+        virtual void Flush () override
+        {
+            lock_guard critSec{fCriticalSection_};
+            Require (IsOpenWrite ());
+            BASE_REP_TYPE::Flush ();
+        }
+
+    protected:
+        /**
+         *  The lock each OutputStream::IRep method holds while it calls BASE_REP_TYPE's: a derived rep's overrides of
+         *  BASE_REP_TYPE's own virtual methods hold it too.
+         */
+        nonvirtual typename OPTIONS::MutexType& _GetCriticalSection () const
+        {
+            return fCriticalSection_;
+        }
+
+    private:
+        // _VCBUGGY: with [[msvc::no_unique_address]], MSVC 14.44 laid fCriticalSection_ out over the base rep
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY OPTIONS fOptions_;
+        mutable typename OPTIONS::MutexType                 fCriticalSection_;
+    };
+
+    /*
+     ********************************************************************************
      ***************** InternallySynchronizedOutputStream<>::New ********************
      ********************************************************************************
      */
@@ -124,7 +148,7 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
     template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline shared_ptr<BASE_REP_TYPE> NewRep (const OPTIONS& o, ARGS&&... args)
     {
-        return Memory::MakeSharedPtr<Private_::Rep_<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...);
+        return Memory::MakeSharedPtr<Rep<BASE_REP_TYPE, OPTIONS>> (o, forward<ARGS> (args)...);
     }
     template <typename BASE_REP_TYPE, typename OPTIONS, typename... ARGS>
     inline Ptr<typename BASE_REP_TYPE::ElementType> New (const OPTIONS& o, ARGS&&... args)

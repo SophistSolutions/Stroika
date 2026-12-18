@@ -37,7 +37,8 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
      *      \note   BufferedOutputStream aggregates its owned sub-stream, so that a Close () on BufferedOutputStream
      *              will Close that sub-stream.
      *
-     *      \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>
+     *      \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter">C++-Standard-Thread-Safety-For-Envelope-Plus-Must-Externally-Synchronize-Letter</a>,
+     *              or, made with Execution::eInternallySynchronized, <a href="Thread-Safety.md#C++-Standard-Thread-Safety-For-Envelope-Letter-Internally-Synchronized">C++-Standard-Thread-Safety-For-Envelope-Letter-Internally-Synchronized</a>
      *
      *  \par Example Usage
      *      \code
@@ -60,6 +61,8 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
         };
         template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE = 16 * 1024>
         class Rep_;
+        template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE = 16 * 1024>
+        class InternallySynchronizedRep_;
     }
 
     /**

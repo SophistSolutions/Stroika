@@ -52,10 +52,24 @@ namespace Stroika::Foundation::Streams::InternallySynchronizedOutputStream {
      *  \brief New ()'s internally synchronized rep, for a caller holding it in a Ptr type of its own
      *
      *  The rep derives from BASE_REP_TYPE, so a special Ptr type built on BASE_REP_TYPE's interface (as BufferedInputStream::Ptr
-     *  is) can hold it, where New ()'s plain OutputStream::Ptr cannot be converted to one.
+     *  is) can hold it, where New ()'s plain OutputStream::Ptr cannot be converted to one. A BASE_REP_TYPE with virtual methods
+     *  of its own needs a rep derived from Rep instead, to lock them too.
      */
     template <typename BASE_REP_TYPE, typename OPTIONS = DefaultOptions, typename... ARGS>
     shared_ptr<BASE_REP_TYPE> NewRep (const OPTIONS& o = {}, ARGS&&... args);
+
+    /**
+     *  \brief The rep NewRep (), and New () given a BASE_REP_TYPE, make: a BASE_REP_TYPE whose OutputStream::IRep methods each
+     *         hold the same lock while they call BASE_REP_TYPE's
+     *
+     *  This wrapper cannot know a rep's own virtual methods, beyond OutputStream::IRep's (e.g. BufferedOutputStream's
+     *  SetBufferSize ()), so it does not lock them. A rep with such methods makes its internally synchronized form a class
+     *  derived from Rep, which overrides each of them to hold _GetCriticalSection () while it calls BASE_REP_TYPE's. That is
+     *  the lock the OutputStream::IRep methods hold, so those calls too exclude a Write () or Flush () on another thread; a
+     *  lock of the derived class's own would not.
+     */
+    template <typename BASE_REP_TYPE, typename OPTIONS = DefaultOptions>
+    class Rep;
 
 }
 

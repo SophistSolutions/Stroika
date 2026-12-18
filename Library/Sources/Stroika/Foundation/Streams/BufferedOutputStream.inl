@@ -163,6 +163,39 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
             bool                                                fAborted_{false};
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
+
+        /*
+         *  The rep New (eInternallySynchronized, ...) makes: InternallySynchronizedOutputStream::Rep locks the OutputStream::IRep
+         *  methods, and this class locks IRep_'s own with the same lock, so they too exclude a Write or Flush on another thread.
+         */
+        template <typename ELEMENT_TYPE, size_t INLINE_BUF_SIZE>
+        class InternallySynchronizedRep_ final : public InternallySynchronizedOutputStream::Rep<Rep_<ELEMENT_TYPE, INLINE_BUF_SIZE>> {
+        private:
+            using inherited = InternallySynchronizedOutputStream::Rep<Rep_<ELEMENT_TYPE, INLINE_BUF_SIZE>>;
+
+        public:
+            InternallySynchronizedRep_ (const typename OutputStream::Ptr<ELEMENT_TYPE>& realOut)
+                : inherited{{}, realOut}
+            {
+            }
+
+        public:
+            virtual size_t GetBufferSize () const override
+            {
+                lock_guard critSec{this->_GetCriticalSection ()};
+                return inherited::GetBufferSize ();
+            }
+            virtual void SetBufferSize (size_t bufSize) override
+            {
+                lock_guard critSec{this->_GetCriticalSection ()};
+                inherited::SetBufferSize (bufSize);
+            }
+            virtual void Abort () override
+            {
+                lock_guard critSec{this->_GetCriticalSection ()};
+                inherited::Abort ();
+            }
+        };
     }
 
     /*
@@ -196,13 +229,13 @@ namespace Stroika::Foundation::Streams::BufferedOutputStream {
         switch (internallySynchronized) {
             case Execution::eInternallySynchronized: {
                 if (bufferSize and *bufferSize == 0) {
-                    return PTR{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE, 0>> ({}, realOut)};
+                    return PTR{Memory::MakeSharedPtr<Private_::InternallySynchronizedRep_<ELEMENT_TYPE, 0>> (realOut)};
                 }
                 else if (bufferSize and *bufferSize <= 4 * 1024) {
-                    return PTR{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE, 4 * 1024>> ({}, realOut)};
+                    return PTR{Memory::MakeSharedPtr<Private_::InternallySynchronizedRep_<ELEMENT_TYPE, 4 * 1024>> (realOut)};
                 }
                 else {
-                    PTR p{InternallySynchronizedOutputStream::NewRep<Private_::Rep_<ELEMENT_TYPE>> ({}, realOut)};
+                    PTR p{Memory::MakeSharedPtr<Private_::InternallySynchronizedRep_<ELEMENT_TYPE>> (realOut)};
                     if (bufferSize) {
                         p.SetBufferSize (*bufferSize);
                     }
