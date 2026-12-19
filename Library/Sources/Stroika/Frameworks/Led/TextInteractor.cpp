@@ -1387,8 +1387,8 @@ void TextInteractor::HookLosingTextStore ()
 void TextInteractor::HookLosingTextStore_ ()
 {
     AbortReplace (fTmpPreReplaceInfo);
-    fExternalizer.reset ();
-    fInternalizer.reset ();
+    fExternalizer = nullptr;
+    fInternalizer = nullptr;
 }
 
 void TextInteractor::HookGainedNewTextStore ()

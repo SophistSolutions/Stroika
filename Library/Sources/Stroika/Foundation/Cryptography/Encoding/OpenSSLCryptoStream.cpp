@@ -115,7 +115,7 @@ namespace {
             Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fRealIn_ != nullptr) {
                 fRealIn_.Close ();
-                fRealIn_.reset ();
+                fRealIn_ = nullptr;
             }
             Assert (fRealIn_ == nullptr);
             Ensure (not IsOpenRead ());
@@ -256,7 +256,7 @@ namespace {
             if (fRealOut_ != nullptr) {
                 WriteFinalBlock_ ();
                 fRealOut_.Close ();
-                fRealOut_.reset ();
+                fRealOut_ = nullptr;
             }
             Ensure (fRealOut_ == nullptr);
         }

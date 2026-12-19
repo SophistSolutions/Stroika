@@ -213,7 +213,7 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  be suppressed, and shows only in the debug trace log (DbgTrace).
          *
          *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr,
-         *        and IsOpen () is false). To release it as well, call reset () after Close ().
+         *        and IsOpen () is false). To release it as well, set it to nullptr after Close ().
          *
          *  \note Using a stream after it is closed (e.g. Read, Seek) is a Require failure, not an exception. The code that shares
          *        a stream is the one to make sure nothing uses it after Close () - which falls out of normal use.
@@ -222,8 +222,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          *        you can close down the OutputStream side of an InputOutputStream, and leave open the InputStream side - so it sees EOF.
          *
          *  \note Close () on a stream that wraps another stream (e.g. a BufferedInputStream, a compressing or decrypting stream,
-         *        an InputSubStream, ...) closes the stream it wraps as well. Letting a wrapper go - destroying it, or reset () on its
-         *        last Ptr - only drops the wrapper's own Ptr to the stream it wraps: that stream stays open while anything else holds
+         *        an InputSubStream, ...) closes the stream it wraps as well. Letting a wrapper go - destroying it, or setting its
+         *        last Ptr to nullptr - only drops the wrapper's own Ptr to the stream it wraps: that stream stays open while anything else holds
          *        a Ptr to it, and is destroyed only when its last Ptr goes. So to stop using a wrapper that is only a view into a
          *        stream that continues (e.g. an InputSubStream over a connection, one part of a multi-part compressed stream), let it
          *        go: calling Close () on it would close the stream it reads as well.

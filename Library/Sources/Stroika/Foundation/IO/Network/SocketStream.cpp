@@ -43,7 +43,7 @@ namespace {
                 fSD_.Shutdown (Socket::ShutdownTarget::eWrites);
                 if (not fOpenForRead_) { // if Both closed
                     fSD_.Close ();
-                    fSD_.reset ();
+                    fSD_ = nullptr;
                 }
                 fOpenForWrite_ = false;
             }
@@ -59,7 +59,7 @@ namespace {
                 fSD_.Shutdown (Socket::ShutdownTarget::eReads);
                 if (not fOpenForWrite_) { // if Both closed
                     fSD_.Close ();
-                    fSD_.reset ();
+                    fSD_ = nullptr;
                 }
                 fOpenForRead_ = false;
             }

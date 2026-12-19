@@ -33,7 +33,7 @@ namespace Stroika::Foundation::IO::Network {
     }
     inline void Socket::Ptr::reset () noexcept
     {
-        fRep_.reset ();
+        fRep_ = nullptr;
     }
     inline shared_ptr<Socket::_IRep> Socket::Ptr::_GetSharedRep () const
     {

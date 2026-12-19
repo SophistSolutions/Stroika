@@ -81,7 +81,7 @@ namespace {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fInStream_ != nullptr) {
                 fInStream_.Close ();
-                fInStream_.reset ();
+                fInStream_ = nullptr;
             }
             Ensure (not IsOpenRead ());
         }
@@ -309,7 +309,7 @@ namespace {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fInStream_ != nullptr) {
                 fInStream_.Close ();
-                fInStream_.reset ();
+                fInStream_ = nullptr;
             }
             Ensure (not IsOpenRead ());
         }

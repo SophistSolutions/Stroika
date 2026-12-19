@@ -47,7 +47,7 @@ namespace {
         {
             if (_fSource != nullptr) {
                 _fSource.Close ();
-                _fSource.reset ();
+                _fSource = nullptr;
             }
             Ensure (not IsOpenRead ());
             Assert (_fSource == nullptr);

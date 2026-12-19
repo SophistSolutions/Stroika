@@ -1367,7 +1367,7 @@ namespace {
                 if (in != nullptr) {
                     MyMaybeSchemaDOMParser_ myDOMParser{schema};
                     myDOMParser.fParser->parse (StdIStream_InputSource_{in, u"XMLDB"});
-                    fXMLDoc.reset ();
+                    fXMLDoc = nullptr;
                     fXMLDoc = shared_ptr<xercesc::DOMDocument>{myDOMParser.fParser->adoptDocument ()};
                     fXMLDoc->setXmlStandalone (true);
                     fXMLDoc->setUserData (kXerces2XMLDBDocumentKey_, this, nullptr);

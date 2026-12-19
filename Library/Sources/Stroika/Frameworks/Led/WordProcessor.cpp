@@ -2319,7 +2319,7 @@ void WordProcessor::HookLosingTextStore_ ()
     if (fICreatedParaDB) {
         fICreatedParaDB = false;
         if (fParagraphDatabase.get () != nullptr) {
-            fParagraphDatabase.reset (); // Cannot call WordProcessor::SetParagraphDatabase (nullptr) cuz that might build a NEW one
+            fParagraphDatabase = nullptr; // Cannot call WordProcessor::SetParagraphDatabase (nullptr) cuz that might build a NEW one
             HookParagraphDatabaseChanged ();
         }
     }

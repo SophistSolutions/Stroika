@@ -28,6 +28,8 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL::SocketStream {
         LibRepType (nullptr_t);
         LibRepType (LibRepType&&) = default;
         LibRepType (::SSL* p);
+
+        LibRepType& operator= (LibRepType&&) noexcept = default;
     };
 
     /**

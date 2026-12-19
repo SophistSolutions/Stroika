@@ -158,8 +158,8 @@ namespace {
             Require (not intoBuffer.empty ()); // API rule for streams
             Require (IsOpenRead ());
             if (_fNextOutputByte_) {
-                intoBuffer[0] = *_fNextOutputByte_;
-                _fNextOutputByte_.reset ();
+                intoBuffer[0]     = *_fNextOutputByte_;
+                _fNextOutputByte_ = nullopt;
                 return intoBuffer.subspan (0, 1);
             }
             if (auto o = PullEnufForDeflate1Byte_ (blockFlag, intoBuffer, processInputZLibFunction)) {

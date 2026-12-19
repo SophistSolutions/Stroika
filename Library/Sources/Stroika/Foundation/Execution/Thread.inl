@@ -213,7 +213,7 @@ namespace Stroika::Foundation::Execution {
     inline void Thread::Ptr::reset () noexcept
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-        fRep_.reset ();
+        fRep_ = nullptr;
     }
     inline function<void ()> Thread::Ptr::GetFunction () const
     {

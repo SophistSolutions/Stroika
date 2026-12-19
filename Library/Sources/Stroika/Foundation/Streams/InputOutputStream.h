@@ -93,7 +93,7 @@ namespace Stroika::Foundation::Streams::InputOutputStream {
          *  \brief Alias for CloseRead (); CloseWrite ();
          *
          *  \note Close () closes the stream, not this Ptr: the Ptr still refers to the now-closed stream (it is not == nullptr).
-         *        To release it as well, call reset () after Close ().
+         *        To release it as well, set it to nullptr after Close ().
          */
         nonvirtual void Close () const;
 

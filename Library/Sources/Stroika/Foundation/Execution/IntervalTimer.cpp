@@ -223,7 +223,7 @@ IntervalTimer::Manager::Activator::~Activator ()
     Debug::TraceContextBumper ctx{"IntervalTimer::Manager::Activator::~Activator"};
     RequireNotNull (Manager::sThe.fRep_); // this is the only way to remove, and so must not be null here
     Require (Debug::AppearsDuringMainLifetime ());
-    Manager::sThe.fRep_.reset ();
+    Manager::sThe.fRep_ = nullptr;
 }
 
 /*

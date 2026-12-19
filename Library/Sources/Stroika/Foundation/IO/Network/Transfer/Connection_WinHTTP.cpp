@@ -421,8 +421,8 @@ namespace {
         Rep_ (const Rep_&) = delete;
         virtual ~Rep_ ()
         {
-            fConnectionHandle_.reset ();
-            fSessionHandle_.reset ();
+            fConnectionHandle_ = nullptr;
+            fSessionHandle_    = nullptr;
         }
 
     public:
@@ -454,14 +454,14 @@ namespace {
             newURL.SetScheme (schemeAndAuthority.GetScheme ());
             newURL.SetAuthority (schemeAndAuthority.GetAuthority ());
             if (fURL_ != newURL) {
-                fConnectionHandle_.reset ();
-                fURL_ = newURL;
+                fConnectionHandle_ = nullptr;
+                fURL_              = newURL;
             }
         }
         virtual void Close () override
         {
-            fConnectionHandle_.reset ();
-            fSessionHandle_.reset ();
+            fConnectionHandle_ = nullptr;
+            fSessionHandle_    = nullptr;
         }
         virtual Response Send (const Request& request) override
         {
@@ -809,8 +809,8 @@ namespace {
             newURL.SetScheme (fURL_.GetScheme ());
             newURL.SetAuthority (fURL_.GetAuthority ());
             if (fURL_ != url) {
-                fConnectionHandle_.reset ();
-                fURL_ = newURL;
+                fConnectionHandle_ = nullptr;
+                fURL_              = newURL;
             }
         }
 
@@ -818,8 +818,8 @@ namespace {
         nonvirtual void AssureHasSessionHandle_ (const String& userAgent)
         {
             if (fSessionHandle_UserAgent_ != userAgent) {
-                fConnectionHandle_.reset ();
-                fSessionHandle_.reset ();
+                fConnectionHandle_ = nullptr;
+                fSessionHandle_    = nullptr;
             }
             if (fSessionHandle_ == nullptr) {
                 // asynchronous, so a thread abort can end a request waiting on its server (@see AsyncRequest_)

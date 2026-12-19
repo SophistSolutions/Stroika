@@ -384,7 +384,7 @@ PartitioningTextImager::~PartitioningTextImager ()
 void PartitioningTextImager::SetPartition (const PartitionPtr& partitionPtr)
 {
 #if qStroika_Frameworks_Led_CacheTextMeasurementsForPM
-    fMeasureTextCache.reset ();
+    fMeasureTextCache = nullptr;
 #endif
     fPartition = partitionPtr;
 #if qStroika_Frameworks_Led_CacheTextMeasurementsForPM

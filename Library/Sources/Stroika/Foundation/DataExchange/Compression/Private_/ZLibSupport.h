@@ -86,7 +86,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (fInStream_ != nullptr) {
                 fInStream_.Close ();
-                fInStream_.reset ();
+                fInStream_ = nullptr;
             }
             Assert (fInStream_ == nullptr);
             Ensure (not IsOpenRead ());
@@ -243,8 +243,8 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
             Require (IsOpenRead ());
             AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
             if (_fNextOutputByte_) {
-                intoBuffer[0] = *_fNextOutputByte_;
-                _fNextOutputByte_.reset ();
+                intoBuffer[0]     = *_fNextOutputByte_;
+                _fNextOutputByte_ = nullopt;
                 // OK to just return now, but see if we can be more efficient, and grab a bit more
                 if (intoBuffer.size () > 1) {
                     if (auto o = PullEnufForDeflate1Byte_ (NoDataAvailableHandling::eDontBlock, intoBuffer.subspan (1), processInputZLibFunction)) {

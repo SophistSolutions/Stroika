@@ -48,7 +48,7 @@ namespace {
                 EXPECT_TRUE (c.fPath == "/");
                 EXPECT_TRUE (c.fSecure);
                 EXPECT_TRUE (c.fHttpOnly);
-                c.fPath.reset ();
+                c.fPath     = nullopt;
                 c.fSecure   = false;
                 c.fHttpOnly = false;
                 EXPECT_TRUE (c.GetAttributes ().empty ());
@@ -58,8 +58,8 @@ namespace {
                 EXPECT_TRUE (c.fKey == "lang" and c.fValue == "en-US");
                 EXPECT_TRUE (c.fPath == "/");
                 EXPECT_TRUE (c.fDomain == "example.com");
-                c.fPath.reset ();
-                c.fDomain.reset ();
+                c.fPath   = nullopt;
+                c.fDomain = nullopt;
                 EXPECT_TRUE (c.GetAttributes ().empty ());
             }
             {
@@ -80,7 +80,7 @@ namespace {
                 EXPECT_TRUE (c.fKey == "lang" and c.fValue == "en-US");
                 using namespace Time;
                 EXPECT_TRUE (c.fExpires == (DateTime{Date{Time::Year{2021}, June, DayOfMonth{9}}, TimeOfDay{10, 18, 14}, Timezone::kUTC}));
-                c.fExpires.reset ();
+                c.fExpires = nullopt;
                 EXPECT_TRUE (c.GetAttributes ().empty ());
             }
             {

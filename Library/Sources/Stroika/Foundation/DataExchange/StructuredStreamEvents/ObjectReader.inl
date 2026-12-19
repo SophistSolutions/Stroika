@@ -393,8 +393,8 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     {
         AssertNotNull (fActualReader_);
         fActualReader_->Deactivating ();
-        fActualReader_.reset ();
-        *fValue_ = fProxyValue_;
+        fActualReader_ = nullptr;
+        *fValue_       = fProxyValue_;
     }
     template <typename T, typename TRAITS>
     ReaderFromVoidStarFactory OptionalTypesReader<T, TRAITS>::AsFactory ()
@@ -550,7 +550,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     {
         AssertNotNull (fActualReader_);
         fActualReader_->Deactivating ();
-        fActualReader_.reset ();
+        fActualReader_ = nullptr;
         *fValue_ = CheckedConverter_Range<T> (fProxyValue_.fLowerBound, fProxyValue_.fUpperBound); // XML gives no openness: T's traits'
     }
     template <typename T>
@@ -655,7 +655,7 @@ namespace Stroika::Foundation::DataExchange::StructuredStreamEvents::ObjectReade
     {
         AssertNotNull (fActiveSubReader_);
         fActiveSubReader_->Deactivating ();
-        fActiveSubReader_.reset ();
+        fActiveSubReader_ = nullptr;
         TRAITS::ContainerAdapterAdder::Add (fValuePtr_, fProxyValue_);
     }
     template <typename T, typename TRAITS>

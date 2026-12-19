@@ -14,6 +14,7 @@ namespace Stroika::Foundation::Streams::InputSubStream {
         public:
             Rep_ (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, const optional<SeekOffsetType>& start, const optional<SeekOffsetType>& end)
                 : fRealIn_{realIn}
+                , fSeekable_{realIn.IsSeekable ()}
                 , fOffsetMine2Real_{start.value_or (realIn.GetOffset ())}
                 , fForcedEndInReal_{end}
             {
@@ -47,14 +48,14 @@ namespace Stroika::Foundation::Streams::InputSubStream {
             Rep_ ()            = delete;
             virtual bool IsSeekable () const override
             {
-                return fRealIn_.IsSeekable ();
+                return fSeekable_;
             }
             virtual void CloseRead () override
             {
                 Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
                 if (IsOpenRead ()) {
                     fRealIn_.Close ();
-                    fRealIn_.reset ();
+                    fRealIn_ = nullptr;
                 }
                 Assert (fRealIn_ == nullptr);
                 Ensure (not IsOpenRead ());
@@ -175,8 +176,9 @@ namespace Stroika::Foundation::Streams::InputSubStream {
                 }
             }
             typename InputStream::Ptr<ELEMENT_TYPE> fRealIn_;
-            SeekOffsetType                          fOffsetMine2Real_; // subtract from real offset to get our offset
-            optional<SeekOffsetType>                fForcedEndInReal_;
+            bool                     fSeekable_; // fRealIn_'s - still what IsSeekable () reports once it is closed (and fRealIn_ null)
+            SeekOffsetType           fOffsetMine2Real_; // subtract from real offset to get our offset
+            optional<SeekOffsetType> fForcedEndInReal_;
             // last: @see qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };

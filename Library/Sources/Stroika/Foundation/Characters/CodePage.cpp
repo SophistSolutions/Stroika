@@ -862,7 +862,7 @@ CodePagesInstalled::CodePagesInstalled ()
         Assert (s_EnumCodePagesProc_Accumulator_.get () == nullptr);
         s_EnumCodePagesProc_Accumulator_ = accum;
         ::EnumSystemCodePages (EnumCodePagesProc_, CP_INSTALLED);
-        s_EnumCodePagesProc_Accumulator_.reset ();
+        s_EnumCodePagesProc_Accumulator_ = nullptr;
     }
 #endif
     // Add these 'fake' code pages - which I believe are always available, but never listed by EnumSystemCodePages()

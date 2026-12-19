@@ -56,7 +56,7 @@ namespace Stroika::Foundation::Streams {
     inline void Ptr<ELEMENT_TYPE>::reset () noexcept
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
-        fRep_.reset ();
+        fRep_ = nullptr;
     }
     template <typename ELEMENT_TYPE>
     inline bool Ptr<ELEMENT_TYPE>::operator== (nullptr_t) const

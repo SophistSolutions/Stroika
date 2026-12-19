@@ -203,7 +203,7 @@ Socket::PlatformNativeHandle Socket::Ptr::Detach ()
     if (fRep_ != nullptr) {
         h = fRep_->Detach ();
     }
-    fRep_.reset ();
+    fRep_ = nullptr;
     return h;
 }
 

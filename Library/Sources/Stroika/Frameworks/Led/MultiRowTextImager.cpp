@@ -57,7 +57,7 @@ void MultiRowTextImager::HookGainedNewTextStore_ ()
 
 void MultiRowTextImager::SetPartition (const PartitionPtr& partitionPtr)
 {
-    fPMCacheMgr.reset ();
+    fPMCacheMgr = nullptr;
     inherited::SetPartition (partitionPtr);
     if (partitionPtr.get () == nullptr) {
         InvalidateTotalRowsInWindow ();

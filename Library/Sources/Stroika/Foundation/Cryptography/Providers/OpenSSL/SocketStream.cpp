@@ -278,7 +278,7 @@ namespace {
                     ::ERR_clear_error (); // a failed close_notify leaves its error in this thread's queue
                     fOpenForWrite_ = false;
                     if (not fOpenForRead_) {
-                        fSSLConnection_.reset ();
+                        fSSLConnection_ = nullptr;
                     }
                 });
                 if ((::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_SENT_SHUTDOWN) == 0) {
@@ -301,7 +301,7 @@ namespace {
                 // waits for CloseWrite (or the destructor)
                 fOpenForRead_ = false;
                 if (not fOpenForWrite_) {
-                    fSSLConnection_.reset ();
+                    fSSLConnection_ = nullptr;
                 }
             }
             Ensure (not IsOpenRead ());

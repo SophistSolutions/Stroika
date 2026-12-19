@@ -1148,7 +1148,7 @@ Document::MongoDBClient::Activator::~Activator ()
     Require (Debug::AppearsDuringMainLifetime ());
     Require (sActivatorLiveCnt_ > 0);
     if (sActivatorLiveCnt_.fetch_sub (1) == 0 and not fAllowReactivation_) {
-        sMongoInstance_.reset ();
+        sMongoInstance_ = nullptr;
     }
 }
 

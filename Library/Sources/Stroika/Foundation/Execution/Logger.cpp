@@ -586,7 +586,7 @@ Logger::Activator::~Activator ()
     Debug::TraceContextBumper ctx{"Logger::Activator::~Activator"};
     Assert (sThe.fRep_ != nullptr); // this is the only way it gets cleared so better not be null
     sThe.Shutdown_ ();              // @todo maybe cleanup this code now that we have activator architecture?
-    sThe.fRep_.reset ();
+    sThe.fRep_ = nullptr;
 }
 
 /*

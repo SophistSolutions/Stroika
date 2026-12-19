@@ -1658,19 +1658,19 @@ namespace {
         {
             InputStream::Ptr<byte> in = MemoryStream::New<byte> (as_bytes (span{kABCs_, kABCsLen_}));
             in.Close ();
-            in.reset ();
+            in = nullptr;
             EXPECT_TRUE (in == nullptr);
         }
         {
             OutputStream::Ptr<byte> out = MemoryStream::New<byte> ();
             out.Close ();
-            out.reset ();
+            out = nullptr;
             EXPECT_TRUE (out == nullptr);
         }
         {
             InputOutputStream::Ptr<byte> io = MemoryStream::New<byte> ();
             io.Close ();
-            io.reset ();
+            io = nullptr;
             EXPECT_TRUE (io == nullptr);
         }
     }
