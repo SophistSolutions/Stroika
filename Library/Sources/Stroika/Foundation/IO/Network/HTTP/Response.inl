@@ -25,32 +25,32 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fHeaders_ = newHeaders;
     }
-    inline Status Response::status () const
+    inline Status Response::GetStatus_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return get<0> (fStatusAndOverrideReason_);
     }
-    inline void Response::status (Status newStatus)
+    inline void Response::SetStatus_ (Status newStatus)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fStatusAndOverrideReason_ = make_tuple (newStatus, optional<String>{}); // if setting status, clear override string
     }
-    inline tuple<Status, optional<String>> Response::statusAndOverrideReason () const
+    inline tuple<Status, optional<String>> Response::GetStatusAndOverrideReason_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fStatusAndOverrideReason_;
     }
-    inline void Response::statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason)
+    inline void Response::SetStatusAndOverrideReason_ (const tuple<Status, optional<String>>& newStatusAndOverrideReason)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fStatusAndOverrideReason_ = newStatusAndOverrideReason;
     }
-    inline optional<InternetMediaType> Response::contentType () const
+    inline optional<InternetMediaType> Response::GetContentType_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fHeaders_.contentType ();
     }
-    inline void Response::contentType (const optional<InternetMediaType>& newContentType)
+    inline void Response::SetContentType_ (const optional<InternetMediaType>& newContentType)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fHeaders_.contentType (newContentType);

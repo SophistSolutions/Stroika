@@ -9,6 +9,7 @@
 #include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Containers/Association.h"
 #include "Stroika/Foundation/Containers/Collection.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
@@ -133,10 +134,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *          of [Kri2001] for details.)
      */
     class Headers {
+        Stroika_PropertyOwner (Headers);
+
     public:
         /**
-         *  Each well-known header has a getter, \c h.date (), and a setter of the same name, \c h.date (when), as std::ios::precision
-         *  has. Copying (and moving) a Headers copies its values.
+         *  Each well-known header is a property (Stroika_Property): \c h.date () or \c h.date reads it, \c h.date = when or
+         *  \c h.date (when) sets it - nullopt, for an optional one, removes it. Copying (and moving) a Headers copies its values.
          */
         Headers ()                   = default;
         Headers (Headers&& src)      = default;
@@ -214,8 +217,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         /**
          *  \see https://www.w3.org/Protocols/rfc2616/rfc2616-sec14.html#sec14.3
          */
-        nonvirtual optional<ContentEncodings> acceptEncoding () const;
-        nonvirtual void acceptEncoding (const optional<ContentEncodings>& acceptEncodingValue); ///< \brief set the value of the acceptEncoding header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<ContentEncodings>, acceptEncoding, GetAcceptEncoding_, SetAcceptEncoding_);
 
     public:
         /**
@@ -224,8 +226,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *
          *  This can be nullopt (meaning not present), "*", or a hostname[:port] 
          */
-        nonvirtual optional<String> accessControlAllowOrigin () const;
-        nonvirtual void accessControlAllowOrigin (const optional<String>& accessControlAllowOriginValue); ///< \brief set the value of the accessControlAllowOrigin header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<String>, accessControlAllowOrigin, GetAccessControlAllowOrigin_, SetAccessControlAllowOrigin_);
 
     public:
         /**
@@ -234,8 +235,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *
          *  This property automatically parses the header into an set of strings (because order here doesn't matter) 
          */
-        nonvirtual optional<Containers::Set<String>> allow () const;
-        nonvirtual void allow (const optional<Containers::Set<String>>& allowValue); ///< \brief set the value of the allow header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<Containers::Set<String>>, allow, GetAllow_, SetAllow_);
 
     public:
         /**
@@ -243,8 +243,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  \see https://datatracker.ietf.org/doc/html/rfc7235 (not great reference)
          *  \note confusing name authorization due to HTTP authorization name - really refers to mix of authentication/authorization (AUTH)
          */
-        nonvirtual optional<String> authorization () const;
-        nonvirtual void authorization (const optional<String>& authorizationValue); ///< \brief set the value of the authorization header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<String>, authorization, GetAuthorization_, SetAuthorization_);
 
     public:
         /**
@@ -282,8 +281,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * 
          *  similarly for PUT/POST/DELETE (from same document) - those appear to not be cacheable.
          */
-        nonvirtual optional<CacheControl> cacheControl () const;
-        nonvirtual void cacheControl (const optional<CacheControl>& cacheControlValue); ///< \brief set the value of the cacheControl header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<CacheControl>, cacheControl, GetCacheControl_, SetCacheControl_);
 
     public:
         /**
@@ -300,8 +298,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *
          *  Header mostly just used for HTTP 1.1 and earlier.
          */
-        nonvirtual optional<ConnectionValue> connection () const;
-        nonvirtual void connection (const optional<ConnectionValue>& connectionValue); ///< \brief set the value of the connection header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<ConnectionValue>, connection, GetConnection_, SetConnection_);
 
     public:
         /**
@@ -309,12 +306,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * 
          *  \note - docs not super clear, but it appears there CAN be more than one encoding, and they are done in order, one after the other
          */
-        nonvirtual optional<ContentEncodings> contentEncoding () const;
-        nonvirtual void contentEncoding (const optional<ContentEncodings>& contentEncodingValue); ///< \brief set the value of the contentEncoding header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<ContentEncodings>, contentEncoding, GetContentEncoding_, SetContentEncoding_);
 
     public:
         /**
-         *  The optional<uint64_t> value of the Content-Length header.
+         *  The optional<uint64_t> value of the Content-Length header: read with contentLength (), set with contentLength = v or
+         *  contentLength (v) (nullopt removes it).
          *  \note this refers to the (possibly encoded) size in bytes of the HTTP payload body (so if zipped its the size of the zipfile not the size after unzip).
          *  \note Set from text (Add, Set), a value that is not digits - or a list of different values - throws ClientErrorException:
          *        RFC 9112 (6.3) makes it an unrecoverable error.
@@ -322,10 +319,10 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  \par Example Usage
          *      \code
          *          optional<uint64_t> contentLength = fHeaders_.contentLength ();
-         *      \endcode         
+         *          fHeaders_.contentLength = 1024;
+         *      \endcode
          */
-        nonvirtual optional<uint64_t> contentLength () const;
-        nonvirtual void contentLength (const optional<uint64_t>& contentLengthValue); ///< \brief set the value of the contentLength header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<uint64_t>, contentLength, GetContentLength_, SetContentLength_);
 
     public:
         /**
@@ -337,8 +334,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *          fHeaders_.contentType (nullopt); // remove the content-type header
          *      \endcode         
          */
-        nonvirtual optional<InternetMediaType> contentType () const;
-        nonvirtual void contentType (const optional<InternetMediaType>& contentTypeValue); ///< \brief set the value of the contentType header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<InternetMediaType>, contentType, GetContentType_, SetContentType_);
 
     public:
         /**
@@ -351,8 +347,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *          fHeaders_.contentDisposition ("attachment; filename=\"foo.jpg\"");
          *      \endcode         
          */
-        nonvirtual optional<String> contentDisposition () const;
-        nonvirtual void contentDisposition (const optional<String>& contentDispositionValue); ///< \brief set the value of the contentDisposition header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<String>, contentDisposition, GetContentDisposition_, SetContentDisposition_);
 
     public:
         /**
@@ -361,8 +356,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  The header is read and written with DateTime::kHTTPDateFormat - written as "Sun, 06 Nov 1994 08:49:37 GMT", and read in
          *  any of HTTP's date forms. One that cannot be read is taken as no Date header.
          */
-        nonvirtual optional<Time::DateTime> date () const;
-        nonvirtual void date (const optional<Time::DateTime>& dateValue); ///< \brief set the value of the date header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<Time::DateTime>, date, GetDate_, SetDate_);
 
     public:
         /**
@@ -373,15 +367,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  The cookies are in order: the browser lists cookies of one name longest path first (RFC 6265, 5.4), and servers commonly
          *  take the first (@see CookieList).
          */
-        nonvirtual CookieList cookie () const;
-        nonvirtual void cookie (const CookieList& cookieValue); ///< \brief set the value of the cookie header (nullopt - for an optional value - removes it)
+        Stroika_Property (CookieList, cookie, GetCookie_, SetCookie_);
 
     public:
         /**
-         *  The optional<ETag> value of the ETag header.
+         *  The optional<ETag> value of the ETag header: read with ETag (), set with ETag = v or ETag (v) (nullopt removes it).
          */
-        nonvirtual optional<HTTP::ETag> ETag () const;
-        nonvirtual void ETag (const optional<HTTP::ETag>& ETagValue); ///< \brief set the value of the ETag header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<HTTP::ETag>, ETag, GetETag_, SetETag_);
 
     public:
         /**
@@ -389,31 +381,27 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Host
          *  This is a request-only Header.
          */
-        nonvirtual optional<String> host () const;
-        nonvirtual void host (const optional<String>& hostValue); ///< \brief set the value of the host header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<String>, host, GetHost_, SetHost_);
 
     public:
         /**
          *  The optional<IfNoneMatch> value of the IF-None-Match header.
          */
-        nonvirtual optional<IfNoneMatch> ifNoneMatch () const;
-        nonvirtual void ifNoneMatch (const optional<IfNoneMatch>& ifNoneMatchValue); ///< \brief set the value of the ifNoneMatch header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<IfNoneMatch>, ifNoneMatch, GetIfNoneMatch_, SetIfNoneMatch_);
 
     public:
         /**
          *  https://tools.ietf.org/html/rfc2068#section-19.7.1.1
          *  https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Keep-Alive
          */
-        nonvirtual optional<HTTP::KeepAlive> keepAlive () const;
-        nonvirtual void keepAlive (const optional<HTTP::KeepAlive>& keepAliveValue); ///< \brief set the value of the keepAlive header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<HTTP::KeepAlive>, keepAlive, GetKeepAlive_, SetKeepAlive_);
 
     public:
         /**
          *  The optional<URI> value of the Location header.
          *  https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Location
          */
-        nonvirtual optional<URI> location () const;
-        nonvirtual void location (const optional<URI>& locationValue); ///< \brief set the value of the location header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<URI>, location, GetLocation_, SetLocation_);
 
     public:
         /**
@@ -421,16 +409,14 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Origin
          *  This is a request-only Header sent with CORS requests, as well as with POST requests
          */
-        nonvirtual optional<URI> origin () const;
-        nonvirtual void origin (const optional<URI>& originValue); ///< \brief set the value of the origin header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<URI>, origin, GetOrigin_, SetOrigin_);
 
     public:
         /**
          *  The optional<String> value of the Server header.
          *  https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Server
          */
-        nonvirtual optional<String> server () const;
-        nonvirtual void server (const optional<String>& serverValue); ///< \brief set the value of the server header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<String>, server, GetServer_, SetServer_);
 
     public:
         /**
@@ -441,8 +427,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  The cookies are in the order added, one Set-Cookie line each: the browser processes the lines in order, and a later
          *  cookie with the same name, domain and path replaces an earlier one (RFC 6265, 5.3; @see CookieList).
          */
-        nonvirtual CookieList setCookie () const;
-        nonvirtual void setCookie (const CookieList& setCookieValue); ///< \brief set the value of the setCookie header (nullopt - for an optional value - removes it)
+        Stroika_Property (CookieList, setCookie, GetSetCookie_, SetSetCookie_);
 
     public:
         /**
@@ -455,16 +440,14 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * 
          *  \note because a TransferEncodings object with the single entry eIdentity is the default, that state is treated as equivalent to missing (so assign of such an array to this property results in it being missing)
          */
-        nonvirtual optional<TransferEncodings> transferEncoding () const;
-        nonvirtual void transferEncoding (const optional<TransferEncodings>& transferEncodingValue); ///< \brief set the value of the transferEncoding header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<TransferEncodings>, transferEncoding, GetTransferEncoding_, SetTransferEncoding_);
 
     public:
         /**
          *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Vary
          *  This is a response-only Header.
          */
-        nonvirtual optional<Containers::Set<String>> vary () const;
-        nonvirtual void vary (const optional<Containers::Set<String>>& varyValue); ///< \brief set the value of the vary header (nullopt - for an optional value - removes it)
+        Stroika_Property (optional<Containers::Set<String>>, vary, GetVary_, SetVary_);
 
     public:
         /**
@@ -500,6 +483,52 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  (RFC 9110, 5.3) - among Set-Cookie's lines, only the order of cookies of one name (@see CookieList).
          */
         nonvirtual bool operator== (const Headers& rhs) const;
+
+    private:
+        nonvirtual optional<ContentEncodings> GetAcceptEncoding_ () const;
+        nonvirtual void                       SetAcceptEncoding_ (const optional<ContentEncodings>& acceptEncodingValue);
+        nonvirtual optional<String> GetAccessControlAllowOrigin_ () const;
+        nonvirtual void             SetAccessControlAllowOrigin_ (const optional<String>& accessControlAllowOriginValue);
+        nonvirtual optional<Containers::Set<String>> GetAllow_ () const;
+        nonvirtual void                              SetAllow_ (const optional<Containers::Set<String>>& allowValue);
+        nonvirtual optional<String> GetAuthorization_ () const;
+        nonvirtual void             SetAuthorization_ (const optional<String>& authorizationValue);
+        nonvirtual optional<CacheControl> GetCacheControl_ () const;
+        nonvirtual void                   SetCacheControl_ (const optional<CacheControl>& cacheControlValue);
+        nonvirtual optional<ConnectionValue> GetConnection_ () const;
+        nonvirtual void                      SetConnection_ (const optional<ConnectionValue>& connectionValue);
+        nonvirtual optional<ContentEncodings> GetContentEncoding_ () const;
+        nonvirtual void                       SetContentEncoding_ (const optional<ContentEncodings>& contentEncodingValue);
+        nonvirtual optional<uint64_t> GetContentLength_ () const;
+        nonvirtual void               SetContentLength_ (const optional<uint64_t>& contentLengthValue);
+        nonvirtual optional<InternetMediaType> GetContentType_ () const;
+        nonvirtual void                        SetContentType_ (const optional<InternetMediaType>& contentTypeValue);
+        nonvirtual optional<String> GetContentDisposition_ () const;
+        nonvirtual void             SetContentDisposition_ (const optional<String>& contentDispositionValue);
+        nonvirtual optional<Time::DateTime> GetDate_ () const;
+        nonvirtual void                     SetDate_ (const optional<Time::DateTime>& dateValue);
+        nonvirtual CookieList               GetCookie_ () const;
+        nonvirtual void                     SetCookie_ (const CookieList& cookieValue);
+        nonvirtual optional<HTTP::ETag> GetETag_ () const;
+        nonvirtual void                 SetETag_ (const optional<HTTP::ETag>& ETagValue);
+        nonvirtual optional<String> GetHost_ () const;
+        nonvirtual void             SetHost_ (const optional<String>& hostValue);
+        nonvirtual optional<IfNoneMatch> GetIfNoneMatch_ () const;
+        nonvirtual void                  SetIfNoneMatch_ (const optional<IfNoneMatch>& ifNoneMatchValue);
+        nonvirtual optional<HTTP::KeepAlive> GetKeepAlive_ () const;
+        nonvirtual void                      SetKeepAlive_ (const optional<HTTP::KeepAlive>& keepAliveValue);
+        nonvirtual optional<URI> GetLocation_ () const;
+        nonvirtual void          SetLocation_ (const optional<URI>& locationValue);
+        nonvirtual optional<URI> GetOrigin_ () const;
+        nonvirtual void          SetOrigin_ (const optional<URI>& originValue);
+        nonvirtual optional<String> GetServer_ () const;
+        nonvirtual void             SetServer_ (const optional<String>& serverValue);
+        nonvirtual CookieList       GetSetCookie_ () const;
+        nonvirtual void             SetSetCookie_ (const CookieList& setCookieValue);
+        nonvirtual optional<TransferEncodings> GetTransferEncoding_ () const;
+        nonvirtual void                        SetTransferEncoding_ (const optional<TransferEncodings>& transferEncodingValue);
+        nonvirtual optional<Containers::Set<String>> GetVary_ () const;
+        nonvirtual void                              SetVary_ (const optional<Containers::Set<String>>& varyValue);
 
     private:
         enum class AddOrSet {

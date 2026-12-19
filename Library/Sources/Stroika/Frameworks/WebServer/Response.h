@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/Cryptography/Digest/Algorithm/MD5.h"
 #include "Stroika/Foundation/Cryptography/Digest/Digester.h"
 #include "Stroika/Foundation/DataExchange/Compression/Common.h"
@@ -92,6 +93,8 @@ namespace Stroika::Frameworks::WebServer {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Response : public IO::Network::HTTP::Response {
+        Stroika_PropertyOwner (Response);
+
     private:
         using inherited = IO::Network::HTTP::Response;
 
@@ -120,25 +123,27 @@ namespace Stroika::Frameworks::WebServer {
          *
          *  \pre this->headersCanBeSet ()
          *
-         *  \note This and the setters of status and statusAndOverrideReason below hide (are not virtual overrides of) the
-         *        HTTP::Response ones: their checks apply when called through a WebServer::Response, not a plain HTTP::Response&.
+         *  \note This and the status and statusAndOverrideReason properties below hide (are not virtual overrides of) the
+         *        HTTP::Response ones: their checks apply when used through a WebServer::Response, not a plain HTTP::Response&.
          */
         nonvirtual HTTP::Headers& rwHeaders ();
         nonvirtual void           rwHeaders (const HTTP::Headers& newHeaders); ///< \brief replace all the headers
 
     public:
-        using inherited::status;
         /**
-         *  \pre not this->responseStatusSent ()
+         *  As HTTP::Response::status.
+         *
+         *  \pre not this->responseStatusSent () - to set it
          */
-        nonvirtual void status (Status newStatus); ///< \brief set the status (and clear any override reason)
+        Stroika_Property (Status, status, GetStatus_, SetStatus_);
 
     public:
-        using inherited::statusAndOverrideReason;
         /**
-         *  \pre not this->responseStatusSent ()
+         *  As HTTP::Response::statusAndOverrideReason.
+         *
+         *  \pre not this->responseStatusSent () - to set it
          */
-        nonvirtual void statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason); ///< \brief set the status and its override reason
+        Stroika_Property (_StatusAndOverrideReason, statusAndOverrideReason, GetStatusAndOverrideReason_, SetStatusAndOverrideReason_);
 
     public:
         /**
@@ -162,8 +167,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre this->state == ePreparingHeaders (before first write to body) to set
          */
-        nonvirtual bool autoComputeETag () const;
-        nonvirtual void autoComputeETag (bool autoComputeETagValue); ///< \brief set the autoComputeETag
+        Stroika_Property (bool, autoComputeETag, GetAutoComputeETag_, SetAutoComputeETag_);
 
     public:
         /**
@@ -191,8 +195,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre value == nullopt or value > 0   (zero chunk size wouldn't make sense)
          */
-        nonvirtual optional<size_t> automaticTransferChunkSize () const;
-        nonvirtual void automaticTransferChunkSize (const optional<size_t>& automaticTransferChunkSizeValue); ///< \brief set the automaticTransferChunkSize
+        Stroika_Property (optional<size_t>, automaticTransferChunkSize, GetAutomaticTransferChunkSize_, SetAutomaticTransferChunkSize_);
 
     public:
         /**
@@ -219,8 +222,7 @@ namespace Stroika::Frameworks::WebServer {
          *  \pre this->headersCanBeSet() to set
          *  \pre all provided encodings, the library is built to support (caller should check)
          */
-        nonvirtual optional<HTTP::ContentEncodings> bodyEncoding () const;
-        nonvirtual void bodyEncoding (const optional<HTTP::ContentEncodings>& bodyEncodingValue); ///< \brief set the bodyEncoding
+        Stroika_Property (optional<HTTP::ContentEncodings>, bodyEncoding, GetBodyEncoding_, SetBodyEncoding_);
 
     public:
         /**
@@ -262,8 +264,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre this->headersCanBeSet() to set
          */
-        nonvirtual Characters::CodePage codePage () const;
-        nonvirtual void                 codePage (const Characters::CodePage& codePageValue); ///< \brief set the codePage
+        Stroika_Property (Characters::CodePage, codePage, GetCodePage_, SetCodePage_);
 
     public:
         /*
@@ -275,8 +276,7 @@ namespace Stroika::Frameworks::WebServer {
          *  the character set will be automatically folded into the used contentType (on WRITES to the property - not reads).
          *      @todo revisit this - I think I always use character set if you use write API taking strings)--LGP 2024-06-22
          */
-        nonvirtual optional<InternetMediaType> contentType () const;
-        nonvirtual void contentType (const optional<InternetMediaType>& contentTypeValue); ///< \brief set the contentType
+        Stroika_Property (optional<InternetMediaType>, contentType, GetContentType_, SetContentType_);
 
     public:
         /**
@@ -306,15 +306,13 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \pre not this->responseStatusSent()
          */
-        nonvirtual bool headMode () const;
-        nonvirtual void headMode (bool headModeValue); ///< \brief set the headMode
+        Stroika_Property (bool, headMode, GetHeadMode_, SetHeadMode_);
 
     public:
         /**
          *  \brief rarely used, but used in 'Created' 201 responses, and redirects
          */
-        nonvirtual optional<URI> location () const;
-        nonvirtual void          location (const optional<URI>& locationValue); ///< \brief set the location
+        Stroika_Property (optional<URI>, location, GetLocation_, SetLocation_);
 
     public:
         /**
@@ -465,6 +463,26 @@ namespace Stroika::Frameworks::WebServer {
          *  @see Characters::ToString ();
          */
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
+
+    private:
+        nonvirtual Status                   GetStatus_ () const;
+        nonvirtual void                     SetStatus_ (Status newStatus);
+        nonvirtual _StatusAndOverrideReason GetStatusAndOverrideReason_ () const;
+        nonvirtual void                     SetStatusAndOverrideReason_ (const _StatusAndOverrideReason& newStatusAndOverrideReason);
+        nonvirtual bool                     GetAutoComputeETag_ () const;
+        nonvirtual void                     SetAutoComputeETag_ (bool autoComputeETagValue);
+        nonvirtual optional<size_t> GetAutomaticTransferChunkSize_ () const;
+        nonvirtual void             SetAutomaticTransferChunkSize_ (const optional<size_t>& automaticTransferChunkSizeValue);
+        nonvirtual optional<HTTP::ContentEncodings> GetBodyEncoding_ () const;
+        nonvirtual void                             SetBodyEncoding_ (const optional<HTTP::ContentEncodings>& bodyEncodingValue);
+        nonvirtual Characters::CodePage GetCodePage_ () const;
+        nonvirtual void                 SetCodePage_ (const Characters::CodePage& codePageValue);
+        nonvirtual optional<InternetMediaType> GetContentType_ () const;
+        nonvirtual void                        SetContentType_ (const optional<InternetMediaType>& contentTypeValue);
+        nonvirtual bool                        GetHeadMode_ () const;
+        nonvirtual void                        SetHeadMode_ (bool headModeValue);
+        nonvirtual optional<URI> GetLocation_ () const;
+        nonvirtual void          SetLocation_ (const optional<URI>& locationValue);
 
     private:
         nonvirtual void FlushNextChunkIfNeeded_ ();

@@ -300,7 +300,7 @@ pull against each other; these rules are how Stroika trades them off.
   the short list that acts as language extensions (`Assert`, `Require`, `Ensure`, `Verify`, `DbgTrace`,
   `DISABLE_COMPILER_..._WARNING_START`/`_END`): they are named like the keywords or functions they stand in for, because
   they appear everywhere and have to read like code.
-  The `Stroika_Property` macros (`Stroika_Property`, `_WithDetails`, `_WithLambdas`, and `Stroika_PropertyOwner`), which
+  The `Stroika_Property` macros (`Stroika_Property`, `Stroika_Property_WithLambdas` and `Stroika_PropertyOwner`), which
   declare properties - as MSVC's `__declspec(property)` does - keep the `Stroika_` prefix but drop the scope, for the same
   reason.
 - **Private macros** end in `_` (don't use or reference these outside the file or header that defines them). One that

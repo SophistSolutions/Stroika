@@ -8,6 +8,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
@@ -17,6 +18,7 @@
 #include "Stroika/Foundation/IO/Network/HTTP/Cookie.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
 #include "Stroika/Foundation/IO/Network/HTTP/MessageStartTextInputStreamBinaryAdapter.h"
+#include "Stroika/Foundation/IO/Network/HTTP/Response.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 #include "Stroika/Foundation/Streams/SharedMemoryStream.h"
 
@@ -260,6 +262,64 @@ namespace {
         EXPECT_EQ (h.LookupOne (String{HeaderName::kETag}), "W/\"v1\""sv);
         h.Add (String{HeaderName::kIfNoneMatch}, "W/\"v1\", \"v2\""sv);
         EXPECT_EQ (h.LookupOne (String{HeaderName::kIfNoneMatch}), "W/\"v1\", \"v2\""sv);
+    }
+
+    /*
+     *  Headers' contentLength and ETag (Stroika_Property): read and set as a function or as a field - the same header either
+     *  way - and copied and moved with their Headers
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Properties_)
+    {
+        Headers h;
+        h.contentLength = 5u;
+        EXPECT_EQ (h.contentLength (), 5u);
+        optional<uint64_t> n = h.contentLength;
+        EXPECT_EQ (n, 5u);
+        h.contentLength (7u);
+        EXPECT_EQ (h.contentLength (), 7u);
+        EXPECT_EQ (h.LookupOne (String{HeaderName::kContentLength}), "7"sv);
+        h.ETag = ETag{"v1"sv};
+        EXPECT_EQ (h.ETag (), ETag{"v1"sv});
+        h.ETag (ETag{"v2"sv});
+        optional<ETag> e = h.ETag;
+        EXPECT_EQ (e, ETag{"v2"sv});
+
+        Headers copied{h};
+        EXPECT_EQ (copied.contentLength (), 7u);
+        EXPECT_EQ (copied.ETag (), ETag{"v2"sv});
+        copied.contentLength = 9u; // the copy is its own
+        EXPECT_EQ (h.contentLength (), 7u);
+        EXPECT_EQ (copied.contentLength (), 9u);
+        Headers moved{move (copied)};
+        EXPECT_EQ (moved.contentLength (), 9u);
+        Headers assigned;
+        assigned = h;
+        EXPECT_EQ (assigned.contentLength (), 7u);
+        assigned = move (moved);
+        EXPECT_EQ (assigned.contentLength (), 9u);
+        assigned.contentLength = h.contentLength ();
+        EXPECT_EQ (assigned.contentLength (), 7u);
+
+        const Headers& ch = h;
+        EXPECT_EQ (ch.contentLength (), 7u);
+        EXPECT_EQ (optional<ETag>{ch.ETag}, ETag{"v2"sv});
+
+        h.contentLength = nullopt;
+        EXPECT_EQ (h.contentLength (), nullopt);
+        EXPECT_FALSE (h.LookupOne (String{HeaderName::kContentLength}));
+
+        // every well-known header is one - e.g. contentType - and so are HTTP::Response's status, statusAndOverrideReason and contentType
+        h.contentType = DataExchange::InternetMediaTypes::kJSON;
+        EXPECT_EQ (h.contentType (), DataExchange::InternetMediaTypes::kJSON);
+        HTTP::Response r;
+        r.status = StatusCodes::kNotFound;
+        EXPECT_EQ (r.status (), StatusCodes::kNotFound);
+        r.statusAndOverrideReason = make_tuple (StatusCodes::kOK, optional<String>{"fine"sv});
+        EXPECT_EQ (get<1> (r.statusAndOverrideReason ()), "fine"sv);
+        r.status = StatusCodes::kOK; // clears the override reason
+        EXPECT_EQ (get<1> (r.statusAndOverrideReason ()), nullopt);
+        r.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+        EXPECT_EQ (r.headers ().contentType (), DataExchange::InternetMediaTypes::kText_PLAIN);
     }
 
     /*

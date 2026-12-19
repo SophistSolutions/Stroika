@@ -576,30 +576,16 @@ namespace Stroika::Foundation::Common {
         forward_list<PropertyChangedEventHandler> fPropertyChangedHandlers_;
     };
 
-    namespace Private_ {
-        // the type a Stroika_Property's GETTER returns: its value type
-        template <typename GETTER_PTR>
-        struct PropertyGetterResult_;
-        template <typename OWNER, typename T>
-        struct PropertyGetterResult_<T (OWNER::*) () const> {
-            using type = T;
-        };
-        template <typename OWNER, typename T>
-        struct PropertyGetterResult_<T (OWNER::*) () const noexcept> {
-            using type = T;
-        };
-    }
-
 }
 
 /**
- *  \brief Stroika_Property (NAME, GETTER, SETTER) declares a member NAME of the class it is declared in (OWNER) that reads and
- *         writes like a field, through OWNER's own GETTER and SETTER member functions - and stores nothing
+ *  \brief Stroika_Property (T, NAME, GETTER, SETTER) declares a member NAME of the class it is declared in (OWNER), of type T, that
+ *         reads and writes like a field, through OWNER's own GETTER and SETTER member functions - and stores nothing
  *
- *  NAME () and a conversion to the type GETTER returns call OWNER's GETTER (); NAME = v and NAME (v) call OWNER's SETTER (v) - with
- *  any v one of SETTER's overloads takes. GETTER must be declared before it, and not overloaded (else Stroika_Property_WithDetails names the
- *  type). The member is an empty object of a class nested in OWNER (NAME_Property_), so GETTER and SETTER may be private - and
- *  usually are, the property being their public face.
+ *  NAME () and a conversion to T call OWNER's GETTER (); NAME = v and NAME (v) call OWNER's SETTER (v) - with any v one of SETTER's
+ *  overloads takes. GETTER returns T (or a reference to one: checked at compile time). GETTER and SETTER may be declared anywhere in
+ *  OWNER - e.g. private, at its end - and usually are private, the property being their public face: the member is an empty object of
+ *  a class nested in OWNER (NAME_Property_).
  *
  *  OWNER names itself once, before its first property, with Stroika_PropertyOwner (OWNER). With reflection enabled (C++26 - e.g.
  *  g++ 16 with -freflection) that line may be omitted: each property finds OWNER automatically.
@@ -608,11 +594,11 @@ namespace Stroika::Foundation::Common {
  *      \code
  *          class Box {
  *              Stroika_PropertyOwner (Box);    // may be omitted with reflection enabled (C++26)
+ *          public:
+ *              Stroika_Property (int, width, GetWidth_, SetWidth_);
  *          private:
  *              int  GetWidth_ () const;
  *              void SetWidth_ (int w);
- *          public:
- *              Stroika_Property (width, GetWidth_, SetWidth_);
  *          };
  *          b.width = 5;                // or b.width (5)
  *          int w = b.width ();         // or = b.width;
@@ -621,6 +607,8 @@ namespace Stroika::Foundation::Common {
  *  It costs nothing: no space (Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY - except on MSVC, a byte), and nothing to copy or move -
  *  OWNER's copy and move constructors and assignments can be = default (the values copy with the members GETTER reads).
  *
+ *  \note   T is a macro argument: a type with a comma in it (e.g. tuple<Status, optional<String>>) needs an alias.
+ *
  *  \note   A property is not a value: write NAME () where a value is wanted and the conversion is not enough - e.g. auto x = o.NAME ();
  *          (auto x = o.NAME; does not compile), o.NAME () == 3, if (o.NAME ()), and to assign one property from another
  *          (a.NAME = b.NAME (); a.NAME = b.NAME; does not compile).
@@ -628,20 +616,10 @@ namespace Stroika::Foundation::Common {
  *  \note   It finds OWNER from its own address, less the member's offset in OWNER (Memory::GetObjectOwningField) - so OWNER
  *          must have no virtual base.
  */
-#define Stroika_Property(NAME, GETTER, SETTER)                                                                                              \
-    Stroika_Private_Property_ (typename Stroika::Foundation::Common::Private_::PropertyGetterResult_<decltype (&OwnerType_::GETTER)>::type, \
-                               NAME, GETTER, SETTER)
+#define Stroika_Property(T, NAME, GETTER, SETTER) Stroika_Private_Property_ (T, NAME, GETTER, SETTER)
 
 /**
- *  \brief Stroika_Property_WithDetails (T, NAME, GETTER, SETTER) is Stroika_Property with its value type T named, not deduced from GETTER - for
- *         a GETTER that is overloaded, or declared after it
- *
- *  \note   T is a macro argument: a type with a comma in it (e.g. Mapping<String, String>) needs an alias.
- */
-#define Stroika_Property_WithDetails(T, NAME, GETTER, SETTER) Stroika_Private_Property_ (T, NAME, GETTER, SETTER)
-
-/**
- *  \brief Stroika_Property_WithLambdas (T, NAME, GETTER, SETTER) is Stroika_Property_WithDetails with GETTER and SETTER written in
+ *  \brief Stroika_Property_WithLambdas (T, NAME, GETTER, SETTER) is Stroika_Property with GETTER and SETTER written in
  *         place, as lambdas - e.g. for a property that just reads and writes a field
  *
  *  GETTER is called as GETTER (owner), SETTER as SETTER (owner, v). Written generic (const auto& self, auto& self), their bodies
@@ -673,6 +651,8 @@ namespace Stroika::Foundation::Common {
         using value_type = T;                                                                                                              \
         value_type operator() () const                                                                                                     \
         {                                                                                                                                  \
+            static_assert (std::is_same_v<std::remove_cvref_t<decltype (kGetter_ (Owner_ ()))>, std::remove_cvref_t<value_type>>,          \
+                           "Stroika_Property_WithLambdas: GETTER returns other than T");                                                   \
             return kGetter_ (Owner_ ());                                                                                                   \
         }                                                                                                                                  \
         operator value_type () const                                                                                                       \
@@ -739,7 +719,7 @@ private:                                                                        
         return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
     }
 
-// Stroika_Property's and Stroika_Property_WithDetails's own: the property's class, and the member (VALUE_TYPE the type GETTER returns)
+// Stroika_Property's own: the property's class, and the member (VALUE_TYPE the type GETTER returns)
 #define Stroika_Private_Property_(VALUE_TYPE, NAME, GETTER, SETTER)                                                                        \
     class NAME##_Property_ {                                                                                                               \
         using OwnerType_ = Stroika_Private_PropertyOwnerType_ (NAME);                                                                      \
@@ -748,6 +728,8 @@ private:                                                                        
         using value_type = VALUE_TYPE;                                                                                                     \
         value_type operator() () const                                                                                                     \
         {                                                                                                                                  \
+            static_assert (std::is_same_v<std::remove_cvref_t<decltype (Owner_ ().GETTER ())>, std::remove_cvref_t<value_type>>,           \
+                           "Stroika_Property: GETTER returns other than T");                                                               \
             return Owner_ ().GETTER ();                                                                                                    \
         }                                                                                                                                  \
         operator value_type () const                                                                                                       \

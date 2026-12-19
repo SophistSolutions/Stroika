@@ -77,7 +77,7 @@ void Headers::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<As
 }
 #endif
 
-optional<Containers::Set<String>> Headers::allow () const
+optional<Containers::Set<String>> Headers::GetAllow_ () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (auto hdr = LookupOne (HeaderName::kAllow)) {
@@ -85,13 +85,13 @@ optional<Containers::Set<String>> Headers::allow () const
     }
     return nullopt;
 }
-void Headers::allow (const optional<Containers::Set<String>>& allowValue)
+void Headers::SetAllow_ (const optional<Containers::Set<String>>& allowValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     SetExtras_ (HeaderName::kAllow, allowValue ? String::Join (*allowValue) : optional<String>{});
 }
 
-optional<Headers::ConnectionValue> Headers::connection () const
+optional<Headers::ConnectionValue> Headers::GetConnection_ () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (auto connectionHdr = LookupOne (HeaderName::kConnection)) {
@@ -104,7 +104,7 @@ optional<Headers::ConnectionValue> Headers::connection () const
     }
     return nullopt;
 }
-void Headers::connection (const optional<ConnectionValue>& connectionValue)
+void Headers::SetConnection_ (const optional<ConnectionValue>& connectionValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     optional<String>                                  v;
@@ -121,19 +121,19 @@ void Headers::connection (const optional<ConnectionValue>& connectionValue)
     SetExtras_ (HeaderName::kConnection, v);
 }
 
-void Headers::date (const optional<Time::DateTime>& dateValue)
+void Headers::SetDate_ (const optional<Time::DateTime>& dateValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     fDate_ = dateValue ? dateValue->AsUTC () : dateValue;
 }
 
-void Headers::cookie (const CookieList& cookieValue)
+void Headers::SetCookie_ (const CookieList& cookieValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     fCookieList_ = cookieValue.cookieDetails ().empty () ? optional<CookieList>{} : cookieValue;
 }
 
-optional<HTTP::KeepAlive> Headers::keepAlive () const
+optional<HTTP::KeepAlive> Headers::GetKeepAlive_ () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (auto hdrValue = LookupOne (HeaderName::kKeepAlive)) {
@@ -141,13 +141,13 @@ optional<HTTP::KeepAlive> Headers::keepAlive () const
     }
     return nullopt;
 }
-void Headers::keepAlive (const optional<HTTP::KeepAlive>& keepAliveValue)
+void Headers::SetKeepAlive_ (const optional<HTTP::KeepAlive>& keepAliveValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     SetExtras_ (HeaderName::kKeepAlive, keepAliveValue ? keepAliveValue->AsValue () : optional<String>{});
 }
 
-optional<URI> Headers::location () const
+optional<URI> Headers::GetLocation_ () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (auto hdr = LookupOne (HeaderName::kLocation)) {
@@ -155,13 +155,13 @@ optional<URI> Headers::location () const
     }
     return nullopt;
 }
-void Headers::location (const optional<URI>& locationValue)
+void Headers::SetLocation_ (const optional<URI>& locationValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     SetExtras_ (HeaderName::kLocation, locationValue ? locationValue->As<String> () : optional<String>{});
 }
 
-optional<URI> Headers::origin () const
+optional<URI> Headers::GetOrigin_ () const
 {
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     if (auto hdr = LookupOne (HeaderName::kOrigin)) {
@@ -169,19 +169,19 @@ optional<URI> Headers::origin () const
     }
     return nullopt;
 }
-void Headers::origin (const optional<URI>& originValue)
+void Headers::SetOrigin_ (const optional<URI>& originValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     SetExtras_ (HeaderName::kOrigin, originValue ? originValue->As<String> () : optional<String>{});
 }
 
-void Headers::setCookie (const CookieList& setCookieValue)
+void Headers::SetSetCookie_ (const CookieList& setCookieValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     fSetCookieList_ = setCookieValue.cookieDetails ().empty () ? optional<CookieList>{} : setCookieValue;
 }
 
-void Headers::transferEncoding (const optional<TransferEncodings>& transferEncodingValue)
+void Headers::SetTransferEncoding_ (const optional<TransferEncodings>& transferEncodingValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
     if (transferEncodingValue and transferEncodingValue->length () == 1 and transferEncodingValue->Contains (TransferEncoding::kIdentity)) {

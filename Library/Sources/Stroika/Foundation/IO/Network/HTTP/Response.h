@@ -9,6 +9,7 @@
 #include "Stroika/Foundation/Characters/SensitiveData.h"
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Common/Property.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaType.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
@@ -32,6 +33,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Response {
+        Stroika_PropertyOwner (Response);
+
     public:
         Response (const Response&) = delete;
         Response (Response&& src)  = default;
@@ -88,8 +91,10 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *
          * @see statusAndOverrideReason
          */
-        nonvirtual Status status () const;
-        nonvirtual void   status (Status newStatus); ///< \brief set the status (and clear any override reason)
+        Stroika_Property (Status, status, GetStatus_, SetStatus_);
+
+    protected:
+        using _StatusAndOverrideReason = tuple<Status, optional<String>>; // statusAndOverrideReason's type: Stroika_Property's T has no comma
 
     public:
         /**
@@ -100,16 +105,14 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * The overrideReason - if specified (not empty) will be used associated with the given status in the HTTP response, and otherwise one will
          * be automatically generated based on the status.
          */
-        nonvirtual tuple<Status, optional<String>> statusAndOverrideReason () const;
-        nonvirtual void statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason); ///< \brief set the status and its override reason
+        Stroika_Property (_StatusAndOverrideReason, statusAndOverrideReason, GetStatusAndOverrideReason_, SetStatusAndOverrideReason_);
 
     public:
         /**
          *  Access the HTTP request body Content-Type, if any given
          *  A short-hand, equivalent to fetching headers().contentType(), provided because this is such a commonly accessed part of Request.
          */
-        nonvirtual optional<InternetMediaType> contentType () const;
-        nonvirtual void contentType (const optional<InternetMediaType>& newContentType); ///< \brief set the Content-Type header (as rwHeaders ().contentType (...))
+        Stroika_Property (optional<InternetMediaType>, contentType, GetContentType_, SetContentType_);
 
     public:
         /**
@@ -117,6 +120,14 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  @see Characters::ToString ();
          */
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
+
+    private:
+        nonvirtual Status GetStatus_ () const;
+        nonvirtual void   SetStatus_ (Status newStatus);
+        nonvirtual optional<InternetMediaType> GetContentType_ () const;
+        nonvirtual void                        SetContentType_ (const optional<InternetMediaType>& newContentType);
+        nonvirtual _StatusAndOverrideReason    GetStatusAndOverrideReason_ () const;
+        nonvirtual void                        SetStatusAndOverrideReason_ (const _StatusAndOverrideReason& newStatusAndOverrideReason);
 
     protected:
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;

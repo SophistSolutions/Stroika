@@ -10,12 +10,12 @@ namespace Stroika::Frameworks::WebServer {
      ********************************************************************************
      */
 
-    inline bool Response::autoComputeETag () const
+    inline bool Response::GetAutoComputeETag_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fETagDigester_.has_value ();
     }
-    inline void Response::autoComputeETag (bool autoComputeETagValue)
+    inline void Response::SetAutoComputeETag_ (bool autoComputeETagValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         Require (state () == State::ePreparingHeaders);
@@ -27,23 +27,23 @@ namespace Stroika::Frameworks::WebServer {
             fETagDigester_ = nullopt;
         }
     }
-    inline optional<size_t> Response::automaticTransferChunkSize () const
+    inline optional<size_t> Response::GetAutomaticTransferChunkSize_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fAutoTransferChunkSize_;
     }
-    inline void Response::automaticTransferChunkSize (const optional<size_t>& automaticTransferChunkSizeValue)
+    inline void Response::SetAutomaticTransferChunkSize_ (const optional<size_t>& automaticTransferChunkSizeValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         Require (state () == State::ePreparingHeaders);
         fAutoTransferChunkSize_ = automaticTransferChunkSizeValue;
     }
-    inline optional<HTTP::ContentEncodings> Response::bodyEncoding () const
+    inline optional<HTTP::ContentEncodings> Response::GetBodyEncoding_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fBodyEncoding_;
     }
-    inline void Response::bodyEncoding (const optional<HTTP::ContentEncodings>& bodyEncodingValue)
+    inline void Response::SetBodyEncoding_ (const optional<HTTP::ContentEncodings>& bodyEncodingValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fBodyEncoding_ = bodyEncodingValue;
@@ -64,12 +64,12 @@ namespace Stroika::Frameworks::WebServer {
         }
         return *fCodeCvt_;
     }
-    inline Characters::CodePage Response::codePage () const
+    inline Characters::CodePage Response::GetCodePage_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fCodePage_;
     }
-    inline void Response::codePage (const Characters::CodePage& codePageValue)
+    inline void Response::SetCodePage_ (const Characters::CodePage& codePageValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         Require (headersCanBeSet ());
@@ -83,12 +83,12 @@ namespace Stroika::Frameworks::WebServer {
             fCodeCvt_ = nullopt;
         }
     }
-    inline optional<InternetMediaType> Response::contentType () const
+    inline optional<InternetMediaType> Response::GetContentType_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return headers ().contentType ();
     }
-    inline void Response::contentType (const optional<InternetMediaType>& contentTypeValue)
+    inline void Response::SetContentType_ (const optional<InternetMediaType>& contentTypeValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         rwHeaders ().contentType (contentTypeValue);
@@ -109,12 +109,12 @@ namespace Stroika::Frameworks::WebServer {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fState_ == State::ePreparingHeaders;
     }
-    inline bool Response::headMode () const
+    inline bool Response::GetHeadMode_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fHeadMode_;
     }
-    inline void Response::headMode (bool headModeValue)
+    inline void Response::SetHeadMode_ (bool headModeValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         Require (fState_ == State::ePreparingHeaders);
@@ -125,12 +125,12 @@ namespace Stroika::Frameworks::WebServer {
             Require (fHeadMode_ == headModeValue);
         }
     }
-    inline optional<URI> Response::location () const
+    inline optional<URI> Response::GetLocation_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return headers ().location ();
     }
-    inline void Response::location (const optional<URI>& locationValue)
+    inline void Response::SetLocation_ (const optional<URI>& locationValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         rwHeaders ().location (locationValue);
@@ -165,12 +165,20 @@ namespace Stroika::Frameworks::WebServer {
         Require (headersCanBeSet ());
         inherited::rwHeaders (newHeaders);
     }
-    inline void Response::status (Status newStatus)
+    inline Status Response::GetStatus_ () const
+    {
+        return inherited::status ();
+    }
+    inline void Response::SetStatus_ (Status newStatus)
     {
         Require (not responseStatusSent ());
         inherited::status (newStatus);
     }
-    inline void Response::statusAndOverrideReason (const tuple<Status, optional<String>>& newStatusAndOverrideReason)
+    inline auto Response::GetStatusAndOverrideReason_ () const -> _StatusAndOverrideReason
+    {
+        return inherited::statusAndOverrideReason ();
+    }
+    inline void Response::SetStatusAndOverrideReason_ (const tuple<Status, optional<String>>& newStatusAndOverrideReason)
     {
         Require (not responseStatusSent ());
         inherited::statusAndOverrideReason (newStatusAndOverrideReason);

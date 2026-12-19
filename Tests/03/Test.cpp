@@ -214,7 +214,7 @@ namespace {
 
 namespace {
     namespace Test_StroikaProperty_ {
-        // Stroika_Property's value type deduced from a getter; Stroika_Property_WithDetails's named, for an overloaded getter
+        // a property over each of a getter, and an overloaded one
         class Box {
             Stroika_PropertyOwner (Box);
 
@@ -241,16 +241,21 @@ namespace {
             }
 
         public:
-            Stroika_Property (width, GetWidth_, SetWidth_);
-            Stroika_Property_WithDetails (String, label, Label_, SetLabel_);
+            Stroika_Property (int, width, GetWidth_, SetWidth_);
+            Stroika_Property (String, label, Label_, SetLabel_);
 
         private:
             int    fWidth_{};
             String fLabel_;
         };
-        // properties of its own, beside its base's
+        // properties of its own, beside its base's - its getter and setter declared after it
         class Box3D : public Box {
             Stroika_PropertyOwner (Box3D);
+
+        public:
+            Stroika_Property (int, depth, GetDepth_, SetDepth_);
+
+        private:
             int GetDepth_ () const
             {
                 return fDepth_;
@@ -260,9 +265,6 @@ namespace {
                 fDepth_ = d;
             }
             int fDepth_{};
-
-        public:
-            Stroika_Property (depth, GetDepth_, SetDepth_);
         };
         // getter and setter written in place, over a private field declared after them
         class Panel {
@@ -289,7 +291,7 @@ namespace {
             int fN_{};
 
         public:
-            Stroika_Property (n, GetN_, SetN_);
+            Stroika_Property (int, n, GetN_, SetN_);
         };
 #endif
     }

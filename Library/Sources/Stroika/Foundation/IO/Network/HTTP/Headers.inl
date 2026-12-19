@@ -10,152 +10,152 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************************************************************
      */
 
-    inline optional<ContentEncodings> Headers::acceptEncoding () const
+    inline optional<ContentEncodings> Headers::GetAcceptEncoding_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fAcceptEncodings_;
     }
-    inline void Headers::acceptEncoding (const optional<ContentEncodings>& acceptEncodingValue)
+    inline void Headers::SetAcceptEncoding_ (const optional<ContentEncodings>& acceptEncodingValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fAcceptEncodings_ = acceptEncodingValue;
     }
-    inline optional<String> Headers::accessControlAllowOrigin () const
+    inline optional<String> Headers::GetAccessControlAllowOrigin_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return LookupOne (HeaderName::kAccessControlAllowOrigin);
     }
-    inline void Headers::accessControlAllowOrigin (const optional<String>& accessControlAllowOriginValue)
+    inline void Headers::SetAccessControlAllowOrigin_ (const optional<String>& accessControlAllowOriginValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         SetExtras_ (HeaderName::kAccessControlAllowOrigin, accessControlAllowOriginValue);
     }
-    inline optional<String> Headers::authorization () const
+    inline optional<String> Headers::GetAuthorization_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fAuthorization_;
     }
-    inline void Headers::authorization (const optional<String>& authorizationValue)
+    inline void Headers::SetAuthorization_ (const optional<String>& authorizationValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fAuthorization_ = authorizationValue;
     }
-    inline optional<CacheControl> Headers::cacheControl () const
+    inline optional<CacheControl> Headers::GetCacheControl_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fCacheControl_;
     }
-    inline void Headers::cacheControl (const optional<CacheControl>& cacheControlValue)
+    inline void Headers::SetCacheControl_ (const optional<CacheControl>& cacheControlValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fCacheControl_ = cacheControlValue;
     }
-    inline optional<String> Headers::contentDisposition () const
+    inline optional<String> Headers::GetContentDisposition_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return LookupOne (HeaderName::kContentDisposition);
     }
-    inline void Headers::contentDisposition (const optional<String>& contentDispositionValue)
+    inline void Headers::SetContentDisposition_ (const optional<String>& contentDispositionValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         SetExtras_ (HeaderName::kContentDisposition, contentDispositionValue);
     }
-    inline optional<ContentEncodings> Headers::contentEncoding () const
+    inline optional<ContentEncodings> Headers::GetContentEncoding_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fContentEncoding_;
     }
-    inline void Headers::contentEncoding (const optional<ContentEncodings>& contentEncodingValue)
+    inline void Headers::SetContentEncoding_ (const optional<ContentEncodings>& contentEncodingValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fContentEncoding_ = contentEncodingValue;
     }
-    inline optional<uint64_t> Headers::contentLength () const
+    inline optional<uint64_t> Headers::GetContentLength_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fContentLength_;
     }
-    inline void Headers::contentLength (const optional<uint64_t>& contentLengthValue)
+    inline void Headers::SetContentLength_ (const optional<uint64_t>& contentLengthValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fContentLength_ = contentLengthValue;
     }
-    inline optional<InternetMediaType> Headers::contentType () const
+    inline optional<InternetMediaType> Headers::GetContentType_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fContentType_;
     }
-    inline void Headers::contentType (const optional<InternetMediaType>& contentTypeValue)
+    inline void Headers::SetContentType_ (const optional<InternetMediaType>& contentTypeValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fContentType_ = contentTypeValue;
     }
-    inline CookieList Headers::cookie () const
+    inline CookieList Headers::GetCookie_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return Memory::NullCoalesce (fCookieList_);
     }
-    inline optional<Time::DateTime> Headers::date () const
+    inline optional<Time::DateTime> Headers::GetDate_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fDate_;
     }
-    inline optional<HTTP::ETag> Headers::ETag () const
+    inline optional<HTTP::ETag> Headers::GetETag_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fETag_;
     }
-    inline void Headers::ETag (const optional<HTTP::ETag>& ETagValue)
+    inline void Headers::SetETag_ (const optional<HTTP::ETag>& ETagValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fETag_ = ETagValue;
     }
-    inline optional<String> Headers::host () const
+    inline optional<String> Headers::GetHost_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fHost_;
     }
-    inline void Headers::host (const optional<String>& hostValue)
+    inline void Headers::SetHost_ (const optional<String>& hostValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fHost_ = hostValue;
     }
-    inline optional<IfNoneMatch> Headers::ifNoneMatch () const
+    inline optional<IfNoneMatch> Headers::GetIfNoneMatch_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fIfNoneMatch_;
     }
-    inline void Headers::ifNoneMatch (const optional<IfNoneMatch>& ifNoneMatchValue)
+    inline void Headers::SetIfNoneMatch_ (const optional<IfNoneMatch>& ifNoneMatchValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fIfNoneMatch_ = ifNoneMatchValue;
     }
-    inline optional<String> Headers::server () const
+    inline optional<String> Headers::GetServer_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return LookupOne (HeaderName::kServer);
     }
-    inline void Headers::server (const optional<String>& serverValue)
+    inline void Headers::SetServer_ (const optional<String>& serverValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         SetExtras_ (HeaderName::kServer, serverValue);
     }
-    inline CookieList Headers::setCookie () const
+    inline CookieList Headers::GetSetCookie_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return Memory::NullCoalesce (fSetCookieList_);
     }
-    inline optional<TransferEncodings> Headers::transferEncoding () const
+    inline optional<TransferEncodings> Headers::GetTransferEncoding_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fTransferEncoding_;
     }
-    inline optional<Containers::Set<String>> Headers::vary () const
+    inline optional<Containers::Set<String>> Headers::GetVary_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
         return fVary_;
     }
-    inline void Headers::vary (const optional<Containers::Set<String>>& varyValue)
+    inline void Headers::SetVary_ (const optional<Containers::Set<String>>& varyValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
         fVary_ = varyValue;
