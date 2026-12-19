@@ -345,11 +345,13 @@ Connection::~Connection ()
         Require (fMessage_->response ().responseCompleted ());
     }
     /*
-     *  When the connection is completed, make sure the socket is closed so that the calling client knows
-     *  as quickly as possible. Probably not generally necessary since when the last reference to the socket
-     *  goes away, it will also be closed, but that might take a little longer as its held in some object
-     *  that hasn't gone away yet.
+     *  The stream goes first - fMessage_ holds the other references to it - so that over TLS it ends its session while the socket
+     *  is still open: the client reads the end of the stream, not a truncated one (@see Cryptography::SSL::SocketStream::New).
+     *
+     *  Then the socket is closed, so that the client knows at once, though something else may still hold the socket.
      */
+    fMessage_      = nullptr;
+    fSocketStream_ = nullptr;
     AssertNotNull (fSocket_);
     try {
         fSocket_.Close ();

@@ -35,6 +35,10 @@ namespace Stroika::Foundation::Cryptography::SSL::SocketStream {
      *  corrupts the connection. It keeps sd open, so the caller need not hold sd too. sd is in blocking mode, as Stroika's
      *  sockets always are.
      *
+     *  Destroying the stream while sd is still open tells the peer that this end is done (close_notify), where that takes no
+     *  waiting, so the peer reads the end of the stream, not a truncated one. So a caller ending a connection releases the stream
+     *  before it closes sd: once sd is closed, the stream sends nothing.
+     *
      *  \note ***Cancellation Point*** - the handshake (in New) and each Read and Write: a thread abort ends one waiting for
      *        the peer. So each call makes sd non-blocking while it runs, and blocking again after.
      */

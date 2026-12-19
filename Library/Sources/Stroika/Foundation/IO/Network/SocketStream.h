@@ -22,10 +22,11 @@ namespace Stroika::Foundation::IO::Network::SocketStream {
     using IRep = Streams::InputOutputStream::IRep<byte>;
 
     /**
-     *  A SocketStream wraps a a socket as a InputOutputStream - two separate but related streams.
+     *  A SocketStream wraps a socket (a ConnectionOrientedStreamSocket::Ptr) as an InputOutputStream - two separate but related
+     *  streams, its input and its output.
      *
-     *  The only real connection is that they share a common socket, and if it is closed,
-     *  then the whole SocketStream will stop working.
+     *  The only real connection between the two is the socket they share: once that ConnectionOrientedStreamSocket::Ptr is
+     *  closed - by any of its holders, not only through this stream - the whole SocketStream stops working.
      *
      *      \note   SocketStream adopts its owned ConnectionOrientedStreamSocket, so that a Close () on SocketStream
      *              will Close that socket as well.

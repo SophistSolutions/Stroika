@@ -13,6 +13,7 @@
 #include "Stroika/Foundation/Containers/KeyedCollection.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Cryptography/PKI/Certificate.h"
+#include "Stroika/Foundation/Cryptography/Providers/OpenSSL/SocketStream.h"
 #include "Stroika/Foundation/Cryptography/SSL/SocketStream.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
 #include "Stroika/Foundation/DataExchange/Compression/GZip.h"
@@ -673,6 +674,46 @@ namespace {
                 ReadTLSUntil_ (tls, [] (const string& s) { return CountOf_ (s, "HTTP/1.1 200") == 2 and s.ends_with ("FRED"); });
             ASSERT_TRUE (responses) << "the second of two pipelined requests was not answered";
         }
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
+     *  A connection the server ends over TLS - here after a request asking it to, "Connection: close" - ends its TLS session
+     *  first (close_notify), so the client can tell the end of the stream from a stream cut short.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_ServerClosedConnectionEndsCleanly_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper ctx{"HTTPS_ServerClosedConnectionEndsCleanly_"};
+        namespace OpenSSL = Cryptography::Providers::OpenSSL;
+        ConnectionManager          server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                          ConnectionManager::Options{.fTLS = TestServerTLS_ ()}};
+        OpenSSL::SocketStream::Ptr client         = OpenSSL::SocketStream::New (ConnectToTestServer_ (), OpenSSL::ClientContext::Options{});
+        Streams::InputOutputStream::Ptr<byte> tls = client;
+        tls.Write (as_bytes (span<const char>{"GET /FRED HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        string received;
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s;;) {
+            ASSERT_LT (Time::GetTickCount (), giveUpAt) << "the server left the connection open, after: " << received;
+            byte buf[1024];
+            try {
+                auto r = tls.ReadNonBlocking (span{buf});
+                if (not r) {
+                    Execution::Sleep (10ms);
+                    continue; // nothing yet
+                }
+                if (r->empty ()) {
+                    break; // the end of the stream
+                }
+                received.append (reinterpret_cast<const char*> (r->data ()), r->size ());
+            }
+            catch (...) {
+                FAIL () << "reading to the end of the stream failed: " << Characters::ToString (current_exception ()) << ", after: " << received;
+            }
+        }
+        EXPECT_TRUE (received.ends_with ("FRED")) << received;
+        EXPECT_NE (::SSL_get_shutdown (client.Get_SSL ()) & SSL_RECEIVED_SHUTDOWN, 0) << "the stream ended with no close_notify";
 #else
         GTEST_SKIP () << "built without OpenSSL";
 #endif
