@@ -23,6 +23,18 @@ Generally will track stuff here between releases
      What follows here has no issue.
    - **Near the release: build a downstream app - IPAM or WTF - on the CMake build** (LGP 2026-11-22), as a trial of what
      Skel-made apps meet; IPAM's CI then drops its `--env SHLVL=1` (#1258's workaround, its build-N-test.yml:151-157).
+   - **Release regression runs take ~1.4-1.5x as long as 3.0d25's** (LGP 2026-12-18: fix if it comes before the release; not
+     worth delaying it): Ubuntu 26.04 647 -> 979 min, of which ~74 is the new tests running. The CMake build and Conan were to
+     make them faster; from the logs:
+       - every configuration builds all its third-party components on every run. On Linux, Conan's cache starts empty:
+         RunInDockerEnvironment makes the regression container afresh, with no volume for its ~/.conan2. Windows keeps
+         the cache, in a volume per image (RunLocalWindowsDockerRegressionTests), yet its logs show each component built
+         too - why is open. Reuse can only be per configuration: the configuration is a package option;
+       - Build/Scripts/RegressionTests builds all configurations in four passes (libraries, tools, tests, samples), so
+         they never overlap - one `make all` per configuration would let them;
+       - Linux builds with Unix Makefiles, not ninja.
+     First: build one configuration twice, to see whether the second hits Conan's cache; re-time one platform alone (the
+     12/17 runs overlapped, four platforms at once).
 
 ## Watching
 
