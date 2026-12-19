@@ -191,7 +191,7 @@ namespace {
         bool           fOpenForRead_{true};
         bool           fOpenForWrite_{true};
         SeekOffsetType fReadSeekOffset_{};
-        ConnectionOrientedStreamSocket::Ptr fSocket_{nullptr}; // what fSSLConnection_ reads and writes, kept open while it lives (so declared before it)
+        ConnectionOrientedStreamSocket::Ptr fSocket_{nullptr}; // what fSSLConnection_ reads and writes, kept open while it lives (so declared before it) - unless a holder's Close () closes it for all
         variant<OpenSSL::ClientContext::Ptr, OpenSSL::ServerContext::Ptr> fContext_; // dont access really, but keep cuz fSSLConnection_ object may retain pointer to context inside here
         OpenSSL::SocketStream::LibRepType fSSLConnection_;
 
@@ -250,8 +250,11 @@ namespace {
         {
             // Tell the peer, if that takes no waiting, that this end is done (close_notify) - so it reads the end of the stream, not
             // a truncated one. A destructor neither blocks on the network nor throws: where the socket has no room, or the
-            // connection is gone, the peer sees the socket close instead.
-            if (fSSLConnection_ and (::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_SENT_SHUTDOWN) == 0) {
+            // connection is gone, the peer sees the socket close instead. It sends nothing once the socket has been closed (by its
+            // owner, while this stream lives on): the descriptor SSL holds may by then be another connection's, and close_notify would
+            // go to that connection's peer.
+            if (fSSLConnection_ and (fSocket_ == nullptr or fSocket_.IsOpen ()) and
+                (::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_SENT_SHUTDOWN) == 0) {
                 try {
                     (void)SSLWithoutWaiting_ (fSSLConnection_.get (), [this] () { return SendCloseNotify_ (); });
                 }

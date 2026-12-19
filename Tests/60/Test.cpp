@@ -33,6 +33,7 @@
 #include "Stroika/Foundation/Execution/ThreadPool.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/IO/FileSystem/TemporaryFile.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedMasterSocket.h"
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
 #include "Stroika/Foundation/IO/Network/Transfer/Connection.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
@@ -672,6 +673,43 @@ namespace {
                 ReadTLSUntil_ (tls, [] (const string& s) { return CountOf_ (s, "HTTP/1.1 200") == 2 and s.ends_with ("FRED"); });
             ASSERT_TRUE (responses) << "the second of two pipelined requests was not answered";
         }
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
+     *  A TLS stream whose socket its owner closed under it sends nothing when it is destroyed: the descriptor it holds may by then
+     *  be another connection's (e.g. the next one a server accepts), and close_notify would go to that connection's peer, in place
+     *  of its handshake.
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_ClosedSocketsStreamSendsNothingToANewConnection_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper ctx{"HTTPS_ClosedSocketsStreamSendsNothingToANewConnection_"};
+        auto listener = IO::Network::ConnectionOrientedMasterSocket::New (IO::Network::SocketAddress::INET, IO::Network::Socket::STREAM);
+        listener.Bind (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kRouterTestPort_});
+        listener.Listen (4);
+        // a connection, and its TLS handshake at both ends, then the client goes
+        std::thread                                      client{[] () { (void)ConnectTLSToTestServer_ (); }};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr serverSocket = listener.Accept ();
+        Streams::InputOutputStream::Ptr<byte>            serverTLS = Cryptography::SSL::SocketStream::New (serverSocket, TestServerTLS_ ());
+        client.join ();
+        auto oldDescriptor = serverSocket.GetNativeSocket ();
+        auto newClient = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET); // made before the close, so the closed descriptor is the lowest free one at the next Accept
+        // as WebServer::Connection's destructor does, the socket is closed while the TLS stream is still alive
+        serverSocket.Close ();
+        newClient.Connect (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kRouterTestPort_});
+        IO::Network::ConnectionOrientedStreamSocket::Ptr newServerSocket = listener.Accept ();
+        if (newServerSocket.GetNativeSocket () != oldDescriptor) {
+            GTEST_SKIP () << "the new connection did not get the closed descriptor (the OS does not reuse the lowest first)";
+        }
+        serverTLS = nullptr; // destroys the TLS stream
+        Execution::Sleep (300ms);
+        byte buf[64];
+        auto sent = newClient.ReadNonBlocking (span{buf});
+        EXPECT_FALSE (sent.has_value ())
+            << "the new connection was sent bytes, with no handshake begun: the old stream wrote to its descriptor";
 #else
         GTEST_SKIP () << "built without OpenSSL";
 #endif
