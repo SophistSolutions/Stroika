@@ -12,7 +12,7 @@ what items are cached.
 
 | Cache | Use it for | Finds an element by | Throws away | Storage, threads |
 |---|---|---|---|---|
-| [InlineCache](InlineCache.h) | A handful of elements (1-4) a thread looks up constantly: a function called often, with the same few inputs in a row | A test you pass: an exact match, or e.g. "this moment is in the span" | The oldest added - a lookup changes nothing | Held inline, no allocation; one thread only (a thread_local); its elements destroyed at the thread's exit |
+| [InlineCache](InlineCache.h) | A handful of elements (e.g. 1-4) a thread looks up constantly: a function called often, frequently with the same few inputs in a row | A test you pass: an exact match, or e.g. "this moment is in the span" | The oldest added - a lookup changes nothing | Held inline, no allocation; one thread only (a thread_local); its elements destroyed at the thread's exit |
 | [LRUCache](LRUCache.h) | Many elements, found by key | Key: equality, optionally hashed | The least recently used - a lookup refreshes | On the heap; optionally internally synchronized |
 | [TimedCache](TimedCache.h) | Elements that go stale with time | Key | Those older than a maximum age (since added, or optionally since last used), or past their expiry. Also the older CallerStalenessCache, whose allowed age is given at each lookup | On the heap; optionally internally synchronized |
 

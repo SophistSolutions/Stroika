@@ -235,6 +235,13 @@ time).
       ./Build/Scripts/RunRemoteRegressionTests
   ```
 
+  Each `RUN_IN_DOCKER=1` run keeps Conan's cache in a docker volume on MACHINE named for its test,
+  `<USE_TEST_BASENAME>-conan-cache` (as `Ubuntu2604_x86_64-conan-cache`), holding what its last run used - so a run builds
+  only the third-party components changed since. A change to a file every component's recipe exports (ThirdPartyComponents'
+  conanfile.py, StroikaDeploy.py, StroikaThirdPartyComponent.cmake, RemoveFiles.cmake) changes them all, here and in the
+  Windows runs below. `docker system df -v` (on MACHINE) shows the volumes' sizes; `docker volume rm <name>` starts one
+  afresh; `CONAN_CACHE_VOLUME=` (empty) runs without one.
+
 
 - Docker windows tests
 

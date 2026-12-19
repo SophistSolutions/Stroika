@@ -15,6 +15,13 @@ ECHO_DOCKER_COMMANDS="${ECHO_DOCKER_COMMANDS:-0}"
 STOP_AT_END="${STOP_AT_END:-1}"
 PRIVATE_COMPILER_BUILDS_DIR="${PRIVATE_COMPILER_BUILDS_DIR:-/private-compiler-builds}"
 INCLUDE_EXTRA_PERSONAL_MOUNT_FILES="${INCLUDE_EXTRA_PERSONAL_MOUNT_FILES:-0}"
+# Conan's cache - its home - on a docker volume of this name, so it outlives the container (empty, the default: the
+# container's own, lost with it). On the volume itself: on Linux a volume is as fast as the container's own disk. Two
+# containers may share one - Stroika's builds lock it for their Conan steps.
+CONAN_CACHE_VOLUME="${CONAN_CACHE_VOLUME:-}"
+# 1: after CMD2RUN, remove from that cache what the run did not use - for a run that builds all it will want again (a
+# regression run), so the volume keeps one run's packages, not every recipe revision since it was made
+CONAN_CACHE_KEEP_ONLY_USED="${CONAN_CACHE_KEEP_ONLY_USED:-0}"
 
 SANDBOX_FROM="${SANDBOX_FROM:=`pwd`}"
 SANDBOX_TO="${SANDBOX_TO:=${SANDBOX_FROM}}"
@@ -143,10 +150,16 @@ if [ "${HOST_TZ_}" != "" ] ; then
 	TZ_FLAGS="-e TZ=${HOST_TZ_}"
 fi
 
+CONAN_FLAGS=
+if [ "${CONAN_CACHE_VOLUME}" != "" ] ; then
+	CONAN_FLAGS="-v ${CONAN_CACHE_VOLUME}:/conan-cache -e CONAN_HOME=/conan-cache"
+fi
+
 ##NB: redirect to /dev/null so container ID not shown - actual errors go to stderr
 RunCMD_ "docker run \
 	${USER_FLAGS} ${PASSWORD_FILE_MOUNTS} \
 	${TZ_FLAGS} \
+	${CONAN_FLAGS} \
 	${PERSONAL_FILE_MOUNTS} \
 	-v ${PRIVATE_COMPILER_BUILDS_DIR}:/private-compiler-builds \
 	--security-opt seccomp=unconfined \
@@ -163,9 +176,27 @@ RunCMD_ "docker run \
 	${CONTAINER_IMAGE} \
 	${ACTUAL_RUN_CMD}"
 
+if [ "${CONAN_CACHE_VOLUME}" != "" ] ; then
+	# a new volume is root's: the container's user (USER_FLAGS) needs it as its own
+	RunCMD_ docker exec --user root ${CONTAINER_NAME} chown `id -u` /conan-cache
+fi
+RUN_START_=$(date +%s)
+
 # Run this to completion
-RunCMD_ docker exec ${CONTAINER_NAME} ${CMD2RUN} 
-	
+RunCMD_ docker exec ${CONTAINER_NAME} ${CMD2RUN}
+
+# Only when the run used Conan's cache: one that failed before building used none, and removing all it did not use would
+# empty the cache. A run touches the folder of each recipe it uses (which is how conan remove --lru knows).
+if [ "${CONAN_CACHE_VOLUME}" != "" ] && [ ${CONAN_CACHE_KEEP_ONLY_USED} -eq 1 ] ; then
+	if docker exec ${CONTAINER_NAME} bash -c "find /conan-cache/p -mindepth 1 -maxdepth 1 -type d -newermt @${RUN_START_} 2>/dev/null | grep -q ." ; then
+		UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
+		echo "Removing from Conan's cache, volume ${CONAN_CACHE_VOLUME}, what this run did not use (unused for ${UNUSED_FOR_})"
+		docker exec ${CONTAINER_NAME} bash -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > /dev/null 2>&1"
+	else
+		echo "Conan's cache unused (the run failed before building): volume ${CONAN_CACHE_VOLUME} left as it was"
+	fi
+fi
+
 # Then automatically stop the container - simulating if we had done a run of the actual CMD2RUN (except that now)
 # you can restart the container without re-running the command
 if [ $STOP_AT_END -eq 1 ] ; then

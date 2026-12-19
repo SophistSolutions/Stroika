@@ -26,15 +26,14 @@ Generally will track stuff here between releases
    - **Release regression runs take ~1.4-1.5x as long as 3.0d25's** (LGP 2026-12-18: fix if it comes before the release; not
      worth delaying it): Ubuntu 26.04 647 -> 979 min, of which ~74 is the new tests running. The CMake build and Conan were to
      make them faster; from the logs:
-       - every configuration builds all its third-party components on every run. On Linux, Conan's cache starts empty:
-         RunInDockerEnvironment makes the regression container afresh, with no volume for its ~/.conan2. Windows keeps
-         the cache, in a volume per image (RunLocalWindowsDockerRegressionTests), yet its logs show each component built
-         too - why is open. Reuse can only be per configuration: the configuration is a package option;
+       - every configuration built all its third-party components on every run. Linux's runs now keep Conan's cache, in a
+         volume per test; Windows' did, and rebuilt only because a file every recipe exports changed between runs
+         (e5aefc0d99) - a configuration built twice takes its components from the cache. Reuse can only be per
+         configuration: the configuration is a package option;
        - Build/Scripts/RegressionTests builds all configurations in four passes (libraries, tools, tests, samples), so
          they never overlap - one `make all` per configuration would let them;
        - Linux builds with Unix Makefiles, not ninja.
-     First: build one configuration twice, to see whether the second hits Conan's cache; re-time one platform alone (the
-     12/17 runs overlapped, four platforms at once).
+     Next: re-time one platform alone (the 12/17 and 12/18 runs overlapped).
    - **Keep a release's CI sample apps and logs past GitHub's 90 days** (#1236; LGP 2026-12-18: decide, for 3.0d26 or
      3.0d27): a v3-Release push's artifacts expire 90 days after it (16018179ae). Options: a CI job copying them into a
      draft GitHub Release named from STROIKA_VERSION (written, not committed: drafts would pile up, 4-14 GB each; the job
