@@ -24,7 +24,9 @@ namespace Stroika::Foundation::Cryptography::SSL::SocketStream {
     using IRep = IO::Network::SocketStream::IRep;
 
     /**
-        // very rough - going to need more stuff
+     *  A TLS stream: an InputOutputStream of what the TLS session carries, decrypted - no more than IO::Network::SocketStream::Ptr.
+     *  The session's details (the peer's certificate, the protocol version) are reached only through OpenSSL's own
+     *  Providers::OpenSSL::SocketStream::Ptr::Get_SSL ().
      */
     using Ptr = IO::Network::SocketStream::Ptr;
 
@@ -41,6 +43,9 @@ namespace Stroika::Foundation::Cryptography::SSL::SocketStream {
      *
      *  \note ***Cancellation Point*** - the handshake (in New) and each Read and Write: a thread abort ends one waiting for
      *        the peer. So each call makes sd non-blocking while it runs, and blocking again after.
+     *
+     *  \note The client's end verifies nothing of the server - neither its certificate nor its name - and sends no SNI: it
+     *        encrypts the connection, but a man-in-the-middle goes unnoticed. @see https://github.com/SophistSolutions/Stroika/issues/1362
      */
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ClientContext::Options& o);
     Ptr New (const IO::Network::ConnectionOrientedStreamSocket::Ptr& sd, const ServerContext::Options& o); ///< \brief The server's end of a TLS stream over sd

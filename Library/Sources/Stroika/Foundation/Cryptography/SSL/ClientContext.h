@@ -29,6 +29,9 @@ namespace Stroika::Foundation::Cryptography::SSL::ClientContext {
         using inherited::inherited;
     };
 
+    /**
+     *  \note No option verifies the server yet: a client verifies neither its certificate nor its name (@see SocketStream::New).
+     */
     struct Options {
         /**
          *  Rarely used, but can be used if client-side certs needed
