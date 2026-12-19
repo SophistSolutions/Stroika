@@ -731,11 +731,14 @@ namespace {
         auto listener = IO::Network::ConnectionOrientedMasterSocket::New (IO::Network::SocketAddress::INET, IO::Network::Socket::STREAM);
         listener.Bind (IO::Network::SocketAddress{IO::Network::V4::kLocalhost, kRouterTestPort_});
         listener.Listen (4);
-        // a connection, and its TLS handshake at both ends, then the client goes
-        std::thread                                      client{[] () { (void)ConnectTLSToTestServer_ (); }};
+        // a connection, and its TLS handshake at both ends - the client's end kept open until the server's handshake is done too: a
+        // TLS 1.3 client's ends first, and closing it then can fail the server's. Should the server's fail, the client is aborted.
+        Streams::InputOutputStream::Ptr<byte> clientTLS{nullptr};
+        Thread::CleanupPtr client{Thread::CleanupPtr::eAbortBeforeWaiting,
+                                  Thread::New ([&] () { clientTLS = ConnectTLSToTestServer_ (); }, Thread::eAutoStart, "TLS client"sv)};
         IO::Network::ConnectionOrientedStreamSocket::Ptr serverSocket = listener.Accept ();
         Streams::InputOutputStream::Ptr<byte>            serverTLS = Cryptography::SSL::SocketStream::New (serverSocket, TestServerTLS_ ());
-        client.join ();
+        client.Join (); // throws the client's failure, if it failed
         auto oldDescriptor = serverSocket.GetNativeSocket ();
         auto newClient = IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET); // made before the close, so the closed descriptor is the lowest free one at the next Accept
         // as WebServer::Connection's destructor does, the socket is closed while the TLS stream is still alive
