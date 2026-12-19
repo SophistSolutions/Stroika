@@ -360,22 +360,20 @@ namespace Stroika::Foundation::Cache {
      *      across that bus. But the different components have different tolerance for staleness (e.g. PID loop needs fresh temperature sensor
      *      data but GUI can use more stale data).
      *
-     *      This CallerStalenessCache will store when the value is updated, and let the caller either return the
-     *      value from cache, or fetch it and update the cache if needed.
+     *      TimedCache stores when the value is updated, and lets the caller either return the value from cache, or fetch it
+     *      and update the cache if needed.
      *
      *      This differs from other forms of caches in that:
      *          o   It records the timestamp when a value is last-updated
-     *          o   It doesn't EXPIRE the data ever (except by explicit Clear or ClearOlderThan call)
-     *          o   The lookup caller specifies its tolerance for data staleness, and refreshes the data as needed.
+     *          o   The lookup caller can specify its tolerance for data staleness, and refresh the data as needed.
      *
      *  \note Comparison with LRUCache
      *        The main difference beweeen an LRUCache and TimedCache has to do with when an element is evicted from the Cache.
      *        With a TimedCache, its evicted only when its overly aged. With an LRUCache, its more random, and depends a
      *        bit on luck (when using hashing) and how recently an item was last accessed.
      *
-     *  \note   TimedCache (since Stroika v3.0d23) fully supports the caching model from the Stroika v2.1
-     *          CallerStalenessCache (which is now obsolete). If the cache uses 'Freshness' instead of 'Expired' (the default)
-     *          then the various Lookup APIs fully support specifying a (non-defaulted, caller specified) 'staleness'.
+     *  \note   If the cache uses 'Freshness' instead of 'Expired' (the default) then the various Lookup APIs fully support
+     *          specifying a (non-defaulted, caller specified) 'staleness'.
      *
      *  \par Example Usage
      *      Use TimedCache to avoid needlessly redundant lookups
@@ -465,7 +463,7 @@ namespace Stroika::Foundation::Cache {
      *          // keyed cache
      *          optional<int> MapValue_ (int value, optional<Time::DurationSeconds> allowedStaleness = {})
      *          {
-     *              static CallerStalenessCache<int, optional<int>> sCache_;
+     *              static TimedCache<int, optional<int>> sCache_;
      *              try {
      *                  return sCache_.LookupValue (value, allowedStaleness.value_or (30), [=](int v) -> optional<int> {
      *                      return v;   // typically more expensive computation
@@ -552,8 +550,7 @@ namespace Stroika::Foundation::Cache {
      *  \note   This cache will keep using more and more memory until the cached items become
      *          out of date. For a cache that limits the max number of entries, use the @see LRUCache.
      *
-     *  \note   This cache assumes one timeout for all items. To have timeouts vary by item,
-     *          @see CallerStalenessCache.
+     *  \note   To have timeouts vary by item, use TimedCacheSupport::TrackExpirationTraits: Add () then takes each item's expiration.
      *
      *  \note Satisfies Concepts:
      *      o   ICache<TimedCache<KEY,VALUE>,KEY,VALUE>
