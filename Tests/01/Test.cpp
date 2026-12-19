@@ -11,6 +11,7 @@
 #include <utility>
 
 #include "Stroika/Foundation/Cache/BloomFilter.h"
+#include "Stroika/Foundation/Cache/InlineCache.h"
 #include "Stroika/Foundation/Cache/LRUCache.h"
 #include "Stroika/Foundation/Cache/Memoizer.h"
 #include "Stroika/Foundation/Cache/TimedCache.h"
@@ -987,6 +988,181 @@ namespace {
         }
     }
 }
+namespace {
+    namespace Test9_InlineCache_Private_ {
+        struct Span_ {
+            int fBegin;
+            int fEnd;
+            int fOffset;
+        };
+        static_assert (is_trivially_destructible_v<InlineCache<string, 2>>, "a InlineCache is never destroyed");
+        static_assert (is_trivially_destructible_v<InlineCache<Span_, 4>>);
+
+        // an element that counts its destructions, and is movable only
+        struct Counted_ {
+            static inline atomic<int> sLive{};
+            static inline atomic<int> sDestroyed{};
+            int                       fValue{};
+            Counted_ (int v)
+                : fValue{v}
+            {
+                ++sLive;
+            }
+            Counted_ (Counted_&& src) noexcept
+                : fValue{src.fValue}
+            {
+                ++sLive;
+            }
+            Counted_ (const Counted_&)            = delete;
+            Counted_& operator= (const Counted_&) = delete;
+            ~Counted_ ()
+            {
+                --sLive;
+                ++sDestroyed;
+            }
+        };
+        thread_local constinit InlineCache<Counted_, 2> tCounted_;
+
+        // Used by the thread after its cache is gone: thread_locals are destroyed in the reverse order they were registered,
+        // so this one - made before the cache's first Add () - is destroyed after its elements are
+        struct UseAfterExit_ {
+            atomic<int>* fComputed{};
+            atomic<int>* fCachedAfterwards{};
+            atomic<int>* fValue{};
+            ~UseAfterExit_ ()
+            {
+                if (fComputed == nullptr) {
+                    return;
+                }
+                int computed       = 0;
+                int v              = tCounted_.LookupValue ([] (const Counted_& e) { return e.fValue == 77; },
+                                                            [&] () {
+                                                   ++computed;
+                                                   return Counted_{77};
+                                                            },
+                                                            [] (const Counted_& e) { return e.fValue; });
+                *fValue            = v;
+                *fComputed         = computed;
+                *fCachedAfterwards = tCounted_.Lookup ([] (const Counted_&) { return true; }) != nullptr;
+            }
+        };
+        // function-local, so it is registered for destruction when first used - not with the file's other thread_locals, one of which
+        // is the per-thread list that destroys cache elements
+        UseAfterExit_& GetUseAfterExit_ ()
+        {
+            static thread_local UseAfterExit_ sUseAfterExit_;
+            return sUseAfterExit_;
+        }
+    }
+    GTEST_TEST (Foundation_Caching, InlineCache_)
+    {
+        Debug::TraceContextBumper ctx{"InlineCache_"};
+        {
+            // holds N; Add () replaces the oldest; lookup is by a test (here, a moment inside a span)
+            using Test9_InlineCache_Private_::Span_;
+            InlineCache<Span_, 3> c;
+            EXPECT_TRUE (c.Lookup ([] (const Span_&) { return true; }) == nullptr);
+            c.Add (Span_{0, 10, 100});
+            c.Add (Span_{10, 20, 200});
+            c.Add (Span_{20, 30, 300});
+            auto at = [&] (int t) {
+                const Span_* s = c.Lookup ([t] (const Span_& s) { return s.fBegin <= t and t < s.fEnd; });
+                return s == nullptr ? -1 : s->fOffset;
+            };
+            EXPECT_EQ (at (5), 100);
+            EXPECT_EQ (at (10), 200);
+            EXPECT_EQ (at (29), 300);
+            EXPECT_EQ (at (30), -1);
+            c.Add (Span_{30, 40, 400}); // replaces the oldest: [0,10) (looking up does not renew an element)
+            EXPECT_EQ (at (5), -1);
+            EXPECT_EQ (at (35), 400);
+            EXPECT_EQ (at (15), 200);
+            c.Add (Span_{40, 50, 500}); // and now [10,20)
+            EXPECT_EQ (at (15), -1);
+            EXPECT_EQ (at (25), 300);
+            if (Span_* s = c.Lookup ([] (const Span_& s) { return s.fOffset == 300; })) {
+                s->fOffset = 301; // the non-const Lookup () can change what it finds
+            }
+            EXPECT_EQ (at (25), 301);
+            c.clear ();
+            EXPECT_EQ (at (25), -1);
+            EXPECT_EQ (at (45), -1);
+        }
+        {
+            // LookupValue () computes on a miss only, and returns the projection by value
+            thread_local constinit InlineCache<string, 2> c; // (not an automatic variable: its elements are destroyed at thread exit)
+            c.clear ();
+            int  computed = 0;
+            auto get      = [&] (const string& key) {
+                return c.LookupValue ([&] (const string& e) { return e == key; },
+                                      [&] () {
+                                          ++computed;
+                                          return key;
+                                      },
+                                      [] (const string& e) { return e.size (); });
+            };
+            EXPECT_EQ (get ("a"), 1u);
+            EXPECT_EQ (get ("bb"), 2u);
+            EXPECT_EQ (get ("a"), 1u);
+            EXPECT_EQ (get ("bb"), 2u);
+            EXPECT_EQ (computed, 2);
+            EXPECT_EQ (get ("ccc"), 3u); // replaces "a"
+            EXPECT_EQ (get ("a"), 1u);
+            EXPECT_EQ (computed, 4);
+            // an exception from compute () propagates and caches nothing
+            EXPECT_THROW (c.LookupValue ([] (const string& e) { return e == "x"; }, [] () -> string { throw 1; },
+                                         [] (const string& e) { return e.size (); }),
+                          int);
+            EXPECT_TRUE (c.Lookup ([] (const string& e) { return e == "x"; }) == nullptr);
+        }
+    }
+    GTEST_TEST (Foundation_Caching, InlineCache_ElementsDestroyedAtThreadExit_)
+    {
+        Debug::TraceContextBumper ctx{"InlineCache_ElementsDestroyedAtThreadExit_"};
+        using namespace Test9_InlineCache_Private_;
+        Counted_::sLive      = 0;
+        Counted_::sDestroyed = 0;
+        atomic<int> liveBeforeExit{-1};
+        atomic<int> computedAfterExit{-1};
+        atomic<int> cachedAfterExit{-1};
+        atomic<int> valueAfterExit{-1};
+        std::thread th{[&] {
+            // first use of it in this thread, before the cache's first Add ()
+            UseAfterExit_& after    = GetUseAfterExit_ ();
+            after.fComputed         = &computedAfterExit;
+            after.fCachedAfterwards = &cachedAfterExit;
+            after.fValue            = &valueAfterExit;
+            tCounted_.Add (Counted_{1});
+            tCounted_.Add (Counted_{2});
+            tCounted_.Add (Counted_{3}); // replaces 1, which is destroyed now
+            EXPECT_TRUE (tCounted_.Lookup ([] (const Counted_& e) { return e.fValue == 1; }) == nullptr);
+            EXPECT_TRUE (tCounted_.Lookup ([] (const Counted_& e) { return e.fValue == 3; }) != nullptr);
+            liveBeforeExit = Counted_::sLive.load ();
+        }};
+        th.join ();
+        EXPECT_EQ (liveBeforeExit.load (), 2);
+        EXPECT_EQ (Counted_::sLive.load (), 0) << "every element destroyed by the thread's exit";
+        // after its exit the cache is gone: a LookupValue () computes, caches nothing, and Add () is ignored
+        EXPECT_EQ (valueAfterExit.load (), 77);
+        EXPECT_EQ (computedAfterExit.load (), 1);
+        EXPECT_EQ (cachedAfterExit.load (), 0);
+    }
+    GTEST_TEST (Foundation_Caching, InlineCache_NothingToDestroyAtThreadExitForTriviallyDestructibleElements_)
+    {
+        // no per-thread cleanup list is needed: a trivially destructible element never registers one
+        thread_local constinit InlineCache<int, 2> tInts;
+        std::thread                                th{[] {
+            tInts.Add (1);
+            tInts.Add (2);
+            tInts.Add (3);
+            EXPECT_TRUE (tInts.Lookup ([] (int i) { return i == 1; }) == nullptr);
+            EXPECT_TRUE (tInts.Lookup ([] (int i) { return i == 3; }) != nullptr);
+        }};
+        th.join ();
+        EXPECT_TRUE (tInts.Lookup ([] (int) { return true; }) == nullptr); // this thread's own cache is unaffected by the other's
+    }
+}
+
 #endif
 
 int main (int argc, const char* argv[])

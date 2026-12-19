@@ -9,6 +9,7 @@ ObjDir		:=	$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Library/Foundation/Ca
 include $(StroikaSourceRoot)Build/Lib/Make/SharedBuildRules-Default.mk
 
 Objs	:=	\
+	$(ObjDir)InlineCache${OBJ_SUFFIX} \
 	$(ObjDir)Statistics${OBJ_SUFFIX}
 
 

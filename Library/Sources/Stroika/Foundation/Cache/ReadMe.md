@@ -8,29 +8,23 @@ recompute (or fetch) it. The difference between the different kinds of caches
 revolve around what strategy they employ to throw items away, and to identify
 what items are cached.
 
-Cache Types:
+## Which cache to use
 
-- BloomFilter - [BloomFilter.h](BloomFilter.h)
-
-  a Bloom filter is a probablistic set, which returns either "probably in set" or "definitely not in set"
-
-- LRUCache - [LRUCache.h](LRUCache.h)
-
-  This cache stores a fixed (capped) amount of data, and as you access the data from the cache throws away old data when its not been accessed in a while.
-
-- TimedCache - [TimedCache.h](TimedCache.h)
-
-  Keeps track of all items - indexed by Key - but throws away items which are any more stale than given by the minimumAllowedFreshness (associated with the cache, not passed in to each lookup call). Staleness is defined as time since item was added.
-
-  Also supports tracking 'expires' (instead of freshness).
-
-  Also implements older CallerStalenessCache (global TTL on data, but the TTL is specified on each call to lookup) via same template (slight changes).
+| Cache | Use it for | Finds an element by | Throws away | Storage, threads |
+|---|---|---|---|---|
+| [InlineCache](InlineCache.h) | A handful of elements (1-4) a thread looks up constantly: a function called often, with the same few inputs in a row | A test you pass: an exact match, or e.g. "this moment is in the span" | The oldest added - a lookup changes nothing | Held inline, no allocation; one thread only (a thread_local); its elements destroyed at the thread's exit |
+| [LRUCache](LRUCache.h) | Many elements, found by key | Key: equality, optionally hashed | The least recently used - a lookup refreshes | On the heap; optionally internally synchronized |
+| [TimedCache](TimedCache.h) | Elements that go stale with time | Key | Those older than a maximum age (since added, or optionally since last used), or past their expiry. Also the older CallerStalenessCache, whose allowed age is given at each lookup | On the heap; optionally internally synchronized |
 
 Other:
 
 - Memoizer - [Memoizer.h](Memoizer.h)
 
   Cache (expensive) computation results transparently, using one of the Stroika cache types as a backend/plugin.
+
+- BloomFilter - [BloomFilter.h](BloomFilter.h)
+
+  a Bloom filter is a probablistic set, which returns either "probably in set" or "definitely not in set"
 
 - [Statistics.h](Statistics.h)
 

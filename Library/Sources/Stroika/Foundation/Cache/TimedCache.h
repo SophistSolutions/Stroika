@@ -333,7 +333,9 @@ namespace Stroika::Foundation::Cache {
 
     /**
      *  \brief Keep track of a bunch of objects, each with an associated time used to allow data to 'expire'.
-     * 
+     *
+     *  Which cache suits which use, side by side: the Cache folder's <a href="ReadMe.md">ReadMe.md</a>.
+     *
      *  This expiration time is handled PRINCIPALLY, in one of two ways:
      *      kTrackExpiration:
      *          In this case, at the time the data is ADDED, a time of expiration is recorded and associated with the datum.

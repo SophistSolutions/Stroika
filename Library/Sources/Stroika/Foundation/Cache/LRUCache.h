@@ -162,6 +162,9 @@ namespace Stroika::Foundation::Cache {
     /**
      *  \brief LRUCache implements a simple least-recently-used caching strategy, with optional hashing (of keys) to make it faster.
      *
+     *  Which cache suits which use, side by side: the Cache folder's <a href="ReadMe.md">ReadMe.md</a>. For a handful of elements a
+     *  thread looks up constantly - held inline, with no allocation, and found by a test rather than a key: InlineCache.
+     *
      *  \note Comparison with TimedCache
      *        The main difference between an LRUCache and TimedCache has to do with when an element is evicted from the Cache.
      *        With a TimedCache, its evicted only when its overly aged (now - when added to cache). With an LRUCache, its more random, and depends a
