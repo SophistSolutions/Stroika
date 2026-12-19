@@ -12,15 +12,6 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ********************************************************************************
      */
 
-    inline DigestAlgorithm::DigestAlgorithm (const DigestAlgorithm& src)
-        : DigestAlgorithm{src.fDigester_}
-    {
-    }
-    inline DigestAlgorithm& DigestAlgorithm::operator= (const DigestAlgorithm& src)
-    {
-        fDigester_ = src.fDigester_;
-        return *this;
-    }
     inline DigestAlgorithm::operator const EVP_MD*() const
     {
         return fDigester_;
@@ -32,6 +23,11 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
     inline bool DigestAlgorithm::operator== (const DigestAlgorithm& rhs) const
     {
         return fDigester_ == rhs.fDigester_;
+    }
+    inline String DigestAlgorithm::GetName_ () const
+    {
+        AssertNotNull (::EVP_MD_name (fDigester_));
+        return String{::EVP_MD_name (fDigester_)};
     }
     inline String DigestAlgorithm::ToString () const
     {

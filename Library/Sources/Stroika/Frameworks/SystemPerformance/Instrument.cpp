@@ -18,42 +18,48 @@ using Debug::AssertExternallySynchronizedChecker;
 
 Instrument::Instrument (InstrumentNameType instrumentName, unique_ptr<IRep>&& capturer, const Set<MeasurementType>& capturedMeasurements,
                         const Mapping<type_index, MeasurementType>& typeToMeasurementTypeMap, const DataExchange::ObjectVariantMapper& objectVariantMapper)
-    : context{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                  const Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::context);
-                  AssertExternallySynchronizedChecker::ReadContext readLock{thisObj->fThisAssertExternallySynchronized_};
-                  return thisObj->fCaptureRep_->GetContext ();
-              },
-              [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& context) {
-                  Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::context);
-                  AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-                  thisObj->fCaptureRep_->SetContext (context);
-              }}
-    , instrumentName{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::instrumentName);
-        AssertExternallySynchronizedChecker::ReadContext readLock{thisObj->fThisAssertExternallySynchronized_};
-        return thisObj->fInstrumentName_;
-    }}
-    , capturedMeasurementTypes{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::capturedMeasurementTypes);
-        AssertExternallySynchronizedChecker::ReadContext readLock{thisObj->fThisAssertExternallySynchronized_};
-        return thisObj->fCapturedMeasurementTypes_;
-    }}
-    , objectVariantMapper{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::objectVariantMapper);
-        AssertExternallySynchronizedChecker::ReadContext readLock{thisObj->fThisAssertExternallySynchronized_};
-        return thisObj->fObjectVariantMapper_;
-    }}
-    , type2MeasurementTypes{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Instrument* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Instrument::type2MeasurementTypes);
-        AssertExternallySynchronizedChecker::ReadContext readLock{thisObj->fThisAssertExternallySynchronized_};
-        return thisObj->fType2MeasurementTypes_;
-    }}
-    , fInstrumentName_{instrumentName}
+    : fInstrumentName_{instrumentName}
     , fType2MeasurementTypes_{typeToMeasurementTypeMap}
     , fCapturedMeasurementTypes_{capturedMeasurements}
     , fObjectVariantMapper_{objectVariantMapper}
     , fCaptureRep_{move (capturer)}
 {
+}
+
+shared_ptr<Instrument::ICaptureContext> Instrument::GetContext_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
+    return fCaptureRep_->GetContext ();
+}
+
+void Instrument::SetContext_ (const shared_ptr<ICaptureContext>& newContext)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    fCaptureRep_->SetContext (newContext);
+}
+
+InstrumentNameType Instrument::GetInstrumentName_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
+    return fInstrumentName_;
+}
+
+Set<MeasurementType> Instrument::GetCapturedMeasurementTypes_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
+    return fCapturedMeasurementTypes_;
+}
+
+DataExchange::ObjectVariantMapper Instrument::GetObjectVariantMapper_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
+    return fObjectVariantMapper_;
+}
+
+auto Instrument::GetType2MeasurementTypes_ () const -> Type2MeasurementTypes_
+{
+    AssertExternallySynchronizedChecker::ReadContext readLock{fThisAssertExternallySynchronized_};
+    return fType2MeasurementTypes_;
 }
 
 Instrument& Instrument::operator= (Instrument&& rhs) noexcept

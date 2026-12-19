@@ -43,6 +43,8 @@ namespace Stroika::Frameworks::WebServer {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Request : public IO::Network::HTTP::Request {
+        Stroika_PropertyOwner (Request);
+
     private:
         using inherited = IO::Network::HTTP::Request;
 
@@ -51,12 +53,12 @@ namespace Stroika::Frameworks::WebServer {
          */
         Request ()               = delete;
         Request (const Request&) = delete;
-        Request (Request&& src);
+        Request (Request&& src)  = default;
         Request (const Streams::InputStream::Ptr<byte>& inStream);
 
     public:
-        nonvirtual Request& operator= (const Request&) = delete;
-        nonvirtual Request& operator= (Request&&) noexcept;
+        nonvirtual Request& operator= (const Request&)     = delete;
+        nonvirtual Request& operator= (Request&&) noexcept = default;
 
     public:
         /**
@@ -85,7 +87,7 @@ namespace Stroika::Frameworks::WebServer {
         /**
          *  \brief mostly looks at Connection: ARG header, but if not there takes into account HTTP-version specific defaults.
          */
-        Common::ReadOnlyProperty<bool> keepAliveRequested;
+        Stroika_ReadOnlyProperty (bool, keepAliveRequested, GetKeepAliveRequested_);
 
     public:
         /**
@@ -128,6 +130,9 @@ namespace Stroika::Frameworks::WebServer {
          *  @see Characters::ToString ()
          */
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
+
+    private:
+        nonvirtual bool GetKeepAliveRequested_ () const;
 
     private:
         Streams::InputStream::Ptr<byte> fInputStream_;

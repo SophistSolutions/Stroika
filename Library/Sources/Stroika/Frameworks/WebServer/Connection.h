@@ -95,6 +95,8 @@ namespace Stroika::Frameworks::WebServer {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Connection : Debug::AssertExternallySynchronizedChecker {
+        Stroika_PropertyOwner (Connection);
+
     public:
         struct Options {
             /**
@@ -161,25 +163,25 @@ namespace Stroika::Frameworks::WebServer {
         /**
          *  This returns the (two way) connection oriented stream socket (ptr) used by this connection.
          */
-        const Common::ReadOnlyProperty<ConnectionOrientedStreamSocket::Ptr> socket;
+        Stroika_ReadOnlyProperty (ConnectionOrientedStreamSocket::Ptr, socket, GetSocket_);
 
     public:
         /**
          *  Access a (read-only) reference of the underlying connection request
          */
-        const Common::ReadOnlyProperty<const Request&> request;
+        Stroika_ReadOnlyProperty (const Request&, request, GetRequest_);
 
     public:
         /**
-         *  Access a (read-only) reference of the underlying connection request
+         *  Access a (read-only) reference of the underlying connection response
          */
-        const Common::ReadOnlyProperty<const Response&> response;
+        Stroika_ReadOnlyProperty (const Response&, response, GetResponse_);
 
     public:
         /**
-         *  Access a (read-only) reference to the underlying (modifiable) connection response (meaning you cannot assign to the response itself, but you can modify the response object)
+         *  Access a reference to the underlying (modifiable) connection response
          */
-        Common::ReadOnlyProperty<Response&> rwResponse;
+        nonvirtual Response& rwResponse ();
 
     public:
         /**
@@ -296,7 +298,7 @@ namespace Stroika::Frameworks::WebServer {
           * 
           *     \note   \em Thread-Safety   <a href='#Internally-Synchronized-Thread-Safety'>Internally-Synchronized-Thread-Safety</a>
           */
-        const Common::ReadOnlyProperty<Stats> stats;
+        Stroika_ReadOnlyProperty (Stats, stats, GetStats_);
 
     public:
         /**
@@ -356,7 +358,15 @@ namespace Stroika::Frameworks::WebServer {
          *          conn.remainingConnectionLimits = KeepAlive{0, 0}; // disable keep-alives
          *      \endcode
          */
-        Common::Property<optional<HTTP::KeepAlive>> remainingConnectionLimits;
+        Stroika_Property (optional<HTTP::KeepAlive>, remainingConnectionLimits, GetRemainingConnectionLimits_, SetRemainingConnectionLimits_);
+
+    private:
+        nonvirtual ConnectionOrientedStreamSocket::Ptr GetSocket_ () const;
+        nonvirtual const Request&                      GetRequest_ () const;
+        nonvirtual const Response&                     GetResponse_ () const;
+        nonvirtual Stats                               GetStats_ () const;
+        nonvirtual optional<HTTP::KeepAlive> GetRemainingConnectionLimits_ () const;
+        nonvirtual void                      SetRemainingConnectionLimits_ (const optional<HTTP::KeepAlive>& newRemainingConnectionLimits);
 
 #if qStroika_Frameworks_WebServer_Connection_DetailedMessagingLog
     private:

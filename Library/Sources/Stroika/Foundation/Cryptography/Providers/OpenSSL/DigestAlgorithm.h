@@ -33,14 +33,16 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      *  \brief object oriented wrapper on OpenSSL digest algorithms (const EVP_MD*)
      */
     class DigestAlgorithm {
+        Stroika_PropertyOwner (DigestAlgorithm);
+
     public:
         /**
          */
         DigestAlgorithm (const ::EVP_MD* digester);
-        DigestAlgorithm (const DigestAlgorithm& src);
+        DigestAlgorithm (const DigestAlgorithm& src) = default;
 
     public:
-        nonvirtual DigestAlgorithm& operator= (const DigestAlgorithm& src);
+        nonvirtual DigestAlgorithm& operator= (const DigestAlgorithm& src) = default;
 
     public:
         /**
@@ -57,7 +59,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
     public:
         /**
          */
-        Common::ReadOnlyProperty<String> name;
+        Stroika_ReadOnlyProperty (String, name, GetName_);
 
     public:
         nonvirtual auto operator<=> (const DigestAlgorithm& rhs) const;
@@ -67,6 +69,9 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
         /**
          */
         nonvirtual String ToString () const;
+
+    private:
+        nonvirtual String GetName_ () const;
 
     private:
         const ::EVP_MD* fDigester_;

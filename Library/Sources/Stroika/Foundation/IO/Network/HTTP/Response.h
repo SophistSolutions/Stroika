@@ -65,7 +65,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * \note - this returns an INTERNAL POINTER to the Response, so be SURE to remember this with respect to
          *         thread safety, and lifetime (thread safety checked/enforced in debug builds with SetAssertExternallySynchronizedCheckerContext);
          */
-        nonvirtual const IO::Network::HTTP::Headers& headers () const;
+        Stroika_ReadOnlyProperty (const IO::Network::HTTP::Headers&, headers, GetHeaders_);
 
     public:
         /**
@@ -122,8 +122,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
-        nonvirtual Status GetStatus_ () const;
-        nonvirtual void   SetStatus_ (Status newStatus);
+        nonvirtual const IO::Network::HTTP::Headers& GetHeaders_ () const;
+        nonvirtual Status                            GetStatus_ () const;
+        nonvirtual void                              SetStatus_ (Status newStatus);
         nonvirtual optional<InternetMediaType> GetContentType_ () const;
         nonvirtual void                        SetContentType_ (const optional<InternetMediaType>& newContentType);
         nonvirtual _StatusAndOverrideReason    GetStatusAndOverrideReason_ () const;

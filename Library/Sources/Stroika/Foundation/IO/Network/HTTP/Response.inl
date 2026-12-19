@@ -10,7 +10,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************************************************************
      */
 
-    inline const IO::Network::HTTP::Headers& Response::headers () const
+    inline const IO::Network::HTTP::Headers& Response::GetHeaders_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fHeaders_;

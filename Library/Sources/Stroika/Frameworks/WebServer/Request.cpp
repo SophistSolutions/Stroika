@@ -51,20 +51,21 @@ static_assert (not copyable<Request>); // enforce Satisfies Concepts
 static_assert (movable<Request>);
 
 Request::Request (const Streams::InputStream::Ptr<byte>& inStream)
-    : keepAliveRequested{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::keepAliveRequested);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        using ConnectionValue = IO::Network::HTTP::Headers::ConnectionValue;
-        if (thisObj->httpVersion == IO::Network::HTTP::Versions::kOnePointZero) {
-            return thisObj->headers ().connection ().value_or (ConnectionValue::eClose) == ConnectionValue::eKeepAlive;
-        }
-        if (thisObj->httpVersion == IO::Network::HTTP::Versions::kOnePointOne) {
-            return thisObj->headers ().connection ().value_or (ConnectionValue::eKeepAlive) == ConnectionValue::eKeepAlive;
-        }
-        return true; // for HTTP 2.0 and later, keep alive is always assumed (double check/reference?)
-    }}
-    , fInputStream_{inStream}
+    : fInputStream_{inStream}
 {
+}
+
+bool Request::GetKeepAliveRequested_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+    using ConnectionValue = IO::Network::HTTP::Headers::ConnectionValue;
+    if (httpVersion () == IO::Network::HTTP::Versions::kOnePointZero) {
+        return headers ().connection ().value_or (ConnectionValue::eClose) == ConnectionValue::eKeepAlive;
+    }
+    if (httpVersion () == IO::Network::HTTP::Versions::kOnePointOne) {
+        return headers ().connection ().value_or (ConnectionValue::eKeepAlive) == ConnectionValue::eKeepAlive;
+    }
+    return true; // for HTTP 2.0 and later, keep alive is always assumed (double check/reference?)
 }
 
 Memory::BLOB Request::GetBody ()

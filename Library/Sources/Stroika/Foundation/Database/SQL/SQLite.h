@@ -306,6 +306,8 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
          *
          */
         class Ptr : public SQL::Connection::Ptr {
+            Stroika_PropertyOwner (Ptr);
+
         private:
             using inherited = SQL::Connection::Ptr;
 
@@ -340,13 +342,19 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
              *  When doing a query that would have failed due to SQL_BUSY timeout, SQLite will wait
              *  and retry up to this long, to avoid the timeout.
              */
-            Common::Property<Duration> busyTimeout;
+            Stroika_Property (Duration, busyTimeout, GetBusyTimeout_, SetBusyTimeout_);
 
         public:
             /**
              *  This can significantly affect database performance, and reliability.
              */
-            Common::Property<JournalModeType> journalMode;
+            Stroika_Property (JournalModeType, journalMode, GetJournalMode_, SetJournalMode_);
+
+        private:
+            nonvirtual Duration        GetBusyTimeout_ () const;
+            nonvirtual void            SetBusyTimeout_ (const Duration& timeout);
+            nonvirtual JournalModeType GetJournalMode_ () const;
+            nonvirtual void            SetJournalMode_ (JournalModeType newJournalMode);
 
         private:
             friend class Statement;

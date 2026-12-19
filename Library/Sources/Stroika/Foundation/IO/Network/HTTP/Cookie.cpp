@@ -199,26 +199,6 @@ Cookie Cookie::Parse (const String& src)
  ********************************************************************************
  */
 
-CookieList::CookieList ()
-    : cookies{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Mapping<String, String> {
-                  const CookieList* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookies);
-                  return thisObj->fCookieDetails_.As<Mapping<String, String>> ();
-              },
-              [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Mapping<String, String>& basicCookies) {
-                  CookieList* thisObj      = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookies);
-                  thisObj->fCookieDetails_ = basicCookies.Map<Sequence<Cookie>> ([] (const auto& i) { return Cookie{i.fKey, i.fValue}; });
-              }}
-    , cookieDetails{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Cookie> {
-                        const CookieList* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookieDetails);
-                        return thisObj->fCookieDetails_;
-                    },
-                    [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Sequence<Cookie>& cookies) {
-                        CookieList* thisObj      = qStroika_Foundation_Common_Property_OuterObjPtr (property, &CookieList::cookieDetails);
-                        thisObj->fCookieDetails_ = cookies;
-                    }}
-{
-}
-
 String CookieList::EncodeForCookieHeader () const
 {
     return String::Join (fCookieDetails_.Map<Iterable<String>> ([] (const auto& i) { return i.fKey + "="sv + i.fValue; }), "; "sv);

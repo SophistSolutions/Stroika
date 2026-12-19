@@ -78,6 +78,8 @@ namespace Stroika::Foundation::Database::SQL::ORM {
      */
     template <typename T, typename TRAITS = TableConnectionSupport::DefaultTraits<T>>
     class TableConnection {
+        Stroika_PropertyOwner (TableConnection);
+
     public:
         /**
          * Optionally passed to TableConnection for the purpose of logging
@@ -106,22 +108,22 @@ namespace Stroika::Foundation::Database::SQL::ORM {
     public:
         /**
          */
-        Common::ReadOnlyProperty<Connection::Ptr> connection;
+        Stroika_ReadOnlyProperty (Connection::Ptr, connection, GetConnection_);
 
     public:
         /**
          */
-        Common::ReadOnlyProperty<Schema::Table> tableSchema;
+        Stroika_ReadOnlyProperty (Schema::Table, tableSchema, GetTableSchema_);
 
     public:
         /**
          */
-        Common::ReadOnlyProperty<ObjectVariantMapper> objectVariantMapper;
+        Stroika_ReadOnlyProperty (ObjectVariantMapper, objectVariantMapper, GetObjectVariantMapper_);
 
     public:
         /**
          */
-        Common::ReadOnlyProperty<OpertionCallbackPtr> operationCallback;
+        Stroika_ReadOnlyProperty (OpertionCallbackPtr, operationCallback, GetOperationCallback_);
 
     public:
         static const OpertionCallbackPtr kDefaultTracingOpertionCallback;
@@ -179,6 +181,12 @@ namespace Stroika::Foundation::Database::SQL::ORM {
         nonvirtual void Delete (const VariantValue& id);
         nonvirtual void Delete (const typename TRAITS::IDType& id);
         nonvirtual void Delete (const T& v);
+
+    private:
+        nonvirtual const Connection::Ptr& GetConnection_ () const;
+        nonvirtual const Schema::Table&       GetTableSchema_ () const;
+        nonvirtual const ObjectVariantMapper& GetObjectVariantMapper_ () const;
+        nonvirtual const OpertionCallbackPtr& GetOperationCallback_ () const;
 
     private:
         Connection::Ptr                     fConnection_;

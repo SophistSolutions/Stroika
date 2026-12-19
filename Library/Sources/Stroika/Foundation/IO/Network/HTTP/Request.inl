@@ -10,22 +10,50 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************************************************************
      */
 
-    inline Request::Request (Request&& src)
-        : Request{}
+    inline Headers& Request::rwHeaders ()
     {
-        fHTTPVersion_ = move (src.fHTTPVersion_);
-        fMethod_      = move (src.fMethod_);
-        fURL_         = move (src.fURL_);
-        fHeaders_     = move (src.fHeaders_);
+        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized}; // not ReadContext cuz rw object returned
+        return fHeaders_;
     }
-
-    inline Request& Request::operator= (Request&& src) noexcept
+    inline void Request::rwHeaders (const Headers& newHeaders)
     {
-        fHTTPVersion_ = move (src.fHTTPVersion_);
-        fMethod_      = move (src.fMethod_);
-        fURL_         = move (src.fURL_);
-        fHeaders_     = move (src.fHeaders_);
-        return *this;
+        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
+        fHeaders_ = newHeaders;
+    }
+    inline String Request::GetHTTPVersion_ () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+        return fHTTPVersion_;
+    }
+    inline String Request::GetHTTPMethod_ () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+        return fMethod_;
+    }
+    inline void Request::SetHTTPMethod_ (const String& method)
+    {
+        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
+        fMethod_ = method;
+    }
+    inline URI Request::GetURL_ () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+        return fURL_;
+    }
+    inline void Request::SetURL_ (const URI& newURL)
+    {
+        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
+        fURL_ = newURL;
+    }
+    inline const Headers& Request::GetHeaders_ () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+        return fHeaders_;
+    }
+    inline optional<InternetMediaType> Request::GetContentType_ () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
+        return fHeaders_.contentType ();
     }
 
 }

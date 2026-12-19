@@ -34,6 +34,8 @@ namespace Stroika::Frameworks::WebServer {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Message {
+        Stroika_PropertyOwner (Message);
+
     public:
         /**
          *  \note that a Message is not copyable (but is movable). Typically its passed around by reference.
@@ -64,34 +66,34 @@ namespace Stroika::Frameworks::WebServer {
          *
          *  @see ConnectionOrientedStreamSocket::Ptr::GetPeerAddress
          */
-        Common::ReadOnlyProperty<optional<IO::Network::SocketAddress>> peerAddress;
+        Stroika_ReadOnlyProperty (optional<IO::Network::SocketAddress>, peerAddress, GetPeerAddress_);
 
     public:
         /**
-         *  Returns a read-only reference (so not assignable to) to a const Request& (so cannot modify the request).
+         *  Returns a const Request& (so cannot modify the request).
          */
-        Common::ReadOnlyProperty<const Request&> request;
+        Stroika_ReadOnlyProperty (const Request&, request, GetRequest_);
 
     public:
         /**
-         *  Returns a read-only reference (so not assignable) to a Request& (so CAN modify the request).
+         *  Returns a Request& (so CAN modify the request).
          *  This should very rarely be used (just perhaps when constructing the original message).
          *  Generally use request instead.
          */
-        Common::ReadOnlyProperty<Request&> rwRequest;
+        nonvirtual Request& rwRequest ();
 
     public:
         /**
-         *  Returns a read-only reference (so not assignable) to a const Response& (so cannot modify the response).
+         *  Returns a const Response& (so cannot modify the response).
          */
-        Common::ReadOnlyProperty<const Response&> response;
+        Stroika_ReadOnlyProperty (const Response&, response, GetResponse_);
 
     public:
         /**
-         *  Returns a read-only reference (so not assignable) to a Response& (so CAN modify the response).
+         *  Returns a Response& (so CAN modify the response).
          *  Typically, users will want to access the 'rwResponse' not the 'response', since the underlying response object is frequently being updated.
          */
-        Common::ReadOnlyProperty<Response&> rwResponse;
+        nonvirtual Response& rwResponse ();
 
     public:
         /**
@@ -99,6 +101,11 @@ namespace Stroika::Frameworks::WebServer {
          *  @see Characters::ToString ();
          */
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
+
+    private:
+        nonvirtual optional<IO::Network::SocketAddress> GetPeerAddress_ () const;
+        nonvirtual const Request&                       GetRequest_ () const;
+        nonvirtual const Response&                      GetResponse_ () const;
 
     private:
         optional<IO::Network::SocketAddress> fPeerAddress_;

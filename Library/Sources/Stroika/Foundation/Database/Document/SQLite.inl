@@ -58,6 +58,26 @@ namespace Stroika::Foundation::Database::Document::SQLite {
     {
         return Debug::UncheckedDynamicPointerCast<IRep> (*this).get ();
     }
+    inline Duration Connection::Ptr::GetBusyTimeout_ () const
+    {
+        RequireNotNull (this->operator->());
+        return this->operator->()->GetBusyTimeout ();
+    }
+    inline void Connection::Ptr::SetBusyTimeout_ (const Duration& timeout)
+    {
+        RequireNotNull (this->operator->());
+        this->operator->()->SetBusyTimeout (timeout);
+    }
+    inline JournalModeType Connection::Ptr::GetJournalMode_ () const
+    {
+        RequireNotNull (this->operator->());
+        return this->operator->()->GetJournalMode ();
+    }
+    inline void Connection::Ptr::SetJournalMode_ (JournalModeType newJournalMode)
+    {
+        RequireNotNull (this->operator->());
+        this->operator->()->SetJournalMode (newJournalMode);
+    }
     inline void Connection::Ptr::Exec (const String& sql)
     {
         this->operator->()->Exec (sql);

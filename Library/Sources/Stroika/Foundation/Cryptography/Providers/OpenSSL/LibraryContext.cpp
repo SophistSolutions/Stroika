@@ -85,118 +85,122 @@ LibraryContext::LibraryInit_::LibraryInit_ ()
  */
 
 LibraryContext::LibraryContext ()
-    : availableCipherAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<CipherAlgorithm> {
-        const LibraryContext* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &LibraryContext::availableCipherAlgorithms);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-        Set<String>                                      cipherNames;
-#if OPENSSL_VERSION_MAJOR >= 3
-        ::EVP_CIPHER_do_all_provided (
-            nullptr, [] (::EVP_CIPHER* ciph, void* arg) { AccumulateIntoSetOfCipherNames_ (ciph, reinterpret_cast<Set<String>*> (arg)); }, &cipherNames);
-#else
-        ::EVP_CIPHER_do_all_sorted ([] (const ::EVP_CIPHER* ciph, [[maybe_unused]] const char* from, [[maybe_unused]] const char* to,
-                                        void* arg) { AccumulateIntoSetOfCipherNames_ (ciph, reinterpret_cast<Set<String>*> (arg)); },
-                                    &cipherNames);
-#endif
-        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-            DbgTrace ("Found availableCipherAlgorithms-FIRST-PASS (cnt={}): {}"_f, cipherNames.size (), cipherNames);
-        }
-
-        Set<CipherAlgorithm> results{cipherNames.Map<Set<CipherAlgorithm>> (
-            [] (const String& n) -> optional<CipherAlgorithm> { return OpenSSL::CipherAlgorithm::GetByNameQuietly (n); })};
-        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-            DbgTrace ("Found availableCipherAlgorithms (cnt={}): {}"_f, results.size (), results);
-        }
-        return results;
-    }}
-    , standardCipherAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<CipherAlgorithm> {
-        const LibraryContext* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &LibraryContext::standardCipherAlgorithms);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-        Set<CipherAlgorithm>                             results;
-
-        results += CipherAlgorithms::kAES_128_CBC;
-        results += CipherAlgorithms::kAES_128_ECB;
-        results += CipherAlgorithms::kAES_128_OFB;
-        results += CipherAlgorithms::kAES_128_CFB1;
-        results += CipherAlgorithms::kAES_128_CFB8;
-        results += CipherAlgorithms::kAES_128_CFB128;
-        results += CipherAlgorithms::kAES_192_CBC;
-        results += CipherAlgorithms::kAES_192_ECB;
-        results += CipherAlgorithms::kAES_192_OFB;
-        results += CipherAlgorithms::kAES_192_CFB1;
-        results += CipherAlgorithms::kAES_192_CFB8;
-        results += CipherAlgorithms::kAES_192_CFB128;
-        results += CipherAlgorithms::kAES_256_CBC;
-        results += CipherAlgorithms::kAES_256_ECB;
-        results += CipherAlgorithms::kAES_256_OFB;
-        results += CipherAlgorithms::kAES_256_CFB1;
-        results += CipherAlgorithms::kAES_256_CFB8;
-        results += CipherAlgorithms::kAES_256_CFB128;
-
-    /**
-     * 
-     *      @todo review openssl ciphers -s - and compare with above list - and cleanup - and maybe automate (find in driver source how it does
-     * ciphers -s...)
-     */
-    /*
-     * @todo mark these below as deprecated...??? in openssl3?
-     */
-#if OPENSSL_VERSION_MAJOR < 3
-        results += CipherAlgorithms::kBlowfish_CBC;
-        results += CipherAlgorithms::kBlowfish_ECB;
-        results += CipherAlgorithms::kBlowfish_CFB;
-        results += CipherAlgorithms::kBlowfish_OFB;
-        results += CipherAlgorithms::kBlowfish;
-        results += CipherAlgorithms::kRC2_CBC;
-        results += CipherAlgorithms::kRC2_ECB;
-        results += CipherAlgorithms::kRC2_CFB;
-        results += CipherAlgorithms::kRC2_OFB;
-        results += CipherAlgorithms::kRC4;
-#endif
-
-        return results;
-    }}
-    , availableDigestAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<DigestAlgorithm> {
-        const LibraryContext* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &LibraryContext::availableDigestAlgorithms);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-
-        Set<String> digestNames;
-#if OPENSSL_VERSION_MAJOR >= 3
-        ::EVP_MD_do_all_provided (
-            nullptr, [] (::EVP_MD* md, void* arg) { AccumulateIntoSetOfDigestNames_ (md, reinterpret_cast<Set<String>*> (arg)); }, &digestNames);
-#else
-        ::EVP_MD_do_all_sorted ([] (const ::EVP_MD* md, [[maybe_unused]] const char* from, [[maybe_unused]] const char* to,
-                                    void* arg) { AccumulateIntoSetOfDigestNames_ (md, reinterpret_cast<Set<String>*> (arg)); },
-                                &digestNames);
-#endif
-        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-            DbgTrace ("Found availableDigestAlgorithms-FIRST-PASS (cnt={}): {}"_f, digestNames.size (), digestNames);
-        }
-
-        Set<DigestAlgorithm> results{digestNames.Map<Set<DigestAlgorithm>> (
-            [] (const String& n) -> optional<DigestAlgorithm> { return OpenSSL::DigestAlgorithm::GetByNameQuietly (n); })};
-        if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-            DbgTrace ("Found availableDigestAlgorithms (cnt={}): {}"_f, results.size (), results);
-        }
-        return results;
-    }}
-    , standardDigestAlgorithms{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Set<DigestAlgorithm> {
-        const LibraryContext* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &LibraryContext::standardDigestAlgorithms);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->fThisAssertExternallySynchronized_};
-        Set<DigestAlgorithm>                             results;
-        results += DigestAlgorithms::kMD5;
-        results += DigestAlgorithms::kSHA1;
-        results += DigestAlgorithms::kSHA1_224;
-        results += DigestAlgorithms::kSHA1_256;
-        results += DigestAlgorithms::kSHA1_384;
-        results += DigestAlgorithms::kSHA1_512;
-        results += DigestAlgorithms::kSHA3_224;
-        results += DigestAlgorithms::kSHA3_256;
-        results += DigestAlgorithms::kSHA3_384;
-        results += DigestAlgorithms::kSHA3_512;
-        return results;
-    }}
 {
     LoadProvider (kDefaultProvider);
+}
+
+Set<CipherAlgorithm> LibraryContext::GetAvailableCipherAlgorithms_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    Set<String>                                      cipherNames;
+#if OPENSSL_VERSION_MAJOR >= 3
+    ::EVP_CIPHER_do_all_provided (
+        nullptr, [] (::EVP_CIPHER* ciph, void* arg) { AccumulateIntoSetOfCipherNames_ (ciph, reinterpret_cast<Set<String>*> (arg)); }, &cipherNames);
+#else
+    ::EVP_CIPHER_do_all_sorted ([] (const ::EVP_CIPHER* ciph, [[maybe_unused]] const char* from, [[maybe_unused]] const char* to,
+                                    void* arg) { AccumulateIntoSetOfCipherNames_ (ciph, reinterpret_cast<Set<String>*> (arg)); },
+                                &cipherNames);
+#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Found availableCipherAlgorithms-FIRST-PASS (cnt={}): {}"_f, cipherNames.size (), cipherNames);
+    }
+
+    Set<CipherAlgorithm> results{cipherNames.Map<Set<CipherAlgorithm>> (
+        [] (const String& n) -> optional<CipherAlgorithm> { return OpenSSL::CipherAlgorithm::GetByNameQuietly (n); })};
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Found availableCipherAlgorithms (cnt={}): {}"_f, results.size (), results);
+    }
+    return results;
+}
+
+Set<CipherAlgorithm> LibraryContext::GetStandardCipherAlgorithms_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    Set<CipherAlgorithm>                             results;
+
+    results += CipherAlgorithms::kAES_128_CBC;
+    results += CipherAlgorithms::kAES_128_ECB;
+    results += CipherAlgorithms::kAES_128_OFB;
+    results += CipherAlgorithms::kAES_128_CFB1;
+    results += CipherAlgorithms::kAES_128_CFB8;
+    results += CipherAlgorithms::kAES_128_CFB128;
+    results += CipherAlgorithms::kAES_192_CBC;
+    results += CipherAlgorithms::kAES_192_ECB;
+    results += CipherAlgorithms::kAES_192_OFB;
+    results += CipherAlgorithms::kAES_192_CFB1;
+    results += CipherAlgorithms::kAES_192_CFB8;
+    results += CipherAlgorithms::kAES_192_CFB128;
+    results += CipherAlgorithms::kAES_256_CBC;
+    results += CipherAlgorithms::kAES_256_ECB;
+    results += CipherAlgorithms::kAES_256_OFB;
+    results += CipherAlgorithms::kAES_256_CFB1;
+    results += CipherAlgorithms::kAES_256_CFB8;
+    results += CipherAlgorithms::kAES_256_CFB128;
+
+/**
+ * 
+ *      @todo review openssl ciphers -s - and compare with above list - and cleanup - and maybe automate (find in driver source how it does
+ * ciphers -s...)
+ */
+/*
+ * @todo mark these below as deprecated...??? in openssl3?
+ */
+#if OPENSSL_VERSION_MAJOR < 3
+    results += CipherAlgorithms::kBlowfish_CBC;
+    results += CipherAlgorithms::kBlowfish_ECB;
+    results += CipherAlgorithms::kBlowfish_CFB;
+    results += CipherAlgorithms::kBlowfish_OFB;
+    results += CipherAlgorithms::kBlowfish;
+    results += CipherAlgorithms::kRC2_CBC;
+    results += CipherAlgorithms::kRC2_ECB;
+    results += CipherAlgorithms::kRC2_CFB;
+    results += CipherAlgorithms::kRC2_OFB;
+    results += CipherAlgorithms::kRC4;
+#endif
+
+    return results;
+}
+
+Set<DigestAlgorithm> LibraryContext::GetAvailableDigestAlgorithms_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+
+    Set<String> digestNames;
+#if OPENSSL_VERSION_MAJOR >= 3
+    ::EVP_MD_do_all_provided (
+        nullptr, [] (::EVP_MD* md, void* arg) { AccumulateIntoSetOfDigestNames_ (md, reinterpret_cast<Set<String>*> (arg)); }, &digestNames);
+#else
+    ::EVP_MD_do_all_sorted ([] (const ::EVP_MD* md, [[maybe_unused]] const char* from, [[maybe_unused]] const char* to,
+                                void* arg) { AccumulateIntoSetOfDigestNames_ (md, reinterpret_cast<Set<String>*> (arg)); },
+                            &digestNames);
+#endif
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Found availableDigestAlgorithms-FIRST-PASS (cnt={}): {}"_f, digestNames.size (), digestNames);
+    }
+
+    Set<DigestAlgorithm> results{digestNames.Map<Set<DigestAlgorithm>> (
+        [] (const String& n) -> optional<DigestAlgorithm> { return OpenSSL::DigestAlgorithm::GetByNameQuietly (n); })};
+    if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+        DbgTrace ("Found availableDigestAlgorithms (cnt={}): {}"_f, results.size (), results);
+    }
+    return results;
+}
+
+Set<DigestAlgorithm> LibraryContext::GetStandardDigestAlgorithms_ () const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    Set<DigestAlgorithm>                             results;
+    results += DigestAlgorithms::kMD5;
+    results += DigestAlgorithms::kSHA1;
+    results += DigestAlgorithms::kSHA1_224;
+    results += DigestAlgorithms::kSHA1_256;
+    results += DigestAlgorithms::kSHA1_384;
+    results += DigestAlgorithms::kSHA1_512;
+    results += DigestAlgorithms::kSHA3_224;
+    results += DigestAlgorithms::kSHA3_256;
+    results += DigestAlgorithms::kSHA3_384;
+    results += DigestAlgorithms::kSHA3_512;
+    return results;
 }
 
 LibraryContext ::~LibraryContext ()

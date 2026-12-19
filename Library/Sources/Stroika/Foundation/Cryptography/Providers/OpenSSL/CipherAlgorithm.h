@@ -31,14 +31,16 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      *  \brief object oriented wrapper on OpenSSL cipher algorithms (const EVP_CIPHER*)
      */
     class CipherAlgorithm {
+        Stroika_PropertyOwner (CipherAlgorithm);
+
     public:
         /**
          */
         CipherAlgorithm (const ::EVP_CIPHER* cipher);
-        CipherAlgorithm (const CipherAlgorithm& src);
+        CipherAlgorithm (const CipherAlgorithm& src) = default;
 
     public:
-        nonvirtual CipherAlgorithm& operator= (const CipherAlgorithm& src);
+        nonvirtual CipherAlgorithm& operator= (const CipherAlgorithm& src) = default;
 
     public:
         /**
@@ -55,7 +57,7 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
     public:
         /**
          */
-        Common::ReadOnlyProperty<String> name;
+        Stroika_ReadOnlyProperty (String, name, GetName_);
 
     public:
         nonvirtual auto operator<=> (const CipherAlgorithm& rhs) const;
@@ -75,6 +77,9 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
         /**
          */
         nonvirtual String ToString () const;
+
+    private:
+        nonvirtual String GetName_ () const;
 
     private:
         const ::EVP_CIPHER* fCipher_;

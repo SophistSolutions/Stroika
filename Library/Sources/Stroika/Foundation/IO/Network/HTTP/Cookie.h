@@ -146,23 +146,26 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *  @see https://developer.mozilla.org/en-US/docs/Web/HTTP/Headers/Set-Cookie
      */
     class CookieList {
+        Stroika_PropertyOwner (CookieList);
+
     public:
         /**
-         *  \note Cannot use default-ed CTOR due to use of properties.
          */
-        CookieList ();
-        CookieList (const CookieList& src);
-        CookieList (CookieList&& src);
+        CookieList ()                      = default;
+        CookieList (const CookieList& src) = default;
+        CookieList (CookieList&& src)      = default;
         CookieList (const Mapping<String, String>& basicCookies);
         CookieList (const Sequence<Cookie>& cookieDetails);
         [[deprecated ("Since Stroika v3.0d26 use Sequence<Cookie>")]] CookieList (const Collection<Cookie>& cookieDetails);
 
     public:
         /**
-         *  \note Cannot use defaulted-op= due to use of properties.
          */
-        nonvirtual CookieList& operator= (CookieList&& rhs);
-        nonvirtual CookieList& operator= (const CookieList& rhs);
+        nonvirtual CookieList& operator= (CookieList&& rhs)      = default;
+        nonvirtual CookieList& operator= (const CookieList& rhs) = default;
+
+    private:
+        using BasicCookies_ = Mapping<String, String>; // cookies' type: Stroika_Property's T has no comma
 
     public:
         /**
@@ -170,13 +173,13 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  A Mapping, as the order of different names' cookies means nothing - but of one name's it does: for a Cookie header, the
          *  cookie a server usually wants is the first of its name (the longest path's), so read that from cookieDetails.
          */
-        Common::Property<Mapping<String, String>> cookies; // key-value-pair, as would appear in HTTP Cookie: header
+        Stroika_Property (BasicCookies_, cookies, GetCookies_, SetCookies_); // key-value-pair, as would appear in HTTP Cookie: header
 
     public:
         /**
          *  This representation includes any cookie attributes, and every cookie, in order.
          */
-        Common::Property<Sequence<Cookie>> cookieDetails;
+        Stroika_Property (Sequence<Cookie>, cookieDetails, GetCookieDetails_, SetCookieDetails_);
 
     public:
         /**
@@ -204,6 +207,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  Equal when both hold the same cookies: the order of cookies of one name matters, that of different names' does not.
          */
         nonvirtual bool operator== (const CookieList& rhs) const;
+
+    private:
+        nonvirtual Mapping<String, String> GetCookies_ () const;
+        nonvirtual void                    SetCookies_ (const Mapping<String, String>& basicCookies);
+        nonvirtual Sequence<Cookie> GetCookieDetails_ () const;
+        nonvirtual void             SetCookieDetails_ (const Sequence<Cookie>& newCookieDetails);
 
     private:
         Sequence<Cookie> fCookieDetails_; // redundant representation

@@ -239,10 +239,22 @@ namespace {
             {
                 fLabel_ = l;
             }
+            const String& LabelRef_ () const
+            {
+                return fLabel_;
+            }
 
         public:
             Stroika_Property (int, width, GetWidth_, SetWidth_);
             Stroika_Property (String, label, Label_, SetLabel_);
+            Stroika_ReadOnlyProperty (int, area, GetArea_);
+            Stroika_ReadOnlyProperty (const String&, labelRef, LabelRef_);
+
+        private:
+            int GetArea_ () const
+            {
+                return fWidth_ * fWidth_;
+            }
 
         private:
             int    fWidth_{};
@@ -273,10 +285,15 @@ namespace {
         public:
             Stroika_Property_WithLambdas (
                 int, width, [] (const auto& self) { return self.width_; }, [] (auto& self, int w) { self.width_ = w; });
+            Stroika_ReadOnlyProperty_WithLambdas (int, height, [] (const auto& self) { return self.width_ / 2; });
 
         private:
             int width_{};
         };
+        template <typename BOX>
+        concept IAreaAssignable_ = requires (BOX& b) { b.area = 3; };
+        template <typename BOX>
+        concept ILabelRefAssignable_ = requires (BOX& b) { b.labelRef (String{}); };
 #if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
         // with reflection enabled, the owner finds itself
         class Unnamed {
@@ -317,6 +334,15 @@ namespace {
         EXPECT_EQ (c.label (), "x"sv);
         const Box& cb = b;
         EXPECT_EQ (cb.width (), 4);
+        // read-only
+        static_assert (same_as<decltype (Box{}.area ()), int>);
+        static_assert (same_as<decltype (Box{}.labelRef ()), const String&>);
+        static_assert (not Test_StroikaProperty_::IAreaAssignable_<Box> and not Test_StroikaProperty_::ILabelRefAssignable_<Box>);
+        EXPECT_EQ (cb.area (), 16);
+        int a = cb.area;
+        EXPECT_EQ (a, 16);
+        EXPECT_EQ (&cb.labelRef (), &b.labelRef ());
+        EXPECT_EQ (cb.labelRef (), "x"sv);
         Test_StroikaProperty_::Box3D d;
         d.width = 1;
         d.depth = 2;
@@ -328,6 +354,7 @@ namespace {
         p.width (4);
         int pw = p.width;
         EXPECT_EQ (pw, 4);
+        EXPECT_EQ (p.height (), 2);
 #if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
         Test_StroikaProperty_::Unnamed u;
         u.n = 6;

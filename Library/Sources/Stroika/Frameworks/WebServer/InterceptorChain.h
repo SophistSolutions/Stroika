@@ -74,6 +74,8 @@ namespace Stroika::Frameworks::WebServer {
      *              simultaneously.
      */
     class InterceptorChain {
+        Stroika_PropertyOwner (InterceptorChain);
+
     protected:
         class _IRep;
 
@@ -91,7 +93,11 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual InterceptorChain& operator= (const InterceptorChain&) = default;
 
     public:
-        Common::Property<Sequence<Interceptor>> interceptors;
+        Stroika_Property (Sequence<Interceptor>, interceptors, GetInterceptors_, SetInterceptors_);
+
+    private:
+        nonvirtual Sequence<Interceptor> GetInterceptors_ () const;
+        nonvirtual void                  SetInterceptors_ (const Sequence<Interceptor>& newInterceptors);
 
     public:
         /**

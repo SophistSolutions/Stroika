@@ -232,75 +232,7 @@ DISABLE_COMPILER_MSC_WARNING_START (4996);
 DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
 DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 ConnectionManager::ConnectionManager (const Iterable<SocketAddress>& bindAddresses, const Sequence<Route>& routes, const Options& options)
-    : afterInterceptors{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
-              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::afterInterceptors);
-              return thisObj->fInterceptors_.cget ()->fAfter;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& afterInterceptors_) {
-              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::afterInterceptors);
-              auto           lock         = thisObj->fInterceptors_.rwget ();
-              Interceptors_& interceptors = lock.rwref ();
-              interceptors.fAfter         = afterInterceptors_;
-              thisObj->DeriveConnectionOptions_ (interceptors);
-          }}
-    , beforeInterceptors{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
-              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::beforeInterceptors);
-              return thisObj->fInterceptors_.cget ()->fBefore;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& beforeInterceptors) {
-              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::beforeInterceptors);
-              auto           lock         = thisObj->fInterceptors_.rwget ();
-              Interceptors_& interceptors = lock.rwref ();
-              interceptors.fBefore        = beforeInterceptors;
-              thisObj->DeriveConnectionOptions_ (interceptors);
-          }}
-    , bindings{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Iterable<SocketAddress> {
-        const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::bindings);
-        return thisObj->fListener_.GetBindings ();
-    }}
-    , connections{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> ConnectionStatsCollection {
-        const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::connections);
-        return thisObj->ConnectionStats_ ();
-    }}
-    , defaultFaultInterceptor{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<Interceptor> {
-              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultFaultInterceptor);
-              return thisObj->fInterceptors_.cget ()->fDefaultFaultInterceptor;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& defaultFaultInterceptor) {
-              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::defaultFaultInterceptor);
-              auto           lock         = thisObj->fInterceptors_.rwget ();
-              Interceptors_& interceptors = lock.rwref ();
-              if (interceptors.fDefaultFaultInterceptor != defaultFaultInterceptor) {
-                  thisObj->ReplaceInEarlyInterceptor_ (interceptors, interceptors.fDefaultFaultInterceptor, defaultFaultInterceptor);
-                  interceptors.fDefaultFaultInterceptor = defaultFaultInterceptor;
-              }
-          }}
-    , earlyInterceptors{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
-              const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::earlyInterceptors);
-              return thisObj->fInterceptors_.cget ()->fEarly;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& earlyInterceptors) {
-              ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::earlyInterceptors);
-              auto           lock         = thisObj->fInterceptors_.rwget ();
-              Interceptors_& interceptors = lock.rwref ();
-              interceptors.fEarly         = earlyInterceptors;
-              thisObj->DeriveConnectionOptions_ (interceptors);
-          }}
-    , options{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> const Options& {
-        const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::options);
-        return thisObj->fEffectiveOptions_;
-    }}
-    , statistics{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Statistics {
-        const ConnectionManager* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &ConnectionManager::statistics);
-        // NOTE - this computation can be expensive, so consider caching so only recomputed at most every 30 seconds or so...???
-        // would need to be controlled via OPTIONS!
-        return thisObj->ComputeStatistics_ ();
-    }}
-    , fEffectiveOptions_{FillInDefaults_ (options)}
+    : fEffectiveOptions_{FillInDefaults_ (options)}
     , fRouter_{routes, fEffectiveOptions_.fCORS}
     , fTLSContext_{fEffectiveOptions_.fTLS ? Cryptography::SSL::ServerContext::New (*fEffectiveOptions_.fTLS) : nullptr}
     , fInterceptors_{[this] () {
@@ -351,6 +283,70 @@ ConnectionManager::~ConnectionManager ()
     DbgTrace ("Starting destructor for WebServer::ConnectionManager ({})"_f, static_cast<const void*> (this));
 }
 #endif
+
+Sequence<Interceptor> ConnectionManager::GetAfterInterceptors_ () const
+{
+    return fInterceptors_.cget ()->fAfter;
+}
+
+void ConnectionManager::SetAfterInterceptors_ (const Sequence<Interceptor>& newAfterInterceptors)
+{
+    auto           lock         = fInterceptors_.rwget ();
+    Interceptors_& interceptors = lock.rwref ();
+    interceptors.fAfter         = newAfterInterceptors;
+    DeriveConnectionOptions_ (interceptors);
+}
+
+Sequence<Interceptor> ConnectionManager::GetBeforeInterceptors_ () const
+{
+    return fInterceptors_.cget ()->fBefore;
+}
+
+void ConnectionManager::SetBeforeInterceptors_ (const Sequence<Interceptor>& newBeforeInterceptors)
+{
+    auto           lock         = fInterceptors_.rwget ();
+    Interceptors_& interceptors = lock.rwref ();
+    interceptors.fBefore        = newBeforeInterceptors;
+    DeriveConnectionOptions_ (interceptors);
+}
+
+Iterable<SocketAddress> ConnectionManager::GetBindings_ () const
+{
+    return fListener_.GetBindings ();
+}
+
+optional<Interceptor> ConnectionManager::GetDefaultFaultInterceptor_ () const
+{
+    return fInterceptors_.cget ()->fDefaultFaultInterceptor;
+}
+
+void ConnectionManager::SetDefaultFaultInterceptor_ (const optional<Interceptor>& newDefaultFaultInterceptor)
+{
+    auto           lock         = fInterceptors_.rwget ();
+    Interceptors_& interceptors = lock.rwref ();
+    if (interceptors.fDefaultFaultInterceptor != newDefaultFaultInterceptor) {
+        ReplaceInEarlyInterceptor_ (interceptors, interceptors.fDefaultFaultInterceptor, newDefaultFaultInterceptor);
+        interceptors.fDefaultFaultInterceptor = newDefaultFaultInterceptor;
+    }
+}
+
+Sequence<Interceptor> ConnectionManager::GetEarlyInterceptors_ () const
+{
+    return fInterceptors_.cget ()->fEarly;
+}
+
+void ConnectionManager::SetEarlyInterceptors_ (const Sequence<Interceptor>& newEarlyInterceptors)
+{
+    auto           lock         = fInterceptors_.rwget ();
+    Interceptors_& interceptors = lock.rwref ();
+    interceptors.fEarly         = newEarlyInterceptors;
+    DeriveConnectionOptions_ (interceptors);
+}
+
+auto ConnectionManager::GetOptions_ () const -> const Options&
+{
+    return fEffectiveOptions_;
+}
 
 void ConnectionManager::DeriveConnectionOptions_ (Interceptors_& interceptors) const
 {

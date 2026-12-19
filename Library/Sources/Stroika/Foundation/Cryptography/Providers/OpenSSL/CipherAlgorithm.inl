@@ -12,15 +12,6 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      ********************************************************************************
      */
 
-    inline CipherAlgorithm::CipherAlgorithm (const CipherAlgorithm& src)
-        : CipherAlgorithm{src.fCipher_}
-    {
-    }
-    inline CipherAlgorithm& CipherAlgorithm::operator= (const CipherAlgorithm& src)
-    {
-        fCipher_ = src.fCipher_;
-        return *this;
-    }
     inline CipherAlgorithm::operator const EVP_CIPHER*() const
     {
         return fCipher_;
@@ -32,6 +23,11 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
     inline bool CipherAlgorithm::operator== (const CipherAlgorithm& rhs) const
     {
         return fCipher_ == rhs.fCipher_;
+    }
+    inline String CipherAlgorithm::GetName_ () const
+    {
+        AssertNotNull (::EVP_CIPHER_name (fCipher_));
+        return String{::EVP_CIPHER_name (fCipher_)};
     }
     inline String CipherAlgorithm::ToString () const
     {

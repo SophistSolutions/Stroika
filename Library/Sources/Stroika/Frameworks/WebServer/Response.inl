@@ -48,13 +48,13 @@ namespace Stroika::Frameworks::WebServer {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         fBodyEncoding_ = bodyEncodingValue;
     }
-    inline bool Response::chunkedTransferMode () const
+    inline bool Response::GetChunkedTransferMode_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         auto                                                    te = headers ().transferEncoding ();
         return te and te->Contains (HTTP::TransferEncoding::kChunked);
     }
-    inline Characters::CodeCvt<> Response::codeCvt () const
+    inline Characters::CodeCvt<> Response::GetCodeCvt_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         if (fCodeCvt_ == nullopt) {
@@ -93,7 +93,7 @@ namespace Stroika::Frameworks::WebServer {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         rwHeaders ().contentType (contentTypeValue);
     }
-    inline bool Response::hasEntityBody () const
+    inline bool Response::GetHasEntityBody_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         if (fHeadMode_) {
@@ -104,7 +104,7 @@ namespace Stroika::Frameworks::WebServer {
         }
         return fBodyRawStreamLength_ > 0; //??? - better way to tell???
     }
-    inline bool Response::headersCanBeSet () const
+    inline bool Response::GetHeadersCanBeSet_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fState_ == State::ePreparingHeaders;
@@ -135,22 +135,22 @@ namespace Stroika::Frameworks::WebServer {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
         rwHeaders ().location (locationValue);
     }
-    inline bool Response::responseAborted () const
+    inline bool Response::GetResponseAborted_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fAborted_;
     }
-    inline bool Response::responseCompleted () const
+    inline bool Response::GetResponseCompleted_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fState_ == State::eCompleted;
     }
-    inline bool Response::responseStatusSent () const
+    inline bool Response::GetResponseStatusSent_ () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fState_ != State::ePreparingHeaders;
     }
-    inline auto Response::state () const -> State
+    inline auto Response::GetState_ () const -> State
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{_fThisAssertExternallySynchronized};
         return fState_;

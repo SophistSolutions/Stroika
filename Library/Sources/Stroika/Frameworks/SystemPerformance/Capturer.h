@@ -130,6 +130,8 @@ namespace Stroika::Frameworks::SystemPerformance {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#Internally-Synchronized-Thread-Safety">Internally-Synchronized-Thread-Safety</a>
      */
     class Capturer {
+        Stroika_PropertyOwner (Capturer);
+
     public:
         /**
          *  Note - if the constructor is called with explicit capture-sets, then these are run once before the constructor returns
@@ -147,7 +149,7 @@ namespace Stroika::Frameworks::SystemPerformance {
          *  Read this anytime (for example if you don't want to bother with callbacks or if
          *  some other process needs to query the latest values from the instrument measurers.
          */
-        Common::ReadOnlyProperty<MeasurementSet> pMostRecentMeasurements;
+        Stroika_ReadOnlyProperty (MeasurementSet, pMostRecentMeasurements, GetMostRecentMeasurements_);
 
     public:
         /**
@@ -183,7 +185,7 @@ namespace Stroika::Frameworks::SystemPerformance {
          *
          *  \note any change to the capture sets starts every one's schedule over.
          */
-        Common::Property<Collection<CaptureSet>> captureSets;
+        Stroika_Property (Collection<CaptureSet>, captureSets, GetCaptureSets_, SetCaptureSets_);
 
     public:
         /**
@@ -192,6 +194,11 @@ namespace Stroika::Frameworks::SystemPerformance {
          *  \note any change to the capture sets starts every one's schedule over.
          */
         nonvirtual void AddCaptureSet (const CaptureSet& cs);
+
+    private:
+        nonvirtual MeasurementSet GetMostRecentMeasurements_ () const;
+        nonvirtual Collection<CaptureSet> GetCaptureSets_ () const;
+        nonvirtual void                   SetCaptureSets_ (const Collection<CaptureSet>& newCaptureSets);
 
     private:
         // starts the capturing thread unless it is running; called holding fCaptureSets_'s lock

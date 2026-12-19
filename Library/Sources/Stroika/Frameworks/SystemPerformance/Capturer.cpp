@@ -23,25 +23,28 @@ using namespace Stroika::Frameworks::SystemPerformance;
  */
 
 Capturer::Capturer ()
-    : pMostRecentMeasurements{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> MeasurementSet {
-        const Capturer* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Capturer::pMostRecentMeasurements);
-        return thisObj->fCurrentMeasurementSet_.load ();
-    }}
-    , captureSets{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Collection<CaptureSet> {
-                      const Capturer* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Capturer::captureSets);
-                      return thisObj->fCaptureSets_.load ();
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& captureSets) {
-                      Capturer* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Capturer::captureSets);
-                      auto      lock    = thisObj->fCaptureSets_.rwget ();
-                      lock.store (captureSets);
-                      thisObj->fCaptureSetsChanged_.Set ();
-                      if (not captureSets.empty ()) {
-                          thisObj->StartRunner_ (); // holding the lock, so two callers cannot both start one
-                      }
-                  }}
 {
     Require (Debug::AppearsDuringMainLifetime ());
+}
+
+MeasurementSet Capturer::GetMostRecentMeasurements_ () const
+{
+    return fCurrentMeasurementSet_.load ();
+}
+
+Collection<CaptureSet> Capturer::GetCaptureSets_ () const
+{
+    return fCaptureSets_.load ();
+}
+
+void Capturer::SetCaptureSets_ (const Collection<CaptureSet>& newCaptureSets)
+{
+    auto lock = fCaptureSets_.rwget ();
+    lock.store (newCaptureSets);
+    fCaptureSetsChanged_.Set ();
+    if (not newCaptureSets.empty ()) {
+        StartRunner_ (); // holding the lock, so two callers cannot both start one
+    }
 }
 
 Capturer::Capturer (const CaptureSet& cs)

@@ -17,22 +17,7 @@ using namespace Stroika::Frameworks::SystemPerformance;
  */
 
 CaptureSet::CaptureSet (const Duration& period, const Set<Instrument>& instruments)
-    : runPeriod{[this] ([[maybe_unused]] const auto* property) { return fPeriod_; },
-                [this] ([[maybe_unused]] auto* property, const auto& runPeriod) { fPeriod_ = runPeriod; }}
-    , instruments{[this] ([[maybe_unused]] const auto* property) { return fInstruments_; },
-                  [this] ([[maybe_unused]] auto* property, const auto& instruments) { fInstruments_ = instruments; }}
-    , fInstruments_ (instruments)
+    : fInstruments_ (instruments)
     , fPeriod_ (period)
 {
-}
-CaptureSet::CaptureSet (const CaptureSet& src)
-    : CaptureSet{src.fPeriod_, src.fInstruments_}
-{
-}
-
-CaptureSet& CaptureSet::operator= (const CaptureSet& rhs)
-{
-    fInstruments_ = rhs.fInstruments_;
-    fPeriod_      = rhs.fPeriod_;
-    return *this;
 }

@@ -216,98 +216,7 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Inte
 }
 
 Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Options& options)
-    : socket{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> ConnectionOrientedStreamSocket::Ptr {
-        const Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::socket);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
-        return thisObj->fSocket_;
-    }}
-    , request{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> const Request& {
-        const Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::request);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
-        return thisObj->fMessage_->request ();
-    }}
-    , response{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> const Response& {
-        const Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::response);
-        AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
-        return thisObj->fMessage_->response ();
-    }}
-    , rwResponse{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Response& {
-        Connection* thisObj = const_cast<Connection*> (qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::rwResponse));
-        AssertExternallySynchronizedChecker::WriteContext declareContext{*thisObj};
-        return thisObj->fMessage_->rwResponse ();
-    }}
-    , stats{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Stats {
-        const Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::stats);
-        // NO - INTERNALLY SYNCHRONIZED!!! AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
-        // typically called from thread OTHER than the one filling in these variables
-        auto             uniqueID = thisObj->fSocketID_;            // const, set as constructed - not fSocket_, which other threads change
-        TimePointSeconds createdAt{thisObj->fConnectionStartedAt_}; // const too
-#if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
-        Stats2Capture_ statsCapturedDuringMessageProcessing = thisObj->fExtraStats_.load ();
-        using State                                         = Stats::State;
-        State state                                         = [thisObj] () {
-            switch (thisObj->fState_) {
-                case State_Flag_::eNew:
-                    return State::eNew;
-                case State_Flag_::eReadingHeaders_Started:
-                    return State::eReadingHeaders;
-                case State_Flag_::eFinishedReadingHeaders_Success:
-                    return State::eProcessingInterceptorChain;
-                case State_Flag_::eFinishedReadingHeaders_Incomplete:
-                    return State::ePausedIncompleteHeaders;
-                case State_Flag_::eFinishedReadingHeaders_Failed:
-                    return State::eClosing;
-                case State_Flag_::eInterceptorChain_Start:
-                    return State::eProcessingInterceptorChain;
-                case State_Flag_::eInterceptorChain_Complete:
-                    return State::eFlushing;
-                case State_Flag_::eFlushing_Start:
-                    return State::eFlushing;
-                case State_Flag_::eFlushing_Done:
-                    if (thisObj->fKeepAlive_) {
-                        return State::eReadyForNextMessage;
-                    }
-                    else {
-                        return State::eClosing;
-                    }
-                case State_Flag_::eAborting:
-                    return State::eClosing;
-                default:
-                    AssertNotReached ();
-                    return State::eNew; // silence compiler warning
-            }
-        }();
-#endif
-        Stats stats{
-            .fSocketID  = uniqueID,
-            .fCreatedAt = createdAt,
-#if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
-            .fReadAndProcessMessageNumber = thisObj->fReadAndProcessMessageNumber_,
-            .fState                       = state,
-            .fMostRecentMessage = statsCapturedDuringMessageProcessing.fMessageStart
-                                      ? Range<TimePointSeconds>{statsCapturedDuringMessageProcessing.fMessageStart,
-                                                                statsCapturedDuringMessageProcessing.fMessageCompleted, Traversal::eFullyClosed}
-                                      : optional<Range<TimePointSeconds>>{},
-            .fHandlingThread    = statsCapturedDuringMessageProcessing.fHandlingThread,
-            .fRemotePeerAddress = statsCapturedDuringMessageProcessing.fPeer,
-            .fRequestWebMethod  = statsCapturedDuringMessageProcessing.fWebMethod,
-            .fRequestURI        = statsCapturedDuringMessageProcessing.fRequestURI,
-#endif
-        };
-        return stats;
-    }}
-    , remainingConnectionLimits{
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> optional<HTTP::KeepAlive> {
-              const Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::remainingConnectionLimits);
-              AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
-              return thisObj->fRemaining_;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& remainingConnectionLimits) {
-              Connection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Connection::remainingConnectionLimits);
-              AssertExternallySynchronizedChecker::WriteContext declareContext{*thisObj};
-              thisObj->fRemaining_ = remainingConnectionLimits;
-          }}
-    , fInterceptorChain_{options.fInterceptorChain}
+    : fInterceptorChain_{options.fInterceptorChain}
     , fDefaultResponseHeaders_{options.fDefaultResponseHeaders}
     , fDefaultGETResponseHeaders_{options.fDefaultGETResponseHeaders}
     , fAutoComputeETagResponse_{options.fAutoComputeETagResponse}
@@ -328,6 +237,67 @@ Connection::Connection (const ConnectionOrientedStreamSocket::Ptr& s, const Opti
         OpenSocketStream_ ();
     }
     // else in the first ReadAndProcessMessage: the handshake waits for the client, which here would stall accepting connections
+}
+
+Connection::Stats Connection::GetStats_ () const
+{
+    // NO - INTERNALLY SYNCHRONIZED!!! AssertExternallySynchronizedChecker::ReadContext declareContext{*thisObj};
+    // typically called from thread OTHER than the one filling in these variables
+    auto             uniqueID = fSocketID_;            // const, set as constructed - not fSocket_, which other threads change
+    TimePointSeconds createdAt{fConnectionStartedAt_}; // const too
+#if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
+    Stats2Capture_ statsCapturedDuringMessageProcessing = fExtraStats_.load ();
+    using State                                         = Stats::State;
+    State state                                         = [this] () {
+        switch (fState_) {
+            case State_Flag_::eNew:
+                return State::eNew;
+            case State_Flag_::eReadingHeaders_Started:
+                return State::eReadingHeaders;
+            case State_Flag_::eFinishedReadingHeaders_Success:
+                return State::eProcessingInterceptorChain;
+            case State_Flag_::eFinishedReadingHeaders_Incomplete:
+                return State::ePausedIncompleteHeaders;
+            case State_Flag_::eFinishedReadingHeaders_Failed:
+                return State::eClosing;
+            case State_Flag_::eInterceptorChain_Start:
+                return State::eProcessingInterceptorChain;
+            case State_Flag_::eInterceptorChain_Complete:
+                return State::eFlushing;
+            case State_Flag_::eFlushing_Start:
+                return State::eFlushing;
+            case State_Flag_::eFlushing_Done:
+                if (fKeepAlive_) {
+                    return State::eReadyForNextMessage;
+                }
+                else {
+                    return State::eClosing;
+                }
+            case State_Flag_::eAborting:
+                return State::eClosing;
+            default:
+                AssertNotReached ();
+                return State::eNew; // silence compiler warning
+        }
+    }();
+#endif
+    Stats result{
+        .fSocketID  = uniqueID,
+        .fCreatedAt = createdAt,
+#if qStroika_Frameworks_WebServer_Connection_TrackExtraStats
+        .fReadAndProcessMessageNumber = fReadAndProcessMessageNumber_,
+        .fState                       = state,
+        .fMostRecentMessage = statsCapturedDuringMessageProcessing.fMessageStart
+                                  ? Range<TimePointSeconds>{statsCapturedDuringMessageProcessing.fMessageStart,
+                                                            statsCapturedDuringMessageProcessing.fMessageCompleted, Traversal::eFullyClosed}
+                                  : optional<Range<TimePointSeconds>>{},
+        .fHandlingThread    = statsCapturedDuringMessageProcessing.fHandlingThread,
+        .fRemotePeerAddress = statsCapturedDuringMessageProcessing.fPeer,
+        .fRequestWebMethod  = statsCapturedDuringMessageProcessing.fWebMethod,
+        .fRequestURI        = statsCapturedDuringMessageProcessing.fRequestURI,
+#endif
+    };
+    return result;
 }
 
 void Connection::OpenSocketStream_ ()

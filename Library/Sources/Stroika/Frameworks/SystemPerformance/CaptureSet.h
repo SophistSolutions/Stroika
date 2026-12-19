@@ -29,14 +29,16 @@ namespace Stroika::Frameworks::SystemPerformance {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class CaptureSet {
+        Stroika_PropertyOwner (CaptureSet);
+
     public:
         /**
          */
         CaptureSet (const Duration& period = 30s, const Set<Instrument>& instruments = {});
-        CaptureSet (const CaptureSet& src);
+        CaptureSet (const CaptureSet& src) = default;
 
     public:
-        nonvirtual CaptureSet& operator= (const CaptureSet& rhs);
+        nonvirtual CaptureSet& operator= (const CaptureSet& rhs) = default;
 
     public:
         /**
@@ -45,18 +47,24 @@ namespace Stroika::Frameworks::SystemPerformance {
          *  So, in particular, any averages captured will generally, by default, be relative to this interval
          *  (unless the instrument documents a different pattern, such as load-average).
          */
-        Common::Property<Duration> runPeriod;
+        Stroika_Property (Duration, runPeriod, GetRunPeriod_, SetRunPeriod_);
 
     public:
         /**
          * @brief This is the set of instruments which will be captured on the regular interval basis
          */
-        Common::Property<Set<Instrument>> instruments;
+        Stroika_Property (Set<Instrument>, instruments, GetInstruments_, SetInstruments_);
 
     public:
         /**
          */
         nonvirtual void AddInstrument (const Instrument& i);
+
+    private:
+        nonvirtual Duration GetRunPeriod_ () const;
+        nonvirtual void     SetRunPeriod_ (const Duration& newRunPeriod);
+        nonvirtual Set<Instrument> GetInstruments_ () const;
+        nonvirtual void            SetInstruments_ (const Set<Instrument>& newInstruments);
 
     private:
         Set<Instrument> fInstruments_;

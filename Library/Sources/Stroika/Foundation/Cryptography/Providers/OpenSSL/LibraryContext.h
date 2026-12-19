@@ -85,6 +85,8 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
      *          loading or unloading a provider while another thread uses sDefault needs the caller's synchronization
      */
     class LibraryContext {
+        Stroika_PropertyOwner (LibraryContext);
+
     private:
         /**
          */
@@ -181,25 +183,31 @@ namespace Stroika::Foundation::Cryptography::Providers::OpenSSL {
         /**
          * @brief Return all the cipher algorithms provided by (the linked copy of) openssl.
          */
-        Common::ReadOnlyProperty<Set<CipherAlgorithm>> availableCipherAlgorithms;
+        Stroika_ReadOnlyProperty (Set<CipherAlgorithm>, availableCipherAlgorithms, GetAvailableCipherAlgorithms_);
 
     public:
         /**
          * @brief Return all the standard/safe (tbd) cipher algorithms provided by (the linked copy of) openssl.
          */
-        Common::ReadOnlyProperty<Set<CipherAlgorithm>> standardCipherAlgorithms;
+        Stroika_ReadOnlyProperty (Set<CipherAlgorithm>, standardCipherAlgorithms, GetStandardCipherAlgorithms_);
 
     public:
         /**
          * @brief Return all the digest algorithms provided by (the linked copy of) openssl.
          */
-        Common::ReadOnlyProperty<Set<DigestAlgorithm>> availableDigestAlgorithms;
+        Stroika_ReadOnlyProperty (Set<DigestAlgorithm>, availableDigestAlgorithms, GetAvailableDigestAlgorithms_);
 
     public:
         /**
          * @brief Return all the standard/safe (tbd) digest algorithms provided by (the linked copy of) openssl.
          */
-        Common::ReadOnlyProperty<Set<DigestAlgorithm>> standardDigestAlgorithms;
+        Stroika_ReadOnlyProperty (Set<DigestAlgorithm>, standardDigestAlgorithms, GetStandardDigestAlgorithms_);
+
+    private:
+        nonvirtual Set<CipherAlgorithm> GetAvailableCipherAlgorithms_ () const;
+        nonvirtual Set<CipherAlgorithm> GetStandardCipherAlgorithms_ () const;
+        nonvirtual Set<DigestAlgorithm> GetAvailableDigestAlgorithms_ () const;
+        nonvirtual Set<DigestAlgorithm> GetStandardDigestAlgorithms_ () const;
 
     private:
         struct LibraryInit_ {

@@ -25,35 +25,29 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      ********************************************************************************
      */
 
-    inline CookieList::CookieList (const CookieList& src)
-        : CookieList{}
-    {
-        fCookieDetails_ = src.fCookieDetails_;
-    }
-    inline CookieList::CookieList (CookieList&& src)
-        : CookieList{}
-    {
-        fCookieDetails_ = move (src.fCookieDetails_);
-    }
     inline CookieList::CookieList (const Mapping<String, String>& basicCookies)
-        : CookieList{}
     {
-        this->cookies = basicCookies;
+        SetCookies_ (basicCookies);
     }
     inline CookieList::CookieList (const Sequence<Cookie>& cookieDetails)
-        : CookieList{}
+        : fCookieDetails_{cookieDetails}
     {
-        fCookieDetails_ = cookieDetails;
     }
-    inline CookieList& CookieList::operator= (CookieList&& rhs)
+    inline Mapping<String, String> CookieList::GetCookies_ () const
     {
-        this->fCookieDetails_ = move (rhs.fCookieDetails_);
-        return *this;
+        return fCookieDetails_.As<Mapping<String, String>> ();
     }
-    inline CookieList& CookieList::operator= (const CookieList& rhs)
+    inline void CookieList::SetCookies_ (const Mapping<String, String>& basicCookies)
     {
-        this->fCookieDetails_ = rhs.fCookieDetails_;
-        return *this;
+        fCookieDetails_ = basicCookies.Map<Sequence<Cookie>> ([] (const auto& i) { return Cookie{i.fKey, i.fValue}; });
+    }
+    inline Sequence<Cookie> CookieList::GetCookieDetails_ () const
+    {
+        return fCookieDetails_;
+    }
+    inline void CookieList::SetCookieDetails_ (const Sequence<Cookie>& newCookieDetails)
+    {
+        fCookieDetails_ = newCookieDetails;
     }
     inline String HTTP::CookieList::ToString () const
     {

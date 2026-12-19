@@ -38,16 +38,18 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      */
     class Request {
+        Stroika_PropertyOwner (Request);
+
     public:
         /**
          */
-        Request ();
+        Request ()               = default;
         Request (const Request&) = delete;
-        Request (Request&& src);
+        Request (Request&& src)  = default;
 
     public:
-        nonvirtual Request& operator= (const Request&) = delete;
-        nonvirtual Request& operator= (Request&& src) noexcept;
+        nonvirtual Request& operator= (const Request&)         = delete;
+        nonvirtual Request& operator= (Request&& src) noexcept = default;
 
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
     public:
@@ -64,19 +66,19 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  This can be given HTTP/1.0, 1.0, HTTP/1.1, or 1.1. Other values are allowed, but surprising.
          *  This typically returns "1.1"
          */
-        Common::Property<String> httpVersion;
+        Stroika_Property (String, httpVersion, GetHTTPVersion_, SetHTTPVersion_);
 
     public:
         /**
          *  \brief typically HTTP::Methods::kGet
          */
-        Common::Property<String> httpMethod;
+        Stroika_Property (String, httpMethod, GetHTTPMethod_, SetHTTPMethod_);
 
     public:
         /**
          * This is the relative URL which appears at the start of an HTTP request (no host+schema)
          */
-        Common::Property<URI> url;
+        Stroika_Property (URI, url, GetURL_, SetURL_);
 
     public:
         /**
@@ -85,24 +87,25 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          * \note - this returns an INTERNAL POINTER to the Request, so be SURE to remember this with respect to
          *         thread safety, and lifetime (thread safety checked/enforced in debug builds with SetAssertExternallySynchronizedCheckerContext);
          */
-        Common::ReadOnlyProperty<const Headers&> headers;
+        Stroika_ReadOnlyProperty (const Headers&, headers, GetHeaders_);
 
     public:
         /**
-         *  Allow read/write access to the HTTP headers embedded in the request object. This allows assigning to overwrite
-         *  the headers, and it returns a live non-const reference to the Headers object.
+         *  Allow read/write access to the HTTP headers embedded in the request object: a live non-const reference to the Headers
+         *  object, or (the overload taking Headers) replace them all.
          * 
          * \note - this returns an INTERNAL POINTER to the Request, so be SURE to remember this with respect to
          *         thread safety, and lifetime (thread safety checked/enforced in debug builds with SetAssertExternallySynchronizedCheckerContext);
          */
-        Common::Property<Headers&> rwHeaders;
+        nonvirtual Headers& rwHeaders ();
+        nonvirtual void     rwHeaders (const Headers& newHeaders); ///< \brief replace all the headers
 
     public:
         /**
          *  Access the HTTP request body Content-Type, if any given
          *  A short-hand, equivalent to fetching headers().contentType(), provided because this is such a commonly accessed part of Request.
          */
-        Common::ReadOnlyProperty<optional<InternetMediaType>> contentType;
+        Stroika_ReadOnlyProperty (optional<InternetMediaType>, contentType, GetContentType_);
 
     public:
         /**
@@ -110,6 +113,16 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  @see Characters::ToString ()
          */
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
+
+    private:
+        nonvirtual String         GetHTTPVersion_ () const;
+        nonvirtual void           SetHTTPVersion_ (const String& versionOrVersionLabel);
+        nonvirtual String         GetHTTPMethod_ () const;
+        nonvirtual void           SetHTTPMethod_ (const String& method);
+        nonvirtual URI            GetURL_ () const;
+        nonvirtual void           SetURL_ (const URI& newURL);
+        nonvirtual const Headers& GetHeaders_ () const;
+        nonvirtual optional<InternetMediaType> GetContentType_ () const;
 
     protected:
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;

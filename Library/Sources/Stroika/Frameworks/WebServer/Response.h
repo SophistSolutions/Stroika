@@ -232,7 +232,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note CANNOT change after responseStatusSent()
          */
-        nonvirtual bool chunkedTransferMode () const;
+        Stroika_ReadOnlyProperty (bool, chunkedTransferMode, GetChunkedTransferMode_);
 
     public:
         /**
@@ -241,7 +241,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \see https://github.com/SophistSolutions/Stroika/issues/1115 (STK-983)
          */
-        nonvirtual Characters::CodeCvt<> codeCvt () const;
+        Stroika_ReadOnlyProperty (Characters::CodeCvt<>, codeCvt, GetCodeCvt_);
 
     public:
         /*
@@ -288,7 +288,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *   \see https://www.w3.org/Protocols/rfc2616/rfc2616-sec7.html#sec7
          */
-        nonvirtual bool hasEntityBody () const;
+        Stroika_ReadOnlyProperty (bool, hasEntityBody, GetHasEntityBody_);
 
     public:
         /**
@@ -298,7 +298,7 @@ namespace Stroika::Frameworks::WebServer {
          *        change over time, but the current implementation only allows setting headers while in the preparingHeaders state
          *        (so in other words, before any calls to Flush or write).
          */
-        nonvirtual bool headersCanBeSet () const;
+        Stroika_ReadOnlyProperty (bool, headersCanBeSet, GetHeadersCanBeSet_);
 
     public:
         /**
@@ -319,21 +319,21 @@ namespace Stroika::Frameworks::WebServer {
          *  Returns true iff the response has been aborted with a call to response.Abort ()
          *  \note - responseAborted() implies responseCompleted();
          */
-        nonvirtual bool responseAborted () const;
+        Stroika_ReadOnlyProperty (bool, responseAborted, GetResponseAborted_);
 
     public:
         /**
          *  Returns true once the response has been completed and fully flushed. No further calls to write() are allowed at that point.
          *  \note -  responseCompleted() doesn't mean correctly - could be responseAborted too.
          */
-        nonvirtual bool responseCompleted () const;
+        Stroika_ReadOnlyProperty (bool, responseCompleted, GetResponseCompleted_);
 
     public:
         /**
          *  Returns true once the response status code has been sent (so most things cannot be changed after this); note responseStatus and
          *  the initial bunch of headers (excluding trailers) all set at the same time (so this also checks for all non-trial headers being sent).
          */
-        nonvirtual bool responseStatusSent () const;
+        Stroika_ReadOnlyProperty (bool, responseStatusSent, GetResponseStatusSent_);
 
     public:
         /**
@@ -360,7 +360,7 @@ namespace Stroika::Frameworks::WebServer {
          *  \note as the design of the HTTP server changes, the list of States may change, so better to check properties
          *        like headersCanBeSet, or responseStatusSent, rather than checking the state explicitly.
          */
-        nonvirtual State state () const;
+        Stroika_ReadOnlyProperty (State, state, GetState_);
 
     public:
         /**
@@ -465,6 +465,14 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
+        nonvirtual bool GetChunkedTransferMode_ () const;
+        nonvirtual Characters::CodeCvt<>    GetCodeCvt_ () const;
+        nonvirtual bool                     GetHasEntityBody_ () const;
+        nonvirtual bool                     GetHeadersCanBeSet_ () const;
+        nonvirtual bool                     GetResponseAborted_ () const;
+        nonvirtual bool                     GetResponseCompleted_ () const;
+        nonvirtual bool                     GetResponseStatusSent_ () const;
+        nonvirtual State                    GetState_ () const;
         nonvirtual Status                   GetStatus_ () const;
         nonvirtual void                     SetStatus_ (Status newStatus);
         nonvirtual _StatusAndOverrideReason GetStatusAndOverrideReason_ () const;

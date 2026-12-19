@@ -65,17 +65,19 @@ InterceptorChain::InterceptorChain (const Sequence<Interceptor>& interceptors)
 }
 
 InterceptorChain::InterceptorChain (const shared_ptr<const _IRep>& rep)
-    : interceptors{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> Sequence<Interceptor> {
-                       const InterceptorChain* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &InterceptorChain::interceptors);
-                       return thisObj->fRep_.load ()->GetInterceptors ();
-                   },
-                   [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const Sequence<Interceptor>& interceptors) {
-                       InterceptorChain* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &InterceptorChain::interceptors);
-                       auto rwLock = thisObj->fRep_.rwget ();
-                       rwLock.store (rwLock->get ()->SetInterceptors (interceptors));
-                   }}
-    , fRep_{rep}
+    : fRep_{rep}
 {
+}
+
+Sequence<Interceptor> InterceptorChain::GetInterceptors_ () const
+{
+    return fRep_.load ()->GetInterceptors ();
+}
+
+void InterceptorChain::SetInterceptors_ (const Sequence<Interceptor>& newInterceptors)
+{
+    auto rwLock = fRep_.rwget ();
+    rwLock.store (rwLock->get ()->SetInterceptors (newInterceptors));
 }
 
 void InterceptorChain::AddBefore (const Interceptor& interceptor2Add, const Interceptor& before)

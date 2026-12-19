@@ -40,6 +40,10 @@
  *              be saved RAW, and not converted to a function pointer. Trickier to do construction,
  *              but probably possible with template guides. But only bother if there is a clear
  *              performance benefit, because this is simpler.
+ *
+ *      @todo   Resolve the 'p' prefix for property names, which Property's doc (below) introduced: only
+ *              SystemPerformance::Capturer::pMostRecentMeasurements still has it - every other property is named as a field
+ *              would be (e.g. contentType). Rename it (keeping the old name, deprecated), or keep the convention and apply it.
  * 
  */
 
@@ -609,14 +613,16 @@ namespace Stroika::Foundation::Common {
  *
  *  \note   T is a macro argument: a type with a comma in it (e.g. tuple<Status, optional<String>>) needs an alias.
  *
- *  \note   A property is not a value: write NAME () where a value is wanted and the conversion is not enough - e.g. auto x = o.NAME ();
- *          (auto x = o.NAME; does not compile), o.NAME () == 3, if (o.NAME ()), and to assign one property from another
- *          (a.NAME = b.NAME (); a.NAME = b.NAME; does not compile).
+ *  \note   A property converts to T, but is not a T: where the conversion is not applied, write NAME (). So auto x = o.NAME ();
+ *          (auto x = o.NAME; does not compile); o.NAME ().Method (); with T a class, o.NAME () == x - a template operator (e.g.
+ *          optional's ==) does not convert its arguments; and to assign one property from another, a.NAME = b.NAME ()
+ *          (a.NAME = b.NAME; does not compile).
  *
  *  \note   It finds OWNER from its own address, less the member's offset in OWNER (Memory::GetObjectOwningField) - so OWNER
  *          must have no virtual base.
  */
-#define Stroika_Property(T, NAME, GETTER, SETTER) Stroika_Private_Property_ (T, NAME, GETTER, SETTER)
+#define Stroika_Property(T, NAME, GETTER, SETTER)                                                                                          \
+    Stroika_Property_WithLambdas (T, NAME, Stroika_Private_PropertyCallGetter_ (GETTER), Stroika_Private_PropertyCallSetter_ (SETTER))
 
 /**
  *  \brief Stroika_Property_WithLambdas (T, NAME, GETTER, SETTER) is Stroika_Property with GETTER and SETTER written in
@@ -648,32 +654,54 @@ namespace Stroika::Foundation::Common {
         static constexpr auto kSetter_ = SETTER;                                                                                           \
                                                                                                                                            \
     public:                                                                                                                                \
-        using value_type = T;                                                                                                              \
-        value_type operator() () const                                                                                                     \
-        {                                                                                                                                  \
-            static_assert (std::is_same_v<std::remove_cvref_t<decltype (kGetter_ (Owner_ ()))>, std::remove_cvref_t<value_type>>,          \
-                           "Stroika_Property_WithLambdas: GETTER returns other than T");                                                   \
-            return kGetter_ (Owner_ ());                                                                                                   \
-        }                                                                                                                                  \
-        operator value_type () const                                                                                                       \
-        {                                                                                                                                  \
-            return kGetter_ (Owner_ ());                                                                                                   \
-        }                                                                                                                                  \
-        template <typename VALUE, typename O = OwnerType_>                                                                                 \
-            requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                 \
-                      requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                               \
-        NAME##_Property_& operator= (VALUE&& v)                                                                                            \
-        {                                                                                                                                  \
-            kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                 \
-            return *this;                                                                                                                  \
-        }                                                                                                                                  \
-        template <typename VALUE, typename O = OwnerType_>                                                                                 \
-            requires (requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                               \
-        void operator() (VALUE&& v)                                                                                                        \
-        {                                                                                                                                  \
-            kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                 \
-        }                                                                                                                                  \
-        Stroika_Private_PropertyCommon_ (NAME)                                                                                             \
+        Stroika_Private_PropertyRead_ (T) Stroika_Private_PropertyWrite_ (NAME) Stroika_Private_PropertyCommon_ (NAME)                     \
+    };                                                                                                                                     \
+    Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY NAME##_Property_ NAME
+
+/**
+ *  \brief Stroika_ReadOnlyProperty (T, NAME, GETTER) is Stroika_Property with no SETTER: NAME () and a conversion to T call OWNER's
+ *         GETTER (), and NAME cannot be assigned
+ *
+ *  \par Example Usage
+ *      \code
+ *          class Box {
+ *              Stroika_PropertyOwner (Box);    // may be omitted with reflection enabled (C++26)
+ *          public:
+ *              Stroika_ReadOnlyProperty (int, area, GetArea_);
+ *          private:
+ *              int GetArea_ () const;
+ *          };
+ *          int a = b.area ();          // or = b.area;
+ *      \endcode
+ *
+ *  \note   GETTER is called on a const OWNER. So a member handing out a non-const reference into OWNER (e.g. rwHeaders) is a member
+ *          function instead: then a const OWNER cannot call it.
+ */
+#define Stroika_ReadOnlyProperty(T, NAME, GETTER)                                                                                          \
+    Stroika_ReadOnlyProperty_WithLambdas (T, NAME, Stroika_Private_PropertyCallGetter_ (GETTER))
+
+/**
+ *  \brief Stroika_ReadOnlyProperty_WithLambdas (T, NAME, GETTER) is Stroika_ReadOnlyProperty with GETTER written in place, as a
+ *         lambda called as GETTER (owner) - as in Stroika_Property_WithLambdas
+ *
+ *  \par Example Usage
+ *      \code
+ *          class Box {
+ *              Stroika_PropertyOwner (Box);    // may be omitted with reflection enabled (C++26)
+ *          public:
+ *              Stroika_ReadOnlyProperty_WithLambdas (int, width, [] (const auto& self) { return self.width_; });
+ *          private:
+ *              int width_{};
+ *          };
+ *      \endcode
+ */
+#define Stroika_ReadOnlyProperty_WithLambdas(T, NAME, GETTER)                                                                              \
+    class NAME##_Property_ {                                                                                                               \
+        using OwnerType_               = Stroika_Private_PropertyOwnerType_ (NAME);                                                        \
+        static constexpr auto kGetter_ = GETTER;                                                                                           \
+                                                                                                                                           \
+    public:                                                                                                                                \
+        Stroika_Private_PropertyRead_ (T) Stroika_Private_PropertyCommon_ (NAME)                                                           \
     };                                                                                                                                     \
     Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY NAME##_Property_ NAME
 
@@ -693,6 +721,46 @@ namespace Stroika::Foundation::Common {
 #else
 #define Stroika_Private_PropertyOwnerType_(NAME) Stroika_Private_PropertyOwner_
 #endif
+
+// OWNER's member functions GETTER and SETTER, as the lambdas Stroika_Property_WithLambdas takes. The setter's return type names
+// its call, so a v no SETTER overload takes makes NAME = v not compile, rather than fail inside the lambda
+#define Stroika_Private_PropertyCallGetter_(GETTER) [] (const auto& owner) -> decltype (auto) { return owner.GETTER (); }
+#define Stroika_Private_PropertyCallSetter_(SETTER)                                                                                        \
+    [] (auto& owner, auto&& v) -> decltype (owner.SETTER (std::forward<decltype (v)> (v))) {                                               \
+        return owner.SETTER (std::forward<decltype (v)> (v));                                                                              \
+    }
+
+// reading a property: NAME () and the conversion to T return kGetter_ (owner)
+#define Stroika_Private_PropertyRead_(T)                                                                                                   \
+    using value_type = T;                                                                                                                  \
+    value_type operator() () const                                                                                                         \
+    {                                                                                                                                      \
+        static_assert (std::is_same_v<std::remove_cvref_t<decltype (kGetter_ (Owner_ ()))>, std::remove_cvref_t<value_type>>,              \
+                       "Stroika_Property: GETTER returns other than T");                                                                   \
+        return kGetter_ (Owner_ ());                                                                                                       \
+    }                                                                                                                                      \
+    operator value_type () const                                                                                                           \
+    {                                                                                                                                      \
+        return kGetter_ (Owner_ ());                                                                                                       \
+    }
+
+// writing a property: NAME = v and NAME (v) call kSetter_ (owner, v), for any v it takes
+#define Stroika_Private_PropertyWrite_(NAME)                                                                                               \
+    /* O, OWNER as a template parameter, so the setter's call is checked once OWNER is complete (clang checks at once) */                  \
+    template <typename VALUE, typename O = OwnerType_>                                                                                     \
+        requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                     \
+                  requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                                   \
+    NAME##_Property_& operator= (VALUE&& v)                                                                                                \
+    {                                                                                                                                      \
+        kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                     \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    template <typename VALUE, typename O = OwnerType_>                                                                                     \
+        requires (requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                                   \
+    void operator() (VALUE&& v)                                                                                                            \
+    {                                                                                                                                      \
+        kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                     \
+    }
 
 // every property's class's own: only OWNER makes, copies and assigns one, and Owner_ () finds it
 #define Stroika_Private_PropertyCommon_(NAME)                                                                                              \
@@ -718,42 +786,6 @@ private:                                                                        
     {                                                                                                                                      \
         return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
     }
-
-// Stroika_Property's own: the property's class, and the member (VALUE_TYPE the type GETTER returns)
-#define Stroika_Private_Property_(VALUE_TYPE, NAME, GETTER, SETTER)                                                                        \
-    class NAME##_Property_ {                                                                                                               \
-        using OwnerType_ = Stroika_Private_PropertyOwnerType_ (NAME);                                                                      \
-                                                                                                                                           \
-    public:                                                                                                                                \
-        using value_type = VALUE_TYPE;                                                                                                     \
-        value_type operator() () const                                                                                                     \
-        {                                                                                                                                  \
-            static_assert (std::is_same_v<std::remove_cvref_t<decltype (Owner_ ().GETTER ())>, std::remove_cvref_t<value_type>>,           \
-                           "Stroika_Property: GETTER returns other than T");                                                               \
-            return Owner_ ().GETTER ();                                                                                                    \
-        }                                                                                                                                  \
-        operator value_type () const                                                                                                       \
-        {                                                                                                                                  \
-            return Owner_ ().GETTER ();                                                                                                    \
-        }                                                                                                                                  \
-        /* O, OWNER as a template parameter, so OWNER's SETTER is looked up once OWNER is complete (clang looks at once) */                \
-        template <typename VALUE, typename O = OwnerType_>                                                                                 \
-            requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                 \
-                      requires (O& o, VALUE&& v) { o.SETTER (std::forward<VALUE> (v)); })                                                  \
-        NAME##_Property_& operator= (VALUE&& v)                                                                                            \
-        {                                                                                                                                  \
-            Owner_ ().SETTER (std::forward<VALUE> (v));                                                                                    \
-            return *this;                                                                                                                  \
-        }                                                                                                                                  \
-        template <typename VALUE, typename O = OwnerType_>                                                                                 \
-            requires (requires (O& o, VALUE&& v) { o.SETTER (std::forward<VALUE> (v)); })                                                  \
-        void operator() (VALUE&& v)                                                                                                        \
-        {                                                                                                                                  \
-            Owner_ ().SETTER (std::forward<VALUE> (v));                                                                                    \
-        }                                                                                                                                  \
-        Stroika_Private_PropertyCommon_ (NAME)                                                                                             \
-    };                                                                                                                                     \
-    Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCBUGGY NAME##_Property_ NAME
 
 /*
  ********************************************************************************

@@ -15,23 +15,7 @@ namespace Stroika::Foundation::Database::SQL::ORM {
     template <typename T, typename TRAITS>
     TableConnection<T, TRAITS>::TableConnection (const Connection::Ptr& conn, const Schema::Table& tableSchema,
                                                  const ObjectVariantMapper& objectVariantMapper, const OpertionCallbackPtr& operationCallback)
-        : connection{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-            const TableConnection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &TableConnection::connection);
-            return thisObj->fConnection_;
-        }}
-        , tableSchema{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-            const TableConnection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &TableConnection::tableSchema);
-            return thisObj->fTableSchema_;
-        }}
-        , objectVariantMapper{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-            const TableConnection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &TableConnection::objectVariantMapper);
-            return thisObj->fObjectVariantMapper_;
-        }}
-        , operationCallback{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-            const TableConnection* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &TableConnection::operationCallback);
-            return thisObj->fTableOpertionCallback_;
-        }}
-        , fConnection_{conn}
+        : fConnection_{conn}
         , fEngineProperties_{conn->GetEngineProperties ()}
         , fTableSchema_{tableSchema}
         , fObjectVariantMapper_{objectVariantMapper}
@@ -43,6 +27,26 @@ namespace Stroika::Foundation::Database::SQL::ORM {
         , fDeleteByID_Statement_{conn->mkStatement (Schema::StandardSQLStatements{tableSchema}.DeleteByID ())}
     {
         Require (conn != nullptr); // too late, but good docs
+    }
+    template <typename T, typename TRAITS>
+    inline const Connection::Ptr& TableConnection<T, TRAITS>::GetConnection_ () const
+    {
+        return fConnection_;
+    }
+    template <typename T, typename TRAITS>
+    inline const Schema::Table& TableConnection<T, TRAITS>::GetTableSchema_ () const
+    {
+        return fTableSchema_;
+    }
+    template <typename T, typename TRAITS>
+    inline const ObjectVariantMapper& TableConnection<T, TRAITS>::GetObjectVariantMapper_ () const
+    {
+        return fObjectVariantMapper_;
+    }
+    template <typename T, typename TRAITS>
+    inline const typename TableConnection<T, TRAITS>::OpertionCallbackPtr& TableConnection<T, TRAITS>::GetOperationCallback_ () const
+    {
+        return fTableOpertionCallback_;
     }
     template <typename T, typename TRAITS>
     inline TableConnection<T, TRAITS>::TableConnection (const TableConnection& src)

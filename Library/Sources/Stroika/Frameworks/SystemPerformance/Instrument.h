@@ -66,6 +66,8 @@ namespace Stroika::Frameworks::SystemPerformance {
      *          access to all instrument non-const methods.
      */
     class Instrument {
+        Stroika_PropertyOwner (Instrument);
+
     public:
         /**
          *  This is a base type for capture contexts. Actual contexts will contain more information
@@ -142,13 +144,13 @@ namespace Stroika::Frameworks::SystemPerformance {
          *  type used by the given Instrument (so copied from an earlier version of this instrument or something known to be
          *  of the same type).
          */
-        Common::Property<shared_ptr<ICaptureContext>> context;
+        Stroika_Property (shared_ptr<ICaptureContext>, context, GetContext_, SetContext_);
 
     public:
         /**
          * @brief  Instruments all have a displayable name which can be used for reference. Each (type) instrument should have a unique.
          */
-        Common::ReadOnlyProperty<InstrumentNameType> instrumentName;
+        Stroika_ReadOnlyProperty (InstrumentNameType, instrumentName, GetInstrumentName_);
 
     public:
         /**
@@ -156,13 +158,16 @@ namespace Stroika::Frameworks::SystemPerformance {
          * 
          * \post capturedMeasurementTypes ().size () >= 1
          */
-        Common::ReadOnlyProperty<Set<MeasurementType>> capturedMeasurementTypes;
+        Stroika_ReadOnlyProperty (Set<MeasurementType>, capturedMeasurementTypes, GetCapturedMeasurementTypes_);
 
     public:
         /**
          *  \brief mapper for all the types listed in type2MeasurementTypes().Values (), as well as any required support types.
          */
-        Common::ReadOnlyProperty<DataExchange::ObjectVariantMapper> objectVariantMapper;
+        Stroika_ReadOnlyProperty (DataExchange::ObjectVariantMapper, objectVariantMapper, GetObjectVariantMapper_);
+
+    private:
+        using Type2MeasurementTypes_ = Mapping<type_index, MeasurementType>; // type2MeasurementTypes's type: Stroika_Property's T has no comma
 
     public:
         /**
@@ -170,7 +175,7 @@ namespace Stroika::Frameworks::SystemPerformance {
          *        this entry will have only one entry, but multiple types could be supported. This MAY not represent all
          *        measurement types supported by this instrument (that is some may not have a C++ struct equivalent)
          */
-        Common::ReadOnlyProperty<Mapping<type_index, MeasurementType>> type2MeasurementTypes;
+        Stroika_ReadOnlyProperty (Type2MeasurementTypes_, type2MeasurementTypes, GetType2MeasurementTypes_);
 
     public:
         /**
@@ -184,6 +189,14 @@ namespace Stroika::Frameworks::SystemPerformance {
         {
             return fInstrumentName_ <=> rhs.fInstrumentName_;
         }
+
+    private:
+        nonvirtual shared_ptr<ICaptureContext> GetContext_ () const;
+        nonvirtual void                        SetContext_ (const shared_ptr<ICaptureContext>& newContext);
+        nonvirtual InstrumentNameType          GetInstrumentName_ () const;
+        nonvirtual Set<MeasurementType> GetCapturedMeasurementTypes_ () const;
+        nonvirtual DataExchange::ObjectVariantMapper GetObjectVariantMapper_ () const;
+        nonvirtual Type2MeasurementTypes_            GetType2MeasurementTypes_ () const;
 
     private:
         InstrumentNameType                   fInstrumentName_;

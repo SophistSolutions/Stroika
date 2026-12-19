@@ -67,6 +67,8 @@ namespace Stroika::Frameworks::WebServer {
      *            and only allow modifications as needed.
      */
     class ConnectionManager {
+        Stroika_PropertyOwner (ConnectionManager);
+
     public:
         /**
          *  \brief ConnectionManager::Options specify things like default headers, caching policies, binding flags (not bindings), thread count
@@ -292,9 +294,8 @@ namespace Stroika::Frameworks::WebServer {
         nonvirtual ConnectionManager& operator= (const ConnectionManager&) = delete;
 
     private:
-#if qCompilerAndStdLib_lambdas_in_unevaluatedContext_warning_Buggy
-        // a named key extractor: g++ <= 14 gives the lambda's type internal linkage, and warns (-Wsubobject-linkage) of the
-        // field connections, whose type uses it
+        // a named key extractor: a lambda's type here has internal linkage on clang, MSVC and g++ before 15, and ConnectionStats_,
+        // whose type uses it, is called from other .cpp files (inline, by the connections property)
         struct StatsSocketID_ {
             auto operator() (const Connection::Stats& t) const
             {
@@ -302,11 +303,6 @@ namespace Stroika::Frameworks::WebServer {
             }
         };
         using My_Traits_ = Containers::KeyedCollectionSupport::DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle, StatsSocketID_>;
-#else
-        using My_Traits_ =
-            Containers::KeyedCollectionSupport::DefaultTraits<Connection::Stats, Socket::PlatformNativeHandle,
-                                                              decltype ([] (const Connection::Stats& t) { return t.fSocketID; })>;
-#endif
 
     public:
         using ConnectionStatsCollection = Containers::KeyedCollection<Connection::Stats, Socket::PlatformNativeHandle, My_Traits_>;
@@ -320,7 +316,7 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note ordering is  earlyInterceptors => beforeInterceptors => router => afterInterceptors;
          */
-        Common::Property<Sequence<Interceptor>> afterInterceptors;
+        Stroika_Property (Sequence<Interceptor>, afterInterceptors, GetAfterInterceptors_, SetAfterInterceptors_);
 
     public:
         /**
@@ -330,21 +326,21 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note ordering is  earlyInterceptors => beforeInterceptors => router => afterInterceptors;
          */
-        Common::Property<Sequence<Interceptor>> beforeInterceptors;
+        Stroika_Property (Sequence<Interceptor>, beforeInterceptors, GetBeforeInterceptors_, SetBeforeInterceptors_);
 
     public:
         /**
          *  \brief Return the socket addresses the webserver (connection manager) is listening on (to serve web content) - as
          *         bound: with the port the OS chose, where SocketAddress::kAnyPort was given (@see IO::Network::Listener::GetBindings).
          */
-        Common::ReadOnlyProperty<Traversal::Iterable<SocketAddress>> bindings;
+        Stroika_ReadOnlyProperty (Traversal::Iterable<SocketAddress>, bindings, GetBindings_);
 
     public:
         /**
          *  Each connection maybe active (currently engaged in the threadpool processing) or inactive (waited on via select/epoll).
          *  To see just summary statistics, use the statistics() property () of this class.
          */
-        Common::ReadOnlyProperty<ConnectionStatsCollection> connections;
+        Stroika_ReadOnlyProperty (ConnectionStatsCollection, connections, ConnectionStats_);
 
     public:
         /**
@@ -354,11 +350,11 @@ namespace Stroika::Frameworks::WebServer {
          *  Every interceptor can engage in fault handling (Interceptor::HandleFault); this is one place to say how faults are
          *  handled. It is among the early interceptors (@see earlyInterceptors).
          */
-        Common::Property<optional<Interceptor>> defaultFaultInterceptor;
+        Stroika_Property (optional<Interceptor>, defaultFaultInterceptor, GetDefaultFaultInterceptor_, SetDefaultFaultInterceptor_);
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d26 use defaultFaultInterceptor")]] Common::Property<optional<Interceptor>>& defaultErrorHandler{defaultFaultInterceptor};
+        [[deprecated ("Since Stroika v3.0d26 use defaultFaultInterceptor")]] decltype (defaultFaultInterceptor)& defaultErrorHandler{defaultFaultInterceptor};
 
     public:
         /**
@@ -372,13 +368,13 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note ordering is  earlyInterceptors => beforeInterceptors => router => afterInterceptors;
          */
-        Common::Property<Sequence<Interceptor>> earlyInterceptors;
+        Stroika_Property (Sequence<Interceptor>, earlyInterceptors, GetEarlyInterceptors_, SetEarlyInterceptors_);
 
     public:
         /**
          *  Returns the 'effective' options after applying defaults, not (generally) the original options.
          */
-        Common::ReadOnlyProperty<const Options&> options;
+        Stroika_ReadOnlyProperty (const Options&, options, GetOptions_);
 
     public:
         /**
@@ -477,10 +473,23 @@ namespace Stroika::Frameworks::WebServer {
          * 
          *  \note set options.fCollectStatistics = true to use this most effectively - some information maybe missing if this is not set.
          */
-        Common::ReadOnlyProperty<Statistics> statistics;
+        Stroika_ReadOnlyProperty (Statistics, statistics, ComputeStatistics_);
 
     private:
+        // can be expensive: consider caching, so recomputed at most every 30 seconds or so (controlled by an Options field)
         nonvirtual Statistics ComputeStatistics_ () const;
+
+    private:
+        nonvirtual Sequence<Interceptor> GetAfterInterceptors_ () const;
+        nonvirtual void                  SetAfterInterceptors_ (const Sequence<Interceptor>& newAfterInterceptors);
+        nonvirtual Sequence<Interceptor> GetBeforeInterceptors_ () const;
+        nonvirtual void                  SetBeforeInterceptors_ (const Sequence<Interceptor>& newBeforeInterceptors);
+        nonvirtual Traversal::Iterable<SocketAddress> GetBindings_ () const;
+        nonvirtual optional<Interceptor> GetDefaultFaultInterceptor_ () const;
+        nonvirtual void                  SetDefaultFaultInterceptor_ (const optional<Interceptor>& newDefaultFaultInterceptor);
+        nonvirtual Sequence<Interceptor> GetEarlyInterceptors_ () const;
+        nonvirtual void                  SetEarlyInterceptors_ (const Sequence<Interceptor>& newEarlyInterceptors);
+        nonvirtual const Options&        GetOptions_ () const;
 
     public:
         /**

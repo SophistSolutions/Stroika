@@ -41,74 +41,26 @@ using Debug::AssertExternallySynchronizedChecker;
 static_assert (not copyable<Request>); // ensure 'Satisfies Concepts' valid
 static_assert (movable<Request>);
 
-Request::Request ()
-    : httpVersion{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> String {
-                      const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::httpVersion);
-                      Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      return thisObj->fHTTPVersion_;
-                  },
-                  [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& versionOrVersionLabel) {
-                      Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::httpVersion);
-                      AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                      static const String                               kLabeled_10_{"HTTP/1.0"sv};
-                      static const String                               kLabeled_11_{"HTTP/1.1"sv};
-                      auto versionStringComparer = String::EqualsComparer{Characters::eCaseInsensitive};
-                      if (versionOrVersionLabel == kLabeled_11_ or versionOrVersionLabel == IO::Network::HTTP::Versions::kOnePointOne or
-                          versionStringComparer (versionOrVersionLabel, kLabeled_11_)) {
-                          thisObj->fHTTPVersion_ = IO::Network::HTTP::Versions::kOnePointOne;
-                      }
-                      else if (versionOrVersionLabel == kLabeled_10_ or versionOrVersionLabel == IO::Network::HTTP::Versions::kOnePointZero or
-                               versionStringComparer (versionOrVersionLabel, kLabeled_10_)) {
-                          thisObj->fHTTPVersion_ = IO::Network::HTTP::Versions::kOnePointZero;
-                      }
-                      else if (versionOrVersionLabel.StartsWith ("HTTP/"sv, Characters::eCaseInsensitive)) {
-                          thisObj->fHTTPVersion_ = versionOrVersionLabel.SubString (5);
-                      }
-                      else {
-                          thisObj->fHTTPVersion_ = versionOrVersionLabel;
-                      }
-                  }}
-    , httpMethod{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-                     const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::httpMethod);
-                     Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                     return thisObj->fMethod_;
-                 },
-                 [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& method) {
-                     Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::httpMethod);
-                     Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                     thisObj->fMethod_ = method;
-                 }}
-    , url{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-              const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::url);
-              Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              return thisObj->fURL_;
-          },
-          [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& url) {
-              Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::url);
-              Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-              thisObj->fURL_ = url;
-          }}
-    , headers{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> const IO::Network::HTTP::Headers& {
-        const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::headers);
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fHeaders_;
-    }}
-    , rwHeaders{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) -> IO::Network::HTTP::Headers& {
-                    Request* thisObj = const_cast<Request*> (qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::rwHeaders));
-                    AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized}; // not shared_lock cuz rw
-                    return thisObj->fHeaders_;
-                },
-                [qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] auto* property, const auto& newHeaders) {
-                    Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::rwHeaders);
-                    AssertExternallySynchronizedChecker::WriteContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-                    thisObj->fHeaders_ = newHeaders;
-                }}
-    , contentType{[qStroika_Foundation_Common_Property_ExtraCaptureStuff] ([[maybe_unused]] const auto* property) {
-        const Request* thisObj = qStroika_Foundation_Common_Property_OuterObjPtr (property, &Request::contentType);
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{thisObj->_fThisAssertExternallySynchronized};
-        return thisObj->fHeaders_.contentType ();
-    }}
+void Request::SetHTTPVersion_ (const String& versionOrVersionLabel)
 {
+    AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
+    static const String                               kLabeled_10_{"HTTP/1.0"sv};
+    static const String                               kLabeled_11_{"HTTP/1.1"sv};
+    auto                                              versionStringComparer = String::EqualsComparer{Characters::eCaseInsensitive};
+    if (versionOrVersionLabel == kLabeled_11_ or versionOrVersionLabel == IO::Network::HTTP::Versions::kOnePointOne or
+        versionStringComparer (versionOrVersionLabel, kLabeled_11_)) {
+        fHTTPVersion_ = IO::Network::HTTP::Versions::kOnePointOne;
+    }
+    else if (versionOrVersionLabel == kLabeled_10_ or versionOrVersionLabel == IO::Network::HTTP::Versions::kOnePointZero or
+             versionStringComparer (versionOrVersionLabel, kLabeled_10_)) {
+        fHTTPVersion_ = IO::Network::HTTP::Versions::kOnePointZero;
+    }
+    else if (versionOrVersionLabel.StartsWith ("HTTP/"sv, Characters::eCaseInsensitive)) {
+        fHTTPVersion_ = versionOrVersionLabel.SubString (5);
+    }
+    else {
+        fHTTPVersion_ = versionOrVersionLabel;
+    }
 }
 
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
