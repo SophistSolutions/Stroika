@@ -1,12 +1,200 @@
 /*
  * Copyright(c) Sophist Solutions, Inc. 1990-2026.  All rights reserved
  */
-#if !qStroika_Foundation_Common_Property_EmbedThisInProperties
-#include "Stroika/Foundation/Memory/ObjectFieldUtilities.h"
-#endif
 #include "Stroika/Foundation/Debug/Assertions.h"
 
+/// <summary>
+//////////////////////////// DEPRECATED BELOW.../////////////////////////////
+/// </summary>
+
+/*
+ *  DEPRECATED since Stroika v3.0d26, with the Common::Property family below - use Stroika_Property. A macro cannot be marked
+ *  [[deprecated]], so these just remain, until removed.
+ */
+#ifndef qStroika_Foundation_Common_Property_EmbedThisInProperties
+#if qCompilerAndStdLib_function_dependency_too_complex_Buggy
+#define qStroika_Foundation_Common_Property_EmbedThisInProperties 1
+#else
+#define qStroika_Foundation_Common_Property_EmbedThisInProperties 0
+#endif
+#endif
+
+#if qStroika_Foundation_Common_Property_EmbedThisInProperties
+#define qStroika_Foundation_Common_Property_ExtraCaptureStuff this
+#define qStroika_Foundation_Common_Property_OuterObjPtr(property, propertyPtrToMember) this
+#else
+#define qStroika_Foundation_Common_Property_ExtraCaptureStuff
+#define qStroika_Foundation_Common_Property_OuterObjPtr(property, propertyPtrToMember)                                                     \
+    Memory::GetObjectOwningField (property, propertyPtrToMember)
+#endif
+
 namespace Stroika::Foundation::Common {
+
+    DISABLE_COMPILER_MSC_WARNING_START (4996);
+    DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+
+    struct [[deprecated ("Since Stroika v3.0d26 use Stroika_Property")]] PropertyCommon {
+        template <typename TT>
+        static constexpr bool kIsMutableType = not is_const_v<remove_reference_t<TT>> and is_reference_v<TT>;
+
+        enum class PropertyChangedEventResultType {
+            eSilentlyCutOffProcessing,
+            eContinueProcessing,
+        };
+    };
+
+    template <typename T>
+    concept IPropertyMutatable = PropertyCommon::kIsMutableType<T>;
+
+    template <typename T>
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_ReadOnlyProperty")]] ReadOnlyProperty {
+    public:
+        using value_type = T;
+
+    public:
+        ReadOnlyProperty ()                        = delete;
+        ReadOnlyProperty (const ReadOnlyProperty&) = delete;
+        ReadOnlyProperty (ReadOnlyProperty&&)      = delete;
+        template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<const ReadOnlyProperty<T>*>) G>
+        constexpr ReadOnlyProperty (G getter)
+            qCompilerAndStdLib_RequiresNotMatchXXXDefined_2_BWA (requires (convertible_to<invoke_result_t<G, const ReadOnlyProperty<T>*>, T>));
+
+    public:
+        nonvirtual ReadOnlyProperty& operator= (const ReadOnlyProperty&)  = delete;
+        nonvirtual ReadOnlyProperty& operator= (const ReadOnlyProperty&&) = delete;
+
+    public:
+        nonvirtual T Get () const
+            requires (not IPropertyMutatable<T>);
+        nonvirtual T Get ()
+            requires (IPropertyMutatable<T>);
+
+    public:
+        nonvirtual operator const T () const
+            requires (not IPropertyMutatable<T>);
+        nonvirtual operator T ()
+            requires (IPropertyMutatable<T>);
+
+    public:
+        nonvirtual const T operator() () const
+            requires (not IPropertyMutatable<T>);
+        nonvirtual T operator() ()
+            requires (IPropertyMutatable<T>);
+
+    private:
+        const function<T (const ReadOnlyProperty*)> fGetter_;
+    };
+
+    template <typename T>
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_Property")]] WriteOnlyProperty {
+    public:
+        using value_type = T;
+
+    public:
+        WriteOnlyProperty ()                         = delete;
+        WriteOnlyProperty (const WriteOnlyProperty&) = delete;
+        WriteOnlyProperty (WriteOnlyProperty&&)      = delete;
+
+        template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<WriteOnlyProperty<T>*, T>) S>
+        constexpr WriteOnlyProperty (S setter);
+
+    public:
+        nonvirtual WriteOnlyProperty& operator= (ArgByValueType<T> value);
+        nonvirtual WriteOnlyProperty& operator= (const WriteOnlyProperty&)  = delete;
+        nonvirtual WriteOnlyProperty& operator= (const WriteOnlyProperty&&) = delete;
+
+    public:
+        nonvirtual void Set (ArgByValueType<T> value);
+
+    public:
+        nonvirtual void operator() (ArgByValueType<T> value);
+
+    private:
+        const function<void (WriteOnlyProperty*, ArgByValueType<T>)> fSetter_;
+    };
+
+    template <typename T>
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_Property")]] Property : public ReadOnlyProperty<T>,
+                                                                                   public WriteOnlyProperty<remove_cvref_t<T>> {
+    public:
+        using base_value_type    = T;
+        using decayed_value_type = remove_cvref_t<T>;
+
+    public:
+        Property ()                = delete;
+        Property (const Property&) = delete;
+        Property (Property&&)      = delete;
+        template <invocable<const ReadOnlyProperty<T>*> G, invocable<WriteOnlyProperty<remove_cvref_t<T>>*, remove_cvref_t<T>> S>
+        Property (G getter, S setter)
+            requires (convertible_to<invoke_result_t<G, const ReadOnlyProperty<T>*>, T>);
+
+    public:
+        nonvirtual Property& operator= (ArgByValueType<decayed_value_type> value);
+        nonvirtual Property& operator= (const Property& value);
+        nonvirtual Property& operator= (const Property&&) = delete;
+
+    public:
+        template <typename TT>
+        nonvirtual bool operator== (const TT& rhs) const;
+
+    public:
+        using ReadOnlyProperty<T>::operator();
+        using ReadOnlyProperty<T>::Get;
+
+    public:
+        using WriteOnlyProperty<decayed_value_type>::Set;
+        using WriteOnlyProperty<decayed_value_type>::operator();
+    };
+
+    template <typename T>
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_Property: its SETTER can do what a PropertyChangedEventHandler did")]]
+    ExtendableProperty : public Property<T> {
+    public:
+        using typename Property<T>::decayed_value_type;
+        using typename Property<T>::base_value_type;
+
+    public:
+        ExtendableProperty ()                          = delete;
+        ExtendableProperty (const ExtendableProperty&) = delete;
+        ExtendableProperty (ExtendableProperty&&)      = delete;
+        template <qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<const ExtendableProperty<T>*>) G,
+                  qCompilerAndStdLib_RequiresNotMatchXXXDefined_1_BWA (invocable<ExtendableProperty<T>*, remove_cvref_t<T>>) S>
+        ExtendableProperty (G getter, S setter)
+            qCompilerAndStdLib_RequiresNotMatchXXXDefined_2_BWA (requires (convertible_to<invoke_result_t<G, const ExtendableProperty<T>*>, T>));
+
+    public:
+        nonvirtual ExtendableProperty& operator= (ArgByValueType<T> value);
+        nonvirtual ExtendableProperty& operator= (const ExtendableProperty& value);
+        nonvirtual ExtendableProperty& operator= (const ExtendableProperty&&) = delete;
+
+    public:
+        struct PropertyChangedEvent {
+            decayed_value_type fPreviousValue;
+            decayed_value_type fNewValue;
+        };
+
+    public:
+        using PropertyChangedEventHandler = function<PropertyCommon::PropertyChangedEventResultType (const PropertyChangedEvent&)>;
+
+    public:
+        using PropertyReadEventHandlerArgAndReturnValue_ = conditional_t<is_reference_v<base_value_type>, decayed_value_type*, base_value_type>;
+
+    public:
+        using PropertyReadEventHandler = function<PropertyReadEventHandlerArgAndReturnValue_ (const PropertyReadEventHandlerArgAndReturnValue_&)>;
+
+    public:
+        ReadOnlyProperty<const std::forward_list<PropertyReadEventHandler>&> propertyReadHandlers;
+        Property<forward_list<PropertyReadEventHandler>&>                    rwPropertyReadHandlers;
+
+    public:
+        ReadOnlyProperty<const std::forward_list<PropertyChangedEventHandler>&> propertyChangedHandlers;
+        Property<forward_list<PropertyChangedEventHandler>&>                    rwPropertyChangedHandlers;
+
+    private:
+        forward_list<PropertyReadEventHandler>    fPropertyReadHandlers_;
+        forward_list<PropertyChangedEventHandler> fPropertyChangedHandlers_;
+    };
 
     /*
      ********************************************************************************
@@ -213,16 +401,11 @@ namespace Stroika::Foundation::Common {
         return *this;
     }
 
-}
-
-/*
- ********************************************************************************
- ******************************** DEPRECATED ************************************
- ********************************************************************************
- *
- *  Kept only so code written for older Stroika versions keeps compiling - each says what replaces it.
- */
-namespace Stroika::Foundation::Common {
     template <typename T>
     using ConstantProperty [[deprecated ("Since Stroika v3.0d16 use Execution::LazyInitialized")]] = Execution::LazyInitialized<T>;
+
+    DISABLE_COMPILER_MSC_WARNING_END (4996);
+    DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+
 }

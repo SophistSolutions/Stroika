@@ -149,7 +149,11 @@ namespace Stroika::Frameworks::SystemPerformance {
          *  Read this anytime (for example if you don't want to bother with callbacks or if
          *  some other process needs to query the latest values from the instrument measurers.
          */
-        Stroika_ReadOnlyProperty (MeasurementSet, pMostRecentMeasurements, GetMostRecentMeasurements_);
+        Stroika_ReadOnlyProperty (MeasurementSet, mostRecentMeasurements, GetMostRecentMeasurements_);
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d26 use mostRecentMeasurements")]] decltype (mostRecentMeasurements)& pMostRecentMeasurements{mostRecentMeasurements};
 
     public:
         /**

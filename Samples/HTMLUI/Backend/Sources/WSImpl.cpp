@@ -243,7 +243,7 @@ About WSImpl::about_GET () const
 #endif
     }};
     auto now = DateTime::Now ();
-    auto measurements = fRep_->fMyCapturer.pMostRecentMeasurements (); // capture results on a regular cadence with MyCapturer, and just report the latest stats
+    auto measurements = fRep_->fMyCapturer.mostRecentMeasurements (); // capture results on a regular cadence with MyCapturer, and just report the latest stats
 
     CurrentMachine machineInfo = [this, now, &measurements] () {
         CurrentMachine    result;

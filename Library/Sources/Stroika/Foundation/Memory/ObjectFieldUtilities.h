@@ -61,11 +61,15 @@ namespace Stroika::Foundation::Memory {
      *  \par Example Usage
      *      \code
      *          struct Header {
-     *              ReadOnlyProperty<int> p {[] (const auto* property) {
-     *                  const Header* h = GetObjectOwningField(property, &Header::p);
-     *                  // This should recover the pointer to the object Header from the pointer to its field 'p';
-     *              }};
+     *              struct Part {
+     *                  const Header* Owner () const
+     *                  {
+     *                      return GetObjectOwningField (this, &Header::part);  // the Header this Part is the field 'part' of
+     *                  }
+     *              } part;
+     *          };
      *      \endcode
+     *      Stroika_Property (Common/Property.h) finds the object it belongs to this way.
      * 
      *  \note - for this to work - OUTER_OBJECT (in the above example: Header) must be of standard_layout type according
      *        to c++ standard, but I'm not sure what todo otherwise, it it seems to work otherwise.

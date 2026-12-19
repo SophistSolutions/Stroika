@@ -22,6 +22,10 @@ using namespace Stroika::Frameworks::SystemPerformance;
  ********************************************************************************
  */
 
+// initializes the deprecated pMostRecentMeasurements
+DISABLE_COMPILER_MSC_WARNING_START (4996);
+DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 Capturer::Capturer ()
 {
     Require (Debug::AppearsDuringMainLifetime ());
@@ -52,6 +56,9 @@ Capturer::Capturer (const CaptureSet& cs)
 {
     AddCaptureSet (cs);
 }
+DISABLE_COMPILER_MSC_WARNING_END (4996);
+DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
 
 auto Capturer::AddMeasurementsCallback (const NewMeasurementsCallbackType& cb) -> MeasurementsCallbackID
 {

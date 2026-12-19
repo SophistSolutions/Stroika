@@ -158,7 +158,7 @@ namespace {
         unsigned int           pass{};
         cout << "Printing most recent measurements (in loop):" << endl;
         while (Time::GetTickCount () < doneAt) {
-            auto measurements = capturer.pMostRecentMeasurements (); // capture results on a regular cadence with MyCapturer, and just report the latest stats
+            auto measurements = capturer.mostRecentMeasurements (); // capture results on a regular cadence with MyCapturer, and just report the latest stats
             DateTime now = DateTime::Now ();
 
             optional<double> runQLength;
