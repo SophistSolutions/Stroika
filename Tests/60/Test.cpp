@@ -101,12 +101,12 @@ namespace {
                        Route{HTTP::MethodsRegEx::kPost, "SetAppState2"_RegEx, [this] (Message& message) { SetAppState2_ (message); }},
                        Route{"FRED"_RegEx,
                              [] (Request&, Response& response) {
-                                 response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                                  response.write ("FRED");
                              }},
                        Route{"TEST"_RegEx,
                              [] (Request&, Response& response) {
-                                 response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                                 response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                                  response.write (TestDeflateEnc1_::kDecoded);
                              }}}
             , fConnectionMgr_{SocketAddresses (InternetAddresses_Any (), portNumber), kRoutes_}
@@ -122,9 +122,9 @@ namespace {
             //            response.rwHeaders ().transferEncoding = HTTP::TransferEncoding::kChunked;
             //      }
             if (fUseTransferEncoding_) {
-                response.rwHeaders ().transferEncoding (*fUseTransferEncoding_);
+                response.rwHeaders ().transferEncoding = *fUseTransferEncoding_;
             }
-            response.contentType (DataExchange::InternetMediaTypes::kHTML);
+            response.contentType = DataExchange::InternetMediaTypes::kHTML;
             response.writeln ("<html><body>"sv);
             response.writeln ("<p>Hi Mom</p>"sv);
             response.writeln ("<ul>"sv);
@@ -139,16 +139,16 @@ namespace {
         static void TestOptionalTransferChunking_ (Request& request, Response& response)
         {
             if (request.url ().LookupQueryArg ("useChunked"sv) == "true"sv) {
-                response.automaticTransferChunkSize (25);
+                response.automaticTransferChunkSize = 25;
             }
             else if (request.url ().LookupQueryArg ("useChunked"sv) == "false"sv) {
-                response.automaticTransferChunkSize (Response::kNoChunkedTransfer);
+                response.automaticTransferChunkSize = Response::kNoChunkedTransfer;
             }
             else {
                 // default behavior...
             }
             DbgTrace ("response.automaticTransferChunkSize={}"_f, response.automaticTransferChunkSize ());
-            response.contentType (DataExchange::InternetMediaTypes::kHTML);
+            response.contentType = DataExchange::InternetMediaTypes::kHTML;
             response.writeln ("<html><body>"sv);
             response.writeln ("<p>Hi Mom</p>"sv);
             response.writeln ("<ul>"sv);
@@ -163,23 +163,23 @@ namespace {
         void SetAppState_ (Message& message)
         {
             if (fUseTransferEncoding_) {
-                message.rwResponse ().rwHeaders ().transferEncoding (*fUseTransferEncoding_);
+                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
             }
-            message.rwResponse ().contentType (DataExchange::InternetMediaTypes::kHTML);
-            String argsAsString = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
+            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kHTML;
+            String argsAsString               = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
             message.rwResponse ().writeln ("<html><body><p>Hi SetAppState ("sv + argsAsString + ")</p></body></html>");
         }
         void SetAppState2_ (Message& message)
         {
             if (fUseTransferEncoding_) {
-                message.rwResponse ().rwHeaders ().transferEncoding (*fUseTransferEncoding_);
+                message.rwResponse ().rwHeaders ().transferEncoding = *fUseTransferEncoding_;
             }
-            message.rwResponse ().contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
-            String argsAsString = DataExchange::Variant::JSON::Reader{}
-                                      .Read (message.rwRequest ().GetBody ())
-                                      .As<Mapping<String, DataExchange::VariantValue>> ()
-                                      .LookupChecked ("AppState", Execution::Exception<runtime_error>{"oops"})
-                                      .As<String> ();
+            message.rwResponse ().contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            String argsAsString               = DataExchange::Variant::JSON::Reader{}
+                                                    .Read (message.rwRequest ().GetBody ())
+                                                    .As<Mapping<String, DataExchange::VariantValue>> ()
+                                                    .LookupChecked ("AppState", Execution::Exception<runtime_error>{"oops"})
+                                                    .As<String> ();
             message.rwResponse ().write (argsAsString);
         }
     };
@@ -353,7 +353,7 @@ namespace {
         return c.Send (r);
     }
     const Route kFRED_{"FRED"_RegEx, [] (Request&, Response& response) {
-                           response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                            response.write ("FRED");
                        }};
 
@@ -366,7 +366,7 @@ namespace {
     {
         TraceContextBumper ctx{"Router_HandledFlag_"};
         auto               writeText = [] (Response& response, const String& text) {
-            response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
             response.write (text);
         };
         ConnectionManager server{
@@ -499,7 +499,7 @@ namespace {
                                                        [&] (Request&, Response& response) {
                                                            handlerEntered.Set ();
                                                            releaseHandlers.Wait ();
-                                                           response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                                                            response.write ("done"sv);
                                                        }}},
                                  ConnectionManager::Options{.fMaxConcurrentlyHandledConnections = 1}};
@@ -777,7 +777,7 @@ namespace {
             response.rwHeaders ().Add ("Set-Cookie"sv, "session=new"sv);
             response.rwHeaders ().Add ("WWW-Authenticate"sv, "Negotiate"sv);
             response.rwHeaders ().Add ("WWW-Authenticate"sv, "NTLM"sv);
-            response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
             response.write ("FRED");
         };
         ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"ordered"_RegEx, addHeaders}}};
@@ -797,7 +797,7 @@ namespace {
     {
         TraceContextBumper ctx{"RequestHeadersInOrderAdded_"};
         auto               echo = [] (Request& request, Response& response) {
-            response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
             response.write (String::Join (request.headers ().LookupAll ("X-Repeated"sv)));
         };
         ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"echo"_RegEx, echo}}};
@@ -1089,7 +1089,7 @@ namespace {
             ConnectionManager                                server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
                                                                     Sequence<Route>{Route{"body"_RegEx,
                                                                                           [=] (Request&, Response& response) {
-                                                               response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                                                               response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                                                                const string body (bodyLength, 'x');
                                                                response.write (as_bytes (span{body}));
                                                                                           }}},
@@ -1115,7 +1115,7 @@ namespace {
         TraceContextBumper ctx{"SendTimeComputedHeaders_"};
         ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
                                   Sequence<Route>{Route{"body"_RegEx, [] (Request&, Response& response) {
-                                                           response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                                                           response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                                                            response.write ("hello"sv);
                                                         }}}};
         auto               get = [] (const string& extraHeaders) {
@@ -1395,7 +1395,7 @@ namespace {
         TraceContextBumper ctx{"Response_EndWhenClientGone_"};
         Response           response{IO::Network::ConnectionOrientedStreamSocket::New (IO::Network::SocketAddress::INET),
                                     Streams::OutputStream::Ptr<byte>{MakeSharedPtr<ClientGoneStream_> ()}};
-        response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+        response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
         response.write ("a small body"_k);
         EXPECT_ANY_THROW (response.End ());
         EXPECT_TRUE (response.responseCompleted ());
@@ -1462,11 +1462,11 @@ namespace {
             if (handlerRan != nullptr) {
                 *handlerRan = true;
             }
-            response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
             response.write (request.GetBody ().As<string> ());
         };
         auto echoJSON = [] (Request& request, Response& response) {
-            response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
             response.write (request.GetBodyVariantValue ().As<Mapping<String, VariantValue>> ().LookupValue ("name"sv).As<String> ());
         };
         return Sequence<Route>{Route{HTTP::MethodsRegEx::kPost, "echo"_RegEx, echo}, Route{HTTP::MethodsRegEx::kPost, "echojson"_RegEx, echoJSON}};

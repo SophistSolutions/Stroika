@@ -29,7 +29,7 @@ optional<InternetMediaType> Request::GetContentType () const
 
 void Request::SetContentType (const optional<InternetMediaType>& ct)
 {
-    fOverrideHeaders.contentType (ct);
+    fOverrideHeaders.contentType = ct;
 }
 
 TypedBLOB Request::GetTypedBLOB () const

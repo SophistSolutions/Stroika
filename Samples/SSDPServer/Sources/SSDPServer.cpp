@@ -109,8 +109,8 @@ namespace {
                 light.Set (form == "switch=on"sv);
             }
         }
-        Response& response = m.rwResponse ();
-        response.contentType (DataExchange::InternetMediaTypes::kHTML);
+        Response& response   = m.rwResponse ();
+        response.contentType = DataExchange::InternetMediaTypes::kHTML;
         response.write ("<!DOCTYPE html>\r\n<html><head><title>Stroika sample light</title></head><body><h1>Stroika sample light</h1>"
                         "<p>The light is <b>{}</b>.</p><form method=\"post\"><button name=\"switch\" value=\"on\">On</button> "
                         "<button name=\"switch\" value=\"off\">Off</button></form></body></html>\r\n"_f(String{light.fOn ? "on"sv : "off"sv}));
@@ -119,7 +119,7 @@ namespace {
     struct DeviceWebServer_ : WebServer::ConnectionManager {
         static inline const HTTP::Headers kDefaultResponseHeaders_{[] () {
             HTTP::Headers h;
-            h.server ("stroika-ssdp-server-demo"sv);
+            h.server = "stroika-ssdp-server-demo"sv;
             return h;
         }()};
         // the device description dd - at /, the LOCATION SSDP advertises - its service's description, actions and eventing, and its
@@ -129,14 +129,14 @@ namespace {
                                 Sequence<Route>{
                                     Route{""_RegEx,
                                           [dd] (Message& m) {
-                                              Response& response = m.rwResponse ();
-                                              response.contentType (kUPnPXML_);
+                                              Response& response   = m.rwResponse ();
+                                              response.contentType = kUPnPXML_;
                                               response.write (Stroika::Frameworks::UPnP::Serialize (dd));
                                           }},
                                     Route{"SwitchPower/description.xml"_RegEx,
                                           [] (Message& m) {
-                                              Response& response = m.rwResponse ();
-                                              response.contentType (kUPnPXML_);
+                                              Response& response   = m.rwResponse ();
+                                              response.contentType = kUPnPXML_;
                                               response.write (Stroika::Frameworks::UPnP::Serialize (kSwitchPowerDescription_));
                                           }},
                                     Route{HTTP::MethodsRegEx::kPost, "SwitchPower/control"_RegEx,

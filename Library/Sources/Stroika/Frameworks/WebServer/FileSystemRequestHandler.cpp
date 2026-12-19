@@ -78,7 +78,7 @@ namespace {
                     Response&              response = m.rwResponse ();
                     InputStream::Ptr<byte> in{FileInputStream::New (fn)};
                     if (optional<InternetMediaType> oMediaType = InternetMediaTypeRegistry::sThe.GetAssociatedContentType (fn.extension ())) {
-                        response.contentType (*oMediaType);
+                        response.contentType = *oMediaType;
                         if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                             DbgTrace ("content-type: {}"_f, *oMediaType);
                         }
@@ -102,7 +102,7 @@ namespace {
         {
             for (const auto& i : fCacheControlSettings) {
                 if (urlRelPath.Matches (i.first)) {
-                    r.rwHeaders ().cacheControl (i.second);
+                    r.rwHeaders ().cacheControl = i.second;
                     break; // just apply first
                 }
             }

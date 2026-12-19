@@ -42,8 +42,8 @@ struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
                     response.Abort ();
                 }
                 else {
-                    response.statusAndOverrideReason (make_tuple (ee.GetStatus (), ee.GetReason ()));
-                    response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                    response.statusAndOverrideReason = make_tuple (ee.GetStatus (), ee.GetReason ());
+                    response.contentType             = DataExchange::InternetMediaTypes::kText_PLAIN;
                     response.writeln (Characters::ToString (ee));
                 }
             }
@@ -53,8 +53,8 @@ struct DefaultFaultInterceptor::Rep_ : Interceptor::_IRep {
                     response.Abort ();
                 }
                 else {
-                    response.status (IO::Network::HTTP::StatusCodes::kInternalError);
-                    response.contentType (DataExchange::InternetMediaTypes::kText_PLAIN);
+                    response.status      = IO::Network::HTTP::StatusCodes::kInternalError;
+                    response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
                     if (fExceptionText_ == eShowSensitiveData) {
                         response.writeln (Characters::ToString (e));
                     }

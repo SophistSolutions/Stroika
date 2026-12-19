@@ -132,13 +132,13 @@ namespace {
         {
             {
                 IO::Network::HTTP::Headers h;
-                h.contentLength (3);
+                h.contentLength        = 3;
                 const auto kReference_ = Mapping<String, String>{{"Content-Length", "3"}};
                 EXPECT_TRUE ((h.As<Mapping<String, String>> () == kReference_));
             }
             {
                 IO::Network::HTTP::Headers h;
-                h.ETag (ETag{"1-2-3-4"});
+                h.ETag                 = ETag{"1-2-3-4"};
                 const auto kReference_ = Mapping<String, String>{{"ETag", "\"1-2-3-4\""}};
                 EXPECT_TRUE ((h.As<Mapping<String, String>> () == kReference_));
                 h = IO::Network::HTTP::Headers{kReference_};
@@ -146,8 +146,8 @@ namespace {
             }
             {
                 IO::Network::HTTP::Headers h;
-                h.contentLength (3);
-                h.cacheControl (CacheControl{CacheControl::eNoCache});
+                h.contentLength        = 3;
+                h.cacheControl         = CacheControl{CacheControl::eNoCache};
                 const auto kReference_ = Mapping<String, String>{{"Cache-Control", "no-cache"}, {"Content-Length", "3"}};
                 EXPECT_TRUE ((h.As<Mapping<String, String>> () == kReference_));
             }
@@ -169,18 +169,18 @@ namespace {
                 const String   kTest3_ = "Sun Nov  6 08:49:37 1994";
                 EXPECT_TRUE (h1.date () == nullopt);
                 EXPECT_TRUE (h1.LookupOne (HTTP::HeaderName::kDate) == nullopt);
-                h1.date (kReferenceTest_);
+                h1.date = kReferenceTest_;
                 EXPECT_TRUE (h1.date () == kReferenceTest_);
                 EXPECT_TRUE (h1.LookupOne (HTTP::HeaderName::kDate) == kTest1_);
                 IO::Network::HTTP::Headers h2 = h1;
                 EXPECT_TRUE (h2.date () == kReferenceTest_);
                 EXPECT_TRUE (h2.LookupOne (HTTP::HeaderName::kDate) == kTest1_);
                 // now check older formats still work
-                h2.date (nullopt);
+                h2.date = nullopt;
                 h2.Set (HTTP::HeaderName::kDate, kTest2_);
                 EXPECT_TRUE (h2.date () == kReferenceTest_);
                 EXPECT_TRUE (h2.LookupOne (HTTP::HeaderName::kDate) == kTest1_);
-                h2.date (nullopt);
+                h2.date = nullopt;
                 h2.Set (HTTP::HeaderName::kDate, kTest3_);
                 EXPECT_TRUE (h2.date () == kReferenceTest_);
                 EXPECT_TRUE (h2.LookupOne (HTTP::HeaderName::kDate) == kTest1_);
@@ -188,9 +188,9 @@ namespace {
             {
                 IO::Network::HTTP::Headers h1;
                 ETag                       etag = ETag{"1-2-3-4"};
-                h1.ETag (etag);
+                h1.ETag                         = etag;
                 IO::Network::HTTP::Headers h2;
-                h2.ifNoneMatch (IfNoneMatch{{etag}});
+                h2.ifNoneMatch = IfNoneMatch{{etag}};
                 EXPECT_TRUE (h1 != h2);
                 EXPECT_TRUE (h2.ifNoneMatch ().value ().fETags.Contains (etag));
             }
@@ -356,7 +356,7 @@ namespace {
         KeepAlive written{.fMessages = 100, .fTimeout = 5s};
         EXPECT_EQ (written.AsValue (), "timeout=5, max=100"sv);
         Headers h;
-        h.keepAlive (written);
+        h.keepAlive = written;
         EXPECT_EQ (h.LookupOne (String{HeaderName::kKeepAlive}), "timeout=5, max=100"sv);
     }
 

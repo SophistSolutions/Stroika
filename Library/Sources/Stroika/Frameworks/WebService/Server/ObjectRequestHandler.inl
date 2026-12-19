@@ -142,7 +142,7 @@ namespace Stroika::Frameworks::WebService::Server::ObjectRequestHandler {
         // note maybe_unused on request wrong but tmphack to quiet til we check accept headers
         if (not response.contentType ().has_value ()) {
             // @todo check accept headers for the default...
-            response.contentType (fOptions_.fDefaultResultMediaType.value_or (InternetMediaTypes::kJSON));
+            response.contentType = fOptions_.fDefaultResultMediaType.value_or (InternetMediaTypes::kJSON);
         }
         auto ct = Memory::ValueOf (response.contentType ());
 
@@ -171,7 +171,7 @@ namespace Stroika::Frameworks::WebService::Server::ObjectRequestHandler {
     {
         // @todo maybe respect accept headers - to a degree?
         using namespace DataExchange;
-        response.contentType (fOptions_.fDefaultResultMediaType.value_or (InternetMediaTypes::kText_PLAIN));
+        response.contentType = fOptions_.fDefaultResultMediaType.value_or (InternetMediaTypes::kText_PLAIN);
         if constexpr (Characters::IConvertibleToString<RT>) {
             response.write (r);
         }

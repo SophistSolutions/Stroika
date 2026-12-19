@@ -199,7 +199,7 @@ Sequence<DataExchange::VariantValue> Server::VariantValue::OrderParamValues (con
 void Server::VariantValue::WriteResponse (Response& response, const WebServiceMethodDescription& webServiceDescription, const Memory::BLOB& responseValue)
 {
     if (webServiceDescription.fResponseType) {
-        response.contentType (*webServiceDescription.fResponseType);
+        response.contentType = *webServiceDescription.fResponseType;
         response.write (responseValue);
     }
     else {
@@ -217,11 +217,11 @@ void Server::VariantValue::WriteResponse (Response& response, const WebServiceMe
               webServiceDescription.fResponseType == DataExchange::InternetMediaTypes::kText_PLAIN)); // all we support for now
     if (webServiceDescription.fResponseType) {
         if (registry.IsA (InternetMediaTypes::kJSON, *webServiceDescription.fResponseType)) {
-            response.contentType (*webServiceDescription.fResponseType);
+            response.contentType = *webServiceDescription.fResponseType;
             response.write (kJSONWriter_.WriteAsBLOB (responseValue));
         }
         else if (registry.IsA (InternetMediaTypes::Wildcards::kText, *webServiceDescription.fResponseType)) {
-            response.contentType (*webServiceDescription.fResponseType);
+            response.contentType = *webServiceDescription.fResponseType;
             response.write (kJSONWriter_.WriteAsBLOB (responseValue));
         }
         else {

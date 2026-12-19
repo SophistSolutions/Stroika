@@ -46,7 +46,7 @@ using namespace StroikaSample::WebServices;
 namespace {
     const Headers kDefaultResponseHeaders_{[] () {
         Headers h;
-        h.server ("Stroika-Sample-WebServices/"_k + AppVersion::kVersion.AsMajorMinorString ());
+        h.server = "Stroika-Sample-WebServices/"_k + AppVersion::kVersion.AsMajorMinorString ();
         return h;
     }()};
 }
@@ -86,7 +86,7 @@ public:
               Route{"FRED"_RegEx,
                     [] (Request&, Response& response) {
                         response.write ("FRED");
-                        response.contentType (InternetMediaTypes::kText_PLAIN);
+                        response.contentType = InternetMediaTypes::kText_PLAIN;
                     }},
 
               /*
@@ -187,7 +187,7 @@ public:
     {
         String argsAsString = Streams::BinaryToText::Reader::New (message.rwRequest ().GetBody ()).ReadAll ();
         message.rwResponse ().writeln ("<html><body><p>Hi SetAppState ("sv + argsAsString + ")</p></body></html>"sv);
-        message.rwResponse ().contentType (InternetMediaTypes::kHTML);
+        message.rwResponse ().contentType = InternetMediaTypes::kHTML;
     }
 };
 

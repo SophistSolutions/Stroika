@@ -74,7 +74,7 @@ const String WebService::Server::DocsOptions::kDefaultCSSSection =
 
 void WebService::Server::WriteDocsPage (Response& response, const Sequence<WebServiceMethodDescription>& operations, const DocsOptions& docsOptions)
 {
-    response.contentType (DataExchange::InternetMediaTypes::kHTML);
+    response.contentType = DataExchange::InternetMediaTypes::kHTML;
     response.writeln ("<html>"sv);
     response.writeln ("<style type=\"text/css\">"sv);
     response.writeln (docsOptions.fCSSSection);

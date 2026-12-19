@@ -25,7 +25,7 @@ builtin - as part of your application.
     struct WebServerForDeviceDescription_ : WebServer::ConnectionManager {
         static inline const HTTP::Headers kDefaultResponseHeaders_{[] () {
             HTTP::Headers h;
-            h.server ("stroika-ssdp-server-demo"sv);
+            h.server = "stroika-ssdp-server-demo"sv;
             return h;
         }()};
         WebServerForDeviceDescription_ (uint16_t webServerPortNumber, const DeviceDescription& dd)
@@ -33,8 +33,8 @@ builtin - as part of your application.
                                 Sequence<Route>{
                                     Route{""_RegEx,
                                           [dd] (Message& m) {
-                                              Response& response = m.rwResponse ();
-                                              response.contentType (DataExchange::InternetMediaTypes::kXML);
+                                              Response& response   = m.rwResponse ();
+                                              response.contentType = DataExchange::InternetMediaTypes::kXML;
                                               response.write (Stroika::Frameworks::UPnP::Serialize (dd));
                                           }},
                                 },

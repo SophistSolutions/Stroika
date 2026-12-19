@@ -194,13 +194,13 @@ void Publisher::HandleRequest (WebServer::Message& m)
     };
     const String method = request.httpMethod ();
     if (sid and (nt or callback)) {
-        response.status (kBadRequest); // a SID says which subscription; NT and CALLBACK make a new one
+        response.status = kBadRequest; // a SID says which subscription; NT and CALLBACK make a new one
         return;
     }
     if (method == "SUBSCRIBE"sv and not sid) {
         Sequence<URI> callbacks = callback ? CallbackURLs_ (*callback) : Sequence<URI>{};
         if (nt != "upnp:event"sv or callbacks.empty ()) {
-            response.status (kPreconditionFailed);
+            response.status = kPreconditionFailed;
             return;
         }
         const String                newSID  = "uuid:" + Common::GUID::GenerateNew ().As<String> ();
@@ -230,7 +230,7 @@ void Publisher::HandleRequest (WebServer::Message& m)
         Rep_::DropExpired_ (&subscriptions.rwref ());
         optional<Rep_::Subscription_> s = subscriptions->Lookup (*sid);
         if (not s) {
-            response.status (kPreconditionFailed);
+            response.status = kPreconditionFailed;
             return;
         }
         const Time::DurationSeconds timeout = fRep_->Grant_ (request.headers ().LookupOne ("TIMEOUT"sv));
@@ -242,11 +242,11 @@ void Publisher::HandleRequest (WebServer::Message& m)
         auto subscriptions = fRep_->fSubscriptions_.rwget ();
         Rep_::DropExpired_ (&subscriptions.rwref ());
         if (not sid or not subscriptions->RemoveIf (*sid)) {
-            response.status (kPreconditionFailed);
+            response.status = kPreconditionFailed;
         }
     }
     else {
-        response.status (HTTP::StatusCodes::kMethodNotAllowed);
+        response.status = HTTP::StatusCodes::kMethodNotAllowed;
     }
 }
 
