@@ -309,9 +309,10 @@ done
 echo >>$TEST_OUT_FILE 2>&1
 echo >>$TEST_OUT_FILE 2>&1
 if [ $CLOBBER_FIRST -ne 0 ] ; then
-  	echo "Make clobber"
+  	echo -n "Make clobber..."
   	echo "Make clobber" >>$TEST_OUT_FILE 2>&1
   	make clobber >>$TEST_OUT_FILE 2>&1
+  	echo "done"
 else
 	echo "Skipping Clobber"
 	echo "Skipping Clobber" >>$TEST_OUT_FILE 2>&1
@@ -457,7 +458,10 @@ if [ $INCLUDE_RASPBERRYPI_TESTS -eq 1 ]; then
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 else
-	echo  "Run-Tests raspberrypi remote...SKIPPED"
+	# testing a raspberrypi remote does not apply on Windows, so say nothing there
+	if ! Build/Scripts/HostOSMatches Windows ; then
+		echo  "Run-Tests raspberrypi remote...SKIPPED"
+	fi
 	echo "$PREFIX_OUT_LABEL" "Run-Tests raspberrypi remote...SKIPPED" >>$TEST_OUT_FILE 2>&1
 fi
 echo "</Run-Tests-REMOTE>" >>$TEST_OUT_FILE 2>&1
@@ -533,7 +537,8 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		[[ "$1" != *--pem* ]] || [ "`Build/Scripts/GetConfigurationParameter $2 qFeatureFlag_OpenSSL`" != "no" ]
 	}
 
-	echo "Running SAMPLE_APP basic tests..."
+	echo -n "Running SAMPLE_APP basic tests..."
+	STAGE_BASIC_STARTAT_INT=$(date +%s)
 	echo >>$TEST_OUT_FILE 2>&1
 	echo >>$TEST_OUT_FILE 2>&1
 	echo "<Running SAMPLE_APP basic tests>" >>$TEST_OUT_FILE 2>&1
@@ -571,8 +576,10 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 			done;
 		done; 
 	echo "</Running SAMPLE_APP basic tests>" >>$TEST_OUT_FILE 2>&1
+	echo "done (in $(($(( $(date +%s) - $STAGE_BASIC_STARTAT_INT )) / 60)) minutes)"
 
-	echo "Running SAMPLE_APP HTTPS test (Samples/WebServer --pem, verified by curl)..."
+	echo -n "Running SAMPLE_APP HTTPS test (Samples/WebServer --pem, verified by curl)..."
+	STAGE_HTTPS_STARTAT_INT=$(date +%s)
 	echo >>$TEST_OUT_FILE 2>&1
 	echo >>$TEST_OUT_FILE 2>&1
 	echo "<HTTPS SAMPLE_APP test>" >>$TEST_OUT_FILE 2>&1
@@ -592,8 +599,9 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 				echo -n "  $PREFIX_OUT_LABEL" "$EXE_RUN_, then $CURL_RUN_..." >>$TEST_OUT_FILE 2>&1
 				STAGE_STARTAT_INT=$(date +%s)
 				tmpfile=$(mktemp /tmp/stkregtst.XXXXXX)
-				# exec, so SERVER_PID_ is the server's own (--quit-after ends it, should the kill below not)
-				eval "exec $EXE_RUN_" >$tmpfile 2>&1 &
+				# exec, so SERVER_PID_ is the server's own (--quit-after ends it, should the kill below not); env, because the
+				# RunPrefix may be variable assignments (TSAN_OPTIONS=...), which exec would take for the program's name
+				eval "exec env $EXE_RUN_" >$tmpfile 2>&1 &
 				SERVER_PID_=$!
 				# the server takes a moment to start listening: curl retries a refused connection. Each status is taken by ||, as
 				# the ERR trap (at the top) would end this script on a 77 - which from curl means it could not read root.pem
@@ -617,6 +625,7 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 			echo "  $PREFIX_OUT_LABEL" "skipped: no curl on this machine" >>$TEST_OUT_FILE 2>&1
 		fi
 	echo "</HTTPS SAMPLE_APP test>" >>$TEST_OUT_FILE 2>&1
+	echo "done (in $(($(( $(date +%s) - $STAGE_HTTPS_STARTAT_INT )) / 60)) minutes)"
 
 
 	echo >>$TEST_OUT_FILE 2>&1
