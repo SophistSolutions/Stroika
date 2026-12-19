@@ -35,6 +35,11 @@ Generally will track stuff here between releases
        - Linux builds with Unix Makefiles, not ninja.
      First: build one configuration twice, to see whether the second hits Conan's cache; re-time one platform alone (the
      12/17 runs overlapped, four platforms at once).
+   - **Keep a release's CI sample apps and logs past GitHub's 90 days** (#1236; LGP 2026-12-18: decide, for 3.0d26 or
+     3.0d27): a v3-Release push's artifacts expire 90 days after it (16018179ae). Options: a CI job copying them into a
+     draft GitHub Release named from STROIKA_VERSION (written, not committed: drafts would pile up, 4-14 GB each; the job
+     needs contents: write; nothing tests it before a release push); a copy to local storage, as a Release-Process.md
+     step; or the 90 days. Deadline: 90 days after the 3.0d26 release push.
 
 ## Watching
 

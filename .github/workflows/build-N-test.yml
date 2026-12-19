@@ -358,6 +358,8 @@ jobs:
           brew install -q libtool
           brew install -q automake
           brew install -q conan
+          # quasar, for the HTMLUI sample's web app (node 22 or later and npm: the runner's own)
+          npm install -g @quasar/cli
           Build/Scripts/MakeBuildRoot
           make install-realpath
       # as for Linux: Conan's cache from this job's last run, in the checkout
@@ -703,14 +705,26 @@ jobs:
         # Ubuntu*-Small Dockerfiles install)
         wget -q https://github.com/conan-io/conan/releases/download/2.34.0/conan-2.34.0-amd64.deb -O /tmp/conan.deb
         sudo apt-get install -y /tmp/conan.deb
+    # as for Linux: Conan's cache from this job's last run, in the checkout
+    - name: Restore Conan's cache
+      uses: actions/cache/restore@v6
+      with:
+        path: .conan-home
+        key: conan-codeql-analyze-${{ github.sha }}
+        restore-keys: conan-codeql-analyze-
+    - name: Conan's cache, in the checkout
+      run: |
+        echo "CONAN_HOME=$GITHUB_WORKSPACE/.conan-home" >> "$GITHUB_ENV"
+        echo "CONAN_CACHE_RESTORED_AT=$(date +%s)" >> "$GITHUB_ENV"
     - name: Configure
       # NOTE - disable optimizer due bugs/errors in optimizer (link errors) - but no matter, cuz also slows down analysis (I think)
       # --debug-symbols false to save space and cuz no need
+      # as for Linux: without the third-party components' sources
       # the two qCompilerAndStdLib_ defines: CodeQL's C++ front end quits a whole file on the concept matchers they replace
       # (Common/Private/CompilerAndStdLib_.h says which)
       run: |
         Build/Scripts/MakeBuildRoot
-        ./configure Release --compiler-driver g++ --apply-default-release-flags --lto disable --append-CXXFLAGS -O0 --debug-symbols false \
+        ./configure Release --compiler-driver g++ --apply-default-release-flags --lto disable --append-CXXFLAGS -O0 --debug-symbols false --third-party-sources false \
             --append-CPPFLAGS "-DqCompilerAndStdLib_template_concept_matcher_requires_Buggy=1 -DqCompilerAndStdLib_ISpanMisevaluatedInContext_Buggy=1"
         cat IntermediateFiles/ConfigurationFiles/Release.xml
     # Break out third-party-components to do clean so we dont run out of disk space, and break out TPC AND library
@@ -718,6 +732,18 @@ jobs:
     - name: Make third-party-components
       run: |
         make third-party-components
+    # as for Linux: the packages this run used
+    - name: Conan's cache, to save
+      run: |
+        unused_for=$(( ($(date +%s) - CONAN_CACHE_RESTORED_AT) / 60 + 1 ))m
+        conan remove "*#*:*" --lru=$unused_for --confirm
+        conan remove "*#*" --lru=$unused_for --confirm
+        conan cache clean "*" --source --build --temp
+    - name: Save Conan's cache
+      uses: actions/cache/save@v6
+      with:
+        path: .conan-home
+        key: conan-codeql-analyze-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
     # as for Linux: each component's log, before make clean deletes it
     - name: Copy Build Artifacts (third-party-components Log Data)
       if: always()
