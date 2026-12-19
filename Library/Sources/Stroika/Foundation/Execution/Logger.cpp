@@ -75,8 +75,6 @@ struct Logger::Rep_ : enable_shared_from_this<Logger::Rep_> {
      */
     mutex                                fConfiguring_;
     Synchronized<Execution::Thread::Ptr> fBookkeepingThread_;
-    // atomic<Time::DurationSeconds>                                         fMaxWindow_{};
-    // Cache::SynchronizedCallerStalenessCache<pair<Priority, String>, bool> fMsgSentMaybeSuppressed_;
 
     Rep_ () = default;
     /*

@@ -5,6 +5,7 @@
 
 #include <climits>
 
+#include "Stroika/Foundation/Cache/InlineCache.h"
 #include "Stroika/Foundation/Characters/CodeCvt.h"
 
 #include "SDKString.h"
@@ -60,34 +61,20 @@ namespace {
         return LocaleCodeCvts_{l, CodeCvt<wchar_t>{l}, CodeCvt<wchar_t>{l, kAllowMissing_}, CodeCvt<wchar_t>{l, toSDK}};
     }
 
-    // Set when this thread's cache (below) is destroyed. Trivially destructible, so still readable afterwards - while the
-    // thread's other thread_locals are destroyed, and on the main thread while static destructors run.
-    thread_local bool tLocaleCodeCvtsCacheGone_{false};
-
     // Constructing a CodeCvt from a locale is costly (it builds a codecvt_byname), so each thread keeps the ones for the
     // global locale until that changes. So a locale::global () takes effect at the next conversion, just as with no cache:
-    // CodeCvt depends only on the locale's name, and that is what locale's operator== compares. Once the cache is gone,
-    // each call builds its own.
+    // CodeCvt depends only on the locale's name, and that is what locale's operator== compares. Once this thread is exiting
+    // (on the main thread, while static destructors run), each call builds its own.
+    thread_local constinit Cache::InlineCache<LocaleCodeCvts_, 1> tLocaleCodeCvtsCache_;
+
     CodeCvt<wchar_t> GetCodeCvt_ (CodeCvt<wchar_t> LocaleCodeCvts_::* which)
     {
         locale l{};
-        if (tLocaleCodeCvtsCacheGone_) [[unlikely]] {
-            return MakeLocaleCodeCvts_ (l).*which;
-        }
-        struct Cache_ {
-            optional<LocaleCodeCvts_> fEntry;
-            ~Cache_ ()
-            {
-                tLocaleCodeCvtsCacheGone_ = true;
-            }
-        };
-        static thread_local Cache_ tCache_;
-        if (not tCache_.fEntry or tCache_.fEntry->fLocale != l) [[unlikely]] {
-            tCache_.fEntry.emplace (MakeLocaleCodeCvts_ (l));
-        }
-        // a copy (it shares the rep), so it stays valid even if a nested call - a Throw () traced mid-conversion - finds
-        // the global locale changed, and rebuilds the cache
-        return (*tCache_.fEntry).*which;
+        // a copy (it shares the rep), so it stays valid even if a nested call - a Throw () traced mid-conversion - finds the
+        // global locale changed, and rebuilds the cache
+        return tLocaleCodeCvtsCache_.LookupValue ([&] (const LocaleCodeCvts_& e) { return e.fLocale == l; },
+                                                  [&] () { return MakeLocaleCodeCvts_ (l); },
+                                                  [which] (const LocaleCodeCvts_& e) { return e.*which; });
     }
 }
 #endif
