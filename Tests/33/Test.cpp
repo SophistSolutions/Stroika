@@ -1545,6 +1545,43 @@ namespace {
         EXPECT_TRUE (pair.fClientStream.ReadBlocking (span{buf}).empty ());
         EXPECT_EQ (pair.fClientStream.IsAtEOF (Streams::NoDataAvailableHandling::eDontBlock), true) << "still";
     }
+    // What a TLS stream has left to read, read to its end (a failure fails the test, not hangs it)
+    string SSLReadToTheEnd_ (SSLStreamPair_& pair)
+    {
+        pair.fClientSocket.SetReceiveTimeout (10s);
+        string received;
+        byte   buf[2];
+        for (span<byte> r; not(r = pair.fClientStream.ReadBlocking (span{buf})).empty ();) {
+            received.append (reinterpret_cast<const char*> (r.data ()), r.size ());
+        }
+        return received;
+    }
+    // A TLS stream the peer ends with close_notify reads to its end, and EndedCleanly () says it ended cleanly
+    GTEST_TEST (Foundation_Cryptography, SSLStreamEndedCleanlyAtCloseNotify_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamEndedCleanlyAtCloseNotify_"};
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr stream) {
+            stream.Write (as_bytes (span{"Hello"sv}));
+            stream.CloseWrite (); // close_notify
+            pair.fTestOver.Wait ();
+        }};
+        EXPECT_FALSE (pair.fClientStream.EndedCleanly ()) << "not read to its end yet";
+        EXPECT_EQ (SSLReadToTheEnd_ (pair), "Hello");
+        EXPECT_TRUE (pair.fClientStream.EndedCleanly ());
+    }
+    // A TLS stream whose peer drops the connection without close_notify reads to its end too - all that came - but EndedCleanly ()
+    // says it did not end cleanly: the data may have been cut short
+    GTEST_TEST (Foundation_Cryptography, SSLStreamDroppedConnectionEndsButNotCleanly_)
+    {
+        Debug::TraceContextBumper ctx{"SSLStreamDroppedConnectionEndsButNotCleanly_"};
+        SSLStreamPair_            pair{[&] (Cryptography::SSL::SocketStream::Ptr stream) {
+            stream.Write (as_bytes (span{"Hello"sv}));
+            pair.fServerSocket.Close (); // the connection closes under the stream, which then sends nothing: no close_notify
+            pair.fTestOver.Wait ();
+        }};
+        EXPECT_EQ (SSLReadToTheEnd_ (pair), "Hello");
+        EXPECT_FALSE (pair.fClientStream.EndedCleanly ());
+    }
     // A certificate hierarchy made once with openssl (EC P-256, valid 100 years - so nothing here expires): a root CA, an
     // intermediate CA it issued, and a leaf for localhost the intermediate issued.
     constexpr char kRootCertPEM_[]         = R"(-----BEGIN CERTIFICATE-----

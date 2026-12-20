@@ -25,6 +25,7 @@ namespace Stroika::Foundation::Cryptography::SSL::SocketStream {
 
     /**
      *  A TLS stream: an InputOutputStream of what the TLS session carries, decrypted - no more than IO::Network::SocketStream::Ptr.
+     *  Its input ends at the peer's close_notify, or when the peer drops the connection without one: EndedCleanly () tells which.
      *  The session's details (the peer's certificate, the protocol version) are reached only through OpenSSL's own
      *  Providers::OpenSSL::SocketStream::Ptr::Get_SSL ().
      */

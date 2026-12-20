@@ -1671,6 +1671,28 @@ namespace {
         EXPECT_EQ (got[0], byte{'h'});
         EXPECT_EQ (got[1], byte{'i'});
     }
+    // A socket stream's input ends at the peer's close (its FIN), a TCP connection's only end: so EndedCleanly () says it ended
+    // cleanly, once it has - also made internally synchronized
+    GTEST_TEST (Foundation_IO_Network, SocketStreamEndedCleanly_)
+    {
+        Debug::TraceContextBumper ctx{"SocketStreamEndedCleanly_"};
+        using namespace IO::Network;
+        for (Execution::InternallySynchronized sync : {Execution::eNotKnownInternallySynchronized, Execution::eInternallySynchronized}) {
+            auto [mySocket, peerSocket] = ConnectionOrientedStreamSocket::NewPair (SocketAddress::INET);
+            mySocket.SetReceiveTimeout (10s); // a failure here fails the test, not hangs it
+            SocketStream::Ptr s = SocketStream::New (sync, mySocket);
+            peerSocket.Write (as_bytes (span{"Hello"sv}));
+            peerSocket.Close ();
+            EXPECT_FALSE (s.EndedCleanly ()) << "not read to its end yet";
+            string received;
+            byte   buf[2];
+            for (span<byte> r; not(r = s.ReadBlocking (span{buf})).empty ();) {
+                received.append (reinterpret_cast<const char*> (r.data ()), r.size ());
+            }
+            EXPECT_EQ (received, "Hello");
+            EXPECT_TRUE (s.EndedCleanly ());
+        }
+    }
 }
 
 namespace {

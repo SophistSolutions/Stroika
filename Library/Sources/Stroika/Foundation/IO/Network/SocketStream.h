@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Common/Common.h"
+#include "Stroika/Foundation/Debug/Cast.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/IO/Network/ConnectionOrientedStreamSocket.h"
 #include "Stroika/Foundation/Streams/InputOutputStream.h"
@@ -18,8 +19,15 @@
 namespace Stroika::Foundation::IO::Network::SocketStream {
 
     /**
+     *  A SocketStream's rep: an InputOutputStream of bytes, which can also say how its input ended (@see Ptr::EndedCleanly)
      */
-    using IRep = Streams::InputOutputStream::IRep<byte>;
+    class IRep : public Streams::InputOutputStream::IRep<byte> {
+    public:
+        /**
+         *  @see Ptr::EndedCleanly
+         */
+        virtual bool EndedCleanly () const = 0;
+    };
 
     /**
      *  A SocketStream wraps a socket (a ConnectionOrientedStreamSocket::Ptr) as an InputOutputStream - two separate but related
@@ -44,7 +52,39 @@ namespace Stroika::Foundation::IO::Network::SocketStream {
      *            SocketStream::Ptr                   inOut = SocketStream::New (connectionSocket);
      *      \endcode
      */
-    using Ptr = Streams::InputOutputStream::Ptr<byte>;
+    class Ptr : public Streams::InputOutputStream::Ptr<byte> {
+    private:
+        using inherited = Streams::InputOutputStream::Ptr<byte>;
+
+    public:
+        /**
+         */
+        Ptr () = default;
+        Ptr (nullptr_t);
+        Ptr (const Ptr& from) = default;
+        Ptr (const shared_ptr<IRep>& from);
+
+    public:
+        nonvirtual Ptr& operator= (const Ptr& rhs) = default;
+
+    public:
+        /**
+         *  \brief True once the peer has ended the input cleanly, as the stream's protocol defines that - so none of it was cut off
+         *
+         *  A plain socket stream (New): once Read has returned the end of the stream - the peer's FIN, a TCP connection's only end
+         *  (a reset throws from Read instead). A TLS stream (Cryptography::SSL::SocketStream::New): once the peer's close_notify
+         *  has come. A TLS peer that drops the connection without close_notify ends the input too - Read returns the end, after
+         *  all that came - but this stays false. So code that takes the connection's close as the end of its data (no length or
+         *  other framing of its own) checks this after reading to the end: else the data may have been cut short - a truncation
+         *  attack forges just such a close.
+         *
+         *  \pre IsOpenRead ()
+         */
+        nonvirtual bool EndedCleanly () const;
+
+    private:
+        nonvirtual const IRep& GetRepConstRef_ () const;
+    };
 
     /**
      *  To copy a SocketStream, use SocketStream<T>::Ptr

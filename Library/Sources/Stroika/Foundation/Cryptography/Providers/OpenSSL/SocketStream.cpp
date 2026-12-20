@@ -346,11 +346,17 @@ namespace {
             Require (IsOpenRead ());
             return nullopt; // maybe in some cases we can answer this like closed, but not generally
         }
+        virtual bool EndedCleanly () const override
+        {
+            Require (IsOpenRead ());
+            return (::SSL_get_shutdown (fSSLConnection_.get ()) & SSL_RECEIVED_SHUTDOWN) != 0; // the peer's close_notify has come
+        }
         virtual Common::StdCompat::expected<span<byte>, Streams::EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
         {
-            // SSL_read returns 0 at the end of the stream (the peer's close_notify; Read returns it again each time asked), and fewer
-            // bytes than asked for whenever it has no more yet: both as Read's contract says. A TLS stream that ends without
-            // close_notify is an error (OpenSSL 3), so it throws, not an end that could be a truncation.
+            // SSL_read returns 0 at the end of the stream - the peer's close_notify, or a connection it dropped without one, which
+            // OpenSSL 3 reports as an error but which ends the stream here too (EndedCleanly () tells the two apart) - and Read
+            // returns it again each time asked; and fewer bytes than asked for whenever it has no more yet: both as Read's contract
+            // says. Below 0 is an error.
             Require (IsOpenRead ());
             optional<span<byte>> result;
             switch (blockFlag) {
@@ -362,11 +368,10 @@ namespace {
                         result = intoBuffer.subspan (0, r);
                     }
                     else if (r == 0) {
-                        // DOCS not clear, but I think this is just EOF
+                        ::ERR_clear_error (); // a dropped connection leaves OpenSSL's "unexpected EOF" error in this thread's queue
                         result = span<byte>{};
                     }
                     else {
-                        // I THINK error - and must throw, but maybe zero is OK - and just EOF
                         OpenSSL::Exception::ThrowLastError ();
                     }
                 } break;
@@ -384,11 +389,10 @@ namespace {
                         result = intoBuffer.subspan (0, *r);
                     }
                     else if (*r == 0) {
-                        // DOCS not clear, but I think this is just EOF
+                        ::ERR_clear_error (); // a dropped connection leaves OpenSSL's "unexpected EOF" error in this thread's queue
                         result = span<byte>{};
                     }
                     else {
-                        // I THINK error - and must throw, but maybe zero is OK - and just EOF
                         OpenSSL::Exception::ThrowLastError ();
                     }
                 } break;

@@ -8,6 +8,7 @@
 #elif qStroika_Platform_POSIX
 #include <unistd.h>
 #endif
+#include <atomic>
 #include <cstdlib>
 
 #include "Stroika/Foundation/Execution/OperationNotSupportedException.h"
@@ -24,7 +25,7 @@ using namespace Stroika::Foundation::IO::Network;
 using std::byte;
 
 namespace {
-    class Rep_ : public InputOutputStream::IRep<byte> {
+    class Rep_ : public SocketStream::IRep {
     public:
         bool           fOpenForRead_{true};
         bool           fOpenForWrite_{true};
@@ -102,8 +103,16 @@ namespace {
                 default:
                     RequireNotReached ();
             }
+            if (result.empty () and not intoBuffer.empty ()) {
+                fInputEnded_ = true; // the peer's FIN: a TCP connection's only end (a reset throws from fSD_'s Read)
+            }
             fReadSeekOffset_ += result.size ();
             return result;
+        }
+        virtual bool EndedCleanly () const override
+        {
+            Require (IsOpenRead ());
+            return fInputEnded_;
         }
         virtual SeekOffsetType GetWriteOffset () const override
         {
@@ -130,6 +139,7 @@ namespace {
 
     private:
         ConnectionOrientedStreamSocket::Ptr fSD_;
+        atomic<bool> fInputEnded_{false}; // atomic: EndedCleanly () takes no lock, even in New (eInternallySynchronized, ...)'s rep
     };
 }
 
@@ -149,7 +159,7 @@ auto SocketStream::New (Execution::InternallySynchronized internallySynchronized
     switch (internallySynchronized) {
         case Execution::eInternallySynchronized:
             // full duplex: a socket's reads and writes are independent, so one thread may write while another waits to read
-            return InternallySynchronizedInputOutputStream::New<Rep_> (InternallySynchronizedInputOutputStream::FullDuplexOptions{}, sd);
+            return Ptr{InternallySynchronizedInputOutputStream::NewRep<Rep_> (InternallySynchronizedInputOutputStream::FullDuplexOptions{}, sd)};
         case Execution::eNotKnownInternallySynchronized:
             return New (sd);
         default:
