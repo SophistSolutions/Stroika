@@ -1414,6 +1414,16 @@ class Configure_:
             if doCFLAGS == 0:
                 if not isVisualStudio and self.ENABLE_GLIBCXX_DEBUG:
                     flags.append("-D_GLIBCXX_DEBUG")
+                    # Boost.Describe uses C++26 reflection when the compiler has it, looping over a std::vector<std::meta::info>.
+                    # With -D_GLIBCXX_DEBUG that vector's iterators are checked by functions which are not consteval, so
+                    # g++ 16.2 (libstdc++ 16.2) rejects every file that includes <boost/json.hpp>, which includes Describe:
+                    #   safe_iterator.h:480: error: function of consteval-only type must be declared 'consteval'
+                    # Boost.Describe's own check turns reflection off for g++ 16.1 only, so turn it off here. Last seen with
+                    # g++ 16.2.0 and Boost 1.93.0; g++ 17 is not gated, to find out whether it was fixed there.
+                    if (self.IsGCCOrGPlusPlus_(self.COMPILER_DRIVER_CPlusPlus)
+                            and self.GetGCCVersion_(self.COMPILER_DRIVER_CPlusPlus) == 16
+                            and "-freflection" in self.CXXFLAGS + self.CXXFLAGS2Append):
+                        flags.append("-DBOOST_DESCRIBE_DISABLE_REFLECTION")
                 if isVisualStudio:
                     flags.append("-D_UNICODE")
                     flags.append("-DUNICODE")
