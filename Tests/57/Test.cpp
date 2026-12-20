@@ -265,7 +265,7 @@ GTEST_TEST (Frameworks_NetworkMonitor, PingThroughEachInterface_)
         }
     }
     if (linksOut < 2) {
-        Stroika::Frameworks::Test::WarnTestIssue ("{} interface(s) with an IPv4 route out: no two links to measure side by side"_f(linksOut));
+        DbgTrace ("{} interface(s) with an IPv4 route out: no two links to measure side by side"_f, linksOut);
     }
     // Through the loopback interface - by its index, or from 127.0.0.1 - 8.8.8.8 is out of reach: no answer shows the interface
     // chosen is the one used
