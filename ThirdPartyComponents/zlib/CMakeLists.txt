@@ -1,7 +1,7 @@
 #
 # zlib, as its Makefile builds it
 #
-set (version_ 1.3.2)
+set (version_ 1.4)
 
 set (args_ "-DINSTALL_PKGCONFIG_DIR=${STROIKA_BUILDS_DIR}lib/pkgconfig")
 if (STROIKA_BUILD_PLATFORM STREQUAL "Unix")

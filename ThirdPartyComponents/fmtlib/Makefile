@@ -20,7 +20,7 @@ endif
 # Used only where the compiler has no usable <format> (configure's NeedsFmtLib_). As of fmtlib 11, fmt/xchar.h includes
 # fmt/ranges.h, whose range formatter matches String and Stroika's containers too: Characters/ToString.h turns it off.
 # https://github.com/fmtlib/fmt/releases
-VERSION:=12.2.0
+VERSION:=12.2.1
 # VERSION:=10.2.1
 
 ZIPPEDFILE:=../Origs-Cache/fmtlib-$(VERSION).zip

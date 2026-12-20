@@ -23,7 +23,7 @@ endif
 #
 # CHECK FOR UPDATED VERSIONS https://github.com/facebook/zstd/tags
 #
-ZSTD_VERSION_=1.5.7
+ZSTD_VERSION_=1.6.0
 #ZSTD_VERSION_=1.5.6
 
 ZIPPED_SOURCES_FILE_=../Origs-Cache/zstd-${ZSTD_VERSION_}.tar.gz

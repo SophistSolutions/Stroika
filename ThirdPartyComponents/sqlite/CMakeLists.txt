@@ -2,7 +2,7 @@
 # sqlite, as its Makefile builds it - from its amalgamation, which has no CMake build of its own: Amalgamation/CMakeLists.txt
 # is copied in among its sources
 #
-set (version_ 3540100)
+set (version_ 3550000)
 
 StroikaThirdPartyComponent (sqlite
     ARCHIVE sqlite-amalgamation-${version_}.zip

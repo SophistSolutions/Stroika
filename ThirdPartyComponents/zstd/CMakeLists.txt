@@ -1,7 +1,7 @@
 #
 # zstd, as its Makefile builds it
 #
-set (version_ 1.5.7)
+set (version_ 1.6.0)
 
 set (args_ -DZSTD_BUILD_STATIC=ON -DZSTD_BUILD_SHARED=OFF) # static only: else, given both, a Mac's linker takes the .dylib
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")

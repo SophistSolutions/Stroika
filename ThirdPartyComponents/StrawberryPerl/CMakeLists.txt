@@ -2,7 +2,7 @@
 # StrawberryPerl, as its Makefile fetches it: a portable perl for Windows - its perl directory installed as
 # StrawberryPerl/perl, which OpenSSL's Visual Studio build runs (perl/bin); not the C toolchain beside it (c)
 #
-set (version_ 5.42.3.1)
+set (version_ 5.42.3.2)
 string (REPLACE "." "" compressedVersion_ "${version_}")
 
 StroikaThirdPartyComponent (StrawberryPerl

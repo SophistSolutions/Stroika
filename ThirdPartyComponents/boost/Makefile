@@ -31,7 +31,7 @@ OUTPUT_WORKDIR_PRETTYNAME="$(shell $(StroikaSourceRoot)Build/Scripts/SubstituteB
 ## Check latest release: https://www.boost.org/releases/latest/
 ##
 
-VERSION:=1_92_0
+VERSION:=1_93_0
 #VERSION:=1_91_0
 #VERSION:=1_90_0
 #VERSION:=1_89_0

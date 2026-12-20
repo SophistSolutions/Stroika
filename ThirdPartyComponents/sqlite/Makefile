@@ -20,7 +20,7 @@ include $(StroikaSourceRoot)Build/Lib/Make/SharedBuildRules-Default.mk
 .NOTPARALLEL:
 
 # https://www.sqlite.org/download.html
-VERSION:=3540100
+VERSION:=3550000
 # VERSION:=3530400
 # VERSION:=3530300
 # VERSION:=3530200

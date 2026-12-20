@@ -1,7 +1,7 @@
 #
 # libcurl, as its Makefile builds it: autoreconf, then its own configure, built among its sources - UNIX only, as there
 #
-set (version_ 8.23.0)
+set (version_ 8.24.0)
 
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     message (FATAL_ERROR "ThirdPartyComponents/curl: built only for UNIX, as its Makefile builds it")

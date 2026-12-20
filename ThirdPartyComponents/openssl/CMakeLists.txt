@@ -2,7 +2,7 @@
 # OpenSSL, as its Makefile builds it: configured by its own perl scripts, built among its sources - with Visual Studio, by
 # nmake, in Visual Studio's environment
 #
-set (version_ 4.0.3)
+set (version_ 4.1.1)
 set (base_ openssl-${version_})
 # its GitHub release; openssl.org's source/ redirects there - and no mirror has 4.x (as of 4.0.3), so nothing backs it up
 set (urls_ https://github.com/openssl/openssl/releases/download/${base_}/${base_}.tar.gz https://www.openssl.org/source/${base_}.tar.gz)
