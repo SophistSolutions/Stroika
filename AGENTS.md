@@ -321,8 +321,10 @@ which carry hand-copied forks of pieces of the build - goes in the commit messag
 are gathered and combined into that release’s `#### Upgrade Notes (X to Y)` section in
 `Release-Notes.md`. Writing them at commit time is the only thing that makes this work: a month
 later nobody can reconstruct which of ~100 commits had downstream impact. A commit that changes what an earlier,
-unreleased commit's note says (restores what it removed, moves it again) says so in its own note. Building the release
-notes - and checking each note against the final tree - is in `Documentation/Release-Process.md`.
+unreleased commit's note says (restores what it removed, moves it again) says so in its own note. Write a note to be clear,
+not short (LGP, 2026-12-20): say what changed, then what to do about it, in full sentences - and whether code must change
+or the note is for information. Building the release notes - and checking each note against the final tree - is in
+`Documentation/Release-Process.md`.
 
 **One commit at a time.** `.claude/COMMIT_MSG.txt` holds exactly ONE message, and the index holds
 exactly the files that message describes - so the whole thing is just:
@@ -588,7 +590,8 @@ still compile". Say which one you did.
   back (the bullet above). The version is the release the change first ships in: while `STROIKA_VERSION` says `3.0d25x`,
   the work is toward 3.0d25.
 - **Keep writing code comments**: one LGP deletes still helped at review, so it is not criticism. The ones he keeps are
-  constraints and measured negative results - what stops a future reader's wrong "simplification".
+  constraints and measured negative results - what stops a future reader's wrong "simplification". Write them clear rather
+  than dense (LGP, 2026-12-20): full sentences, no dropped words - a few more words beat a reader decoding a terse one.
 - **A sample's comments teach the API** (LGP, 2026-11-07): one saying what a Stroika call already did for the program
   (SSDPClient: "ApplyOptions allowed only on or off") suits a sample, read to learn Stroika; library code does not restate it.
 - **One concern per place** (LGP, 2026-11-13): where a function's idea meets its thread-safety reasoning, or a tool's

@@ -33,6 +33,11 @@ Then summarize them into Release-Notes.md, laid out as the previous release's se
   them by area, and merge duplicates. Then check each against the FINAL tree, not the commit: a later commit can restore, move or
   rename what an earlier note says is gone (in 3.0d25: sanitizer macros removed, then restored as deprecated; lock helpers moved
   to another header; "writing needs an XML provider", undone a week later).
+- Lay each area out as 3.0d26's is: first "You must act:" - what no longer builds or compiles where it is used, and what
+  behaves differently in a way code or stored data may rely on - then "For your information:" - deprecated names (they
+  still compile and warn) and changes that need nothing. One short item per change, saying what changed, and under it a
+  "To do:" saying what to change; a long list of renames goes in a table. Clear beats short: readers work through it item
+  by item, upgrading an app. What a trial upgrade of a downstream app had to change goes under "You must act".
 - Then look for upgrade impact that no note mentions:
     - removed or renamed headers - `git diff --name-status 3.0d24 HEAD -- Library/Sources | grep '^[DR]'`
     - the `qCompilerAndStdLib_*_Buggy` defines in `Common/Private/CompilerAndStdLib_.h` at the tag against now

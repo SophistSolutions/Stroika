@@ -28,118 +28,531 @@ especially those they need to be aware of when upgrading.
 
 #### Upgrade Notes (3.0d25 to 3.0d26)
 
-- Build system
-  - **`make distclean` before building with 3.0d26** (in a Skel app, from the app's root), and rebuild your configurations from scratch (Upgrading.md, "Rebuild from scratch"); then make the build root (next item) - `make` prints the command when there is none
-  - **A build root**: `IntermediateFiles/` by default holds the configurations (`IntermediateFiles/ConfigurationFiles/`) and `DirectoryLayout.mk`, which says where everything else goes. Make it once in each tree before any `make` or `configure`: `Build/Scripts/MakeBuildRoot` (in a Skel app, `ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot`; it takes `--top-root T`, or `--top-root T --intermediate-files-root I --builds-root B`, and reads no environment variables). `$(StroikaRoot)` is now `$(StroikaSourceRoot)`; makefiles use `$(StroikaIntermediateFilesRoot)`, `$(StroikaBuildsRoot)`, `$(StroikaConfigurationFilesDir)`, never `$(StroikaSourceRoot)Builds/` and the like ([issue 1170](https://github.com/SophistSolutions/Stroika/issues/1170))
-  - **Stroika builds with CMake** ([issue 1157](https://github.com/SophistSolutions/Stroika/issues/1157)): needs CMake 3.22 or later (Visual Studio's own, for a Visual Studio configuration). `make check` and `clobber-stroika` are gone; `QUICK_BUILD` is gone (an application's CI may drop it from `MAKEFLAGS`); `run-tests` builds the tests, not all. A third-party component's logs are `IntermediateFiles/<configuration>/CMake/ThirdParty/<component>/stamp/*.log`. A Visual Studio configuration builds with Ninja (`configure --cmake-generator msbuild` keeps msbuild). make's own build of before is gone: `Makefile-Legacy`, each directory's Makefile, and the patches only it applied; `Build/Lib/Make/SharedBuildRules-Default.mk` and `Makefile-CMake-Common.mk` are DEPRECATED (an application's own sources build with CMake, as Skel's templates do)
-  - **Conan 2 is required** to build third-party components (`conan` on the PATH): on every machine and docker image that builds an app on Stroika (e.g. WTF's images) - Installing-Required-Tools.md has each platform's install; Stroika's own images have it. Each component is built once per configuration per machine (Conan's cache), not per build tree, nor again after `make clobber`; a configuration that builds none (each `no` or `use-system`) needs no Conan. Each configuration's third-party components are built once more on first use, as their settings gained `STROIKA_THIRD_PARTY_SOURCES`: sources are deployed in `Builds/<configuration>/src` (about 120 MB per configuration; `configure --third-party-sources false` leaves them out), where debug information finds them - with MSVC, sources named relative to `Builds/<configuration>` (give the debugger that as a source path)
-  - **Visual Studio project and solution files are gone** (Stroika's and Skel's). Visual Studio opens a folder (File > Open > Folder) and builds with CMake from each configuration's preset: run `make apply-configurations` first (it makes the default configurations if there are none and writes their presets - `make project-files` is its DEPRECATED name), or no configurations are listed. In a Stroika tree delete the leftovers: `rm -rf Library/Projects Tests/Projects Tools/Projects Workspaces/VisualStudio.Net*`. Eclipse and Xcode project files are gone too
-  - **Skel apps** - built before 3.0d26 they still build with make's per-directory Makefiles; to move one to CMake, compare it with a new Skel app: add its `CMakeLists.txt` files (`find_package (Stroika)`), take the new top `Makefile`'s `all`. And either way:
-    - delete the Visual Studio files: `.sln` files (`Workspaces/VisualStudio.Net-*`), projects (`*/Projects/VisualStudio.Net-*`), `Workspaces/VisualStudio.Net` (links to Stroika's two `.props`); in the top `Makefile` delete the `project-files` rule's two `.props` link lines (the build fails on Windows otherwise) and the `Builds/__AUTOMATIC_MAKE_PROJECT_FILES__` rule and the line making it - `apply-configurations` replaces `project-files` (Skel's has it, making the default configurations first); `.vscode/launch.json` `visualizerFile` is now `ThirdPartyComponents/Stroika/StroikaRoot/Library/Sources/Stroika/Foundation/Debug/Stroika-Foundation.natvis`
-    - **the version file is `APP_VERSION`, not `VERSION`** (WTF and IPAM have one): rename it, and where the build reads it (`CMakeLists.txt`, Makefiles, `.sln`); for IntelliSense to search the app's root set `env.myDefaultIncludePath` in `.vscode/c_cpp_properties.json` to `["${workspaceFolder}"]`, or delete it (`ApplyConfiguration` writes that default where there is none)
-    - the two `cmake` lines in the top `Makefile`: put `$(StroikaCDResolvingSymbolicLinks) &&` before `$(StroikaFindCMake)`
-    - format-code may quote its patterns, as Skel's template now does: `'*.h' '*.inl' '*.cpp'` (matters only when the app's root holds such files)
-    - to carry fixes to Stroika as patch files until a release has them ([issue 1320](https://github.com/SophistSolutions/Stroika/issues/1320)): copy `apply-patches` and `unapply-patches` (and `all`'s dependence on `apply-patches`) from `Build/Shared/Skel-Templates/Common/ThirdPartyComponents/Stroika/Makefile`, and `apply-stroika-patches` and its uses from `Build/Shared/Skel-Templates/Basic/Makefile`
-    - a Windows configuration made with `--build-by-default MSYS` (or Cygwin) builds by default only from that shell: remake it (`make default-configurations`) or reconfigure with `--build-by-default Windows`; Skel's `default-configurations` should use `Windows` (or `$(filter Windows,$(StroikaHostOSNames))`), as Skel's templates now do
-  - Makefiles that build a CMake project with `Build/Lib/Make/Makefile-CMake-Common.mk`'s `CMAKE_ARGS` (e.g. IPAM's Exiv2) now pass cmake the configuration's `IntermediateFiles/<configuration>/Toolchain.cmake` (written by `ApplyConfiguration`) for compilers, archiver and MSVC runtime; `CFLAGS`/`CXXFLAGS` still give its flags
-  - **`configure`/`ApplyConfiguration` (Python only now)**: `configure.pl`, `ApplyConfiguration.pl`, `Build/Lib/Perl/` and `STROIKA_SKIP_PERL_CHECK` are gone ([issue 1241](https://github.com/SophistSolutions/Stroika/issues/1241)); perl is needed only to build OpenSSL on Linux and macOS. `--remove-CFLAGS`/`--remove-CXXFLAGS` now remove what they name; `make reconfigure` reads the stored command line as a shell does (remake a configuration written before 3.0d26 whose command line holds quotes, `$` or `\`); `configure` refuses a value of `--ATLMFC`, `--StrawberryPerl`, `--WIX`, `--WinHTTP`, `--fmtlib` or `--msvc-runtime-library` that `--help` does not list, and an option with no value (errors exit 1); `GetConfigurationParameter` of a missing configuration fails (status 1); on Windows a configuration given none of `--apply-default-debug-flags`, `--apply-default-release-flags`, `--assertions` gets the release C runtime (`-MT`)
-  - `configure --no-third-party-components` turns off WIX too (add `--WIX use` to keep it); `--runtime-stack-check` works again - once regenerated, gcc and clang Debug builds compile with `-fstack-protector-all` and MSVC Release builds no longer pass `-GS-` (`--runtime-stack-check true|false` chooses); a configuration made before 3.0d26 needs `make reconfigure` for `--HinnantDate` (needed where the standard library lacks the time zone database - see Time) and, on macOS, for IOKit/CoreFoundation (else linking fails: `IOServiceGetMatchingService` undefined); on Linux a program linking Stroika also links GCC's `libbacktrace.a` (configure finds it; reconfigure an older configuration)
-  - Python build scripts run by `/usr/bin/python3` - on Windows MSYS2's or Cygwin's own: an MSYS2 build host needs `pacman -S python` (not `mingw-w64-x86_64-python`), and the Windows-MSYS docker images need rebuilding. `jq` is no longer a prerequisite
-  - Docker images: `sophistsolutionsinc/stroika-buildvm-ubuntu2504-small` and `-regression-tests` are no longer built; Ubuntu 26.10 images are new; `Windows-VS2k22`/`VS2k26` build with Build Tools 17.14.47 / 18.13.2
-  - The lzma build no longer produces `Builds/<configuration>/lzma` or `bin/7zDec` (LZMA SDK 16.04 -> 26.06, only the C 7z decoder); libxml2 has no catalog support (`xmlLoadCatalog`, `XML_CATALOG_FILES`; no `xmlcatalog`)
-  - **OpenSSL no longer loads from the build directory**: its provider modules (the legacy provider, `OpenSSL::LibraryContext::kLegacyProvider`) load from OpenSSL's default directory unless the program names one (`OpenSSL::LibraryContext::sDefault.SetProviderModuleDirectory (dir)`, or `OPENSSL_MODULES`), and on UNIX `openssl.cnf` is read from `/usr/local/ssl` unless `OPENSSL_CONF` names another (it was `Builds/<configuration>/...`, a directory any Windows user could write)
-  - Under valgrind memcheck, block allocation need no longer be disabled (`--valgrind enable` and the `BlockAllocator` entry of `Tests/Valgrind-MemCheck-Common.supp`); memcheck may then report uninitialized reads of block-allocated objects it could not see before
-  - Samples' systemd units: `PIDFile=/run/...`, not `/var/run` (systemd warned on every `daemon-reload`) - an app made from them can do the same; a service `.deb`/`.rpm` maintainer script copied from the samples may want the same guard for a container without systemd running; an app that copied Samples/HTMLUI's cache rules should make its `index.html` no-cache too; `Samples/Service`'s copied `ShowUsage_` had two bugs (see CommandLine)
-- Compilers and defines
-  - 3 `qCompilerAndStdLib_*_Buggy` defines are gone - `MemoryInsertAt`, `float2string_defaultfmt_scientificNotStripped`, `lambdas_in_unevaluatedContext_warning` (an app testing one sees it undefined, 0); 22 new ones are added (`git diff 3.0d25 3.0d26 -- Library/Sources/Stroika/Foundation/Common/Private/CompilerAndStdLib_.h`). `qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE_Buggy` is now `qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE`, and `qCompilerAndStdLib_locale_pctX_print_time_Buggy` is `qCompilerAndStdLib_locale_en_US_time_24_hour` - the old names remain, deprecated (removed in 3.0a1), but defining an old name no longer overrides the define
-  - **`Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS` applies MSVC's `[[msvc::no_unique_address]]`** (empty members take no space on MSVC too), so an app's classes using it change layout, and must avoid MSVC's three bad shapes (the macro's doc, Common/StdCompat.h): in a class with a base, or with two such members of one type, declare such members last. `Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE` is DEPRECATED (same macro); `_VCBUGGY` stays and applies nothing on MSVC
-  - `Stroika_ATTRIBUTE_INDETERMINATE` on a data member draws a g++ 16.2 warning: use `Stroika_ATTRIBUTE_INDETERMINATE_MEMBER`
-  - A ThreadSanitizer build with g++ 13 on Ubuntu 24.04 reports a false "unlock of an unlocked mutex" for a `TimedSynchronized` (or any `std::timed_mutex` taken with a timeout): build it with g++ 14
-  - With tracing off, g++ and clang now compile `DbgTrace`'s arguments (as MSVC always has), so a trace naming something declared only when tracing is on no longer compiles there; an `#if` or `[[maybe_unused]]` kept only for a trace's variable can go. `DbgTrace` is a statement now: a use as an expression (in `?:` or a comma expression) must become one
-  - `using namespace` of a namespace nested deeper than `Stroika::Foundation` or `Stroika::Frameworks` (Characters, Common, Memory, Database ...) no longer brings std's names: code that relied on it adds `using namespace std;`. `using namespace Stroika::Foundation;` brings std as before
-  - Includes dropped: `Execution/ThreadPool.h` no longer includes `WaitableEvent.h`; `Execution/ConditionVariable.h` no longer brings in `Time/Duration.h`; `Characters/TextConvert.h` no longer includes `Characters/CodeCvt.h`; `Characters/ToString.h` no longer includes `FloatConversion.h`; `std::format` of a Stroika container or BLOB in a translation unit without `Characters/ToString.h` (or `Characters/Format.h`) no longer compiles. Include what you use
-  - Removed headers: `Execution/Resources/Concrete/CompiledResourceManager.h` (nothing could link against it), `Streams/SplitterOutputStream.h` (did not compile when used), `Containers/DefaultTraits/MultiSet.h` and `SortedAssociation.h` (see Support namespaces). Deprecated headers: `Execution/AbortableMutex.h`, `Characters/FloatConversion.h`, `Characters/String2Int.h`. Incremental build trees: `make library-clobber` (a few `.cpp` files are gone; their stale objects would stay in the library)
-- Support namespaces and renames (the old names that shipped still compile, deprecated - a concept cannot warn, so those are plain aliases)
-  - Execution: `Synchronized_Traits` -> `SynchronizedSupport::DefaultTraits` (`Tracing_Synchronized_Traits` is a deprecated alias of it; its lock-name tracing - `fDbgTraceLocksName`, a custom traits type's `kDbgTraceLockUnlockIfNameSet` - is gone); `WaitForIOReady_Support` -> `WaitForIOReadySupport`, its `WaitForIOReady_Traits` -> `DefaultTraits`
-  - Containers: `KeyedCollection_DefaultTraits` -> `KeyedCollectionSupport::DefaultTraits`; `IKeyedCollection_KeyExctractor`, `IKeyedCollection_ExtractorCanBeDefaulted` -> `KeyedCollectionSupport::IKeyExtractor`, `IExtractorCanBeDefaulted`; `Support::Mapping_IKey`, `Mapping_IMappedValue` -> `MappingSupport::IKey`, `IMappedValue`; `DefaultTraits::MultiSet` -> `MultiSetSupport::DefaultTraits` (include `Containers/MultiSet.h`, not `Containers/DefaultTraits/MultiSet.h`); `DataStructures::HashTable_Support`, `Support::SkipList` -> `HashTableSupport`, `SkipListSupport` (`IValidTraits` -> `ITraits`); `Concrete::KeyedCollection_HashTable_Support` -> `KeyedCollection_HashTableSupport`
-  - Memory: `Support::StackBuffer`, `Support::InlineBuffer` -> `StackBufferSupport`, `InlineBufferSupport`; Traversal: `Support::DefaultIteratorTraits`, `IIteratorTraits` -> `IteratorSupport::DefaultTraits`, `ITraits`; `RangeTraits` -> `RangeSupport` (its `Default`, `Explicit` -> `DefaultTraits`, `ExplicitTraits`); `IRangeableTraits`, `IAdvanceAndRetreatable` -> `RangeSupport::ITraits`, `IAdvanceAndRetreatable`; `IDiscreteRangeableTraits` -> `DiscreteRangeSupport::ITraits`
-  - DataExchange: `AtomManager_Default`, `AtomManager_CaseInsensitive` -> `AtomSupport::DefaultManager`, `CaseInsensitiveManager`; `ObjectReader::OptionalTypesReader_DefaultTraits`, `RepeatedElementReader_DefaultTraits` -> `OptionalTypesReaderSupport::DefaultTraits`, `RepeatedElementReaderSupport::DefaultTraits`; Characters: `StringBuilder_Options` -> `StringBuilderSupport::Options`; Database: `SQL::ORM::TableConnectionTraits` -> `TableConnectionSupport::DefaultTraits`
-  - A specialization of an old name (`RangeTraits::Default<MyType>`, `WaitForIOReady_Support::WaitForIOReady_Traits<MyType>`) must use the new one - an alias cannot be specialized
-  - `Containers::Private` is now `Containers::Private_`, `Database::Private` `Database::Private_` (and other implementation-detail namespaces spelled five ways are all `Private_`): code built on their helpers - a container backend of its own, on `ArrayBasedContainer` or `IteratorImplHelper_` - renames its uses
-  - `Execution::IsAddressReadOnlyAppLifetime` is renamed `IsAddressReadOnlyApplicationLifetime` (no alias; it was new in 3.0d25)
-- Singletons and factories
-  - `DNS::kThe` and `DNS::Default ()` are deprecated: use `DNS::sThe`. **`DNS` is a namespace, no longer a class**: code that made a `DNS` object uses `DNS::sThe`, or a `DNS::Ptr` (`DNS::NativePlatform::New ()`, `DNS::CAres::New ()`). `QuietReverseLookup` (deprecated) and the new `ReverseLookupQuietly`, `GetHostEntryQuietly`, `GetHostAddress[es]Quietly` return `DNS::Expected<>` (`if (auto n = ...)` and `*n` read as before; `== nullopt` does not compile). Every lookup is a cancellation point (`Thread::AbortException`) with a timeout - so WTF's `Thread::CheckForInterruption ()` before each lookup can go
-  - `X_Factory::Default ()` and `Register ()` (the container factories) are deprecated: use `X_Factory::sThe`, and assign to it to replace it. `X_Factory::FactoryFunctionType` is a plain function pointer, no longer a `std::function` (a capture-less lambda converts, given `ConstructedType` as its return type: `[] () -> Sequence<int> {...}`); a default-constructed factory makes Stroika's choice of backend, no longer a copy of the registered one
-  - `InternetMediaTypeRegistry::sThe` is an `InternetMediaTypeRegistry`, no longer an `Execution::Synchronized<>` of one: `sThe.IsA (...)`, not `sThe->IsA (...)`; a copy, not `sThe.load ()`; `sThe = r`, not `sThe.store (r)` (old spellings compile, deprecated). `AppTmpFileManager::sThe` is `constinit`: its directory is made by its first `GetRootTmpDir`/`GetTmpFile`/`GetTmpDir`, no longer as the program starts, and assigning to it is thread safe
-- Execution
-  - **`Synchronized<T>` and `TimedSynchronized<T>` no longer let a thread lock one it already holds** (`std::mutex`): `lock ()`/`unlock ()` - so `lock_guard` - compile only for `RecursiveSynchronized<T>`; using `s` (`load ()`, `operator T`, `store ()`, assignment, `cget ()`, `rwget ()`, `s->`) while this thread holds a lock on `s` asserts in Debug and deadlocks in Release: use the lock held (its `load ()`, `store ()`, `cref ()`, `rwref ()`). **Run your Debug tests.** Where re-entry is meant, declare `RecursiveSynchronized<T>` ([issue 1206](https://github.com/SophistSolutions/Stroika/issues/1206))
-  - `RWSynchronized<T>` has no `lock ()`, `unlock ()`, `try_lock*` or `lock_shared ()`/`unlock_shared ()`; a thread holding any lock on one (a `ReadLock` too) that locks it again asserts in Debug
-  - `Synchronized`'s `operator T`, `->`, `==`, `<=>`, `+`, `-`, `*`, `^` are DEPRECATED: `T x = s;` -> `T x = s.load ();`, `s == x` -> `s.load () == x`, `s->f ()` -> `s.cget ()->f ()`; for several steps under one lock name it (`Synchronized<T>::WriteLock lk = s.rwget ();`). `ReadableReference`/`WritableReference` are deprecated aliases of the new `ReadLock`/`WriteLock`
-  - `SystemPerformance::Support::InstrumentRep_COMMON`: `_fContext` is a `shared_ptr<SynchronizedContext<CONTEXT>>` - read it with `_fContext->cget ()`, change it with `_fContext->rwget ()`; a constructor taking the context takes a `shared_ptr<_SynchronizedContext>`
-  - **Signal handlers**: `SignalHandler::Type` says where a handler runs - `eInSignalHandler` (a `noexcept` function pointer; a `std::function` fails a `Require`; at most `qStroika_Foundation_Execution_SignalHandlers_MaxDirectPerSignal` (2) per signal - more with `--c-define`) or `eOnSafeThread`; `eDirect`, `eSafe` and `eDEFAULT` are deprecated, and `SignalHandler (function)` (no Type) is deprecated - it makes `eOnSafeThread`. A `SafeSignalsManager`'s handlers go with it; `Service::Main`'s constructor requires one (make it first, as Samples/Service's `main` does); under `--run-directly`, SIGINT/SIGTERM now unwind the `MainLoop` (`Thread::AbortException`) and SIGHUP calls `IApplicationRep::OnReReadConfigurationRequest` (an app that used `--run-as-service` in a container only to be stopped cleanly - WTF's docker image - can go back to `--run-directly`; `RunDirectly` now needs a `SafeSignalsManager`)
-  - `Execution::AbortableMutex` (file and class) is DEPRECATED: hold no mutex across a long wait - wait on a `ConditionVariable` or `WaitableEvent` (cancellation points), or hand the work to one thread through a `BlockingQueue`. `ConditionVariable::wait_until`/`wait_for` without a predicate are deprecated - pass a predicate
-  - `BlockingQueue::RemoveHead`/`RemoveHeadIfPossible` and `SharedMemoryStream`'s `Read` are cancellation points even with an item or data ready (the item stays queued): code that empties a queue while its thread is being aborted does it in a `Thread::SuppressInterruptionInContext`
-  - `Execution::Sleep (d, &remaining)` is deprecated (remaining is always zero); on Windows `Sleep` is no longer an alertable wait, so no APC runs during it - call `SleepEx` yourself if you need one
-  - **`ProcessRunner`**: `BackgroundProcess::Join`, `JoinUntil` and `PropagateIfException` throw `ProcessRunner::Exception` when the program exits non-zero or dies of a signal (before they threw only when it could not be run); read its status without catching with `WaitForDone ()` then `GetProcessResult ()`. `Options::fChildUMask` is unset by default - a child inherits this process's umask (usually 022), where it got 027 (set it to 027 for the old behavior); a program that cannot be started, or a missing working directory, throws from `Run`. `Run` no longer throws EPIPE when a child ends its input early (its exit status decides), and ProcessRunner raises no SIGPIPE
-  - **Sockets, TLS streams and ProcessRunner no longer raise SIGPIPE** (Linux, macOS): a write to a closed connection throws. A program that ignores SIGPIPE only for them can stop; one that writes a `ProcessRunner` child's stdin, or uses a system OpenSSL before 4.0 (`--OpenSSL use-system`), still needs to
-  - `Execution::Finally` refuses a cleanup not marked `noexcept` (mark it, or handle what it may throw: `IgnoreExceptionsForCall`); `Common::INoThrowInvocable` is true only of a `noexcept` call. `Logger::Log` no longer throws an appender's exception (traced and dropped). `ProgressMonitor::Updater` has no assignment operator (copying unchanged). A `LocalDocumentDB` connection's unsaved changes failing to write as it closes are lost (traced): call `Flush ()` first. `DateTime`'s constructors from `time_t`, `time_point`, `tm`, `timespec`, `timeval`, `SYSTEMTIME`, `FILETIME` are no longer `noexcept` (out of range throws)
-  - `Frameworks::Test`: on POSIX a test whose assertion fails, or that crashes, ends by the signal (exit status 128+N in a shell: 134 for an assertion), not 1; it sets googletest's "threadsafe" death-test style (a command-line `--gtest_death_test_style` overrides); a test that compared a `Mapping` element by element to avoid a failed `EXPECT_EQ` printing raw bytes can compare it whole
-- Characters and numbers
-  - **`String2Int`, `HexString2Int`, `FloatConversion::ToFloat` (and CString's) are DEPRECATED**, as are `Characters/FloatConversion.h` and `String2Int.h`: `#include "Stroika/Foundation/Characters/Number.h"`:
-    - `String2Int<T> (s)` -> `Number::ParseQuietly<T> (s).value_or (0)` (or `Number::Parse<T> (s)` to reject bad text); `HexString2Int (s)` -> `Number::ParseQuietly<unsigned int> (s, {.fRadix = 16, .fAcceptRadixPrefix = true}).value_or (0)`; `ToFloat<T> (s)` -> `Number::ParseQuietly<T> (s).value_or (NAN)` (test `has_value ()`, not `isnan ()`); `ToFloat<T> (s, &remainder)` -> `Number::ParseQuietly<T> (s, &remainder).value_or (NAN)`
-    - Differences: an integer out of range gives 0, not min or max; a float too large gives NaN, not infinity; CString's versions skipped leading spaces and ignored text after the number - add `.fIgnoreSurroundingWhitespace = true`, or take the first word; `Number::ParseQuietly` reads `.` as the decimal point unless given `.fPunctuation` (`Common::eUseCurrentLocale` for the global locale)
-    - `FloatConversion::ToString (f, o)` -> `Characters::ToString (f, o)` (`ToString<string>` -> `.AsASCII ()`, `ToString<wstring>` -> `.As<wstring> ()`); `FloatConversion::PredefinedLocale`, `eUseCLocale`, `eUseCurrentLocale` -> `Common::` (Common/Locale.h); a name `Number` of your own, used where `using namespace Stroika::Foundation::Characters` is in effect, is now ambiguous - qualify it
-  - **`Number::FloatToStringOptions` is an aggregate** `{.fNotation, .fPrecision, .fPunctuation}` with `With (...)` (and `kRoundTrip`), in place of its constructors: `FloatToStringOptions{SignificantFigures{n}, eFixedPoint}` is `FloatToStringOptions{.fNotation = Notation::ePlain, .fPrecision = Precision::FixedFraction (n)}` (a bare `{...}` argument to `ToString` cannot be deduced: name the type). `SignificantFigures` is deprecated (`Precision::MaxSignificantDigits (n)`; `kFullPrecision` is `Precision::ShortestRoundTrip ()`), as is `FloatFormatType` (still in `FloatConversion.h` under its 3.0d25 names, with `FloatConversion::ToStringOptions`, which converts); `GetUseLocale ()`, `GetUsingLocaleClassic ()` -> `GetPunctuation ()`; `ToString (x, SignificantFigures)` is `ToString (x, Precision)`; `Duration::As<String> (SignificantFigures)` is `As<String> (AsStringOptions{.fSecondsPrecision = p})`; `AddCommonType<Duration> (p)` takes a `Precision`. **Text that changes**: plain notation with significant figures rounds the whole part too (212312345 at 6 is 212312000); NaN and infinity are `"nan"`, `"-nan"`, `"inf"`, `"-inf"` everywhere (MSVC wrote `"-nan(ind)"`, which `Number::Parse` still reads); `ToString` of an integer can group digits; `Variant::JSON::Writer` writes the fewest digits that read back as the same number - `3.141592653589793`, not `3.14159` (for the old text: `Writer::Options::fFloatOptions = {.fPrecision = Characters::Number::Precision::MaxSignificantDigits (6)}`)
-  - **Every `Parse` throws, and `ParseQuietly` returns the value or why not (`expected`)** ([issue 1280](https://github.com/SophistSolutions/Stroika/issues/1280)): `ETag::Parse` and `IfNoneMatch::Parse` throw (they returned `optional`; their `ParseQuietly` returns `expected<T, BadFormatException>`); `Date::`, `DateTime::` and `TimeOfDay::ParseQuietly` return `expected<T, FormatException>` (they returned `optional`): `if (auto d = ...)` and `*d` read as before, but `optional<DateTime> d = DateTime::ParseQuietly (...)` no longer compiles - use `auto`
-  - **On Linux (and other non-macOS POSIX), in the "C"/"POSIX" locale, narrow SDK strings are UTF-8** (`SDK2Wide`, `Wide2SDK`, `String::FromNarrowSDKString`, `AsSDKString`, `AsNarrowSDKString`, so `CommandLine (argc, argv)`) - they were ASCII, and anything else threw (or became U+FFFD / `'?'`): calling `UsePlatformDefaultLocaleAsDefaultLocale ()` first is no longer needed to read a non-ASCII argument. On Windows, a plain `main`'s `CommandLine{argc, argv}` gets arguments outside the code page whole (a `wmain` kept for that still works); new `CommandLine::ThisProcess ()` where `qStroika_Foundation_Execution_CommandLine_SupportsThisProcess`
-  - `ToString ()` - so `"{}"_f` and `DbgTrace` - of passwords, tokens and a URL's query masks them (`SensitiveData`): pass `eShowSensitiveData` to see them; code that built a URL from `URI::ToString ()` gets `*`s: use `As<String> ()`
-  - `Characters::ToString`: an explicit specialization for a type nothing else prints no longer compiles - give the type a `ToString () const` method; `ToString` of a container or `optional` whose elements cannot print now fails at the call. `Character::IsASCII`, `CheckASCII`, `AsASCIIQuietly`, `CString::Length`, `kEOL` take only ASCII (`char`), Latin1, `char8_t`, `char16_t`, `char32_t`, `wchar_t` and `Character` (an int, an `unsigned char`, a float no longer compile); `IPossibleCharacterRepresentation` is deprecated for `IUNICODECanUnambiguouslyConvertFrom`
-  - `String::FindEach (const RegularExpression&)` returns every match (not the first and its groups), and each pair's second is the match's END, not its length; a group's position comes from `FindEachMatch` (`RegularExpressionMatch::GetSubMatchPositions ()`); `RegularExpressionMatch`'s constructors without positions are removed
-  - `Memory::ISpanBytesCastable`'s parameters are `<FROM_SPAN, TO_SPAN>` (they were the other way, though Stroika's own uses passed them as now), and it refuses a cast that drops const; `Memory::NullCoalesce` returns a value, not a `const T&` (`auto x = NullCoalesce (...)`; a pointer to a polymorphic type, or a `const char*`, no longer compile); no `BLOB` is made from a container of wider elements (`vector<int>`); `Math::PinToMaxForType<T>` is deprecated for `Common::StdCompat::saturate_cast<T>` (also holds a value below T's minimum at it)
-- Enumerations and names
-  - **`Common::EnumNames`** ([issue 1284](https://github.com/SophistSolutions/Stroika/issues/1284)): `GetName` returns `u8string_view`, `PeekName` `optional<u8string_view>` (both were `const wchar_t*`). An enum needs no table: declare beside it, in its namespace, `Common::StroikaNaming EnumNamingRule (E);` (the identifier without its `e`) and/or `constexpr Common::EnumNameText EnumeratorName (E e, Common::EnumNameText byRule)` (a switch naming the enumerators whose names differ; `default: return byRule;`). `EnumName`, `EnumNames::BasicArrayInitializer` and `DefaultNames` are DEPRECATED (a `DefaultNames<E>::k` table still works, but warns where defined - g++, MSVC): read `kDefaultNames<E>`, write another table `{{E::eA, "A"}, ...}`. `GetDistanceSpanned` and `OffsetFromStart` require an `IBoundedEnum`; `GetDistanceSpanned (ENUM)` (declared, never defined) is gone: `GetDistanceSpanned<E> ()`; `ToEnum<E>` and `ToInt` of an `IBoundedEnum` now `Require` `eSTART <= e <= eEND` ([issue 685](https://github.com/SophistSolutions/Stroika/issues/685))
-  - **`Stroika_Define_Enum_Bounds` is DEPRECATED** (and warns, as do reads of `eSTART`, `eEND`, `eLAST`): remove it from the enum, and after the enum declare `constexpr Common::EnumBounds<E> EnumBoundsOf (E) { return {E::eFirst, E::eLast}; }` (an enum in a class: as a friend in the class; an enum in a function: move it to namespace scope); `E::eSTART` -> `Common::kEnumBounds<E>.fFirst`, `eLAST` -> `.fLast`, `eCOUNT` -> `.Count ()`; loop over `Traversal::DiscreteRange<E>::FullRange ().Elements ()` rather than to `E::eEND`
-  - **Names changed in `ToString` and in serialized data (ObjectVariantMapper)** - data saved with the old ones needs them mapped on reading (WTF's database holds `IO::Network::Interface`'s): these lost their hyphens - `CompareOptions` `With-Case`, `Case-Insensitive`; Database `Transaction` `Rolled-Back`; `VariantValue::Type` `Unsigned-Integer`; `Thread` `Not-Yet-Running`, `Below-Normal`, `Above-Normal`; `AccessMode` `No-Access`, `Read-Write`; `BlockDeviceKind` `Removable-Disk`, `Local-Disk`, `Network-Drive`, `Temporary-Files`, `Read-Only-Ejectable`, `System-Information`; `AdoptFDPolicy` `Close-On-Destruction`, `Disconnect-On-Destruction`; `RemoveDirectoryPolicy` `Fail-If-Not-Empty`, `Remove-Any-Contained-Files`; `Interface` (other than below) `Not-Ready`, `Ad-Hoc-Network-Formed`, `Temporary-Profile`, `Discover-Insecure`, `Preshared-Key` (`Discover-Secrure` is `DiscoverSecure`); `SSLResultInfo` `No-SSL`, `SSL-OK`, `Cert-Not-Yet-Valid`, `Cert-Expired`, `Hostname-Mismatch`, `SSL-Failure`; `SeekableFlag` `Not-Seekable`; `Date`/`DateTime` `Current-Locale-With-Zeros-Stripped`, `ISO-8601`, `RFC-1123`; `WebServer::Response` `Preparing-Headers`, `Headers-Sent`; `Transfer::Connection::Options::Authentication::Options` `Proactively-Send-Authenitcation` (sic) is `ProactivelySendAuthentication`, `Respond-To-WWW-Authenticate` `RespondToWWWAuthenticate`; URI's `Aggressively` is `Aggressive`. 17 enums (e.g. `Streams::Whence`, `Characters::Number::Notation`) now write `"FromStart"`, not `"eFromStart"` - Stroika v3.0d25 wrote them as numbers. `Execution::SequencePolicy`'s `eSeq`, `ePar`, `eUnseq`, `eParUnseq` are `eSequential`, `eParallel`, `eUnsequenced`, `eParallelUnsequenced` (old names deprecated) and so are their text names (`"Seq"` -> `"Sequential"`); leaving the policy off now means `eSequential` (granted every permission before), and `eUnsequenced`/`eParallelUnsequenced` give calls that may interleave (and with `eParallelUnsequenced` run on other threads; an exception escaping the function calls `std::terminate ()`). `Iterable`'s `Apply`, `Find`, `OrderBy`, `Sequence`'s `OrderBy`, `DataStructures::Array`'s and `HashTable`'s `Apply` take the policy as a defaulted last argument: calls compile as before
-  - `Interface::Type`'s `eWiredEthernet` is `eEthernet`, `eWIFI` `eWiFi` (deprecated aliases); `eDeviceVirtualInternalNetwork` is deprecated and never reported - test `Interface::fHostInternal`; the names are `"Ethernet"`, `"WiFi"` (`"Device-Virtual-Internal-Network"` is gone); new `ePPP` (PPP interfaces were `eTunnel`); `WirelessInfo::AuthAlgorithm` has four new values and `PhysicalConnectionType::e80211be`, each before `eUnknown` (a switch may want them; `eUnknown`'s number changed, its name did not). `SystemPerformance`'s network instrument writes `"Host-Internal"`. Stored data holding old names needs them mapped on reading; WTF's `NetworkInterfaceAggregateRule`, keyed on `eDeviceVirtualInternalNetwork`, moves to `fHostInternal`
-- Time
-  - **`DateTime` is always in a time zone**: `GetTimezone ()` returns a `Timezone` (`if (dt.GetTimezone ())` no longer compiles; `dt.GetTimezone ()->X ()` -> `dt.GetTimezone ().X ()`); `Timezone::kUnknown` is deprecated and no `DateTime` takes it; `DateTime{date}`, `DateTime{date, timeOfDay}`, `DateTime{tm}` are deprecated and give UTC - say the zone: `DateTime{date, nullopt, tz}`, `DateTime{date, timeOfDay, tz}`; `DateTime::GetToday ()` is deprecated for `Date::Now ()`; `DateTime (timespec)`, `DateTime (timeval)` give UTC, their zone-taking forms are deprecated and ignore it (convert with `AsLocalTime ()` or `AsTimezone ()`); `DateTime (const SYSTEMTIME&)` with no zone is deprecated - say `Timezone::kLocalTime` (`GetLocalTime`'s) or `Timezone::kUTC` (`GetSystemTime`'s)
-  - **`DateTime::Parse` of text naming no zone gives local time** (before: a `DateTime` with no zone, which `AsUTC ()` and the comparisons read as UTC): stored ISO 8601 text with no offset - what Stroika wrote for a zoneless `DateTime` - reads as another moment unless local time is UTC (`"2026-12-06T10:00:00"` in New York is 15:00 UTC; before it compared as 10:00 UTC). For the old meaning: `OptionallyZonedDateTime::Parse (text, DateTime::kISO8601Format).ReadIn (Timezone::kUTC)`; code that reads data whose zone may be unknown (e.g. EXIF's date taken) should use `OptionallyZonedDateTime`. A `DateTime`'s ISO 8601 and RFC 1123 text always has its offset (a date alone excepted)
-  - **A `DateTime` made in local time** (`Now ()`, `AsLocalTime ()`, `DateTime{..., Timezone::kLocalTime}`) has the zone it was made in (e.g. America/New_York) as `GetTimezone ()`, never `Timezone::kLocalTime` - code testing for `kLocalTime` needs another test; one made before the machine's zone changes keeps its zone; it cannot be made in a constant expression. `AddSeconds ()` and adding a `Duration` count elapsed time: `Now () + Duration{"P1D"}` across a daylight saving change is 24 hours later, its clock an hour off - for the same clock time tomorrow, `AddDays (1)`. `DateTime::AsTimezone (tz)` now converts to `tz` (before, for any `tz` but UTC, it gave UTC's date and time labeled `tz` - a different moment). On Windows `TZ` no longer affects Stroika's local time (only Windows' zone setting); a past year gets that year's daylight saving rules
-  - **Time zones need a time zone database**: where the standard library lacks C++20's (libstdc++ before 14, libc++, Xcode) that is HinnantDate (new third-party component, configure's default there and under `--no-third-party-components`) - an existing configuration needs `make reconfigure`, or its build stops at Timezone.cpp's `static_assert`. A named zone (`Timezone::Parse ("America/New_York")`) reads the system's zone data at run time: on Linux the `tzdata` package (`/usr/share/zoneinfo`), which minimal container images (e.g. ubuntu:22.04's) lack - without it `Parse` of a name throws `BadFormatException`; UTC, local time and offsets need no database (local time then has the offset local time has now, not following daylight saving changes)
-  - **Sub-second precision, to the nanosecond** ([issue 1228](https://github.com/SophistSolutions/Stroika/issues/1228)): a `DateTime` from `Now ()`, `NowUTC ()`, a file time or a C++ time keeps its fraction, which its ISO 8601 text (so JSON) shows (`2026-12-05T09:22:52.578392934-05:00`) - so a round trip through a whole-second form (a certificate's dates, an HTTP date, `time_t`, a locale format) no longer gives back an equal `DateTime`, and two made "in the same second" no longer compare equal. `TimeOfDay::kMax` and `DateTime::kMax` are the last nanosecond of their second; ObjectVariantMapper writes a `TimeOfDay` that has a fraction as ISO 8601 text (`12:34:56.250`), whole seconds still as their count; a `DateTime` is 24 bytes (was 20). `TimeOfDay (hour, minute, seconds)` asserts each precondition (hour < 24, minute < 60, seconds <= 60): `TimeOfDay{0, 90}` worked before, in a Debug build; a leap second (60) reads as 59 everywhere; `TimeOfDay::kMaxSecondsPerDay` is deprecated for `kSecondsPerDay`
-  - **Comparison**: a `DateTime` with no zone compares as UTC (it took the other's zone) - one read from a locale format, which has no zone, no longer equals the local time it was written from: compare `GetDate ()` and `GetTimeOfDay ()`, or give it a zone. `DateTime::ThreeWayComparer{bool}` is deprecated for `ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}` (false) or `eByMoment` (true, the default); its `fCoerceToCommonTimezone` is `fCompareStyle`. **A number of comparisons return `weak_ordering`, not `strong_ordering`** ([issue 1328](https://github.com/SophistSolutions/Stroika/issues/1328)) - the sorted containers' `ElementThreeWayComparerType`/`KeyThreeWayComparerType` and their `operator<=>` (SortedSet, SortedMapping, SortedMultiSet, SortedCollection, SortedAssociation, SortedKeyedCollection), `VariantValue`, OAuth `ClientConfiguration`, `Character::Compare`, `String::ThreeWayComparer`, `Charset`, `URI`, `UniformResourceIdentification`'s `SchemeType`, `Host`, `Authority`, `UserInfo`, `DateTime`, `ObjectVariantMapper::TypeMappingDetails`, `SystemPerformance::Instrument`: code storing such a result in a `strong_ordering` uses `weak_ordering` or `auto` (`== 0`, `< 0` unchanged)
-  - **`Duration` reads only ISO 8601**: `Duration{text}` and `"..."_duration` - so ObjectVariantMapper and the XML ObjectReader too - throw `Duration::FormatException` for text earlier versions read that is not ISO 8601 (the XML ObjectReader ignores it, leaving the value unset): a designator on the wrong side of the T (`"P30S"`, `"PT1Y"`), out of order or repeated; weeks with other elements; a fraction before the last element; `".5"` or `"5."`; whitespace around or within; an exponent (ISO 8601-2: v3.0d12 to v3.0d22 wrote one for a seconds part under 0.0001). Fix the text - WTF's `WSImpl.cpp` has two `"PT.1S"` to make `"PT0.1S"` (static initializers: as they are, it terminates at startup). `Variant::XML::Reader` keeps whitespace around an element's text, so XML read through ObjectVariantMapper needs none around a duration. **There is no empty `Duration`**: `Duration{}` is zero, written `"PT0S"` (it was empty, written `""`); `Duration{""}` throws, so does reading `""` through ObjectVariantMapper (what earlier versions wrote for an empty one), and code reading a missing value as `""`: read `Duration{}` or `optional<Duration>`. `empty ()` and `clear ()` are deprecated (now "is zero"/"make zero"). `NetworkMonitor::Traceroute::Hop::fTime` is an `optional<Duration>` (nullopt for a hop that did not answer) - WTF's `Hop{h.fTime.value_or (Duration{}), hopName}` writes `"PT0S"` for it, or make its own `Hop::fTime` an `optional<Duration>`
-  - `Duration * number`, `number * Duration`, `Duration / number` are `Duration`s (were `chrono::duration<double>`, or did not compile); `Duration / Duration` is `Duration::rep` (was `chrono::duration<Duration>`); `Duration - Duration` and a `Duration` plus or minus a `chrono::duration` give a `Duration`; `Duration * Duration` no longer compiles. `Duration::PrettyPrint`, `PrettyPrintAge`, `PrettyPrintInfo`, `AgePrettyPrintInfo`, `kDefaultPrettyPrintInfo`, `kDefaultAgePrettyPrintInfo` are deprecated for `Format`, `FormatAge`, `FormatOptions`, `AgeFormatOptions`, `FormatOptions{}`, `AgeFormatOptions{}`; `Duration::AsPinned<T> ()` is deprecated for `AsSaturated<T> ()`; `Range<>::Pin ()` for `Clamp ()`
-  - **A `Range` says its openness** - `Range{a, b, eClosedOpen}`: `Range{a, b}`, `Range::Ball (center, radius)`, `Range::ContainedRange (a, b)`, `Range::FullRange ()` without one are deprecated (still compile, with their type's old default, and warn) - add the openness that default gave: `eFullyClosed` for integers, enums, Date, DateTime, Duration, InternetAddress; `eClosedOpen` for floating point and std::chrono's durations and time points. ObjectVariantMapper writes each Range's openness (`"Openness": "[]"` and so on) unless `RangeSerializerOptions::fDefaultOpenness` is it; a Range written before, with none, reads back with its type's old default. **A `Range` of `Time::DurationSeconds` or `Time::TimePointSeconds` (any `chrono::duration` or `time_point`) made without an openness is half-open `[lower, upper)`; it was closed**; `JWT::GetValidFor ()`'s Range no longer contains its `exp`; `Range::UnionBounds` and `DisjointRange` keep openness
-- DataExchange
-  - **`VariantValue` holds a float as a `double`** (binary64, as JSON's parsers hold a number): a `long double` passes through at double precision (one out of range becomes infinity or 0; `As<long double> ()` widens); a number too large for a double - in JSON, or in a Float an XML Binding declares - is a `BadFormatException`, as is a malformed JSON number; one too small reads as 0. Floats and integers now compare equal within a double's tolerance on Linux too (as with MSVC). The float constructors are one template, for any `floating_point` type: a class converting only to double (an `operator double`) no longer converts to a `VariantValue` - convert it first
-  - **`VariantValue` no longer converts from an `optional<T>`**: write `VariantValue::FromOptional (o)` for `VariantValue{o}`, or `o` passed where a `VariantValue` is wanted (e.g. `Mapping<String, VariantValue>::Add`); an `optional<VariantValue>` made from an `optional<T>` is empty where the `optional<T>` was, not a null. `if (v)` and `static_cast<T> (v)` on a `VariantValue` are deprecated: `not v.IsNull ()` and `v.As<T> ()`. `Platform::Windows::RegistryKey::Lookup` returns `optional<VariantValue>`, empty where the value is missing: `v->As<String> ()` for `v.As<String> ()`
-  - **`Database::SQL::SQLite::Connection::Options` and `Database::Document::SQLite::Connection::Options` lose `fImmutable`, `fReadOnly`, `fCreateDBPathIfDoesNotExist` for `fOpenMode`** (default `eReadWriteCreate`, as before): `.fReadOnly = true` (with or without `.fCreateDBPathIfDoesNotExist = false`) -> `.fOpenMode = Options::OpenMode::eReadOnly`; `.fCreateDBPathIfDoesNotExist = false` -> `eReadWrite`; `.fImmutable = true, .fReadOnly = true` -> `eImmutable`; it comes right after `fDBPath`, so designated initializers name it there
-  - **SQLite connections put a database they open for writing into WAL mode**: while open it has two more files beside it (`NAME-wal`, `NAME-shm`); WAL needs a local file system; the mode is kept in the database file. For the old behavior set `Options::fJournalMode` to `nullopt` (the database's own mode) or `eDelete`; a read-only connection no longer applies it. `SQLite::Transaction` - and a connection's `mkTransaction ()` - begins IMMEDIATE by default (other connections' writes wait for it to end; `SQLite::Transaction::eDeferred` for the old behavior); on an internally synchronized connection it blocks other threads' use of the connection until it commits or rolls back, and must end on the thread that began it. A MongoDB `Update` of some fields needs MongoDB 5.0 or later (`$setField`)
-  - **`Database::Document`**: `FilterElements::Equals` is `Comparison<Relation::eEquals>` (`Equals{...}` compiles as before, but `Operation` has four more alternatives - code that visits one, or tests only for `Equals`, sees them); `Equals` now means the same on every engine, so on the local engines numbers compare exactly (not within `VariantValue`'s tolerance), a `String` also matches a `Date` or `DateTime` field holding that text, `Equals null` also matches a missing field, and on SQLite `Equals true` no longer matches 1; each comparison is checked (Debug): top-level field names (no `.` or `"`, no leading `$`), a number, text, null or bool value, text only for `kID`. **A `Date` or `DateTime` in a collection reads back as a `String`, its stored text, on every engine - a `DateTime` in UTC, to the nanosecond** (`As<DateTime> ()` reads it; LocalDocumentDB had given back the `DateTime` itself, and its zone). A document written before keeps its old text until written again: a range filter on its `DateTime`s may be out of time order - `Replace` each to rewrite it
-  - **`Variant::INI` and `FormURLEncoded` keep order**: `INI::Section::fProperties` and `INI::Profile::fNamedSections` are `SequencedMapping`s (assigning a `Mapping` no longer compiles: `SequencedMapping<String, String>{m}`); `FormURLEncoded::Reader::ReadAssociation` returns a `SequencedAssociation` and `URI::Query::GetMap ()` a const `SequencedMapping&` (each still converts to what it returned before)
-  - `Archive::Reader::IRep` has a new pure virtual, `GetSource ()` - an `IRep` implemented outside Stroika must add it; `_7z::Reader` throws exceptions derived from `std::exception` (`BadFormatException` for an unreadable archive), not a `const char*`; `Compression::Ptr::Transform (BLOB)` throws `BadFormatException` where bytes after the end of the compressed data were silently ignored (to tolerate them use `Transform (InputStream)` on a seekable source and read what remains); `Decompress::Options::fCombineParts` (default true) - GZip reads every member of a gzip file, as gunzip does
-  - `Memory::BLOB`: no `BLOB` from a container of wider elements (`vector<int>`). `std::format` of a Stroika container in a file without `Characters/ToString.h`: see Compilers
-  - The `Traversal::Iterable` `Apply`/`Find`/`OrderBy` policy: see Enumerations. Several Options structs' fields are plain values, not `optional<>` (setting one is unchanged; reading one drops `*`/`value_or`, and `if (o.fX)` tests the value): `WebServer::ConnectionManager::Options` (`fBindFlags`, `fDefaultResponseHeaders`, `fAutoComputeETagResponse`, `fAutomaticTCPDisconnectOnClose`, `fTCPNoDelay`, `fCORS`), `WebServer::CORSOptions` (`fAllowCredentials`, `fAccessControlMaxAge`, `fAllowedOrigins`, `fAllowedHeaders`), `ObjectVariantMapper::RangeSerializerOptions` (`fLowerBoundFieldName`, `fUpperBoundFieldName`), SQLite `Connection::Options` (`fThreadingMode`, `fBusyTimeout`), `Variant::JSON::ReaderOptions::fPreferredAlgorithm`, `Modbus::ServerOptions` (`fListenPort`, `fBindFlags`), `Transfer::Cache::Options::fCacheSize` (a `size_t`, default 101); `Transfer::ConnectionPool::Options` is an aggregate (`Options{3}` and `Options{3, factory}` work as before). `WebServer::kDefault_CORSOptions` and `ConnectionManager::Options::kDefault_CORS` are deprecated: write `CORSOptions{}`
-- Streams ([issue 1234](https://github.com/SophistSolutions/Stroika/issues/1234))
-  - **`InputStream::Ptr::Read (span, eDontBlock)` and `ReadNonBlocking ()` return `Common::StdCompat::expected<span<T>, Streams::EWouldBlock>`** (they returned `optional`): `not r`, `if (auto r = ...)`, `*r` read as before, but a comparison with `nullopt`, `r.has_value ()` on an `optional`-typed variable, or an `optional<span<T>>` variable no longer compile (use `auto`, `r.error ()`). **A custom `InputStream::IRep`** overrides `Read (span, NoDataAvailableHandling)` returning that (the span, or `Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}` where it returned `nullopt`); a custom seekable one's `SeekRead (Whence, SignedSeekOffsetType)` is now `SeekRead (Whence, SignedSeekOffsetType, NoDataAvailableHandling blockFlag)` returning `expected<SeekOffsetType, EWouldBlock>` - its `override` no longer compiles until changed; same for a custom `ConnectionOrientedStreamSocket::_IRep`'s `ReadNonBlocking`. `ReadOrThrow` (also `StreamReader`'s) is deprecated: `Execution::ThrowIfFailed (Read (span, flag))`. A non-blocking read of an `IO::Network::SocketStream`, `Cryptography::SSL`/`OpenSSL::SocketStream` or a seekable `BinaryToText` reader now returns the would-block result where it threw `EWouldBlock`; `HTTP::MessageStartTextInputStreamBinaryAdapter::AssureHeaderSectionAvailable ()` returns false then, where it threw
-  - `InputStream::Ptr::Seek` and `StreamReader::Seek` are DEPRECATED for `SeekBlocking` (same arguments, same result; `Seek` now takes a `NoDataAvailableHandling`, as `Read` does, beside `SeekNonBlocking`); `OutputStream::Ptr::Seek`, `InputOutputStream::Ptr`'s `SeekRead`, `SeekWrite` are unchanged. **A `Seek ()` outside a stream throws `std::range_error` in every seekable stream** (`MemoryStream` and `InputSubStream` threw `EOFException` past the end; `FileInputStream`, `FileOutputStream`, `StreamReader` and the istream/ostream adapters let a seek past the end through): a file can no longer be extended by seeking past its end and writing - write the elements. `ToSeekableInputStream` over an unseekable stream counts offsets from 0 where it was made, and a seek before that start throws `range_error`
-  - `Close (bool reset)` is deprecated (`InputStream::Ptr`, `OutputStream::Ptr`, `InputOutputStream::Ptr`, and its `CloseRead (bool)`, `CloseWrite (bool)`): `p.Close (); p = nullptr;` for `Close (true)`, `p.Close ();` for `Close (false)`; `InputOutputStream::Ptr` has `reset ()`. `EOFException (bool)` is deprecated: `EOFException{ePartialRead}` for true, `EOFException{}` for false. `OutputStream::Ptr::WriteRaw` is no longer deprecated but its one-object form needs the type named - `out.WriteRaw<T> (x)` (or `Write (as_bytes (span{&x, 1}))`). `StreamReader::ReadAll (ElementType* intoStart, ElementType* intoEnd)` is deprecated: `ReadAll (span{buf})` returns the subspan it filled (the old return value is `.size ()`)
-  - **`IO::Network::SocketStream::Ptr` and `IRep` are classes derived from `InputOutputStream`'s, no longer aliases of them** (so `Cryptography::SSL::SocketStream`'s too): a plain `InputOutputStream::Ptr<byte>` no longer converts to a `SocketStream::Ptr`, and a rep of your own behind one derives from `SocketStream::IRep` and implements `EndedCleanly ()`. New: `EndedCleanly ()` says whether the peer ended the input cleanly - a TCP stream's FIN, a TLS stream's close_notify. A TLS peer that drops the connection without close_notify ends the input too: code that takes the connection's close as the end of its data checks `EndedCleanly ()` after reading to the end
-- IO::Network, WebServer, WebService
-  - **libcurl `Transfer::Connection` now verifies HTTPS certificates** (it accepted any - expired, self-signed, another host's): a server whose certificate the OS does not trust fails (`CURLE_PEER_FAILED_VERIFICATION`), as with WinHTTP: accept it with a function (by its fingerprint), or `fCheckServerCertificate = false`. With no CA bundle (a docker image without `ca-certificates`) every HTTPS request fails. `fFailConnectionIfSSLCertificateInvalid` is removed, not deprecated: use `fCheckServerCertificate`. A failed request's exception message no longer holds its whole URL
-  - **A WebServer 500 no longer carries the exception's text** (it may name files, hosts, an SQL query): set the `ConnectionManager`'s `defaultFaultInterceptor` to `DefaultFaultInterceptor{Characters::eShowSensitiveData}` for a client that shows it, or while developing; `defaultErrorHandler` is DEPRECATED for `defaultFaultInterceptor`; a fault handler wrapping `DefaultFaultInterceptor{}` gets the new default too
-  - **WebServer connection limits and timeouts now apply**: a connection idle 75 seconds is closed (`ConnectionManager::Options::fIdleConnectionTimeout = Time::kInfinity` for the old behavior); a request whose header takes over 60 seconds to arrive, or whose client moves no bytes for 60 seconds while it is handled, is closed (`fRequestHeaderTimeout`, `fClientStallTimeout` = `Time::kInfinity` to keep the old behavior); `fMaxConnections` is enforced (a connection beyond it closes the one idle longest, or is answered 503) and defaults to 64 (was 25) - set without `fMaxConcurrentlyHandledConnections` or `fTCPBacklog`, those default to `fMaxConnections / 12` (at least 3) and `/ 4` (were `/ 5` and 3/4); `fAutomaticTransferChunkSize` takes effect (an app that set it gets chunked responses past that size - `Response::kNoChunkedTransfer` for never); `Connection::remainingConnectionLimits`' `fMessages` counts the request being handled (1 or 0 makes it the connection's last; it was never counted down) and `fTimeout` is the idle time, not the connection's age; `HTTP::KeepAlive::Merge` keeps the smaller of each limit both set (it kept lhs's)
-  - WebServer `Request::GetBody ()`, `GetBodyStream ()`, `GetBodyVariantValue ()` give a `Content-Encoding`ed request body (gzip, deflate, zstd) decoded - an app that decoded it itself should stop (or read `Request::GetRawBodyStream ()`); an unknown encoding is answered 415. `ObjectRequestHandler::Options::fJSONWriterOptions` defaults to `{.fPrettyPrint = false}` and `VariantValue::WriteResponse` writes compact JSON: programs reading answers see no difference, a test that compares an answer's text must expect the compact form (to read one by eye pipe curl to `jq`, or set `fJSONWriterOptions.fPrettyPrint = true`)
-  - **`HTTP::Headers`**: `Add`/`Set` of an invalid `Content-Length` throws `ClientErrorException` (it read as 0); header lines are written in order, not sorted - `Headers::LookupAll ()` returns a `Sequence<String>` (was `Collection<String>`: `Append`, not `Add`), `Headers::As<> ()`'s default is a `Sequence`, `CookieList`'s constructor and `cookieDetails` take a `Sequence<Cookie>` (the `Collection` constructor is deprecated; assigning a `Collection` to `cookieDetails` needs `Sequence<Cookie>{...}`); `Transfer::Request::fOverrideHeaders` is an `HTTP::Headers` (`HTTP::Headers{m}` from a `Mapping`; `LookupOne` for `Lookup`) and `Transfer::Response::GetHeaders ()` returns an `HTTP::Headers` (`LookupOne (name)`; `As<Mapping<String, String>> ()` to iterate) - `Connection::Ptr`'s `GET`, `POST` ... still take `extraHeaders` as a `Mapping`
-  - `Transfer::Cache`: `DefaultOptions` is `Cache::Options` and `CreateDefault ()` is `Cache::New ()` (old names compile, deprecated); `Element::fExpiresDueToMaxAge` is gone - `fFreshUntil` (or `IsValidUntil ()`) says when a stored response goes stale (a new `fFreshUntil` field sits among `Element`'s: positional initialization shifts); freshness honors `Age`, not just `Expires` by this machine's clock
-  - **Sockets**: `Socket::BindFlags` is DEPRECATED for `ConnectionOrientedMasterSocket::BindFlags` or `ConnectionlessSocket::BindFlags` (it still converts to either; `fSO_REUSEADDR` becomes `fShareWithCooperatingSockets` for a UDP socket and is ignored for a listening one, which now always binds despite old connections); `Bind` is only on `ConnectionOrientedMasterSocket::Ptr` and `ConnectionlessSocket::Ptr`; on Windows a socket that does not share its address holds it exclusively (`SO_EXCLUSIVEADDRUSE`). `IO::Network::Listener`'s default backlog is `SOMAXCONN` (was 1). `IPVersionSupport::eIPV4AndIPV6` (the default) means each of IPv4 and IPv6 the host has: where the OS refuses IPv6 sockets, `InternetAddresses_Any ()` no longer includes `[::]` and SSDP runs on IPv4 alone (before both failed there); code that needs IPv6 asks for `eIPV6Only`
-  - `InternetAddress (const in_addr_t&)` is explicit; `SocketAddress (const sockaddr&)` is DEPRECATED (and requires an IPv4 address): pass the pointer and length - `SocketAddress{ai->ai_addr, ai->ai_addrlen}` - or a `sockaddr_in`, `sockaddr_in6`, `sockaddr_storage`. **`InterfaceIndex`** is a type of its own, made only explicitly - `Interface::fIndex` is an `optional<InterfaceIndex>` (was `optional<unsigned int>`), `ConnectionlessSocket::PacketInfo::fInterfaceIndex` an `InterfaceIndex` (so `PacketInfo{}` no longer compiles: give it one), `JoinMulticastGroup`, `LeaveMulticastGroup`, `SetMulticastInterface` take one (their `unsigned int` overloads are gone: `InterfaceIndex{n}`; `GetNumber ()` gives the number back); for any interface pass `V4::kAddrAny` (or `V6::kAddrAny`), not `Interface::kAnyIndex` (deprecated). `Interface::fWirelessInfo` is present for a Wi-Fi interface that is not connected too (Windows, Linux): test `fWirelessInfo->fState == WirelessInfo::State::eConnected`; `SystemInterfacesMgr::GetAll` no longer throws when a Wi-Fi details query fails (to fail as before, give `SystemInterfacesMgr::Options{.fOnDetailFailure = [] (const auto&, const exception_ptr& failure) { rethrow_exception (failure); }}`)
-  - `ICMP::V4::DestinationUnreachableException` and `TTLExpiredException` are DEPRECATED: `ICMP::DestinationUnreachableException`, `ICMP::TTLExpiredException` (same types, so a catch still catches both IP versions' errors); a `Pinger` given an IPv6 address pings it (it threw); `Ping::Pinger` and `Traceroute` need no root or `CAP_NET_RAW` where the OS allows an unprivileged ICMP socket (an app run as root only to ping can drop that; `Options::fInterfaceIndex` without root needs Linux 5.7 or later)
-  - Modbus: `ServerOptions::fShutdownThreadPool` is gone (ignored since v2.0a209); `Modbus` TCP server now listens (it never did, since 2017). Windows: `SystemPerformance` network instrument's `fTCPSegmentsPerSecond` and `fTCPRetransmittedSegmentsPerSecond` per interface are missing (they held the host's rates): read `Info::fSummaryIOStatistics`, now counted once, with `fTotalTCPSegments`, `fTotalTCPRetransmittedSegments`; the summary's packet totals are its interfaces' sum (they were IPv4 datagrams)
-- Other API
-  - **`Common::Property`, `ReadOnlyProperty`, `WriteOnlyProperty`, `ExtendableProperty` and `PropertyCommon` are DEPRECATED** ([issue 1297](https://github.com/SophistSolutions/Stroika/issues/1297)): declare a property with `Stroika_Property (T, NAME, GETTER, SETTER)` or `Stroika_ReadOnlyProperty (T, NAME, GETTER)` (Common/Property.h) - getter and setter lambdas in the owner's constructors become member functions (or the `_WithLambdas` forms), and the owner's copy and move can be `= default`; an `ExtendableProperty`'s change handlers become code in its SETTER; the `qStroika_Foundation_Common_Property_EmbedThisInProperties`, `_ExtraCaptureStuff`, `_OuterObjPtr` macros go with them. Every `Property` in Stroika is now one: they read and write as before (`x.p ()`, the conversion to T, `x.p = v`, `x.p (v)`), but a property is no longer a `Common::Property` object - `auto v = x.p;` does not compile (write `x.p ()`), nor does binding a `Common::Property<T>&` to one; `HTTP::Request::rwHeaders`, `WebServer::Message::rwRequest`, `rwResponse` and `WebServer::Connection::rwResponse` are member functions (`x.rwHeaders = h` -> `x.rwHeaders (h)`, each needs its `()` where converted); `&Headers::contentType` (and the like) no longer names a member function; `HTTP::Headers`' extension hooks (`rwPropertyReadHandlers` / changed handlers on `contentLength`, `ETag`, `transferEncoding`) are gone and setting an ETag no longer turns `autoComputeETag` off. `SystemPerformance::Capturer::pMostRecentMeasurements` is `mostRecentMeasurements` (old name deprecated)
-  - `Cache::TimedCache`'s `kHoldWriteLockDuringCacheFill` works for every `LookupValue` (a keyless or valueless cache ignored it, a keyed one did not compile with it); the filler runs holding the cache's lock, so it must not use the same cache, and two such caches must not fill from each other
+Each area lists first what **you must act on**: what no longer builds or compiles where you use it, and what now behaves differently in a way your code or stored data may rely on. Then what is **for your information**: deprecated names, which still compile and warn, naming their replacement, and changes that need nothing from you. An item says what changed; a "To do" under it says what to change.
+
+##### Build system
+
+You must act:
+
+- **Start from a clean tree** (Upgrading.md, "Rebuild from scratch"): configure's defaults changed, so a configuration 3.0d25 made is not what 3.0d26 makes.
+  - To do: run `make distclean` (in a Skel app, from the app's root), make the build root (next item), and make your configurations again. A Skel app's `make all` makes its default configurations; for any other configuration, copy its configure command line - the first element of its `IntermediateFiles/ConfigurationFiles/NAME.xml` - before the `distclean`, which deletes it.
+- **Each tree needs a build root** ([issue 1170](https://github.com/SophistSolutions/Stroika/issues/1170)): `make` and `configure` stop without one, and `make` prints the command that makes it. The build root, `IntermediateFiles/` by default, holds the configurations (`IntermediateFiles/ConfigurationFiles/`) and `DirectoryLayout.mk`, which says where everything else goes.
+  - To do: run `Build/Scripts/MakeBuildRoot` once in each tree - in a Skel app, `ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot`. It takes `--top-root T`, or `--top-root T --intermediate-files-root I --builds-root B`, and reads no environment variables.
+- **`$(StroikaRoot)` is now `$(StroikaSourceRoot)`**: a makefile that defines `StroikaRoot` stops with an error saying so.
+  - To do: rename it. Name the output directories with `$(StroikaIntermediateFilesRoot)`, `$(StroikaBuildsRoot)` and `$(StroikaConfigurationFilesDir)` - never `$(StroikaSourceRoot)Builds/` and the like.
+- **CMake 3.22 or later is required**: Stroika builds with CMake now ([issue 1157](https://github.com/SophistSolutions/Stroika/issues/1157)). A Visual Studio configuration uses Visual Studio's own CMake.
+- **Conan 2 is required** to build third-party components: `conan` must be on the PATH of every machine and docker image that builds an app on Stroika (e.g. WTF's images). Stroika's own docker images have it.
+  - To do: install it - Installing-Required-Tools.md has each platform's install. A configuration that builds no third-party component (each one `no` or `use-system`) needs no Conan.
+- **On Windows, the build's Python scripts run MSYS2's or Cygwin's own Python** (`/usr/bin/python3`).
+  - To do: on an MSYS2 build host, `pacman -S python` (not `mingw-w64-x86_64-python`). Windows-MSYS docker images built from Stroika's Dockerfiles need rebuilding.
+- **`make check` and `make clobber-stroika` are gone.**
+  - To do: drop them from scripts and CI.
+- **Visual Studio project and solution files are gone** (Stroika's and Skel's; Eclipse's and Xcode's too). Visual Studio opens the folder (File > Open > Folder) and builds with CMake, from each configuration's preset.
+  - To do: run `make apply-configurations` before opening the folder, or Visual Studio lists no configurations. It makes the default configurations if there are none, and writes their presets.
+  - To do, in a Stroika tree: delete the old files - `rm -rf Library/Projects Tests/Projects Tools/Projects Workspaces/VisualStudio.Net*`.
+- **`configure` refuses what it used to accept**: a value of `--ATLMFC`, `--StrawberryPerl`, `--WIX`, `--WinHTTP`, `--fmtlib` or `--msvc-runtime-library` that `--help` does not list, and an option given no value. Its errors exit 1.
+  - To do: fix the configure command line.
+- **`configure --no-third-party-components` turns off WIX too.**
+  - To do: add `--WIX use` to keep it.
+- **OpenSSL no longer loads anything from the build directory** (`Builds/<configuration>/...`, a directory any Windows user could write). Its provider modules - the legacy provider, `OpenSSL::LibraryContext::kLegacyProvider` - load from OpenSSL's default directory, and on UNIX `openssl.cnf` is read from `/usr/local/ssl`.
+  - To do: a program that keeps its modules elsewhere names the directory - `OpenSSL::LibraryContext::sDefault.SetProviderModuleDirectory (dir)`, or `OPENSSL_MODULES`. For another `openssl.cnf`, set `OPENSSL_CONF`.
+- **Skel apps** made before 3.0d26 still build with make's per-directory Makefiles (moving one to CMake: For your information, below). Either way, change these:
+  - Delete the Visual Studio files: `.sln` files (`Workspaces/VisualStudio.Net-*`), projects (`*/Projects/VisualStudio.Net-*`), and `Workspaces/VisualStudio.Net` (links to Stroika's two `.props`).
+  - In the top `Makefile`, delete the `project-files` rule's two `.props` link lines (the build fails on Windows otherwise), and the `Builds/__AUTOMATIC_MAKE_PROJECT_FILES__` rule and the line making it. `apply-configurations` replaces `project-files` (Skel's makes the default configurations first).
+  - In the top `Makefile`'s two `cmake` lines, put `$(StroikaCDResolvingSymbolicLinks) &&` before `$(StroikaFindCMake)`.
+  - Rename the version file from `VERSION` to `APP_VERSION` (WTF and IPAM have one), and change where the build reads it (`CMakeLists.txt`, Makefiles, `.sln`).
+  - In `.vscode/launch.json`, `visualizerFile` is now `ThirdPartyComponents/Stroika/StroikaRoot/Library/Sources/Stroika/Foundation/Debug/Stroika-Foundation.natvis`.
+  - In `.vscode/c_cpp_properties.json`, for IntelliSense to search the app's root, set `env.myDefaultIncludePath` to `["${workspaceFolder}"]`, or delete it (`ApplyConfiguration` writes that default where there is none).
+  - A Windows configuration made with `--build-by-default MSYS` (or Cygwin) builds by default only from that shell: make it again (`make default-configurations`), or reconfigure it with `--build-by-default Windows`. The app's `default-configurations` should pass `Windows` (or `$(filter Windows,$(StroikaHostOSNames))`), as Skel's templates now do.
+
+For your information:
+
+- **Moving a Skel app to CMake**: compare it with a new Skel app - add its `CMakeLists.txt` files (`find_package (Stroika)`), and take the new top `Makefile`'s `all`.
+- **Skel apps, if you want them**: format-code may quote its patterns, as Skel's template now does - `'*.h' '*.inl' '*.cpp'` (it matters only when the app's root holds such files).
+- **Skel apps can carry fixes to Stroika as patch files** until a release has them ([issue 1320](https://github.com/SophistSolutions/Stroika/issues/1320)): copy `apply-patches` and `unapply-patches` (and `all`'s dependence on `apply-patches`) from `Build/Shared/Skel-Templates/Common/ThirdPartyComponents/Stroika/Makefile`, and `apply-stroika-patches` and its uses from `Build/Shared/Skel-Templates/Basic/Makefile`.
+- **make's own build is gone**: `Makefile-Legacy`, each directory's Makefile in Stroika, and the patches only it applied. `Build/Lib/Make/SharedBuildRules-Default.mk` and `Makefile-CMake-Common.mk` are DEPRECATED: an application's own sources build with CMake, as Skel's templates do.
+- `make project-files` is DEPRECATED: use `make apply-configurations`.
+- `run-tests` builds the tests, not everything. `QUICK_BUILD` is gone: an application's CI may drop it from `MAKEFLAGS`.
+- A Visual Studio configuration builds with Ninja; `configure --cmake-generator msbuild` keeps msbuild.
+- A third-party component's build logs are in `IntermediateFiles/<configuration>/CMake/ThirdParty/<component>/stamp/*.log`.
+- **Conan caches the third-party components**: each is built once per configuration per machine - not per build tree, and not again after `make clobber`.
+- **Third-party sources are deployed** in `Builds/<configuration>/src` (about 120 MB per configuration), where debug information finds them. With MSVC they are named relative to `Builds/<configuration>`: give the debugger that as a source path. `configure --third-party-sources false` leaves them out.
+- Makefiles that build a CMake project with `Makefile-CMake-Common.mk`'s `CMAKE_ARGS` (e.g. IPAM's Exiv2) now pass cmake the configuration's `IntermediateFiles/<configuration>/Toolchain.cmake` (written by `ApplyConfiguration`) for compilers, archiver and MSVC runtime. `CFLAGS`/`CXXFLAGS` still give its flags.
+- **`configure` and `ApplyConfiguration` are Python only** ([issue 1241](https://github.com/SophistSolutions/Stroika/issues/1241)): `configure.pl`, `ApplyConfiguration.pl`, `Build/Lib/Perl/` and `STROIKA_SKIP_PERL_CHECK` are gone. Perl is needed only to build OpenSSL on Linux and macOS, and `jq` is no longer needed at all.
+- `configure --remove-CFLAGS` and `--remove-CXXFLAGS` now remove what they name.
+- `configure --runtime-stack-check` works again: gcc and clang Debug builds compile with `-fstack-protector-all`, and MSVC Release builds no longer pass `-GS-` (`--runtime-stack-check true|false` chooses).
+- On Windows, a configuration given none of `--apply-default-debug-flags`, `--apply-default-release-flags`, `--assertions` gets the release C runtime (`-MT`).
+- `GetConfigurationParameter` of a missing configuration fails (status 1).
+- **Only if you keep a configuration made before 3.0d26** (the first item says not to), `make reconfigure` it: for `--HinnantDate` (needed where the standard library lacks the time zone database - see Time; without it, the build stops at Timezone.cpp's `static_assert`); on macOS, for IOKit/CoreFoundation (else linking fails: `IOServiceGetMatchingService` undefined); on Linux, for GCC's `libbacktrace.a`, which a program linking Stroika now links too. But where its command line holds quotes, `$` or `\`, make it again instead: `make reconfigure` now reads the stored command line as a shell does.
+- Docker images: `sophistsolutionsinc/stroika-buildvm-ubuntu2504-small` and `-regression-tests` are no longer built; Ubuntu 26.10 images are new; `Windows-VS2k22`/`VS2k26` build with Build Tools 17.14.47 / 18.13.2.
+- The lzma build no longer produces `Builds/<configuration>/lzma` or `bin/7zDec` (LZMA SDK 16.04 -> 26.06, only the C 7z decoder).
+- libxml2 is built without catalog support: no `xmlLoadCatalog`, `XML_CATALOG_FILES` or `xmlcatalog`.
+- Under valgrind memcheck, block allocation need no longer be disabled (`--valgrind enable`, and the `BlockAllocator` entry of `Tests/Valgrind-MemCheck-Common.supp`). memcheck may then report uninitialized reads of block-allocated objects it could not see before.
+
+##### Code copied from Stroika's samples
+
+You must act:
+
+- **`Samples/Service`'s `ShowUsage_` had two bugs**, which an app that copied it has too: `--help` printed "Error: Invalid Command Argument" first (its default `InvalidCommandLineArgument{}` carries a message), and a bad argument exited 0 (`main`'s catch fell through to `EXIT_SUCCESS`).
+  - To do: print `cmdLine.GenerateUsage (options)` instead, as the sample now does.
+
+For your information:
+
+- The samples' systemd units say `PIDFile=/run/...`, not `/var/run`, which made systemd warn on every `daemon-reload`: an app made from them can do the same.
+- A service `.deb`/`.rpm` maintainer script copied from the samples may want their new guard, for a container without systemd running.
+- An app that copied Samples/HTMLUI's cache rules should make its `index.html` no-cache too.
+
+##### Compilers and defines
+
+You must act:
+
+- **`Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS` now applies MSVC's `[[msvc::no_unique_address]]`**: empty members take no space on MSVC too, so an app's classes using it change layout on MSVC.
+  - To do: avoid MSVC's three bad shapes (the macro's doc, Common/StdCompat.h): in a class with a base, or with two such members of one type, declare such members last.
+- **With tracing off, g++ and clang now compile `DbgTrace`'s arguments**, as MSVC always has: a trace naming something declared only when tracing is on no longer compiles there.
+- **`DbgTrace` is a statement now**: a use as an expression - in `?:`, or a comma expression - must become one.
+- **A `using namespace` of a namespace nested deeper than `Stroika::Foundation` or `Stroika::Frameworks`** (Characters, Common, Memory, Database ...) no longer brings std's names. `using namespace Stroika::Foundation;` brings std as before.
+  - To do: code that relied on it adds `using namespace std;`.
+- **Headers include less** - include what you use:
+  - `Execution/ThreadPool.h` no longer includes `WaitableEvent.h`;
+  - `Execution/ConditionVariable.h` no longer brings in `Time/Duration.h`;
+  - `Characters/TextConvert.h` no longer includes `Characters/CodeCvt.h`;
+  - `Characters/ToString.h` no longer includes `FloatConversion.h`;
+  - `std::format` of a Stroika container or BLOB compiles only where `Characters/ToString.h` (or `Characters/Format.h`) is included.
+- **Headers removed**: `Execution/Resources/Concrete/CompiledResourceManager.h` (nothing could link against it), `Streams/SplitterOutputStream.h` (it did not compile when used), and `Containers/DefaultTraits/MultiSet.h` and `SortedAssociation.h` (see Support namespaces).
+- **Two `qCompilerAndStdLib_` defines are renamed**, and defining an old name no longer overrides the define: `qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE_Buggy` is now `qCompilerAndStdLib_NO_UNIQUE_ADDR_IgnoredAndMustUseMSVCNOUNIQUE`, and `qCompilerAndStdLib_locale_pctX_print_time_Buggy` is `qCompilerAndStdLib_locale_en_US_time_24_hour`. The old names remain, deprecated (removed in 3.0a1).
+  - To do: where you define one, define the new name.
+- **`Stroika_ATTRIBUTE_INDETERMINATE` on a data member draws a g++ 16.2 warning.**
+  - To do: use `Stroika_ATTRIBUTE_INDETERMINATE_MEMBER` there.
+
+For your information:
+
+- 3 `qCompilerAndStdLib_*_Buggy` defines are gone - `MemoryInsertAt`, `float2string_defaultfmt_scientificNotStripped`, `lambdas_in_unevaluatedContext_warning` (an app testing one sees it undefined, 0) - and 22 are new (`git diff 3.0d25 3.0d26 -- Library/Sources/Stroika/Foundation/Common/Private/CompilerAndStdLib_.h`).
+- `Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS_VCFORCE` is DEPRECATED (it is the same macro now); `_VCBUGGY` stays, and applies nothing on MSVC.
+- Deprecated headers: `Execution/AbortableMutex.h`, `Characters/FloatConversion.h`, `Characters/String2Int.h`.
+- With tracing off, an `#if` or `[[maybe_unused]]` kept only for a trace's variable can go (see `DbgTrace`, above).
+- A ThreadSanitizer build with g++ 13 on Ubuntu 24.04 reports a false "unlock of an unlocked mutex" for a `TimedSynchronized` (or any `std::timed_mutex` taken with a timeout): build it with g++ 14.
+- A few `.cpp` files are gone, so an incremental build tree kept their stale objects in the library: `make library-clobber` (the Build system's `make distclean` covers it).
+
+##### Support namespaces and renames
+
+You must act:
+
+- **A specialization of a renamed name must use the new name** - an alias cannot be specialized: e.g. `RangeTraits::Default<MyType>` becomes `RangeSupport::DefaultTraits<MyType>`, and `WaitForIOReady_Support::WaitForIOReady_Traits<MyType>` becomes `WaitForIOReadySupport::DefaultTraits<MyType>`.
+- **Implementation-detail namespaces are all named `Private_`**: `Containers::Private` is now `Containers::Private_`, `Database::Private` is `Database::Private_`, and others, spelled five ways before, are `Private_` too.
+  - To do: code built on their helpers - a container backend of its own, on `ArrayBasedContainer` or `IteratorImplHelper_` - renames its uses.
+- **`Execution::IsAddressReadOnlyAppLifetime` is renamed `IsAddressReadOnlyApplicationLifetime`**, with no alias (it was new in 3.0d25).
+- **`Synchronized`'s lock-name tracing is gone**: `fDbgTraceLocksName`, and a custom traits type's `kDbgTraceLockUnlockIfNameSet`.
+
+For your information:
+
+- The renamed names in this table still compile, deprecated: each warns, naming its replacement - except a renamed concept, which cannot warn, and is a plain alias.
+
+  | Area | Old name | New name |
+  | --- | --- | --- |
+  | Execution | `Synchronized_Traits`, `Tracing_Synchronized_Traits` | `SynchronizedSupport::DefaultTraits` |
+  | Execution | `WaitForIOReady_Support` | `WaitForIOReadySupport` |
+  | Execution | `WaitForIOReady_Support::WaitForIOReady_Traits` | `WaitForIOReadySupport::DefaultTraits` |
+  | Containers | `KeyedCollection_DefaultTraits` | `KeyedCollectionSupport::DefaultTraits` |
+  | Containers | `IKeyedCollection_KeyExctractor` | `KeyedCollectionSupport::IKeyExtractor` |
+  | Containers | `IKeyedCollection_ExtractorCanBeDefaulted` | `KeyedCollectionSupport::IExtractorCanBeDefaulted` |
+  | Containers | `Support::Mapping_IKey`, `Support::Mapping_IMappedValue` | `MappingSupport::IKey`, `MappingSupport::IMappedValue` |
+  | Containers | `DefaultTraits::MultiSet` | `MultiSetSupport::DefaultTraits` - include `Containers/MultiSet.h`, not `Containers/DefaultTraits/MultiSet.h` |
+  | Containers | `DataStructures::HashTable_Support`, `Support::SkipList` | `HashTableSupport`, `SkipListSupport` |
+  | Containers | their `IValidTraits` | `ITraits` |
+  | Containers | `Concrete::KeyedCollection_HashTable_Support` | `KeyedCollection_HashTableSupport` |
+  | Memory | `Support::StackBuffer`, `Support::InlineBuffer` | `StackBufferSupport`, `InlineBufferSupport` |
+  | Traversal | `Support::DefaultIteratorTraits`, `IIteratorTraits` | `IteratorSupport::DefaultTraits`, `IteratorSupport::ITraits` |
+  | Traversal | `RangeTraits` | `RangeSupport` |
+  | Traversal | `RangeTraits::Default`, `RangeTraits::Explicit` | `RangeSupport::DefaultTraits`, `RangeSupport::ExplicitTraits` |
+  | Traversal | `IRangeableTraits`, `IAdvanceAndRetreatable` | `RangeSupport::ITraits`, `RangeSupport::IAdvanceAndRetreatable` |
+  | Traversal | `IDiscreteRangeableTraits` | `DiscreteRangeSupport::ITraits` |
+  | DataExchange | `AtomManager_Default`, `AtomManager_CaseInsensitive` | `AtomSupport::DefaultManager`, `AtomSupport::CaseInsensitiveManager` |
+  | DataExchange | `ObjectReader::OptionalTypesReader_DefaultTraits` | `OptionalTypesReaderSupport::DefaultTraits` |
+  | DataExchange | `ObjectReader::RepeatedElementReader_DefaultTraits` | `RepeatedElementReaderSupport::DefaultTraits` |
+  | Characters | `StringBuilder_Options` | `StringBuilderSupport::Options` |
+  | Database | `SQL::ORM::TableConnectionTraits` | `TableConnectionSupport::DefaultTraits` |
+
+##### Singletons and factories
+
+You must act:
+
+- **`DNS` is a namespace, no longer a class**: code that made a `DNS` object no longer compiles.
+  - To do: use `DNS::sThe`, or a `DNS::Ptr` (`DNS::NativePlatform::New ()`, `DNS::CAres::New ()`).
+- **The quiet DNS lookups return `DNS::Expected<>`**: `QuietReverseLookup` (deprecated), and the new `ReverseLookupQuietly`, `GetHostEntryQuietly`, `GetHostAddress[es]Quietly`. `if (auto n = ...)` and `*n` read as before, but `== nullopt` does not compile.
+  - To do: write `not n` for `n == nullopt`.
+- **`X_Factory::FactoryFunctionType` (the container factories) is a plain function pointer**, no longer a `std::function`.
+  - To do: a capture-less lambda converts, given `ConstructedType` as its return type: `[] () -> Sequence<int> {...}`.
+- **A default-constructed container factory makes Stroika's choice of backend**, no longer a copy of the registered one.
+
+For your information:
+
+- Every DNS lookup is a cancellation point (`Thread::AbortException`), with a timeout - so WTF's `Thread::CheckForInterruption ()` before each lookup can go.
+- `DNS::kThe` and `DNS::Default ()` are deprecated: use `DNS::sThe`.
+- `X_Factory::Default ()` and `Register ()` are deprecated: use `X_Factory::sThe`, and assign to it to replace it.
+- `InternetMediaTypeRegistry::sThe` is an `InternetMediaTypeRegistry`, no longer an `Execution::Synchronized<>` of one. Write `sThe.IsA (...)`, not `sThe->IsA (...)`; a copy, not `sThe.load ()`; `sThe = r`, not `sThe.store (r)`. The old spellings compile, deprecated.
+- `AppTmpFileManager::sThe` is `constinit`: its directory is made by its first `GetRootTmpDir`, `GetTmpFile` or `GetTmpDir`, no longer as the program starts, and assigning to it is thread safe.
+
+##### Execution
+
+You must act:
+
+- **`Synchronized<T>` and `TimedSynchronized<T>` no longer let a thread lock one it already holds** - they use a `std::mutex` ([issue 1206](https://github.com/SophistSolutions/Stroika/issues/1206)). Using `s` - `load ()`, `operator T`, `store ()`, assignment, `cget ()`, `rwget ()`, `s->` - while this thread holds a lock on `s` asserts in Debug, and deadlocks in Release.
+  - To do: **run your Debug tests.** While holding a lock, use the lock: its `load ()`, `store ()`, `cref ()`, `rwref ()`. Where re-entry is meant, declare `RecursiveSynchronized<T>`.
+- **`lock ()` and `unlock ()` - so `lock_guard` - compile only for `RecursiveSynchronized<T>`.**
+  - To do: name a lock instead (`Synchronized<T>::WriteLock lk = s.rwget ();`), or declare `RecursiveSynchronized<T>`.
+- **`RWSynchronized<T>` has no `lock ()`, `unlock ()`, `try_lock*`, `lock_shared ()` or `unlock_shared ()`**, and a thread holding any lock on one (a `ReadLock` too) that locks it again asserts in Debug.
+- **`SystemPerformance::Support::InstrumentRep_COMMON`'s `_fContext` is a `shared_ptr<SynchronizedContext<CONTEXT>>`.**
+  - To do: read it with `_fContext->cget ()`, change it with `_fContext->rwget ()`. A constructor taking the context takes a `shared_ptr<_SynchronizedContext>`.
+- **`Service::Main` and `RunDirectly` need a `SafeSignalsManager`**: `Service::Main`'s constructor requires one, and a `SafeSignalsManager`'s handlers go when it does.
+  - To do: make one first, as Samples/Service's `main` does.
+- **A handler run inside the signal handler (`SignalHandler::Type::eInSignalHandler`) must be a `noexcept` function pointer** - a `std::function` fails a `Require` - and a signal takes at most `qStroika_Foundation_Execution_SignalHandlers_MaxDirectPerSignal` (2) of them (more with `--c-define`).
+- **`Execution::Finally` refuses a cleanup not marked `noexcept`** (WTF had two).
+  - To do: mark it `noexcept`, or handle what it may throw (`IgnoreExceptionsForCall`).
+- **`BlockingQueue::RemoveHead`, `RemoveHeadIfPossible` and `SharedMemoryStream`'s `Read` are cancellation points even with an item or data ready** (the item stays queued).
+  - To do: code that empties a queue while its thread is being aborted does it in a `Thread::SuppressInterruptionInContext`.
+- **On Windows, `Execution::Sleep` is no longer an alertable wait**, so no APC runs during it.
+  - To do: call `SleepEx` yourself where you need one.
+- **`ProcessRunner`'s `BackgroundProcess::Join`, `JoinUntil` and `PropagateIfException` throw `ProcessRunner::Exception` when the program exits non-zero or dies of a signal** (before, they threw only when it could not be run).
+  - To do: to read its status without catching, call `WaitForDone ()`, then `GetProcessResult ()`.
+- **`ProcessRunner::Options::fChildUMask` is unset by default**: a child inherits this process's umask (usually 022), where it got 027.
+  - To do: set it to 027 for the old behavior.
+- **`ProgressMonitor::Updater` has no assignment operator** (copying it is unchanged).
+- **A `LocalDocumentDB` connection's unsaved changes are lost if they fail to write as it closes** (traced).
+  - To do: call `Flush ()` first.
+
+For your information:
+
+- `Synchronized`'s `operator T`, `->`, `==`, `<=>`, `+`, `-`, `*` and `^` are DEPRECATED:
+  - `T x = s;` -> `T x = s.load ();`
+  - `s == x` -> `s.load () == x`
+  - `s->f ()` -> `s.cget ()->f ()`
+  - for several steps under one lock, name it: `Synchronized<T>::WriteLock lk = s.rwget ();`
+- `ReadableReference` and `WritableReference` are deprecated aliases of the new `ReadLock` and `WriteLock`.
+- `SignalHandler::Type` says where a handler runs: `eInSignalHandler` or `eOnSafeThread`. `eDirect`, `eSafe` and `eDEFAULT` are deprecated, and so is `SignalHandler (function)` with no Type, which makes an `eOnSafeThread` handler.
+- Under `--run-directly`, SIGINT and SIGTERM now unwind the `MainLoop` (`Thread::AbortException`), and SIGHUP calls `IApplicationRep::OnReReadConfigurationRequest`. An app that used `--run-as-service` in a container only to be stopped cleanly - WTF's docker image - can go back to `--run-directly`.
+- `Execution::AbortableMutex` (file and class) is DEPRECATED: hold no mutex across a long wait. Wait on a `ConditionVariable` or `WaitableEvent` (cancellation points), or hand the work to one thread through a `BlockingQueue`.
+- `ConditionVariable::wait_until` and `wait_for` without a predicate are deprecated: pass a predicate.
+- `Execution::Sleep (d, &remaining)` is deprecated (remaining is always zero).
+- **Sockets, TLS streams and ProcessRunner no longer raise SIGPIPE** (Linux, macOS): a write to a closed connection throws. A program that ignores SIGPIPE only for them can stop. One that writes a `ProcessRunner` child's stdin, or uses a system OpenSSL before 4.0 (`--OpenSSL use-system`), still needs to.
+- `ProcessRunner::Run` throws when the program cannot be started, or its working directory is missing. It no longer throws EPIPE when a child ends its input early (its exit status decides).
+- `Common::INoThrowInvocable` is true only of a `noexcept` call.
+- `Logger::Log` no longer throws an appender's exception (it is traced and dropped).
+- `DateTime`'s constructors from `time_t`, `time_point`, `tm`, `timespec`, `timeval`, `SYSTEMTIME` and `FILETIME` are no longer `noexcept`: out of range throws.
+- `Frameworks::Test`, on POSIX: a test whose assertion fails, or that crashes, ends by the signal - exit status 128+N in a shell, 134 for an assertion - not 1.
+- `Frameworks::Test` sets googletest's "threadsafe" death-test style (a command-line `--gtest_death_test_style` overrides it). A test that compared a `Mapping` element by element, to keep a failed `EXPECT_EQ` from printing raw bytes, can compare it whole.
+
+##### Characters and numbers
+
+You must act:
+
+- **Text written from a float changes**:
+  - plain notation with significant figures rounds the whole part too (212312345 at 6 is 212312000);
+  - NaN and infinity are `"nan"`, `"-nan"`, `"inf"` and `"-inf"` everywhere (MSVC wrote `"-nan(ind)"`, which `Number::Parse` still reads);
+  - `ToString` of an integer can group digits;
+  - `Variant::JSON::Writer` writes the fewest digits that read back as the same number: `3.141592653589793`, not `3.14159`.
+  - To do, for JSON's old text: `Writer::Options::fFloatOptions = {.fPrecision = Characters::Number::Precision::MaxSignificantDigits (6)}`.
+- **`Number::FloatToStringOptions` is an aggregate** - `{.fNotation, .fPrecision, .fPunctuation}`, with `With (...)` and `kRoundTrip` - in place of its constructors.
+  - To do: `FloatToStringOptions{SignificantFigures{n}, eFixedPoint}` becomes `FloatToStringOptions{.fNotation = Notation::ePlain, .fPrecision = Precision::FixedFraction (n)}`. A bare `{...}` argument to `ToString` cannot be deduced: name the type.
+  - Its `GetUseLocale ()` and `GetUsingLocaleClassic ()` are `GetPunctuation ()`.
+  - `ToString (x, SignificantFigures)` is `ToString (x, Precision)`.
+  - `Duration::As<String> (SignificantFigures)` is `As<String> (AsStringOptions{.fSecondsPrecision = p})`, and `AddCommonType<Duration> (p)` takes a `Precision`.
+- **A name `Number` of your own is now ambiguous** where `using namespace Stroika::Foundation::Characters` is in effect.
+  - To do: qualify it.
+- **Every `Parse` throws, and its `ParseQuietly` returns the value or why not** (an `expected`; [issue 1280](https://github.com/SophistSolutions/Stroika/issues/1280)):
+  - `ETag::Parse` and `IfNoneMatch::Parse` throw - they returned `optional`. Their `ParseQuietly` returns `expected<T, BadFormatException>`.
+  - `Date::`, `DateTime::` and `TimeOfDay::ParseQuietly` return `expected<T, FormatException>` - they returned `optional`. `if (auto d = ...)` and `*d` read as before, but `optional<DateTime> d = DateTime::ParseQuietly (...)` no longer compiles: use `auto`.
+- **`ToString ()` masks passwords, tokens and a URL's query** (`SensitiveData`) - so `"{}"_f` and `DbgTrace` do too.
+  - To do: pass `eShowSensitiveData` to see them. Code that built a URL from `URI::ToString ()` gets `*`s: use `As<String> ()`.
+- **`Characters::ToString`: an explicit specialization for a type nothing else prints no longer compiles.**
+  - To do: give the type a `ToString () const` method.
+- **`ToString` of a container or `optional` whose elements cannot print now fails at the call.**
+- **`Character::IsASCII`, `CheckASCII`, `AsASCIIQuietly`, `CString::Length` and `kEOL` take only characters**: ASCII (`char`), Latin1, `char8_t`, `char16_t`, `char32_t`, `wchar_t` and `Character`. An int, an `unsigned char` or a float no longer compiles.
+- **`String::FindEach (const RegularExpression&)` returns every match**, not the first and its groups, and each pair's second is the match's END, not its length.
+  - To do: a group's position comes from `FindEachMatch` (`RegularExpressionMatch::GetSubMatchPositions ()`). `RegularExpressionMatch`'s constructors without positions are removed.
+- **`Memory::ISpanBytesCastable`'s parameters are `<FROM_SPAN, TO_SPAN>`** (they were the other way, though Stroika's own uses passed them as now), and it refuses a cast that drops const.
+- **`Memory::NullCoalesce` returns a value**, not a `const T&`: write `auto x = NullCoalesce (...)`. A pointer to a polymorphic type, or a `const char*`, no longer compiles.
+- **No `Memory::BLOB` is made from a container of wider elements** (`vector<int>`).
+
+For your information:
+
+- **`String2Int`, `HexString2Int` and `FloatConversion::ToFloat` (and CString's) are DEPRECATED**, as are `Characters/FloatConversion.h` and `String2Int.h`. Include `Stroika/Foundation/Characters/Number.h`, and replace them:
+  - `String2Int<T> (s)` -> `Number::ParseQuietly<T> (s).value_or (0)`, or `Number::Parse<T> (s)` to reject bad text
+  - `HexString2Int (s)` -> `Number::ParseQuietly<unsigned int> (s, {.fRadix = 16, .fAcceptRadixPrefix = true}).value_or (0)`
+  - `ToFloat<T> (s)` -> `Number::ParseQuietly<T> (s).value_or (NAN)` - and test `has_value ()`, not `isnan ()`
+  - `ToFloat<T> (s, &remainder)` -> `Number::ParseQuietly<T> (s, &remainder).value_or (NAN)`
+  - `FloatConversion::ToString (f, o)` -> `Characters::ToString (f, o)`; `ToString<string>` -> `.AsASCII ()`, `ToString<wstring>` -> `.As<wstring> ()`
+  - `FloatConversion::PredefinedLocale`, `eUseCLocale`, `eUseCurrentLocale` -> `Common::` (Common/Locale.h)
+- **The replacements behave differently**: an integer out of range gives 0, not min or max; a float too large gives NaN, not infinity; CString's versions skipped leading spaces and ignored text after the number - add `.fIgnoreSurroundingWhitespace = true`, or take the first word. `Number::ParseQuietly` reads `.` as the decimal point unless given `.fPunctuation` (`Common::eUseCurrentLocale` for the global locale).
+- `SignificantFigures` is deprecated: `Precision::MaxSignificantDigits (n)`, and `kFullPrecision` is `Precision::ShortestRoundTrip ()`. So is `FloatFormatType` - still in `FloatConversion.h` under its 3.0d25 names, with `FloatConversion::ToStringOptions`, which converts.
+- `IPossibleCharacterRepresentation` is deprecated: use `IUNICODECanUnambiguouslyConvertFrom`.
+- `Math::PinToMaxForType<T>` is deprecated: use `Common::StdCompat::saturate_cast<T>`, which also holds a value below T's minimum at it.
+- **On Linux (and other non-macOS POSIX), in the "C"/"POSIX" locale, narrow SDK strings are UTF-8** - `SDK2Wide`, `Wide2SDK`, `String::FromNarrowSDKString`, `AsSDKString`, `AsNarrowSDKString`, so `CommandLine (argc, argv)`. They were ASCII, and anything else threw (or became U+FFFD / `'?'`): calling `UsePlatformDefaultLocaleAsDefaultLocale ()` first is no longer needed to read a non-ASCII argument.
+- On Windows, a plain `main`'s `CommandLine{argc, argv}` gets arguments outside the code page whole (a `wmain` kept for that still works). New: `CommandLine::ThisProcess ()`, where `qStroika_Foundation_Execution_CommandLine_SupportsThisProcess`.
+
+##### Enumerations and names
+
+You must act:
+
+- **Names changed in `ToString` and in serialized data (ObjectVariantMapper)**: data saved with the old names needs them mapped on reading (WTF's database holds `IO::Network::Interface`'s). These lost their hyphens, unless the new name is given:
+
+  | Enum | Old names |
+  | --- | --- |
+  | `CompareOptions` | `With-Case`, `Case-Insensitive` |
+  | Database `Transaction` | `Rolled-Back` |
+  | `VariantValue::Type` | `Unsigned-Integer` |
+  | `Thread` | `Not-Yet-Running`, `Below-Normal`, `Above-Normal` |
+  | `AccessMode` | `No-Access`, `Read-Write` |
+  | `BlockDeviceKind` | `Removable-Disk`, `Local-Disk`, `Network-Drive`, `Temporary-Files`, `Read-Only-Ejectable`, `System-Information` |
+  | `AdoptFDPolicy` | `Close-On-Destruction`, `Disconnect-On-Destruction` |
+  | `RemoveDirectoryPolicy` | `Fail-If-Not-Empty`, `Remove-Any-Contained-Files` |
+  | `Interface` (its types: the next item) | `Not-Ready`, `Ad-Hoc-Network-Formed`, `Temporary-Profile`, `Discover-Insecure`, `Preshared-Key`; `Discover-Secrure` is `DiscoverSecure` |
+  | `SSLResultInfo` | `No-SSL`, `SSL-OK`, `Cert-Not-Yet-Valid`, `Cert-Expired`, `Hostname-Mismatch`, `SSL-Failure` |
+  | `SeekableFlag` | `Not-Seekable` |
+  | `Date`/`DateTime` | `Current-Locale-With-Zeros-Stripped`, `ISO-8601`, `RFC-1123` |
+  | `WebServer::Response` | `Preparing-Headers`, `Headers-Sent` |
+  | `Transfer::Connection::Options::Authentication::Options` | `Proactively-Send-Authenitcation` (sic) is `ProactivelySendAuthentication`; `Respond-To-WWW-Authenticate` is `RespondToWWWAuthenticate` |
+  | URI | `Aggressively` is `Aggressive` |
+
+- **`IO::Network::Interface::Type`'s names are `"Ethernet"` and `"WiFi"`**, and `"Device-Virtual-Internal-Network"` is gone; `SystemPerformance`'s network instrument writes `"Host-Internal"`. Stored data holding the old names needs them mapped on reading.
+  - `eDeviceVirtualInternalNetwork` is deprecated, and never reported. To do: test `Interface::fHostInternal` - WTF's `NetworkInterfaceAggregateRule`, keyed on `eDeviceVirtualInternalNetwork`, moves to `fHostInternal`.
+  - PPP interfaces are the new `ePPP`; they were `eTunnel`.
+  - `WirelessInfo::AuthAlgorithm` has four new values, and `PhysicalConnectionType` a new `e80211be`, each before `eUnknown`: a switch may want them, and `eUnknown`'s number changed (its name did not).
+- **17 enums write their names, which Stroika v3.0d25 wrote as numbers** - e.g. `Streams::Whence` writes `"FromStart"`, and `Characters::Number::Notation`.
+- **`Execution::SequencePolicy`'s text names changed with its enumerators**: `"Seq"` is `"Sequential"`, and so on (the next section).
+- **`Common::EnumNames`** ([issue 1284](https://github.com/SophistSolutions/Stroika/issues/1284)): `GetName` returns `u8string_view`, and `PeekName` `optional<u8string_view>` - both returned `const wchar_t*`.
+- **`GetDistanceSpanned` and `OffsetFromStart` require an `IBoundedEnum`.** `GetDistanceSpanned (ENUM)` (declared, never defined) is gone: use `GetDistanceSpanned<E> ()`.
+- **`ToEnum<E>` and `ToInt` of an `IBoundedEnum` now `Require` `eSTART <= e <= eEND`** ([issue 685](https://github.com/SophistSolutions/Stroika/issues/685)).
+
+For your information:
+
+- **An enum needs no table of names**: beside it, in its namespace, declare `Common::StroikaNaming EnumNamingRule (E);` (the identifier without its `e`), and/or `constexpr Common::EnumNameText EnumeratorName (E e, Common::EnumNameText byRule)` - a switch naming the enumerators whose names differ, with `default: return byRule;`.
+- `EnumName`, `EnumNames::BasicArrayInitializer` and `DefaultNames` are DEPRECATED. A `DefaultNames<E>::k` table still works, but warns where it is defined (g++, MSVC): read `kDefaultNames<E>`, and write another table as `{{E::eA, "A"}, ...}`.
+- **`Stroika_Define_Enum_Bounds` is DEPRECATED** (it warns, as do reads of `eSTART`, `eEND`, `eLAST`): remove it from the enum, and after the enum declare `constexpr Common::EnumBounds<E> EnumBoundsOf (E) { return {E::eFirst, E::eLast}; }`. An enum in a class declares it as a friend in the class; an enum in a function moves to namespace scope.
+  - `E::eSTART` -> `Common::kEnumBounds<E>.fFirst`, `eLAST` -> `.fLast`, `eCOUNT` -> `.Count ()`
+  - loop over `Traversal::DiscreteRange<E>::FullRange ().Elements ()`, rather than to `E::eEND`
+- `Interface::Type`'s `eWiredEthernet` is `eEthernet`, and `eWIFI` is `eWiFi` (the old names are deprecated aliases).
+- `Execution::SequencePolicy`'s `eSeq`, `ePar`, `eUnseq` and `eParUnseq` are `eSequential`, `eParallel`, `eUnsequenced` and `eParallelUnsequenced` (the old names are deprecated).
+- Leaving the policy off now means `eSequential`; before, it granted every permission. `eUnsequenced` and `eParallelUnsequenced` give calls that may interleave - with `eParallelUnsequenced`, run on other threads too - and an exception escaping the function then calls `std::terminate ()`.
+- `Iterable`'s `Apply`, `Find` and `OrderBy`, `Sequence`'s `OrderBy`, and `DataStructures::Array`'s and `HashTable`'s `Apply` take the policy as a defaulted last argument: calls compile as before.
+
+##### Time
+
+You must act:
+
+- **`DateTime` is always in a time zone**: `GetTimezone ()` returns a `Timezone`.
+  - To do: `if (dt.GetTimezone ())` no longer compiles; `dt.GetTimezone ()->X ()` becomes `dt.GetTimezone ().X ()`.
+  - `Timezone::kUnknown` is deprecated, and no `DateTime` takes it.
+- **`DateTime{date}`, `DateTime{date, timeOfDay}` and `DateTime{tm}` are deprecated, and give UTC.**
+  - To do: say the zone - `DateTime{date, nullopt, tz}`, `DateTime{date, timeOfDay, tz}`.
+- **`DateTime (timespec)` and `DateTime (timeval)` give UTC; their zone-taking forms are deprecated, and ignore the zone.**
+  - To do: convert with `AsLocalTime ()` or `AsTimezone ()`.
+- **`DateTime::Parse` of text naming no zone gives local time** - before, a `DateTime` with no zone, which `AsUTC ()` and the comparisons read as UTC. So stored ISO 8601 text with no offset - what Stroika wrote for a zoneless `DateTime` - reads as another moment, unless local time is UTC: `"2026-12-06T10:00:00"` in New York is 15:00 UTC (before, it compared as 10:00 UTC).
+  - To do, for the old meaning: `OptionallyZonedDateTime::Parse (text, DateTime::kISO8601Format).ReadIn (Timezone::kUTC)`. Code that reads data whose zone may be unknown (e.g. EXIF's date taken) should use `OptionallyZonedDateTime`.
+- **A `DateTime`'s ISO 8601 and RFC 1123 text always has its offset** (a date alone excepted).
+- **A `DateTime` made in local time** (`Now ()`, `AsLocalTime ()`, `DateTime{..., Timezone::kLocalTime}`) **has the zone it was made in** (e.g. America/New_York) as `GetTimezone ()`, never `Timezone::kLocalTime`. One made before the machine's zone changes keeps its zone, and it cannot be made in a constant expression.
+  - To do: code testing for `kLocalTime` needs another test.
+- **`AddSeconds ()` and adding a `Duration` count elapsed time**: `Now () + Duration{"P1D"}` across a daylight saving change is 24 hours later, its clock an hour off.
+  - To do: for the same clock time tomorrow, `AddDays (1)`.
+- **A named time zone needs the system's zone data at run time** (`Timezone::Parse ("America/New_York")`): on Linux the `tzdata` package (`/usr/share/zoneinfo`), which minimal container images (e.g. ubuntu:22.04's) lack. Without it, `Parse` of a name throws `BadFormatException`. UTC, local time and offsets need no database (local time then has the offset local time has now, not following daylight saving changes).
+- **Sub-second precision, to the nanosecond** ([issue 1228](https://github.com/SophistSolutions/Stroika/issues/1228)): a `DateTime` from `Now ()`, `NowUTC ()`, a file time or a C++ time keeps its fraction, which its ISO 8601 text (so JSON) shows: `2026-12-05T09:22:52.578392934-05:00`. So:
+  - a round trip through a whole-second form (a certificate's dates, an HTTP date, `time_t`, a locale format) no longer gives back an equal `DateTime`;
+  - two `DateTime`s made "in the same second" no longer compare equal.
+- **`TimeOfDay (hour, minute, seconds)` asserts each precondition** (hour < 24, minute < 60, seconds <= 60): `TimeOfDay{0, 90}` worked before, in a Debug build. A leap second (60) reads as 59 everywhere.
+- **A `DateTime` with no zone compares as UTC** - before, it took the other's zone. So one read from a locale format, which has no zone, no longer equals the local time it was written from.
+  - To do: compare `GetDate ()` and `GetTimeOfDay ()`, or give it a zone.
+- **`DateTime::ThreeWayComparer`'s `fCoerceToCommonTimezone` is `fCompareStyle`.**
+- **A number of comparisons return `weak_ordering`, not `strong_ordering`** ([issue 1328](https://github.com/SophistSolutions/Stroika/issues/1328)): the sorted containers' `ElementThreeWayComparerType`/`KeyThreeWayComparerType` and their `operator<=>` (SortedSet, SortedMapping, SortedMultiSet, SortedCollection, SortedAssociation, SortedKeyedCollection), `VariantValue`, OAuth `ClientConfiguration`, `Character::Compare`, `String::ThreeWayComparer`, `Charset`, `URI`, `UniformResourceIdentification`'s `SchemeType`, `Host`, `Authority`, `UserInfo`, `DateTime`, `ObjectVariantMapper::TypeMappingDetails`, `SystemPerformance::Instrument`.
+  - To do: code storing such a result in a `strong_ordering` uses `weak_ordering` or `auto` (`== 0` and `< 0` are unchanged).
+- **`Duration` reads only ISO 8601**: `Duration{text}` and `"..."_duration` - so ObjectVariantMapper and the XML ObjectReader too - throw `Duration::FormatException` for text that earlier versions read, but that is not ISO 8601 (the XML ObjectReader ignores it, leaving the value unset):
+  - a designator on the wrong side of the T (`"P30S"`, `"PT1Y"`), out of order, or repeated;
+  - weeks with other elements;
+  - a fraction before the last element;
+  - `".5"` or `"5."` - WTF's `WSImpl.cpp` has two `"PT.1S"`, to make `"PT0.1S"` (static initializers: as they are, it terminates at startup);
+  - whitespace around or within;
+  - an exponent (ISO 8601-2: v3.0d12 to v3.0d22 wrote one for a seconds part under 0.0001).
+  - To do: fix the text. `Variant::XML::Reader` keeps whitespace around an element's text, so XML read through ObjectVariantMapper needs none around a duration.
+- **There is no empty `Duration`**: `Duration{}` is zero, written `"PT0S"` (it was empty, written `""`). `Duration{""}` throws, and so does reading `""` through ObjectVariantMapper - what earlier versions wrote for an empty one. `empty ()` and `clear ()` are deprecated, and now mean "is zero" and "make zero".
+  - To do: code reading a missing value as `""` reads `Duration{}`, or an `optional<Duration>`.
+- **`NetworkMonitor::Traceroute::Hop::fTime` is an `optional<Duration>`** - nullopt for a hop that did not answer.
+  - To do: WTF's `Hop{h.fTime.value_or (Duration{}), hopName}` writes `"PT0S"` for it; or make its own `Hop::fTime` an `optional<Duration>`.
+- **`Duration` arithmetic gives `Duration`s**: `Duration * number`, `number * Duration` and `Duration / number` are `Duration`s (they were `chrono::duration<double>`, or did not compile); `Duration / Duration` is `Duration::rep` (it was `chrono::duration<Duration>`); `Duration - Duration`, and a `Duration` plus or minus a `chrono::duration`, give a `Duration`; `Duration * Duration` no longer compiles.
+- **A `Range` of `Time::DurationSeconds` or `Time::TimePointSeconds` (any `chrono::duration` or `time_point`) made without an openness is half-open, `[lower, upper)`**; it was closed. So `JWT::GetValidFor ()`'s Range no longer contains its `exp`.
+
+For your information:
+
+- `DateTime::GetToday ()` is deprecated: use `Date::Now ()`.
+- `DateTime (const SYSTEMTIME&)` with no zone is deprecated: say `Timezone::kLocalTime` (`GetLocalTime`'s) or `Timezone::kUTC` (`GetSystemTime`'s).
+- `DateTime::AsTimezone (tz)` now converts to `tz`. Before, for any `tz` but UTC, it gave UTC's date and time labeled `tz` - a different moment.
+- On Windows, `TZ` no longer affects Stroika's local time (only Windows' zone setting), and a past year gets that year's daylight saving rules.
+- **Time zones need a time zone database**: where the standard library lacks C++20's (libstdc++ before 14, libc++, Xcode), that is HinnantDate - a new third-party component, configure's default there and under `--no-third-party-components`.
+- `TimeOfDay::kMax` and `DateTime::kMax` are the last nanosecond of their second.
+- ObjectVariantMapper writes a `TimeOfDay` that has a fraction as ISO 8601 text (`12:34:56.250`), and whole seconds still as their count.
+- A `DateTime` is 24 bytes (it was 20).
+- `TimeOfDay::kMaxSecondsPerDay` is deprecated: use `kSecondsPerDay`.
+- `DateTime::ThreeWayComparer{bool}` is deprecated: `ThreeWayComparer{DateTimeSupport::CompareStyle::eByMembers}` for false, or `eByMoment` for true (the default).
+- `Duration::PrettyPrint`, `PrettyPrintAge`, `PrettyPrintInfo`, `AgePrettyPrintInfo`, `kDefaultPrettyPrintInfo` and `kDefaultAgePrettyPrintInfo` are deprecated: use `Format`, `FormatAge`, `FormatOptions`, `AgeFormatOptions`, `FormatOptions{}`, `AgeFormatOptions{}`.
+- `Duration::AsPinned<T> ()` is deprecated: use `AsSaturated<T> ()`. `Range<>::Pin ()` is deprecated: use `Clamp ()`.
+- **A `Range` says its openness** - `Range{a, b, eClosedOpen}`. `Range{a, b}`, `Range::Ball (center, radius)`, `Range::ContainedRange (a, b)` and `Range::FullRange ()` without one are deprecated: they still compile, with their type's old default, and warn. Add the openness that default gave: `eFullyClosed` for integers, enums, Date, DateTime, Duration and InternetAddress; `eClosedOpen` for floating point, and std::chrono's durations and time points.
+- ObjectVariantMapper writes each Range's openness (`"Openness": "[]"` and so on), unless `RangeSerializerOptions::fDefaultOpenness` is it - WTF's upgrade sets that to `eFullyClosed`, keeping its web API's JSON unchanged. A Range written before, with none, reads back with its type's old default.
+- `Range::UnionBounds` and `DisjointRange` keep openness.
+
+##### DataExchange
+
+You must act:
+
+- **`VariantValue` no longer converts from an `optional<T>`** (WTF had three).
+  - To do: write `VariantValue::FromOptional (o)` for `VariantValue{o}`, and for `o` passed where a `VariantValue` is wanted (e.g. `Mapping<String, VariantValue>::Add`).
+  - An `optional<VariantValue>` made from an `optional<T>` is empty where the `optional<T>` was - not a null.
+- **`VariantValue` holds a float as a `double`** (binary64, as JSON's parsers hold a number): a `long double` passes through at double precision (one out of range becomes infinity or 0; `As<long double> ()` widens). A number too large for a double - in JSON, or in a Float an XML Binding declares - is a `BadFormatException`, as is a malformed JSON number; one too small reads as 0.
+- **`VariantValue`'s float constructors are one template, for any `floating_point` type**: a class converting only to double (an `operator double`) no longer converts to a `VariantValue`.
+  - To do: convert it to `double` first.
+- **`Platform::Windows::RegistryKey::Lookup` returns `optional<VariantValue>`**, empty where the value is missing.
+  - To do: `v->As<String> ()` for `v.As<String> ()`.
+- **The SQLite `Connection::Options` (`Database::SQL::SQLite` and `Database::Document::SQLite`) lose `fImmutable`, `fReadOnly` and `fCreateDBPathIfDoesNotExist` for `fOpenMode`** (default `eReadWriteCreate`, as before). It comes right after `fDBPath`, so designated initializers name it there.
+  - `.fReadOnly = true` (with or without `.fCreateDBPathIfDoesNotExist = false`) -> `.fOpenMode = Options::OpenMode::eReadOnly`
+  - `.fCreateDBPathIfDoesNotExist = false` -> `eReadWrite`
+  - `.fImmutable = true, .fReadOnly = true` -> `eImmutable`
+- **A SQLite connection puts a database it opens for writing into WAL mode**: while open, the database has two more files beside it (`NAME-wal`, `NAME-shm`); WAL needs a local file system; the mode is kept in the database file. A read-only connection does not apply it.
+  - To do, for the old behavior: set `Options::fJournalMode` to `nullopt` (the database's own mode) or `eDelete`.
+- **`SQLite::Transaction` - and a connection's `mkTransaction ()` - begins IMMEDIATE by default**: other connections' writes wait for it to end. On an internally synchronized connection it blocks other threads' use of the connection until it commits or rolls back, and it must end on the thread that began it.
+  - To do, for the old behavior: `SQLite::Transaction::eDeferred`.
+- **A MongoDB `Update` of some fields needs MongoDB 5.0 or later** (`$setField`).
+- **`Database::Document`'s `FilterElements::Equals` is `Comparison<Relation::eEquals>`**: `Equals{...}` compiles as before, but `Operation` has four more alternatives - code that visits one, or tests only for `Equals`, sees them.
+- **`Equals` now means the same on every engine**:
+  - on the local engines, numbers compare exactly (not within `VariantValue`'s tolerance);
+  - a `String` also matches a `Date` or `DateTime` field holding that text;
+  - `Equals null` also matches a missing field;
+  - on SQLite, `Equals true` no longer matches 1;
+  - each comparison is checked (Debug): top-level field names (no `.` or `"`, no leading `$`); a number, text, null or bool value; text only for `kID`.
+- **A `Date` or `DateTime` in a `Database::Document` collection reads back as a `String`** - its stored text, on every engine; a `DateTime` in UTC, to the nanosecond. `As<DateTime> ()` reads it. (LocalDocumentDB had given back the `DateTime` itself, and its zone.) A document written before keeps its old text until written again, so a range filter on its `DateTime`s may be out of time order.
+  - To do: `Replace` each such document, to rewrite it.
+- **`Variant::INI` and `FormURLEncoded` keep order**: `INI::Section::fProperties` and `INI::Profile::fNamedSections` are `SequencedMapping`s; `FormURLEncoded::Reader::ReadAssociation` returns a `SequencedAssociation`, and `URI::Query::GetMap ()` a const `SequencedMapping&` (each still converts to what it returned before).
+  - To do: assigning a `Mapping` to them no longer compiles - `SequencedMapping<String, String>{m}`.
+- **`Archive::Reader::IRep` has a new pure virtual, `GetSource ()`**: an `IRep` implemented outside Stroika must add it.
+- **`_7z::Reader` throws exceptions derived from `std::exception`** (`BadFormatException` for an unreadable archive), not a `const char*`.
+- **`Compression::Ptr::Transform (BLOB)` throws `BadFormatException` where bytes after the end of the compressed data were silently ignored.**
+  - To do: to tolerate them, use `Transform (InputStream)` on a seekable source, and read what remains.
+- **Several Options structs' fields are plain values, not `optional<>`**: setting one is unchanged, but reading one drops `*` or `value_or`, and `if (o.fX)` tests the value:
+  - `WebServer::ConnectionManager::Options`: `fBindFlags`, `fDefaultResponseHeaders`, `fAutoComputeETagResponse`, `fAutomaticTCPDisconnectOnClose`, `fTCPNoDelay`, `fCORS`
+  - `WebServer::CORSOptions`: `fAllowCredentials`, `fAccessControlMaxAge`, `fAllowedOrigins`, `fAllowedHeaders`
+  - `ObjectVariantMapper::RangeSerializerOptions`: `fLowerBoundFieldName`, `fUpperBoundFieldName`
+  - SQLite `Connection::Options`: `fThreadingMode`, `fBusyTimeout`
+  - `Variant::JSON::ReaderOptions::fPreferredAlgorithm`
+  - `Modbus::ServerOptions`: `fListenPort`, `fBindFlags`
+  - `Transfer::Cache::Options::fCacheSize` (a `size_t`, default 101)
+
+For your information:
+
+- Floats and integers in a `VariantValue` now compare equal within a double's tolerance on Linux too, as with MSVC.
+- `if (v)` and `static_cast<T> (v)` on a `VariantValue` are deprecated: `not v.IsNull ()` and `v.As<T> ()`.
+- `Decompress::Options::fCombineParts` (default true): GZip reads every member of a gzip file, as gunzip does.
+- `Transfer::ConnectionPool::Options` is an aggregate (`Options{3}` and `Options{3, factory}` work as before).
+- `WebServer::kDefault_CORSOptions` and `ConnectionManager::Options::kDefault_CORS` are deprecated: write `CORSOptions{}`.
+
+##### Streams ([issue 1234](https://github.com/SophistSolutions/Stroika/issues/1234))
+
+You must act:
+
+- **`InputStream::Ptr::Read (span, eDontBlock)` and `ReadNonBlocking ()` return `Common::StdCompat::expected<span<T>, Streams::EWouldBlock>`** - they returned `optional`. `not r`, `if (auto r = ...)` and `*r` read as before, but a comparison with `nullopt`, or a variable declared `optional<span<T>>`, no longer compiles.
+  - To do: use `auto`, and `r.error ()`.
+- **A custom `InputStream::IRep` overrides `Read (span, NoDataAvailableHandling)` returning that `expected`**: the span, or `Common::StdCompat::unexpected<Streams::EWouldBlock>{Streams::EWouldBlock::kThe}` where it returned `nullopt`.
+- **A custom seekable `IRep`'s `SeekRead (Whence, SignedSeekOffsetType)` is now `SeekRead (Whence, SignedSeekOffsetType, NoDataAvailableHandling blockFlag)`**, returning `expected<SeekOffsetType, EWouldBlock>`: its `override` no longer compiles until changed. The same goes for a custom `ConnectionOrientedStreamSocket::_IRep`'s `ReadNonBlocking`.
+- **A non-blocking read that would block returns the would-block result where it threw `EWouldBlock`**: an `IO::Network::SocketStream`, a `Cryptography::SSL` or `OpenSSL::SocketStream`, a seekable `BinaryToText` reader. `HTTP::MessageStartTextInputStreamBinaryAdapter::AssureHeaderSectionAvailable ()` returns false then, where it threw.
+- **A `Seek ()` outside a stream throws `std::range_error` in every seekable stream**: `MemoryStream` and `InputSubStream` threw `EOFException` past the end, and `FileInputStream`, `FileOutputStream`, `StreamReader` and the istream/ostream adapters let a seek past the end through.
+  - To do: a file can no longer be extended by seeking past its end and writing - write the elements.
+  - `ToSeekableInputStream` over an unseekable stream counts offsets from 0 where it was made, and a seek before that start throws `range_error`.
+- **`OutputStream::Ptr::WriteRaw`'s one-object form needs the type named** (it is no longer deprecated).
+  - To do: `out.WriteRaw<T> (x)`, or `Write (as_bytes (span{&x, 1}))`.
+- **`IO::Network::SocketStream::Ptr` and `IRep` are classes derived from `InputOutputStream`'s**, no longer aliases of them - so `Cryptography::SSL::SocketStream`'s too. A plain `InputOutputStream::Ptr<byte>` no longer converts to a `SocketStream::Ptr`.
+  - To do: a rep of your own behind one derives from `SocketStream::IRep`, and implements `EndedCleanly ()`.
+- **A TLS peer that drops the connection without close_notify ends the input too.**
+  - To do: code that takes the connection's close as the end of its data checks `EndedCleanly ()` after reading to the end.
+
+For your information:
+
+- New: `EndedCleanly ()` says whether the peer ended the input cleanly - a TCP stream's FIN, a TLS stream's close_notify.
+- `ReadOrThrow` (also `StreamReader`'s) is deprecated: `Execution::ThrowIfFailed (Read (span, flag))`.
+- `InputStream::Ptr::Seek` and `StreamReader::Seek` are DEPRECATED: use `SeekBlocking` (same arguments, same result). `Seek` now takes a `NoDataAvailableHandling`, as `Read` does, beside `SeekNonBlocking`. `OutputStream::Ptr::Seek`, and `InputOutputStream::Ptr`'s `SeekRead` and `SeekWrite`, are unchanged.
+- `Close (bool reset)` is deprecated - in `InputStream::Ptr`, `OutputStream::Ptr` and `InputOutputStream::Ptr`, and its `CloseRead (bool)` and `CloseWrite (bool)`: `p.Close (); p = nullptr;` for `Close (true)`, and `p.Close ();` for `Close (false)`. `InputOutputStream::Ptr` has `reset ()`.
+- `EOFException (bool)` is deprecated: `EOFException{ePartialRead}` for true, `EOFException{}` for false.
+- `StreamReader::ReadAll (ElementType* intoStart, ElementType* intoEnd)` is deprecated: `ReadAll (span{buf})` returns the subspan it filled (the old return value is its `.size ()`).
+
+##### IO::Network, WebServer, WebService
+
+You must act:
+
+- **libcurl `Transfer::Connection` now verifies HTTPS certificates** - it accepted any (expired, self-signed, another host's). A server whose certificate the OS does not trust fails (`CURLE_PEER_FAILED_VERIFICATION`), as with WinHTTP. With no CA bundle (a docker image without `ca-certificates`) every HTTPS request fails.
+  - To do: accept such a server's certificate with a function (by its fingerprint), or set `fCheckServerCertificate = false`.
+- **`fFailConnectionIfSSLCertificateInvalid` is removed**, not deprecated.
+  - To do: use `fCheckServerCertificate`.
+- **A WebServer 500 no longer carries the exception's text**, which may name files, hosts, an SQL query. A fault handler wrapping `DefaultFaultInterceptor{}` gets the new default too.
+  - To do, for a client that shows it, or while developing: set the `ConnectionManager`'s `defaultFaultInterceptor` to `DefaultFaultInterceptor{Characters::eShowSensitiveData}`.
+- **WebServer connection limits and timeouts now apply**:
+  - a connection idle 75 seconds is closed - for the old behavior, `ConnectionManager::Options::fIdleConnectionTimeout = Time::kInfinity`;
+  - a request whose header takes over 60 seconds to arrive, or whose client moves no bytes for 60 seconds while it is handled, is closed - for the old behavior, `fRequestHeaderTimeout` and `fClientStallTimeout` = `Time::kInfinity`;
+  - `fMaxConnections` is enforced - a connection beyond it closes the one idle longest, or is answered 503 - and defaults to 64 (was 25). Set without `fMaxConcurrentlyHandledConnections` or `fTCPBacklog`, those default to `fMaxConnections / 12` (at least 3) and `/ 4` (they were `/ 5` and 3/4);
+  - `fAutomaticTransferChunkSize` takes effect: an app that set it gets chunked responses past that size (`Response::kNoChunkedTransfer` for never);
+  - `Connection::remainingConnectionLimits`' `fMessages` counts the request being handled (1 or 0 makes it the connection's last; it was never counted down), and its `fTimeout` is the idle time, not the connection's age;
+  - `HTTP::KeepAlive::Merge` keeps the smaller of each limit both set (it kept lhs's).
+- **WebServer decodes a `Content-Encoding`ed request body** (gzip, deflate, zstd) in `Request::GetBody ()`, `GetBodyStream ()` and `GetBodyVariantValue ()`. An unknown encoding is answered 415.
+  - To do: an app that decoded it itself should stop, or read `Request::GetRawBodyStream ()`.
+- **WebServer writes compact JSON**: `ObjectRequestHandler::Options::fJSONWriterOptions` defaults to `{.fPrettyPrint = false}`, and `VariantValue::WriteResponse` writes compact JSON. Programs reading answers see no difference.
+  - To do: a test that compares an answer's text must expect the compact form. To read one by eye, pipe curl to `jq`, or set `fJSONWriterOptions.fPrettyPrint = true`.
+- **`HTTP::Headers`' `Add` and `Set` of an invalid `Content-Length` throw `ClientErrorException`** (it read as 0).
+- **Header lines are written in order, not sorted**, so several functions use a `Sequence`:
+  - `Headers::LookupAll ()` returns a `Sequence<String>` - it was a `Collection<String>`: `Append`, not `Add`;
+  - `Headers::As<> ()`'s default is a `Sequence`;
+  - `CookieList`'s constructor and `cookieDetails` take a `Sequence<Cookie>` (the `Collection` constructor is deprecated): assigning a `Collection` to `cookieDetails` needs `Sequence<Cookie>{...}`.
+- **`Transfer::Request::fOverrideHeaders` is an `HTTP::Headers`** - `HTTP::Headers{m}` from a `Mapping`, and `LookupOne` for `Lookup`. **`Transfer::Response::GetHeaders ()` returns an `HTTP::Headers`** - `LookupOne (name)`, and `As<Mapping<String, String>> ()` to iterate. `Connection::Ptr`'s `GET`, `POST` ... still take `extraHeaders` as a `Mapping`.
+- **`Transfer::Cache`'s `Element::fExpiresDueToMaxAge` is gone**: `fFreshUntil` (or `IsValidUntil ()`) says when a stored response goes stale. The new `fFreshUntil` field sits among `Element`'s, so positional initialization shifts.
+- **Sockets**:
+  - `Bind` is only on `ConnectionOrientedMasterSocket::Ptr` and `ConnectionlessSocket::Ptr`;
+  - on Windows, a socket that does not share its address holds it exclusively (`SO_EXCLUSIVEADDRUSE`);
+  - `IPVersionSupport::eIPV4AndIPV6` (the default) means each of IPv4 and IPv6 the host has: where the OS refuses IPv6 sockets, `InternetAddresses_Any ()` no longer includes `[::]`, and SSDP runs on IPv4 alone (before, both failed there). Code that needs IPv6 asks for `eIPV6Only`.
+- **`InternetAddress (const in_addr_t&)` is explicit.**
+- **`InterfaceIndex` is a type of its own**, made only explicitly:
+  - `Interface::fIndex` is an `optional<InterfaceIndex>` (it was `optional<unsigned int>`);
+  - `ConnectionlessSocket::PacketInfo::fInterfaceIndex` is an `InterfaceIndex`, so `PacketInfo{}` no longer compiles - give it one;
+  - `JoinMulticastGroup`, `LeaveMulticastGroup` and `SetMulticastInterface` take one; their `unsigned int` overloads are gone - `InterfaceIndex{n}`, and `GetNumber ()` gives the number back.
+- **`Interface::fWirelessInfo` is present for a Wi-Fi interface that is not connected too** (Windows, Linux).
+  - To do: test `fWirelessInfo->fState == WirelessInfo::State::eConnected`.
+- **Modbus `ServerOptions::fShutdownThreadPool` is gone** (ignored since v2.0a209).
+- **Windows: the `SystemPerformance` network instrument's per-interface `fTCPSegmentsPerSecond` and `fTCPRetransmittedSegmentsPerSecond` are missing** (they held the host's rates).
+  - To do: read `Info::fSummaryIOStatistics`, now counted once, with `fTotalTCPSegments` and `fTotalTCPRetransmittedSegments`. The summary's packet totals are its interfaces' sum (they were IPv4 datagrams).
+
+For your information:
+
+- A failed libcurl request's exception message no longer holds its whole URL.
+- WebServer's `defaultErrorHandler` is DEPRECATED: use `defaultFaultInterceptor`.
+- `Transfer::Cache`: `DefaultOptions` is `Cache::Options`, and `CreateDefault ()` is `Cache::New ()` (the old names compile, deprecated). Freshness honors `Age`, not just `Expires` by this machine's clock.
+- `Socket::BindFlags` is DEPRECATED: use `ConnectionOrientedMasterSocket::BindFlags` or `ConnectionlessSocket::BindFlags`. It still converts to either: its `fSO_REUSEADDR` becomes `fShareWithCooperatingSockets` for a UDP socket, and is ignored for a listening one, which now always binds despite old connections.
+- `IO::Network::Listener`'s default backlog is `SOMAXCONN` (it was 1).
+- `SocketAddress (const sockaddr&)` is DEPRECATED, and requires an IPv4 address: pass the pointer and length - `SocketAddress{ai->ai_addr, ai->ai_addrlen}` - or a `sockaddr_in`, `sockaddr_in6` or `sockaddr_storage`.
+- `Interface::kAnyIndex` is deprecated: for any interface pass `V4::kAddrAny` (or `V6::kAddrAny`).
+- `SystemInterfacesMgr::GetAll` no longer throws when a Wi-Fi details query fails. To fail as before, give it `SystemInterfacesMgr::Options{.fOnDetailFailure = [] (const auto&, const exception_ptr& failure) { rethrow_exception (failure); }}`.
+- `ICMP::V4::DestinationUnreachableException` and `TTLExpiredException` are DEPRECATED: use `ICMP::DestinationUnreachableException` and `ICMP::TTLExpiredException` (the same types, so a catch still catches both IP versions' errors).
+- A `Pinger` given an IPv6 address pings it (it threw).
+- `Ping::Pinger` and `Traceroute` need no root or `CAP_NET_RAW` where the OS allows an unprivileged ICMP socket: an app run as root only to ping can drop that. `Options::fInterfaceIndex` without root needs Linux 5.7 or later.
+- The `Modbus` TCP server now listens (it never did, since 2017).
+
+##### Other API
+
+You must act:
+
+- **Every `Property` in Stroika is a `Stroika_Property` now** ([issue 1297](https://github.com/SophistSolutions/Stroika/issues/1297)). They read and write as before - `x.p ()`, the conversion to T, `x.p = v`, `x.p (v)` - but a property is no longer a `Common::Property` object:
+  - `auto v = x.p;` does not compile - write `x.p ()`; nor does binding a `Common::Property<T>&` to one;
+  - `HTTP::Request::rwHeaders`, `WebServer::Message::rwRequest` and `rwResponse`, and `WebServer::Connection::rwResponse` are member functions: `x.rwHeaders = h` -> `x.rwHeaders (h)`, and each needs its `()` where converted;
+  - `&Headers::contentType` (and the like) no longer names a member function;
+  - `HTTP::Headers`' extension hooks (`rwPropertyReadHandlers`, and the changed handlers on `contentLength`, `ETag`, `transferEncoding`) are gone, and setting an ETag no longer turns `autoComputeETag` off.
+- **`Cache::TimedCache`'s filler runs holding the cache's lock under `kHoldWriteLockDuringCacheFill`**, which now works for every `LookupValue` (a keyless or valueless cache ignored it; a keyed one did not compile with it). So the filler must not use the same cache, and two such caches must not fill from each other.
+
+For your information:
+
+- **`Common::Property`, `ReadOnlyProperty`, `WriteOnlyProperty`, `ExtendableProperty` and `PropertyCommon` are DEPRECATED**: declare a property with `Stroika_Property (T, NAME, GETTER, SETTER)` or `Stroika_ReadOnlyProperty (T, NAME, GETTER)` (Common/Property.h).
+  - The getter and setter lambdas in the owner's constructors become member functions (or use the `_WithLambdas` forms), and the owner's copy and move can be `= default`.
+  - An `ExtendableProperty`'s change handlers become code in its SETTER.
+  - The `qStroika_Foundation_Common_Property_EmbedThisInProperties`, `_ExtraCaptureStuff` and `_OuterObjPtr` macros go with them.
+- `SystemPerformance::Capturer::pMostRecentMeasurements` is `mostRecentMeasurements` (the old name is deprecated).
 
 #### Change Details
 
