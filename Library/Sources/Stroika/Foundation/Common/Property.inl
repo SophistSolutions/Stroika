@@ -3,6 +3,87 @@
  */
 #include "Stroika/Foundation/Debug/Assertions.h"
 
+/*
+ ********************************************************************************
+ *********************** Stroika_Property's private macros **********************
+ ********************************************************************************
+ */
+
+// Property.h's public macros expand to these. They are defined after those macros, which is fine: a macro's body is
+// expanded only where the macro is used, by which time the whole header has been read.
+
+// a property's OWNER: with C++26 reflection the class its NAME_Property_ is declared in, else what Stroika_PropertyOwner names
+#if defined(__cpp_impl_reflection) and __cpp_impl_reflection >= 202506L
+#define Stroika_Private_PropertyOwnerType_(NAME) [:std::meta::parent_of (^^NAME##_Property_):]
+#else
+#define Stroika_Private_PropertyOwnerType_(NAME) Stroika_Private_PropertyOwner_
+#endif
+
+// OWNER's member functions GETTER and SETTER, as the lambdas Stroika_Property_WithLambdas takes. The setter's return type names
+// its call, so a v no SETTER overload takes makes NAME = v not compile, rather than fail inside the lambda
+#define Stroika_Private_PropertyCallGetter_(GETTER) [] (const auto& owner) -> decltype (auto) { return owner.GETTER (); }
+#define Stroika_Private_PropertyCallSetter_(SETTER)                                                                                        \
+    [] (auto& owner, auto&& v) -> decltype (owner.SETTER (std::forward<decltype (v)> (v))) {                                               \
+        return owner.SETTER (std::forward<decltype (v)> (v));                                                                              \
+    }
+
+// reading a property: NAME () and the conversion to T return kGetter_ (owner)
+#define Stroika_Private_PropertyRead_(T)                                                                                                   \
+    using value_type = T;                                                                                                                  \
+    value_type operator() () const                                                                                                         \
+    {                                                                                                                                      \
+        static_assert (std::is_same_v<std::remove_cvref_t<decltype (kGetter_ (Owner_ ()))>, std::remove_cvref_t<value_type>>,              \
+                       "Stroika_Property: GETTER returns other than T");                                                                   \
+        return kGetter_ (Owner_ ());                                                                                                       \
+    }                                                                                                                                      \
+    operator value_type () const                                                                                                           \
+    {                                                                                                                                      \
+        return kGetter_ (Owner_ ());                                                                                                       \
+    }
+
+// writing a property: NAME = v and NAME (v) call kSetter_ (owner, v), for any v it takes
+#define Stroika_Private_PropertyWrite_(NAME)                                                                                               \
+    /* O, OWNER as a template parameter, so the setter's call is checked once OWNER is complete (clang checks at once) */                  \
+    template <typename VALUE, typename O = OwnerType_>                                                                                     \
+        requires (not std::is_same_v<std::remove_cvref_t<VALUE>, NAME##_Property_> and                                                     \
+                  requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                                   \
+    NAME##_Property_& operator= (VALUE&& v)                                                                                                \
+    {                                                                                                                                      \
+        kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                     \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    template <typename VALUE, typename O = OwnerType_>                                                                                     \
+        requires (requires (O& o, VALUE&& v) { kSetter_ (o, std::forward<VALUE> (v)); })                                                   \
+    void operator() (VALUE&& v)                                                                                                            \
+    {                                                                                                                                      \
+        kSetter_ (Owner_ (), std::forward<VALUE> (v));                                                                                     \
+    }
+
+// every property's class's own: only OWNER makes, copies and assigns one, and Owner_ () finds it
+#define Stroika_Private_PropertyCommon_(NAME)                                                                                              \
+private:                                                                                                                                   \
+    /* only OWNER makes, copies and assigns one - its copy or assignment copies nothing: the value lives in OWNER */                       \
+    friend OwnerType_;                                                                                                                     \
+    NAME##_Property_ ()                        = default;                                                                                  \
+    NAME##_Property_ (const NAME##_Property_&) = default;                                                                                  \
+    NAME##_Property_ (NAME##_Property_&&)      = default;                                                                                  \
+    NAME##_Property_& operator= (const NAME##_Property_&)                                                                                  \
+    {                                                                                                                                      \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    NAME##_Property_& operator= (NAME##_Property_&&)                                                                                       \
+    {                                                                                                                                      \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    OwnerType_& Owner_ ()                                                                                                                  \
+    {                                                                                                                                      \
+        return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
+    }                                                                                                                                      \
+    const OwnerType_& Owner_ () const                                                                                                      \
+    {                                                                                                                                      \
+        return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
+    }
+
 /// <summary>
 //////////////////////////// DEPRECATED BELOW.../////////////////////////////
 /// </summary>
