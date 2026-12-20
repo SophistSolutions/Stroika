@@ -42,6 +42,9 @@
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Module.h"
+#if qStroika_Platform_Windows
+#include "Stroika/Foundation/Execution/Platform/Windows/HRESULTErrorException.h"
+#endif
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Synchronized.h"
 #include "Stroika/Foundation/Execution/Thread.h"
@@ -1257,7 +1260,12 @@ GTEST_TEST (Foundation_IO_Network, SystemFirewall_RuleWithoutPorts_)
     try {
         (void)m.Register (tcp);
     }
-    catch (...) {
+    catch (const system_error& e) {
+        // A Windows container has no firewall service, so the call to it fails with EPT_S_NOT_REGISTERED (no endpoint
+        // registered with the RPC endpoint mapper). That is how the machine is, not something Stroika got wrong: skip quietly.
+        if (e.code () == error_code{HRESULT_FROM_WIN32 (EPT_S_NOT_REGISTERED), Execution::Platform::Windows::HRESULT_error_category ()}) {
+            GTEST_SKIP () << "no firewall service on this machine (a Windows container)";
+        }
         Stroika::Frameworks::Test::WarnTestIssue (
             "SystemFirewall_RuleWithoutPorts_: no rule can be registered here: {}"_f(Characters::ToString (current_exception ())));
         GTEST_SKIP ();
