@@ -269,6 +269,13 @@ namespace Stroika::Foundation::Common {
      *  without /utf-8), u8"..." (any text), or L"..." (UTF-16 or UTF-32, as wchar_t is - transcoded; so tables written for
      *  Stroika v3.0d25 and before work as written).
      *
+     *  Write a literal as it is - "Verde", not "Verde"sv. Unlike a String, an EnumNameText copies a "..." name into itself
+     *  either way, so sv saves nothing; and only the constructors from a literal are implicit, so return "Verde"; compiles
+     *  where return "Verde"sv; does not. For u8"..." the literal is better still: a long one is pointed at, where a
+     *  u8string_view is copied, and so limited to kMaxInlineBytes. The string_view constructors are explicit because their text
+     *  may be made at run time, when its length (and, for a string_view, its being ASCII) is checked only by a Require; a
+     *  literal used at compile time - as EnumeratorName's names are - is checked as the program compiles.
+     *
      *  \par Example Usage
      *      \code
      *          // naming one enumerator, beside the enum (see kDefaultNames) - where an application most often writes one
