@@ -65,10 +65,10 @@ $DOCKER exec \
     bash -c "git clone https://github.com/SophistSolutions/Stroika.git --branch $BRANCH"
 
 # (powershell, so no POSIX shell converts robocopy's /options to paths; "complete": the last copy out finished). As when
-# copying it out, below, robocopy's output goes to a log in the container, and only its counts and any errors are shown.
+# copying it out, below, robocopy's output goes to a log in the container (C:\conan-copy-in.log): only a failure is shown.
 if [[ -n "${CONAN_CACHE_VOLUME}" ]] ; then
     echo "Copying in Conan's cache, from volume ${CONAN_CACHE_VOLUME}"
-    $DOCKER exec $CONTAINER_NAME powershell -Command "if (Test-Path C:\conan-cache\complete) { robocopy C:\conan-cache C:\conan /E /XF complete ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-in.log > \$null; \$rc = \$LASTEXITCODE; Select-String -Path C:\conan-copy-in.log -Pattern 'Total\s+Copied','^\s*(Dirs|Files|Bytes) :',' ERROR ' | ForEach-Object Line; exit [int](\$rc -ge 8) } else { 'none' }"
+    $DOCKER exec $CONTAINER_NAME powershell -Command "if (Test-Path C:\conan-cache\complete) { robocopy C:\conan-cache C:\conan /E /XF complete ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-in.log > \$null; if (\$LASTEXITCODE -ge 8) { \"robocopy FAILED (\$LASTEXITCODE) - C:\conan-copy-in.log, in the container:\"; Select-String -Path C:\conan-copy-in.log -Pattern ' ERROR ' | ForEach-Object Line; exit 1 } } else { '    none there: no copy out has finished' }; exit 0"
 fi
 RUN_START_=$(date +%s)
 
@@ -92,11 +92,11 @@ if [[ -n "${CONAN_CACHE_VOLUME}" ]] ; then
     if $DOCKER exec $CONTAINER_NAME powershell -Command "exit [int](-not (Get-ChildItem C:\conan\p -Directory -ErrorAction Ignore | Where-Object LastWriteTimeUtc -ge ([DateTimeOffset]::FromUnixTimeSeconds(${RUN_START_}).UtcDateTime)))" ; then
         UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
         echo "Copying out Conan's cache, to volume ${CONAN_CACHE_VOLUME}, less what this run did not use (unused for ${UNUSED_FOR_})"
-        # what it removes goes to a log in the container (a line per recipe, with every binary's ID); only the counts are shown
-        $DOCKER exec $CONTAINER_NAME bash -l -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > C:/conan-remove.log 2>&1; echo \"Removed from it: \$(grep -o \"'[0-9a-f]\{40\}'\" C:/conan-remove.log | wc -l) binaries, \$(grep -c 'Removed recipe and all binaries' C:/conan-remove.log) recipe revisions (the list: C:/conan-remove.log, in the container)\""
+        # what it removes goes to a log in the container (C:/conan-remove.log: a line per recipe, with every binary's ID)
+        $DOCKER exec $CONTAINER_NAME bash -l -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > C:/conan-remove.log 2>&1"
         # robocopy lists each file /MIR purges, /NFL /NDL notwithstanding (Server Core ltsc2025's) - thousands, for a package
-        # dropped - so its output goes to a log in the container, and only its summary and any errors are shown
-        $DOCKER exec $CONTAINER_NAME powershell -Command "Remove-Item -ErrorAction Ignore C:\conan-cache\complete; robocopy C:\conan C:\conan-cache /MIR ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-out.log > \$null; \$rc = \$LASTEXITCODE; Select-String -Path C:\conan-copy-out.log -Pattern 'Total\s+Copied','^\s*(Dirs|Files|Bytes) :',' ERROR ' | ForEach-Object Line; if (\$rc -ge 8) { exit 1 }; New-Item C:\conan-cache\complete > \$null"
+        # dropped - so its output goes to a log in the container (C:\conan-copy-out.log): only a failure is shown
+        $DOCKER exec $CONTAINER_NAME powershell -Command "Remove-Item -ErrorAction Ignore C:\conan-cache\complete; robocopy C:\conan C:\conan-cache /MIR ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-out.log > \$null; if (\$LASTEXITCODE -ge 8) { \"robocopy FAILED (\$LASTEXITCODE) - C:\conan-copy-out.log, in the container:\"; Select-String -Path C:\conan-copy-out.log -Pattern ' ERROR ' | ForEach-Object Line; exit 1 }; New-Item C:\conan-cache\complete > \$null"
     else
         echo "Conan's cache unused (the run failed before building): volume ${CONAN_CACHE_VOLUME} left as it was"
     fi
