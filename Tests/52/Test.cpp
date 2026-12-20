@@ -1256,7 +1256,6 @@ namespace {
         if (Timezone::ParseQuietly ("America/New_York"sv)) {
             return; // the database is there (Timezone_Named_ tests its zones)
         }
-        Stroika::Frameworks::Test::WarnTestIssue ("no time zone database: a named zone fails, gracefully"sv);
         EXPECT_THROW (Timezone::Parse ("America/New_York"sv), DataExchange::BadFormatException);
         const Date july{2026y, July, 15d};
         EXPECT_EQ ((DateTime{july, TimeOfDay{12, 0, 0}, Timezone{-5 * 60}}.AsUTC ().GetTimeOfDay ()), (TimeOfDay{17, 0, 0}));
