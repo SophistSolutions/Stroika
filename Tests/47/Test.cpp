@@ -711,9 +711,11 @@ namespace {
                 // refused for its certificate, as it should be
                 if (IsCertificateError_ (e)) {
 #if qStroika_HasComponent_libcurl
-                    // with curl's own account of why (OpenSSL's), not just its error code's generic text - and not merely the URL
+                    // with curl's own account of why, not just its error code's generic text - and not merely the URL: OpenSSL's
+                    // words, or on macOS SecTrust's, which curl built --with-apple-sectrust reports when it refuses too (as of curl 8.24)
                     if (e.code ().category () == LibCurl::error_category ()) {
-                        EXPECT_TRUE (String::FromNarrowSDKString (e.what ()).Contains ("certificate has expired")) << e.what ();
+                        String why = String::FromNarrowSDKString (e.what ());
+                        EXPECT_TRUE (why.Contains ("certificate has expired") or why.Contains ("certificate is expired")) << e.what ();
                     }
 #endif
                 }

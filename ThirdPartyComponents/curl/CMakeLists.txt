@@ -95,7 +95,8 @@ if (CMAKE_HOST_APPLE)
 endif ()
 # on macOS, with OpenSSL: a server's certificate that OpenSSL refuses is checked again as macOS checks it (SecTrust: the
 # Keychain's certificate authorities, with any an administrator adds). With SecTrust, configure looks for no CA bundle, so
-# macOS's own is named: OpenSSL keeps the system's certificate authorities, and its messages saying why it refused one
+# macOS's own is named: OpenSSL keeps the system's certificate authorities. A certificate both refuse fails with SecTrust's
+# reason (as of curl 8.24: "certificate is expired", where OpenSSL says "certificate has expired")
 if (APPLE AND NOT STROIKA_FEATURE_OpenSSL STREQUAL "no")
     list (APPEND configure_ --with-apple-sectrust --with-ca-bundle=/etc/ssl/cert.pem)
 endif ()
