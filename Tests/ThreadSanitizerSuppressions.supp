@@ -47,3 +47,11 @@ race:Stroika::Foundation::Execution::WaitableEvent::PeekIsSet() const
 # ThreadSanitizer sees two threads touch the memory with no lock between them.
 race:walIndexTryHdr
 race:walTryBeginRead
+
+# OpenSSL's method store - seen 2026-12-20 on Ubuntu 26.04 (g++ 16, OpenSSL 4.1.1), in the Cryptography test (BasicSSLStream), when
+# its client and server threads each create an SSL connection at once. Not a bug: ossl_method_store_atomic_find_in_list walks a
+# lock-free list of cached methods, whose entries ossl_method_store_atomic_insert_to_list publishes with a compare-and-exchange
+# through CRYPTO_atomic_* (crypto/property/property.c), so a reader sees an entry only after it was completely written. OpenSSL is
+# built without -fsanitize (ThirdPartyComponents/openssl/CMakeLists.txt), so ThreadSanitizer cannot see those atomic operations: it
+# sees the reader's strcmp, which it does intercept, touch memory that another thread's malloc wrote, with nothing between them.
+race:ossl_method_store_atomic_find_in_list
