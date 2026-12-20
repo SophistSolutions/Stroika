@@ -322,6 +322,22 @@ fi
 
 echo >>$TEST_OUT_FILE 2>&1
 echo >>$TEST_OUT_FILE 2>&1
+# The third-party components first, in a stage of their own (as CI does): they are built as part of the libraries
+# otherwise, hiding what they cost in that stage's time. A failure here does not stop the run: the stage after it builds
+# them again, and reports the failure for that configuration.
+STAGE_STARTAT_INT=$(date +%s)
+echo "<Make third-party-components>" >>$TEST_OUT_FILE 2>&1
+echo -n "Make third-party-components ($PARALELLMAKEFLAG)..."
+echo "$PREFIX_OUT_LABEL" "Make third-party-components ($PARALELLMAKEFLAG)..."  >>$TEST_OUT_FILE 2>&1
+make third-party-components $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
+STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
+echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
+echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+echo "</Make third-party-components>" >>$TEST_OUT_FILE 2>&1
+
+
+echo >>$TEST_OUT_FILE 2>&1
+echo >>$TEST_OUT_FILE 2>&1
 STAGE_STARTAT_INT=$(date +%s)
 echo "<Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
 echo -n "Make libraries tools tests samples ($PARALELLMAKEFLAG)..."
