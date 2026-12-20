@@ -51,7 +51,7 @@ set (stamp_ "${CMAKE_CURRENT_BINARY_DIR}/web-app.stamp")
 add_custom_command (
     OUTPUT "${stamp_}"
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DWORK_DIR=${workDir_}" "-DHTML_DIR=${html_}"
-            "-DNPM=${STROIKA_NPM}" -P "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
+            "-DNPM=${STROIKA_NPM}" "-DNODE=${STROIKA_NODE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
     COMMAND "${CMAKE_COMMAND}" -E touch "${stamp_}"
     DEPENDS ${sources_} ${topFiles_} "${sourceListFile_}" "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
     COMMENT "Building HTMLUI's web app - npm i, npm run typecheck, npm run build (logs in ${workDir_})"

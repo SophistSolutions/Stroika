@@ -1,11 +1,21 @@
 #
-# cmake -DSOURCE_DIR=<QuasarBasedHTMLApp> -DWORK_DIR=<where to build it> -DHTML_DIR=<Samples-HTMLUI/html> -DNPM=<npm> -P BuildWebApp.cmake
+# cmake -DSOURCE_DIR=<QuasarBasedHTMLApp> -DWORK_DIR=<where to build it> -DHTML_DIR=<Samples-HTMLUI/html> -DNPM=<npm> -DNODE=<node>
+#       -P BuildWebApp.cmake
 #
 # HTMLUI's web app: its sources copied to WORK_DIR, built there by npm (npm i, npm run typecheck, then npm run build -
 # each one's output in a log there), and what that builds (dist/spa) copied to HTML_DIR.
 #
 file (REMOVE_RECURSE "${WORK_DIR}")
 file (MAKE_DIRECTORY "${WORK_DIR}")
+# node's directory first on PATH: npm runs node by name - as its install's postinstall step (quasar prepare) does - and the
+# build's PATH need not hold it (an MSYS2 login shell's does not), though configure found node where it is installed
+cmake_path (GET NODE PARENT_PATH nodeDir_)
+if (CMAKE_HOST_WIN32)
+    cmake_path (NATIVE_PATH nodeDir_ nodeDir_)
+    set (ENV{PATH} "${nodeDir_};$ENV{PATH}")
+else ()
+    set (ENV{PATH} "${nodeDir_}:$ENV{PATH}")
+endif ()
 file (GLOB items_ RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/.env*" "${SOURCE_DIR}/*.js" "${SOURCE_DIR}/*.ts" "${SOURCE_DIR}/*.mjs"
     "${SOURCE_DIR}/*.json" "${SOURCE_DIR}/*.html" "${SOURCE_DIR}/.prettierrc")
 foreach (item_ IN LISTS items_ ITEMS public src)
