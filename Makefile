@@ -438,14 +438,20 @@ ifneq ($(CONFIGURATION),)
 # Re-runs configure when STROIKA_VERSION is newer than the configuration (each new version, it is a good idea to regenerate
 # the configuration files), then ApplyConfiguration when the configuration is newer than its Configuration.mk, or its
 # Toolchain.cmake is missing - or ApplyConfiguration itself is newer: what it writes (Stroika-Configuration.cmake, which the
-# CMake build reads) may have changed.
+# CMake build reads) may have changed - or an application's CMakeUserPresets.json lacks its preset.
 # Tested here, not written as rules making those files: SharedMakeVariables-Default.mk includes Configuration.mk, and make
 # first remakes an included makefile it has a rule for - with the recipe running this makefile again, which would do the same.
 #
+# ApplicationPresetMissing_ is non-empty when TOP_ROOT is an application built on Stroika (its own CMakeLists.txt, as Skel makes
+# one - ApplyConfiguration's ApplicationRoot_) whose CMakeUserPresets.json lacks the configuration's preset, named as
+# ApplyConfiguration writes it. ApplyConfiguration writes that preset only once the application has a CMakeLists.txt, so an
+# application moving to the CMake build has configurations applied before it had one - and no preset for them.
+#
+ApplicationPresetMissing_ = $(and $(filter-out $(realpath $(StroikaSourceRoot)),$(realpath $(TOP_ROOT))),$(wildcard $(TOP_ROOT)CMakeLists.txt),$(shell grep -qsF '"name": "$(CONFIGURATION)"' "$(TOP_ROOT)CMakeUserPresets.json" || echo missing))
 .PHONY: apply-configuration-if-stale_
 apply-configuration-if-stale_:
 	@if [ STROIKA_VERSION -nt "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" ] ; then $(MAKE) reconfigure; fi
-	@if [ "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] || [ ! -f "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ "$(StroikaSourceRoot)Build/Scripts/ApplyConfiguration" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] ; then\
+	@if [ "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] || [ ! -f "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ "$(StroikaSourceRoot)Build/Scripts/ApplyConfiguration" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] || [ -n "$(ApplicationPresetMissing_)" ] ; then\
 		$(MAKE) --no-print-directory apply-configuration;\
 	fi
 	
