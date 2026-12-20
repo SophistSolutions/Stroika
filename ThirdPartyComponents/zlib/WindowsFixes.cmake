@@ -2,7 +2,7 @@
 # cmake -DFROM=<zlib's build directory, its configuration's subdirectory> -DLIB_DIR=<installed lib directory> -DD=<d or nothing>
 #       -P WindowsFixes.cmake
 #
-# After zlib's install with Visual Studio, as its Makefile does: copies the debug information zlib's build leaves beside
+# After zlib's install with Visual Studio: copies the debug information zlib's build leaves beside
 # its libraries (z<d>.pdb, zs<d>.pdb), where there is any, and makes zlib.pc name the static library, zs<d>.
 #
 foreach (pdb_ IN ITEMS z${D}.pdb zs${D}.pdb)

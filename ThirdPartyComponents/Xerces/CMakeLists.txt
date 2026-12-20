@@ -1,5 +1,5 @@
 #
-# Xerces-C, as its Makefile builds it
+# Xerces-C
 #
 set (version_ 3.3.0)
 

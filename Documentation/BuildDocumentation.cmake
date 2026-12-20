@@ -1,9 +1,9 @@
 #
 # cmake -DDOXYGEN=<doxygen> -DVERSION=<version> -DWORK_DIR=<directory> -DOUTPUT=<.tar.gz> -P BuildDocumentation.cmake
 #
-# Stroika's documentation, as Documentation/Makefile builds it: doxygen run in Doxygen/ with its Stroika-Library.cfg - given
-# VERSION as its PROJECT_NUMBER (for the PROJECT_NUMBER.cfg it includes, which make writes beside it) and WORK_DIR as its
-# OUTPUT_DIRECTORY; its output in WORK_DIR/BUILD.txt - then the HTML it makes, as Stroika-Doxygen-Help/, in OUTPUT.
+# Stroika's documentation: doxygen run in Doxygen/ with its Stroika-Library.cfg - given VERSION as its PROJECT_NUMBER
+# (in place of the PROJECT_NUMBER.cfg it includes) and WORK_DIR as its OUTPUT_DIRECTORY; its output in
+# WORK_DIR/BUILD.txt - then the HTML it makes, as Stroika-Doxygen-Help/, in OUTPUT.
 #
 set (doxygenDir_ "${CMAKE_CURRENT_LIST_DIR}/Doxygen")
 file (REMOVE_RECURSE "${WORK_DIR}")

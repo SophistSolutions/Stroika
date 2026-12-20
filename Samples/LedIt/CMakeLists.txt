@@ -1,6 +1,5 @@
 #
-# LedIt, as its Makefile builds it - with Visual Studio and MFC (the configuration's ATLMFC): a Windows program, its
-# resources compiled in. Not its Makefile's MIDL step: its output (LedIt.tlb, LedIt_h.h, LedIt_i.c) nothing uses.
+# LedIt - with Visual Studio and MFC (the configuration's ATLMFC): a Windows program, its resources compiled in.
 #
 add_executable (LedIt WIN32
     Sources/ColorMenu.cpp Sources/FormatToolbar.cpp Sources/LedItApplication.cpp Sources/LedItControlItem.cpp

@@ -310,7 +310,7 @@ function (StroikaThirdPartyComponent name)
     if (arg_BUILD_COMMAND)
         set (build_ ${arg_BUILD_COMMAND})
     elseif (CMAKE_GENERATOR MATCHES "Makefiles")
-        set (build_ "$(MAKE)" ${arg_BUILD_TARGETS}) # sharing make's job slots, as each Makefile's +cd ... && cmake --build does
+        set (build_ "$(MAKE)" ${arg_BUILD_TARGETS}) # sharing make's job slots
     else ()
         set (build_ "${CMAKE_COMMAND}" --build <BINARY_DIR> --config ${STROIKA_THIRD_PARTY_BUILD_TYPE})
         foreach (target_ IN LISTS arg_BUILD_TARGETS)

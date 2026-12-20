@@ -3,10 +3,10 @@
 #       -DRELEASE=<release> -DSOURCE_DIR=<Installers directory> [-DFILES=<file or directory>...] [-DSTRIP=<strip program>]
 #       -DWORK_DIR=<directory> -DLOG=<log> -DOUTPUT=<.rpm> -P InstallerRPM.cmake
 #
-# A .rpm installing the program as a systemd service (StroikaInstallers.cmake), as Samples/Service/Installers/Makefile
-# builds one: the files the .deb installs (InstallerDeb.cmake), as the source archive PACKAGE-VERSION.tar.gz, built by
-# rpmbuild from SOURCE_DIR's PACKAGE.rpm.spec - given its version (VERSION, RELEASE) and WORK_DIR as its top directory.
-# rpmbuild's output goes to LOG.
+# A .rpm installing the program as a systemd service (StroikaInstallers.cmake): the files the .deb installs
+# (InstallerDeb.cmake), as the source archive PACKAGE-VERSION.tar.gz, built by rpmbuild from SOURCE_DIR's
+# PACKAGE.rpm.spec - given its version (VERSION, RELEASE) and WORK_DIR as its top directory. rpmbuild's output goes to
+# LOG.
 #
 file (REMOVE_RECURSE "${WORK_DIR}")
 set (tree_ "${PACKAGE}-${VERSION}")

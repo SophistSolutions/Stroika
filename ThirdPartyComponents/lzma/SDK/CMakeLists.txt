@@ -1,8 +1,7 @@
 #
-# The LZMA SDK's C 7z decoder as one library, as ThirdPartyComponents/lzma/Makefile builds it (with its Subdir-Makefile) -
-# this file is copied in among the SDK's sources: the objects of the SDK's C/Util/7z/makefile.gcc, less that sample
-# program (7zMain, 7zFile, 7zAlloc) - all Stroika uses (DataExchange::Archive::_7z::Reader); the headers Stroika includes,
-# as lzma/7z.h and so on; and Stroika's lzma.pc.
+# The LZMA SDK's C 7z decoder as one library - this file is copied in among the SDK's sources: the objects of the SDK's
+# C/Util/7z/makefile.gcc, less that sample program (7zMain, 7zFile, 7zAlloc) - all Stroika uses
+# (DataExchange::Archive::_7z::Reader); the headers Stroika includes, as lzma/7z.h and so on; and Stroika's lzma.pc.
 #
 cmake_minimum_required (VERSION 3.22)
 project (lzma LANGUAGES C)

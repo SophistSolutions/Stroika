@@ -36,8 +36,7 @@ this file too, whenever it reads Stroika's sources. There:
 
 Stroika builds with CMake (since v3.0d26: #1157) - each configuration described by Stroika's own `configure` script, and
 the build run by `make`'s targets (the top `Makefile`). It is **slow** — a full build of one configuration takes 10-20
-minutes, so always pass `-j`. Until 3.0d26 ships, `make -f Makefile-Legacy <target>` is make's own build of before, as a
-fallback.
+minutes, so always pass `-j`.
 
 ### One-time setup
 ```bash
@@ -268,9 +267,6 @@ gitignored, so they surface as untracked files and `git add -A` will happily com
   the drive letter every task shell spawns into a nonexistent directory and exits instantly - no
   output, no error anywhere in the UI. Interactive terminals fall back on a bad cwd and work fine,
   so **"terminals work but tasks do nothing" means suspect the cwd.**
-- **`make -f Makefile-Legacy` (make's own build, until 3.0d26 ships) has none of CMake's header dependencies:** after a
-  header edit it rebuilds nothing until `make -f Makefile-Legacy CONFIGURATION=X library-clobber`, and a new Foundation
-  `.cpp` reaches its library only once `IntermediateFiles/<CONFIGURATION>/Library/Foundation/cached-list-objs` is deleted.
 - **Debugging an optimized build: do not trust a debugger's variable values.** In `Release` (`-O2`,
   and LTO on the Linux configs) gdb will cheerfully print a stale register or the wrong stack slot for
   a local, with no indication it is guessing — it sent a real investigation down three dead ends in
@@ -286,8 +282,7 @@ gitignored, so they surface as untracked files and `git add -A` will happily com
   system-installed versions via configure flags/feature flags.
 - **One `make` per tree at a time.** Two configurations built at once in one tree race on what they share - applying a
   configuration rewrites the tree's `CMakeUserPresets.json`, and a third-party archive is downloaded into the shared
-  `ThirdPartyComponents/Origs-Cache` (make's own build also raced on `ThirdPartyComponents/<name>/CURRENT`). `-jN` within
-  one build is fine; for configurations in parallel, use separate trees.
+  `ThirdPartyComponents/Origs-Cache`. `-jN` within one build is fine; for configurations in parallel, use separate trees.
 - **Windows shells.** Git Bash has no `make`; MSYS2 and Cygwin both do, and `~` is a different directory in each. A build
   run through `bash.exe -lc` from another shell starts with `PATHEXT` empty, so Stroika's `FindExecutableInPath` finds no
   `.exe` and the ProcessRunner test fails: `export PATHEXT=".COM;.EXE;.BAT;.CMD"` first. A fresh `./configure` also needs `COMSPEC` and
@@ -444,8 +439,8 @@ still compile". Say which one you did.
   - `Build/Lib/` — libraries pulled *into* other build files and never executed: `CMake/` holds Stroika's CMake
     functions (`StroikaEmbedFiles`, `StroikaInstallers`, ...; an application gets them through Stroika's CMake package)
     and scripts run with `cmake -P`; `Make/` the `.mk` fragments (`SharedMakeVariables-Default.mk` for variables, then
-    `SharedBuildRules-Default.mk` for rules, make's own build's only — that include order is required); `Python/` the
-    modules the Python scripts import.
+    `SharedBuildRules-Default.mk` for rules, DEPRECATED since 3.0d26 — that include order is required);
+    `Python/` the modules the Python scripts import.
   - `Build/Shared/` — data read at build time rather than code: `Skel-Templates/`, the app skeletons
     `Skel` copies and substitutes into.
   - `Build/Tools/Src/` — source for host utilities the build needs *before* Stroika exists, and which

@@ -109,11 +109,10 @@ function (StroikaInstallers target)
     if (STROIKA_FEATURE_WIX AND NOT STROIKA_FEATURE_WIX STREQUAL "no")
         # WIX's programs: with --WIX use, where its third-party component installs them (ThirdPartyComponents/WIX/
         # CMakeLists.txt), with the configuration's other components (STROIKA_THIRD_PARTY_INSTALL_DIR: its Builds
-        # directory, or an installation of it) - or where make's own build extracted them (ThirdPartyComponents/WIX/
-        # CURRENT); else, or if neither has them, the PATH's
+        # directory, or an installation of it); else, or if it has none, the PATH's
         set (hints_)
         if (STROIKA_FEATURE_WIX STREQUAL "use")
-            set (hints_ HINTS "${STROIKA_THIRD_PARTY_INSTALL_DIR}bin/WIX" "${StroikaInstallersDir_}/../../../ThirdPartyComponents/WIX/CURRENT")
+            set (hints_ HINTS "${STROIKA_THIRD_PARTY_INSTALL_DIR}bin/WIX")
         endif ()
         foreach (tool_ candle light heat)
             string (TOUPPER "${tool_}" toolVariable_)

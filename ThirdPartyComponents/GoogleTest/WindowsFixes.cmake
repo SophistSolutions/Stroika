@@ -1,7 +1,7 @@
 #
 # cmake -DPC=<installed gtest_main.pc> -P WindowsFixes.cmake
 #
-# After googletest's install with Visual Studio, as its Makefile does: gtest_main.pc's libdir and includedir, relative to
+# After googletest's install with Visual Studio: gtest_main.pc's libdir and includedir, relative to
 # the .pc file.
 #
 file (READ "${PC}" text_)

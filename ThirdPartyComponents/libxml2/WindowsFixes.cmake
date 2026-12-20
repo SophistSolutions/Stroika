@@ -1,7 +1,7 @@
 #
 # cmake -DBUILDS_DIR=<the configuration's Builds directory, with a trailing /> -DD=<d or nothing> -P WindowsFixes.cmake
 #
-# After libxml2's install with Visual Studio, as its Makefile does: the library libxml2s<d>.lib as xml2.lib too, and
+# After libxml2's install with Visual Studio: the library libxml2s<d>.lib as xml2.lib too, and
 # libxml-2.0.pc's includedir the configuration's include directory.
 #
 file (COPY_FILE "${BUILDS_DIR}lib/libxml2s${D}.lib" "${BUILDS_DIR}lib/xml2.lib" ONLY_IF_DIFFERENT)

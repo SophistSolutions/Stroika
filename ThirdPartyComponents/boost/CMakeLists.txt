@@ -1,14 +1,13 @@
 #
-# boost, as its Makefile builds it: bootstrapped, then built and installed by its own b2, among its sources - with Visual
-# Studio, in Visual Studio's environment
+# boost: bootstrapped, then built and installed by its own b2, among its sources - with Visual Studio, in Visual
+# Studio's environment
 #
 set (version_ 1_93_0)
 string (REPLACE "_" "." versionWithDots_ "${version_}")
 
-# The compiler and the configuration's flags, written into user-config.jam as its Makefile writes them (no link flags: it
-# defines none) - but on UNIX with the platform's preprocessor definitions too, which its Makefile leaves out, as every
-# other C++ component and Stroika's own code get them: with assertions, -D_GLIBCXX_DEBUG, which changes the standard
-# library's types. With Visual Studio, as its Makefile's (without -DUNICODE ...).
+# The compiler and the configuration's flags, written into user-config.jam (no link flags: it defines none) - on UNIX
+# with the platform's preprocessor definitions too, as every other C++ component and Stroika's own code get them: with
+# assertions, -D_GLIBCXX_DEBUG, which changes the standard library's types. With Visual Studio, without -DUNICODE ...
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     set (toolset_ msvc)
     set (cFlags_ "${STROIKA_PLATFORM_C_FLAGS}")
@@ -62,8 +61,8 @@ list (APPEND b2Args_ --hash -d2 "--prefix=${STROIKA_BUILDS_DIR}" "-sBOOST_BUILD_
 
 if (toolset_ STREQUAL "msvc")
     # Bootstrapped in tools/build, whose b2 also goes beside its sources - and, installed, in the configuration's Builds
-    # directory, as its Makefile installs it. Then its build, for the configuration's architecture; b2's jobs its own
-    # default, one per processor, as with make.
+    # directory. Then its build, for the configuration's architecture; b2's jobs its own default, one per processor, as
+    # with make.
     if (STROIKA_ARCH STREQUAL "x86")
         list (APPEND b2Args_ address-model=32)
     else ()

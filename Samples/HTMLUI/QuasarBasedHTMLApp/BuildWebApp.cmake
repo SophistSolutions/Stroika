@@ -1,14 +1,14 @@
 #
 # cmake -DSOURCE_DIR=<QuasarBasedHTMLApp> -DWORK_DIR=<where to build it> -DHTML_DIR=<Samples-HTMLUI/html> -DNPM=<npm> -P BuildWebApp.cmake
 #
-# HTMLUI's web app, built as its Makefile builds it: its sources copied to WORK_DIR, built there by npm (npm i, npm run
-# typecheck, then npm run build - each one's output in a log there), and what that builds (dist/spa) copied to HTML_DIR.
+# HTMLUI's web app: its sources copied to WORK_DIR, built there by npm (npm i, npm run typecheck, then npm run build -
+# each one's output in a log there), and what that builds (dist/spa) copied to HTML_DIR.
 #
 file (REMOVE_RECURSE "${WORK_DIR}")
 file (MAKE_DIRECTORY "${WORK_DIR}")
 file (GLOB items_ RELATIVE "${SOURCE_DIR}" "${SOURCE_DIR}/.env*" "${SOURCE_DIR}/*.js" "${SOURCE_DIR}/*.ts" "${SOURCE_DIR}/*.mjs"
     "${SOURCE_DIR}/*.json" "${SOURCE_DIR}/*.html" "${SOURCE_DIR}/.prettierrc")
-foreach (item_ IN LISTS items_ ITEMS public src Makefile)
+foreach (item_ IN LISTS items_ ITEMS public src)
     if (EXISTS "${SOURCE_DIR}/${item_}")
         file (COPY "${SOURCE_DIR}/${item_}" DESTINATION "${WORK_DIR}")
     endif ()

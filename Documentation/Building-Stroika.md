@@ -243,7 +243,7 @@ The command-line used to generate the configuration is the first element of the 
 ```text
 Help for making Stroika:
 Targets:
-    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt; make -f Makefile-Legacy for make's own build, until Stroika v3.0d26 ships)
+    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt)
     clean:                       -    Removes what was built but not installed (objects, the third-party components' sources and build trees) - not the libraries and programs
     clobber:                     -    Removes all that was built
     distclean:
@@ -279,7 +279,6 @@ Special Variables:               -    Extra params you can pass to the make line
     CONFIGURATION_TAGS=TAGS      -    Causes only the configurations with tags TAGS to have the targetted goal applied (e.g. make all CONFIGURATION_TAGS=Windows)
                                       NB: TAGS is a handy shortcut for CONFIGURAITON_TAGS, so you can say make all TAGS="Windows 64"
     MAKE_INDENT_LEVEL=0          -    Helpful to neaten formatting when multiple levels of makes calling Stroika make
-    ECHO_BUILD_LINES=1, WRITE_PREPROCESSOR_OUTPUT=1, QUICK_BUILD=1 - make's own build only (make -f Makefile-Legacy)
     TEST_FAILURES_CAUSE_FAILED_MAKE=0
                                       only applies to make run-tests, and prevents test failures from stopping make (like make -k on run-tests)
     EXTRA_CONFIGURE_ARGS=        -    really proceeded by configure (only when its invoked); but handy to override values (eg --all-available-third-party-components --boost no)
@@ -467,13 +466,11 @@ StroikaBuildsRoot - are documented, with the other directories a build uses, at 
 - Give each source tree its own build root: make stops when a build root made for another tree is used.
 - On Windows, DirectoryLayout.mk writes the paths `C:/...`, which MSYS2, Cygwin and the native tools all read. Keep them
   short: boost's build puts one `-I` per sublibrary on each command line, so a long path can exceed cmd.exe's 8191
-  characters - and a configuration's name is part of that path; make's own build (Makefile-Legacy) warns when its build
-  directory's Windows path passes 95 characters, the CMake build does not
+  characters - and a configuration's name is part of that path; nothing warns of a path too long
   ([issue 769](https://github.com/SophistSolutions/Stroika/issues/769)).
 - Still written in the source tree: the third-party components' downloaded archives (`ThirdPartyComponents/Origs-Cache`),
   the configurations' CMake presets (`CMakeUserPresets.json`), and the IDE files (`.vscode/`, `Workspaces/`), which also
-  still assume the default directories - and, by make's own build (Makefile-Legacy), the components' extracted sources
-  (`ThirdPartyComponents/*/CURRENT`).
+  still assume the default directories.
 - An application made by `Skel` has its build root in its own top directory by default - IntermediateFiles/, with the
   products in Builds/ - shared by its output and Stroika's. In that directory:
   `ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot`
@@ -550,10 +547,11 @@ files include, and an application's get through Stroika's CMake package. Beside 
 `cmake -P` (`EmbedFile.cmake`, `InstallerDeb.cmake`, ...), each giving its command line at its top.
 
 **Build/Lib/Make/** holds `SharedMakeVariables-Default.mk` (variables, among them `StroikaFindCMake` and
-`StroikaFindJobs`, with which a makefile runs a configuration's CMake build) and `SharedBuildRules-Default.mk` (rules,
-used only by make's own build: `make -f Makefile-Legacy`, until Stroika v3.0d26 ships). **Include them in that order** -
-the rules file needs variables the other defines, and warns if you get it backwards. `Makefile-CMake-Common.mk` adds
-the `CMAKE_...` variables with which make's own build builds the cmake-based third-party components.
+`StroikaFindJobs`, with which a makefile runs a configuration's CMake build) and `SharedBuildRules-Default.mk` (make
+rules for an application's own sources - DEPRECATED since Stroika v3.0d26: build them with CMake, as Skel's templates
+do). **Include them in that order** - the rules file needs variables the other defines, and warns if you get it
+backwards. `Makefile-CMake-Common.mk` (`CMAKE_...` variables, for a makefile building a cmake-based component of its
+own) is deprecated too: give such a build the configuration's toolchain file.
 `Makefile-Common.mk` is deprecated (it just forwards to `SharedMakeVariables-Default.mk`).
 
 ### Build/Shared
@@ -676,7 +674,7 @@ This allows for building (or clobbering or whatever) a related family of configu
 
 ### Other Make variables that can be helpful
 
-- To see each command the build runs (to run one by hand, say): `cmake --build --preset <CONFIGURATION> --verbose`, after the configuration's `make` has applied it - one target with `--target`, e.g. `--target Test07`. (make's own build, make -f Makefile-Legacy: ECHO_BUILD_LINES=1.)
+- To see each command the build runs (to run one by hand, say): `cmake --build --preset <CONFIGURATION> --verbose`, after the configuration's `make` has applied it - one target with `--target`, e.g. `--target Test07`.
 - MAKE_INDENT_LEVEL=N, is useful when calling the stroika make process as part of another larger make process, to get its output indended.
 
 ### Cross-Compiling

@@ -213,7 +213,7 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
                  *  (Stroika Debug::AssertExternallySynchronizedChecker enforces this)
                  * 
                  * This may not always be available depending on how SQLite was compiled, but we dont have access to SQLITE_THREADSAFE at compile time
-                 * (since just defined in C file from Stroika/ThirdPartyComponents/sqlite/Makefile);
+                 * (it is seen only compiling sqlite's own C file: ThirdPartyComponents/sqlite/Amalgamation/CMakeLists.txt);
                  * call sqlite3_threadsafe, to see if this is enabled
                  */
                 eMultiThread,
@@ -224,7 +224,7 @@ namespace Stroika::Foundation::Database::SQL::SQLite {
                  *  (note even in this mode, each connection is Debug::AssertExternallySynchronizedChecker)
                  * 
                  * This may not always be available depending on how SQLite was compiled, but we dont have access to SQLITE_THREADSAFE at compile time
-                 * (since just defined in C file from Stroika/ThirdPartyComponents/sqlite/Makefile);
+                 * (it is seen only compiling sqlite's own C file: ThirdPartyComponents/sqlite/Amalgamation/CMakeLists.txt);
                  * call sqlite3_threadsafe, to see if this is enabled
                  * 
                  *  \note Use of this API, as of Stroika 2.1b12, may result in poor error messages, due to how errors are stored (and maybe other such

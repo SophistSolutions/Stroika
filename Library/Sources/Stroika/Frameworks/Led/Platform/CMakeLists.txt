@@ -9,7 +9,7 @@ if ("Windows" IN_LIST STROIKA_TARGET_PLATFORMS)
         Windows.cpp
         Windows_FileRegistration.cpp
     )
-    # as its Makefile: the Windows version, so the SDK headers need not default it ("_WIN32_WINNT not defined"); STRICT handle types
+    # the Windows version, so the SDK headers need not default it ("_WIN32_WINNT not defined"); STRICT handle types
     set_source_files_properties (MFC_WordProcessor.cpp MFC.cpp Windows.cpp Windows_FileRegistration.cpp
         TARGET_DIRECTORY stroika-frameworks PROPERTIES COMPILE_DEFINITIONS "_WIN32_WINNT=0x0A00;STRICT"
     )

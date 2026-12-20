@@ -1,5 +1,5 @@
 #
-# HTMLUI's backend, as its Makefile builds it: the program HTMLUI, in Samples-HTMLUI/Backend, with its OpenAPI
+# HTMLUI's backend: the program HTMLUI, in Samples-HTMLUI/Backend, with its OpenAPI
 # specification (../OpenAPI/api.json) embedded
 #
 StroikaMakeVersionFile ("${versionFile_}" "${CMAKE_CURRENT_BINARY_DIR}/AppVersion.h") # (../CMakeLists.txt)

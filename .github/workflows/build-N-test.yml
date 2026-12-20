@@ -118,9 +118,9 @@ jobs:
       fail-fast: false
       matrix: ${{fromJson(needs.LinuxMatrixPrep.outputs.matrix)}}
     env:
-      # (HISTORICAL): vm has 2 virtual CPUs, but 8GB ram, so jobs=3 (empirical), and QUICK_BUILD avoids some internal testing
-      # vm has 4 virtual CPUs, but 16GB ram, so jobs=4 (empirical. tried 5 and 6 with no significant improvement), and QUICK_BUILD avoids some internal testing --LGP 2025-02-07
-      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      # (HISTORICAL): vm has 2 virtual CPUs, but 8GB ram, so jobs=3 (empirical)
+      # vm has 4 virtual CPUs, but 16GB ram, so jobs=4 (empirical. tried 5 and 6 with no significant improvement) --LGP 2025-02-07
+      MAKEFLAGS: "--jobs=4"
       ARTIFACTS_DIR: "/tmp/Artifacts/"
       # spelled out: an env value naming another (${ARTIFACTS_DIR}) is not expanded - here it made a directory of that name
       ARTIFACTS_DIR_BUILDLOGS: "/tmp/Artifacts/BUILD_LOGS/"
@@ -332,8 +332,8 @@ jobs:
       fail-fast: false
       matrix: ${{fromJson(needs.MacOSMatrixPrep.outputs.matrix)}}
     env:
-      # vm has 3 virtual CPUs, but 8GB ram, so jobs=3 (empirical), and QUICK_BUILD avoids some internal testing --LGP 2025-05-08
-      MAKEFLAGS: "--jobs=3 QUICK_BUILD=1"
+      # vm has 3 virtual CPUs, but 8GB ram, so jobs=3 (empirical) --LGP 2025-05-08
+      MAKEFLAGS: "--jobs=3"
     steps:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -465,8 +465,8 @@ jobs:
       fail-fast: false
       matrix: ${{fromJson(needs.WindowsMatrixPrep.outputs.matrix)}}
     env:
-      # see docker run for --cpus and --memory, and adjust --jobs accodingly (last done 2025-02-07), and QUICK_BUILD avoids some internal testing
-      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      # see docker run for --cpus and --memory, and adjust --jobs accodingly (last done 2025-02-07)
+      MAKEFLAGS: "--jobs=4"
       ARTIFACTS_DIR: "c:/Artifacts/"
       USE_DOCKER_ROOT: "D:/docker"
     steps:
@@ -691,8 +691,7 @@ jobs:
         # Learn more:
         # https://docs.github.com/en/free-pro-team@latest/github/finding-security-vulnerabilities-and-errors-in-your-code/configuring-code-scanning#changing-the-languages-that-are-analyzed
     env:
-      # QUICK_BUILD avoids some internal testing
-      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      MAKEFLAGS: "--jobs=4"
     steps:
     - name: Checkout repository
       uses: actions/checkout@v7
@@ -814,8 +813,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 240
     env:
-      # QUICK_BUILD avoids some internal testing
-      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      MAKEFLAGS: "--jobs=4"
     container:
       image: sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests:${{github.event.inputs.container_version || 'v3'}}
     steps:
@@ -881,7 +879,7 @@ jobs:
     timeout-minutes: 240
     env:
       # as the MacOS job's
-      MAKEFLAGS: "--jobs=3 QUICK_BUILD=1"
+      MAKEFLAGS: "--jobs=3"
     steps:
       - uses: maxim-lobanov/setup-xcode@v1
         with:
@@ -957,7 +955,7 @@ jobs:
             container_image: sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22
     env:
       # as the Windows job's
-      MAKEFLAGS: "--jobs=4 QUICK_BUILD=1"
+      MAKEFLAGS: "--jobs=4"
       USE_DOCKER_ROOT: "D:/docker"
     steps:
       - uses: actions/checkout@v7

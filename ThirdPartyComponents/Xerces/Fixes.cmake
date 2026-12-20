@@ -2,7 +2,7 @@
 # cmake -DBUILDS_DIR=<the configuration's Builds directory, with a trailing /> -DPDB_DIR=<where Xerces' build leaves its
 #       debug information> -DVISUAL_STUDIO=<ON or OFF> -DD=<d or nothing> -P Fixes.cmake
 #
-# After Xerces' install, as its Makefile does: xerces-c.pc's CFlags line gets the definitions a static library's user needs;
+# After Xerces' install: xerces-c.pc's CFlags line gets the definitions a static library's user needs;
 # with Visual Studio, its prefix and libdir become relative to it, the library's name xerces-c_3<d>, and the debug
 # information the build leaves beside the library is copied beside the installed one.
 #

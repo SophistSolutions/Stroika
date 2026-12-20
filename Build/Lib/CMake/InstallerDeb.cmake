@@ -3,11 +3,11 @@
 #       -DARCH=<Debian architecture> -DSOURCE_DIR=<Installers directory> [-DFILES=<file or directory>...]
 #       [-DSTRIP=<strip program>] -DLOG=<log> -DOUTPUT=<.deb> -P InstallerDeb.cmake
 #
-# A .deb installing the program as a systemd service (StroikaInstallers.cmake), as Samples/Service/Installers/Makefile
-# builds one: the program as /opt/NAME/PROGRAM_NAME (stripped by STRIP, if given) and FILES beside it, SOURCE_DIR's
-# PACKAGE.service in /usr/lib/systemd/system, and an empty /var/opt/NAME; its control file SOURCE_DIR's
-# PACKAGE.control.static with VERSION and ARCH. Put together in a new temporary directory (mktemp -d), as dpkg-deb needs
-# permissions that a WSL /mnt filesystem does not keep; dpkg-deb's output goes to LOG.
+# A .deb installing the program as a systemd service (StroikaInstallers.cmake): the program as /opt/NAME/PROGRAM_NAME
+# (stripped by STRIP, if given) and FILES beside it, SOURCE_DIR's PACKAGE.service in /usr/lib/systemd/system, and an
+# empty /var/opt/NAME; its control file SOURCE_DIR's PACKAGE.control.static with VERSION and ARCH. Put together in a new
+# temporary directory (mktemp -d), as dpkg-deb needs permissions that a WSL /mnt filesystem does not keep; dpkg-deb's
+# output goes to LOG.
 #
 execute_process (COMMAND mktemp -d OUTPUT_VARIABLE workDir_ OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
 set (root_ "${workDir_}/${PACKAGE}-${VERSION}")

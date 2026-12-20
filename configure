@@ -1408,8 +1408,8 @@ class Configure_:
                         #       builds (make -jN - which this project requires) got errors writing it, even
                         #       with -FS (Force Synchronous PDB Writes).
                         # -Z7 costs some disk space in the .obj/.lib files, and that is the tradeoff taken.
-                        # See Build/Lib/Make/Makefile-CMake-Common.mk, which makes the cmake-built
-                        # third-party components match this choice.
+                        # The configuration's toolchain file (Build/Scripts/ApplyConfiguration) gives the
+                        # cmake-built third-party components -Z7 too.
                         flags.append("-Z7")
             if doCFLAGS == 0:
                 if not isVisualStudio and self.ENABLE_GLIBCXX_DEBUG:

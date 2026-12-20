@@ -1,5 +1,5 @@
 #
-# OpenSSL, as its Makefile builds it: configured by its own perl scripts, built among its sources - with Visual Studio, by
+# OpenSSL: configured by its own perl scripts, built among its sources - with Visual Studio, by
 # nmake, in Visual Studio's environment
 #
 set (version_ 4.1.1)

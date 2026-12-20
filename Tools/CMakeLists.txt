@@ -1,5 +1,5 @@
 #
-# The tools built with Stroika, each as its Makefile builds it, into bin/ in the configuration's Builds directory:
+# The tools built with Stroika, into bin/ in the configuration's Builds directory:
 # HTMLViewCompiler, which compiles a .swsp file to C++
 #
 add_executable (HTMLViewCompiler Sources/Stroika/Frameworks/WebServer/HTMLViewCompiler/HTMLViewCompiler.cpp)

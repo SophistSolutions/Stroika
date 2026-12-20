@@ -1,5 +1,5 @@
 #
-# zstd, as its Makefile builds it
+# zstd
 #
 set (version_ 1.6.0)
 

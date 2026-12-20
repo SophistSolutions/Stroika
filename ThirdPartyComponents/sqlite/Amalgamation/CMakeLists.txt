@@ -1,7 +1,6 @@
 #
-# sqlite's amalgamation, built as ThirdPartyComponents/sqlite/Makefile builds it - this file is copied in among its sources:
-# the library sqlite, and its shell, sqlite (linked as make links a Stroika program); sqlite3.h installed as
-# sqlite/sqlite3.h, and Stroika's sqlite.pc.
+# sqlite's amalgamation - this file is copied in among its sources: the library sqlite, and its shell, sqlite (linked as
+# a Stroika program is); sqlite3.h installed as sqlite/sqlite3.h, and Stroika's sqlite.pc.
 #
 cmake_minimum_required (VERSION 3.22)
 project (sqlite LANGUAGES C CXX)

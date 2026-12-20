@@ -2,7 +2,7 @@
 # cmake -DARGUMENTS_FILE=<file setting arguments_> -DSOURCE_DIR=<its sources> -DBINARY_DIR=<its build directory>
 #       -DVERSION=<its version, as 4.6.2> -P Configure.cmake
 #
-# mongo-cxx-driver's configure, as its Makefile runs it: a first pass, which fetches mongo-c-driver and may fail on its
+# mongo-cxx-driver's configure: a first pass, which fetches mongo-c-driver and may fail on its
 # -Werror; that -Werror removed from mongo-c-driver's libmongoc CMakeLists.txt, and its /we4047 from its warnings (below);
 # then the pass that must succeed.
 #

@@ -1,5 +1,5 @@
 #
-# mongo-cxx-driver - and the mongo-c-driver its own configure fetches - as its Makefile builds it
+# mongo-cxx-driver - and the mongo-c-driver its own configure fetches
 #
 # without the r its tags (and so its archives) carry: Conan, given this as its package's version, warns of an alphanumeric
 # major part
@@ -13,7 +13,7 @@ if (STROIKA_FEATURE_OpenSSL STREQUAL "no")
 endif ()
 
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
-    # the configuration's flags for its build type, as its Makefile adjusts them: two files at once in each compile (-MP2 -
+    # the configuration's flags for its build type, adjusted: two files at once in each compile (-MP2 -
     # msbuild compiles a project's files one at a time, and mongo builds largely alone, after openssl), the warnings it
     # would give where Stroika links it with link-time code generation silenced, and no AddressSanitizer in its C
     # (CDRIVER-6346: a global-buffer-overflow in _mongoc_socket_setkeepalive_windows)
@@ -32,7 +32,7 @@ if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     set (install_ INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR> --config ${STROIKA_THIRD_PARTY_BUILD_TYPE}
         COMMAND "${CMAKE_COMMAND}" "-DPC=${STROIKA_BUILDS_DIR}lib/pkgconfig/mongoc2-static.pc" -P "${CMAKE_CURRENT_SOURCE_DIR}/WindowsPc.cmake")
 else ()
-    # the configuration's flags, as its Makefile adjusts them: no -freflection (it is built as an older C++); with g++, no
+    # the configuration's flags, adjusted: no -freflection (it is built as an older C++); with g++, no
     # -flto, no -fsanitize=undefined before g++ 12, and -O1 under ThreadSanitizer at -O0 (GCC bug 59922: mongo-c-driver's
     # -Werror=return-type fails its build)
     set (cFlags_ "${STROIKA_THIRD_PARTY_C_FLAGS}")
@@ -61,7 +61,7 @@ endif ()
 StroikaThirdPartyDebugPathProjectInclude (projectInclude_)
 list (APPEND args_ ${projectInclude_})
 
-# configured twice, as its Makefile does (Configure.cmake): its arguments, each bracket-quoted, in a file for that script
+# configured twice (Configure.cmake): its arguments, each bracket-quoted, in a file for that script
 set (arguments_ ${STROIKA_THIRD_PARTY_GENERATOR_ARGS} ${STROIKA_THIRD_PARTY_CMAKE_ARGS} ${args_})
 set (text_ "set (arguments_")
 foreach (argument_ IN LISTS arguments_)

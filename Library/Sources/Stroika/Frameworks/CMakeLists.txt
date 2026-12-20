@@ -1,6 +1,5 @@
 #
-# The Frameworks library. Each directory's CMakeLists.txt lists its sources, as its Makefile does - keep the two in step
-# while make builds it too.
+# The Frameworks library. Each directory's CMakeLists.txt lists its sources.
 #
 add_library (stroika-frameworks STATIC)
 target_link_libraries (stroika-frameworks PUBLIC stroika-foundation)

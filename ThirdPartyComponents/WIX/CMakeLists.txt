@@ -1,5 +1,5 @@
 #
-# WIX, as its Makefile fetches it: the WiX Toolset's programs (candle, light, heat, ...) and extensions, which build Windows
+# WIX: the WiX Toolset's programs (candle, light, heat, ...) and extensions, which build Windows
 # installers - installed as bin/WIX, where the samples' installers, and an application's, find them
 # (Build/Lib/CMake/StroikaInstallers.cmake); not its documentation (doc), nor its SDK for writing custom actions (sdk)
 #

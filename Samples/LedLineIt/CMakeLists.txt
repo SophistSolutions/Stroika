@@ -1,6 +1,5 @@
 #
-# LedLineIt, as its Makefile builds it - with Visual Studio and MFC (the configuration's ATLMFC): a Windows program, its
-# resources compiled in. Not its Makefile's MIDL step: its output (LedLineIt.tlb, LedLineIt_h.h, LedLineIt_i.c) nothing uses.
+# LedLineIt - with Visual Studio and MFC (the configuration's ATLMFC): a Windows program, its resources compiled in.
 #
 add_executable (LedLineIt WIN32
     Sources/FontMenu.cpp Sources/LedLineItApplication.cpp Sources/LedLineItDocFrame.cpp Sources/LedLineItDocument.cpp

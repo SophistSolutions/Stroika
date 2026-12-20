@@ -16,7 +16,7 @@
 #	is captured with its stdout: the test harness reports each failure there ("FAILED: ...", see
 #	Frameworks/Test/TestHarness.h), and the check at the end must see it.
 #
-#	Environment - normally exported by Tests/Makefile, or given by ctest (Tests/CMakeLists.txt); all optional:
+#	Environment - normally given by ctest (Tests/CMakeLists.txt); all optional:
 #		PREFIX_					indentation leader for the report lines
 #		RunPrefix				per-configuration command prefix for the test (from the configuration file)
 #		VALGRIND				if non-empty, run under valgrind with VALGRIND_OPTIONS - by default, for memcheck,
@@ -32,7 +32,7 @@
 #								match the BUILD host rather than whatever REMOTE's own OS happens to be
 #		REMOTE_DOCKER_ARGS		extra 'docker run' arguments - e.g. --platform=linux/arm64 --security-opt=seccomp=unconfined,
 #								which an arm64 image needs under an armhf docker daemon
-#		SSH_REMOTE_WARNINGS_OFF	options passed to ssh (if unset, -o StrictHostKeyChecking=no, as Tests/Makefile sets it)
+#		SSH_REMOTE_WARNINGS_OFF	options passed to ssh (if unset, -o StrictHostKeyChecking=no)
 #		StroikaPlatformTargetBuildDir	where a PerformanceDump.txt written by the test is moved to
 #		CrossCompiling			true: the test is built for another system - run on REMOTE, or (with none) not at all,
 #								exiting 77, which ctest reports as skipped (make's run-tests skips the tests itself)

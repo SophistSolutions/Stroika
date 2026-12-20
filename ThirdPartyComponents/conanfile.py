@@ -51,13 +51,13 @@ class StroikaThirdPartyComponent(ConanFile):
         return os.path.join(self.build_folder, "install").replace("\\", "/")
 
     def export_sources(self):
-        # what builds it: StroikaThirdPartyComponent.cmake, RemoveFiles.cmake, and its directory - less make's own build of
-        # it (Makefile-Legacy's: its Makefile, and the sources that extracts, CURRENT and ORIGS)
+        # what builds it: StroikaThirdPartyComponent.cmake, RemoveFiles.cmake, and its directory - less the sources make's
+        # own build (before Stroika v3.0d26) extracted there, CURRENT and ORIGS, which an older tree may still hold
         copy(self, "StroikaThirdPartyComponent.cmake", self.recipe_folder, self.export_sources_folder)
         copy(self, "RemoveFiles.cmake", self.recipe_folder, self.export_sources_folder)
         directory = self._directory(self.recipe_folder)
         copy(self, "*", os.path.join(self.recipe_folder, directory), os.path.join(self.export_sources_folder, directory),
-             excludes=("Makefile", "CURRENT*", "ORIGS*", "ORIGs*"))
+             excludes=("CURRENT*", "ORIGS*", "ORIGs*"))
 
     def requirements(self):
         for reference in filter(None, str(self.options.depends).split(",")):

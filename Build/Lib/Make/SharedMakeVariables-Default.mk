@@ -175,17 +175,6 @@ StroikaFindPrefix = case "$$(command -v "$$cmake_")" in /usr/bin/*) Path_ () { e
 StroikaDirectoryLayoutEnv	:=	StroikaIntermediateFilesRoot="$(StroikaIntermediateFilesRoot)" TOP_ROOT="$(TOP_ROOT)"
 
 ifneq ($(CONFIGURATION),)
-# A makefile setting StroikaApplyConfigurationIfMissing to 1 (Foundation's and Frameworks') applies the configuration
-# first, when run by itself before that has been done (make -C Library/Sources/Stroika/Foundation CONFIGURATION=...)
-ifeq ($(StroikaApplyConfigurationIfMissing),1)
-ifneq ($(MAKECMDGOALS),clean)
-ifneq ($(MAKECMDGOALS),clobber)
-ifeq ($(wildcard $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk),)
-StroikaApplyConfigurationOutput_	:=	$(shell $(StroikaDirectoryLayoutEnv) $(MAKE) --directory $(StroikaSourceRoot) --no-print-directory CONFIGURATION=$(CONFIGURATION) --silent apply-configuration)
-endif
-endif
-endif
-endif
 	#no error if missing cuz could be doing make clobber
 	-include $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk
 endif

@@ -1,11 +1,11 @@
 #
-# lzma - the LZMA SDK's 7z decoder - as its Makefile builds it: the SDK has no CMake build of its own, so SDK/CMakeLists.txt
-# is copied in among its sources
+# lzma - the LZMA SDK's 7z decoder: the SDK has no CMake build of its own, so SDK/CMakeLists.txt is copied in among its
+# sources
 #
 set (version_ 26.06)
 string (REPLACE "." "" archive_ "lzma${version_}")
 
-# the configuration's C flags, as its Makefile gives them - its own, so without -DNDEBUG - less any sanitizer and -flto
+# the configuration's C flags - its own, so without -DNDEBUG - less any sanitizer and -flto
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     string (TOUPPER "${STROIKA_THIRD_PARTY_BUILD_TYPE}" buildType_)
     set (flagsVariable_ CMAKE_C_FLAGS_${buildType_})

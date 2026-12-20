@@ -1,5 +1,5 @@
 #
-# zlib, as its Makefile builds it
+# zlib
 #
 set (version_ 1.4)
 

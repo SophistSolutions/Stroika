@@ -1,13 +1,13 @@
 #
-# libcurl, as its Makefile builds it: autoreconf, then its own configure, built among its sources - UNIX only, as there
+# libcurl: autoreconf, then its own configure, built among its sources - UNIX only, as Stroika uses it only there
 #
 set (version_ 8.24.0)
 
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
-    message (FATAL_ERROR "ThirdPartyComponents/curl: built only for UNIX, as its Makefile builds it")
+    message (FATAL_ERROR "ThirdPartyComponents/curl: built only for UNIX")
 endif ()
 
-# the configuration's flags, as its Makefile gives them - with no sanitizer for a g++ before 12
+# the configuration's flags - with no sanitizer for a g++ before 12
 set (cFlags_ "${CMAKE_C_FLAGS}")
 execute_process (COMMAND "${CMAKE_C_COMPILER}" -dumpfullversion OUTPUT_VARIABLE compilerVersion_ OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET)
 execute_process (COMMAND "${CMAKE_C_COMPILER}" --version OUTPUT_VARIABLE compilerBanner_ ERROR_QUIET)
@@ -79,10 +79,10 @@ check_library_exists (brotlidec BrotliDecoderCreateInstance "${libraryPath_}" ST
 if (NOT STROIKA_CURL_BROTLICOMMON OR NOT STROIKA_CURL_BROTLIDEC)
     list (APPEND configure_ --without-brotli)
 endif ()
-# cross-compiled (the toolchain file says so: configure's --cross-compiling), as its Makefile builds it: configure told the
-# target (--host) - else it runs what it builds, and stops - and, with OpenSSL, the CA certificates of a Linux target,
-# where native configure finds them on Debian and Ubuntu (configure looks for the system's only building natively, and
-# else libcurl trusts none: every verified HTTPS connection fails, error 60)
+# cross-compiled (the toolchain file says so: configure's --cross-compiling): configure told the target (--host) - else
+# it runs what it builds, and stops - and, with OpenSSL, the CA certificates of a Linux target, where native configure
+# finds them on Debian and Ubuntu (configure looks for the system's only building natively, and else libcurl trusts
+# none: every verified HTTPS connection fails, error 60)
 if (CMAKE_CROSSCOMPILING)
     execute_process (COMMAND "${CMAKE_C_COMPILER}" -dumpmachine OUTPUT_VARIABLE target_ OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     list (APPEND configure_ --host ${target_})

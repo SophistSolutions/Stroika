@@ -1,6 +1,8 @@
 #
 #
 #
+$(warning DEPRECATED FILE since Stroika v3.0d26 - SharedBuildRules-Default.mk: build an application's sources with CMake, as Skel's templates do)
+
 # SharedMakeVariables-Default.mk must come first: it defines (and checks) the directories this uses
 ifndef StroikaIntermediateFilesRoot
 $(error SharedMakeVariables-Default.mk must be included before SharedBuildRules-Default.mk)

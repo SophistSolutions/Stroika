@@ -1,5 +1,5 @@
 #
-# googletest, as its Makefile builds it
+# googletest
 #
 set (version_ 1.18.0)
 

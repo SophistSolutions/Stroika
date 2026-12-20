@@ -5,10 +5,10 @@
 # configuration's libraries are built:
 #     cmake -S Samples -B <build directory> -DCMAKE_TOOLCHAIN_FILE=<build root>/<configuration>/Toolchain.cmake
 #           -DCMAKE_PREFIX_PATH=<the configuration's Builds directory>
-# Each is built as its Makefile builds it: a program named for its directory, from its Sources/, in Samples-<name> in the
-# configuration's Builds directory - the ones Samples/Makefile builds for the configuration: LedIt and LedLineIt given MFC
-# (ATLMFC), SimpleLedTest with Visual Studio. HTMLUI is its backend and the web app it serves, and HTMLUI and Service
-# build installers too (their CMakeLists.txt say how).
+# Each is a program named for its directory, from its Sources/, in Samples-<name> in the configuration's Builds
+# directory - those the configuration can build: LedIt and LedLineIt given MFC (ATLMFC), SimpleLedTest with Visual
+# Studio. HTMLUI is its backend and the web app it serves, and HTMLUI and Service build installers too (their
+# CMakeLists.txt say how).
 #
 if (CMAKE_CURRENT_SOURCE_DIR STREQUAL CMAKE_SOURCE_DIR)
     cmake_minimum_required (VERSION 3.22)

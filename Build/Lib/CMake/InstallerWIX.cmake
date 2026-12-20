@@ -4,12 +4,12 @@
 #       -DCANDLE=<candle.exe> -DLIGHT=<light.exe> -DHEAT=<heat.exe> -DWORK_DIR=<directory> -DLOG=<log> -DOUTPUT=<.msi>
 #       [-DSCRIPT=<script>] -P InstallerWIX.cmake
 #
-# A Windows installer (.msi) for the program, as Samples/Service/Installers/Makefile builds one with WIX: SOURCE_DIR's
-# Installer.wix compiled (candle) - given ARCH, CONFIGURATION, VERSION (DISPLAY_FULL_VERSION), FOUR_DOT (WIX_4DOT_VERSION)
-# and the program, copied into WORK_DIR as EXE_NAME (SERVICE_EXE) - and linked (light) with WIX's UI extension and
-# SOURCE_DIR's Installer_en-us.wxl, run in SOURCE_DIR. SCRIPT, if given, is an installer's own step, run (in this script's
-# scope) before that: it may add files for candle to compile (WXS_FILES) and directories for light to find files in
-# (BIND_PATHS). Each command, and its output, goes to LOG.
+# A Windows installer (.msi) for the program, built with WIX: SOURCE_DIR's Installer.wix compiled (candle) - given ARCH,
+# CONFIGURATION, VERSION (DISPLAY_FULL_VERSION), FOUR_DOT (WIX_4DOT_VERSION) and the program, copied into WORK_DIR as
+# EXE_NAME (SERVICE_EXE) - and linked (light) with WIX's UI extension and SOURCE_DIR's Installer_en-us.wxl, run in
+# SOURCE_DIR. SCRIPT, if given, is an installer's own step, run (in this script's scope) before that: it may add files
+# for candle to compile (WXS_FILES) and directories for light to find files in (BIND_PATHS). Each command, and its
+# output, goes to LOG.
 #
 file (REMOVE_RECURSE "${WORK_DIR}")
 file (REMOVE "${LOG}")

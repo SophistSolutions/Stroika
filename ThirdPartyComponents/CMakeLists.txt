@@ -1,9 +1,8 @@
 #
-# The configuration's third-party components, built with CMake beside make (#1157). Each <name>/CMakeLists.txt builds
-# one as its Makefile does: its source archive from Origs-Cache (downloaded there when missing), configured with the
-# configuration's toolchain file, built, and installed into the configuration's Builds directory (STROIKA_BUILDS_DIR) -
-# where Stroika's own CMake build finds it (the top CMakeLists.txt, which builds this as it is configured). For one
-# configuration:
+# The configuration's third-party components. Each <name>/CMakeLists.txt builds one: its source archive from Origs-Cache
+# (downloaded there when missing), configured with the configuration's toolchain file, built, and installed into the
+# configuration's Builds directory (STROIKA_BUILDS_DIR) - where Stroika's own CMake build finds it (the top
+# CMakeLists.txt, which builds this as it is configured). For one configuration:
 #     cmake -S ThirdPartyComponents -B <build directory> -DCMAKE_TOOLCHAIN_FILE=<build root>/<configuration>/Toolchain.cmake
 #     CMAKE_BUILD_PARALLEL_LEVEL=8 cmake --build <build directory>
 # The jobs: the components build one at a time (Conan's lock), each with CMAKE_BUILD_PARALLEL_LEVEL's (make's -jN sets
@@ -113,7 +112,7 @@ function (StroikaComponentFromConan directory)
     StroikaConanPackage_ (this ${directory})
     # what builds it, as conanfile.py exports it
     file (GLOB_RECURSE recipe_ LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*")
-    list (FILTER recipe_ EXCLUDE REGEX "/${directory}/(Makefile$|CURRENT|ORIGS|ORIGs)")
+    list (FILTER recipe_ EXCLUDE REGEX "/${directory}/(CURRENT|ORIGS|ORIGs)")
     set (binaryDir_ "${CMAKE_CURRENT_BINARY_DIR}/${directory}")
     # its dependencies and tools, as options (conanfile.py) - its own, and those of each component in its graph (added
     # before it): each Conan command is given those of all added so far. Its tools' recipes it exports, as each component

@@ -1,8 +1,7 @@
 #
-# Stroika's documentation, as Documentation/Makefile builds it (BuildDocumentation.cmake): doxygen's HTML, as
-# Stroika-Doxygen-Help.tar.gz in the Builds directory - one for all configurations, so built only when it is not there -
-# given doxygen. Part of the build (all), as in make's all - but not on Windows, where doxygen takes hours: there the
-# target documentation builds it.
+# Stroika's documentation (BuildDocumentation.cmake): doxygen's HTML, as Stroika-Doxygen-Help.tar.gz in the Builds
+# directory - one for all configurations, so built only when it is not there - given doxygen. Part of the build (all) -
+# but not on Windows, where doxygen takes hours: there the target documentation builds it.
 #
 find_program (STROIKA_DOXYGEN doxygen)
 if (NOT STROIKA_DOXYGEN)

@@ -1,5 +1,5 @@
 #
-# libxml2, as its Makefile builds it
+# libxml2
 #
 set (version_ 2.15.4)
 

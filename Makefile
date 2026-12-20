@@ -28,11 +28,6 @@ export TEST_FAILURES_CAUSE_FAILED_MAKE?=1
 #
 ECHO_TIMESTAMPS?=1
 
-#
-# QUICK_BUILD=1 skips some steps you might occasionally want todo (done in regtests).
-#
-export QUICK_BUILD?=1
-
 #Handy shortcut
 CONFIGURATION_TAGS?=$(TAGS)
 
@@ -55,7 +50,7 @@ help:
 	@printf '%s\n' \
 		"Help for making Stroika:" \
 		"Targets:" \
-		"    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt; make -f Makefile-Legacy for make's own build, until Stroika v3.0d26 ships)" \
+		"    all:                         -    Builds everything (with CMake: Stroika's CMakeLists.txt)" \
 		"    clean:                       -    Removes what was built but not installed (objects, the third-party components' sources and build trees) - not the libraries and programs" \
 		"    clobber:                     -    Removes all that was built" \
 		"    distclean:" \
@@ -94,7 +89,6 @@ help:
 		"    CONFIGURATION_TAGS=TAGS      -    Causes only the configurations with tags TAGS to have the targetted goal applied (e.g. make all CONFIGURATION_TAGS=Windows)" \
 		"                                      NB: TAGS is a handy shortcut for CONFIGURAITON_TAGS, so you can say make all TAGS=\"Windows 64\"" \
 		"    MAKE_INDENT_LEVEL=0          -    Helpful to neaten formatting when multiple levels of makes calling Stroika make" \
-		"    ECHO_BUILD_LINES=1, WRITE_PREPROCESSOR_OUTPUT=1, QUICK_BUILD=1 - make's own build only (make -f Makefile-Legacy)" \
 		"    TEST_FAILURES_CAUSE_FAILED_MAKE=0" \
 		"                                      only applies to make run-tests, and prevents test failures from stopping make (like make -k on run-tests)" \
 		"    EXTRA_CONFIGURE_ARGS=        -    really proceeded by configure (only when its invoked); but handy to override values (eg --all-available-third-party-components --boost no)"
@@ -105,12 +99,11 @@ help:
 # The build is CMake's (#1157): Stroika's CMakeLists.txt, one build directory per configuration (CMake/, beside its
 # Configuration.mk), with the configuration's preset (CMakeUserPresets.json, written as it is applied) - and its
 # generator, printed as the build starts (configure's --cmake-generator: by default ninja with Visual Studio, else
-# make). Configured each time, which builds the third-party components first. Each target as make's own: all, or a part
+# make). Configured each time, which builds the third-party components first. The targets: all, or a part
 # (libraries, tools, tests, samples, documentation, third-party-components) with what it needs; -jN, N jobs at once
 # (from macOS's make 3.81, which passes on no count: CMAKE_BUILD_PARALLEL_LEVEL's jobs, if set, else one per processor),
 # the third-party components' builds too. Without CONFIGURATION: each
-# configuration make builds by default (or each TAGS= names). Until Stroika v3.0d26 make built Stroika itself - as
-# Makefile-Legacy still does, until 3.0d26 ships.
+# configuration make builds by default (or each TAGS= names). Until Stroika v3.0d26 make built Stroika itself.
 #
 BUILD_TARGETS_ = all libraries tools tests samples third-party-components
 
@@ -138,7 +131,7 @@ install:
 clean clobber library-clobber:
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Stroika $(call FUNCTION_CAPITALIZE_WORD,$@):"
 ifeq ($(CONFIGURATION_TAGS),)
-	@#clobber, of every configuration: also what make's own build (Makefile-Legacy; before Stroika v3.0d26, make) left -
+	@#clobber, of every configuration: also what make's own build (before Stroika v3.0d26) left -
 	@#its components' build trees, and their sources, extracted into the source tree (CURRENT, ORIGS; a part-done extraction)
 	@if [ "$@" = "clobber" ] ; then \
 		rm -rf $(StroikaBuildsRoot)* $(StroikaIntermediateFilesRoot)*/ThirdPartyComponents;\

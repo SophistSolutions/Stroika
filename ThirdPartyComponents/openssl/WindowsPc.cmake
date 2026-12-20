@@ -1,7 +1,7 @@
 #
-# OpenSSL's .pc files, with Visual Studio - which its install leaves out, as they are broken there - fixed as its Makefile
-# fixes them, for pkg-config --msvc-syntax: the prefix relative to the file, and the libraries as -l names; and with
-# UNIX line endings, as its Makefile's sed leaves them (its perl writes CRLF, whose CR pkg-config could keep in a value).
+# OpenSSL's .pc files, with Visual Studio - which its install leaves out, as they are broken there - fixed for
+# pkg-config --msvc-syntax: the prefix relative to the file, and the libraries as -l names; and with UNIX line endings
+# (its perl writes CRLF, whose CR pkg-config could keep in a value).
 #     cmake -DSOURCE_DIR=<its sources, where its configure wrote them> -DBUILDS_DIR=<the configuration's Builds/> -P WindowsPc.cmake
 #
 file (GLOB pcs_ "${SOURCE_DIR}/*.pc")

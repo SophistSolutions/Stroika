@@ -1,7 +1,7 @@
 #
-# HTMLUI's web app, as its Makefile builds it (BuildWebApp.cmake), into Samples-HTMLUI/html - again whenever its sources
-# change - given node 22 or later, npm and quasar; else, as HTMLUI's Makefile, a warning, and html left empty. Its build
-# touches a stamp file, which the calling directory gets as webAppStamp_ (HTMLUI's .msi holds the web app).
+# HTMLUI's web app (BuildWebApp.cmake), into Samples-HTMLUI/html - again whenever its sources change - given node 22 or
+# later, npm and quasar; else a warning, and html left empty. Its build touches a stamp file, which the calling
+# directory gets as webAppStamp_ (HTMLUI's .msi holds the web app).
 #
 set (html_ "${STROIKA_BUILDS_DIR}Samples-HTMLUI/html")
 find_program (STROIKA_NODE NAMES node)
@@ -37,7 +37,7 @@ if (missing_)
     return ()
 endif ()
 
-# its sources - as its Makefile copies them - and where it builds them: short, for npm's node_modules on Windows
+# its sources - those BuildWebApp.cmake copies - and where it builds them: short, for npm's node_modules on Windows
 file (GLOB_RECURSE sources_ CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/src/*" "${CMAKE_CURRENT_SOURCE_DIR}/public/*")
 file (GLOB topFiles_ CONFIGURE_DEPENDS "${CMAKE_CURRENT_SOURCE_DIR}/.env*" "${CMAKE_CURRENT_SOURCE_DIR}/*.js" "${CMAKE_CURRENT_SOURCE_DIR}/*.ts"
     "${CMAKE_CURRENT_SOURCE_DIR}/*.mjs" "${CMAKE_CURRENT_SOURCE_DIR}/*.json" "${CMAKE_CURRENT_SOURCE_DIR}/*.html" "${CMAKE_CURRENT_SOURCE_DIR}/.prettierrc")

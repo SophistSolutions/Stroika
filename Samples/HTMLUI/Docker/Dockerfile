@@ -11,7 +11,7 @@ ARG CONFIGURATION=Release
 ARG JFLAG=-j8
 
 # Build someplace we can copy-out from, and copy in to this container all the contents of the current directory
-# (see .dockerignore file in that directory for stuff omitted - mostly for speed reasons; note we make distclean in case stuff accidentally left in)
+# (see .dockerignore file in that directory for stuff omitted - mostly for speed reasons: no build root, configurations or builds)
 WORKDIR /tmp/build
 COPY . .
 
@@ -21,9 +21,8 @@ RUN apt-get update && apt-get install -y curl && \
     curl -fsSL https://deb.nodesource.com/setup_${NODE_MAJOR}.x | bash - && \
     apt-get install -y nodejs && npm i -g npm @quasar/cli
 
-RUN make CONFIGURATION= distclean && \
-    make CONFIGURATION=${CONFIGURATION} libraries ${JFLAG} && \
-    make CONFIGURATION=${CONFIGURATION} --directory=Samples/HTMLUI/ --no-print-directory all ${JFLAG}
+RUN Build/Scripts/MakeBuildRoot && \
+    make CONFIGURATION=${CONFIGURATION} samples ${JFLAG}
 
 
 ### Actual running container

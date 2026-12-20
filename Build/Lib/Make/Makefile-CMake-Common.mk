@@ -1,3 +1,5 @@
+$(warning DEPRECATED FILE since Stroika v3.0d26 - Makefile-CMake-Common.mk: build a CMake component with the configuration's toolchain file, IntermediateFiles/<configuration>/Toolchain.cmake)
+
 #Common bits of script / functions that maybe used in Stroika makefiles which target cmake.
 #
 # This makefile component ASSUMES you've already included /checked:

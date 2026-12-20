@@ -1,6 +1,6 @@
 #
 # HTMLUI's own step in building its .msi (StroikaInstallers' WIX_SCRIPT: run within Build/Lib/CMake/InstallerWIX.cmake),
-# given HTML_DIR, its web app - as its Makefile builds the .msi: the DLLs beside the program (with MSVC's AddressSanitizer,
+# given HTML_DIR, its web app: the DLLs beside the program (with MSVC's AddressSanitizer,
 # its runtime) installed beside it (INSTALLDIR), and the web app in its html directory (HTML_DIR_REF) - a page saying
 # "empty" where there is no web app (built without node) - each harvested by heat into a fragment of its own
 # (SampleHTMLUI_dlls_comp, SampleHTMLUI_html_comp; EmptyDLLs.wix, where there are no DLLs).

@@ -233,8 +233,8 @@ def CMakeString_(s):
 def ToolchainText_(c):
     """
     The configuration's CMake toolchain file: the compilers and flags with which a CMake build builds as this configuration -
-    Stroika's own (CMakeLists.txt), and the third-party components Build/Lib/Make/Makefile-CMake-Common.mk builds
-    (each with its own flags).
+    Stroika's own (CMakeLists.txt), and each third-party component's own CMake build
+    (ThirdPartyComponents/StroikaThirdPartyComponent.cmake, each with its own flags).
     """
     flags = lambda *parts: " ".join(p.strip() for p in parts if p.strip())  # noqa: E731
     out = []

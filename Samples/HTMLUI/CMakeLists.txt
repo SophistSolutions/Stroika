@@ -1,5 +1,5 @@
 #
-# HTMLUI, as its Makefile builds it: its backend, the program HTMLUI (Backend/), the web app it serves
+# HTMLUI: its backend, the program HTMLUI (Backend/), the web app it serves
 # (QuasarBasedHTMLApp/, into Samples-HTMLUI/html), and its installers (Installers/, into Samples-HTMLUI). One of Stroika's
 # samples (Samples/CMakeLists.txt), or a project by itself, built on Stroika's package - as the application Skel's HTMLUI
 # template makes of it:
@@ -19,8 +19,8 @@ add_subdirectory (Backend)
 add_subdirectory (QuasarBasedHTMLApp)
 set (html_ "${STROIKA_BUILDS_DIR}Samples-HTMLUI/html") # the web app, as QuasarBasedHTMLApp/ builds it
 
-# beside the backend, html: a link to the web app it serves (from GetEXEDir ()/html), as its Makefile links it - or a copy,
-# where Windows makes no symbolic link (without Developer Mode); made again when the web app is built again (its stamp)
+# beside the backend, html: a link to the web app it serves (from GetEXEDir ()/html) - or a copy, where Windows makes no
+# symbolic link (without Developer Mode); made again when the web app is built again (its stamp)
 set (linkStamp_ "${CMAKE_CURRENT_BINARY_DIR}/html-link.stamp")
 add_custom_command (OUTPUT "${linkStamp_}"
     COMMAND "${CMAKE_COMMAND}" "-DTARGET=${html_}" "-DLINK=${STROIKA_BUILDS_DIR}Samples-HTMLUI/Backend/html"
