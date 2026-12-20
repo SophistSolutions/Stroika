@@ -45,6 +45,8 @@
  *  OWNER - e.g. private, at its end - and usually are private, the property being their public face: the member is an empty object of
  *  a class nested in OWNER (NAME_Property_).
  *
+ *  For a static member, see Stroika_StaticProperty.
+ *
  *  OWNER names itself once, before its first property, with Stroika_PropertyOwner (OWNER). With reflection enabled (C++26 - e.g.
  *  g++ 16 with -freflection) that line may be omitted: each property finds OWNER automatically.
  *
@@ -168,6 +170,70 @@
  *  not compile.
  */
 #define Stroika_PropertyOwner(OWNER) using Stroika_Private_PropertyOwner_ = OWNER
+
+/**
+ *  \brief Stroika_StaticProperty (T, NAME, GETTER, SETTER) declares a static member NAME of the class it is declared in (OWNER), of
+ *         type T, that reads and writes like a static field, through OWNER's static GETTER and SETTER member functions - and stores
+ *         nothing
+ *
+ *  OWNER::NAME () and a conversion to T call GETTER (); OWNER::NAME = v and OWNER::NAME (v) call SETTER (v), with v a T. GETTER returns
+ *  T (or a reference to one: checked at compile time). As with Stroika_Property, GETTER and SETTER may be declared anywhere in OWNER -
+ *  e.g. private, at its end. OWNER needs no Stroika_PropertyOwner line, and may have virtual bases: a static property has no owner
+ *  object to find.
+ *
+ *  \par Example Usage
+ *      \code
+ *          class DB {
+ *          public:
+ *              Stroika_StaticProperty (int, retries, GetRetries_, SetRetries_);
+ *          private:
+ *              static int  GetRetries_ ();
+ *              static void SetRetries_ (int r);
+ *          };
+ *          DB::retries = 5;                // or DB::retries (5)
+ *          int r = DB::retries ();         // or = DB::retries;
+ *      \endcode
+ *
+ *  \note   As with Stroika_Property, NAME converts to T but is not a T: where the conversion is not applied, write NAME (). So
+ *          auto x = DB::retries (); (auto x = DB::retries; does not compile). And T is a macro argument: a type with a comma in it
+ *          needs an alias.
+ *
+ *  \note   NAME = v and NAME (v) take a T - not, as Stroika_Property's do, any v one of SETTER's overloads takes.
+ *
+ *  \note   OWNER cannot be a local class (one defined in a function), which can have no static member.
+ */
+#define Stroika_StaticProperty(T, NAME, GETTER, SETTER)                                                                                    \
+    class NAME##_Property_ {                                                                                                               \
+    public:                                                                                                                                \
+        constexpr NAME##_Property_ ()              = default;                                                                              \
+        NAME##_Property_ (const NAME##_Property_&) = delete; /* never copied: auto x = OWNER::NAME; does not compile */                    \
+        Stroika_Private_StaticPropertyRead_ (T, GETTER) Stroika_Private_StaticPropertyWrite_ (NAME, SETTER)                                \
+    };                                                                                                                                     \
+    static constexpr NAME##_Property_ NAME = {}
+
+/**
+ *  \brief Stroika_StaticReadOnlyProperty (T, NAME, GETTER) is Stroika_StaticProperty with no SETTER: OWNER::NAME () and a conversion
+ *         to T call OWNER's static GETTER (), and NAME cannot be assigned
+ *
+ *  \par Example Usage
+ *      \code
+ *          class DB {
+ *          public:
+ *              Stroika_StaticReadOnlyProperty (filesystem::path, fileName, GetFileName_);
+ *          private:
+ *              static filesystem::path GetFileName_ ();
+ *          };
+ *          filesystem::path p = DB::fileName ();   // or = DB::fileName;
+ *      \endcode
+ */
+#define Stroika_StaticReadOnlyProperty(T, NAME, GETTER)                                                                                    \
+    class NAME##_Property_ {                                                                                                               \
+    public:                                                                                                                                \
+        constexpr NAME##_Property_ ()              = default;                                                                              \
+        NAME##_Property_ (const NAME##_Property_&) = delete; /* never copied: auto x = OWNER::NAME; does not compile */                    \
+        Stroika_Private_StaticPropertyRead_ (T, GETTER)                                                                                    \
+    };                                                                                                                                     \
+    static constexpr NAME##_Property_ NAME = {}
 
 /*
  ********************************************************************************

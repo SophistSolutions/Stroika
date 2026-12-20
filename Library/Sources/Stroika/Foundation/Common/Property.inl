@@ -84,6 +84,33 @@ private:                                                                        
         return *Stroika::Foundation::Memory::GetObjectOwningField (this, &OwnerType_::NAME);                                               \
     }
 
+// reading a static property: NAME () and the conversion to T return OWNER's static GETTER ()
+#define Stroika_Private_StaticPropertyRead_(T, GETTER)                                                                                     \
+    using value_type = T;                                                                                                                  \
+    value_type operator() () const                                                                                                         \
+    {                                                                                                                                      \
+        static_assert (std::is_same_v<std::remove_cvref_t<decltype (GETTER ())>, std::remove_cvref_t<value_type>>,                         \
+                       "Stroika_StaticProperty: GETTER returns other than T");                                                             \
+        return GETTER ();                                                                                                                  \
+    }                                                                                                                                      \
+    operator value_type () const                                                                                                           \
+    {                                                                                                                                      \
+        return GETTER ();                                                                                                                  \
+    }
+
+// writing a static property: NAME = v and NAME (v) call OWNER's static SETTER (v). They take a T, where an instance property's take any
+// v a SETTER overload takes: that check names SETTER through OWNER's type, which a static property does not know
+#define Stroika_Private_StaticPropertyWrite_(NAME, SETTER)                                                                                 \
+    const NAME##_Property_& operator= (const value_type& v) const                                                                          \
+    {                                                                                                                                      \
+        SETTER (v);                                                                                                                        \
+        return *this;                                                                                                                      \
+    }                                                                                                                                      \
+    void operator() (const value_type& v) const                                                                                            \
+    {                                                                                                                                      \
+        SETTER (v);                                                                                                                        \
+    }
+
 /// <summary>
 //////////////////////////// DEPRECATED BELOW.../////////////////////////////
 /// </summary>
@@ -129,7 +156,8 @@ namespace Stroika::Foundation::Common {
     concept IPropertyMutatable = PropertyCommon::kIsMutableType<T>;
 
     template <typename T>
-    class [[deprecated ("Since Stroika v3.0d26 use Stroika_ReadOnlyProperty")]] ReadOnlyProperty {
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_ReadOnlyProperty - or, for a static one, Stroika_StaticReadOnlyProperty")]]
+    ReadOnlyProperty {
     public:
         using value_type = T;
 
@@ -196,8 +224,9 @@ namespace Stroika::Foundation::Common {
     };
 
     template <typename T>
-    class [[deprecated ("Since Stroika v3.0d26 use Stroika_Property")]] Property : public ReadOnlyProperty<T>,
-                                                                                   public WriteOnlyProperty<remove_cvref_t<T>> {
+    class [[deprecated ("Since Stroika v3.0d26 use Stroika_Property - or, for a static one, Stroika_StaticProperty")]] Property
+        : public ReadOnlyProperty<T>,
+          public WriteOnlyProperty<remove_cvref_t<T>> {
     public:
         using base_value_type    = T;
         using decayed_value_type = remove_cvref_t<T>;

@@ -297,6 +297,35 @@ namespace {
         private:
             int width_{};
         };
+        // static properties - their static getters and setters private, declared after them
+        class Settings {
+        public:
+            Stroika_StaticProperty (int, retries, GetRetries_, SetRetries_);
+            Stroika_StaticReadOnlyProperty (String, name, GetName_);
+            Stroika_StaticReadOnlyProperty (const String&, nameRef, NameRef_);
+
+        private:
+            static int GetRetries_ ()
+            {
+                return sRetries_;
+            }
+            static void SetRetries_ (int r)
+            {
+                sRetries_ = r;
+            }
+            static String GetName_ ()
+            {
+                return NameRef_ ();
+            }
+            static const String& NameRef_ ()
+            {
+                static const String kName_{"settings"sv};
+                return kName_;
+            }
+            static inline int sRetries_{3};
+        };
+        template <typename OWNER>
+        concept INameWritable_ = requires { OWNER::name = String{}; } or requires { OWNER::name (String{}); };
         template <typename BOX>
         concept IAreaAssignable_ = requires (BOX& b) { b.area = 3; };
         template <typename BOX>
@@ -367,6 +396,26 @@ namespace {
         u.n = 6;
         EXPECT_EQ (u.n (), 6);
 #endif
+    }
+    GTEST_TEST (Foundation_Common, StroikaStaticProperty_)
+    {
+        using Test_StroikaProperty_::Settings;
+        static_assert (same_as<decltype (Settings::retries ()), int>);
+        static_assert (same_as<decltype (Settings::nameRef ()), const String&>);
+        static_assert (not copy_constructible<remove_cvref_t<decltype (Settings::retries)>>); // so auto x = Settings::retries; does not compile
+        static_assert (not Test_StroikaProperty_::INameWritable_<Settings>);
+        EXPECT_EQ (Settings::retries (), 3);
+        Settings::retries = 5;
+        EXPECT_EQ (Settings::retries (), 5);
+        Settings::retries (6);
+        int r = Settings::retries;
+        EXPECT_EQ (r, 6);
+        Settings s;
+        EXPECT_EQ (s.retries (), 6); // read through an object, as any static member
+        EXPECT_EQ (Settings::name (), "settings"sv);
+        String n = Settings::name;
+        EXPECT_EQ (n, "settings"sv);
+        EXPECT_EQ (&Settings::nameRef (), &Settings::nameRef ());
     }
 
     GTEST_TEST (Foundation_Common, CommonGUID_)
