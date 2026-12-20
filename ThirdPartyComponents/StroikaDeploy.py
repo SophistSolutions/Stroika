@@ -24,6 +24,7 @@ import hashlib
 import os
 import re
 import shutil
+import stat
 
 INSTALL_PREFIX_FILE = "stroika-install-prefix.txt"
 _CONAN_FILES = ("conaninfo.txt", "conanmanifest.txt", INSTALL_PREFIX_FILE)
@@ -95,6 +96,8 @@ def CopyPackage(package, target, output, deploying=True):
                 with open(destination, "rb") as f:
                     if f.read() == data:
                         continue
+                # copied before with its source's mode (below), which may be read-only (OpenSSL's crypto/buildinf.h)
+                os.chmod(destination, os.stat(destination).st_mode | stat.S_IWUSR)
             os.makedirs(os.path.dirname(destination), exist_ok=True)
             with open(destination, "wb") as f:
                 f.write(data)
