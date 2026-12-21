@@ -3,7 +3,9 @@
  */
 #include <algorithm>
 #include <cstdint>
+#include <limits>
 #include <mutex>
+#include <new>
 #include <vector>
 
 #include "Stroika/Foundation/Debug/Assertions.h"
@@ -11,6 +13,7 @@
 #include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Execution/Common.h"
 #include "Stroika/Foundation/Execution/SpinLock.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Math/Common.h"
 #include "Stroika/Foundation/Memory/Common.h"
 
@@ -51,8 +54,6 @@
 
 #if qStroika_Foundation_Memory_BlockAllocator_UseMallocDirectly_
 #include <cstdlib>
-
-#include "Stroika/Foundation/Execution/Throw.h"
 #endif
 
 namespace Stroika::Foundation::Memory {
@@ -748,7 +749,13 @@ namespace Stroika::Foundation::Memory {
          * Please note that the following line is NOT a memory leak. @see BlockAllocator<>
          */
         void** newLinks;
-        if constexpr (qStroika_Foundation_Memory_BlockAllocator_UseMallocDirectly_) {
+        if constexpr (kChunks * kBlockSize_ > static_cast<size_t> (numeric_limits<ptrdiff_t>::max ())) {
+            // No object may be larger than PTRDIFF_MAX, so no allocation of this size can succeed: fail as an allocator
+            // refusing it would. Stated here, the compiler is not left to find a constant size no allocation function
+            // accepts (g++ warns, -Walloc-size-larger-than, where it sees one: a 32-bit target, a pool of huge blocks).
+            Execution::Throw (bad_alloc{});
+        }
+        else if constexpr (qStroika_Foundation_Memory_BlockAllocator_UseMallocDirectly_) {
             newLinks = (void**)::malloc (kChunks * kBlockSize_);
             Execution::ThrowIfNull (newLinks);
         }
