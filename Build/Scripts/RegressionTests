@@ -745,8 +745,10 @@ NTSANS=`grep -c -F "because sudo sysctl vm.mmap_rnd_bits" $TEST_OUT_FILE`
 ### Failures are counted by their MARKERS, once each - not by every line that says "failed", as a download that is retried
 ### does, five times: a test's '[  FAILED  ] Suite.Test (N ms)' (gtest's own, not its closing list), 'FAILED: ...' (the test
 ### harness - an assertion, a signal, an exception - or Tests/Scripts/RunTest, for a test that exited non-zero saying
-### nothing), RunTest's '... FAILED - not run', and this script's '**FAILED**' (a sample app, or the skel app's build).
-XF=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E '\[  FAILED  \] .+ \([0-9]+ ms\)|FAILED: |FAILED - not run|\*\*FAILED\*\*'`
+### nothing or that it stopped at its time limit), RunTest's '... FAILED - not run', ctest's '***Timeout' (a test it killed
+### at its TIMEOUT, the backstop to RunTest's time limit, which leaves no RunTest line), and this script's '**FAILED**' (a
+### sample app, or the skel app's build).
+XF=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E '\[  FAILED  \] .+ \([0-9]+ ms\)|FAILED: |FAILED - not run|\*\*\*Timeout|\*\*FAILED\*\*'`
 XE=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E -i "error[ \t]*:"`
 XC=`grep -c -i "core dump" $TEST_OUT_FILE`
 ### valgrind's lines, by its own prefix, ==PID== (indented, as all test output is) - not every line starting '==': Conan's

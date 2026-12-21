@@ -7,18 +7,27 @@
 #		{PREFIX_}      {each line of the test's output - stdout and stderr, in the order written}
 #		{PREFIX_} [NN] {TestName} - FAILED: exit status ...	- ONLY if it exited non-zero without reporting a
 #															  failure of its own (see the end of this script)
+#		{PREFIX_} [NN] {TestName} - FAILED: timed out ...	- if it was stopped at its time limit (StroikaTestTimeLimit)
 #
 #	Usage:
 #		RunTest NN EXE [TEST-ARGS...]
 #
-#	Exits with the test's own status, or non-zero if it could not be run at all (e.g. the copy to REMOTE
-#	failed - reported as such, rather than running whatever stale file was left there). The test's stderr
-#	is captured with its stdout: the test harness reports each failure there ("FAILED: ...", see
-#	Frameworks/Test/TestHarness.h), and the check at the end must see it.
+#	Exits with the test's own status (timeout's, 124 or 137, for a test stopped at its time limit), or non-zero if it
+#	could not be run at all (e.g. the copy to REMOTE failed - reported as such, rather than running whatever stale file
+#	was left there). The test's stderr is captured with its stdout: the test harness reports each failure there
+#	("FAILED: ...", see Frameworks/Test/TestHarness.h), and the check at the end must see it.
 #
 #	Environment - normally given by ctest (Tests/CMakeLists.txt); all optional:
 #		PREFIX_					indentation leader for the report lines
 #		RunPrefix				per-configuration command prefix for the test (from the configuration file)
+#		StroikaTestTimeLimit	the seconds the test may run (default 1800; 0 means no limit). A test still running then
+#								fails: it is sent SIGABRT, which leaves a core file showing where it hung, where one is
+#								kept (a sanitizer build keeps none), then SIGKILL if it is still running 30 seconds later
+#								(on Windows, a native test is simply terminated). On REMOTE the limit is enforced there -
+#								inside the container, with REMOTE_DOCKER_IMAGE - so the test really stops. It takes a
+#								timeout command (coreutils'), which REMOTE is assumed to have; where this machine has none
+#								(macOS), a local test has no limit of its own, only ctest's later TIMEOUT
+#								(Tests/CMakeLists.txt)
 #		VALGRIND				if non-empty, run under valgrind with VALGRIND_OPTIONS - by default, for memcheck,
 #								its full leak check with origins tracked, the suppression files VALGRIND_SUPPRESSIONS
 #								names (in Tests/; by default Valgrind-MemCheck-Common.supp), then EXTRA_VALGRIND_OPTIONS.
@@ -73,6 +82,17 @@ if [ -n "$VALGRIND" ] ; then
 	fi
 fi
 
+# The time limit's command prefix: timeout runs the test through env, so a RunPrefix of variable assignments
+# (TSAN_OPTIONS=..., LD_PRELOAD=...) applies to the test, not to timeout. --foreground keeps the test in the terminal's
+# process group, so a Ctrl+C stops it at once, as it stops everything else. The cost: at the limit, timeout signals only the
+# test, not processes the test started (e.g. a death test's child). One of those still running keeps the test's output
+# open, and so RunTest waiting, until ctest's own TIMEOUT (Tests/CMakeLists.txt) kills them all.
+TIME_LIMIT_=${StroikaTestTimeLimit:-1800}
+TIMEOUT_=
+if [ "$TIME_LIMIT_" -gt 0 ] ; then
+	TIMEOUT_="timeout --foreground -s ABRT -k 30 $TIME_LIMIT_ env"
+fi
+
 report_ () {
 	# echo unquoted, to collapse the gaps an empty RunPrefix/VALGRIND leaves
 	echo "${PREFIX_} [${NN_}] ${TESTNAME_} - $(echo $1)"
@@ -84,6 +104,7 @@ if [ "$CrossCompiling" = "true" ] && [ -z "$REMOTE" ] ; then
 fi
 SSH_REMOTE_WARNINGS_OFF=${SSH_REMOTE_WARNINGS_OFF--o StrictHostKeyChecking=no}
 
+SECONDS=0 # the test's run time, from here: the check for a test stopped at its time limit (below) reads it
 if [ -z "$REMOTE" ] ; then
 	if [ -n "$REMOTE_DOCKER_IMAGE" ] ; then
 		echo "RunTest: REMOTE_DOCKER_IMAGE requires REMOTE" >&2
@@ -104,8 +125,13 @@ if [ -z "$REMOTE" ] ; then
 			CYGWIN* | MINGW* | MSYS*) export _NT_SYMBOL_PATH="$(cygpath -w "$(dirname "$EXE_")")" ;;
 		esac
 	fi
+	# The time limit only where there is a timeout command to enforce it: macOS has none (and Windows' own timeout.exe,
+	# should it come first on the PATH, only waits)
+	if ! timeout --version > /dev/null 2>&1 ; then
+		TIMEOUT_=
+	fi
 	# eval, so RunPrefix and VALGRIND_OPTIONS are shell-parsed exactly as when make expanded them in place
-	OUTPUT_=$(eval "$RunPrefix $VALPREFIX_ \"\$EXE_\" $ARGS_" 2>&1)
+	OUTPUT_=$(eval "$TIMEOUT_ $RunPrefix $VALPREFIX_ \"\$EXE_\" $ARGS_" 2>&1)
 	RESULT_=$?
 else
 	SSH_="ssh $SSH_REMOTE_WARNINGS_OFF"
@@ -129,7 +155,7 @@ else
 	# TMPDIR too: a test's temp files go in an app temp dir named after the executable (see AppTmpFileManager),
 	# which would otherwise be left behind as /tmp/TestNN - where an older harness, one that copies the test
 	# binary to exactly /tmp/TestNN, then collides with it ("Is a directory").
-	CMD_="$RunPrefix $VALREMOTEPREFIX_ ./$BASE_ $ARGS_"
+	CMD_="$TIMEOUT_ $RunPrefix $VALREMOTEPREFIX_ ./$BASE_ $ARGS_"
 	# a test's environment is not carried over ssh, so what the tests read from it is passed on by name
 	DOCKER_FACTOR_ENV_=""
 	SSH_FACTOR_ENV_=""
@@ -162,13 +188,25 @@ fi
 
 echo "$OUTPUT_" | sed -e "s/^/${PREFIX_}      /" | tr -d "\r"
 
+# A test stopped at its time limit gets timeout's status: 124, or 137 where it took SIGKILL. A test killed some other way
+# (e.g. by the kernel, out of memory) gets 137 too, so it counts as timed out only once the limit has passed
+TIMED_OUT_=
+if [ -n "$TIMEOUT_" ] && [ $SECONDS -ge "$TIME_LIMIT_" ] ; then
+	case $RESULT_ in
+		124) TIMED_OUT_="SIGABRT" ;;
+		137) TIMED_OUT_="SIGABRT, then SIGKILL 30 seconds later" ;;
+	esac
+fi
+# Reported even after failures the test reported itself: they do not say why it never finished.
+if [ -n "$TIMED_OUT_" ] ; then
+	report_ "FAILED: timed out - still running after $TIME_LIMIT_ seconds, so stopped ($TIMED_OUT_)"
 # A test that dies before the test framework installs its signal handler - in static initialization, in the
 # dynamic loader, or because docker could not even start it - prints nothing, and neither does one that crashes
 # after its [  PASSED  ] (e.g. in a static destructor). Without this line, all the log shows is a missing
 # PASSED and one '***SOME TESTS FAILED***' for the whole configuration. Only when the test said nothing itself:
 # its own FAILED lines (gtest's '[  FAILED  ]', the harness's 'FAILED: ...') are not repeated, and a passing run
 # gets no such line.
-if [ $RESULT_ -ne 0 ] && ! echo "$OUTPUT_" | grep -q -F FAILED ; then
+elif [ $RESULT_ -ne 0 ] && ! echo "$OUTPUT_" | grep -q -F FAILED ; then
 	WHY_="exit status $RESULT_"
 	if [ $RESULT_ -gt 128 ] && SIG_=$(kill -l $((RESULT_ - 128)) 2> /dev/null) ; then
 		WHY_="$WHY_ (SIG${SIG_#SIG})"
