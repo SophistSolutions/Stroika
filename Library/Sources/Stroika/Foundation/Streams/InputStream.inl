@@ -372,22 +372,21 @@ namespace Stroika::Foundation::Streams::InputStream {
         Require (this->IsSeekable ());
         StringBuilder result;
         while (true) {
-            Character c = ReadBlocking ().value_or (Character{});
-            if (c.GetCharacterCode () == '\0') {
-                // EOF
-                return result.str ();
+            optional<Character> c = ReadBlocking ();
+            if (not c) {
+                return result.str (); // EOF
             }
-            result.push_back (c);
+            result.push_back (*c);
             if (c == '\n') {
                 return result.str ();
             }
             else if (c == '\r') {
-                c = this->ReadBlocking ().value_or (Character{});
+                c = this->ReadBlocking ();
                 // if CR is followed by LF, append that to result too before returning. Otherwise, put the character back
                 if (c == '\n') {
-                    result.push_back (c);
+                    result.push_back (*c);
                 }
-                else {
+                else if (c) {
                     this->SeekBlocking (eFromCurrent, -1);
                 }
                 return result.str ();
@@ -416,25 +415,20 @@ namespace Stroika::Foundation::Streams::InputStream {
             auto readLine = [] (InputStream::Ptr<Character> s, optional<Character> firstChar) -> tuple<String, optional<Character>> {
                 StringBuilder result;
                 while (true) {
-                    Character c = [&] () -> Character {
-                        if (firstChar) {
-                            return *firstChar;
-                        }
-                        return s.ReadBlocking ().value_or (Character{});
-                    }();
-                    firstChar = nullopt;
-                    if (c.GetCharacterCode () == '\0') {
+                    optional<Character> c = firstChar ? firstChar : s.ReadBlocking ();
+                    firstChar             = nullopt;
+                    if (not c) {
                         return make_tuple (result.str (), nullopt); // EOF
                     }
-                    result.push_back (c);
+                    result.push_back (*c);
                     if (c == '\n') {
                         return make_tuple (result.str (), nullopt);
                     }
                     else if (c == '\r') {
-                        c = s.ReadBlocking ().value_or (Character{});
-                        // if CR is followed by LF, append that to result too before returning. Otherwise, put the character back
+                        c = s.ReadBlocking ();
+                        // if CR is followed by LF, append that to result too before returning. Otherwise, hand the character (if any) back
                         if (c == '\n') {
-                            result.push_back (c);
+                            result.push_back (*c);
                             return make_tuple (result.str (), nullopt);
                         }
                         else {

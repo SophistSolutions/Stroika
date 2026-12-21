@@ -2143,6 +2143,54 @@ namespace {
 }
 
 namespace {
+    /*
+     *  A NUL character is an ordinary character in text - not the end of it. ReadLine () and ReadLines () return it in
+     *  their lines, where EOF is only the end of the stream.
+     */
+    void CheckNULIsOrdinaryCharacter_ (const wstring& text, const vector<wstring>& lines)
+    {
+        vector<Characters::String> expected;
+        for (const wstring& l : lines) {
+            expected.push_back (Characters::String{wstring_view{l}});
+        }
+        for (bool seekable : {true, false}) {
+            wstringstream               backing{text};
+            InputStream::Ptr<Character> in = InputStreamFromStdIStream::New<Character> (backing, seekable ? eSeekable : eNotSeekable);
+            if (seekable) {
+                for (const Characters::String& l : expected) {
+                    ASSERT_EQ (in.ReadLine (), l);
+                }
+                EXPECT_TRUE (in.ReadLine ().empty ()); // empty iff EOF
+                in.SeekBlocking (eFromStart, 0);
+            }
+            vector<Characters::String> got;
+            for (const Characters::String& l : in.ReadLines ()) {
+                got.push_back (l);
+            }
+            EXPECT_EQ (got, expected) << (seekable ? "seekable" : "unseekable");
+        }
+        {
+            wstringstream           backing{text};
+            StreamReader<Character> r{MakeUnseekableText_ (backing), kNoSync_};
+            for (const Characters::String& l : expected) {
+                ASSERT_EQ (r.ReadLine (), l);
+            }
+            EXPECT_TRUE (r.ReadLine ().empty ());
+        }
+    }
+    GTEST_TEST (Foundation_Streams, InputStream_ReadLine_ReadLines_NULIsAnOrdinaryCharacter_)
+    {
+        Debug::TraceContextBumper ctx{"InputStream_ReadLine_ReadLines_NULIsAnOrdinaryCharacter_"};
+        CheckNULIsOrdinaryCharacter_ (wstring{L"a\0b\nc", 5}, {wstring{L"a\0b\n", 4}, L"c"});
+        CheckNULIsOrdinaryCharacter_ (wstring{L"\0x\n", 3}, {wstring{L"\0x\n", 3}});
+        CheckNULIsOrdinaryCharacter_ (wstring{L"a\n\0\nb", 5}, {L"a\n", wstring{L"\0\n", 2}, L"b"});
+        CheckNULIsOrdinaryCharacter_ (wstring{L"a\r\0b\r\n", 6}, {L"a\r", wstring{L"\0b\r\n", 4}}); // a NUL after a CR is put back, as any other character
+        CheckNULIsOrdinaryCharacter_ (wstring{L"a\0", 2}, {wstring{L"a\0", 2}});                    // a NUL as the last character
+        CheckNULIsOrdinaryCharacter_ (wstring{L"a\r", 2}, {L"a\r"});                                // EOF after a CR is not a character
+    }
+}
+
+namespace {
     // what the ReadAll () tests read, over a seekable source and over one that cannot seek
     template <typename FUNCTION>
     void ForBytesSeekableAndNot_ (FUNCTION&& f)
