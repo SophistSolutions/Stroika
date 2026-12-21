@@ -192,6 +192,21 @@ if command -v cygpath >/dev/null ; then
 fi
 BUILDS_ROOT_="${BUILDS_ROOT_#$HERE_/}"
 
+# Copies a build's output (stdin) to stdout, with the source root removed from the paths in CMake's "Linking ..." lines, so they
+# read as the log's other paths do. CMake's Makefile generator prints such a path relative only where it is inside the build
+# directory (since CMake 3.24), and Builds/ is not; Ninja always prints it absolute (with \ on Windows). Nothing in CMake changes
+# that, as of 4.2 - no policy, property or variable. So the filter is here, where the output goes to a file anyway, with no
+# terminal to lose colors on. Each line is written as it comes (fflush), as the log is read while the run goes.
+FilterBuildPaths_() {
+	ROOT_SLASH_="$HERE_/" ROOT_BACKSLASH_="${HERE_//\//\\}\\" awk '
+		BEGIN { r1 = ENVIRON["ROOT_SLASH_"]; r2 = ENVIRON["ROOT_BACKSLASH_"] }
+		/\] Linking / {
+			if ((i = index($0, r1)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(r1))
+			else if ((i = index($0, r2)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(r2))
+		}
+		{ print; fflush() }'
+}
+
 
 ###todo FIX CROSS_COMPILE_CONFIGS configs here
 CROSS_COMPILE_CONFIGS=`Build/Scripts/GetConfigurations --quiet --cross-compiled-only`
@@ -346,7 +361,7 @@ STAGE_STARTAT_INT=$(date +%s)
 echo "<Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
 echo -n "Make libraries tools tests samples ($PARALELLMAKEFLAG)..."
 echo "$PREFIX_OUT_LABEL" "Make libraries tools tests samples ($PARALELLMAKEFLAG)..."  >>$TEST_OUT_FILE 2>&1
-make libraries tools tests samples $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
+make libraries tools tests samples $PARALELLMAKEFLAG 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
 STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
@@ -420,7 +435,7 @@ echo "<Run-Tests ALL-Local>" >>$TEST_OUT_FILE 2>&1
 if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 	echo -n "Run-Tests ALL-Local..."
 	echo "$PREFIX_OUT_LABEL" "Run-Tests ALL-Local..." >>$TEST_OUT_FILE 2>&1
-	make TEST_FAILURES_CAUSE_FAILED_MAKE=0 run-tests >>$TEST_OUT_FILE 2>&1
+	make TEST_FAILURES_CAUSE_FAILED_MAKE=0 run-tests 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
 	STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 	echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
