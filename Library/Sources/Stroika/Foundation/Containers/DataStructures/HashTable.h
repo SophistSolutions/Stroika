@@ -103,25 +103,28 @@ namespace Stroika::Foundation::Containers::DataStructures {
 
         /**
          *  \brief validated the HashTable provided TRAITS object looks healthy (for better compiler diagnostics and usage docs):
-         *         its hasher and equals comparer take KEY_TYPE - MAPPED_TYPE is not tested
+         *         they are traits for KEY_TYPE and MAPPED_TYPE (their key_type and mapped_type, which HashTable uses), their
+         *         hasher and equals comparer take KEY_TYPE, and their LayoutType is one HashTable implements - separate chaining
          */
         template <typename TRAITS, typename KEY_TYPE, typename MAPPED_TYPE>
-        concept ITraits = requires (TRAITS traits) {
-            { declval<typename TRAITS::KeyHasherType> () } -> Cryptography::Digest::IHashFunction<KEY_TYPE>;
-            { declval<typename TRAITS::KeyEqualsComparerType> () } -> Common::IEqualsComparer<KEY_TYPE>;
-            { declval<typename TRAITS::LayoutType> () };
-            { TRAITS::kAddOrExtendOrReplace } -> convertible_to<AddOrExtendOrReplaceMode>;
-            { TRAITS::kAutoShrinkBucketCount } -> convertible_to<bool>;
-        } and (same_as<typename TRAITS::AlternateFindType, void> or requires (TRAITS traits) {
-                              { declval<typename TRAITS::AlternateFindType> () };
-                              {
-                                  declval<typename TRAITS::KeyHasherType> ()
-                              } -> Cryptography::Digest::IHashFunction<typename TRAITS::AlternateFindType>;
+        concept ITraits =
+            requires (TRAITS traits) {
+                { declval<typename TRAITS::KeyHasherType> () } -> Cryptography::Digest::IHashFunction<KEY_TYPE>;
+                { declval<typename TRAITS::KeyEqualsComparerType> () } -> Common::IEqualsComparer<KEY_TYPE>;
+                { TRAITS::LayoutType::kBufferedElementsPerChain } -> convertible_to<size_t>;
+                { TRAITS::LayoutType::kBufferedBuckets } -> convertible_to<size_t>;
+                { TRAITS::kAddOrExtendOrReplace } -> convertible_to<AddOrExtendOrReplaceMode>;
+                { TRAITS::kAutoShrinkBucketCount } -> convertible_to<bool>;
+            } and same_as<typename TRAITS::key_type, KEY_TYPE> and same_as<typename TRAITS::mapped_type, MAPPED_TYPE> and
+            derived_from<typename TRAITS::LayoutType, SeparateChainingTag> and
+            (same_as<typename TRAITS::AlternateFindType, void> or requires (TRAITS traits) {
+                { declval<typename TRAITS::AlternateFindType> () };
+                { declval<typename TRAITS::KeyHasherType> () } -> Cryptography::Digest::IHashFunction<typename TRAITS::AlternateFindType>;
 #if 0
                     // @todo get this working!
                     { declval<typename TRAITS::KeyEqualsComparerType>() } -> Common::IEqualsComparer<typename TRAITS::AlternateFindType>;
 #endif
-                          });
+            });
 
     }
 

@@ -24,12 +24,14 @@ namespace Stroika::Foundation::Containers::Concrete {
      */
     namespace KeyedCollection_HashTableSupport {
         /**
-         *  \brief TRAITS is a HashTable's traits for T that replaces an element on Add (kAddOrExtendOrReplace is eAddReplaces);
-         *         KEY_TYPE is not tested
+         *  \brief TRAITS is a HashTable's traits for T that replaces an element on Add (kAddOrExtendOrReplace is eAddReplaces),
+         *         and finds an element by its key (AlternateFindType is KEY_TYPE): the hash table's keys are the whole elements,
+         *         T (see KeyedCollection_HashTable::DefaultTraits' DESIGN CHOICE note)
          */
         template <typename TRAITS, typename T, typename KEY_TYPE>
         concept ITraits =
-            DataStructures::HashTableSupport::ITraits<TRAITS, T, void> and TRAITS::kAddOrExtendOrReplace == AddOrExtendOrReplaceMode::eAddReplaces;
+            DataStructures::HashTableSupport::ITraits<TRAITS, T, void> and
+            TRAITS::kAddOrExtendOrReplace == AddOrExtendOrReplaceMode::eAddReplaces and same_as<typename TRAITS::AlternateFindType, KEY_TYPE>;
     }
 
     /**

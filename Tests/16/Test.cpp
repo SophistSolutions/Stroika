@@ -88,6 +88,11 @@ namespace {
 }
 
 namespace {
+    // KeyedCollection_HashTable finds an element by key through its hash table's AlternateFindType, which must be its KEY_TYPE
+    using KeyedCollection_HashTable_T1_int_Traits_ = Concrete::KeyedCollection_HashTable<T1, int>::DefaultTraits<>;
+    static_assert (Concrete::KeyedCollection_HashTableSupport::ITraits<KeyedCollection_HashTable_T1_int_Traits_, T1, int>);
+    static_assert (not Concrete::KeyedCollection_HashTableSupport::ITraits<KeyedCollection_HashTable_T1_int_Traits_, T1, long>);
+
     GTEST_TEST (Foundation_Containers_KeyedCollection, KeyedCollection_HashTable)
     {
         Debug::TraceContextBumper ctx{"{}::KeyedCollection_HashTable"};

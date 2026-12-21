@@ -27,6 +27,13 @@ using Test::ArchtypeClasses::OnlyCopyableMoveableAndTotallyOrdered;
 
 #if qStroika_HasComponent_googletest
 namespace {
+    // A HashTable's TRAITS are traits for its own KEY_TYPE and MAPPED_TYPE, with a layout HashTable implements
+    static_assert (HashTableSupport::ITraits<HashTableSupport::DefaultTraits<int, double>, int, double>);
+    static_assert (not HashTableSupport::ITraits<HashTableSupport::DefaultTraits<int, double>, int, void>);
+    static_assert (not HashTableSupport::ITraits<HashTableSupport::DefaultTraits<int, void, hash<int>, equal_to<int>, HashTableSupport::LinearProbingTag>, int, void>);
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_DataStructures_HashTable, Test1)
     {
         DataStructures::HashTable<int> ht1;
