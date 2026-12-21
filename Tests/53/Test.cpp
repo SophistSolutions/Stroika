@@ -1308,6 +1308,29 @@ namespace {
 }
 namespace {
     /*
+     *  Map () into a target with reserve () (e.g. a std::vector) walks its source once. A lazy source - Where () returning
+     *  Iterable<T> - learns its size () only by walking its elements, running its predicate, so Map () does not ask it for
+     *  one: the predicate runs once per element.
+     */
+    GTEST_TEST (Foundation_Traversal, Iterable_Map_WalksSourceOnce_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Iterable_Map_WalksSourceOnce_"};
+
+        unsigned int  predicateCalls = 0;
+        Iterable<int> evens          = Iterable<int>{1, 2, 3, 4}.Where ([&] (int i) {
+            ++predicateCalls;
+            return i % 2 == 0;
+        });
+        vector<int>   r              = evens.Map<vector<int>> ([] (int i) { return i * 10; });
+        EXPECT_EQ (r, (vector<int>{20, 40}));
+        EXPECT_EQ (predicateCalls, 4u); // once per element
+        // and a source with contiguous storage - the path that pre-sizes the target - maps the same
+        using Containers::Concrete::Sequence_Array;
+        EXPECT_EQ ((Sequence_Array<int>{1, 2, 3}.Map<vector<int>> ([] (int i) { return i * 10; })), (vector<int>{10, 20, 30}));
+    }
+}
+namespace {
+    /*
      *  Iterable<T>::SequentialEquals () takes a contiguous-storage fast path when BOTH operands can be
      *  seen as a span, so WHICH code runs depends on each operand's backend and on the comparer - all of
      *  it invisible at the call site. This checks every combination agrees with a naive elementwise
