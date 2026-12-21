@@ -1530,7 +1530,9 @@ namespace Stroika::Foundation::Traversal {
         _SharedByValueRepType _fRep;
 
     protected:
-        Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
+        // last, after _fRep: empty in a Release build, so it then takes no space (Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS; MSVC's layout bug
+        // qCompilerAndStdLib_NO_UNIQUE_ADDR_REALLYREALLY_Buggy needs it last)
+        Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker _fThisAssertExternallySynchronized;
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
