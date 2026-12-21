@@ -1290,9 +1290,12 @@ namespace {
                                                            testOver.Wait ();
                                                        },
                                                        Execution::Thread::eAutoStart)};
+        // The client's handshake happens here, before ExpectAbortEnds, whose io makes only the call that blocks: an abort that
+        // landed in the handshake would leave the server's handshake waiting forever for a client that has gone - and this
+        // test waiting forever for the server's thread.
+        auto stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
         Stroika::Frameworks::Test::ExpectAbortEnds (
             [&] () {
-                auto stream = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
                 byte buf[10];
                 (void)stream.ReadBlocking (span{buf}); // blocks: the server's side sends nothing
             },
