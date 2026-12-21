@@ -198,7 +198,13 @@ BUILDS_ROOT_="${BUILDS_ROOT_#$HERE_/}"
 # that, as of 4.2 - no policy, property or variable. So the filter is here, where the output goes to a file anyway, with no
 # terminal to lose colors on. Each line is written as it comes (fflush), as the log is read while the run goes.
 FilterBuildPaths_() {
-	ROOT_SLASH_="$HERE_/" ROOT_BACKSLASH_="${HERE_//\//\\}\\" awk '
+	# mawk (Ubuntu's awk) reads a pipe a large block at a time, holding the build's output back from the log for many minutes:
+	# -W interactive makes it read a line at a time. gawk and macOS's awk read lines as they come, and take no such option.
+	local awkOptions_=
+	if awk -W version 2>&1 | grep -q mawk ; then
+		awkOptions_="-W interactive"
+	fi
+	ROOT_SLASH_="$HERE_/" ROOT_BACKSLASH_="${HERE_//\//\\}\\" awk $awkOptions_ '
 		BEGIN { r1 = ENVIRON["ROOT_SLASH_"]; r2 = ENVIRON["ROOT_BACKSLASH_"] }
 		/\] Linking / {
 			if ((i = index($0, r1)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(r1))
