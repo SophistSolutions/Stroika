@@ -3753,7 +3753,18 @@ int main ([[maybe_unused]] int argc, [[maybe_unused]] const char* argv[])
             CommandLine::OptionValues options = cmdLine.ApplyOptions (kAllOptions_);
             sShowOutput_                      = options.Has (kShowO_);
             sRunOrderByProbe_                 = options.Has (kOrderByProbeO_);
-            sTimeMultiplier_                  = options.GetArgument<double> (kTimeMultiplierO_).value_or (sTimeMultiplier_);
+            // The environment's StroikaPerformanceTestFactor scales the multiplier this build would use - so valgrind's small one
+            // stays small - for a slow machine whose timings are not kept (e.g. the Raspberry Pi the regression runs test on).
+            // --x sets the multiplier outright.
+            if (optional<String> factorText = kEnvironment->Lookup ("StroikaPerformanceTestFactor"sv); factorText and not factorText->empty ()) {
+                if (double factor = Characters::Number::ParseQuietly<double> (*factorText).value_or (0.0); factor > 0) {
+                    sTimeMultiplier_ *= factor;
+                }
+                else {
+                    cerr << "Ignoring StroikaPerformanceTestFactor=" << factorText->AsNarrowSDKString () << ": not a positive number" << endl;
+                }
+            }
+            sTimeMultiplier_ = options.GetArgument<double> (kTimeMultiplierO_).value_or (sTimeMultiplier_);
         }
         catch (const InvalidCommandLineArgument&) {
             cerr << Characters::ToString (current_exception ()) << endl;

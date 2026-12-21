@@ -33,6 +33,7 @@
 #		REMOTE_DOCKER_ARGS		extra 'docker run' arguments - e.g. --platform=linux/arm64 --security-opt=seccomp=unconfined,
 #								which an arm64 image needs under an armhf docker daemon
 #		SSH_REMOTE_WARNINGS_OFF	options passed to ssh (if unset, -o StrictHostKeyChecking=no)
+#		StroikaPerformanceTestFactor	if set: scales the Performance test's run counts (passed on to a REMOTE run, in or out of docker)
 #		StroikaPlatformTargetBuildDir	where a PerformanceDump.txt written by the test is moved to
 #		CrossCompiling			true: the test is built for another system - run on REMOTE, or (with none) not at all,
 #								exiting 77, which ctest reports as skipped (make's run-tests skips the tests itself)
@@ -129,14 +130,21 @@ else
 	# which would otherwise be left behind as /tmp/TestNN - where an older harness, one that copies the test
 	# binary to exactly /tmp/TestNN, then collides with it ("Is a directory").
 	CMD_="$RunPrefix $VALREMOTEPREFIX_ ./$BASE_ $ARGS_"
+	# a test's environment is not carried over ssh, so what the tests read from it is passed on by name
+	DOCKER_FACTOR_ENV_=""
+	SSH_FACTOR_ENV_=""
+	if [ -n "$StroikaPerformanceTestFactor" ] ; then
+		DOCKER_FACTOR_ENV_="-e StroikaPerformanceTestFactor=$StroikaPerformanceTestFactor"
+		SSH_FACTOR_ENV_="StroikaPerformanceTestFactor=$StroikaPerformanceTestFactor"
+	fi
 	if [ -n "$REMOTE_DOCKER_IMAGE" ] ; then
 		# Same path inside the container, so ./$BASE_, the .supp files and PerformanceDump.txt all line up.
 		# --user: as REMOTE's own user, like a native run - as root, a test that checks permissions behaves
 		# differently, and whatever it writes (eg the Database test's trivialdb dirs) is root-owned and cannot be cleaned
 		# up below. That uid has no home in the image, hence HOME. $(id ...) is evaluated on REMOTE.
-		REMOTE_CMD_="docker run --rm --network host --user \$(id -u):\$(id -g) $REMOTE_DOCKER_ARGS -v $DIR_:$DIR_ -w $DIR_ -e TMPDIR=$DIR_ -e HOME=$DIR_ $REMOTE_DOCKER_IMAGE $CMD_"
+		REMOTE_CMD_="docker run --rm --network host --user \$(id -u):\$(id -g) $REMOTE_DOCKER_ARGS -v $DIR_:$DIR_ -w $DIR_ -e TMPDIR=$DIR_ -e HOME=$DIR_ $DOCKER_FACTOR_ENV_ $REMOTE_DOCKER_IMAGE $CMD_"
 	else
-		REMOTE_CMD_="cd $DIR_ && TMPDIR=$DIR_ $CMD_"
+		REMOTE_CMD_="cd $DIR_ && TMPDIR=$DIR_ $SSH_FACTOR_ENV_ $CMD_"
 	fi
 	report_ "copy $SHOWN_EXE_ to $REMOTE:$DIR_; ssh $REMOTE $REMOTE_CMD_"
 	OUTPUT_=$($SSH_ "$REMOTE" "$REMOTE_CMD_" 2>&1)
