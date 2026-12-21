@@ -10,7 +10,11 @@
 #include "Stroika/Foundation/IO/FileSystem/Common.h"
 #include "Stroika/Foundation/IO/FileSystem/FileInputStream.h"
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
+#include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
+#include "Stroika/Foundation/IO/Network/HTTP/Methods.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
+#include "Stroika/Foundation/Time/Clock.h"
+#include "Stroika/Foundation/Time/DateTime.h"
 
 #include "FileSystemRequestHandler.h"
 
@@ -28,6 +32,7 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::WebServer;
 
 using IO::Network::HTTP::ClientErrorException;
+using Time::DateTime;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
@@ -84,6 +89,10 @@ namespace {
                         }
                     }
                     ApplyCacheControl_ (response, servedRelPath);
+                    if (ApplyLastModified_ (m, fn)) {
+                        handled = true; // 304 Not Modified: the file is not read
+                        return;
+                    }
                     response.write (in.ReadAll ());
                     handled = true;
                 }
@@ -106,6 +115,33 @@ namespace {
                     break; // just apply first
                 }
             }
+        }
+        /*
+         *  Sets Last-Modified to the file's modification time, and returns true if the request is a conditional one that file
+         *  satisfies, so the response is 304 Not Modified (set here) and has no body: a GET or HEAD whose If-Modified-Since is not
+         *  earlier than that time, compared to the whole second as an HTTP date has no fractions (RFC 9110 section 13.1.3). An
+         *  If-None-Match takes precedence - the ETag check, in Connection - and an If-Modified-Since that is not an HTTP date is ignored.
+         */
+        static bool ApplyLastModified_ (Message& m, const filesystem::path& fn)
+        {
+            const auto lastModified = chrono::floor<chrono::seconds> (Time::clock_cast<chrono::system_clock> (filesystem::last_write_time (fn)));
+            Response& response = m.rwResponse ();
+            response.rwHeaders ().Add (String{HTTP::HeaderName::kLastModified}, DateTime{lastModified}.Format (DateTime::kHTTPDateFormat));
+            const Request& request = m.request ();
+            if (request.headers ().ifNoneMatch () or (request.httpMethod () != HTTP::Methods::kGet and request.httpMethod () != HTTP::Methods::kHead)) {
+                return false;
+            }
+            optional<String> ifModifiedSince = request.headers ().LookupOne (String{HTTP::HeaderName::kIfModifiedSince});
+            if (not ifModifiedSince) {
+                return false;
+            }
+            auto since = DateTime::ParseQuietly (*ifModifiedSince, DateTime::kHTTPDateFormat);
+            if (not since or lastModified > chrono::floor<chrono::seconds> (since->As<chrono::system_clock::time_point> ())) {
+                return false;
+            }
+            response.status          = HTTP::StatusCodes::kNotModified; // this assignment automatically prevents sending data
+            response.autoComputeETag = false;                           // an ETag is the digest of the body, which a 304 never reads
+            return true;
         }
         optional<String> ExtractURLHostRelPath_ (const Message& m) const
         {

@@ -1521,6 +1521,63 @@ namespace {
 }
 
 namespace {
+    /*
+     *  A FileSystemRequestHandler sends Last-Modified (the file's modification time), and answers a GET or HEAD whose If-Modified-Since
+     *  is no earlier than that with 304 Not Modified, without the body (RFC 9110 sections 8.8.2, 13.1.3, 13.2.2) (#1204).
+     */
+    GTEST_TEST (Frameworks_WebServer, FileSystemRequestHandler_LastModified_)
+    {
+        TraceContextBumper           ctx{"FileSystemRequestHandler_LastModified_"};
+        IO::FileSystem::ScopedTmpDir site{"FileSystemRequestHandler_LastModified_"};
+        const filesystem::path       kFile = filesystem::path{site} / "a.txt";
+        ofstream{kFile} << "the body";
+        // a time with a fraction of a second, so the comparison must be to the whole second: 2020-06-01 12:00:00.5 UTC
+        const chrono::system_clock::time_point kModified = chrono::sys_days{chrono::year{2020} / chrono::June / 1} + 12h + 500ms;
+        filesystem::last_write_time (kFile, Time::clock_cast<chrono::file_clock> (kModified));
+        constexpr string_view kLastModifiedLine = "Last-Modified: Mon, 01 Jun 2020 12:00:00 GMT\r\n"sv;
+
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                 Sequence<Route>{Route{RegularExpression::kAny, FileSystemRequestHandler{site}}}};
+        // the whole response (status line, headers, body), to a request with the given extra header lines
+        auto ask = [] (string_view method, string_view extraHeaderLines) {
+            string request = string{method} + " /a.txt HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n"s + string{extraHeaderLines} + "\r\n"s;
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.Write (as_bytes (span{request}));
+            optional<string> response = ReadUntilClosed_ (client);
+            EXPECT_TRUE (response) << "the server left the connection open";
+            return response.value_or (string{});
+        };
+        auto hasBody = [] (const string& response) { return response.ends_with ("the body"); };
+        {
+            string r = ask ("GET"sv, ""sv);
+            EXPECT_TRUE (r.starts_with ("HTTP/1.1 200")) << r;
+            EXPECT_TRUE (r.find (kLastModifiedLine) != string::npos) << r;
+            EXPECT_TRUE (hasBody (r)) << r;
+        }
+        // at, and after, the file's time: not modified, and no body - the fraction of a second is not compared
+        for (string_view ims : {"Mon, 01 Jun 2020 12:00:00 GMT"sv, "Mon, 01 Jun 2020 12:00:01 GMT"sv, "Tue, 02 Jun 2020 00:00:00 GMT"sv}) {
+            for (string_view method : {"GET"sv, "HEAD"sv}) {
+                string r = ask (method, "If-Modified-Since: "s + string{ims} + "\r\n"s);
+                EXPECT_TRUE (r.starts_with ("HTTP/1.1 304")) << method << " " << ims << ": " << r;
+                EXPECT_TRUE (r.find (kLastModifiedLine) != string::npos) << r;
+                EXPECT_FALSE (hasBody (r)) << r;
+                EXPECT_FALSE (r.find ("ETag:"sv) != string::npos) << r; // not the digest of the empty body that was never read
+            }
+        }
+        // earlier, or not a date (so ignored): the whole file
+        for (string_view ims : {"Mon, 01 Jun 2020 11:59:59 GMT"sv, "not a date"sv}) {
+            string r = ask ("GET"sv, "If-Modified-Since: "s + string{ims} + "\r\n"s);
+            EXPECT_TRUE (r.starts_with ("HTTP/1.1 200")) << ims << ": " << r;
+            EXPECT_TRUE (hasBody (r)) << ims << ": " << r;
+        }
+        // If-None-Match, where present, decides: one matching nothing gives the file, despite a current If-Modified-Since
+        string r = ask ("GET"sv, "If-Modified-Since: Mon, 01 Jun 2020 12:00:00 GMT\r\nIf-None-Match: \"no-such-etag\"\r\n"sv);
+        EXPECT_TRUE (r.starts_with ("HTTP/1.1 200")) << r;
+        EXPECT_TRUE (hasBody (r)) << r;
+    }
+}
+
+namespace {
     // POSTs body to the server on kRouterTestPort_ as the given Content-Encoding header value says ("" for no such header),
     // and returns everything the server sent before closing the connection
     string PostWithContentEncoding_ (string_view path, string_view contentEncoding, const BLOB& body)
