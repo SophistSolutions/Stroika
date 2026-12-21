@@ -1,12 +1,12 @@
 #
 # HTMLUI's web app (BuildWebApp.cmake), into Samples-HTMLUI/html - again whenever its sources change - given node 22 or
-# later, npm and quasar; else a warning, and html left empty. Its build touches a stamp file, which the calling
-# directory gets as webAppStamp_ (HTMLUI's .msi holds the web app).
+# later and npm; else a warning, and html left empty. No quasar need be installed: npm i installs the one its build runs,
+# in the web app's own node_modules. Its build touches a stamp file, which the calling directory gets as webAppStamp_
+# (HTMLUI's .msi holds the web app).
 #
 set (html_ "${STROIKA_BUILDS_DIR}Samples-HTMLUI/html")
 find_program (STROIKA_NODE NAMES node)
 find_program (STROIKA_NPM NAMES npm.cmd npm) # on Windows, npm.cmd (beside it, npm is a shell script)
-find_program (STROIKA_QUASAR NAMES quasar.cmd quasar)
 set (missing_)
 if (NOT STROIKA_NODE)
     set (missing_ "no nodejs installed")
@@ -17,8 +17,6 @@ else ()
         set (missing_ "nodejs is older than 22 (${nodeVersion_})")
     elseif (NOT STROIKA_NPM)
         set (missing_ "no npm installed")
-    elseif (NOT STROIKA_QUASAR)
-        set (missing_ "no quasar installed")
     endif ()
 endif ()
 if (missing_)

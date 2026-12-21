@@ -97,8 +97,8 @@ Next to try - is same as above - but with --template HTMLUI
 This creates a much more complex, and useful application (webservices in C++,
 HTML UI, talking to those webservices, installers etc)
 
-But it also requires NodeJS, and quasar. So either install these yourself, or choose a container
-that already has them installed
+But it also requires NodeJS 22 or later, with npm (its build installs the rest, quasar included). So either
+install that yourself, or choose a container that already has it installed
 
 Abbreviated instructions based on the Simple example:
 
