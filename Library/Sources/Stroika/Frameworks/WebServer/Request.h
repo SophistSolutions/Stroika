@@ -72,8 +72,15 @@ namespace Stroika::Frameworks::WebServer {
          *  Check the content-type of the argument (with InternetMediaTypesRegistry::IsA - so matches sub-types) and select 
          *  the appropriate parser to return the body as a VariantValue. 
          * 
-         *  \note - this will block (calls GetBody()); and will throw if conversion problem/wrong contentType.
-         * 
+         *  \note - this will block (calls GetBody()).
+         *
+         *  A body that cannot be read as its headers say is the client's error, so this throws a ClientErrorException, which the
+         *  DefaultFaultInterceptor answers with its status:
+         *      o   400 Bad Request where the body's text does not parse as its Content-Type says (e.g. malformed JSON, or text
+         *          that is not UTF-8)
+         *      o   415 Unsupported Media Type where its Content-Type is not one of those below
+         *      o   as GetBodyStream () says, where the body is not what its Content-Encoding says
+         *
          *  \note Supported InternetMediaTypes for message body content type:
          *      o   IsA (InternetMediaTypes::kJSON)       (uses Variant::JSON::Reader to interpret the content)
          * 
@@ -111,8 +118,9 @@ namespace Stroika::Frameworks::WebServer {
          *  \pre This may ONLY be called after the headers have been set (read) -- TODO DOCUMENT HOW THIS CAN BE CHECKED AND VERIFIED - I THINK ANSWER RESIDES IN CONNECTION OBJECT
          *
          *  \note GetBody () and GetBodyVariantValue () read this stream, so they too give the decoded bytes.
-         *  \note A body that is not what its Content-Encoding says (not gzip, say) fails as it is read, with what the
-         *        decompressor throws.
+         *  \note A body that is not what its Content-Encoding says - not data of that coding at all, corrupt, or ending inside the
+         *        coded data - is the client's error: reading it throws a ClientErrorException of status 400 Bad Request (RFC 9110,
+         *        section 15.5.1). Other failures reading the body (e.g. of the connection) are thrown as they come.
          */
         nonvirtual Streams::InputStream::Ptr<byte> GetBodyStream ();
 

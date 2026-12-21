@@ -6,9 +6,11 @@
 #include <algorithm>
 #include <cstdlib>
 
+#include "Stroika/Foundation/Characters/CharacterEncodingException.h"
 #include "Stroika/Foundation/Characters/StringBuilder.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Common.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/DataExchange/Compression/Deflate.h"
 #include "Stroika/Foundation/DataExchange/Compression/GZip.h"
 #include "Stroika/Foundation/DataExchange/Compression/ZStd.h"
@@ -20,6 +22,9 @@
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Versions.h"
+#include "Stroika/Foundation/Memory/BlockAllocated.h"
+#include "Stroika/Foundation/Streams/EOFException.h"
+#include "Stroika/Foundation/Streams/InputStreamDelegationHelper.h"
 #include "Stroika/Foundation/Streams/InputSubStream.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
 
@@ -37,9 +42,64 @@ using namespace Stroika::Frameworks;
 using namespace Stroika::Frameworks::WebServer;
 
 using Debug::AssertExternallySynchronizedChecker;
+using IO::Network::HTTP::ClientErrorException;
+using IO::Network::HTTP::ContentEncoding;
 
 // Set to 1 to turn on aggressive noisy DbgTrace in this module
 #define USE_NOISY_TRACE_IN_THIS_MODULE_ 0
+
+namespace {
+    /*
+     *  The stream that decodes one of a request body's Content-Encodings, as its readers see it. A body that is not what that
+     *  coding says - not data of that coding at all, or corrupt (the decoder throws DataExchange::BadFormatException), or ending
+     *  inside the coded data (Streams::EOFException) - is the client's error, so reading it throws a ClientErrorException of
+     *  status 400 Bad Request (RFC 9110, section 15.5.1). Without this, the DefaultFaultInterceptor would answer the decoder's
+     *  own exception 500 Internal Server Error. Any other exception passes through unchanged.
+     *
+     *  Each method that reads through the decoder translates; the others just forward. Only a coding actually decoded is
+     *  wrapped, so an unencoded body reads as it would without this.
+     */
+    struct DecodingFailureIsClientError_ final : InputStreamDelegationHelper<byte> {
+        using inherited = InputStreamDelegationHelper<byte>;
+        DecodingFailureIsClientError_ (const InputStream::Ptr<byte>& decoded, const ContentEncoding& coding)
+            : inherited{decoded}
+            , fCoding_{coding}
+        {
+        }
+        virtual optional<size_t> AvailableToRead () override
+        {
+            return Translated_ ([this] () { return inherited::AvailableToRead (); });
+        }
+        virtual optional<SeekOffsetType> RemainingLength () override
+        {
+            return Translated_ ([this] () { return inherited::RemainingLength (); });
+        }
+        virtual Common::StdCompat::expected<SeekOffsetType, EWouldBlock> SeekRead (Whence whence, SignedSeekOffsetType offset,
+                                                                                   NoDataAvailableHandling blockFlag) override
+        {
+            return Translated_ ([&] () { return inherited::SeekRead (whence, offset, blockFlag); });
+        }
+        virtual Common::StdCompat::expected<span<byte>, EWouldBlock> Read (span<byte> intoBuffer, NoDataAvailableHandling blockFlag) override
+        {
+            return Translated_ ([&] () { return inherited::Read (intoBuffer, blockFlag); });
+        }
+        template <invocable FUNCTION>
+        invoke_result_t<FUNCTION> Translated_ (FUNCTION&& f) const
+        {
+            try {
+                return forward<FUNCTION> (f) ();
+            }
+            catch (const DataExchange::BadFormatException& e) {
+                Execution::Throw (ClientErrorException{"Request body is not valid for its Content-Encoding ({}): {}"_f(fCoding_, e.As<String> ())});
+            }
+            catch (const EOFException&) {
+                Execution::Throw (
+                    ClientErrorException{"Request body is not valid for its Content-Encoding ({}): it ends inside the coded data"_f(fCoding_)});
+            }
+        }
+        ContentEncoding fCoding_;
+    };
+}
 
 /*
  ********************************************************************************
@@ -86,10 +146,23 @@ DataExchange::VariantValue Request::GetBodyVariantValue ()
     if (auto oct = contentType ()) {
         // @todo check 'feature enabled' flag for xml and other types of readers that produce variantvalue - but that reader NYI as of 2024-11-04
         if (InternetMediaTypeRegistry::sThe.IsA (InternetMediaTypes::kJSON, *oct)) {
-            return Variant::JSON::Reader{}.Read (GetBody ());
+            Memory::BLOB body = GetBody ();
+            // text that does not parse as its Content-Type says - malformed, or not even UTF-8 - is the client's error
+            auto clientError = [&] (const Execution::ExceptionStringHelper& e) {
+                return ClientErrorException{"Request body is not valid for its Content-Type ({}): {}"_f(*oct, e.As<String> ())};
+            };
+            try {
+                return Variant::JSON::Reader{}.Read (body);
+            }
+            catch (const BadFormatException& e) {
+                Execution::Throw (clientError (e));
+            }
+            catch (const Characters::CharacterEncodingException& e) {
+                Execution::Throw (clientError (e));
+            }
         }
-        static const auto kExcept_ = Execution::Exception<runtime_error>{"Unrecognized content type"sv};
-        Execution::Throw (kExcept_);
+        Execution::Throw (ClientErrorException{IO::Network::HTTP::StatusCodes::kUnsupportedMediaType,
+                                               "Unsupported request Content-Type ({}): expected JSON"_f(*oct)});
     }
     return VariantValue{};
 }
@@ -107,25 +180,26 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
         if (auto encodings = headers ().contentEncoding (); encodings and headers ().contentLength ().value_or (0) != 0) {
             // the codings are listed in the order applied, so are undone in reverse; (RFC 9110, section 8.4)
             for (size_t i = encodings->size (); i-- > 0;) {
-                using IO::Network::HTTP::ContentEncoding;
                 using namespace DataExchange;
                 const ContentEncoding& ce = (*encodings)[i];
+                Compression::Ptr       decompressor;
                 if (ce == ContentEncoding::kIdentity) {
                     continue;
                 }
                 else if (ce == ContentEncoding::kDeflate and Compression::Deflate::kSupported) {
-                    decoded = Compression::Deflate::Decompress::New ().Transform (decoded);
+                    decompressor = Compression::Deflate::Decompress::New ();
                 }
                 else if (ce == ContentEncoding::kGZip and Compression::GZip::kSupported) {
-                    decoded = Compression::GZip::Decompress::New ().Transform (decoded);
+                    decompressor = Compression::GZip::Decompress::New ();
                 }
                 else if (ce == ContentEncoding::kZStd and Compression::ZStd::kSupported) {
-                    decoded = Compression::ZStd::Decompress::New ().Transform (decoded);
+                    decompressor = Compression::ZStd::Decompress::New ();
                 }
                 else {
-                    Execution::Throw (IO::Network::HTTP::ClientErrorException{IO::Network::HTTP::StatusCodes::kUnsupportedMediaType,
-                                                                              "Unsupported request Content-Encoding ({})"_f(ce)});
+                    Execution::Throw (ClientErrorException{IO::Network::HTTP::StatusCodes::kUnsupportedMediaType,
+                                                           "Unsupported request Content-Encoding ({})"_f(ce)});
                 }
+                decoded = InputStream::Ptr<byte>{Memory::MakeSharedPtr<DecodingFailureIsClientError_> (decompressor.Transform (decoded), ce)};
             }
         }
         fBodyInputStream_ = decoded;

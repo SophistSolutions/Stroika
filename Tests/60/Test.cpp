@@ -1578,11 +1578,12 @@ namespace {
 }
 
 namespace {
-    // POSTs body to the server on kRouterTestPort_ as the given Content-Encoding header value says ("" for no such header),
-    // and returns everything the server sent before closing the connection
-    string PostWithContentEncoding_ (string_view path, string_view contentEncoding, const BLOB& body)
+    // POSTs body to the server on kRouterTestPort_ as the given Content-Encoding header value says ("" for no such header), with
+    // the given Content-Type, and returns everything the server sent before closing the connection
+    string PostWithContentEncoding_ (string_view path, string_view contentEncoding, const BLOB& body, string_view contentType = "application/json"sv)
     {
-        string request = "POST /"s + string{path} + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: application/json\r\n"s;
+        string request =
+            "POST /"s + string{path} + " HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Type: "s + string{contentType} + "\r\n"s;
         if (not contentEncoding.empty ()) {
             request += "Content-Encoding: "s + string{contentEncoding} + "\r\n"s;
         }
@@ -1712,6 +1713,69 @@ namespace {
             EXPECT_TRUE (response.starts_with ("HTTP/1.1 415")) << ce << ": " << response;
         }
         EXPECT_FALSE (handlerRan);
+    }
+
+    /*
+     *  A body that is not what its Content-Encoding says - not data of that coding at all, corrupt, or cut short - is the client's
+     *  error: answered 400 Bad Request (RFC 9110, 15.5.1), not 500. 415 is for a coding the server does not decode.
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_BadData_Answers400_)
+    {
+        TraceContextBumper ctx{"RequestBodyContentEncoding_BadData_Answers400_"};
+        if constexpr (DataExchange::Compression::GZip::kSupported and DataExchange::Compression::ZStd::kSupported) {
+            ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+            BLOB              gzipped   = DataExchange::Compression::GZip::Compress::New ().Transform (kBodyText_);
+            BLOB              truncated = gzipped.Slice (0, gzipped.size () - 6);
+            // the body as GetBody () reads it, and as GetBodyVariantValue () does
+            for (string_view path : {"echo"sv, "echojson"sv}) {
+                string response = PostWithContentEncoding_ (path, "gzip"sv, kBodyText_); // not gzip at all
+                EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << path << ": " << response;
+                response = PostWithContentEncoding_ (path, "gzip"sv, truncated);
+                EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << path << ": " << response;
+            }
+            string response = PostWithContentEncoding_ ("echo"sv, "zstd"sv, kBodyText_);
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << response;
+            // the inner coding's data is bad: decoding zstd gives back what is not gzip
+            response = PostWithContentEncoding_ ("echo"sv, "gzip, zstd"sv, DataExchange::Compression::ZStd::Compress::New ().Transform (kBodyText_));
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << response;
+            // the connection goes on: the next request on it is read from just after the bad body
+            string twoRequests = "POST /echo HTTP/1.1\r\nHost: localhost\r\nContent-Encoding: gzip\r\nContent-Length: "s +
+                                 to_string (kBodyText_.size ()) + "\r\n\r\n"s + kBodyText_.As<string> () +
+                                 "POST /echo HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\nContent-Length: "s +
+                                 to_string (kBodyText_.size ()) + "\r\n\r\n"s + kBodyText_.As<string> ();
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            client.Write (as_bytes (span{twoRequests}));
+            response = ReadUntilClosed_ (client).value_or (string{});
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << response;
+            EXPECT_TRUE (response.find ("HTTP/1.1 200"sv) != string::npos) << response;
+            EXPECT_TRUE (EndsWith_ (response, kBodyText_.As<string> ())) << response;
+        }
+        else {
+            GTEST_SKIP () << "built without zlib or zstd";
+        }
+    }
+
+    // a body GetBodyVariantValue () cannot parse as its Content-Type says is the client's error: answered 400, not 500
+    GTEST_TEST (Frameworks_WebServer, GetBodyVariantValue_BadBody_Answers400_)
+    {
+        TraceContextBumper ctx{"GetBodyVariantValue_BadBody_Answers400_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+        string             response = PostWithContentEncoding_ ("echojson"sv, ""sv, "{\"name\": \"Fred\""_blob); // no closing brace
+        EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << response;
+        response = PostWithContentEncoding_ ("echojson"sv, ""sv, "{\"name\": \"\xff\"}"_blob); // not UTF-8
+        EXPECT_TRUE (response.starts_with ("HTTP/1.1 400")) << response;
+    }
+
+    // a Content-Type GetBodyVariantValue () has no parser for is answered 415 Unsupported Media Type (RFC 9110, 15.5.16)
+    GTEST_TEST (Frameworks_WebServer, GetBodyVariantValue_UnknownContentType_Answers415_)
+    {
+        TraceContextBumper ctx{"GetBodyVariantValue_UnknownContentType_Answers415_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), BodyEchoRoutes_ ()};
+        string response = PostWithContentEncoding_ ("echojson"sv, ""sv, "{\"name\": \"Fred\"}"_blob, "application/x-unheard-of"sv);
+        EXPECT_TRUE (response.starts_with ("HTTP/1.1 415")) << response;
+        response = PostWithContentEncoding_ ("echojson"sv, ""sv, "{\"name\": \"Fred\"}"_blob); // the same body, as JSON
+        EXPECT_TRUE (response.starts_with ("HTTP/1.1 200")) << response;
+        EXPECT_TRUE (EndsWith_ (response, "Fred"sv)) << response;
     }
 }
 #endif
