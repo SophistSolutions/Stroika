@@ -547,7 +547,7 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         // The others in the order added, which lines of one name must keep (RFC 9110, 5.3); names compared as HTTP compares them.
         Containers::SequencedAssociation<String, String> fExtraHeaders_{kHeaderNameEqualsComparer};
         optional<String>                                 fAuthorization_;
-        optional<ContentEncodings>                       fAcceptEncodings_; // request header only
+        optional<ContentEncodings>                       fAcceptEncodings_; // a request's; also a 415 response's (RFC 9110, 15.5.16)
         optional<CacheControl>                           fCacheControl_;
         optional<ContentEncodings>                       fContentEncoding_;
         optional<uint64_t>                               fContentLength_;

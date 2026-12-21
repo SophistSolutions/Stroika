@@ -1702,7 +1702,8 @@ namespace {
         }
     }
 
-    // a coding the server cannot decode is answered 415 (RFC 9110, 8.4), without the handler seeing the body
+    // a coding the server cannot decode is answered 415 (RFC 9110, 8.4), without the handler seeing the body - and the 415 lists, in
+    // Accept-Encoding, the codings the server does decode (RFC 9110, 15.5.16)
     GTEST_TEST (Frameworks_WebServer, RequestBodyContentEncoding_Unknown_Answers415_)
     {
         TraceContextBumper ctx{"RequestBodyContentEncoding_Unknown_Answers415_"};
@@ -1711,6 +1712,12 @@ namespace {
         for (string_view ce : {"br"sv, "x-unheard-of"sv, "gzip, x-unheard-of"sv}) {
             string response = PostWithContentEncoding_ ("echo"sv, ce, kBodyText_);
             EXPECT_TRUE (response.starts_with ("HTTP/1.1 415")) << ce << ": " << response;
+            size_t lineStart = response.find ("\r\nAccept-Encoding:"sv);
+            ASSERT_NE (lineStart, string::npos) << response;
+            string acceptEncoding = response.substr (lineStart + 2, response.find ("\r\n"sv, lineStart + 2) - (lineStart + 2));
+            EXPECT_EQ (acceptEncoding.find ("deflate"sv) != string::npos, DataExchange::Compression::Deflate::kSupported) << acceptEncoding;
+            EXPECT_EQ (acceptEncoding.find ("gzip"sv) != string::npos, DataExchange::Compression::GZip::kSupported) << acceptEncoding;
+            EXPECT_EQ (acceptEncoding.find ("zstd"sv) != string::npos, DataExchange::Compression::ZStd::kSupported) << acceptEncoding;
         }
         EXPECT_FALSE (handlerRan);
     }

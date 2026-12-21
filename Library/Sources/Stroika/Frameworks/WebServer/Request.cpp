@@ -207,6 +207,21 @@ Streams::InputStream::Ptr<byte> Request::GetBodyStream ()
     return fBodyInputStream_;
 }
 
+const IO::Network::HTTP::ContentEncodings Request::kDecodedContentEncodings = [] () -> IO::Network::HTTP::ContentEncodings {
+    using namespace DataExchange;
+    Sequence<ContentEncoding> result;
+    if constexpr (Compression::Deflate::kSupported) {
+        result += ContentEncoding::kDeflate;
+    }
+    if constexpr (Compression::GZip::kSupported) {
+        result += ContentEncoding::kGZip;
+    }
+    if constexpr (Compression::ZStd::kSupported) {
+        result += ContentEncoding::kZStd;
+    }
+    return result;
+}();
+
 Streams::InputStream::Ptr<byte> Request::GetRawBodyStream ()
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};

@@ -482,6 +482,10 @@ Connection::ReadAndProcessResult Connection::ReadAndProcessMessage () noexcept
             }
         }
         catch (const IO::Network::HTTP::Exception& e) {
+            if (e.GetStatus () == IO::Network::HTTP::StatusCodes::kUnsupportedMediaType) {
+                // RFC 9110, section 15.5.16: a 415 for a content coding ought to say, in Accept-Encoding, which codings would do
+                fMessage_->rwResponse ().rwHeaders ().acceptEncoding = Request::kDecodedContentEncodings;
+            }
             AnswerRejectedRequest_ (e); // its body is left unread, so the connection closes
             return eClose;
         }

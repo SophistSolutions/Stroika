@@ -126,6 +126,17 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
+         *  \brief the Content-Encodings GetBodyStream () decodes: deflate, gzip and zstd, each where its Compression::XXX::kSupported
+         *
+         *  "identity" - no coding - is not listed, but is always accepted. A 415 answered for a coding not decoded lists these in its
+         *  Accept-Encoding header (RFC 9110, section 15.5.16).
+         *
+         *  \pre Debug::AppearsDuringMainLifetime () - a ContentEncodings is not constexpr, so this is made during static initialization
+         */
+        static const IO::Network::HTTP::ContentEncodings kDecodedContentEncodings;
+
+    public:
+        /**
          *  \brief the body's bytes as sent: bounded as GetBodyStream () is, but with any Content-Encoding NOT decoded
          *
          *  \pre As for GetBodyStream ()
