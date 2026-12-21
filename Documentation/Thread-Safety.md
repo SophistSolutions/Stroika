@@ -180,6 +180,11 @@ Synchronized.h has tables for choosing among its kinds, and for reading then wri
   lock waits for that thread under the lock.
 - **Re-check after re-locking**: never write back a copy taken before the lock was released - look it up again. A timer
   removed while its callback ran came back that way.
+- **Locks are not fair.** No standard mutex - nor a `Synchronized` built on one - gives the lock to the thread that has
+  waited longest: a thread that releases it and at once takes it again wins nearly every time, as the waiting thread must
+  first be woken. So a loop that does nothing but call a locked method can keep another thread out for minutes. Pace such a
+  loop, as a real poller is paced - a brief sleep between calls. A test reading a database in such a loop, while another
+  thread added to it, ran for an hour on a CI runner.
 - **A recursive mutex only where re-entry is by design.** Code re-entered while it holds its lock may find its own state
   half-changed, so prefer a plain mutex: lock at the public entry points, and call unlocked helpers inside. Use a
   recursive one where the locked code calls back into itself by design, and say why beside it - e.g. the
