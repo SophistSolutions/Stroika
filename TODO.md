@@ -22,8 +22,10 @@ Generally will track stuff here between releases
        - third-party components: every run built every component until the cache worked. It does now (2026-12-21): Ubuntu
          26.04's run at e06d5df456, with nothing under ThirdPartyComponents/ changed since its previous run, took its whole
          third-party stage in 19 minutes for 29 configurations - every component "Already installed!" from Conan's cache;
-       - Linux builds with Unix Makefiles, not ninja.
-     Next: ninja against Unix Makefiles on Linux (being measured), and time one platform alone.
+       - Linux builds with Unix Makefiles, not ninja - which measured no faster (2026-12-21: one g++ Release configuration,
+         its four passes at -j4, two rounds each - make 2403 and 2387 s, ninja 2255 and 2397 s).
+       - several runs at once oversubscribe medusa (2026-12-21: four runs plus agents, load 49-62 on 32 cores).
+     Next: time one platform alone, with the cache warm, to see what remains.
 
 ## Watching
 
