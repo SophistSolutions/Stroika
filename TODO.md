@@ -11,9 +11,6 @@ Generally will track stuff here between releases
 - Document, or reconsider, the practice of #including Stroika/Foundation/StroikaPreComp.h (or
   Frameworks/StroikaPreComp.h) in every .cpp and .h file.
 
-- **plato: finish its Remote-SSH client setup, as `lewis`** (2026-09-19): what is left - test from plato - is in the
-  shared notes' ssh-cleanup checklist.
-
 - **Consider dropping ThirdPartyComponents/Origs-Cache, once Conan's cache is vetted** (LGP 2026-11-20): with every
   component through Conan, Conan keeps the archives it builds from, so the per-tree Origs-Cache, written into the source
   tree, may go.
@@ -26,20 +23,14 @@ Generally will track stuff here between releases
    - **Release regression runs take 1.2-1.9x as long as 3.0d25's** (LGP 2026-12-18: fix if it comes before the release; not
      worth delaying it): Ubuntu 22.04 277 -> 461 min, 24.04 638 -> 920, 26.04 647 -> 979, Windows MSYS VS2k26 287 -> 543 (the
      12/17-20 runs, most of them overlapping others on medusa). The CMake build and Conan were to make them faster; from the
-     logs (2026-12-20):
+     logs (2026-12-20/21):
        - the tests: a configuration runs 1073 tests in 61 programs, where 3.0d25 ran about 610 in 57; CI's jobs run them in
          1.5-1.9x the time;
-       - third-party components: only the macOS run took any from Conan's cache (4 of 12) - every other run built every
-         component of every configuration. Linux's containers started with an empty cache until 1ec02982c3 (12/19; a
-         volume per test since), and the files in every component's recipe revision changed three times (e5aefc0d99 12/11,
-         e6052e0b38 12/19, b6d472349e 12/20), each change rebuilding every component - the Windows images' previous runs
-         (12/02-12/08) came before the first. Reuse can only be per configuration (the configuration is a package option),
-         and a fresh Conan build of them takes about 1.3x make's (CI, Linux 9 -> 12 min);
-       - Build/Scripts/RegressionTests builds all configurations in four passes (libraries, tools, tests, samples), so
-         they never overlap - one `make all` per configuration would let them;
+       - third-party components: every run built every component until the cache worked. It does now (2026-12-21): Ubuntu
+         26.04's run at e06d5df456, with nothing under ThirdPartyComponents/ changed since its previous run, took its whole
+         third-party stage in 19 minutes for 29 configurations - every component "Already installed!" from Conan's cache;
        - Linux builds with Unix Makefiles, not ninja.
-     Next: run a platform twice with no change under ThirdPartyComponents/ between (none since b6d472349e) - the second
-     should take every component from the cache - and time one platform alone.
+     Next: ninja against Unix Makefiles on Linux (being measured), and time one platform alone.
    - **Keep a release's CI sample apps and logs past GitHub's 90 days** (#1236; LGP 2026-12-18: decide, for 3.0d26 or
      3.0d27): a v3-Release push's artifacts expire 90 days after it (16018179ae). Options: a CI job copying them into a
      draft GitHub Release named from STROIKA_VERSION (written, not committed: drafts would pile up, 4-14 GB each; the job
