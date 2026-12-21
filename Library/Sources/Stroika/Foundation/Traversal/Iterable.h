@@ -200,6 +200,18 @@ namespace Stroika::Foundation::Traversal {
      *      We choose explicitly not to implement
      *          o   ToList/ToArray, no need because we have As<>, plus no List/Array classes (exactly).
      *
+     *  *Design Note* - lazy or eager:
+     *      A function returning an Iterable (Where, Map, Distinct, Skip, Take, Slice, OrderBy, Top (n), ...) MAY be lazy: whether it
+     *      reads this Iterable at the call, or only as its result is iterated, is unspecified - it may differ between them, and
+     *      change between releases. So:
+     *          o   a function it is given (a predicate, a mapper) may run at the call, or as the result is iterated - and again on
+     *              each iteration of the result: give it no side effects, and do not rely on when, or how often, it runs;
+     *          o   whether the result sees changes made to this Iterable after the call is unspecified too.
+     *      The Where and Map overloads that fill a RESULT_CONTAINER, and the functions returning one value (Reduce, Sum, Min,
+     *      Top (), ...), read all of this Iterable before they return.
+     *
+     *      Iterable is also the basis of generators: CreateGenerator makes one from a function returning each element in turn.
+     *
      *  \note   \em Thread-Safety   <a href="Thread-Safety.md#C++-Standard-Thread-Safety">C++-Standard-Thread-Safety</a>
      *
      */
@@ -729,9 +741,9 @@ namespace Stroika::Foundation::Traversal {
          *  @aliases AllThat, AllOf
          *
          *  This returns either an Iterable<T>, or a concrete container (provided template argument). If returning
-         *  just an Iterable<T>, then the result is lazy evaluated. If a concrete container is provided, its fully constructed
-         *  when Where returns - the elements added to it in this one's iteration order, so a container that keeps the order its
-         *  elements were added in (a Sequence, a SequencedMapping) keeps this one's.
+         *  just an Iterable<T>, the result may be lazy (see Iterable's 'lazy or eager' design note). If a concrete container is
+         *  provided, it is fully constructed when Where returns - the elements added to it in this one's iteration order, so a
+         *  container that keeps the order its elements were added in (a Sequence, a SequencedMapping) keeps this one's.
          *
          *  \par Example Usage
          *      \code
@@ -765,6 +777,8 @@ namespace Stroika::Foundation::Traversal {
          *
          *  This returns an Iterable<T> that contains just the subset of the items which are distinct (equality comparer)
          *
+         *  \note It compares each element with those kept so far, so its time grows with the square of the number of elements.
+         *
          *  \par Example Usage
          *      \code
          *          Iterable<int> c { 1, 2, 2, 5, 9, 4, 5, 6 };
@@ -796,8 +810,8 @@ namespace Stroika::Foundation::Traversal {
          * 
          *  \note   Prior to Stroika v2.1.10, this was called Select ()
          * 
-         *  \note - The overloads returning Iterable<RESULT> do NOT IMMEDIATELY traverse its argument, but uses @see CreateGenerator - to create a new iterable that dynamically pulls
-         *          from 'this' Iterable<>'.
+         *  \note - The overloads returning Iterable<RESULT> may be lazy: they may traverse this Iterable only as the result is
+         *          iterated (see Iterable's 'lazy or eager' design note).
          * 
          *          The overloads returning RESULT_CONTAINER DO however immediately construct RESULT_CONTAINER, and fill it in the the result
          *          of traversal before Map () returns - added in this one's iteration order, as Where's.
