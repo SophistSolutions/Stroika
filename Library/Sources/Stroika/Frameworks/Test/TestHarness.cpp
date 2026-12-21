@@ -8,6 +8,7 @@
 #if qStroika_Platform_POSIX
 #include <signal.h>
 #include <sys/resource.h>
+#include <unistd.h>
 #endif
 
 #include "Stroika/Foundation/Characters/CodePage.h"
@@ -15,6 +16,7 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Common.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
+#include "Stroika/Foundation/Debug/BackTrace.h"
 #include "Stroika/Foundation/Debug/Debugger.h"
 #include "Stroika/Foundation/Debug/Fatal.h"
 #include "Stroika/Foundation/Debug/Trace.h"
@@ -112,6 +114,45 @@ namespace {
         FailTest_ ();
 #endif
     }
+#if qStroika_Platform_POSIX
+    /*
+     *  Tests/Scripts/RunTest stops a test still running at its time limit with SIGTERM. This says where the test was - the
+     *  googletest test it was running, and the stack of the thread the signal interrupted (usually the main thread, which runs
+     *  the tests) - then ends the test by abort (), as a failure does: so a core file, where the environment allows one, shows
+     *  every thread. SIGTERM's own default action writes none.
+     *
+     *  Like FatalSignalHandler_, it is not async-signal-safe - googletest takes a lock to name the running test, and the
+     *  backtrace allocates memory - which is accepted for a process about to die: should either deadlock, RunTest's SIGKILL, 30
+     *  seconds later, ends the test. It writes with write (), not cerr: with glibc, once anything has been written to wcerr,
+     *  cerr writes nothing (as of glibc 2.43). It prints no "FAILED: " line, as RunTest reports the failure - the time limit -
+     *  itself.
+     */
+    void TimeLimitSignalHandler_ (Execution::SignalID signal) noexcept
+    {
+        auto writeToStderr = [] (string_view text) {
+            while (not text.empty ()) {
+                ssize_t written = ::write (STDERR_FILENO, text.data (), text.size ());
+                if (written <= 0) {
+                    return; // nowhere to say it
+                }
+                text.remove_prefix (static_cast<size_t> (written)); // a write to a pipe may take only part of it
+            }
+        };
+        string where = "outside any test";
+#if qStroika_HasComponent_googletest
+        if (const ::testing::TestInfo* test = ::testing::UnitTest::GetInstance ()->current_test_info ()) {
+            where = "in test "s + test->test_suite_name () + "." + test->name ();
+        }
+#endif
+        string stopped = Execution::SignalToName (signal).AsNarrowSDKString () + ": stopped " + where + " - the stack of the thread it interrupted:";
+        writeToStderr (stopped + "\n"); // first, in case the backtrace never returns
+        wstring stackTrace = Debug::BackTrace::Capture (Debug::BackTrace::Options{.fIncludeSourceLines = true});
+        writeToStderr (Characters::String{stackTrace}.AsNarrowSDKString (Characters::eIgnoreErrors));
+        DbgTrace ("{}\n{}"_f, stopped, stackTrace);
+        Debug::DropIntoDebuggerIfPresent ();
+        FailTest_ ();
+    }
+#endif
 }
 
 vector<string> Test::Setup ([[maybe_unused]] int argc, [[maybe_unused]] const char* argv[])
@@ -124,6 +165,7 @@ vector<string> Test::Setup ([[maybe_unused]] int argc, [[maybe_unused]] const ch
     using namespace Execution;
     SignalHandlerRegistry::sThe.SetStandardCrashHandlerSignals (SignalHandler{FatalSignalHandler_, SignalHandler::eInSignalHandler});
 #if qStroika_Platform_POSIX
+    SignalHandlerRegistry::sThe.SetSignalHandlers (SIGTERM, SignalHandler{TimeLimitSignalHandler_, SignalHandler::eInSignalHandler});
     SignalHandlerRegistry::InstallAlternateSignalStack (); // so a stack overflow in a test (on its main thread) still reports
 #endif
 #if qStroika_Platform_POSIX

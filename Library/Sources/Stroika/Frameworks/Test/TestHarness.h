@@ -105,8 +105,12 @@ namespace Stroika::Frameworks::Test {
      *          file, where the environment allows one, shows the failure. On Windows it ends with _Exit (1): a Debug build's
      *          abort () would stop an unattended run with a dialog.
      *      o   Either way nothing runs after a failure - no static destructors, on a broken state.
+     *  On POSIX Setup also handles SIGTERM, which Tests/Scripts/RunTest sends a test still running at its time limit: it prints
+     *  the googletest test running and the stack of the thread the signal interrupted, then ends the test with abort (), as a
+     *  failure does - so the log says where the test hung.
      *  Each is an ordinary hook (Debug::SetAssertionHandler, Debug::RegisterDefaultFatalErrorHandlers,
-     *  SignalHandlerRegistry::SetStandardCrashHandlerSignals), so a test can install its own after Setup.
+     *  SignalHandlerRegistry::SetStandardCrashHandlerSignals, SignalHandlerRegistry::SetSignalHandlers), so a test can install its
+     *  own after Setup.
      *
      *  Setup also makes googletest's death tests run in its "threadsafe" style (a --gtest_death_test_style on the command line
      *  still wins), and on POSIX a death test's child - which dies on purpose - writes no core file.

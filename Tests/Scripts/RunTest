@@ -21,9 +21,10 @@
 #		PREFIX_					indentation leader for the report lines
 #		RunPrefix				per-configuration command prefix for the test (from the configuration file)
 #		StroikaTestTimeLimit	the seconds the test may run (default 1800; 0 means no limit). A test still running then
-#								fails: it is sent SIGABRT, which leaves a core file showing where it hung, where one is
-#								kept (a sanitizer build keeps none), then SIGKILL if it is still running 30 seconds later
-#								(on Windows, a native test is simply terminated). On REMOTE the limit is enforced there -
+#								fails: it is sent SIGTERM, on which the test harness prints the test running and its
+#								stack, then aborts - leaving a core file showing where it hung, where one is kept (a
+#								sanitizer build keeps none) - then SIGKILL if it is still running 30 seconds later (on
+#								Windows, a native test is simply terminated). On REMOTE the limit is enforced there -
 #								inside the container, with REMOTE_DOCKER_IMAGE - so the test really stops. It takes a
 #								timeout command (coreutils'), which REMOTE is assumed to have; where this machine has none
 #								(macOS), a local test has no limit of its own, only ctest's later TIMEOUT
@@ -90,7 +91,7 @@ fi
 TIME_LIMIT_=${StroikaTestTimeLimit:-1800}
 TIMEOUT_=
 if [ "$TIME_LIMIT_" -gt 0 ] ; then
-	TIMEOUT_="timeout --foreground -s ABRT -k 30 $TIME_LIMIT_ env"
+	TIMEOUT_="timeout --foreground -s TERM -k 30 $TIME_LIMIT_ env"
 fi
 
 report_ () {
@@ -193,8 +194,8 @@ echo "$OUTPUT_" | sed -e "s/^/${PREFIX_}      /" | tr -d "\r"
 TIMED_OUT_=
 if [ -n "$TIMEOUT_" ] && [ $SECONDS -ge "$TIME_LIMIT_" ] ; then
 	case $RESULT_ in
-		124) TIMED_OUT_="SIGABRT" ;;
-		137) TIMED_OUT_="SIGABRT, then SIGKILL 30 seconds later" ;;
+		124) TIMED_OUT_="SIGTERM" ;;
+		137) TIMED_OUT_="SIGTERM, then SIGKILL 30 seconds later" ;;
 	esac
 fi
 # Reported even after failures the test reported itself: they do not say why it never finished.
