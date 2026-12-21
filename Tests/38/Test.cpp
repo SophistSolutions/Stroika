@@ -2111,6 +2111,9 @@ namespace {
                 uintmax_t now = p.GetSpaceConsumed ();
                 EXPECT_GE (now, last); // only adding: never less
                 last = now;
+                // a pause, so the adder can take the database's lock: a mutex is not fair, and a reader that takes it again at
+                // once can keep the adder waiting for many minutes
+                Execution::Sleep (1ms);
             }
             adder.Join ();
             EXPECT_GE (p.GetSpaceConsumed (), last);
