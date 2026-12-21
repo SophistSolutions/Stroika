@@ -712,7 +712,7 @@ namespace Stroika::Foundation::DataExchange {
                                                                                                             const VariantValue& d,
                                                                                                             LogHistogram* intoObjOfTypeT) -> void {
             RequireNotNull (intoObjOfTypeT);
-            State s;
+            State s{};
             toState (mapper, d, &s);
             optional<size_t> bucketCount = s.fOptions.GetBucketCount ();
             if (not bucketCount) [[unlikely]] {
