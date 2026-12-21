@@ -159,20 +159,20 @@ namespace Stroika::Foundation::Math::Optimization::DownhillSimplexMinimization {
                     FLOAT_TYPE         cscore = f (xc.GetItems ());
                     if (cscore < res[res.size () - 1].fScore) {
                         res[res.size () - 1] = PartialResultType_{xc.GetItems (), cscore};
+                        continue;
                     }
-                    continue;
                 }
 
-                // Reduction
+                // Reduction (shrink every point toward the best one) - only when contraction found no better point
                 {
                     Vector<FLOAT_TYPE>         x1 = res[0].fResults;
                     vector<PartialResultType_> nres;
                     for (const PartialResultType_& tup : res) {
                         Vector<FLOAT_TYPE> redx  = x1 + sigma * (Vector<FLOAT_TYPE>{tup.fResults} - x1);
                         FLOAT_TYPE         score = f (redx.GetItems ());
-                        res.push_back (PartialResultType_{redx.GetItems (), score});
+                        nres.push_back (PartialResultType_{redx.GetItems (), score});
                     }
-                    res = nres;
+                    res = move (nres);
                 }
             }
             AssertNotReached ();

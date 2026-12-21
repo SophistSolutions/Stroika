@@ -726,6 +726,30 @@ namespace {
         }
     }
 }
+
+namespace {
+    /*
+     *  The six-hump camel function, from (0, 3): once, Nelder-Mead's contraction step finds no better point, and only its
+     *  reduction step (shrinking the simplex toward its best point) lets the search go on - to a global minimum,
+     *  f (0.0898420, -0.7126564) = -1.0316285 (https://www.sfu.ca/~ssurjano/camel6.html).
+     *
+     *  COMPARE TEST WITH fchollet's nelder_mead.py: [0.08972458685532583, -0.7126430258919694], -1.0316283998362747
+     */
+    GTEST_TEST (Foundation_Math, Optimization_DownhillSimplexMinimization_Reduction_)
+    {
+        using namespace Math::Optimization;
+        using Containers::Sequence;
+        DownhillSimplexMinimization::TargetFunction<double> f = [] (const Sequence<double>& v) {
+            double x = v[0];
+            double y = v[1];
+            return (4 - 2.1 * x * x + x * x * x * x / 3) * x * x + x * y + (-4 + 4 * y * y) * y * y;
+        };
+        DownhillSimplexMinimization::Results<double> result = DownhillSimplexMinimization::Run (f, {0, 3});
+        EXPECT_NEAR (result.fOptimizedParameters[0], 0.0898420, 1e-3);
+        EXPECT_NEAR (result.fOptimizedParameters[1], -0.7126564, 1e-3);
+        EXPECT_NEAR (result.fScore, -1.0316285, 1e-5);
+    }
+}
 #endif
 
 int main (int argc, const char* argv[])
