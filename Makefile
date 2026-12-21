@@ -146,9 +146,9 @@ $(BUILD_TARGETS_):	$(StroikaIntermediateFilesRoot)PREREQUISITE_TOOLS_CHECKED_COM
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Building Stroika $@ {$(CONFIGURATION)}:"
 	@# and its preset written if missing (the configuration applied by Stroika before v3.0d26, whose ApplyConfiguration wrote none)
 	@grep -qF '"name": "$(CONFIGURATION)"' $(StroikaSourceRoot)CMakeUserPresets.json 2>/dev/null || $(MAKE) --no-print-directory apply-configuration
-	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --preset $(CONFIGURATION) --log-level=NOTICE
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && $(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --preset $(CONFIGURATION) --log-level=NOTICE
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "CMake generator: $$(sed -n 's/^CMAKE_GENERATOR:INTERNAL=//p' $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/CMakeCache.txt 2>/dev/null) (configure's --cmake-generator)"
-	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION) $(if $(filter-out all,$@),--target $@)
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && $(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION) $(if $(filter-out all,$@),--target $@)
 ifeq (${ECHO_TIMESTAMPS},1)
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "$(call FUNCTION_CAPITALIZE_WORD,$@)-Done: `date +%T`"
 endif
@@ -179,9 +179,9 @@ skel-test:	libraries
 	@$(StroikaSourceRoot)Build/Scripts/Skel --appRoot "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/SkelApp" --stroikaSource none > /dev/null
 	@MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1)) $(StroikaSourceRoot)Build/Scripts/ApplyConfiguration --application-root "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/SkelApp" $(CONFIGURATION)
 	@$(StroikaFindCMake) && $(StroikaFindJobs) && $(if $(PREFIX),$(StroikaFindPrefix) &&) cd "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/SkelApp" && $(StroikaCDResolvingSymbolicLinks) &&\
-		env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --preset $(CONFIGURATION) --log-level=NOTICE\
+		$(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --preset $(CONFIGURATION) --log-level=NOTICE\
 			$(if $(PREFIX),"-DCMAKE_TOOLCHAIN_FILE=$$prefix_/lib/cmake/Stroika/Toolchain.cmake" "-DCMAKE_PREFIX_PATH=$$prefix_") &&\
-		env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
+		$(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
 ifneq ($(CrossCompiling),true)
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Running $(SkelTestProgram_)"
 	@"$(SkelTestProgram_)"

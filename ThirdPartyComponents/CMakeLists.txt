@@ -167,6 +167,11 @@ set (LOG_DIRECTORY [==[${logDirectory_}]==])\n\
 set (STAMP [==[${binaryDir_}/conan-stamp]==])\n\
 include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
 ")
+    # the log as the COMMENT shows it: its path relative to the source root unless it is outside it
+    file (RELATIVE_PATH logShown_ "${CMAKE_CURRENT_SOURCE_DIR}/.." "${logDirectory_}/BuildRecipeLog.txt")
+    if (logShown_ MATCHES "^[.][.]")
+        set (logShown_ "${logDirectory_}/BuildRecipeLog.txt")
+    endif ()
     # run again when one it depends on was: its package is then another. Not in the terminal (USES_TERMINAL), which would
     # run one at a time with everything else in it: its output is in a log, and the build shows where as it starts
     add_custom_command (OUTPUT "${binaryDir_}/conan-stamp"
@@ -175,7 +180,7 @@ include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
                 "${CMAKE_CURRENT_SOURCE_DIR}/RemoveFiles.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/conanfile.py"
                 "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py" "${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake"
                 "${CMAKE_TOOLCHAIN_FILE}" "${configurationDir_}/Stroika-Configuration.cmake"
-        COMMENT "${this_PACKAGE} ${this_VERSION}: from Conan's cache, or built (log: ${logDirectory_}/BuildRecipeLog.txt)"
+        COMMENT "${this_PACKAGE} ${this_VERSION}: from Conan's cache, or built (log: ${logShown_})"
         VERBATIM
     )
     add_custom_target (${directory} ALL DEPENDS "${binaryDir_}/conan-stamp")

@@ -148,11 +148,19 @@ StroikaFindCMake = cmake_="$$($(StroikaSourceRoot)Build/Scripts/GetConfiguration
 #     @$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && "$$cmake_" --preset $(CONFIGURATION)
 StroikaCDResolvingSymbolicLinks = cd "$$(pwd -P)"
 
+# The environment cmake runs in (as `$(StroikaCMakeEnv) cmake ...`): MFLAGS removed, and MAKEFLAGS - this make's, see
+# StroikaFindJobs below - replaced by --no-print-directory. With the Unix Makefiles generator cmake's build runs make, which
+# runs make again, each printing "Entering directory" and "Leaving directory" with the build's absolute path: thousands of
+# lines in a regression run's log, which otherwise keeps its paths relative to the source root. Only make reads MAKEFLAGS (a
+# recursive make passes it on, and cmake's own runs of make, in the third-party components' build too, get it from the
+# environment), so the Ninja and Visual Studio generators are unaffected, as an argument after cmake --build's -- would not be.
+StroikaCMakeEnv = env -u MFLAGS MAKEFLAGS=--no-print-directory
+
 # And jobs_ to the jobs make was given (-jN), for cmake's build - a build of its own, given them as
 # CMAKE_BUILD_PARALLEL_LEVEL, which the third-party components' build takes too (Stroika's CMakeLists.txt) - so not
 # given this make's MAKEFLAGS: its jobserver, its -s and -k. A -j with no count - as macOS's GNU make 3.81 passes on any
 # -jN - is CMAKE_BUILD_PARALLEL_LEVEL's jobs, if that is set, else one per processor -
-#     @$(StroikaFindCMake) && $(StroikaFindJobs) && env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
+#     @$(StroikaFindCMake) && $(StroikaFindJobs) && $(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
 StroikaFindJobs = jobs_="$$(echo " $$MAKEFLAGS" | sed -n 's/.* -j\([0-9][0-9]*\).*/\1/p')" &&\
 	if [ -z "$$jobs_" ] && echo " $$MAKEFLAGS " | grep -q -e ' -j '; then jobs_="$${CMAKE_BUILD_PARALLEL_LEVEL:-$$(getconf _NPROCESSORS_ONLN)}"; fi
 

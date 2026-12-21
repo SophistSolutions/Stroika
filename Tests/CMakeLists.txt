@@ -49,6 +49,11 @@ foreach (n_ IN LISTS tests_)
     if (NOT STROIKA_FEATURE_GoogleTest STREQUAL "no")
         target_link_libraries (Test${n_} PRIVATE GTest::gtest_main)
     endif ()
+    # __FILE__ - what googletest prints for a failure or a skip - relative to the source root (Tests/50/Test.cpp:860), as the
+    # regression runs' logs keep every path: short, and the same wherever the tree is. Only the macro: the debug information keeps
+    # its absolute paths, which a debugger finds the sources by. g++ (11 and up) and clang (15 and up) take the option; MSVC has
+    # no documented equivalent (as of 19.51), and its regression runs' trees are at short paths already.
+    target_compile_options (Test${n_} PRIVATE "$<$<CXX_COMPILER_ID:GNU,Clang,AppleClang>:-fmacro-prefix-map=${sourceRoot_}/=>")
     StroikaCopyFilesToExeDir (Test${n_})
     add_test (NAME Test${n_} COMMAND "${STROIKA_BASH}" "${CMAKE_CURRENT_SOURCE_DIR}/Scripts/RunTest" ${n_} $<TARGET_FILE:Test${n_}> --gtest_brief)
     # and one at a time, even under ctest -j, as make run-tests runs them: run together, some upset each other

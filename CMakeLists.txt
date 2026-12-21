@@ -69,6 +69,11 @@ if (STROIKA_BUILD_THIRD_PARTY_COMPONENTS)
             set (buildArgs_ --config Debug --parallel)
         endif ()
     endif ()
+    if (CMAKE_GENERATOR MATCHES "Makefiles$")
+        # make's "Entering directory" and "Leaving directory" lines - with the build's absolute path - are left out of the log
+        # (the top Makefile's StroikaCMakeEnv does so for the build: a configure run by it does not pass that on to this make)
+        set (buildArgs_ -- --no-print-directory)
+    endif ()
     execute_process (COMMAND "${CMAKE_COMMAND}" --build "${thirdPartyDir_}" ${buildArgs_} COMMAND_ERROR_IS_FATAL ANY)
     set (thirdPartySources_ "${CMAKE_SOURCE_DIR}/ThirdPartyComponents")
     file (GLOB recipes_ "${thirdPartySources_}/*.cmake" "${thirdPartySources_}/*.py" "${thirdPartySources_}/*/*.cmake" "${thirdPartySources_}/CMakeLists.txt"

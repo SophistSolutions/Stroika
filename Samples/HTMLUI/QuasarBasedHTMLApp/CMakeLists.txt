@@ -48,13 +48,18 @@ set (sourceListFile_ "${CMAKE_CURRENT_BINARY_DIR}/web-app-sources.txt")
 file (CONFIGURE OUTPUT "${sourceListFile_}" CONTENT "${sourceList_}\n" @ONLY)
 set (workDir_ "${CMAKE_BINARY_DIR}/HTMLUI-html")
 set (stamp_ "${CMAKE_CURRENT_BINARY_DIR}/web-app.stamp")
+# the logs' directory as the COMMENT shows it: relative to the source root unless it is outside it
+file (RELATIVE_PATH workDirShown_ "${CMAKE_SOURCE_DIR}" "${workDir_}")
+if (workDirShown_ MATCHES "^[.][.]")
+    set (workDirShown_ "${workDir_}")
+endif ()
 add_custom_command (
     OUTPUT "${stamp_}"
     COMMAND "${CMAKE_COMMAND}" "-DSOURCE_DIR=${CMAKE_CURRENT_SOURCE_DIR}" "-DWORK_DIR=${workDir_}" "-DHTML_DIR=${html_}"
             "-DNPM=${STROIKA_NPM}" "-DNODE=${STROIKA_NODE}" -P "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
     COMMAND "${CMAKE_COMMAND}" -E touch "${stamp_}"
     DEPENDS ${sources_} ${topFiles_} "${sourceListFile_}" "${CMAKE_CURRENT_SOURCE_DIR}/BuildWebApp.cmake"
-    COMMENT "Building HTMLUI's web app - npm i, npm run typecheck, npm run build (logs in ${workDir_})"
+    COMMENT "Building HTMLUI's web app - npm i, npm run typecheck, npm run build (logs in ${workDirShown_})"
     VERBATIM
 )
 add_custom_target (HTMLUI-html ALL DEPENDS "${stamp_}")
