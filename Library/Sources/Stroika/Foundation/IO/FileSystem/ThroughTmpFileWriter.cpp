@@ -109,12 +109,13 @@ void ThroughTmpFileWriter::Commit ()
                         else {
                             DWORD lastError = ::GetLastError ();
                             Assert (lastError != 0);
-                            if (lastError != ERROR_SHARING_VIOLATION) {
+                            // the same two errors that started the retrying - anything else is not a file held by someone else
+                            if (lastError != ERROR_SHARING_VIOLATION and lastError != ERROR_ACCESS_DENIED) {
                                 Execution::ThrowSystemErrNo (lastError);
                             }
                         }
                         nRetries++;
-                    } while (until < Time::GetTickCount ());
+                    } while (Time::GetTickCount () < until); // when the time is up, rethrow the original error (below)
                 }
                 ReThrow ();
             };

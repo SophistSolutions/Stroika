@@ -13,6 +13,8 @@
 #elif qStroika_Platform_Windows
 #include <fcntl.h>
 #include <io.h>
+
+#include <thread>
 #endif
 
 #include "Stroika/Foundation/Characters/ToString.h"
@@ -622,6 +624,46 @@ namespace {
         }
         EXPECT_EQ (distance (filesystem::directory_iterator{folder}, filesystem::directory_iterator{}), 1); // no temporary file left
     }
+
+#if qStroika_Platform_Windows
+    /*
+     *  Commit retries, for fRetryOnSharingViolationFor, while another process (e.g. a virus scanner) holds the real file open
+     *  without sharing it for delete, so the rename onto it fails: here a thread lets go of it after a short while.
+     */
+    GTEST_TEST (Foundation_IO_FileSystem, ThroughTmpFileWriter_CommitRetriesWhileTheRealFileIsHeldOpen_)
+    {
+        Debug::TraceContextBumper ctx{"ThroughTmpFileWriter_CommitRetriesWhileTheRealFileIsHeldOpen_"};
+        filesystem::path          folder = WellKnownLocations::GetTemporary () / "Stroika-FileSystemTest-ThroughTmpFileWriter-Held";
+        filesystem::remove_all (folder);
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            error_code ec;
+            filesystem::remove_all (folder, ec);
+        });
+
+        filesystem::path realFile = folder / "a.b.json";
+        {
+            ThroughTmpFileWriter tmpFile{realFile};
+            FileOutputStream::New (tmpFile.GetFilePath ()).Write (Memory::BLOB::FromRaw (string{"first"}));
+            tmpFile.Commit ();
+        }
+
+        // read and write sharing, but no FILE_SHARE_DELETE: replacing the file fails until this handle is closed
+        HANDLE hold = ::CreateFileW (realFile.c_str (), GENERIC_READ, FILE_SHARE_READ | FILE_SHARE_WRITE, nullptr, OPEN_EXISTING,
+                                     FILE_ATTRIBUTE_NORMAL, nullptr);
+        ASSERT_NE (hold, INVALID_HANDLE_VALUE);
+        thread                  releaser{[&] () {
+            this_thread::sleep_for (300ms);
+            ::CloseHandle (hold);
+        }};
+        [[maybe_unused]] auto&& joinReleaser = Execution::Finally ([&] () noexcept { releaser.join (); });
+
+        ThroughTmpFileWriter tmpFile{realFile};
+        FileOutputStream::New (tmpFile.GetFilePath ()).Write (Memory::BLOB::FromRaw (string{"second"}));
+        tmpFile.fRetryOnSharingViolationFor = 10s; // far longer than the hold, so a slow machine still passes
+        tmpFile.Commit ();
+        EXPECT_EQ (FileInputStream::New (realFile).ReadAll ().As<string> (), "second");
+    }
+#endif
 
     /*
      *  ThroughTmpFileWriter throws where it cannot create its temporary file.
