@@ -616,6 +616,10 @@ namespace Stroika::Foundation::Traversal {
     Iterable<T> Iterable<T>::Distinct (EQUALS_COMPARER&& equalsComparer) const
     {
         vector<T> tmp; // Simplistic/stupid/weak implementation
+        // @todo This fast path never runs: is_invocable_v<less<T>> asks whether less<T> can be called with no arguments - never
+        // true - so Distinct is always O(N^2). Correcting the test would also change the result's order: a std::set sorts it,
+        // where the loop below keeps the order elements are first seen. Better: keep that loop, with a std::set of the elements
+        // seen so far as its filter (N log N).
         if constexpr (same_as<equal_to<T>, EQUALS_COMPARER> and is_invocable_v<less<T>>) {
             set<T> t1{begin (), end ()};
             tmp = vector<T>{t1.begin (), t1.end ()};
@@ -643,6 +647,8 @@ namespace Stroika::Foundation::Traversal {
     {
         RequireNotNull (extractElt);
         vector<RESULT> tmp; // Simplistic/stupid/weak implementation
+        // @todo As in Distinct ()/1, this path never runs - and if it did, it would not compile (std::set has no add); it also
+        // tests equal_to<T> and less<T> where it means RESULT.
         if constexpr (same_as<equal_to<T>, EQUALS_COMPARER> and is_invocable_v<less<T>>) {
             set<RESULT> t1;
             for (const T& i : *this) {

@@ -29,34 +29,6 @@
  *  \file
  *
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
- *
- *  TODO:
- *      @todo   For methods similar to Iterable<T>::Where() (did for where),
- *              consider a TEMPLATED PARAMETER for the resulting Container type, so you can create a "Set" or whatever by doing
- *              Where... But tricky to uniformly add to different container types. Maybe only ones you can say add, or the adder is
- *              a template paraM?
- *              Eg. Distinct, Take, Skip (maybe those sense logically to be transform operations - so maybe OK now doing others but review
- *              each to see where it makes sense).
- *
- *      @todo   SUBCLASSES of Iterable<> need to overload/replace several of these functions taking
- *              into account (by default) their comparers... Eg. Set<> should overload Distinct to do nothing by
- *              default.
- *
- *      @todo   max should take lambda that folds in the select,
- *              and Distinct and take lambda
- *
- *      @todo   Document (which -not all) Linq-like functions only pull as needed from the
- *              original source, and which force a pull (like where doesn't but max does).
- *
- *      @todo   Consider having Linq-like functions do DELAYED EVALUATION, so the computation only
- *              happens when you iterate. Maybe to some degree this already happens, but could do
- *              more (as MSFT does).
- *
- *      @todo   Ordering of parameters to SetEquals() etc templates? Type deduction versus
- *              default parameter?
- *
- *      @todo   REDO DOCS FOR ITERABLE - SO CLEAR ITS ALSO THE BASIS OF "GENERATORS". IT COULD  BE RENAMED
- *              GENERATOR (though don't)
  */
 
 namespace Stroika::Foundation::Characters {
@@ -461,7 +433,7 @@ namespace Stroika::Foundation::Traversal {
          *  \em Performance:
          *      This algorithm is O(N) * O(M) where N and M are the length of the two respective iterables.
          *
-         *  \note \todo - consider alternative implementation where we accumulate into std::set<>. 
+         *  \note \todo - consider alternative implementation where we accumulate into std::set<>.
          *                Assume without loss of generality that N is the smaller side (can be determined in O(M)).
          *                Accumulate into set would take N*log (N).
          *                Then we would iterate over M (O(M)), and each time check log(N)). So time would be sum of
@@ -798,9 +770,6 @@ namespace Stroika::Foundation::Traversal {
          *          Iterable<int> c { 1, 2, 2, 5, 9, 4, 5, 6 };
          *          EXPECT_TRUE (c.Distinct ().SetEquals (Iterable<int> { 1, 2, 4, 5, 6, 9 }));
          *      \endcode
-         *
-         *  @todo need overloads taking lambda that projects
-         *  @todo for now use builtin stl set to accumulate, but need flexibility on where compare and maybe also redo with hash?
          */
         template <Common::IPotentiallyComparer<T> EQUALS_COMPARER = equal_to<T>>
         nonvirtual Iterable<T> Distinct (EQUALS_COMPARER&& equalsComparer = EQUALS_COMPARER{}) const;
@@ -1429,7 +1398,6 @@ namespace Stroika::Foundation::Traversal {
          *  \note   returns nullopt if empty list
          *
          *  \note Should be of type IInOrderComparer, but not required - for convenience of use (so can be used with any lambda functor)
-         *  \todo probably TIGHTEN THIS - and require ITotallyOrdering.... - so can use either less compare or strong compare function.
          */
         template <constructible_from<T> RESULT_TYPE = T, Common::IPotentiallyComparer<RESULT_TYPE> INORDER_COMPARE_FUNCTION = less<RESULT_TYPE>>
         nonvirtual optional<RESULT_TYPE> Median (const INORDER_COMPARE_FUNCTION& compare = {}) const;
@@ -1838,9 +1806,8 @@ namespace Stroika::Foundation::Traversal {
     };
 
 #if !qCompilerAndStdLib_constructible_Buggy
-    // see Satisfies Concepts
-    //      @todo would be nice to include these tests generically as part of template declaration, but cannot figure out how
-    //      to get that working (probably due to when incomplete types evaluated) --LGP 2024-08-21
+    // see Satisfies Concepts. Checked here, not as part of the template's declaration: that could not be made to work
+    // (probably because Iterable<int> is still an incomplete type there) --LGP 2024-08-21
     static_assert (copyable<Iterable<int>>);
 #endif
 

@@ -15,7 +15,6 @@
  *
  *
  *  TODO:
- *      @todo   Support Iterable<>::Where overload?
  *      @todo   Could optimize Equals() test for if both sorted, faster way to compare.
  */
 
