@@ -83,9 +83,22 @@ Connection::MyMessage_::ReadHeadersResult Connection::MyMessage_::ReadHeaders ()
      * At this stage, blocking calls are fully safe - because we've assured above we've seeked to the start of a CRLFCRLF terminated region (or premature EOF)
      */
     Request& updatableRequest = this->rwRequest ();
+    /*
+     *  The next line of the header section: one ending in LF (CR LF, or LF alone - RFC 9112, 2.2), or empty at the stream's end.
+     *  ReadLine also ends a line at a bare CR - which RFC 9112 (2.2) makes invalid - and at a NUL, as it does at the stream's
+     *  end. A line ended either way is answered 400: taken as a line's end, a bare CR or a NUL would make the text after it a
+     *  header of its own.
+     */
+    auto readLine = [&] () -> String {
+        String line = fMsgHeaderInTextStream.ReadLine ();
+        if (not line.empty () and not line.EndsWith ('\n')) {
+            Throw (ClientErrorException{"Bad HTTP request: a line of its header holds a bare CR or a NUL, or is cut short"sv});
+        }
+        return line;
+    };
     // the request line - method, URL and HTTP version ("GET /index.html HTTP/1.1"): false if the stream ended first
     auto readRequestLine = [&] () -> bool {
-        String line = fMsgHeaderInTextStream.ReadLine ();
+        String line = readLine ();
         if (line.length () == 0) {
             return false;
         }
@@ -133,7 +146,7 @@ Connection::MyMessage_::ReadHeadersResult Connection::MyMessage_::ReadHeaders ()
     // now synchronously (since we know all the bytes are here) read the rest of the headers
     while (true) {
         static const String kCRLF_{"\r\n"sv};
-        String              line = fMsgHeaderInTextStream.ReadLine ();
+        String              line = readLine ();
         if (line == kCRLF_ or line.empty ()) {
             break; // done
         }
@@ -147,7 +160,16 @@ Connection::MyMessage_::ReadHeadersResult Connection::MyMessage_::ReadHeaders ()
         else {
             String hdr   = line.SubString (0, i).Trim ();
             String value = line.SubString (i + 1).Trim ();
-            updatableRequest.rwHeaders ().Add (hdr, value);
+            try {
+                updatableRequest.rwHeaders ().Add (hdr, value);
+            }
+            catch (const IO::Network::HTTP::Exception&) {
+                throw; // its status says how to answer (e.g. 400 for a Content-Length that is not a number)
+            }
+            catch (const exception&) {
+                // a value Headers cannot take (e.g. a Content-Type that is no media type) is the client's error
+                Throw (ClientErrorException{"Bad HTTP request header ({})"_f(hdr)});
+            }
         }
     }
     return ReadHeadersResult::eCompleteGood;

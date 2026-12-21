@@ -18,6 +18,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetAcceptEncoding_ (const optional<ContentEncodings>& acceptEncodingValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (acceptEncodingValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kAcceptEncoding, acceptEncodingValue->As<String> ());
+        }
         fAcceptEncodings_ = acceptEncodingValue;
     }
     inline optional<String> Headers::GetAccessControlAllowOrigin_ () const
@@ -38,6 +41,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetAuthorization_ (const optional<String>& authorizationValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (authorizationValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kAuthorization, *authorizationValue);
+        }
         fAuthorization_ = authorizationValue;
     }
     inline optional<CacheControl> Headers::GetCacheControl_ () const
@@ -68,6 +74,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetContentEncoding_ (const optional<ContentEncodings>& contentEncodingValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (contentEncodingValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kContentEncoding, contentEncodingValue->As<String> ());
+        }
         fContentEncoding_ = contentEncodingValue;
     }
     inline optional<uint64_t> Headers::GetContentLength_ () const
@@ -88,6 +97,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetContentType_ (const optional<InternetMediaType>& contentTypeValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (contentTypeValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kContentType, contentTypeValue->As<String> ());
+        }
         fContentType_ = contentTypeValue;
     }
     inline CookieList Headers::GetCookie_ () const
@@ -108,6 +120,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetETag_ (const optional<HTTP::ETag>& ETagValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (ETagValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kETag, ETagValue->As<String> ());
+        }
         fETag_ = ETagValue;
     }
     inline optional<String> Headers::GetHost_ () const
@@ -118,6 +133,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetHost_ (const optional<String>& hostValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (hostValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kHost, *hostValue);
+        }
         fHost_ = hostValue;
     }
     inline optional<IfNoneMatch> Headers::GetIfNoneMatch_ () const
@@ -128,6 +146,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetIfNoneMatch_ (const optional<IfNoneMatch>& ifNoneMatchValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (ifNoneMatchValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kIfNoneMatch, ifNoneMatchValue->As<String> ());
+        }
         fIfNoneMatch_ = ifNoneMatchValue;
     }
     inline optional<String> Headers::GetServer_ () const
@@ -158,6 +179,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     inline void Headers::SetVary_ (const optional<Containers::Set<String>>& varyValue)
     {
         Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        if (varyValue) {
+            ThrowIfLineBreakOrNUL_ (HeaderName::kVary, String::Join (*varyValue));
+        }
         fVary_ = varyValue;
     }
     inline void Headers::Add (const KeyValuePair<String, String>& hrdAndValue)

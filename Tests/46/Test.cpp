@@ -8,6 +8,7 @@
 
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
@@ -554,6 +555,39 @@ namespace {
         EXPECT_FALSE (a == (Headers{Lines{{"accept", "TEXT/HTML"}, {"x-zeta", "1"}, {"X-ZETA", "2"}}})); // a value compares exactly
         EXPECT_FALSE (a == (Headers{Lines{{"accept", "text/html"}, {"x-zeta", "2"}, {"X-ZETA", "1"}}})); // one name's lines keep their order
         EXPECT_FALSE (a == (Headers{Lines{{"accept", "text/html"}, {"x-zeta", "1"}}}));
+    }
+
+    /*
+     *  A header is written as one line, "name: value", so neither its name nor its value may hold a CR, LF or NUL (RFC 9110, 5.1
+     *  and 5.5): a CR LF would end the line early, and what followed it would be read as another header (HTTP response
+     *  splitting). Add, Set and the properties throw DataExchange::BadFormatException for one, changing nothing, and take any
+     *  other text.
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_RefuseCRLFAndNUL_)
+    {
+        using DataExchange::BadFormatException;
+        for (string_view bad : {"bob\r\nSet-Cookie: session=attacker"sv, "bob\nSet-Cookie: session=attacker"sv, "bob\rX"sv, "bob\0X"sv}) {
+            Headers h;
+            h.Set ("X-User"sv, "alice"sv);
+            EXPECT_THROW (h.Set ("X-User"sv, String{bad}), BadFormatException);
+            EXPECT_THROW (h.Add ("X-User"sv, String{bad}), BadFormatException);
+            EXPECT_THROW (h.Add (String{bad}, "v"sv), BadFormatException);             // a name
+            EXPECT_THROW (h.Add ("Authorization"sv, String{bad}), BadFormatException); // a header held as a property
+            EXPECT_EQ (h.LookupAll ("X-User"sv), (Sequence<String>{"alice"}));         // unchanged
+            // the properties: text, and the values whose text is made from what they were given
+            InternetMediaType badType{"text"_k, "plain"_k, Mapping<String, String>{{"charset"_k, String{bad}}}};
+            CookieList        badCookies{Sequence<Cookie>{Cookie{"session"_k, String{bad}}}};
+            EXPECT_THROW (h.server = String{bad}, BadFormatException);
+            EXPECT_THROW (h.authorization = String{bad}, BadFormatException);
+            EXPECT_THROW (h.vary = Containers::Set<String>{String{bad}}, BadFormatException);
+            EXPECT_THROW (h.ETag = HTTP::ETag{String{bad}}, BadFormatException);
+            EXPECT_THROW (h.contentType = badType, BadFormatException);
+            EXPECT_THROW (h.setCookie = badCookies, BadFormatException);
+            EXPECT_EQ (h.As<> ().size (), 1u) << h.ToString (); // still X-User alone
+        }
+        Headers h;
+        h.Add ("X-User"sv, "bob \"the builder\"\t:;"sv); // any other text
+        EXPECT_EQ (h.LookupOne ("X-User"sv), "bob \"the builder\"\t:;"sv);
     }
 }
 

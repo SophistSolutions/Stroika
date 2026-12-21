@@ -129,15 +129,23 @@ void Response::StateTransition_ (State to)
                 Status curStatus     = get<0> (curStatusInfo);
                 String statusMsg =
                     Memory::NullCoalesce (get<1> (curStatusInfo), IO::Network::HTTP::Exception::GetStandardTextForStatus (curStatus, true));
+                /*
+                 *  A reason holds no CR, LF or NUL (RFC 9112, 4): a CR LF would end the status line early, and what followed it
+                 *  would be read as a header (HTTP response splitting). The reason is free text - often an exception's message,
+                 *  which may quote the request - written as an error is answered, when throwing could only abort the response;
+                 *  so each of them is written as a space.
+                 */
+                statusMsg = statusMsg.ReplaceAll ([] (Character c) { return c == '\r' or c == '\n' or c == '\0'; }, " "sv);
+
                 wstring  version = L"1.1";
                 String   tmp     = "HTTP/{} {} {}\r\n"_f(version, curStatus, statusMsg);
                 u8string utf8    = tmp.AsUTF8 ();
-                fUseOutStream_.Write (as_bytes (span{utf8.data (), utf8.length ()}));
+                fUseOutStream_.Write (as_bytes (span{utf8}));
             }
             {
                 for (const auto& i : this->headers ().As<> ()) {
                     u8string utf8 = "{}: {}\r\n"_f(i.fKey, i.fValue).AsUTF8 ();
-                    fUseOutStream_.Write (as_bytes (span{utf8.data (), utf8.length ()}));
+                    fUseOutStream_.Write (as_bytes (span{utf8}));
                 }
                 if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                     DbgTrace ("headers: {}"_f, headers ());
@@ -204,7 +212,7 @@ void Response::WriteChunk_ (span<const byte> rawBytes)
 #endif
     // note rawBytes maybe empty - in fact the final chunk is always empty
     string n = CString::Format ("%x\r\n", static_cast<unsigned int> (rawBytes.size ()));
-    fUseOutStream_.Write (as_bytes (span{n.data (), n.size ()}));
+    fUseOutStream_.Write (as_bytes (span{n}));
     fUseOutStream_.Write (rawBytes);
     fUseOutStream_.Write (as_bytes (span{kCRLF_, strlen (kCRLF_)}));
 }

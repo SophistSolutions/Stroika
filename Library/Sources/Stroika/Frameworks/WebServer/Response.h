@@ -139,7 +139,9 @@ namespace Stroika::Frameworks::WebServer {
 
     public:
         /**
-         *  As HTTP::Response::statusAndOverrideReason.
+         *  As HTTP::Response::statusAndOverrideReason. The reason is written in the status line with each CR, LF and NUL in it
+         *  as a space (RFC 9112, 4: a reason holds none of them) - so a reason quoting the request, as an exception's message
+         *  may, cannot end the status line early and add a header of its own (HTTP response splitting).
          *
          *  \pre not this->responseStatusSent () - to set it
          */

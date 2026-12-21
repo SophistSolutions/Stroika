@@ -99,6 +99,12 @@ namespace Stroika::Foundation::IO::Network::HTTP {
      * \brief roughly equivalent to Association<String,String>, except that the class is smart about certain
      *        keys and will automatically fold them together.
      * 
+     *  \note A header is written as one line, "name: value", so neither its name nor its value may hold a CR, LF or NUL
+     *        (RFC 9110, 5.1 and 5.5). Written anyway, a CR LF would end the line early, and what followed it would be read as
+     *        another header, or as a second message (HTTP response splitting). So Add, Set and each property's setter throw
+     *        DataExchange::BadFormatException, changing nothing, when given a name or value that would be written with one of
+     *        them. Text from outside the program - from a request, or a user - must have them removed or encoded first.
+     *
      *  \note From https://www.rfc-editor.org/rfc/rfc7230#section-3.2.2
      * 
      *      The order in which header fields with differing field names are
@@ -179,6 +185,9 @@ namespace Stroika::Foundation::IO::Network::HTTP {
          *  or adds depends on the particular headerName. Some which are recognized to appear just once
          *  are replaced (such as Cookie); Some are recognized as appearing multiple times (such as Set-Cookie)
          *  and these are appended. Use Set/Remove to avoid ambiguity.
+         *
+         *  Throws DataExchange::BadFormatException if headerName or value holds a CR, LF or NUL (the class's note says why), and
+         *  whatever reading value as that header throws (e.g. ClientErrorException for a Content-Length that is not a number).
          */
         nonvirtual void Add (const String& headerName, const String& value);
         nonvirtual void Add (const KeyValuePair<String, String>& hrdAndValue);
@@ -210,6 +219,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
     public:
         /**
          *  Set to any string value, or to nullopt to clear the option.
+         *
+         *  Throws DataExchange::BadFormatException if headerName or value holds a CR, LF or NUL (the class's note says why).
          */
         nonvirtual void Set (const String& headerName, const optional<String>& value);
 
@@ -539,6 +550,8 @@ namespace Stroika::Foundation::IO::Network::HTTP {
         // UpdateBuiltin_ returns true iff headerName was a parsed/builtin type, and false for 'extra' headers: to find out # elts changed, use nChanges optional parameter
         nonvirtual bool UpdateBuiltin_ (AddOrSet flag, const String& headerName, const optional<String>& value, size_t* nRemovals = nullptr);
         nonvirtual void SetExtras_ (const String& headerName, const optional<String>& value);
+        // throws DataExchange::BadFormatException if headerName or value (the text a line would hold) holds a CR, LF or NUL
+        static void ThrowIfLineBreakOrNUL_ (const String& headerName, const String& value);
 
     private:
         // Could have properties lookup once when loading and store here. Or could have

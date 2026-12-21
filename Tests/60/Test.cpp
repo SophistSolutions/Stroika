@@ -998,6 +998,73 @@ namespace {
     }
 
     /*
+     *  A request header line holding a NUL or a bare CR - which RFC 9112 (2.2) makes invalid - or whose value Headers cannot
+     *  take (e.g. a Content-Type that is no media type) is answered 400 (Bad Request), and its connection closed. Before Stroika
+     *  v3.0d26 a NUL or a bare CR ended the line, so the text after it was taken as a header of its own, and a Content-Type
+     *  that is no media type closed the connection unanswered.
+     */
+    GTEST_TEST (Frameworks_WebServer, BadRequestHeaderLine_Answers400_)
+    {
+        TraceContextBumper ctx{"BadRequestHeaderLine_Answers400_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_}};
+        for (string_view request : {"GET /FRED HTTP/1.1\r\nHost: localhost\r\nX-Test: a\0X-Injected: b\r\nConnection: close\r\n\r\n"sv,
+                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nX-Test: a\rX-Injected: b\r\nConnection: close\r\n\r\n"sv,
+                                    "GET /FRED HTTP/1.1\r\nHost: localhost\r\nContent-Type: nonsense\r\nConnection: close\r\n\r\n"sv}) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+#if qCompilerAndStdLib_span_requires_explicit_type_for_BLOBCVT_Buggy
+            client.Write (as_bytes (span<const char>{request}));
+#else
+            client.Write (as_bytes (span{request}));
+#endif
+            optional<string> response = ReadUntilClosed_ (client);
+            ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
+            EXPECT_TRUE (response->starts_with ("HTTP/1.1 400")) << request << " -> " << *response;
+        }
+    }
+
+    /*
+     *  A handler that sets a header to text holding a CR LF (e.g. text from the request) does not send what follows the
+     *  CR LF as a header of its own (HTTP response splitting): setting it throws, so the client is answered 500 (Internal
+     *  Server Error).
+     */
+    GTEST_TEST (Frameworks_WebServer, ResponseHeaderWithCRLF_NotSplit_)
+    {
+        TraceContextBumper ctx{"ResponseHeaderWithCRLF_NotSplit_"};
+        auto               setHeader = [] (Request&, Response& response) {
+            response.rwHeaders ().Set ("X-User"sv, "bob\r\nSet-Cookie: session=attacker"sv);
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write ("FRED");
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"split"_RegEx, setHeader}}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /split HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        EXPECT_TRUE (response->starts_with ("HTTP/1.1 500")) << *response;
+        EXPECT_EQ (response->find ("\r\nSet-Cookie:"), string::npos) << *response;
+    }
+
+    /*
+     *  An error's reason - free text, which may quote the request - is written in the status line with each CR, LF and NUL in it
+     *  a space, so it cannot end the status line early and add a header of its own (HTTP response splitting).
+     */
+    GTEST_TEST (Frameworks_WebServer, ReasonWithCRLF_NotSplit_)
+    {
+        TraceContextBumper ctx{"ReasonWithCRLF_NotSplit_"};
+        auto               reject = [] (Request&, Response&) {
+            Execution::Throw (ClientErrorException{"bad name: bob\r\nSet-Cookie: session=attacker\0"sv});
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{Route{"reject"_RegEx, reject}}};
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /reject HTTP/1.1\r\nHost: localhost\r\nConnection: close\r\n\r\n"sv}));
+        optional<string> response = ReadUntilClosed_ (client);
+        ASSERT_TRUE (response) << "the server left the connection open";
+        string head = response->substr (0, response->find ("\r\n\r\n")); // the status line and headers: the body may quote the reason
+        EXPECT_TRUE (head.starts_with ("HTTP/1.1 400 bad name: bob  Set-Cookie: session=attacker \r\n")) << head;
+        EXPECT_EQ (head.find ("\r\nSet-Cookie:"), string::npos) << head;
+    }
+
+    /*
      *  A client that resets its connection with its request's body unread - the server reading the rest of it, so the
      *  connection's next request starts after it - has the connection closed, and the server goes on serving.
      */

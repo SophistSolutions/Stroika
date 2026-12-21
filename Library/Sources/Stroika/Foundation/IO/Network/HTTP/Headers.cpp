@@ -7,6 +7,7 @@
 #include "Stroika/Foundation/Characters/Number.h"
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Set.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/IO/Network/HTTP/ClientErrorException.h"
 
 #include "Headers.h"
@@ -70,6 +71,23 @@ Headers::Headers (const Iterable<KeyValuePair<String, String>>& src)
     }
 }
 
+/*
+ *  Each name and value Headers keeps - and, for a property of another type, the text it would be written as - is checked here
+ *  first: a header line holds no CR, LF or NUL (RFC 9110, 5.1 and 5.5; the class's note says why). It throws rather than
+ *  replacing them, because a header's value is data its writer means exactly (e.g. a cookie), and silently sending something
+ *  else is worse than failing.
+ */
+void Headers::ThrowIfLineBreakOrNUL_ (const String& headerName, const String& value)
+{
+    auto holdsCRLFOrNUL = [] (const String& s) { return s.Contains ('\r') or s.Contains ('\n') or s.Contains ('\0'); };
+    if (holdsCRLFOrNUL (headerName)) [[unlikely]] {
+        Execution::Throw (DataExchange::BadFormatException{"HTTP header name ({}) holds a CR, LF or NUL"_f(headerName)});
+    }
+    if (holdsCRLFOrNUL (value)) [[unlikely]] {
+        Execution::Throw (DataExchange::BadFormatException{"HTTP header {}'s value holds a CR, LF or NUL"_f(headerName)});
+    }
+}
+
 #if qStroika_Foundation_Debug_AssertExternallySynchronizedChecker_Enabled
 void Headers::SetAssertExternallySynchronizedCheckerContext (const shared_ptr<AssertExternallySynchronizedChecker::SharedContext>& sharedContext)
 {
@@ -130,6 +148,7 @@ void Headers::SetDate_ (const optional<Time::DateTime>& dateValue)
 void Headers::SetCookie_ (const CookieList& cookieValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    ThrowIfLineBreakOrNUL_ (HeaderName::kCookie, cookieValue.EncodeForCookieHeader ());
     fCookieList_ = cookieValue.cookieDetails ().empty () ? optional<CookieList>{} : cookieValue;
 }
 
@@ -178,12 +197,18 @@ void Headers::SetOrigin_ (const optional<URI>& originValue)
 void Headers::SetSetCookie_ (const CookieList& setCookieValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    for (const Cookie& c : setCookieValue.cookieDetails ()) {
+        ThrowIfLineBreakOrNUL_ (HeaderName::kSetCookie, c.As<String> ()); // each is a line of its own
+    }
     fSetCookieList_ = setCookieValue.cookieDetails ().empty () ? optional<CookieList>{} : setCookieValue;
 }
 
 void Headers::SetTransferEncoding_ (const optional<TransferEncodings>& transferEncodingValue)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    if (transferEncodingValue) {
+        ThrowIfLineBreakOrNUL_ (HeaderName::kTransferEncoding, transferEncodingValue->As<String> ());
+    }
     if (transferEncodingValue and transferEncodingValue->length () == 1 and transferEncodingValue->Contains (TransferEncoding::kIdentity)) {
         fTransferEncoding_ = nullopt;
     }
@@ -299,6 +324,7 @@ size_t Headers::Remove (const String& headerName, const String& value)
 void Headers::Add (const String& headerName, const String& value)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    ThrowIfLineBreakOrNUL_ (headerName, value);
     // a list-valued header held in one field: a second line adds to its list - the lines combine (RFC 9110, 5.3; Cookie's with
     // "; ", RFC 9113, 8.2.3) - not replaces it
     for (string_view listHeader : {HeaderName::kAcceptEncoding, HeaderName::kCacheControl, HeaderName::kContentEncoding,
@@ -530,6 +556,9 @@ bool Headers::UpdateBuiltin_ (AddOrSet flag, const String& headerName, const opt
 void Headers::SetExtras_ (const String& headerName, const optional<String>& value)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    if (value) {
+        ThrowIfLineBreakOrNUL_ (headerName, *value);
+    }
     fExtraHeaders_.RemoveAll ([=] (const auto& i) { return kHeaderNameEqualsComparer (i.fKey, headerName); });
     if (value) {
         fExtraHeaders_.Add (headerName, *value);
@@ -538,6 +567,9 @@ void Headers::SetExtras_ (const String& headerName, const optional<String>& valu
 
 void Headers::Set (const String& headerName, const optional<String>& value)
 {
+    if (value) {
+        ThrowIfLineBreakOrNUL_ (headerName, *value);
+    }
     if (UpdateBuiltin_ (AddOrSet::eSet, headerName, value)) {
         return;
     }
