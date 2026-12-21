@@ -43,7 +43,7 @@ else
 	@$(StroikaSourceRoot)/Build/Scripts/CheckValidConfiguration $(CONFIGURATION)
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Building ${APP_NAME} {$(CONFIGURATION)}:"
 	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && "$$cmake_" --preset $(CONFIGURATION)
-	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && env -u MAKEFLAGS -u MFLAGS $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
+	@$(StroikaCDResolvingSymbolicLinks) && $(StroikaFindCMake) && $(StroikaFindJobs) && $(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
 endif
 
 
