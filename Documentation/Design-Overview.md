@@ -303,9 +303,9 @@ pull against each other; these rules are how Stroika trades them off.
   The `Stroika_Property` macros (`Stroika_Property`, `Stroika_Property_WithLambdas`, `Stroika_ReadOnlyProperty`,
   `Stroika_ReadOnlyProperty_WithLambdas` and `Stroika_PropertyOwner`), which declare properties - as MSVC's
   `__declspec(property)` does - keep the `Stroika_` prefix but drop the scope, for the same reason.
-- **Private macros** end in `_` (don't use or reference these outside the file or header that defines them). One that
-  is defined and used in a single `.cpp` needs no prefix. One in a header keeps the prefix, and is `#undef`'d at the end
-  of the header when it can be.
+- **Private macros** end in `_` (don't use or reference these outside the file or header that defines them - though the
+  module's regression test may, to check its implementation). One that is defined and used in a single `.cpp` needs no
+  prefix. One in a header keeps the prefix, and is `#undef`'d at the end of the header when it can be.
 - **A macro users may set** is an `#ifndef`-guarded default, documented where it is defined as settable - typically by
   adding `-D...` to the configuration.
 - **Length should shrink as use grows.** A long name is fine for an option set once in a configuration; it is not fine
