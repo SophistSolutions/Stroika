@@ -333,6 +333,17 @@ namespace {
 #endif
 
 namespace {
+    GTEST_TEST (Foundation_Execution_Signals, HarnessCrashLineSurvivesAWarning_)
+    {
+        // Test::Setup's crash handler reports "FAILED: SIGNAL= ..." on stderr, however the test wrote to stderr before: a warning
+        // goes out first, and the crash line must still follow it
+        EXPECT_DEATH_IF_SUPPORTED (
+            {
+                Stroika::Frameworks::Test::WarnTestIssue ("a warning first");
+                ::raise (SIGSEGV);
+            },
+            "FAILED: SIGNAL= SIGSEGV");
+    }
     GTEST_TEST (Foundation_Execution_Signals, all)
     {
         Test1_Direct_ ();

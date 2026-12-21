@@ -6,9 +6,12 @@
 #include <cstdlib>
 #include <iostream>
 #if qStroika_Platform_POSIX
+#include <cerrno>
 #include <signal.h>
 #include <sys/resource.h>
 #include <unistd.h>
+#elif qStroika_Platform_Windows
+#include <io.h>
 #endif
 
 #include "Stroika/Foundation/Characters/CodePage.h"
@@ -50,6 +53,41 @@ namespace {
         _Exit (EXIT_FAILURE);
 #endif
     }
+
+    /*
+     *  Every message the harness writes to stderr goes through here, as UTF-8 text. Not through cerr and wcerr: both write to C's
+     *  stderr, whose orientation (narrow or wide) the first write fixes - with glibc, once anything has been written to wcerr, cerr
+     *  writes nothing (as of glibc 2.43) - so a test that printed a warning would lose the "FAILED: SIGNAL= ..." line of its crash.
+     *  A raw write () to the file descriptor has no orientation, and is async-signal-safe, as the signal handlers need (they
+     *  accept formatting their text, which is not: @see TimeLimitSignalHandler_). RunTest and Build/Scripts/RegressionTests look
+     *  for lines starting "FAILED: ", so a failure's line must keep that start.
+     */
+    void WriteToStderr_ (string_view utf8Text) noexcept
+    {
+        while (not utf8Text.empty ()) {
+#if qStroika_Platform_POSIX
+            ssize_t written = ::write (STDERR_FILENO, utf8Text.data (), utf8Text.size ());
+            if (written < 0 and errno == EINTR) {
+                continue;
+            }
+#elif qStroika_Platform_Windows
+            int written = ::_write (2, utf8Text.data (), static_cast<unsigned int> (min<size_t> (utf8Text.size (), 1u << 20)));
+#endif
+            if (written <= 0) {
+                return; // nowhere to say it
+            }
+            utf8Text.remove_prefix (static_cast<size_t> (written)); // a write to a pipe may take only part of it
+        }
+    }
+    void WriteLineToStderr_ (const Characters::String& line) noexcept
+    {
+        try {
+            WriteToStderr_ (line.AsUTF8<string> () + "\n");
+        }
+        catch (...) {
+            // out of memory: nothing better to do
+        }
+    }
     void ASSERT_HANDLER_ (const wchar_t* assertCategory, const wchar_t* assertionText, const wchar_t* fileName, int lineNum, const wchar_t* functionName) noexcept
     {
         if (assertCategory == nullptr) {
@@ -64,7 +102,7 @@ namespace {
         if (functionName == nullptr) {
             functionName = L"";
         }
-        wcerr << "FAILED: " << assertCategory << "; " << assertionText << ";" << functionName << ";" << fileName << ": " << lineNum << endl;
+        WriteLineToStderr_ (Characters::Format ("FAILED: {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName, fileName, lineNum));
         DbgTrace ("FAILED: {}; {}; {}; {}; {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
 
         Debug::DropIntoDebuggerIfPresent ();
@@ -86,23 +124,19 @@ namespace {
         if (functionName == nullptr) {
             functionName = L"";
         }
-        wcerr << "WARNING: weak assertion  " << assertCategory << "; " << assertionText << ";" << functionName << ";" << fileName << ": "
-              << lineNum << endl;
+        WriteLineToStderr_ (Characters::Format ("WARNING: weak assertion  {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName,
+                                                fileName, lineNum));
         DbgTrace ("WARNING: weak assertion  {}; {}; {}; {}; {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
     }
     void FatalErrorHandler_ (const Characters::SDKChar* msg) noexcept
     {
-#if qStroika_Foundation_Characters_SDKUseswchar_t
-        cerr << "FAILED: " << Characters::String::FromSDKString (msg) << endl;
-#else
-        cerr << "FAILED: " << msg << endl;
-#endif
+        WriteLineToStderr_ (Characters::String{"FAILED: "sv} + Characters::String::FromSDKString (msg));
         Debug::DropIntoDebuggerIfPresent ();
         FailTest_ ();
     }
     void FatalSignalHandler_ (Execution::SignalID signal) noexcept
     {
-        cerr << "FAILED: SIGNAL= " << Execution::SignalToName (signal) << endl;
+        WriteLineToStderr_ (Characters::String{"FAILED: SIGNAL= "sv} + Execution::SignalToName (signal));
         DbgTrace ("FAILED: SIGNAL= {}"_f, Execution::SignalToName (signal));
         Debug::DropIntoDebuggerIfPresent ();
 #if qStroika_Platform_POSIX
@@ -123,21 +157,10 @@ namespace {
      *
      *  Like FatalSignalHandler_, it is not async-signal-safe - googletest takes a lock to name the running test, and the
      *  backtrace allocates memory - which is accepted for a process about to die: should either deadlock, RunTest's SIGKILL, 30
-     *  seconds later, ends the test. It writes with write (), not cerr: with glibc, once anything has been written to wcerr,
-     *  cerr writes nothing (as of glibc 2.43). It prints no "FAILED: " line, as RunTest reports the failure - the time limit -
-     *  itself.
+     *  seconds later, ends the test. It prints no "FAILED: " line, as RunTest reports the failure - the time limit - itself.
      */
     void TimeLimitSignalHandler_ (Execution::SignalID signal) noexcept
     {
-        auto writeToStderr = [] (string_view text) {
-            while (not text.empty ()) {
-                ssize_t written = ::write (STDERR_FILENO, text.data (), text.size ());
-                if (written <= 0) {
-                    return; // nowhere to say it
-                }
-                text.remove_prefix (static_cast<size_t> (written)); // a write to a pipe may take only part of it
-            }
-        };
         string where = "outside any test";
 #if qStroika_HasComponent_googletest
         if (const ::testing::TestInfo* test = ::testing::UnitTest::GetInstance ()->current_test_info ()) {
@@ -145,9 +168,9 @@ namespace {
         }
 #endif
         string stopped = Execution::SignalToName (signal).AsNarrowSDKString () + ": stopped " + where + " - the stack of the thread it interrupted:";
-        writeToStderr (stopped + "\n"); // first, in case the backtrace never returns
+        WriteToStderr_ (stopped + "\n"); // first, in case the backtrace never returns
         wstring stackTrace = Debug::BackTrace::Capture (Debug::BackTrace::Options{.fIncludeSourceLines = true});
-        writeToStderr (Characters::String{stackTrace}.AsNarrowSDKString (Characters::eIgnoreErrors));
+        WriteToStderr_ (Characters::String{stackTrace}.AsNarrowSDKString (Characters::eIgnoreErrors));
         DbgTrace ("{}\n{}"_f, stopped, stackTrace);
         Debug::DropIntoDebuggerIfPresent ();
         FailTest_ ();
@@ -207,7 +230,7 @@ int Test::PrintPassOrFail (void (*regressionTest) ())
     }
     catch (...) {
         auto exc = current_exception ();
-        cerr << "FAILED: REGRESSION TEST DUE TO EXCEPTION: '" << Characters::ToString (exc) << "'" << endl;
+        WriteLineToStderr_ (Characters::Format ("FAILED: REGRESSION TEST DUE TO EXCEPTION: '{}'"_f, Characters::ToString (exc)));
         cout << "Failed" << endl;
         DbgTrace ("FAILED: REGRESSION TEST (Exception): '{}"_f, Characters::ToString (exc));
         Debug::DropIntoDebuggerIfPresent ();
@@ -223,7 +246,7 @@ void Test::Private_::Test_ (bool failIfFalse, bool isFailureElseWarning, const w
             ASSERT_HANDLER_ (L"RegressionTestFailure", regressionTestText, fileName, lineNum, nullptr);
         }
         else {
-            wcerr << "WARNING: REGRESSION TEST ISSUE: " << regressionTestText << ";" << fileName << ": " << lineNum << endl;
+            WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum));
             DbgTrace ("WARNING: REGRESSION TEST ISSUE: ; {}; {}; {}"_f, regressionTestText, fileName, lineNum);
             // OK to continue
         }
@@ -238,7 +261,7 @@ void Test::Private_::VerifyTestResultWarning_ (bool failIfFalse, bool isFailureE
             ASSERT_HANDLER_ (L"RegressionTestFailure", regressionTestText, fileName, lineNum, nullptr);
         }
         else {
-            wcerr << "WARNING: REGRESSION TEST ISSUE: " << regressionTestText << ";" << fileName << ": " << lineNum << endl;
+            WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum));
             DbgTrace ("WARNING: REGRESSION TEST ISSUE: ; {}; {}; {}"_f, regressionTestText, fileName, lineNum);
             // OK to continue
         }
@@ -253,7 +276,7 @@ void Test::WarnTestIssue (const char* issue)
 
 void Test::WarnTestIssue (const wchar_t* issue)
 {
-    wcerr << "WARNING: REGRESSION TEST ISSUE: '" << issue << "'" << endl;
+    WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: '{}'"_f, issue));
     DbgTrace ("WARNING: REGRESSION TEST ISSUE: '{}"_f, issue);
 }
 
