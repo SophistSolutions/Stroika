@@ -461,6 +461,20 @@ GTEST_TEST (Foundation_IO_Network, Test1_URI_)
 }
 
 /*
+ *  PCTDecode2String (const String&) decodes text that is not all ASCII too (e.g. an IRI, or what Qt's QUrl writes, which
+ *  percent-encodes only what a URL reserves): its other characters pass through as they are, and each %XX is one byte of
+ *  the UTF-8 text.
+ */
+GTEST_TEST (Foundation_IO_Network, PCTDecode2String_NonASCII_)
+{
+    using namespace IO::Network::UniformResourceIdentification;
+    EXPECT_EQ (PCTDecode2String (String{"Tom%20%26%20Jerry"sv}), "Tom & Jerry"sv);
+    EXPECT_EQ (PCTDecode2String (String{u"C:/\u03A9photos/Tom %26 Jerry"}), String{u"C:/\u03A9photos/Tom & Jerry"});
+    EXPECT_EQ (PCTDecode2String (String{u"\u03A9%c3%ab"}), String{u"\u03A9\u00EB"});
+    EXPECT_EQ (PCTDecode2String (u8string{u8"\u03A9%c3%ab"}), String{u"\u03A9\u00EB"}); // the u8string overload agrees
+}
+
+/*
  *  URI::ToString masks what is likely secret by default - the password in its user info, its query's and fragment's values -
  *  and shows it all given eShowSensitiveData, through what holds a URI too (Characters::SensitiveData)
  */

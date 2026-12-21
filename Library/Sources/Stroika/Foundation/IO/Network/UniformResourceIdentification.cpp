@@ -604,7 +604,7 @@ String UniformResourceIdentification::PCTDecode2String (const u8string& s)
 
 String UniformResourceIdentification::PCTDecode2String (const String& s)
 {
-    return String::FromUTF8 (PCTDecode (s.AsASCII<u8string> ()));
+    return String::FromUTF8 (PCTDecode (s.AsUTF8<u8string> ()));
 }
 
 /*

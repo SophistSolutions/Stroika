@@ -703,6 +703,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     /**
      *  PCTDecode2String () takes the result of PCTDecode, and treats it as UTF8 text, and converts a String from that.
+     *  The String overload takes text that is not all ASCII too (e.g. an IRI): it decodes the String's UTF8 encoding,
+     *  so each %XX is one byte of that encoding.
      */
     u8string PCTDecode (const u8string& s);
     String   PCTDecode2String (const u8string& s);
