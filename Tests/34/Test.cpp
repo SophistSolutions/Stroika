@@ -3063,6 +3063,42 @@ namespace {
 }
 
 namespace {
+    // Input that is not valid compressed data - not compressed at all, or compressed data whose checksum is wrong - throws
+    // DataExchange::BadFormatException: the input is at fault, not the decompressor
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_InvalidInputThrowsBadFormat_)
+    {
+        const Memory::BLOB original      = Memory::BLOB::FromHex ("aa1234abcd01010102030405");
+        const Memory::BLOB notCompressed = Memory::BLOB::FromHex ("0102030405060708090a0b0c0d0e0f10");
+        // EXPECT_THROW is kept out of the if constexpr branches: in a branch discarded (the library not built in), MSVC warns
+        // that its label is unreferenced (C4102, as of 19.52)
+        auto checkInvalidThrows = [&] (const function<Memory::BLOB (const Memory::BLOB&)>& compress,
+                                       const function<Memory::BLOB (const Memory::BLOB&)>& decompress, size_t checksumByteFromEnd) {
+            Memory::BLOB compressed = compress (original);
+            vector<byte> badChecksum{compressed.begin (), compressed.end ()};
+            badChecksum[badChecksum.size () - checksumByteFromEnd] ^= byte{0x01};
+            EXPECT_EQ (decompress (compressed), original);
+            EXPECT_THROW (decompress (notCompressed), DataExchange::BadFormatException);
+            EXPECT_THROW (decompress (Memory::BLOB{badChecksum}), DataExchange::BadFormatException);
+        };
+        if constexpr (Compression::Deflate::kSupported) {
+            // a zlib stream ends with its Adler-32 checksum (4 bytes)
+            checkInvalidThrows ([] (const Memory::BLOB& b) { return Compression::Deflate::Compress::New ().Transform (b); },
+                                [] (const Memory::BLOB& b) { return Compression::Deflate::Decompress::New ().Transform (b); }, 1);
+        }
+        if constexpr (Compression::GZip::kSupported) {
+            // a gzip member ends with its CRC-32 (4 bytes), then the data's size (4 bytes)
+            checkInvalidThrows ([] (const Memory::BLOB& b) { return Compression::GZip::Compress::New ().Transform (b); },
+                                [] (const Memory::BLOB& b) { return Compression::GZip::Decompress::New ().Transform (b); }, 8);
+        }
+        if constexpr (Compression::ZStd::kSupported) {
+            // a zstd frame written with a checksum (as Compress writes them) ends with it (4 bytes)
+            checkInvalidThrows ([] (const Memory::BLOB& b) { return Compression::ZStd::Compress::New ().Transform (b); },
+                                [] (const Memory::BLOB& b) { return Compression::ZStd::Decompress::New ().Transform (b); }, 1);
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, CompressionTests_CloseDecompressStream_)
     {
         if constexpr (not Compression::Deflate::kSupported) {

@@ -4,6 +4,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Execution/FeatureNotSupportedException.h"
 #include "Stroika/Foundation/Streams/EOFException.h"
@@ -26,9 +27,14 @@ using namespace Stroika::Foundation::Streams;
 
 #if qStroika_HasComponent_zlib
 namespace Stroika::Foundation::DataExchange::Compression::Private_ {
-    inline void ThrowIfZLibErr_ (int err)
+    /*
+     *  Throws for any err but Z_OK. Z_DATA_ERROR and Z_NEED_DICT say the input is not compressed data zlib can read - corrupt, of
+     *  another format, or needing a preset dictionary (none is supported) - so they throw DataExchange::BadFormatException, with
+     *  zlib's own description (zlibMsg, the z_stream's msg) where it gave one. The other errors are failures of zlib itself, or
+     *  of how it was called.
+     */
+    inline void ThrowIfZLibErr_ (int err, const char* zlibMsg = nullptr)
     {
-        // VERY ROUGH DRAFT - probably need a more specific exception object type
         if (err != Z_OK) [[unlikely]] {
             switch (err) {
                 case Z_VERSION_ERROR: {
@@ -36,7 +42,14 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                     Execution::Throw (kException_);
                 }
                 case Z_DATA_ERROR: {
-                    static const Execution::Exception<runtime_error> kException_{"ZLIB Z_DATA_ERROR"sv};
+                    if (zlibMsg != nullptr) {
+                        Execution::Throw (DataExchange::BadFormatException{"Not valid compressed data: {}"_f(String::FromNarrowSDKString (zlibMsg))});
+                    }
+                    static const DataExchange::BadFormatException kException_{"Not valid compressed data (ZLIB Z_DATA_ERROR)"sv};
+                    Execution::Throw (kException_);
+                }
+                case Z_NEED_DICT: {
+                    static const DataExchange::BadFormatException kException_{"Not valid compressed data: it needs a preset dictionary"sv};
                     Execution::Throw (kException_);
                 }
                 case Z_STREAM_ERROR: {
@@ -196,7 +209,7 @@ namespace Stroika::Foundation::DataExchange::Compression::Private_ {
                     }
                     [[fallthrough]];
                 default:
-                    ThrowIfZLibErr_ (ret);
+                    ThrowIfZLibErr_ (ret, fZStream_.msg);
             }
             ptrdiff_t pulledOut = outBufSize - fZStream_.avail_out;
             Assert (pulledOut <= outBufSize);

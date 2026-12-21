@@ -79,6 +79,9 @@ namespace Stroika::Foundation::DataExchange::Compression {
          *  Streams::ToSeekableInputStream::New (in, {.fLookBack = Decompress::kSourceLookBack}) keeps only what a decompressor
          *  may give back, so reading part after part from a socket takes bounded memory.
          *
+         *  Reading a decompressing stream throws DataExchange::BadFormatException where its source is not valid compressed data
+         *  (corrupt, or of another format), and Streams::EOFException where the source ends inside the compressed data.
+         *
          *  Transform (BLOB) transforms a whole buffer, and throws DataExchange::BadFormatException if bytes follow the end of the
          *  compressed data.
          *

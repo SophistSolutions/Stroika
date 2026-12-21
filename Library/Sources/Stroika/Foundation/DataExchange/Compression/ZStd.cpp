@@ -4,6 +4,7 @@
 #include "Stroika/Foundation/StroikaPreComp.h"
 
 #include "Stroika/Foundation/Characters/Format.h"
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Debug/AssertExternallySynchronizedChecker.h"
 #include "Stroika/Foundation/Execution/FeatureNotSupportedException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
@@ -11,6 +12,7 @@
 
 #if qStroika_HasComponent_zstd
 #include <zstd.h>
+#include <zstd_errors.h>
 #endif
 
 #include "ZStd.h"
@@ -39,6 +41,27 @@ namespace {
     {
         if (ZSTD_isError (rc)) {
             Execution::Throw (Execution::Exception<runtime_error>{"ZStd error: {}"_f(String::FromNarrowSDKString (::ZSTD_getErrorName (rc)))});
+        }
+    }
+
+    /*
+     *  An error decompressing is the input's - corrupt, or not zstd data - so it throws DataExchange::BadFormatException; but for
+     *  the few errors that are about memory or the call itself (ThrowIfZStdErr_). Those are named, rather than the input's, as
+     *  each zstd release adds error codes for bad input.
+     */
+    inline void ThrowIfZStdDecompressErr_ (size_t rc)
+    {
+        if (ZSTD_isError (rc)) {
+            switch (::ZSTD_getErrorCode (rc)) {
+                case ZSTD_error_memory_allocation:
+                case ZSTD_error_stage_wrong:
+                case ZSTD_error_init_missing:
+                    ThrowIfZStdErr_ (rc);
+                    break;
+                default:
+                    Execution::Throw (
+                        DataExchange::BadFormatException{"Not valid zstd data: {}"_f(String::FromNarrowSDKString (::ZSTD_getErrorName (rc)))});
+            }
         }
     }
 
@@ -397,7 +420,7 @@ namespace {
             ZSTD_inBuffer  input     = {fromBytes.data (), fromBytes.size (), 0};
             ZSTD_outBuffer output    = {intoDecompressedBytes.data (), intoDecompressedBytes.size (), 0};
             size_t const   remaining = ::ZSTD_decompressStream (ctx, &output, &input);
-            ThrowIfZStdErr_ (remaining);
+            ThrowIfZStdDecompressErr_ (remaining);
             return DecompressResult_{.fConsumedInputBytes_ = input.pos, .fProducedOutputBytes_ = output.pos, .fRemaining = remaining};
         }
         void FillOutputBufCache_ (NoDataAvailableHandling blockFlag)
