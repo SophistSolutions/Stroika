@@ -232,7 +232,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          *  This takes argument a possibly %-encoded name, or [] encoded internet addresses etc, and produces a properly parsed host object
-         *  This may throw if given an invalid raw URL hostname value.
+         *  This may throw if given an invalid raw URL hostname value. The text need not be all ASCII (e.g. an IRI host name):
+         *  characters that are not ASCII are part of the registered name as they are, and %-encoded bytes decode as UTF-8.
          *
          *  Require (not rawURLHostnameText.empty ());  // use optional instead, and treat empty text as invalid. NB " " is OK.
          */
@@ -594,9 +595,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     class Query {
     public:
         /**
+         *  The String overload reads the String's UTF-8 encoding, as the u8string one does, so the text need not be all ASCII.
          */
         Query (const u8string& query);
-        Query (const String& query);
+        Query (const String& query); ///< \brief as the u8string overload, from the String's UTF-8 encoding
         Query (const Query&) noexcept = default;
         Query (Query&&) noexcept      = default;
 

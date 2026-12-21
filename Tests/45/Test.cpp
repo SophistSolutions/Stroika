@@ -475,6 +475,28 @@ GTEST_TEST (Foundation_IO_Network, PCTDecode2String_NonASCII_)
 }
 
 /*
+ *  A host name made from a String holds the text it spells, a character that is not ASCII (e.g. in an IRI) included
+ */
+GTEST_TEST (Foundation_IO_Network, Host_Parse_NonASCII_)
+{
+    using namespace IO::Network::UniformResourceIdentification;
+    EXPECT_EQ (Host::Parse (String{"example.com"sv}).AsRegisteredName (), "example.com"sv); // ASCII unchanged
+    EXPECT_EQ (Host::Parse (String{u"\u00F6lbaum.de"}).AsRegisteredName (), String{u"\u00F6lbaum.de"});
+    EXPECT_EQ (Host::Parse (String{"%C3%B6lbaum.de"sv}).AsRegisteredName (), String{u"\u00F6lbaum.de"}); // its %-encoded form agrees
+}
+
+/*
+ *  A Query made from a String holds the text it spells, a character that is not ASCII included; the u8string overload agrees
+ */
+GTEST_TEST (Foundation_IO_Network, Query_NonASCII_)
+{
+    using namespace IO::Network::UniformResourceIdentification;
+    EXPECT_EQ (Query{String{"k=v&a=b"sv}}.GetMap ().LookupValue (String{"k"sv}), "v"sv); // ASCII unchanged
+    EXPECT_EQ (Query{String{u"k=\u03A9%c3%ab&a=b"}}.GetMap ().LookupValue (String{"k"sv}), String{u"\u03A9\u00EB"});
+    EXPECT_EQ (Query{u8string{u8"k=\u03A9%c3%ab&a=b"}}.GetMap ().LookupValue (String{"k"sv}), String{u"\u03A9\u00EB"});
+}
+
+/*
  *  URI::ToString masks what is likely secret by default - the password in its user info, its query's and fragment's values -
  *  and shows it all given eShowSensitiveData, through what holds a URI too (Characters::SensitiveData)
  */

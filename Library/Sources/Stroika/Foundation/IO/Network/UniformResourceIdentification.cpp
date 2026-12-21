@@ -121,7 +121,7 @@ pair<optional<String>, optional<InternetAddress>> Host::ParseRaw_ (const String&
         return pair<optional<String>, optional<InternetAddress>>{nullopt, InternetAddress{raw.SubString (1, -1), InternetAddress::AddressFamily::V6}};
     }
     else {
-        return pair<optional<String>, optional<InternetAddress>>{PCTDecode2String (raw.AsUTF8<string> ()), nullopt};
+        return pair<optional<String>, optional<InternetAddress>>{PCTDecode2String (raw), nullopt};
     }
 }
 
@@ -356,7 +356,7 @@ namespace {
 }
 Query::Query (const String& query)
 {
-    InitURLQueryDecoder_ (&fMap_, query.AsASCII<u8string> ());
+    InitURLQueryDecoder_ (&fMap_, query.AsUTF8<u8string> ());
 }
 
 Query::Query (const u8string& query)
