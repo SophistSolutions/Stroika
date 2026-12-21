@@ -1057,6 +1057,40 @@ namespace {
     }
 }
 
+#if qStroika_HasComponent_boost
+namespace {
+    // A parse error's message names the error only: boost's error_code::what () adds the source location (the build machine's path
+    // to a boost header), which a web service sends on to its client.
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_BoostReaderErrorTextHasNoSourceLocation_)
+    {
+        Variant::JSON::Reader reader{Variant::JSON::ReaderOptions{.fPreferredAlgorithm = Variant::JSON::eBoost}};
+        for (const char* badText : {"{\"bad", "[1,", "[1 2]"}) {
+            try {
+                (void)reader.Read (String{badText});
+                ADD_FAILURE () << "no exception reading " << badText;
+            }
+            catch (const DataExchange::BadFormatException& e) {
+                const string msg = e.what ();
+                EXPECT_FALSE (msg.empty ()) << badText;
+                EXPECT_EQ (msg.find (".hpp"), string::npos) << badText << ": " << msg;
+                EXPECT_EQ (msg.find ("boost.json:"), string::npos) << badText << ": " << msg;
+                EXPECT_EQ (msg.find ("basic_parser"), string::npos) << badText << ": " << msg;
+                EXPECT_EQ (msg.find ("function"), string::npos) << badText << ": " << msg;
+            }
+            catch (...) {
+                ADD_FAILURE () << "not a BadFormatException reading " << badText;
+            }
+        }
+        try {
+            (void)reader.Read (String{"[1,"});
+        }
+        catch (const DataExchange::BadFormatException& e) {
+            EXPECT_NE (string{e.what ()}.find ("incomplete JSON"), string::npos) << e.what ();
+        }
+    }
+}
+#endif
+
 namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_04_CheckStringQuoting_)
     {

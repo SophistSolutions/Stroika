@@ -844,13 +844,13 @@ public:
                         break; // good parse
                     }
                     else if (ec) {
-                        Throw (BadFormatException{String::FromNarrowSDKString (ec.what ())});
+                        Throw (BadFormatException{String::FromNarrowSDKString (ec.message ())});
                     }
                 }
                 if (not p.done ()) {
                     p.write_some (false, nullptr, 0, ec);
                     if (ec and ec != boost::json::error::extra_data /*and ec != boost::json::error::incomplete*/) {
-                        Throw (BadFormatException{String::FromNarrowSDKString (ec.what ())});
+                        Throw (BadFormatException{String::FromNarrowSDKString (ec.message ())});
                     }
                 }
                 return p.handler ().GetConstructedValue ();
@@ -872,7 +872,7 @@ public:
                         break; // good parse
                     }
                     else if (ec) {
-                        Throw (BadFormatException{String::FromNarrowSDKString (ec.what ())});
+                        Throw (BadFormatException{String::FromNarrowSDKString (ec.message ())});
                     }
                 }
                 if (not p.done ()) {
