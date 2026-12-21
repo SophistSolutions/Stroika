@@ -92,6 +92,10 @@ namespace {
     bool sRunOrderByProbe_ = false;
 }
 
+// The share of the full run counts a slow build runs - one with checked assertions, or one not optimized - so the test does
+// not take many minutes there; the full counts are sized for an optimized build
+#define qDebugCaseRuncountRatio (.01)
+
 namespace {
     // valgrind is far slower than the sanitizers, and memcheck gets its value from the first few runs anyway (every test runs at least once)
 #if qStroika_Foundation_Debug_AssertionsChecked
@@ -99,8 +103,17 @@ namespace {
                               : (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer) ? .001
                                                                                                         : 1.0;
 #else
+    // A g++ or clang++ build with no -O option (e.g. a plain configure, the regression runs' DEFAULT_CONFIG) runs the code
+    // under test about ten times slower than an optimized one, so it gets the reduced counts a Debug build does. MSVC defines
+    // no macro for its optimization; Stroika's MSVC configurations with unchecked assertions are its optimized Release ones.
+#if defined(__OPTIMIZE__) or defined(_MSC_VER)
+    constexpr bool kUnoptimized_ = false;
+#else
+    constexpr bool kUnoptimized_ = true;
+#endif
     double sTimeMultiplier_ = Debug::IsRunningUnderValgrind ()                                          ? .0002
                               : (Debug::kBuiltWithAddressSanitizer or Debug::kBuiltWithThreadSanitizer) ? .002
+                              : kUnoptimized_                                                           ? qDebugCaseRuncountRatio
                                                                                                         : 1.0;
 #endif
 }
@@ -169,9 +182,6 @@ namespace {
     constexpr bool kPrintOutIfFailsToMeetPerformanceExpectations_ = false;
 #endif
 }
-
-// Use this so when running #if qStroika_Foundation_Debug_AssertionsChecked case - we don't waste a ton of time with this test
-#define qDebugCaseRuncountRatio (.01)
 
 namespace {
     ostream& GetOutStream_ ()
