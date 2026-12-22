@@ -173,35 +173,58 @@ namespace {
      *  A small, fixed pool of threads, each doing one blocking lookup at a time - for callers who wait for its answer elsewhere
      *  (@see Lookup_).
      *
-     *  Plain std::threads, detached, running no Stroika code: a thread blocked in getaddrinfo or getnameinfo cannot be made to
-     *  stop, so one may still be running as the program exits - when Stroika requires its own Threads gone (AllThreadsDeadDetector_),
-     *  and its statics may be destroyed. Each thread holds the state it shares with the pool, so a pool let go while one of its
-     *  threads is still blocked leaves that state to the thread.
+     *  Plain std::threads, running no Stroika code: a thread blocked in getaddrinfo or getnameinfo cannot be made to stop, so one
+     *  whose caller gave up (aborted, or timed out) may still be running as the program exits - when Stroika requires its own
+     *  Threads gone (AllThreadsDeadDetector_), and its statics may be destroyed. The destructor leaves such a thread to end by
+     *  itself (it holds the state it shares with the pool), and waits for each of the others to end. A thread woken as the
+     *  program exits, but not waited for, could still be ending when LeakSanitizer checks, which would then report the memory
+     *  the C library had yet to free for it.
+     *
+     *  So this is not a ThreadPool: that has Stroika Threads, waits for every one of them to end, and may be used only while main
+     *  runs. And the state shared with the threads is guarded by std's mutex and condition_variable, not a Synchronized: a thread
+     *  left to end by itself may use that state as Stroika's statics are being destroyed.
      */
     class LookupPool_ {
+    public:
+        // Does a lookup, blocking until it is done, and returns what delivers its answer
+        using Job_ = function<function<void ()> ()>;
+
     public:
         LookupPool_ (unsigned int threadCount)
             : fThreadCount_{threadCount}
         {
             Require (threadCount >= 1);
+            fShared_->fInLookup.resize (threadCount);
         }
         LookupPool_ (const LookupPool_&) = delete;
+        // No caller is still waiting for an answer: each holds the resolver, and so this pool, until its lookup returns
         ~LookupPool_ ()
         {
             {
                 lock_guard critSec{fShared_->fMutex};
-                fShared_->fStopping = true; // a job not yet started is dropped: its caller is gone (it held the pool)
+                fShared_->fStopping = true; // a job not yet started is dropped: its caller gave up
+                for (size_t i = 0; i < fThreads_.size (); ++i) {
+                    if (fShared_->fInLookup[i]) {
+                        fThreads_[i].detach (); // its caller gave up, and its lookup may take many seconds more
+                    }
+                }
             }
             fShared_->fChanged.notify_all ();
+            for (thread& t : fThreads_) {
+                if (t.joinable ()) {
+                    t.join (); // in no lookup, so it ends at once
+                }
+            }
         }
 
     public:
-        // Runs job on a pool thread - so job, and what it captures, must use no Stroika code; the threads start with the first
-        void Add (function<void ()>&& job)
+        // Runs job, then what it returns, on a pool thread - so they, and what they capture, must use no Stroika code; the threads
+        // start with the first
+        void Add (Job_&& job)
         {
             call_once (fStarted_, [this] () {
-                for (unsigned int i = 0; i < fThreadCount_; ++i) {
-                    thread{[shared = fShared_] () { RunJobs_ (*shared); }}.detach ();
+                while (fThreads_.size () < fThreadCount_) {
+                    fThreads_.emplace_back ([shared = fShared_, i = fThreads_.size ()] () { RunJobs_ (*shared, i); });
                 }
             });
             {
@@ -213,17 +236,18 @@ namespace {
 
     private:
         struct Shared_ {
-            mutex                    fMutex;
-            condition_variable       fChanged; // a job added, or stopping
-            deque<function<void ()>> fJobs;
-            bool                     fStopping{false};
+            mutex              fMutex;
+            condition_variable fChanged; // a job added, or stopping
+            deque<Job_>        fJobs;
+            vector<bool>       fInLookup; // for each thread: is it in a lookup (which cannot be made to stop)?
+            bool               fStopping{false};
         };
 
     private:
-        static void RunJobs_ (Shared_& shared)
+        static void RunJobs_ (Shared_& shared, size_t threadIndex)
         {
             while (true) {
-                function<void ()> job;
+                Job_ job;
                 {
                     unique_lock lock{shared.fMutex};
                     shared.fChanged.wait (lock, [&] () { return shared.fStopping or not shared.fJobs.empty (); });
@@ -232,14 +256,22 @@ namespace {
                     }
                     job = move (shared.fJobs.front ());
                     shared.fJobs.pop_front ();
+                    shared.fInLookup[threadIndex] = true;
                 }
-                job ();
+                function<void ()> deliverAnswer = job ();
+                {
+                    // before its caller has the answer, and may let the pool go: this thread is then one to wait for
+                    lock_guard critSec{shared.fMutex};
+                    shared.fInLookup[threadIndex] = false;
+                }
+                deliverAnswer ();
             }
         }
 
     private:
-        unsigned int fThreadCount_;
-        once_flag    fStarted_;
+        unsigned int   fThreadCount_;
+        once_flag      fStarted_;
+        vector<thread> fThreads_;
         // std's make_shared, not Memory::MakeSharedPtr: a pool thread may be the one to free it, and runs no Stroika code
         shared_ptr<Shared_> fShared_{make_shared<Shared_> ()};
     };
@@ -291,7 +323,7 @@ namespace {
     optional<RESULT> Lookup_ (LookupPool_& pool, Time::DurationSeconds timeout, function<RESULT ()>&& work)
     {
         auto answer = make_shared<Answer_<RESULT>> ();
-        pool.Add ([answer, work = move (work)] () noexcept {
+        pool.Add ([answer, work = move (work)] () noexcept -> function<void ()> {
             optional<RESULT> result;
             exception_ptr    e;
             try {
@@ -300,7 +332,7 @@ namespace {
             catch (...) {
                 e = current_exception ();
             }
-            answer->Set (move (result), e);
+            return [answer, result = move (result), e] () mutable noexcept { answer->Set (move (result), e); };
         });
         return answer->Wait (timeout);
     }

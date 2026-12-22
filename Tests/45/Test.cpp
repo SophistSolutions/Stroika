@@ -1364,6 +1364,33 @@ namespace {
     }
 }
 
+namespace {
+    // looked up by name, so on the resolver's pool of threads (a numeric address needs none)
+    const bool kFoundBeforeMain_ = [] () { return DNS::sThe.GetHostAddressesQuietly ("localhost"sv).has_value (); }();
+}
+
+GTEST_TEST (Foundation_IO_Network, DNS_BeforeMain_)
+{
+    Debug::TraceContextBumper ctx{"DNS_BeforeMain_"};
+    // DNS::sThe may be used before main - and still works after that
+    EXPECT_TRUE (kFoundBeforeMain_);
+    EXPECT_TRUE (DNS::sThe.GetHostAddressesQuietly ("localhost"sv));
+}
+
+GTEST_TEST (Foundation_IO_Network, DNS_Replaced_)
+{
+    Debug::TraceContextBumper ctx{"DNS_Replaced_"};
+    // assigning to DNS::sThe replaces the resolver it uses, with one of its own threads; a default constructed Ptr is the default
+    // one again
+    [[maybe_unused]] auto&& cleanup = Execution::Finally ([] () noexcept { DNS::sThe = DNS::Ptr{}; });
+    for (unsigned int threadCount : {1u, 4u}) {
+        DNS::sThe = DNS::NativePlatform::New ({{.fTimeout = 30s}, threadCount});
+        EXPECT_TRUE (DNS::sThe.GetHostAddressesQuietly ("localhost"sv));
+    }
+    DNS::sThe = DNS::Ptr{};
+    EXPECT_TRUE (DNS::sThe.GetHostAddressesQuietly ("localhost"sv));
+}
+
 GTEST_TEST (Foundation_IO_Network, DNS_LookupEndsWhenAborted_)
 {
     Debug::TraceContextBumper ctx{"DNS_LookupEndsWhenAborted_"};
@@ -1398,6 +1425,10 @@ GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
         // a name server answered for it (@see AddressNoneAnswers_): no failure, but no timeout was seen
         Stroika::Frameworks::Test::WarnTestIssue ("DNS_LookupTimesOut_: {} has a name here ({}) - nothing checked"_f(*address, *name));
     }
+    // letting the resolver go does not wait for the lookup given up, still going on one of its threads
+    start = Time::GetTickCount ();
+    dns   = DNS::Ptr{};
+    EXPECT_LT (Time::GetTickCount () - start, 1s);
 }
 
 GTEST_TEST (Foundation_IO_Network, DNS_Quietly_)

@@ -6,6 +6,7 @@
 
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <atomic>
 #include <memory>
 #include <optional>
 
@@ -114,6 +115,13 @@ namespace Stroika::Foundation::IO::Network::DNS {
 
     public:
         /**
+         *  \pre no lookup is under way through this Ptr, in any thread. Debug builds check this. A lookup that was given up
+         *       (aborted, or timed out) has returned, so it is not under way.
+         */
+        ~Ptr ();
+
+    public:
+        /**
          *  Replaces this resolver with rhs's. Internally synchronized: safe at any time, from any thread, even while others use
          *  this one - a lookup under way finishes with the old resolver.
          */
@@ -191,8 +199,15 @@ namespace Stroika::Foundation::IO::Network::DNS {
         nonvirtual shared_ptr<IRep> GetRep_ () const;
 
     private:
+        // Made for the length of a lookup, to count it in fLookupsUnderWay_
+        struct LookupUnderWay_;
+
+    private:
         mutable Execution::SpinLock fLock_; // for fRep_
         shared_ptr<IRep>            fRep_;  // null for the default resolver
+#if qStroika_Foundation_Debug_AssertionsChecked
+        mutable atomic<unsigned int> fLookupsUnderWay_{0};
+#endif
     };
 
     /**
@@ -203,6 +218,16 @@ namespace Stroika::Foundation::IO::Network::DNS {
      *      \code
      *          DNS::sThe = DNS::NativePlatform::New ({{.fTimeout = 5s}});   // lookups give up after 5 seconds
      *      \endcode
+     *
+     *  \note It may be used before main () - by a static's constructor, for example: it is constinit, so it exists before any code
+     *        runs.
+     *
+     *        It must NOT be used after main () returns: it is then destroyed, and so may be other statics a lookup uses. So every
+     *        lookup must have returned before main () does. That is up to the application: it ends each thread that does lookups
+     *        (e.g. with Thread::AbortAndWaitForDone) before main () returns. Debug builds check that no lookup is under way
+     *        through sThe as it is destroyed (@see Ptr::~Ptr).
+     *
+     *        So this asks a little less than Debug::AppearsDuringMainLifetime (), which is false before main () too.
      */
     inline constinit Ptr sThe;
 

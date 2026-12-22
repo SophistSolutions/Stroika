@@ -75,8 +75,8 @@
    fun:*GetMem_Util_*
 }
 
-#   DNS's lookup pool - its threads are detached, and may still be running at exit, by design: a thread blocked in
-#   getaddrinfo cannot be stopped (IO/Network/DNS.cpp, LookupPool_). Memcheck does not look through a thread's
+#   DNS's lookup pool - a thread whose lookup was given up may still be running at exit, by design: it is blocked in
+#   getaddrinfo, which cannot be stopped (IO/Network/DNS.cpp, LookupPool_). Memcheck does not look through a thread's
 #   thread-local storage while the thread is still running, so it reports that storage (allocated with the thread) as
 #   possibly lost, and glibc's resolver configuration, which only that storage points to, as lost. Seen on Ubuntu 24.04
 #   (glibc 2.39, valgrind 3.22) and 26.04 (glibc 2.43, valgrind 3.26), in the Network test.
