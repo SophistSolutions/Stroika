@@ -5,8 +5,10 @@
 # boost.pc), and BOOST_AUTO_LINK_SYSTEM defined in boost/config/user.hpp - built with --layout=system, its libraries have no
 # decorated names to auto-link by. Defined once: installing again leaves the installed user.hpp in place (newer than
 # boost's own), so it may already be there. Written with UNIX line endings, as boost's own (on Windows, file (APPEND)
-# would write CRLF).
+# would write CRLF). boost.pc goes into lib/pkgconfig/, which boost's own install does not make: made here, as
+# it exists beforehand only when an earlier component (e.g. zlib) installed a .pc file there.
 #
+file (MAKE_DIRECTORY "${BUILDS_DIR}lib/pkgconfig")
 file (COPY_FILE "${PC}" "${BUILDS_DIR}lib/pkgconfig/boost.pc")
 set (userHpp_ "${BUILDS_DIR}include/boost/config/user.hpp")
 file (READ "${userHpp_}" text_)
