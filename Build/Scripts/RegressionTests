@@ -199,9 +199,10 @@ BUILDS_ROOT_="${BUILDS_ROOT_#$HERE_/}"
 # terminal to lose colors on. Each line is written as it comes (fflush), as the log is read while the run goes.
 FilterBuildPaths_() {
 	# mawk (Ubuntu's awk) reads a pipe a large block at a time, holding the build's output back from the log for many minutes:
-	# -W interactive makes it read a line at a time. gawk and macOS's awk read lines as they come, and take no such option.
+	# -W interactive makes it read a line at a time. gawk and macOS's awk read lines as they come, and take no such option -
+	# macOS's takes "-W version" as a program, and would read the build's output: so the check reads /dev/null.
 	local awkOptions_=
-	if awk -W version 2>&1 | grep -q mawk ; then
+	if awk -W version </dev/null 2>&1 | grep -q mawk ; then
 		awkOptions_="-W interactive"
 	fi
 	ROOT_SLASH_="$HERE_/" ROOT_BACKSLASH_="${HERE_//\//\\}\\" awk $awkOptions_ '
