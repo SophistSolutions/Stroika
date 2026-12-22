@@ -13,8 +13,20 @@ BUILD_DEV_IMAGES?=1
 
 INSTALL_QUASAR?=1
 
+# Each image builds afresh: docker build reuses a cached step - an apt-get install, a Visual Studio install - whenever its
+# Dockerfile line is unchanged, so a rebuilt image would never get newer packages. USE_DOCKER_BUILD_CACHE=1 reuses them, for
+# trying out a change to a Dockerfile. Not --pull: the Cygwin, MSYS, regression-tests and Stroika-Dev images build FROM
+# images built here just before, which --pull would replace with the ones published on Docker Hub.
+USE_DOCKER_BUILD_CACHE?=0
+ifeq (${USE_DOCKER_BUILD_CACHE},1)
+DOCKER_BUILD_CACHE_ARGS=
+else
+DOCKER_BUILD_CACHE_ARGS=--no-cache
+endif
+
 help:
 	@echo "make docker-images to create the docker images on your computer"
+	@echo "    (each built afresh; USE_DOCKER_BUILD_CACHE=1 reuses docker's cached steps, for trying out a Dockerfile change)"
 	@echo
 	@echo "to run the image, use:"
 	@echo "    docker run -it sophistsolutionsinc/stroika-buildvm-ubuntu2004-small   OR"
@@ -83,69 +95,69 @@ build-images:
 
 ## Detailed recipies for each image type
 sophistsolutionsinc/stroika-buildvm-ubuntu2204-small:
-	docker build -f Ubuntu2204-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2204-small .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2204-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2204-small .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2404-small:
-	docker build -f Ubuntu2404-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2404-small .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2404-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2404-small .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2604-small:
-	docker build -f Ubuntu2604-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2604-small .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2604-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2604-small .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2610-small:
-	docker build -f Ubuntu2610-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2610-small .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2610-Small/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2610-small .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests:
 	@# Sadly docker build doesn't work with symbolic links
 	@cp ${StroikaSourceRoot}Build/Scripts/BuildGCC Ubuntu2204-RegressionTests/BuildGCC
-	docker build -f Ubuntu2204-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2204-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests .
 	@rm -f Ubuntu2204-RegressionTests/BuildGCC
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests:
-	docker build -f Ubuntu2404-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2404-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests:
-	docker build -f Ubuntu2604-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2604-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests .
 
 sophistsolutionsinc/stroika-buildvm-ubuntu2610-regression-tests:
-	docker build -f Ubuntu2610-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2610-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Ubuntu2610-RegressionTests/Dockerfile -t sophistsolutionsinc/stroika-buildvm-ubuntu2610-regression-tests .
 
 # Default to ltsc2025, but github actions override to set to ltsc2022 cuz else run out of disk space --LGP 2025-05-16
 # On Windows 10, you may need to use:
 #     make build-images WINDOWS_BASE_IMAGE=mcr.microsoft.com/windows/servercore:ltsc2019
 WINDOWS_BASE_IMAGE?=mcr.microsoft.com/windows/servercore:ltsc2025
 sophistsolutionsinc/stroika-buildvm-windows-vs2k22:
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-VS2k22/Dockerfile --build-arg BASE_IMAGE=${WINDOWS_BASE_IMAGE} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-VS2k22/Dockerfile --build-arg BASE_IMAGE=${WINDOWS_BASE_IMAGE} -t $@ .
 
 sophistsolutionsinc/stroika-buildvm-windows-vs2k26:
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-VS2k26/Dockerfile --build-arg BASE_IMAGE=${WINDOWS_BASE_IMAGE} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-VS2k26/Dockerfile --build-arg BASE_IMAGE=${WINDOWS_BASE_IMAGE} -t $@ .
 
 sophistsolutionsinc/stroika-buildvm-windows-cygwin-vs2k22:		sophistsolutionsinc/stroika-buildvm-windows-vs2k22
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-Cygwin/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k22 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-Cygwin/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k22 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
 
 sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k22:		sophistsolutionsinc/stroika-buildvm-windows-vs2k22
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-MSYS/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k22 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-MSYS/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k22 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
 
 sophistsolutionsinc/stroika-buildvm-windows-cygwin-vs2k26:		sophistsolutionsinc/stroika-buildvm-windows-vs2k26
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-Cygwin/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k26 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-Cygwin/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k26 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
 
 sophistsolutionsinc/stroika-buildvm-windows-msys-vs2k26:		sophistsolutionsinc/stroika-buildvm-windows-vs2k26
-	docker build ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-MSYS/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k26 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} ${EXTRA_DOCKER_BUILD_ARGS} -f Windows-MSYS/Dockerfile --build-arg BASE_IMAGE=sophistsolutionsinc/stroika-buildvm-windows-vs2k26 --build-arg INSTALL_QUASAR=${INSTALL_QUASAR} -t $@ .
 
 
 sophistsolutionsinc/stroika-dev:
-	docker build -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev .
 
 sophistsolutionsinc/stroika-dev-2204:
-	docker build -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2204 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2204 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2204-regression-tests .
 
 sophistsolutionsinc/stroika-dev-2404:
-	docker build -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2404 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2404 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2404-regression-tests .
 
 sophistsolutionsinc/stroika-dev-2604:
-	docker build -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2604 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2604 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2604-regression-tests .
 
 sophistsolutionsinc/stroika-dev-2610:
-	docker build -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2610 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2610-regression-tests .
+	docker build ${DOCKER_BUILD_CACHE_ARGS} -f Stroika-Dev/Dockerfile -t sophistsolutionsinc/stroika-dev-2610 --build-arg BASED_ON_IMAGE=sophistsolutionsinc/stroika-buildvm-ubuntu2610-regression-tests .
 
 
 # Each Stroika-Dev container's sshd host keys, kept on the host so they survive recreating the container - see
