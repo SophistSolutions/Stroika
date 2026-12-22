@@ -50,6 +50,13 @@ fi
 # from its folder's - and no retries
 CONAN_CACHE_COPY_="/MT:16 /DCOPY:DAT /R:0 /W:0 /NFL /NDL /NJH /NP"
 
+# A container of this name still running is another regression run (each run's container is named CONTAINER_NAME): removing
+# it would kill that run, and its results and Conan's cache with it. A stopped one (a finished run, kept to examine) is replaced.
+if [[ "$($DOCKER inspect --format '{{.State.Running}}' $CONTAINER_NAME 2>/dev/null | tr -d '\r')" == "true" ]] ; then
+    echo "A regression run is already going in container $CONTAINER_NAME ($($DOCKER inspect --format 'image {{.Config.Image}}, started {{.State.StartedAt}}' $CONTAINER_NAME | tr -d '\r'))." >&2
+    echo "Let it finish before starting another (CONTAINER_NAME=<another name> would run both, if the machine has room for two)." >&2
+    exit 1
+fi
 [[ "$($DOCKER ps -a | grep $CONTAINER_NAME)" ]] && $DOCKER rm -f $CONTAINER_NAME > /dev/null
 
 # FYI possible error: https://stackoverflow.com/questions/67162945/docker-for-windows-the-requested-resource-is-in-use-error-when-mem-limit-is-set
@@ -80,6 +87,13 @@ $DOCKER exec \
     --env "MONGO_CONNECTION_STRING=$MONGO_CONNECTION_STRING" \
     $CONTAINER_NAME \
     bash -l -c "export PARALELLMAKEFLAG=-j${CPUS_}; cd c:/Stroika; ./Build/Scripts/RegressionTests; cp Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-OUT.txt c:/launchedfrom/Tests/HistoricalRegressionTestResults/; cp Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-* c:/launchedfrom/Tests/HistoricalPerformanceRegressionTestResults/"
+
+# The run ends with the container still running. One stopped or removed from outside (docker rm -f, a restart of Docker) took
+# the build's results and Conan's cache with it: nothing is left to copy out.
+if [[ "$($DOCKER inspect --format '{{.State.Running}}' $CONTAINER_NAME 2>/dev/null | tr -d '\r')" != "true" ]] ; then
+    echo "Container $CONTAINER_NAME stopped before the run ended (stopped or removed from outside): no results were copied out, and Conan's cache was not saved." >&2
+    exit 1
+fi
 
 echo "Done; the results, copied out:"
 echo "    Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt"
