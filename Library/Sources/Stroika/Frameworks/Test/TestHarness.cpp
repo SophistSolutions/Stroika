@@ -79,13 +79,19 @@ namespace {
             utf8Text.remove_prefix (static_cast<size_t> (written)); // a write to a pipe may take only part of it
         }
     }
-    void WriteLineToStderr_ (const Characters::String& line) noexcept
+    /*
+     *  Writes a line, formatted here, inside the try: the handlers calling this are noexcept, so a failure to make the text (out of
+     *  memory, or a std::format_error) must cost only the message - not end the test with std::terminate ().
+     */
+    template <Characters::IFormatLiteral FORMAT_LITERAL, typename... ARGS>
+    void WriteLineToStderr_ (const FORMAT_LITERAL& format, ARGS&&... args) noexcept
     {
         try {
+            Characters::String line = Characters::Format (format, forward<ARGS> (args)...);
             WriteToStderr_ (line.AsUTF8<string> () + "\n");
         }
         catch (...) {
-            // out of memory: nothing better to do
+            // nothing better to do
         }
     }
     void ASSERT_HANDLER_ (const wchar_t* assertCategory, const wchar_t* assertionText, const wchar_t* fileName, int lineNum, const wchar_t* functionName) noexcept
@@ -102,7 +108,7 @@ namespace {
         if (functionName == nullptr) {
             functionName = L"";
         }
-        WriteLineToStderr_ (Characters::Format ("FAILED: {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName, fileName, lineNum));
+        WriteLineToStderr_ ("FAILED: {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
         DbgTrace ("FAILED: {}; {}; {}; {}; {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
 
         Debug::DropIntoDebuggerIfPresent ();
@@ -124,19 +130,18 @@ namespace {
         if (functionName == nullptr) {
             functionName = L"";
         }
-        WriteLineToStderr_ (Characters::Format ("WARNING: weak assertion  {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName,
-                                                fileName, lineNum));
+        WriteLineToStderr_ ("WARNING: weak assertion  {}; {};{};{}: {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
         DbgTrace ("WARNING: weak assertion  {}; {}; {}; {}; {}"_f, assertCategory, assertionText, functionName, fileName, lineNum);
     }
     void FatalErrorHandler_ (const Characters::SDKChar* msg) noexcept
     {
-        WriteLineToStderr_ (Characters::String{"FAILED: "sv} + Characters::String::FromSDKString (msg));
+        WriteLineToStderr_ ("FAILED: {}"_f, Characters::String::FromSDKString (msg));
         Debug::DropIntoDebuggerIfPresent ();
         FailTest_ ();
     }
     void FatalSignalHandler_ (Execution::SignalID signal) noexcept
     {
-        WriteLineToStderr_ (Characters::String{"FAILED: SIGNAL= "sv} + Execution::SignalToName (signal));
+        WriteLineToStderr_ ("FAILED: SIGNAL= {}"_f, Execution::SignalToName (signal));
         DbgTrace ("FAILED: SIGNAL= {}"_f, Execution::SignalToName (signal));
         Debug::DropIntoDebuggerIfPresent ();
 #if qStroika_Platform_POSIX
@@ -230,7 +235,7 @@ int Test::PrintPassOrFail (void (*regressionTest) ())
     }
     catch (...) {
         auto exc = current_exception ();
-        WriteLineToStderr_ (Characters::Format ("FAILED: REGRESSION TEST DUE TO EXCEPTION: '{}'"_f, Characters::ToString (exc)));
+        WriteLineToStderr_ ("FAILED: REGRESSION TEST DUE TO EXCEPTION: '{}'"_f, Characters::ToString (exc));
         cout << "Failed" << endl;
         DbgTrace ("FAILED: REGRESSION TEST (Exception): '{}"_f, Characters::ToString (exc));
         Debug::DropIntoDebuggerIfPresent ();
@@ -246,7 +251,7 @@ void Test::Private_::Test_ (bool failIfFalse, bool isFailureElseWarning, const w
             ASSERT_HANDLER_ (L"RegressionTestFailure", regressionTestText, fileName, lineNum, nullptr);
         }
         else {
-            WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum));
+            WriteLineToStderr_ ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum);
             DbgTrace ("WARNING: REGRESSION TEST ISSUE: ; {}; {}; {}"_f, regressionTestText, fileName, lineNum);
             // OK to continue
         }
@@ -261,7 +266,7 @@ void Test::Private_::VerifyTestResultWarning_ (bool failIfFalse, bool isFailureE
             ASSERT_HANDLER_ (L"RegressionTestFailure", regressionTestText, fileName, lineNum, nullptr);
         }
         else {
-            WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum));
+            WriteLineToStderr_ ("WARNING: REGRESSION TEST ISSUE: {};{}: {}"_f, regressionTestText, fileName, lineNum);
             DbgTrace ("WARNING: REGRESSION TEST ISSUE: ; {}; {}; {}"_f, regressionTestText, fileName, lineNum);
             // OK to continue
         }
@@ -276,7 +281,7 @@ void Test::WarnTestIssue (const char* issue)
 
 void Test::WarnTestIssue (const wchar_t* issue)
 {
-    WriteLineToStderr_ (Characters::Format ("WARNING: REGRESSION TEST ISSUE: '{}'"_f, issue));
+    WriteLineToStderr_ ("WARNING: REGRESSION TEST ISSUE: '{}'"_f, issue);
     DbgTrace ("WARNING: REGRESSION TEST ISSUE: '{}"_f, issue);
 }
 
