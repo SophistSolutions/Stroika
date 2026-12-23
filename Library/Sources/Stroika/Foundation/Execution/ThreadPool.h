@@ -320,6 +320,9 @@ namespace Stroika::Foundation::Execution {
     public:
         /**
          *  throws if timeout. Returns when task has completed (or if not in task q)
+         *
+         *  \note   The task has then run, but what it captured may not be destroyed yet: its thread does that just after. The same goes
+         *          for WaitForTasksDone. Destroying the ThreadPool waits for that too.
          */
         nonvirtual void WaitForTask (TaskID task, Time::DurationSeconds timeout = Time::kInfinity) const;
 

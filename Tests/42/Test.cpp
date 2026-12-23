@@ -2068,6 +2068,42 @@ namespace {
     }
 
     /*
+     *  A finished task whose captures take long to destroy (a socket, closing) holds up only its own thread: the pool's other
+     *  thread takes, and runs, the next task meanwhile (#1381)
+     */
+    GTEST_TEST (Foundation_Execution_Threads, ThreadPool_SlowToDestroyTaskHoldsUpNoOther_)
+    {
+        Debug::TraceContextBumper traceCtx{"ThreadPool_SlowToDestroyTaskHoldsUpNoOther_"};
+        WaitableEvent             allAdded;
+        WaitableEvent             destroying;
+        WaitableEvent             destroyed;
+        WaitableEvent             nextTaskRan;
+        atomic<bool>              ranMeanwhile{false};
+        struct SlowToDestroy_ {
+            function<void ()> fOnDestroy;
+            ~SlowToDestroy_ ()
+            {
+                fOnDestroy ();
+            }
+        };
+        ThreadPool p{ThreadPool::Options{.fThreadCount = 2}};
+        {
+            auto slow        = make_shared<SlowToDestroy_> ();
+            slow->fOnDestroy = [&] () {
+                destroying.Set ();
+                ranMeanwhile = nextTaskRan.WaitQuietly (5s) == WaitableEvent::WaitStatus::eTriggered;
+                destroyed.Set ();
+            };
+            p.AddTask ([&allAdded, slow] () { allAdded.Wait (); });
+        }
+        allAdded.Set (); // only now, so the pool holds the last reference to slow
+        destroying.Wait (30s);
+        p.AddTask ([&] () { nextTaskRan.Set (); });
+        destroyed.Wait (30s);
+        EXPECT_TRUE (ranMeanwhile) << "no other task ran while one's captures were being destroyed";
+    }
+
+    /*
      *  ThreadPool's waits end once what they wait for happens: WaitForTask once its task is done, AddTask with a QMax once the
      *  queue has room
      */

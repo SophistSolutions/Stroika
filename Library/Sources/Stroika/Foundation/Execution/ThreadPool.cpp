@@ -66,8 +66,11 @@ public:
                 }
             }
             [[maybe_unused]] auto&& cleanup = Finally ([this] () noexcept {
+                // declared before the lock, so destroyed after it is released: destroying what a task captured can take long (closing
+                // a socket), and meanwhile the pool's other threads need the lock to take, or finish, a task
+                PendingTaskInfo_            finished;
                 [[maybe_unused]] lock_guard critSec{fThreadPool.fCriticalSection_.fMutex};
-                fCurTask = PendingTaskInfo_{};
+                swap (finished, fCurTask);
                 if (fThreadPool.fCollectStatistics_) {
                     ++fThreadPool.fCollectedTaskStats_.fNumberOfTasksCompleted;
                     ++fThreadPool.fCollectedTaskStats_.fNumberOfTasksReporting;
