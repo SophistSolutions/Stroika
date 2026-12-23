@@ -47,6 +47,25 @@
    fun:_ZNSt17_Function_handlerIFvvEZN7Stroika10Frameworks9WebServer17ConnectionManager27WaitForReadyConnectionLoop_EvEUlvE_E9_M_invokeERKSt9_Any_data*
 }
 
+#   InputStream::Ptr<Character>::ReadLines - seen 2026-12-23 on Ubuntu 24.04 x86_64, g++ 13.3 Release (LTO), valgrind 3.22,
+#   in the Streams test (InputStream_ReadLine_ReadLines_NULIsAnOrdinaryCharacter_); not with g++ 15 (26.04). Not a Stroika
+#   bug: `if (c == '\n')` (InputStream.inl, after a CR), c the empty optional that ReadBlocking returns at the end of the
+#   stream, is the FloatToString_ case above - g++ 13 tests the optional's payload before its flag, and both tests branch to
+#   the same place. LTO left the inlined frames unnamed, so this matches the six of them under ReadLines' second lambda, whose
+#   name ends with the `*` because LTO sometimes appends `.lto_priv.N` to it. Drop it when g++ 13 no longer builds a valgrind
+#   configuration.
+{
+   InputStream ReadLines: g++ 13 tests an empty optional's payload before its flag
+   Memcheck:Cond
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:UnknownInlinedFun
+   fun:_ZNSt17_Function_handlerIFSt8optionalIN7Stroika10Foundation10Characters6StringEEvEZNKS2_7Streams11InputStream3PtrINS3_9CharacterEE9ReadLinesEvEUlvE0_E9_M_invokeERKSt9_Any_data*
+}
+
 #   libstdc++'s stop_source::request_stop - seen 2026-12-12 on Ubuntu 26.04 x86_64, g++ 15.2 Release (LTO), valgrind 3.26, in
 #   the Threads test (RegressionTest11_AbortSubAbort_), once. Not a bug: having run a stop_callback registered by another
 #   thread, request_stop releases that callback's semaphore, then futex-wakes it (libstdc++'s stop_token); the other thread,
