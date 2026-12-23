@@ -491,8 +491,16 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
                     bool keepAlive = (readyConnection->ReadAndProcessMessage () == Connection::eTryAgainLater);
                     // input read off the socket but not yet handled - over TLS, a request pipelined behind this one, decrypted with
                     // it - wakes no poller: handle it now
-                    while (keepAlive and readyConnection->HasInputBuffered ()) {
-                        keepAlive = (readyConnection->ReadAndProcessMessage () == Connection::eTryAgainLater);
+                    try {
+                        while (keepAlive and readyConnection->HasInputBuffered ()) {
+                            keepAlive = (readyConnection->ReadAndProcessMessage () == Connection::eTryAgainLater);
+                        }
+                    }
+                    catch (...) {
+                        // The client reset the connection, so close it. It must still leave state.fActive, below - or it would count
+                        // against Options::fMaxConnections for good.
+                        DbgTrace ("Closing {}: checking it for more input failed ({})"_f, readyConnection, current_exception ());
+                        keepAlive = false;
                     }
 
                     /*

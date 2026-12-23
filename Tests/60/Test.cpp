@@ -680,6 +680,35 @@ namespace {
     }
 
     /*
+     *  Clients that ask again over TLS, and are gone before the answer - as a browser is when its user leaves the page - have
+     *  their connections closed: none stays open at the server, counted against Options::fMaxConnections (#1382).
+     */
+    GTEST_TEST (Frameworks_WebServer, HTTPS_ClientsGoneMidRequest_)
+    {
+#if qStroika_HasComponent_OpenSSL
+        TraceContextBumper    ctx{"HTTPS_ClientsGoneMidRequest_"};
+        ConnectionManager     server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_), Sequence<Route>{kFRED_},
+                                     ConnectionManager::Options{.fTLS = TestServerTLS_ ()}};
+        constexpr string_view kRequest_ = "GET /FRED HTTP/1.1\r\nHost: localhost\r\n\r\n"sv;
+        for (int i = 0; i < 20; ++i) {
+            IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+            Streams::InputOutputStream::Ptr<byte> tls = Cryptography::SSL::SocketStream::New (client, Cryptography::SSL::ClientContext::Options{});
+            tls.Write (as_bytes (span<const char>{kRequest_}));
+            ASSERT_TRUE (ReadTLSUntil_ (tls, [] (const string& s) { return s.ends_with ("FRED"); })) << "no answer to client " << i;
+            tls.Write (as_bytes (span<const char>{kRequest_}));
+            client.Close ();
+        }
+        auto open = [&] () { return server.statistics ().fConnections.fNumberOfOpenConnections; };
+        for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 15s; open () != 0 and Time::GetTickCount () < giveUpAt;) {
+            Execution::Sleep (50ms);
+        }
+        EXPECT_EQ (open (), 0u) << "connections whose clients are gone";
+#else
+        GTEST_SKIP () << "built without OpenSSL";
+#endif
+    }
+
+    /*
      *  A connection the server ends over TLS - here after a request asking it to, "Connection: close" - ends its TLS session
      *  first (close_notify), so the client can tell the end of the stream from a stream cut short.
      */
