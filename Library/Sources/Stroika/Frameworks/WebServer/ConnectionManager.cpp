@@ -10,6 +10,7 @@
 #include "Stroika/Foundation/Containers/Common.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Exception.h"
@@ -104,6 +105,21 @@ namespace {
         }
         catch (...) {
             DbgTrace ("Could not answer {} 503 - the client is likely gone ({})"_f, s, current_exception ());
+        }
+    }
+
+    // Has something come on an idle connection (one no handler has): its next request, or its close? The poller hands such a
+    // connection to a handler. A reset - which AvailableToRead reports by throwing - is a close too.
+    bool HasInputWaiting_ (const shared_ptr<WebServer::Connection>& c)
+    {
+        try {
+            return c->socket ().AvailableToRead ().has_value ();
+        }
+        catch (const Thread::AbortException&) {
+            ReThrow ();
+        }
+        catch (...) {
+            return true;
         }
     }
 
@@ -397,7 +413,7 @@ void ConnectionManager::onConnect_ (const ConnectionOrientedStreamSocket::Ptr& s
             atLimit = true;
             for (const shared_ptr<Connection>& c : state.fInactive) {
                 // not one whose next request (or close) has come: the poller hands that to a handler
-                if (c->socket ().AvailableToRead () == nullopt and (longestIdle == nullptr or c->GetIdleSince () < longestIdle->GetIdleSince ())) {
+                if (not HasInputWaiting_ (c) and (longestIdle == nullptr or c->GetIdleSince () < longestIdle->GetIdleSince ())) {
                     longestIdle = c;
                 }
             }
@@ -455,8 +471,9 @@ void ConnectionManager::WaitForReadyConnectionLoop_ ()
         try {
             Thread::CheckForInterruption ();
             if (Time::GetTickCount () >= nextSweepAt) {
+                // however the sweep ends: one that threw, repeated at once, could throw for ever - and no request be handled
+                [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { nextSweepAt = Time::GetTickCount () + sweepEvery; });
                 CloseIdleConnections_ ();
-                nextSweepAt = Time::GetTickCount () + sweepEvery;
             }
             Collection<shared_ptr<Connection>> toClose;
             {
@@ -725,7 +742,7 @@ void ConnectionManager::CloseIdleConnections_ ()
                 headerLate += c;
             }
             // not one whose next request (or close) has come: the poller hands that to a handler
-            else if (c->GetIdleSince () + idleLimit (c) < now and c->socket ().AvailableToRead () == nullopt) {
+            else if (c->GetIdleSince () + idleLimit (c) < now and not HasInputWaiting_ (c)) {
                 RemoveInactive_ (state, c);
                 idle += c;
             }
