@@ -12,8 +12,7 @@ all:	apply-patches
 
 ### Patches/<V>/*.patch: fixes this application needs in Stroika V (StroikaRoot's STROIKA_VERSION) until a Stroika release
 ### has them, each applied to StroikaRoot's sources once. A directory for another version is not applied: the Stroika
-### upgrade that passed it deletes it. A header edit rebuilds nothing, so a configuration whose Stroika libraries were
-### built before a patch was applied needs make CONFIGURATION=<C> clobber.
+### upgrade that passed it deletes it. The next build recompiles what a patch changed, headers included (CMake tracks them).
 ### (safe.directory: in a build container, the mounted checkout's owner is another user, whose repository git would
 ### otherwise refuse)
 PATCHES_DIR_	:=	Patches/$(shell cat $(StroikaSourceRoot)STROIKA_VERSION)
@@ -30,7 +29,7 @@ apply-patches:
 		elif $(GIT_STROIKA_) apply --reverse --check $(CURDIR)/$$p 2> /dev/null ; then \
 			: ;\
 		elif $(GIT_STROIKA_) apply $(CURDIR)/$$p ; then \
-			$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Applied Stroika patch ThirdPartyComponents/Stroika/$$p (a configuration built before it needs make clobber)";\
+			$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "Applied Stroika patch ThirdPartyComponents/Stroika/$$p";\
 		else \
 			$(StroikaSourceRoot)Build/Scripts/PrintLevelLeader $(MAKE_INDENT_LEVEL) && $(ECHO) "ERROR: ThirdPartyComponents/Stroika/$$p does not apply to StroikaRoot";\
 			exit 1;\
