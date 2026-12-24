@@ -1362,6 +1362,28 @@ namespace {
         }
         return nullopt;
     }
+
+    /*
+     *  How long a thread blocked in lookup takes to end, once it is aborted.
+     *
+     *  With tracing on, each throw writes a backtrace to the trace log, and the first one through any given code reads that
+     *  code's debug information: seconds, for a program this big on a slow machine (a Raspberry Pi). That says nothing about how
+     *  soon the lookup ended, so one lookup is aborted untimed first, and the one timed throws through the same code.
+     */
+    Time::DurationSeconds TimeToEndOnceAborted_ (const function<void ()>& lookup)
+    {
+        auto abortOne = [&] () -> Time::DurationSeconds {
+            Execution::Thread::Ptr t = Execution::Thread::New (lookup, Execution::Thread::eAutoStart);
+            Execution::Sleep (100ms);
+            Time::TimePointSeconds start = Time::GetTickCount ();
+            t.AbortAndWaitForDone ();
+            return Time::GetTickCount () - start;
+        };
+        if constexpr (qStroika_Foundation_Execution_Throw_TraceThrowpointBacktrace) {
+            (void)abortOne ();
+        }
+        return abortOne ();
+    }
 }
 
 namespace {
@@ -1399,12 +1421,11 @@ GTEST_TEST (Foundation_IO_Network, DNS_LookupEndsWhenAborted_)
     if (not address) {
         GTEST_SKIP () << "no IPv4 network";
     }
-    Execution::Thread::Ptr t = Execution::Thread::New ([&] () { (void)DNS::sThe.ReverseLookupQuietly (*address); }, Execution::Thread::eAutoStart);
-    Execution::Sleep (100ms);
-    Time::TimePointSeconds start = Time::GetTickCount ();
-    t.AbortAndWaitForDone ();
-    DbgTrace ("lookup of {} ended {} after its abort"_f, *address, Time::GetTickCount () - start);
-    EXPECT_LT (Time::GetTickCount () - start, 1s);
+    // a resolver of its own, with a thread for each of the two lookups: one given up holds its thread till it returns
+    DNS::Ptr              dns  = DNS::NativePlatform::New ({{}, 2});
+    Time::DurationSeconds took = TimeToEndOnceAborted_ ([&] () { (void)dns.ReverseLookupQuietly (*address); });
+    DbgTrace ("lookup of {} ended {} after its abort"_f, *address, took);
+    EXPECT_LT (took, 1s);
 }
 
 GTEST_TEST (Foundation_IO_Network, DNS_LookupTimesOut_)
@@ -1466,13 +1487,10 @@ GTEST_TEST (Foundation_IO_Network, DNS_CAres_)
     }
     o.fTimeout = Time::kInfinity;
     {
-        DNS::Ptr               dns = DNS::CAres::New (o);
-        Execution::Thread::Ptr t =
-            Execution::Thread::New ([&] () { (void)dns.GetHostEntryQuietly ("www.example.com"sv); }, Execution::Thread::eAutoStart);
-        Execution::Sleep (100ms);
-        Time::TimePointSeconds start = Time::GetTickCount ();
-        t.AbortAndWaitForDone ();
-        EXPECT_LT (Time::GetTickCount () - start, 1s);
+        DNS::Ptr              dns  = DNS::CAres::New (o);
+        Time::DurationSeconds took = TimeToEndOnceAborted_ ([&] () { (void)dns.GetHostEntryQuietly ("www.example.com"sv); });
+        DbgTrace ("lookup asking a silent server ended {} after its abort"_f, took);
+        EXPECT_LT (took, 1s);
     }
 }
 #endif
