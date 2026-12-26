@@ -1,0 +1,536 @@
+Performance score 1.0 means both sides equal (ratio), and tests setup so lower is generally better
+
+[[[Started testing at: Fri Dec 25 0:16:59 2026]]]
+
+Using TIME MULTIPLIER: 15
+
+Pinned to logical CPU core: 0
+
+Test Test of simple locking strategies (mutex v shared_ptr copy) (mutex vs shared_ptr<> copy)
+	PERFORMANCE_SCORE	0.53
+	DETAILS:         	[baseline test 7.16166 secs, and comparison 3.77228 sec, and warnIfPerfScore > 1.7, and perfScore=0.526733]
+	                 	shared_ptr<> copy is FASTER
+
+Test Test of simple locking strategies (mutex v SpinLock) (mutex vs SpinLock)
+	PERFORMANCE_SCORE	0.38
+	DETAILS:         	[baseline test 7.1114 secs, and comparison 2.67417 sec, and warnIfPerfScore > 0.83, and perfScore=0.376041]
+	                 	SpinLock is FASTER
+
+Test Simple Struct With Strings Filling And Copying (wstring vs Characters::String)
+	PERFORMANCE_SCORE	0.33
+	DETAILS:         	[baseline test 5.73684 secs, and comparison 1.8922 sec, and warnIfPerfScore > 0.74, and perfScore=0.329833]
+	                 	Characters::String is FASTER
+
+Test Simple Struct With Strings Filling And Copying2 (wstring vs Characters::String)
+	PERFORMANCE_SCORE	0.44
+	DETAILS:         	[baseline test 5.61123 secs, and comparison 2.48018 sec, and warnIfPerfScore > 0.96, and perfScore=0.442004]
+	                 	Characters::String is FASTER
+
+Test Simple String append test (+='string object') 10x (wstring vs Characters::String)
+	PERFORMANCE_SCORE	0.67
+	DETAILS:         	[baseline test 9.6736 secs, and comparison 6.44369 sec, and warnIfPerfScore > 2.5, and perfScore=0.666111]
+	                 	Characters::String is FASTER
+
+Test Simple String append test (+=wchar_t[]) 10x (wstring vs Characters::String)
+	PERFORMANCE_SCORE	2.3
+	DETAILS:         	[baseline test 10.364 secs, and comparison 24.1002 sec, and warnIfPerfScore > 5.86, and perfScore=2.32539]
+	                 	Characters::String is ***SLOWER***
+
+Test Simple String append test (+=wchar_t[]) 100x (wstring vs Characters::String)
+	PERFORMANCE_SCORE	4.6
+	DETAILS:         	[baseline test 64.5155 secs, and comparison 293.551 sec, and warnIfPerfScore > 10, and perfScore=4.55009]
+	                 	Characters::String is ***SLOWER***
+
+Test String a + b (wstring vs String)
+	PERFORMANCE_SCORE	0.69
+	DETAILS:         	[baseline test 5.42302 secs, and comparison 3.76001 sec, and warnIfPerfScore > 2.6, and perfScore=0.693341]
+	                 	String is FASTER
+
+Test wstringstream << test (wstring vs Characters::String)
+	PERFORMANCE_SCORE	1.4
+	DETAILS:         	[baseline test 5.81722 secs, and comparison 8.39475 sec, and warnIfPerfScore > 1.7, and perfScore=1.44309]
+	                 	Characters::String is ***SLOWER***
+
+Test String::substr() (wstring vs Characters::String)
+	PERFORMANCE_SCORE	0.78
+	DETAILS:         	[baseline test 4.62704 secs, and comparison 3.58685 sec, and warnIfPerfScore > 3, and perfScore=0.775194]
+	                 	Characters::String is FASTER
+
+Test wstringstream versus BasicTextOutputStream (wstringstream vs MemoryStream<Characters::Character>)
+	PERFORMANCE_SCORE	1
+	DETAILS:         	[baseline test 5.96616 secs, and comparison 6.13873 sec, and warnIfPerfScore > 1.7, and perfScore=1.02892]
+	                 	MemoryStream<Characters::Character> is ***SLOWER***
+
+Test wstringstream versus StringBuilder (wstringstream vs StringBuilder)
+	PERFORMANCE_SCORE	0.28
+	DETAILS:         	[baseline test 6.24713 secs, and comparison 1.72791 sec, and warnIfPerfScore > 0.53, and perfScore=0.276592]
+	                 	StringBuilder is FASTER
+
+Test Read bytes one at a time (istringstream::get () vs StreamReader<byte>::ReadBlocking ())
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 46.5947 secs, and comparison 49.734 sec, and warnIfPerfScore > 1.3, and perfScore=1.06738]
+	                 	StreamReader<byte>::ReadBlocking () is ***SLOWER***
+
+Test Read bytes one at a time, without a StreamReader (istringstream::get () vs InputStream::Ptr<byte>::ReadBlocking ())
+	PERFORMANCE_SCORE	0.56
+	DETAILS:         	[baseline test 46.1533 secs, and comparison 25.8355 sec, and warnIfPerfScore > 1.4, and perfScore=0.559776]
+	                 	InputStream::Ptr<byte>::ReadBlocking () is FASTER
+
+Test Read bytes 4K at a time (istringstream::read () vs StreamReader<byte>::ReadBlocking (span))
+	PERFORMANCE_SCORE	1.2
+	DETAILS:         	[baseline test 104.307 secs, and comparison 121.602 sec, and warnIfPerfScore > 2.8, and perfScore=1.16581]
+	                 	StreamReader<byte>::ReadBlocking (span) is ***SLOWER***
+
+Test Read text a line at a time (getline (wistringstream) vs StreamReader<Character>::ReadLine ())
+	PERFORMANCE_SCORE	0.77
+	DETAILS:         	[baseline test 125.213 secs, and comparison 95.9104 sec, and warnIfPerfScore > 3.3, and perfScore=0.765976]
+	                 	StreamReader<Character>::ReadLine () is FASTER
+
+Test Sequence<int> basics (vector<int> vs Sequence<int>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 5.42916 secs, and comparison 7.11578 sec, and warnIfPerfScore > 1.9, and perfScore=1.31066]
+	                 	Sequence<int> is ***SLOWER***
+
+Test Sequence<int> vs vector<int>: add one at a time (vector<int> vs Sequence<int>)
+	PERFORMANCE_SCORE	2
+	DETAILS:         	[baseline test 1.07747 secs, and comparison 2.1721 sec, and warnIfPerfScore > 4.9, and perfScore=2.01592]
+	                 	Sequence<int> is ***SLOWER***
+
+Test Sequence<String> vs vector<String>: add one at a time (vector<String> vs Sequence<String>)
+	PERFORMANCE_SCORE	3.3
+	DETAILS:         	[baseline test 1.99328 secs, and comparison 6.65811 sec, and warnIfPerfScore > 4.4, and perfScore=3.34028]
+	                 	Sequence<String> is ***SLOWER***
+
+Test Sequence<int> vs vector<int>: add many at once (vector<int> vs Sequence<int>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 0.189931 secs, and comparison 0.25524 sec, and warnIfPerfScore > 2.8, and perfScore=1.34386]
+	                 	Sequence<int> is ***SLOWER***
+
+Test Sequence<String> vs vector<String>: add many at once (vector<String> vs Sequence<String>)
+	PERFORMANCE_SCORE	1
+	DETAILS:         	[baseline test 1.3085 secs, and comparison 1.33487 sec, and warnIfPerfScore > 1.5, and perfScore=1.02015]
+	                 	Sequence<String> is ***SLOWER***
+
+Test Sequence<int> vs vector<int>: copy (COW) (vector<int> vs Sequence<int>)
+	PERFORMANCE_SCORE	0.22
+	DETAILS:         	[baseline test 0.293205 secs, and comparison 0.063672 sec, and warnIfPerfScore > 0.47, and perfScore=0.217158]
+	                 	Sequence<int> is FASTER
+
+Test Sequence<String> vs vector<String>: copy (COW) (vector<String> vs Sequence<String>)
+	PERFORMANCE_SCORE	0.0025
+	DETAILS:         	[baseline test 6.4534 secs, and comparison 0.0158715 sec, and warnIfPerfScore > 0.005, and perfScore=0.0024594]
+	                 	Sequence<String> is FASTER
+
+Test Sequence<String> vs vector<String>: copy then write (COW pays up) (vector<String> vs Sequence<String>)
+	PERFORMANCE_SCORE	1.8
+	DETAILS:         	[baseline test 1.46442 secs, and comparison 2.62875 sec, and warnIfPerfScore > 2.4, and perfScore=1.79507]
+	                 	Sequence<String> is ***SLOWER***
+
+Test Sequence<int> vs vector<int>: copy then write (COW pays up) (vector<int> vs Sequence<int>)
+	PERFORMANCE_SCORE	2.2
+	DETAILS:         	[baseline test 0.481612 secs, and comparison 1.07716 sec, and warnIfPerfScore > 4.5, and perfScore=2.23657]
+	                 	Sequence<int> is ***SLOWER***
+
+Test Sequence_Array<int> vs vector<int>: add one at a time (vector<int> vs Sequence_Array<int>)
+	PERFORMANCE_SCORE	2
+	DETAILS:         	[baseline test 1.09364 secs, and comparison 2.16332 sec, and warnIfPerfScore > 3.2, and perfScore=1.97808]
+	                 	Sequence_Array<int> is ***SLOWER***
+
+Test Sequence_Array<int> vs vector<int>: add many at once (vector<int> vs Sequence_Array<int>)
+	PERFORMANCE_SCORE	1.2
+	DETAILS:         	[baseline test 0.177164 secs, and comparison 0.216966 sec, and warnIfPerfScore > 2.6, and perfScore=1.22467]
+	                 	Sequence_Array<int> is ***SLOWER***
+
+Test Sequence_stdvector<int> vs vector<int>: add one at a time (vector<int> vs Sequence_stdvector<int>)
+	PERFORMANCE_SCORE	2.2
+	DETAILS:         	[baseline test 1.08025 secs, and comparison 2.3992 sec, and warnIfPerfScore > 4.3, and perfScore=2.22096]
+	                 	Sequence_stdvector<int> is ***SLOWER***
+
+Test Sequence_stdvector<int> vs vector<int>: add many at once (vector<int> vs Sequence_stdvector<int>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 0.176878 secs, and comparison 0.223729 sec, and warnIfPerfScore > 2.5, and perfScore=1.26487]
+	                 	Sequence_stdvector<int> is ***SLOWER***
+
+Test Sequence_DoublyLinkedList<String> vs vector<String>: add one at a time (vector<String> vs Sequence_DoublyLinkedList<String>)
+	PERFORMANCE_SCORE	1.8
+	DETAILS:         	[baseline test 0.981866 secs, and comparison 1.80274 sec, and warnIfPerfScore > 3.2, and perfScore=1.83603]
+	                 	Sequence_DoublyLinkedList<String> is ***SLOWER***
+
+Test Sequence_DoublyLinkedList<String> vs vector<String>: add many at once (vector<String> vs Sequence_DoublyLinkedList<String>)
+	PERFORMANCE_SCORE	2.4
+	DETAILS:         	[baseline test 0.638413 secs, and comparison 1.53257 sec, and warnIfPerfScore > 6.1, and perfScore=2.4006]
+	                 	Sequence_DoublyLinkedList<String> is ***SLOWER***
+
+Test Sequence_DoublyLinkedList<String> vs vector<String>: copy then write (COW pays up) (vector<String> vs Sequence_DoublyLinkedList<String>)
+	PERFORMANCE_SCORE	1.2
+	DETAILS:         	[baseline test 0.740642 secs, and comparison 0.892066 sec, and warnIfPerfScore > 3.4, and perfScore=1.20445]
+	                 	Sequence_DoublyLinkedList<String> is ***SLOWER***
+
+Test Collection<int> vs vector<int>: add one at a time (vector<int> vs Collection<int>)
+	PERFORMANCE_SCORE	8
+	DETAILS:         	[baseline test 0.269336 secs, and comparison 2.16126 sec, and warnIfPerfScore > 24, and perfScore=8.02441]
+	                 	Collection<int> is ***SLOWER***
+
+Test Collection<int> vs vector<int>: add many at once (vector<int> vs Collection<int>)
+	PERFORMANCE_SCORE	1.9e+02
+	DETAILS:         	[baseline test 0.0171635 secs, and comparison 3.26589 sec, and warnIfPerfScore > 725, and perfScore=190.281]
+	                 	Collection<int> is ***SLOWER***
+
+Test Collection<String> vs vector<String>: add one at a time (vector<String> vs Collection<String>)
+	PERFORMANCE_SCORE	14
+	DETAILS:         	[baseline test 0.502705 secs, and comparison 6.90826 sec, and warnIfPerfScore > 24, and perfScore=13.7422]
+	                 	Collection<String> is ***SLOWER***
+
+Test Collection<String> vs vector<String>: add many at once (vector<String> vs Collection<String>)
+	PERFORMANCE_SCORE	21
+	DETAILS:         	[baseline test 0.314928 secs, and comparison 6.7665 sec, and warnIfPerfScore > 39, and perfScore=21.4859]
+	                 	Collection<String> is ***SLOWER***
+
+Test Collection<String> vs vector<String>: copy (COW) (vector<String> vs Collection<String>)
+	PERFORMANCE_SCORE	0.0025
+	DETAILS:         	[baseline test 6.49438 secs, and comparison 0.0161025 sec, and warnIfPerfScore > 0.005, and perfScore=0.00247945]
+	                 	Collection<String> is FASTER
+
+Test Collection<String> vs vector<String>: copy then write (COW pays up) (vector<String> vs Collection<String>)
+	PERFORMANCE_SCORE	1.9
+	DETAILS:         	[baseline test 0.728898 secs, and comparison 1.38514 sec, and warnIfPerfScore > 3.9, and perfScore=1.90032]
+	                 	Collection<String> is ***SLOWER***
+
+Test Collection_LinkedList<String> vs vector<String>: add one at a time (vector<String> vs Collection_LinkedList<String>)
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 1.00789 secs, and comparison 1.06568 sec, and warnIfPerfScore > 2.6, and perfScore=1.05734]
+	                 	Collection_LinkedList<String> is ***SLOWER***
+
+Test Collection_stdforward_list<String> vs vector<String>: add one at a time (vector<String> vs Collection_stdforward_list<String>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 0.984768 secs, and comparison 1.30225 sec, and warnIfPerfScore > 2.6, and perfScore=1.32239]
+	                 	Collection_stdforward_list<String> is ***SLOWER***
+
+Test Collection_LinkedList<String> vs vector<String>: add many at once (vector<String> vs Collection_LinkedList<String>)
+	PERFORMANCE_SCORE	1.4
+	DETAILS:         	[baseline test 0.640348 secs, and comparison 0.867962 sec, and warnIfPerfScore > 4.6, and perfScore=1.35545]
+	                 	Collection_LinkedList<String> is ***SLOWER***
+
+Test Collection_stdforward_list<String> vs vector<String>: add many at once (vector<String> vs Collection_stdforward_list<String>)
+	PERFORMANCE_SCORE	1.5
+	DETAILS:         	[baseline test 0.633389 secs, and comparison 0.919246 sec, and warnIfPerfScore > 4.7, and perfScore=1.45131]
+	                 	Collection_stdforward_list<String> is ***SLOWER***
+
+Test Contains () each PRESENT, Collection_Array<int> vs sorted default (Collection_Array<int> vs Collection<int> (sorted))
+	PERFORMANCE_SCORE	0.034
+	DETAILS:         	[baseline test 0.345872 secs, and comparison 0.011841 sec, and warnIfPerfScore > 1000, and perfScore=0.0342352]
+	                 	Collection<int> (sorted) is FASTER
+
+Test Contains () each ABSENT, Collection_Array<int> vs sorted default (Collection_Array<int> vs Collection<int> (sorted))
+	PERFORMANCE_SCORE	0.026
+	DETAILS:         	[baseline test 0.536559 secs, and comparison 0.014181 sec, and warnIfPerfScore > 1000, and perfScore=0.0264295]
+	                 	Collection<int> (sorted) is FASTER
+
+Test Contains () each PRESENT, Collection_Array<String> vs sorted default (Collection_Array<String> vs Collection<String> (sorted))
+	PERFORMANCE_SCORE	0.068
+	DETAILS:         	[baseline test 0.341818 secs, and comparison 0.0231005 sec, and warnIfPerfScore > 1000, and perfScore=0.0675813]
+	                 	Collection<String> (sorted) is FASTER
+
+Test Contains () each ABSENT, Collection_Array<String> vs sorted default (Collection_Array<String> vs Collection<String> (sorted))
+	PERFORMANCE_SCORE	0.032
+	DETAILS:         	[baseline test 0.373654 secs, and comparison 0.011895 sec, and warnIfPerfScore > 1000, and perfScore=0.0318343]
+	                 	Collection<String> (sorted) is FASTER
+
+Test add many at once, Collection_Array<String> vs Collection_LinkedList<String> (Collection_Array<String> vs Collection_LinkedList<String>)
+	PERFORMANCE_SCORE	1.4
+	DETAILS:         	[baseline test 0.0422855 secs, and comparison 0.057455 sec, and warnIfPerfScore > 1000, and perfScore=1.35874]
+	                 	Collection_LinkedList<String> is ***SLOWER***
+
+Test add one at a time, Collection_Array<String> vs Collection_LinkedList<String> (Collection_Array<String> vs Collection_LinkedList<String>)
+	PERFORMANCE_SCORE	0.32
+	DETAILS:         	[baseline test 0.224599 secs, and comparison 0.0714315 sec, and warnIfPerfScore > 1000, and perfScore=0.318039]
+	                 	Collection_LinkedList<String> is FASTER
+
+Test Collection_Array<int> vs vector<int>: add one at a time (vector<int> vs Collection_Array<int>)
+	PERFORMANCE_SCORE	2.9
+	DETAILS:         	[baseline test 0.904782 secs, and comparison 2.66649 sec, and warnIfPerfScore > 4.1, and perfScore=2.94711]
+	                 	Collection_Array<int> is ***SLOWER***
+
+Test Collection_Array<int>: AddAll from vector vs from list (batching win) (from list (per-element) vs from vector (span))
+	PERFORMANCE_SCORE	0.098
+	DETAILS:         	[baseline test 0.0939165 secs, and comparison 0.0092245 sec, and warnIfPerfScore > 1000, and perfScore=0.0982202]
+	                 	from vector (span) is FASTER
+
+Test Collection<int>: AddAll from vector vs from list (batching win) (from list (per-element) vs from vector (span))
+	PERFORMANCE_SCORE	0.9
+	DETAILS:         	[baseline test 0.233662 secs, and comparison 0.210124 sec, and warnIfPerfScore > 1000, and perfScore=0.899263]
+	                 	from vector (span) is FASTER
+
+Test Collection_Array<int> vs vector<int>: add many at once (vector<int> vs Collection_Array<int>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 0.17164 secs, and comparison 0.220204 sec, and warnIfPerfScore > 3.8, and perfScore=1.28294]
+	                 	Collection_Array<int> is ***SLOWER***
+
+Test Build Sequence<int> from vector<int> vs vector<int> copy CTOR (vector<int> copy CTOR vs Sequence<int>{vector<int>})
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 1.05537 secs, and comparison 1.41569 sec, and warnIfPerfScore > 3.3, and perfScore=1.34142]
+	                 	Sequence<int>{vector<int>} is ***SLOWER***
+
+Test Sequence<int>::AppendAll (): Stroika source vs vector source (from vector<int> (span path) vs from Sequence<int> (per-element))
+	PERFORMANCE_SCORE	0.97
+	DETAILS:         	[baseline test 0.004316 secs, and comparison 0.0041695 sec, and warnIfPerfScore > 1000, and perfScore=0.966056]
+	                 	from Sequence<int> (per-element) is FASTER
+
+Test Sequence<String>::AppendAll (): Stroika source vs vector source (from vector<String> (span path) vs from Sequence<String> (per-element))
+	PERFORMANCE_SCORE	1
+	DETAILS:         	[baseline test 0.169399 secs, and comparison 0.171219 sec, and warnIfPerfScore > 1000, and perfScore=1.01075]
+	                 	from Sequence<String> (per-element) is ***SLOWER***
+
+Test Sequence<int>: PrependAll () vs AppendAll (), onto a NON-EMPTY target (AppendAll (batched) vs PrependAll (O (m*n)))
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 0.000726 secs, and comparison 0.000773 sec, and warnIfPerfScore > 1000, and perfScore=1.06474]
+	                 	PrependAll (O (m*n)) is ***SLOWER***
+
+Test Sequence<String>: PrependAll () vs AppendAll (), onto a NON-EMPTY target (AppendAll (batched) vs PrependAll (O (m*n)))
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 0.005096 secs, and comparison 0.005435 sec, and warnIfPerfScore > 1000, and perfScore=1.06652]
+	                 	PrependAll (O (m*n)) is ***SLOWER***
+
+Test Sequence<int>::AppendAll (): vector source vs LIST source (from vector<int> (span path) vs from list<int> (per-element))
+	PERFORMANCE_SCORE	21
+	DETAILS:         	[baseline test 0.0044535 secs, and comparison 0.0920495 sec, and warnIfPerfScore > 1000, and perfScore=20.669]
+	                 	from list<int> (per-element) is ***SLOWER***
+
+Test Sequence<String>::AppendAll (): vector source vs LIST source (from vector<String> (span path) vs from list<String> (per-element))
+	PERFORMANCE_SCORE	3.8
+	DETAILS:         	[baseline test 0.167506 secs, and comparison 0.64078 sec, and warnIfPerfScore > 1000, and perfScore=3.82542]
+	                 	from list<String> (per-element) is ***SLOWER***
+
+Test Sequence<int>::InsertAll (middle): vector source vs LIST source (from vector<int> (one span insert) vs from list<int> (still O (m*n)))
+	PERFORMANCE_SCORE	5.8
+	DETAILS:         	[baseline test 0.000732499 secs, and comparison 0.0042475 sec, and warnIfPerfScore > 1000, and perfScore=5.79864]
+	                 	from list<int> (still O (m*n)) is ***SLOWER***
+
+Test Set<int>::AddAll (): vector source vs STROIKA source (source-side dispatch) (from vector<int> vs from Sequence<int>)
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 0.105615 secs, and comparison 0.116133 sec, and warnIfPerfScore > 1000, and perfScore=1.09959]
+	                 	from Sequence<int> is ***SLOWER***
+
+Test MultiSet<int>::AddAll (): vector source vs STROIKA source (source-side dispatch) (from vector<int> vs from Sequence<int>)
+	PERFORMANCE_SCORE	1
+	DETAILS:         	[baseline test 0.19483 secs, and comparison 0.195294 sec, and warnIfPerfScore > 1000, and perfScore=1.00238]
+	                 	from Sequence<int> is ***SLOWER***
+
+Test KeyedCollection<int,int>::AddAll (): vector source vs STROIKA source (source-side dispatch) (from vector<pair<int,int>> vs from Sequence<pair<int,int>>)
+	PERFORMANCE_SCORE	1
+	DETAILS:         	[baseline test 0.27238 secs, and comparison 0.275728 sec, and warnIfPerfScore > 1000, and perfScore=1.0123]
+	                 	from Sequence<pair<int,int>> is ***SLOWER***
+
+Test Sequence<int>::append_range () vs vector<int>::append_range () (vector<int>::append_range () vs Sequence<int>::append_range ())
+	PERFORMANCE_SCORE	1.5
+	DETAILS:         	[baseline test 0.699347 secs, and comparison 1.05332 sec, and warnIfPerfScore > 1000, and perfScore=1.50615]
+	                 	Sequence<int>::append_range () is ***SLOWER***
+
+Test Sequence<string> basics (vector<string> vs Sequence<string>)
+	PERFORMANCE_SCORE	0.31
+	DETAILS:         	[baseline test 4.94524 secs, and comparison 1.54443 sec, and warnIfPerfScore > 0.35, and perfScore=0.312307]
+	                 	Sequence<string> is FASTER
+
+Test Sequence_DoublyLinkedList<int> basics (vector<int> vs Sequence_DoublyLinkedList<int>)
+	PERFORMANCE_SCORE	1.4
+	DETAILS:         	[baseline test 4.5629 secs, and comparison 6.47243 sec, and warnIfPerfScore > 11, and perfScore=1.41849]
+	                 	Sequence_DoublyLinkedList<int> is ***SLOWER***
+
+Test Sequence_Array<int> basics (vector<int> vs Sequence_Array<int>)
+	PERFORMANCE_SCORE	1.5
+	DETAILS:         	[baseline test 4.43432 secs, and comparison 6.76927 sec, and warnIfPerfScore > 1.8, and perfScore=1.52656]
+	                 	Sequence_Array<int> is ***SLOWER***
+
+Test Sequence_stdvector<int> basics (vector<int> vs Sequence_stdvector<int>)
+	PERFORMANCE_SCORE	1.7
+	DETAILS:         	[baseline test 4.4081 secs, and comparison 7.60823 sec, and warnIfPerfScore > 2.4, and perfScore=1.72596]
+	                 	Sequence_stdvector<int> is ***SLOWER***
+
+Test Sequence_DoublyLinkedList<string> basics (vector<string> vs Sequence_DoublyLinkedList<string>)
+	PERFORMANCE_SCORE	0.2
+	DETAILS:         	[baseline test 4.98798 secs, and comparison 1.00526 sec, and warnIfPerfScore > 0.84, and perfScore=0.201537]
+	                 	Sequence_DoublyLinkedList<string> is FASTER
+
+Test Collection<int> basics (vector<int> vs Collection<int>)
+	PERFORMANCE_SCORE	3.9
+	DETAILS:         	[baseline test 6.28135 secs, and comparison 24.6332 sec, and warnIfPerfScore > 12, and perfScore=3.92164]
+	                 	Collection<int> is ***SLOWER***
+
+Test Collection<string> basics (vector<string> vs Collection<string>)
+	PERFORMANCE_SCORE	0.48
+	DETAILS:         	[baseline test 5.28438 secs, and comparison 2.5182 sec, and warnIfPerfScore > 1.38, and perfScore=0.476537]
+	                 	Collection<string> is FASTER
+
+Test Collection_LinkedList<string> basics (vector<string> vs Collection_LinkedList<string>)
+	PERFORMANCE_SCORE	0.18
+	DETAILS:         	[baseline test 5.2958 secs, and comparison 0.938398 sec, and warnIfPerfScore > 0.86, and perfScore=0.177197]
+	                 	Collection_LinkedList<string> is FASTER
+
+Test Collection_stdforward_list<string> basics (vector<string> vs Collection_stdforward_list<string>)
+	PERFORMANCE_SCORE	0.44
+	DETAILS:         	[baseline test 5.21083 secs, and comparison 2.26984 sec, and warnIfPerfScore > 0.92, and perfScore=0.435601]
+	                 	Collection_stdforward_list<string> is FASTER
+
+Test SortedCollection_stdmultiset<string> basics (vector<string> vs SortedCollection_stdmultiset<string>)
+	PERFORMANCE_SCORE	0.47
+	DETAILS:         	[baseline test 5.21507 secs, and comparison 2.44569 sec, and warnIfPerfScore > 1.38, and perfScore=0.468967]
+	                 	SortedCollection_stdmultiset<string> is FASTER
+
+Test SortedCollection_stdmultiset<string> basics with rnd strings (vector<string> vs SortedCollection_stdmultiset<string>)
+	PERFORMANCE_SCORE	1.3
+	DETAILS:         	[baseline test 5.52638 secs, and comparison 7.35298 sec, and warnIfPerfScore > 2.1, and perfScore=1.33052]
+	                 	SortedCollection_stdmultiset<string> is ***SLOWER***
+
+Test std::set<int> vs Set<int> (set<int> vs Set<int>)
+	PERFORMANCE_SCORE	0.11
+	DETAILS:         	[baseline test 29.4521 secs, and comparison 3.18376 sec, and warnIfPerfScore > 0.31, and perfScore=0.1081]
+	                 	Set<int> is FASTER
+
+Test String Characters::Format () (sprintf vs String Characters::Format)
+	PERFORMANCE_SCORE	1.7
+	DETAILS:         	[baseline test 5.75891 secs, and comparison 10.0133 sec, and warnIfPerfScore > 4.8, and perfScore=1.73876]
+	                 	String Characters::Format is ***SLOWER***
+
+Test Parse an int (from_chars vs Number::ParseQuietly<int>)
+	PERFORMANCE_SCORE	2.9
+	DETAILS:         	[baseline test 4.49788 secs, and comparison 12.9203 sec, and warnIfPerfScore > 5.5, and perfScore=2.87253]
+	                 	Number::ParseQuietly<int> is ***SLOWER***
+
+Test Parse a double (from_chars vs Number::ParseQuietly<double>)
+	PERFORMANCE_SCORE	1.6
+	DETAILS:         	[baseline test 15.9026 secs, and comparison 25.3422 sec, and warnIfPerfScore > 4.6, and perfScore=1.59359]
+	                 	Number::ParseQuietly<double> is ***SLOWER***
+
+Test int to text (std::to_string vs Characters::ToString)
+	PERFORMANCE_SCORE	3.6
+	DETAILS:         	[baseline test 2.27325 secs, and comparison 8.13137 sec, and warnIfPerfScore > 10, and perfScore=3.57698]
+	                 	Characters::ToString is ***SLOWER***
+
+Test double to text (to_chars+string vs Characters::ToString)
+	PERFORMANCE_SCORE	1.4
+	DETAILS:         	[baseline test 10.132 secs, and comparison 14.3606 sec, and warnIfPerfScore > 3.4, and perfScore=1.41735]
+	                 	Characters::ToString is ***SLOWER***
+
+Test Parse an int (std::stream) (istringstream vs Number::ParseQuietly<int>)
+	PERFORMANCE_SCORE	0.025
+	DETAILS:         	[baseline test 26.8829 secs, and comparison 0.672644 sec, and warnIfPerfScore > 0.2, and perfScore=0.0250213]
+	                 	Number::ParseQuietly<int> is FASTER
+
+Test Parse a double (std::stream) (istringstream vs Number::ParseQuietly<double>)
+	PERFORMANCE_SCORE	0.12
+	DETAILS:         	[baseline test 35.265 secs, and comparison 4.23269 sec, and warnIfPerfScore > 0.25, and perfScore=0.120025]
+	                 	Number::ParseQuietly<double> is FASTER
+
+Test int to text (std::stream) (ostringstream vs Characters::ToString)
+	PERFORMANCE_SCORE	0.049
+	DETAILS:         	[baseline test 27.9365 secs, and comparison 1.37632 sec, and warnIfPerfScore > 0.5, and perfScore=0.0492663]
+	                 	Characters::ToString is FASTER
+
+Test double to text (std::stream) (ostringstream vs Characters::ToString)
+	PERFORMANCE_SCORE	0.091
+	DETAILS:         	[baseline test 51.9678 secs, and comparison 4.72988 sec, and warnIfPerfScore > 0.6, and perfScore=0.0910156]
+	                 	Characters::ToString is FASTER
+
+Test double to text, round trip (to_chars+string vs Characters::ToString)
+	PERFORMANCE_SCORE	1.2
+	DETAILS:         	[baseline test 17.3523 secs, and comparison 21.4563 sec, and warnIfPerfScore > 3.4, and perfScore=1.23651]
+	                 	Characters::ToString is ***SLOWER***
+
+Test double to text, %.2f (to_chars+string vs Characters::ToString)
+	PERFORMANCE_SCORE	1.5
+	DETAILS:         	[baseline test 8.85453 secs, and comparison 13.0071 sec, and warnIfPerfScore > 3.4, and perfScore=1.46897]
+	                 	Characters::ToString is ***SLOWER***
+
+Test double to text, %.2f (reused stream) (thread_local stringstream vs Characters::ToString)
+	PERFORMANCE_SCORE	0.11
+	DETAILS:         	[baseline test 38.4912 secs, and comparison 4.363 sec, and warnIfPerfScore > 0.7, and perfScore=0.113351]
+	                 	Characters::ToString is FASTER
+
+Test double to text, %.5e (to_chars+string vs Characters::ToString)
+	PERFORMANCE_SCORE	1.2
+	DETAILS:         	[baseline test 10.6082 secs, and comparison 12.8352 sec, and warnIfPerfScore > 3.4, and perfScore=1.20993]
+	                 	Characters::ToString is ***SLOWER***
+
+Test double to text, %.5e (reused stream) (thread_local stringstream vs Characters::ToString)
+	PERFORMANCE_SCORE	0.11
+	DETAILS:         	[baseline test 40.3947 secs, and comparison 4.27426 sec, and warnIfPerfScore > 0.7, and perfScore=0.105812]
+	                 	Characters::ToString is FASTER
+
+Test BLOB versus vector<byte> (vector<byte> vs BLOB)
+	PERFORMANCE_SCORE	0.84
+	DETAILS:         	[baseline test 4.97191 secs, and comparison 4.17053 sec, and warnIfPerfScore > 1.6, and perfScore=0.838818]
+	                 	BLOB is FASTER
+
+Test BLOB versus vector<byte> ver#2 (vector<byte> vs BLOB)
+	PERFORMANCE_SCORE	0.64
+	DETAILS:         	[baseline test 6.90098 secs, and comparison 4.44016 sec, and warnIfPerfScore > 1.4, and perfScore=0.64341]
+	                 	BLOB is FASTER
+
+Test Test_JSONReadWriteFile (15 seconds vs Test_JSONReadWriteFile)
+	PERFORMANCE_SCORE	0.18
+	DETAILS:         	[baseline test 15 secs, and comparison 2.62952 sec, and warnIfPerfScore > 0.48, and perfScore=0.175301]
+	                 	Test_JSONReadWriteFile is FASTER
+
+Test Test_Optional_ (15 seconds vs Test_Optional_)
+	PERFORMANCE_SCORE	0.15
+	DETAILS:         	[baseline test 15 secs, and comparison 2.24393 sec, and warnIfPerfScore > 0.46, and perfScore=0.149595]
+	                 	Test_Optional_ is FASTER
+
+Test Sequence<int>::OrderBy () vs std::stable_sort (std::stable_sort (vector<int>) vs Sequence<int>::OrderBy ())
+	PERFORMANCE_SCORE	0.99
+	DETAILS:         	[baseline test 9.42292 secs, and comparison 9.33304 sec, and warnIfPerfScore > 2.6, and perfScore=0.990462]
+	                 	Sequence<int>::OrderBy () is FASTER
+
+Test Iterable<int>::OrderBy () vs std::stable_sort (std::stable_sort (vector<int>) vs Iterable<int>::OrderBy () [default policy])
+	PERFORMANCE_SCORE	3.9
+	DETAILS:         	[baseline test 9.28394 secs, and comparison 36.1635 sec, and warnIfPerfScore > 5, and perfScore=3.89528]
+	                 	Iterable<int>::OrderBy () [default policy] is ***SLOWER***
+
+Test Sequence_Array<int>::As<vector<int>> () vs plain vector copy (vector<int> copy CTOR vs Sequence_Array<int>::As<vector<int>> ())
+	PERFORMANCE_SCORE	1.1
+	DETAILS:         	[baseline test 0.212904 secs, and comparison 0.229204 sec, and warnIfPerfScore > 10, and perfScore=1.07656]
+	                 	Sequence_Array<int>::As<vector<int>> () is ***SLOWER***
+
+Test Sequence_Array<int>::SequentialEquals () vs lockstep Stroika iterators (lockstep Iterator<int> vs Sequence_Array<int>::SequentialEquals ())
+	PERFORMANCE_SCORE	0.032
+	DETAILS:         	[baseline test 8.01681 secs, and comparison 0.254151 sec, and warnIfPerfScore > 0.1, and perfScore=0.0317023]
+	                 	Sequence_Array<int>::SequentialEquals () is FASTER
+
+stroika-json-native-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\small-dict.json"
+	DETAILS			0.250197 seconds
+
+stroika-json-native-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\medium-dict.json"
+	DETAILS			2.85467 seconds
+
+stroika-json-native-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\large-dict.json"
+	DETAILS			8.66516 seconds
+
+stroika-json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\small-dict.json"
+	DETAILS			0.0504764 seconds
+
+stroika-json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\medium-dict.json"
+	DETAILS			0.864759 seconds
+
+stroika-json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\large-dict.json"
+	DETAILS			3.01135 seconds
+
+boost_json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\small-dict.json"
+	DETAILS			0.0277355 seconds
+
+boost_json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\medium-dict.json"
+	DETAILS			0.491492 seconds
+
+boost_json-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\large-dict.json"
+	DETAILS			1.81136 seconds
+
+boost_json-vv-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\small-dict.json"
+	DETAILS			0.0696343 seconds
+
+boost_json-vv-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\medium-dict.json"
+	DETAILS			1.24099 seconds
+
+boost_json-vv-parser: "C:/Sandbox/Stroika/DevRoot\\Tests\\54\\JSONTestData\\large-dict.json"
+	DETAILS			4.43058 seconds
+
+[[[Tests took: 32 minutes, 7.803 seconds]]]
+
