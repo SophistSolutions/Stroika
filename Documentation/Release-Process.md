@@ -102,25 +102,38 @@ What each kind of finding means:
 If anything looks iffy, fix before release (repeat much of above). But when all tests pass adequately (or documneted issues in release notes) - then checkin/commit the release note files (see instructions in <Regression-Tests.md>)
 
 
+## Checkin results
+
+Before the tag, so that the release holds its own results - and before STROIKA_VERSION changes, as these commands read it:
+
+```bash
+VER=`cat STROIKA_VERSION` sh -c 'mv Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-*$VER*.txt Tests/HistoricalPerformanceRegressionTestResults/3.0/ && git add Tests/HistoricalPerformanceRegressionTestResults/3.0/PerformanceDump-*$VER.txt'
+VER=`cat STROIKA_VERSION` sh -c 'mv Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-$VER-OUT.txt Tests/HistoricalRegressionTestResults/3.0/ && git add Tests/HistoricalRegressionTestResults/3.0/REGRESSION-TESTS-*-$VER-OUT.txt'
+```
+
+Commit them.
+
 ## Git tag and push
+
+Tag that commit, and move v3-Release up to it, which starts CI's run of every platform:
+
+```bash
+VER=$(tr -d '\r\n' < STROIKA_VERSION)
+git push
+git tag $VER
+git push origin $VER
+git push origin $VER:v3-Release
+```
 
 ## Update STROIKA\_-_VERSION file
 
 First check that Docker Hub has `:<version>` on every image the docker step built - each line should say 200:
 
 ```bash
-VER=$(tr -d '\r\n' < STROIKA_VERSION); for i in `grep -o 'sophistsolutionsinc/[a-z0-9-]*' .github/workflows/build-Dev-Docker-Containers-Matrix.json | sort -u`; do echo "$(curl -s -o /dev/null -w '%{http_code}' https://hub.docker.com/v2/repositories/$i/tags/$VER) $i:$VER"; done
+VER=$(tr -d '\r\n' < STROIKA_VERSION); for i in `grep '"container_images"' .github/workflows/build-Dev-Docker-Containers-Matrix.json | grep -o 'sophistsolutionsinc/[a-z0-9-]*' | sort -u`; do echo "$(curl -s -o /dev/null -w '%{http_code}' https://hub.docker.com/v2/repositories/$i/tags/$VER) $i:$VER"; done
 ```
 
 Then change to next version, including the suffix 'x' on version name.
-
-
-## Checkin results
-
-```bash
-VER=`cat STROIKA_VERSION` sh -c 'mv Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-*$VER*.txt Tests/HistoricalPerformanceRegressionTestResults/3.0/ && git add Tests/HistoricalPerformanceRegressionTestResults/3.0/PerformanceDump-*$VER.txt'
-VER=`cat STROIKA_VERSION` sh -c 'mv Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-$VER-OUT.txt Tests/HistoricalRegressionTestResults/3.0/ && git add Tests/HistoricalRegressionTestResults/3.0/REGRESSION-TESTS-*-$VER-OUT.txt'
-```
 
 
 ## github Draft Release
