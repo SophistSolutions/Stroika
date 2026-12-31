@@ -141,7 +141,7 @@ namespace {
     String NamespaceOf_ (const Element::Ptr& e)
     {
         optional<URI> ns = e.GetName ().fNamespace;
-        return ns ? ns->As<String> () : String{};
+        return ns ? ns->As<String> (URI::eDecoded) : String{};
     }
     bool IsFault_ (const Element::Ptr& e)
     {

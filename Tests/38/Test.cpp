@@ -787,6 +787,38 @@ namespace {
         }
     }
 
+    /*
+     *  A table whose ID is a URI finds a row by it: the ID it looks for is the text the ObjectVariantMapper stored
+     */
+    GTEST_TEST (Foundation_Database, SQL_ORM_URI_ID_)
+    {
+        TraceContextBumper ctx{"SQL_ORM_URI_ID_"};
+        using namespace SQL::ORM;
+        struct Page {
+            URI    fURL;
+            String fTitle;
+        };
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<URI> ();
+        mapper.AddClass<Page> ({{"url"sv, &Page::fURL}, {"title"sv, &Page::fTitle}});
+        const Schema::Table kPages_{
+            "PAGES"sv, Collection<Schema::Field>{{.fName = "url"sv, .fRequired = true, .fVariantValueType = VariantValue::eString, .fIsKeyField = true},
+                                                 {.fName = "title"sv, .fVariantValueType = VariantValue::eString}}};
+        auto conn = SQL::SQLite::Connection::New (SQL::SQLite::Connection::Options{.fInMemoryDB = ""sv});
+        ProvisionForVersion (conn, Version{1, 0, VersionStage::Alpha, 0}, Traversal::Iterable<Schema::Table>{kPages_});
+        TableConnection<Page, TableConnectionSupport::DefaultTraits<Page, URI>> pages{conn, kPages_, mapper};
+
+        const URI url{"https://example.com/100%25/what%3F/caf%C3%A9?x=a%26b"sv};
+        pages.AddNew (Page{url, "first"sv});
+        optional<Page> found = pages.Get (url);
+        ASSERT_TRUE (found);
+        EXPECT_EQ (found->fURL, url);
+        EXPECT_EQ (found->fTitle, "first"sv);
+        EXPECT_FALSE (pages.Get (URI{"https://example.com/100%25"sv}));
+        pages.Delete (url);
+        EXPECT_FALSE (pages.Get (url));
+    }
+
     namespace SQLite_OpenModes_ {
         // what f () threw, or nullopt if it threw nothing
         template <typename F>

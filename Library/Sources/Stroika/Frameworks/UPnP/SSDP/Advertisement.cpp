@@ -113,7 +113,8 @@ Memory::BLOB SSDP::Serialize (const String& headLine, SearchOrNotify searchOrNot
         textOut.Write ("EXT:\r\n"sv); // with no value - required, for UPnP 1.0 control points
     }
     if (not byebye) {
-        textOut.Write ("Location: {}\r\n"_f(ad.fLocation));
+        // As<String> (), as formatting the URI itself uses its ToString (), which is for debugging: it hides the query's values
+        textOut.Write ("Location: {}\r\n"_f(ad.fLocation.As<String> ()));
     }
     if (notify and ad.fAlive.has_value ()) {
         textOut.Write (*ad.fAlive ? "NTS: ssdp:alive\r\n"sv : "NTS: ssdp:byebye\r\n"sv);

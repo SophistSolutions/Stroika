@@ -276,24 +276,29 @@ Authority Authority::Normalize () const
 }
 
 template <>
-String Authority::As (optional<StringPCTEncodedFlag> pctEncode) const
+String Authority::As (StringPCTEncodedFlag pctEncoded) const
 {
     StringBuilder sb;
     if (fUserInfo_) {
-        sb << fUserInfo_->As<String> (pctEncode) << "@"sv;
+        sb << fUserInfo_->As<String> (pctEncoded) << "@"sv;
     }
     if (fHost_) {
-        sb << fHost_->As<String> (pctEncode);
+        sb << fHost_->As<String> (pctEncoded);
     }
     if (fPort_) {
         sb << ":"sv << static_cast<unsigned int> (*fPort_);
     }
     return sb;
 }
+template <>
+string Authority::As (StringPCTEncodedFlag pctEncoded) const
+{
+    return As<String> (pctEncoded).AsASCII (); // may throw due to non-ascii characters...
+}
 
 String Authority::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> ());
+    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (eDecoded));
 }
 
 Authority UniformResourceIdentification::Private_::MaskPassword (const Authority& authority)
@@ -444,7 +449,7 @@ u8string UniformResourceIdentification::EncodeURLQueryStringField (const String&
                     result += static_cast<char> (utf8Query[i]);
                 }
                 else {
-                    result += CString::Format (u8"%%%.2x", ccode);
+                    result += CString::Format (u8"%%%.2X", ccode); // uppercase, as RFC 3986 (2.1) says a URI's producer should
                 }
             }
         }
@@ -475,9 +480,11 @@ u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTE
         useOptions.allowSubDelims = true;
     }
 
-    // char8_t, not char: a signed char makes each byte of a non-ASCII character negative - %ffffffc3, not %c3
-    for (char8_t c : s) {
-        bool encode{true};
+    auto isHexDigit = [] (char8_t c) { return (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F'); };
+
+    for (size_t i = 0; i < sLength; ++i) {
+        const char8_t c = s[i]; // char8_t, not char: a signed char makes each byte of a non-ASCII character negative - %FFFFFFC3, not %C3
+        bool          encode{true};
 
         // unreserved    = ALPHA / DIGIT / "-" / "." / "_" / "~" - ASCII only, so not isalpha/isdigit, which depend on the locale
         if ((c >= 'a' and c <= 'z') or (c >= 'A' and c <= 'Z') or (c >= '0' and c <= '9')) {
@@ -491,6 +498,12 @@ u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTE
                 encode = false;
         }
 
+        if (useOptions.allowPCTEncoded) {
+            // a %XX's '%' - its two digits need no encoding
+            if (c == '%' and i + 2 < sLength and isHexDigit (s[i + 1]) and isHexDigit (s[i + 2])) {
+                encode = false;
+            }
+        }
         if (useOptions.allowFragOrQueryChars) {
             switch (c) {
                 case '/':
@@ -540,7 +553,7 @@ u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTE
         }
         if (encode) {
             Containers::Support::ReserveTweaks::Reserve4AddN (result, 3);
-            result += CString::Format (u8"%%%.2x", c);
+            result += CString::Format (u8"%%%.2X", c); // uppercase, as RFC 3986 (2.1) says a URI's producer should
         }
         else {
             Containers::Support::ReserveTweaks::Reserve4Add1 (result);

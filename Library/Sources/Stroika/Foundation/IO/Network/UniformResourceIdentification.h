@@ -94,11 +94,17 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      *
      *              So the Path in Stroika does not use optional.
      *
-     *  \note   As () versus AsEncoded () versus AsDecoded ()
-     *          Some objects (like Host, or UserInfo) make sense to access in either encoded or decoded form. Other objects, like an
-     *          Authority, or URI, really don't make sense except in ENCODED form (because you couldn't parse out the pieces to
-     *          get back to the original). So - for objects where it makes sense to access either way, we provide AsEncoded/AsDecoded
-     *          methods, and for objects that really require the string form to be encoded - we just call that As<>.
+     *  \note   As<> (ePCTEncoded) versus As<> (eDecoded)
+     *          Percent-encoding is the exchange format of an Authority or a URI: from its decoded text, a program could not tell the
+     *          pieces apart, to get back the original. So their As<> defaults to ePCTEncoded, whatever the type of string: that text can
+     *          be sent or stored, and parsed again. Decoded text is for a person to read, and a caller asks for it:
+     *          As<String> (eDecoded). To forget that shows a person a %20; were it the default, to forget would send a broken URI.
+     *
+     *          A Host or a UserInfo makes sense in either form, so its As<> has no default: a caller says which. Decoded is what its
+     *          constructor takes, and what takes a plain name (DNS, given a host's); percent-encoded is what its Parse () takes, and
+     *          what goes in a URI.
+     *
+     *          (Before Stroika v3.0d27, each defaulted to eDecoded for a String, and to ePCTEncoded for a string.)
      *
      *          One SLIGHT exception is the ToString() method, which is just for debugging, and there we emit what will be easier/better
      *          for debugging, and don't worry about reversibility.
@@ -108,8 +114,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     /**
      * \brief for some purposes, we may want to render objects PCT-encoded, and sometimes not (plain or decoded). This flag is just used
-     *        to specify in some 'As<String>' APIs - which is preferred for output. The default often depends on the type being produced
-     *        in the As<> method.
+     *        to specify in some 'As<String>' APIs - which is preferred for output. The note on As<>, above, says which default to
+     *        ePCTEncoded, and why.
      * 
      *  \note - SEE https://github.com/SophistSolutions/Stroika/issues/1132 (STK-1000) -- issue about maybe needed more nuanced approach
      *         PERHAPS add another flag eDecodedUNICODEButEncodeSOMETUFFNeededToUnparseDisambiguate (not sure that ever happens)?
@@ -207,6 +213,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
+         *  The registeredName is plain text, not percent-encoded: Parse () takes that.
+         *
          *  Technically according to https://tools.ietf.org/html/rfc3986#section-3.2.2, the registered-name
          *  maybe empty, but for the sake of consistency with the rest of this module, we intead represent
          *  this using optional<Host> and say that the optional host is missing.
@@ -266,13 +274,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
          *  \brief Returns the hostname, either encoded or decoded (PCT encoding) as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
          * 
          *  if (pctEncoded == StringPCTEncodedFlag::eDecoded)
-         *      Returns decoded (no PCT encoding etc) hostname (registered name, ipv4 or ipv6 address). Doesn't contain the
-         *      [] decoration around ip addresses, etc. Suitable for passing to DNS::sThe.GetHostAddress ().
+         *      Returns decoded (no PCT encoding etc) hostname: a registered name, as DNS::sThe.GetHostAddresses () takes it, or an
+         *      ipv4 address, or an ipv6 address in [].
          *  if (pctEncoded == StringPCTEncodedFlag::ePCTEncoded)
          *      Returns encoded result (%-encoding host names, and wrapping [] around ipv6 addresses).
-         * 
-         *  if RESULT_TYPE==String, pctEncoded defaults to eDecoded
-         *  if RESULT_TYPE==string, pctEncoded defaults to ePCTEncoded
          *
          *  \par Example Usage
          *      \code
@@ -280,7 +285,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
          *      \endcode
          */
         template <typename RESULT_TYPE = String>
-        nonvirtual RESULT_TYPE As (optional<StringPCTEncodedFlag> pctEncode = {}) const
+        nonvirtual RESULT_TYPE As (StringPCTEncodedFlag pctEncoded) const
             requires (same_as<RESULT_TYPE, String> or same_as<RESULT_TYPE, string>);
 
     public:
@@ -352,6 +357,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
+         *  The decodedUserInfo is plain text, not percent-encoded: Parse () takes that.
+         *
          *  Note, though https://tools.ietf.org/html/rfc3986#section-3.2.1 allows for an empty UserInfo, we instead
          *  handle that case with uses of UserInfo being optional<UserInfo>. So, we require that the decoded userInfo
          *  is not an empty string in this class.
@@ -371,8 +378,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
-         *  This takes argument a possibly %-encoded name, or [] encoded internet addresses etc, and produces a properly parsed host object
-         *  This may throw if given an invalid raw URL hostname value.
+         *  This takes argument the user info of a URI's text, possibly %-encoded, and produces a properly parsed UserInfo object
+         *  This may throw if given invalid text.
          *
          *  \pre not rawURLUserInfo.empty ()        // use optional<UserInfo> {} instead
          */
@@ -380,19 +387,16 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
-         *  \brief Returns the hostname, either encoded or decoded (PCT encoding) as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
+         *  \brief Returns the user info, either encoded or decoded (PCT encoding) as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
          * 
          *  if (pctEncoded == StringPCTEncodedFlag::eDecoded)
          *      Returns decoded (no PCT encoding etc) userInfo.
          *  if (pctEncoded == StringPCTEncodedFlag::ePCTEncoded)
          *      Returns encoded result (%-encoding user-info after converting to UTF8).
-         * 
-         *  if RESULT_TYPE==String, pctEncoded defaults to eDecoded
-         *  if RESULT_TYPE==string, pctEncoded defaults to ePCTEncoded
          *
          */
         template <typename RESULT_TYPE = String>
-        nonvirtual RESULT_TYPE As (optional<StringPCTEncodedFlag> pctEncoded = {}) const
+        nonvirtual RESULT_TYPE As (StringPCTEncodedFlag pctEncoded) const
             requires (same_as<RESULT_TYPE, String> or same_as<RESULT_TYPE, string>);
 
     public:
@@ -496,12 +500,9 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         /**
          *  Supported conversion-targets (T):
          *      String - converts to the raw URI format (as it would appear in a web-browser or html link)
-         *
-         *  if RESULT_TYPE==String, pctEncoded defaults to eDecoded
-         *  if RESULT_TYPE==string, pctEncoded defaults to ePCTEncoded
          */
         template <typename T>
-        nonvirtual T As (optional<StringPCTEncodedFlag> pctEncode = {}) const;
+        nonvirtual T As (StringPCTEncodedFlag pctEncoded = ePCTEncoded) const;
 
     public:
         /**
@@ -595,6 +596,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     class Query {
     public:
         /**
+         *  \brief The fields in a query's text, which is percent-encoded, as in a URL: "x=a%26b" is a field x whose value is "a&b"
+         *
+         *  To build one from names and values that are not encoded, begin with an empty one, Query{""sv}, and AddField () each.
+         *
          *  The String overload reads the String's UTF-8 encoding, as the u8string one does, so the text need not be all ASCII.
          */
         Query (const u8string& query);
@@ -629,6 +634,8 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     public:
         /**
          *  \brief Sets the field idx to value: a field already there keeps its place; a new one goes last
+         *
+         *  Both are given as they are, not percent-encoded: ComputeQueryString () does that.
          */
         nonvirtual void AddField (const String& idx, const String& value);
 
@@ -698,6 +705,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         bool allowPChar            = false; // sub-delims + ":" / "@"
         bool allowFragOrQueryChars = false; // pchar / "/" / "?"
         bool allowPathCharacters = false; // COMPLICATED - I THINK this means sub-delims + '/' (@ and : maybe sometimes allowed, but I think always safe to encode)
+        bool allowPCTEncoded = false; // the text is percent-encoded already: a %XX in it stays, and only another '%' is encoded
     };
     u8string PCTEncode (const u8string& s, const PCTEncodeOptions& options);
     u8string PCTEncode (const String& s, const PCTEncodeOptions& options);

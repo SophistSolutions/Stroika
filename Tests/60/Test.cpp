@@ -928,6 +928,37 @@ namespace {
     }
 
     /*
+     *  A handler is given the path, and the query's fields, that the client's URL means, whatever had to be percent-encoded on the
+     *  way - and so it is for the URL a redirect sends the client to
+     */
+    GTEST_TEST (Frameworks_WebServer, RequestURLPercentEncoded_)
+    {
+        TraceContextBumper ctx{"RequestURLPercentEncoded_"};
+        const URI          url{"/a%20page?name=%C3%A9&x=a%26b"sv};
+        auto               asGiven = [] (Request& request, Response& response) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write ("{}, name={}, x={}"_f(request.url ().GetPath (), request.url ().LookupQueryArg ("name"sv).value_or (String{}),
+                                                  request.url ().LookupQueryArg ("x"sv).value_or (String{})));
+        };
+        auto redirect = [&] (Request&, Response& response) {
+            response.status   = HTTP::StatusCodes::kMovedPermanently;
+            response.location = url;
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                 Sequence<Route>{Route{"a page"_RegEx, asGiven}, Route{"moved"_RegEx, redirect}}};
+        try {
+            for (const URI& ask : {url, URI{"/moved"sv}}) {
+                auto c = IO::Network::Transfer::Connection::New ();
+                c.SetSchemeAndAuthority (URI{"http", URI::Authority{URI::Host{"localhost"}, kRouterTestPort_}});
+                EXPECT_EQ (c.GET (ask).GetDataTextInputStream ().ReadAll (), String{u"/a page, name=\u00E9, x=a&b"});
+            }
+        }
+        catch (const RequiredComponentMissingException&) {
+            DbgTrace ("ignore RequiredComponentMissingException cuz no IO::Network::Transfer::Connection factory"_f);
+        }
+    }
+
+    /*
      *  A request whose header arrives in pieces - over a slow link, or from a client that writes its request line and its
      *  header lines separately - is answered. Before Stroika v3.0d26 the pieces before the last were lost: the server read
      *  them, found the header incomplete, and on the next piece began a new request with it.

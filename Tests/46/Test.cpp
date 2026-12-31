@@ -544,6 +544,18 @@ namespace {
     }
 
     /*
+     *  Location's URL is written percent-encoded, as a header's URL must be, and reads back the same
+     */
+    GTEST_TEST (Foundation_IO_Network_HTTP, Headers_LocationPercentEncoded_)
+    {
+        constexpr string_view kURL_ = "https://example.com/a%20page/caf%C3%A9?x=a%26b#s%20t"sv;
+        Headers               h;
+        h.location = URI{kURL_};
+        EXPECT_EQ (h.LookupOne ("Location"sv), kURL_);
+        EXPECT_EQ (h.location (), URI{kURL_});
+    }
+
+    /*
      *  Headers are equal when their lines are: a line's name compared as HTTP compares names, ignoring case (RFC 9110, 5.1),
      *  its value exactly
      */

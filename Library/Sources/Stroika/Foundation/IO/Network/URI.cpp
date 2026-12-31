@@ -164,10 +164,38 @@ URI URI::ParseRelative (const String& rawRelativeURL)
     }
 }
 
-String URI::AsString_ (optional<StringPCTEncodedFlag> pctEncode) const
+String URI::EncodeQueryOrFragment_ (const String& held)
+{
+    // these are held percent-encoded, so each %XX in them stays: never encode the same string twice (RFC 3986, section 2.4)
+    static constexpr UniformResourceIdentification::PCTEncodeOptions kEncodeOptions_{.allowFragOrQueryChars = true, .allowPCTEncoded = true};
+    return UniformResourceIdentification::PCTEncode2String (held, kEncodeOptions_);
+}
+
+optional<String> URI::GetFragment (StringPCTEncodedFlag pctEncoded) const
+{
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (not fFragment_) {
+        return nullopt;
+    }
+    String encoded = EncodeQueryOrFragment_ (*fFragment_);
+    return pctEncoded == eDecoded ? UniformResourceIdentification::PCTDecode2String (encoded) : encoded;
+}
+
+void URI::SetFragment (const optional<String>& fragment, StringPCTEncodedFlag pctEncoded)
+{
+    AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+    if (fragment and pctEncoded == eDecoded) {
+        static constexpr UniformResourceIdentification::PCTEncodeOptions kEncodeOptions_{.allowFragOrQueryChars = true};
+        fFragment_ = UniformResourceIdentification::PCTEncode2String (*fragment, kEncodeOptions_);
+    }
+    else {
+        fFragment_ = fragment;
+    }
+}
+
+String URI::AsString_ (StringPCTEncodedFlag pctEncode) const
 {
     // https://github.com/SophistSolutions/Stroika/issues/1132 (STK-1000) -- issue about maybe needed more nuanced approach
-    StringPCTEncodedFlag                             usingPCTEncodeFlag = pctEncode.value_or (eDecoded);
     AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
     StringBuilder                                    result;
     if (fScheme_) {
@@ -178,8 +206,7 @@ String URI::AsString_ (optional<StringPCTEncodedFlag> pctEncode) const
         result << *fScheme_ << ":"sv;
     }
     if (fAuthority_) {
-        Assert (fAuthority_->As<String> (usingPCTEncodeFlag).All ([] (Character c) { return c.IsASCII (); }));
-        result << "//"sv << fAuthority_->As<String> (usingPCTEncodeFlag);
+        result << "//"sv << fAuthority_->As<String> (pctEncode);
     }
 
     if (fAuthority_ and not(fPath_.empty () or fPath_.StartsWith ("/"sv))) {
@@ -188,7 +215,7 @@ String URI::AsString_ (optional<StringPCTEncodedFlag> pctEncode) const
         Execution::Throw (kException_);
     }
 
-    if (usingPCTEncodeFlag == eDecoded) {
+    if (pctEncode == eDecoded) {
         result << fPath_;
     }
     else {
@@ -198,25 +225,12 @@ String URI::AsString_ (optional<StringPCTEncodedFlag> pctEncode) const
     }
 
     if (fQuery_) {
-        static constexpr UniformResourceIdentification::PCTEncodeOptions kQueryEncodeOptions_{
-            .allowSubDelims = false, .allowGenDelims = false, .allowPChar = false, .allowFragOrQueryChars = true};
-        if (usingPCTEncodeFlag == eDecoded) {
-            result << "?"sv << *fQuery_;
-        }
-        else {
-            result << "?"sv << UniformResourceIdentification::PCTEncode2String (*fQuery_, kQueryEncodeOptions_);
-        }
+        result << "?"sv << (pctEncode == eDecoded ? *fQuery_ : EncodeQueryOrFragment_ (*fQuery_));
     }
     if (fFragment_) {
-        if (usingPCTEncodeFlag == eDecoded) {
-            result << "#"sv << *fFragment_;
-        }
-        else {
-            static constexpr UniformResourceIdentification::PCTEncodeOptions kFragmentEncodeOptions_{false, false, false, true};
-            result << "#"sv << UniformResourceIdentification::PCTEncode2String (*fFragment_, kFragmentEncodeOptions_);
-        }
+        result << "#"sv << (pctEncode == eDecoded ? *fFragment_ : EncodeQueryOrFragment_ (*fFragment_));
     }
-    Ensure (result.str ().All ([] (Character c) { return c.IsASCII (); }));
+    Ensure (pctEncode == eDecoded or result.str ().All ([] (Character c) { return c.IsASCII (); }));
     return result.str ();
 }
 
@@ -298,7 +312,7 @@ String URI::ToString (SensitiveData sensitiveData) const
         result << *fScheme_ << ":"sv;
     }
     if (fAuthority_) {
-        result << "//"sv << (mask ? UniformResourceIdentification::Private_::MaskPassword (*fAuthority_) : *fAuthority_).As<String> ();
+        result << "//"sv << (mask ? UniformResourceIdentification::Private_::MaskPassword (*fAuthority_) : *fAuthority_).As<String> (eDecoded);
     }
     result << fPath_;
     if (fQuery_) {
@@ -380,20 +394,20 @@ URI URI::Combine (const URI& overridingURI) const
         result.SetScheme (overridingURI.GetScheme ());
         result.SetAuthority (overridingURI.GetAuthority ());
         result.SetPath (remove_dot_segments_ (overridingURI.GetPath ()));
-        result.SetQuery (overridingURI.GetQuery<String> ());
+        result.fQuery_ = overridingURI.fQuery_;
     }
     else {
         result.SetScheme (baseURI.GetScheme ());
         if (overridingURI.GetAuthority ()) {
             result.SetAuthority (overridingURI.GetAuthority ());
             result.SetPath (remove_dot_segments_ (overridingURI.GetPath ()));
-            result.SetQuery (overridingURI.GetQuery<String> ());
+            result.fQuery_ = overridingURI.fQuery_;
         }
         else {
             result.SetAuthority (baseURI.GetAuthority ());
             if (overridingURI.GetPath ().empty ()) {
                 result.SetPath (baseURI.GetPath ());
-                result.SetQuery (overridingURI.GetQuery<String> () ? overridingURI.GetQuery<String> () : baseURI.GetQuery<String> ());
+                result.fQuery_ = overridingURI.fQuery_ ? overridingURI.fQuery_ : baseURI.fQuery_;
             }
             else {
                 if (overridingURI.GetPath ().StartsWith ("/"sv)) {
@@ -402,11 +416,11 @@ URI URI::Combine (const URI& overridingURI) const
                 else {
                     result.SetPath (remove_dot_segments_ (merge (baseURI.GetPath (), overridingURI.GetPath ())));
                 }
-                result.SetQuery (overridingURI.GetQuery<String> ());
+                result.fQuery_ = overridingURI.fQuery_;
             }
         }
     }
-    result.SetFragment (overridingURI.GetFragment ());
+    result.fFragment_ = overridingURI.fFragment_;
     return result;
 }
 
@@ -425,7 +439,7 @@ weak_ordering URI::TWC_ (const URI& lhs, const URI& rhs)
     if (auto cmp = Common::StdCompat::compare_three_way{}(lhs.GetQuery (), rhs.GetQuery ()); cmp != strong_ordering::equal) {
         return cmp;
     }
-    if (auto cmp = Common::StdCompat::compare_three_way{}(lhs.GetFragment (), rhs.GetFragment ()); cmp != strong_ordering::equal) {
+    if (auto cmp = Common::StdCompat::compare_three_way{}(lhs.fFragment_, rhs.fFragment_); cmp != strong_ordering::equal) {
         return cmp;
     }
     return strong_ordering::equal;

@@ -1472,7 +1472,7 @@ namespace {
             if (newEltName.fNamespace) {
                 // declare it: as the default (xmlns=), or for the prefix the element was just given its name with
                 r.SetAttribute (namespacePrefix == nullopt ? kXMLNS : NameWithNamespace{kXMLNS.fNamespace, *namespacePrefix},
-                                newEltName.fNamespace->As<String> ());
+                                newEltName.fNamespace->As<String> (kUseURIEncodingFlag_));
             }
             return r;
         }

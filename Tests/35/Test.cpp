@@ -1262,6 +1262,21 @@ namespace {
     }
 
     /*
+     *  A URI is written as its percent-encoded text, so it reads back as the same URI
+     */
+    GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, URIRoundTrip_)
+    {
+        using IO::Network::URI;
+        ObjectVariantMapper mapper;
+        mapper.AddCommonType<URI> ();
+        for (string_view text : {"https://example.com/a%20page?x=a%26b#s%20t"sv, "http://example.com/100%25/what%3F/caf%C3%A9"sv}) {
+            const URI u{text};
+            EXPECT_EQ (mapper.FromObject (u).As<String> (), text);
+            EXPECT_EQ (mapper.ToObject<URI> (mapper.FromObject (u)), u);
+        }
+    }
+
+    /*
      *  A SequencedMapping is written in its order - a Mapping sorted by key - and read in the document's order
      */
     GTEST_TEST (Foundation_DataExchange_ObjectVariantMapper, SequencedMappingOrder_)

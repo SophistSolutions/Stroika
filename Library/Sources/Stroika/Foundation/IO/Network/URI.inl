@@ -96,22 +96,11 @@ namespace Stroika::Foundation::IO::Network {
     RETURN_TYPE URI::GetAuthorityRelativeResource () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-        if constexpr (same_as<RETURN_TYPE, String>) {
-            static constexpr UniformResourceIdentification::PCTEncodeOptions kPathEncodeOptions_{
-                .allowSubDelims = false, .allowGenDelims = false, .allowPChar = true, .allowFragOrQueryChars = false, .allowPathCharacters = true};
-            Characters::StringBuilder result = UniformResourceIdentification::PCTEncode2String (fPath_, kPathEncodeOptions_);
-            if (fQuery_) {
-                static constexpr UniformResourceIdentification::PCTEncodeOptions kQueryEncodeOptions_{
-                    .allowSubDelims = false, .allowGenDelims = false, .allowPChar = false, .allowFragOrQueryChars = true};
-                result << "?"sv << UniformResourceIdentification::PCTEncode2String (*fQuery_, kQueryEncodeOptions_);
-            }
-            return result.str ();
-        }
-        if constexpr (same_as<RETURN_TYPE, string>) {
-            return GetAuthorityRelativeResource<String> ().AsASCII ();
-        }
         if constexpr (same_as<RETURN_TYPE, URI>) {
-            return URI{nullopt, nullopt, GetPath (), GetQuery<String> ()};
+            return URI{nullopt, nullopt, fPath_, fQuery_};
+        }
+        else {
+            return GetAuthorityRelativeResource<URI> ().template As<RETURN_TYPE> ();
         }
     }
     template <Common::IAnyOf<String, optional<String>> RETURN_VALUE>
@@ -135,24 +124,11 @@ namespace Stroika::Foundation::IO::Network {
             return nullopt;
         }
     }
-    template <Common::IAnyOf<String, URI::Query> RETURN_TYPE>
+    template <same_as<URI::Query> RETURN_TYPE>
     inline optional<RETURN_TYPE> URI::GetQuery () const
     {
         Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-        if constexpr (same_as<RETURN_TYPE, String>) {
-            return fQuery_;
-        }
-        if constexpr (same_as<RETURN_TYPE, Query>) {
-            if (fQuery_) {
-                return Query{*fQuery_};
-            }
-            return nullopt;
-        }
-    }
-    inline void URI::SetQuery (const optional<String>& query)
-    {
-        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-        fQuery_ = query;
+        return fQuery_ ? Query{*fQuery_} : optional<Query>{};
     }
     inline void URI::SetQuery (const optional<Query>& query)
     {
@@ -167,16 +143,6 @@ namespace Stroika::Foundation::IO::Network {
         }
         return nullopt;
     }
-    inline optional<String> URI::GetFragment () const
-    {
-        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
-        return fFragment_;
-    }
-    inline void URI::SetFragment (const optional<String>& fragment)
-    {
-        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-        fFragment_ = fragment;
-    }
     inline weak_ordering URI::operator<=> (const URI& rhs) const
     {
         return URI::TWC_ (*this, rhs);
@@ -186,13 +152,13 @@ namespace Stroika::Foundation::IO::Network {
         return URI::TWC_ (*this, rhs) == 0;
     }
     template <Common::IAnyOf<String, string> T>
-    inline T URI::As (optional<StringPCTEncodedFlag> pctEncode) const
+    inline T URI::As (StringPCTEncodedFlag pctEncoded) const
     {
         if constexpr (same_as<T, String>) {
-            return AsString_ (pctEncode);
+            return AsString_ (pctEncoded);
         }
         if constexpr (same_as<T, string>) {
-            return AsString_ (pctEncode).AsASCII ();
+            return AsString_ (pctEncoded).AsASCII ();
         }
     }
 
@@ -200,4 +166,28 @@ namespace Stroika::Foundation::IO::Network {
 
 namespace Stroika::Foundation::IO::Network {
     Common::StroikaNaming EnumNamingRule (URI::NormalizationStyle);
+
+    //////////////////////////// DEPRECATED BELOW.../////////////////////////////
+    template <same_as<String> RETURN_TYPE>
+    inline optional<RETURN_TYPE> URI::GetQuery () const
+    {
+        Debug::AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+        return fQuery_;
+    }
+    inline optional<String> URI::GetFragment () const
+    {
+        return GetFragment (ePCTEncoded);
+    }
+    inline void URI::SetFragment (const optional<String>& fragment)
+    {
+        SetFragment (fragment, ePCTEncoded);
+    }
+    template <convertible_to<optional<String>> QUERY_TEXT>
+    inline void URI::SetQuery (const QUERY_TEXT& query)
+        requires (not same_as<QUERY_TEXT, nullopt_t>)
+    {
+        Debug::AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
+        fQuery_ = query;
+    }
+
 }

@@ -79,6 +79,56 @@ namespace Stroika::Foundation::IO::Network {
      *          This poses some difficulties for code that wants to update BOTH the authority and the path of a URI (which do you do first - tricky).
      *          But its easy enough to avoid by re-constructing the URI from scratch using the URI (individual components) constructor.
      *      
+     *  \par Percent-encoding
+     *      Percent-encoding is a URI's exchange format: how it is written to be sent to another program, or stored, and what parsing
+     *      one takes. So it is what As<> () gives, unless asked for plain text (eDecoded), to show to a person.
+     *
+     *      A program works with a URI's parts as plain text, and they are percent-encoded for it when the URI is written out. But the
+     *      fragment is used in both forms, so a call that gives or takes it says which.
+     *
+     *      Taking a URI apart:
+     *      \code
+     *          URI u{"https://example.com/a%20page?name=Joe&x=a%26b#section%202"sv};
+     *          u.GetPath ();                     // "/a page"
+     *          u.LookupQueryArg ("x"sv);         // "a&b"
+     *          u.GetFragment (URI::eDecoded);    // "section 2"
+     *          u.GetFragment (URI::ePCTEncoded); // "section%202"
+     *          u.As<String> ();                  // to send, or to store: "https://example.com/a%20page?name=Joe&x=a%26b#section%202"
+     *          u.As<String> (URI::eDecoded);     // to show to a person:  "https://example.com/a page?name=Joe&x=a%26b#section%202"
+     *      \endcode
+     *
+     *      Building the same one:
+     *      \code
+     *          URI        u{"https://example.com"sv};
+     *          URI::Query q{""sv};
+     *          q.AddField ("name"sv, "Joe"sv);
+     *          q.AddField ("x"sv, "a&b"sv);
+     *          u.SetPath ("/a page"sv);
+     *          u.SetQuery (q);
+     *          u.SetFragment ("section 2"sv, URI::eDecoded);
+     *      \endcode
+     *
+     *      Or by the constructor, which takes the path as plain text, but the query and the fragment as in the URI's text:
+     *      \code
+     *          URI u{"https"sv, URI::Authority{URI::Host{"example.com"sv}}, "/a page"sv, "name=Joe&x=a%26b"sv, "section%202"sv};
+     *      \endcode
+     *
+     *      Why each is as it is:
+     *          o   The exchange format: the path "/what?" is written "/what%3F", as whoever read "/what?" would take its '?' to begin
+     *              the query.
+     *          o   The path: it is compared with other plain text, like a file's name or a route. Only a %2F is lost: "/a%2Fb" is the
+     *              same URI as "/a/b".
+     *          o   The query's names and values: a Query keeps them apart, so nothing is lost. In the query's text, only the %26 says
+     *              that "x=a%26b" is one field, not two (RFC 3986, section 2.4).
+     *          o   The fragment: "section 2" is plain text. But "state=a%26b&x=1" makes sense only percent-encoded: decoded, it is
+     *              "state=a&b&x=1". So a caller says which. (And so for a Host's and a UserInfo's As<> (): DNS takes a host's plain
+     *              name, but a URI's text has it percent-encoded.)
+     *
+     *      A query or a fragment given as percent-encoded text may have mistakes in it: a character that must be percent-encoded, but is
+     *      not (a space, a '#', one that is not ASCII, or a '%' with no two hex digits after it). Each is encoded when the URI is
+     *      written out, and what was encoded already is left alone: the query "x=100%&y=a b&z=50%25" is written
+     *      "x=100%25&y=a%20b&z=50%25".
+     *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *        o static_assert (totally_ordered<URI>);
      */
@@ -112,6 +162,8 @@ namespace Stroika::Foundation::IO::Network {
          *  the default constructor is NOT noexcept because the instance always allocates at least a string (could be remedied, but not as of now).
          * 
          *  \note URL/0 is treated as of empty path and nullopt for authority, query, scheme, fragment.
+         *
+         *  \note The path is given decoded, but the query and the fragment percent-encoded: @see "Percent-encoding" above.
          *
          *  \todo https://github.com/SophistSolutions/Stroika/issues/884 (STK-750)
          *        noexcept - unclear why I cannot declare copy constructor and copy assignment operators as noexcept
@@ -272,38 +324,71 @@ namespace Stroika::Foundation::IO::Network {
         nonvirtual RETURN_VALUE GetAbsPath () const;
 
     public:
-        /*
-         *  Return the query part of the URI as the given RETURN_TYPE. Note this this value maybe missing.
+        /**
+         *  \brief The query's fields (what follows the '?') - or nullopt, if the URI has no query
          *
-         *  Supported RETURN_TYPE values are:
-         *      o   String
-         *      o   Query (a parsed query string - much akin to a Mapping<String,String>)
-         *
+         *  The Query gives their names and values as plain text. Its ComputeQueryString () gives their text as in the URI's,
+         *  percent-encoded.
          */
-        template <Common::IAnyOf<String, URI::Query> RETURN_TYPE = Query>
+        template <same_as<URI::Query> RETURN_TYPE = Query>
         nonvirtual optional<RETURN_TYPE> GetQuery () const;
+        template <same_as<String> RETURN_TYPE>
+        [[deprecated (
+            "Since Stroika v3.0d27 - use GetQuery (), and for the text, percent-encoded, its Query's ComputeQueryString ()")]] optional<RETURN_TYPE>
+        GetQuery () const;
 
     public:
         /**
+         *  \brief Set the query's fields. Their names and values are given as they are: not percent-encoded
+         *
+         *  In the URI's text, each name and value is percent-encoded, as Query::ComputeQueryString () does.
+         *
+         *  \par Example Usage
+         *      \code
+         *          URI::Query q = u.GetQuery ().value_or (URI::Query{""sv});
+         *          q.AddField ("x"sv, "a&b"sv);
+         *          u.SetQuery (q); // in the URI's text: x=a%26b
+         *      \endcode
          */
-        nonvirtual void SetQuery (const optional<String>& query);
         nonvirtual void SetQuery (const optional<Query>& query);
+        template <convertible_to<optional<String>> QUERY_TEXT>
+        [[deprecated (
+            "Since Stroika v3.0d27 - use a Query, whose names and values need no percent-encoding: this takes text that does")]] void
+        SetQuery (const QUERY_TEXT& query)
+            requires (not same_as<QUERY_TEXT, nullopt_t>);
 
     public:
         /**
-         * \brief shortcut for url.GetQuery<Query> ()? url.GetQuery<Query> ()->Lookup (arg): nullopt;
+         * \brief shortcut for url.GetQuery ()? url.GetQuery ()->Lookup (arg): nullopt;
          */
         nonvirtual optional<String> LookupQueryArg (const String& arg) const;
 
     public:
         /**
+         *  \brief The fragment (what follows the '#'): plain text (eDecoded), or as it is in the URI's text (ePCTEncoded)
+         *
+         *  \see "Percent-encoding" above, for which to ask for
          */
-        nonvirtual optional<String> GetFragment () const;
+        nonvirtual optional<String> GetFragment (StringPCTEncodedFlag pctEncoded) const;
+        [[deprecated ("Since Stroika v3.0d27 - say which: GetFragment (eDecoded), or GetFragment (ePCTEncoded), which this is")]] optional<String>
+        GetFragment () const;
 
     public:
         /**
+         *  \brief Set the fragment (what follows the '#'), given as plain text (eDecoded), or already percent-encoded (ePCTEncoded)
+         *
+         *  \see "Percent-encoding" above, for which to give
+         *
+         *  \par Example Usage
+         *      \code
+         *          u.SetFragment ("section 2"sv, URI::eDecoded);          // in the URI's text: #section%202
+         *          u.SetFragment ("state=a%26b&x=1"sv, URI::ePCTEncoded); // in the URI's text: #state=a%26b&x=1
+         *      \endcode
          */
-        nonvirtual void SetFragment (const optional<String>& query);
+        nonvirtual void SetFragment (const optional<String>& fragment, StringPCTEncodedFlag pctEncoded);
+        [[deprecated ("Since Stroika v3.0d27 - say which: SetFragment (fragment, eDecoded), or SetFragment (fragment, ePCTEncoded), which "
+                      "this is")]] void
+        SetFragment (const optional<String>& fragment);
 
     public:
         /**
@@ -339,18 +424,27 @@ namespace Stroika::Foundation::IO::Network {
 
     public:
         /**
-         *  Supported conversion-targets (T):
-         *      String - converts to the raw URI format (as it would appear in a web-browser or html link); note raw form is ASCII
-         *      string - ditto
+         *  \brief The URI's text
          *
-         *  if T==String, pctEncoded defaults to eDecoded
-         *  if T==string, pctEncoded defaults to ePCTEncoded
+         *  pctEncoded:
+         *      ePCTEncoded - the raw URI format (as it would appear in a web-browser or html link), all ASCII. Use this to send the
+         *                    URI, or to store it: it parses back to an equal URI.
+         *      eDecoded    - its path and authority decoded, to show to a person: it may not be ASCII, and may not parse back.
+         *
+         *  Supported conversion-targets (T):
+         *      String
+         *      string - given eDecoded, throws if the text is not ASCII
+         *
+         *  \see "Percent-encoding" above
          */
         template <Common::IAnyOf<String, string> T>
-        nonvirtual T As (optional<StringPCTEncodedFlag> pctEncoded = {}) const;
+        nonvirtual T As (StringPCTEncodedFlag pctEncoded = ePCTEncoded) const;
 
     private:
-        nonvirtual String AsString_ (optional<StringPCTEncodedFlag> pctEncoded) const;
+        nonvirtual String AsString_ (StringPCTEncodedFlag pctEncoded) const;
+
+    private:
+        static String EncodeQueryOrFragment_ (const String& held);
 
     public:
         /**
@@ -401,11 +495,11 @@ namespace Stroika::Foundation::IO::Network {
         static void CheckValidPathForAuthority_ (const optional<Authority>& authority, const String& path);
 
     private:
-        optional<SchemeType> fScheme_;    // aka protocol
-        optional<Authority>  fAuthority_; // aka host+port+username
-        String               fPath_;      // Can be empty string, but documented as always 'present' even as empty so model that way
-        optional<String>     fQuery_;     // ditto
-        optional<String>     fFragment_;  // ditto
+        optional<SchemeType>                fScheme_;    // aka protocol
+        optional<Authority>                 fAuthority_; // aka host+port+username
+        String                              fPath_;      // decoded; can be empty, but never missing (as documented), so not optional
+        optional<String>                    fQuery_;     // percent-encoded
+        optional<String>                    fFragment_;  // percent-encoded
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
     };
     static_assert (totally_ordered<URI>);

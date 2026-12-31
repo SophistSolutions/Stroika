@@ -70,11 +70,11 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         return fInternetAddress_;
     }
     template <typename T>
-    inline T Host::As (optional<StringPCTEncodedFlag> pctEncode) const
+    inline T Host::As (StringPCTEncodedFlag pctEncoded) const
         requires (same_as<T, String> or same_as<T, string>)
     {
         if constexpr (same_as<T, String>) {
-            switch (pctEncode.value_or (eDecoded)) {
+            switch (pctEncoded) {
                 case StringPCTEncodedFlag::eDecoded: {
                     if (fRegisteredName_) {
                         return *fRegisteredName_;
@@ -93,7 +93,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
             }
         }
         else if constexpr (same_as<T, string>) {
-            return As<String> (pctEncode.value_or (ePCTEncoded)).AsASCII (); // may throw due to non-ascii characters...
+            return As<String> (pctEncoded).AsASCII (); // may throw due to non-ascii characters...
         }
     }
     inline weak_ordering Host::operator<=> (const Host& rhs) const
@@ -135,11 +135,11 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         return h;
     }
     template <typename T>
-    inline T UserInfo::As (optional<StringPCTEncodedFlag> pctEncode) const
+    inline T UserInfo::As (StringPCTEncodedFlag pctEncoded) const
         requires (same_as<T, String> or same_as<T, string>)
     {
         if constexpr (same_as<T, String>) {
-            switch (pctEncode.value_or (eDecoded)) {
+            switch (pctEncoded) {
                 case StringPCTEncodedFlag::eDecoded:
                     return fUserInfo_;
                 case StringPCTEncodedFlag::ePCTEncoded:
@@ -150,7 +150,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
             }
         }
         else if constexpr (same_as<T, string>) {
-            return As<String> (pctEncode.value_or (ePCTEncoded)).AsASCII (); // may throw due to non-ascii characters...
+            return As<String> (pctEncoded).AsASCII (); // may throw due to non-ascii characters...
         }
     }
     inline weak_ordering UserInfo::operator<=> (const UserInfo& rhs) const

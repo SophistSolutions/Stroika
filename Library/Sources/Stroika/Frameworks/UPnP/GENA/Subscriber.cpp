@@ -166,12 +166,13 @@ public:
     // a SUBSCRIBE - new, or the renewal of sid - and what it granted: the SID, and TIMEOUT (also kept in fGranted_)
     pair<String, Time::DurationSeconds> Subscribe_ (const optional<String>& sid)
     {
-        const String       timeout = "Second-{}"_f(std::llround (fOptions_.fTimeout.count ()));
-        Transfer::Response r =
-            Send_ ("SUBSCRIBE"sv,
-                   sid ? Mapping<String, String>{{"SID"sv, *sid}, {"TIMEOUT"sv, timeout}}
-                       : Mapping<String, String>{{"CALLBACK"sv, "<{}>"_f(fCallbackURL_)}, {"NT"sv, "upnp:event"sv}, {"TIMEOUT"sv, timeout}});
-        optional<String> newSID = Header_ (r, "SID"sv);
+        const String timeout = "Second-{}"_f(std::llround (fOptions_.fTimeout.count ()));
+        // The callback's As<String> (), as formatting the URI itself uses its ToString (), which is for debugging: it hides the query's values
+        Transfer::Response r = Send_ ("SUBSCRIBE"sv, sid ? Mapping<String, String>{{"SID"sv, *sid}, {"TIMEOUT"sv, timeout}}
+                                                         : Mapping<String, String>{{"CALLBACK"sv, "<{}>"_f(fCallbackURL_.As<String> ())},
+                                                                                   {"NT"sv, "upnp:event"sv},
+                                                                                   {"TIMEOUT"sv, timeout}});
+        optional<String>   newSID = Header_ (r, "SID"sv);
         if (not newSID) {
             Throw (Exception<runtime_error>{"GENA SUBSCRIBE answered with no SID"sv});
         }

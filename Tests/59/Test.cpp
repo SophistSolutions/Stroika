@@ -180,6 +180,10 @@ namespace {
         for (string_view h : {"Cache-Control"sv, "Location"sv, "Server"sv, "ST"sv, "USN"sv}) {
             EXPECT_TRUE (header (answer, h)) << "a search answer has " << h;
         }
+        // LOCATION: the URL as it is, percent-encoded
+        a.fLocation = URI{"http://192.168.1.2:8080/my%20device.xml?id=a%26b"sv};
+        EXPECT_EQ (header (SSDP::Serialize ("HTTP/1.1 200 OK"sv, SSDP::SearchOrNotify::SearchResponse, a), "Location"sv),
+                   "http://192.168.1.2:8080/my%20device.xml?id=a%26b"sv);
         // and DATE: when it was sent, as an HTTP date
         optional<String> date = header (answer, "Date"sv);
         ASSERT_TRUE (date) << "a search answer has DATE";
@@ -212,7 +216,7 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"DeviceDescription_RoundTrip_"};
         DeviceDescription         dd;
-        dd.fPresentationURL  = URI{"http://www.sophists.com/"sv};
+        dd.fPresentationURL  = URI{"http://www.sophists.com/100%25%20caf%C3%A9?x=a%26b"sv};
         dd.fDeviceType       = "urn:sophists.com:device:deviceType:1.0"sv;
         dd.fManufactureName  = "Sophist Solutions, Inc."sv;
         dd.fFriendlyName     = "Stroika regression test device"sv;
@@ -713,6 +717,7 @@ namespace {
         roundTrip (Time::TimeOfDay{14, 30, 5}, "14:30:05"sv);
         roundTrip (Memory::BLOB{0x01, 0xfe, 0x7f}, "Af5/"sv);
         roundTrip (URI{"http://192.168.1.2:8080/device.xml"sv}, "http://192.168.1.2:8080/device.xml"sv);
+        roundTrip (URI{"http://192.168.1.2/100%25%20caf%C3%A9?x=a%26b"sv}, "http://192.168.1.2/100%25%20caf%C3%A9?x=a%26b"sv);
         roundTrip (Common::GUID{"61e4d49d-8c26-3480-f5c8-564e155c67a6"sv}, "61e4d49d-8c26-3480-f5c8-564e155c67a6"sv);
         {
             // a dateTime, read back as written - with its time zone
@@ -3515,6 +3520,9 @@ namespace {
                             Containers::Sequence<Route>{
                                 Route{"SUBSCRIBE|UNSUBSCRIBE"_RegEx, "event"_RegEx, [&] (Message& m) { events.HandleRequest (m); }}});
             callbackURL = GENA::Subscriber::MakeCallbackURL (eventURL, kGENASubscriberPort_, "/callback"sv);
+            URI::Query forWhom{""sv};
+            forWhom.AddField ("for"sv, "a&b"sv);
+            callbackURL->SetQuery (forWhom); // the publisher is told the whole URL
         }
         catch (...) {
             Stroika::Frameworks::Test::WarnTestIssue (

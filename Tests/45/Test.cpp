@@ -96,7 +96,7 @@ namespace {
                 EXPECT_EQ ((Host{"www.sophists.com"}.As<String> (Host::ePCTEncoded)), "www.sophists.com"sv);
                 EXPECT_EQ ((Host{"hello mom"}.As<String> (Host::ePCTEncoded)), "hello%20mom"sv);
                 // each UTF-8 byte of a character that is not ASCII is one %xx
-                EXPECT_EQ ((Host{u"zo\u00EB"}.As<String> (Host::ePCTEncoded)), "zo%c3%ab"sv);
+                EXPECT_EQ ((Host{u"zo\u00EB"}.As<String> (Host::ePCTEncoded)), "zo%C3%AB"sv); // uppercase: RFC 3986, 2.1
                 EXPECT_EQ ((Host::Parse ("zo%c3%ab")), (Host{u"zo\u00EB"}));
                 EXPECT_EQ ((Host::Parse ("hello%20mom")), (Host{"hello mom"}));
                 {
@@ -154,7 +154,7 @@ namespace {
                     EXPECT_TRUE (*uri.GetScheme () == SchemeType{"dyn"sv});
                     EXPECT_TRUE (not uri.GetAuthority ().has_value ());
                     EXPECT_TRUE (uri.GetPath () == "/StyleSheet.css");
-                    EXPECT_TRUE (uri.GetQuery<String> () == "ThemeName=Cupertino");
+                    EXPECT_TRUE (uri.GetQuery ()->ComputeQueryString () == "ThemeName=Cupertino");
                     EXPECT_TRUE (uri.GetQuery ()->operator() ("ThemeName") == "Cupertino");
                 }
                 {
@@ -275,7 +275,7 @@ namespace {
                     EXPECT_TRUE (o.GetAuthority () == Authority::Parse ("www.cwi.nl:80"));
                     EXPECT_TRUE (o.GetPath () == "/~guido/Python.html");
                     EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
+                    EXPECT_TRUE (o.GetFragment (URI::ePCTEncoded) == nullopt);
                     EXPECT_TRUE (o.As<string> () == "//www.cwi.nl:80/~guido/Python.html");
                 }
                 {
@@ -294,7 +294,7 @@ namespace {
                     EXPECT_TRUE (o.GetAuthority () == nullopt);
                     EXPECT_TRUE (o.GetPath () == "www.cwi.nl/~guido/Python.html"); // again, differ from python because our getPath returns decoded string
                     EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
+                    EXPECT_TRUE (o.GetFragment (URI::ePCTEncoded) == nullopt);
                     EXPECT_TRUE (o.As<string> () == "www.cwi.nl/~guido/Python.html"); // again, differ from python because %7E (~) is unreserved character
                 }
                 {
@@ -313,7 +313,7 @@ namespace {
                     EXPECT_TRUE (o.GetAuthority () == nullopt);
                     EXPECT_TRUE (o.GetPath () == "help/Python.html");
                     EXPECT_TRUE (o.GetQuery () == nullopt);
-                    EXPECT_TRUE (o.GetFragment () == nullopt);
+                    EXPECT_TRUE (o.GetFragment (URI::ePCTEncoded) == nullopt);
                     EXPECT_TRUE (o.As<string> () == "help/Python.html");
                 }
                 {
@@ -527,7 +527,7 @@ GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsFieldOrder_)
 {
     URI        u{"http://host/p?q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"};
     URI::Query q = *u.GetQuery ();
-    EXPECT_EQ (q.ComputeQueryString (), *u.GetQuery<String> ());
+    EXPECT_EQ (q.ComputeQueryString (), "q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"sv);
     q.AddField ("page"sv, "3"sv); // keeps its place
     q.RemoveFieldIfAny ("debug"sv);
     q.AddField ("token"sv, "abc"sv); // a new field goes last
@@ -550,6 +550,131 @@ GTEST_TEST (Foundation_IO_Network, URI_QueryDecodesNamesAndKeepsFieldsWithoutVal
     EXPECT_EQ (q ("e"sv), "A"sv);
     EXPECT_EQ (q.GetMap ().size (), 4u); // "&&": no field between
     EXPECT_EQ (q.ComputeQueryString (), "a+b=1&flag=&c+d=2&e=A"sv);
+}
+
+/*
+ *  A URI's percent-encoded text is the text it was parsed from: each %XX of its path, query and fragment is there, neither
+ *  decoded nor encoded a second time (RFC 3986, 2.4) - so parsing it again gives an equal URI
+ */
+GTEST_TEST (Foundation_IO_Network, URI_EncodedRoundTrip_)
+{
+    for (const char* text : {
+             "https://example.com/a%20page?name=%C3%A9&x=a%26b#s%20t",
+             "http://user%40example.com:p%2Fw@example.com:8080/a%3Fb%23c/100%25/caf%C3%A9/%5Bd%5D",
+             "http://example.com/p?a%26b=c%3Dd&e=f+g%2Bh&i=100%25&j=%c3%a9&k",
+             "http://example.com/p?next=https%3A%2F%2Fexample.org%2F%3Fq%3D1%23f",
+             "http://example.com/p#a%23b%25?c/d=%C3%A9",
+             "http://example.com/",
+             "http://example.com",
+             "/a%20page?x=%20",
+             "mailto:John.Doe@example.com",
+         }) {
+        URI u{text};
+        EXPECT_EQ (u.As<string> (URI::ePCTEncoded), text);
+        EXPECT_EQ (u.As<string> (), text); // the default
+        EXPECT_EQ (u.As<String> (URI::ePCTEncoded), String{text});
+        EXPECT_EQ (u.As<String> (), String{text}); // for a String too
+        EXPECT_EQ (URI{u.As<string> ()}, u);
+    }
+    // and what each part says
+    URI u{"https://example.com/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf#s%20t"};
+    EXPECT_EQ (u.GetPath (), "/a page"sv);
+    EXPECT_EQ (u.LookupQueryArg ("name"sv), String{u"\u00E9"});
+    EXPECT_EQ (u.LookupQueryArg ("x"sv), "a&b"sv);
+    EXPECT_EQ (u.LookupQueryArg ("y"sv), "c=d e+f"sv);
+    EXPECT_EQ (u.GetQuery ()->ComputeQueryString (), "name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf"sv); // percent-encoded
+    EXPECT_EQ (u.GetFragment (URI::ePCTEncoded), "s%20t"sv);
+    EXPECT_EQ (u.GetFragment (URI::eDecoded), "s t"sv);
+    // what an HTTP request line has: no scheme, authority or fragment
+    EXPECT_EQ (u.GetAuthorityRelativeResource (), "/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf"sv);
+    EXPECT_EQ (u.GetAuthorityRelativeResource<string> (), "/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf");
+    EXPECT_EQ (u.GetAuthorityRelativeResource<URI> ().As<string> (), "/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf");
+    // Combine and Normalize keep it
+    EXPECT_EQ (URI{"https://example.com/x/y"}.Combine (URI{"../a%20page?x=a%26b#s%20t"}).As<string> (),
+               "https://example.com/a%20page?x=a%26b#s%20t");
+    EXPECT_EQ (URI{"HTTPS://EXAMPLE.com/./a%20page?x=a%26b#s%20t"}.Normalize ().As<string> (),
+               "https://example.com/a%20page?x=a%26b#s%20t");
+    // no query, and an empty one, which reads as none
+    EXPECT_EQ (URI{"http://example.com/p"}.GetQuery (), nullopt);
+    EXPECT_EQ (URI{"http://example.com/p?"}, URI{"http://example.com/p"});
+    EXPECT_EQ (URI{"http://example.com/p?"}.As<string> (), "http://example.com/p");
+}
+
+/*
+ *  A URI built from its parts takes its path decoded, and its query and fragment percent-encoded - and encodes in those two only
+ *  what may not appear there: a '%' that begins no %XX, a space, a '#', a character that is not ASCII
+ */
+GTEST_TEST (Foundation_IO_Network, URI_EncodedFromParts_)
+{
+    const URI::Authority kHost_{URI::Host{"example.com"sv}};
+    URI                  u{"http"sv, kHost_, "/100% of a?b#c%20"sv, String{u"x=100%&y=a b&z=50%25&w=\u00E9#%4&v=%zz"}, "s t#100%25%"sv};
+    EXPECT_EQ (u.As<string> (),
+               "http://example.com/100%25%20of%20a%3Fb%23c%2520?x=100%25&y=a%20b&z=50%25&w=%C3%A9%23%254&v=%25zz#s%20t%23100%25%25");
+    URI back{u.As<string> ()};
+    EXPECT_EQ (back.As<string> (), u.As<string> ());
+    EXPECT_EQ (back.GetPath (), "/100% of a?b#c%20"sv);
+    EXPECT_EQ (back.LookupQueryArg ("x"sv), "100%"sv);
+    EXPECT_EQ (back.LookupQueryArg ("y"sv), "a b"sv);
+    EXPECT_EQ (back.LookupQueryArg ("z"sv), "50%"sv);
+    EXPECT_EQ (back.LookupQueryArg ("w"sv), String{u"\u00E9#%4"});
+    EXPECT_EQ (back.LookupQueryArg ("v"sv), "%zz"sv);
+    // the setters take what the accessors return
+    URI viaSetters{"http"sv, kHost_};
+    viaSetters.SetPath (back.GetPath ());
+    viaSetters.SetQuery (back.GetQuery ());
+    for (auto form : {URI::ePCTEncoded, URI::eDecoded}) {
+        viaSetters.SetFragment (back.GetFragment (form), form);
+        EXPECT_EQ (viaSetters, back);
+        EXPECT_EQ (URI{viaSetters.As<string> ()}, back);
+    }
+    viaSetters.SetQuery (nullopt);
+    EXPECT_EQ (viaSetters.GetQuery (), nullopt);
+    // a fragment's text means different things in the two forms
+    URI f{"http://example.com/p"sv};
+    f.SetFragment ("section 2 #1 100%25"sv, URI::eDecoded);
+    EXPECT_EQ (f.As<string> (), "http://example.com/p#section%202%20%231%20100%2525");
+    EXPECT_EQ (f.GetFragment (URI::eDecoded), "section 2 #1 100%25"sv);
+    f.SetFragment ("state=a%26b&x=1"sv, URI::ePCTEncoded);
+    EXPECT_EQ (f.As<string> (), "http://example.com/p#state=a%26b&x=1");
+    EXPECT_EQ (f.GetFragment (URI::ePCTEncoded), "state=a%26b&x=1"sv);
+    EXPECT_EQ (f.GetFragment (URI::eDecoded), "state=a&b&x=1"sv);
+    f.SetFragment (nullopt, URI::eDecoded);
+    EXPECT_EQ (f.GetFragment (URI::eDecoded), nullopt);
+    // a Query encodes its fields itself: whatever they hold comes back
+    URI::Query q{"lang=en"sv};
+    q.AddField ("a&b"sv, String{u"c=d&e+f 100% %41 \u00E9"});
+    URI fromQuery{"http"sv, kHost_, "/p"sv};
+    fromQuery.SetQuery (q);
+    EXPECT_EQ (fromQuery.As<string> (), "http://example.com/p?" + q.ComputeQueryString ().AsASCII ());
+    EXPECT_EQ (URI{fromQuery.As<string> ()}, fromQuery);
+    EXPECT_EQ (URI{fromQuery.As<string> ()}.LookupQueryArg ("a&b"sv), String{u"c=d&e+f 100% %41 \u00E9"});
+}
+
+/*
+ *  A URI's text with its path and host decoded - As<String> (eDecoded) - may hold any character. It is given only if asked for:
+ *  a URI's text, and an Authority's, is percent-encoded by default, as a String or a string
+ */
+GTEST_TEST (Foundation_IO_Network, URI_DecodedText_)
+{
+    URI u{"http://caf%C3%A9.example.com/caf%C3%A9%20menu?q=%C3%A9#%C3%A9"};
+    EXPECT_EQ (u.As<String> (URI::eDecoded), String{u"http://caf\u00E9.example.com/caf\u00E9 menu?q=%C3%A9#%C3%A9"});
+    EXPECT_EQ (u.As<String> (), "http://caf%C3%A9.example.com/caf%C3%A9%20menu?q=%C3%A9#%C3%A9"sv);
+    const URI::Authority authority{URI::Host{String{u"caf\u00E9"}}, PortType{80}, UniformResourceIdentification::UserInfo{String{u"jos\u00E9"}}};
+    EXPECT_EQ (authority.As<String> (), "jos%C3%A9@caf%C3%A9:80"sv);
+    EXPECT_EQ (authority.As<string> (), "jos%C3%A9@caf%C3%A9:80");
+    EXPECT_EQ (authority.As<String> (URI::eDecoded), String{u"jos\u00E9@caf\u00E9:80"});
+    // a Host's and a UserInfo's text: percent-encoded for Parse (), decoded for the constructor
+    auto bothForms = [] (const auto& part, const String& decoded, const string& encoded) {
+        using PART = remove_cvref_t<decltype (part)>;
+        EXPECT_EQ (part.template As<String> (URI::eDecoded), decoded);
+        EXPECT_EQ (part.template As<String> (URI::ePCTEncoded), String{encoded});
+        EXPECT_EQ (part.template As<string> (URI::ePCTEncoded), encoded);
+        EXPECT_EQ (PART{part.template As<String> (URI::eDecoded)}, part);
+        EXPECT_EQ (PART::Parse (part.template As<String> (URI::ePCTEncoded)), part);
+    };
+    bothForms (*authority.GetHost (), String{u"caf\u00E9"}, "caf%C3%A9");
+    bothForms (*authority.GetUserInfo (), String{u"jos\u00E9"}, "jos%C3%A9");
+    EXPECT_EQ (hash<URI>{}(URI{u.As<string> ()}), hash<URI>{}(u));
 }
 
 GTEST_TEST (Foundation_IO_Network, Test2_InternetAddress_)

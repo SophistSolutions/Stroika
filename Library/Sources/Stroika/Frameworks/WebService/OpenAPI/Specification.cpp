@@ -71,6 +71,7 @@ void Specification::SetServers (const Sequence<URI>& s)
 {
     Mapping<String, VariantValue> vv = fValue_.As<Mapping<String, VariantValue>> ();
     vv.Add (kServersElt_, VariantValue{s.Map<Sequence<VariantValue>> (
-                              [] (URI u) { return VariantValue{Mapping<String, VariantValue>{{kURLElt_, u.As<String> ()}}}; })});
+                              // eDecoded: percent-encoded, a server variable's braces (https://example.com/{basePath}) would be lost
+                              [] (URI u) { return VariantValue{Mapping<String, VariantValue>{{kURLElt_, u.As<String> (URI::eDecoded)}}}; })});
     fValue_ = VariantValue{vv};
 }

@@ -1915,6 +1915,32 @@ namespace {
     }
 
     /*
+     *  A request goes to the URL given: its path and query as percent-encoded as that was - neither decoded nor encoded again - so
+     *  the server reads the path, and the query's fields, as they were meant
+     */
+    GTEST_TEST (Foundation_IO_Network_Transfer, RequestURLPercentEncoded_)
+    {
+        Debug::TraceContextBumper ctx{"RequestURLPercentEncoded_"};
+#if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
+        GTEST_SKIP () << "no HTTP client built in (neither libcurl nor WinHTTP)";
+#endif
+        EchoMethodAndBodyServer_ server{.fEchoHeaders = true};
+        [[maybe_unused]] auto    check = [&] (Connection::Ptr c) {
+            c.SetSchemeAndAuthority (server.fSite);
+            for (const string& target : {"/a%20page?name=%C3%A9&x=a%26b"s, "/what%3F%23?q=a+b%2Bc&r=100%25"s, "/caf%C3%A9"s}) {
+                string sent = c.GET (server.fSite.Combine (URI{target})).GetData ().As<string> ();
+                EXPECT_EQ (sent.substr (0, sent.find ("\r\n")), "GET " + target + " HTTP/1.1");
+            }
+        };
+#if qStroika_HasComponent_libcurl
+        check (LibCurl::Connection::New (kDefaultTestOptions_));
+#endif
+#if qStroika_HasComponent_WinHTTP
+        check (WinHTTP::Connection::New (kDefaultTestOptions_));
+#endif
+    }
+
+    /*
      *  A connection with a cache asks for a stale response only if it changed: its second GET of a URL whose response had an
      *  ETag (and no expiry - so stale at once) sends If-None-Match with it (RFC 9111, 4.3.1)
      */
