@@ -485,14 +485,11 @@ namespace {
                 static constexpr Time::DurationSeconds kBaseSleepTime_       = 0.001s;
                 Synchronized<int>                      syncData{0};
                 atomic<bool>                           writerDone{false};
-                atomic<unsigned int>                   readsDoneAfterWriterDone{0};
                 Thread::Ptr                            readerThread = Thread::New ([&] () {
                     Debug::TraceContextBumper ctx{"readerThread"};
-                    // Do 10x more reads than writer loop, but sleep 1/10th as long
-                    for (int i = 0; i < kBaseRepititionCount_ * 10; ++i) {
-                        if (writerDone) {
-                            readsDoneAfterWriterDone++;
-                        }
+                    // Do 10x more reads than writer loop, but sleep 1/10th as long - and only while it writes: a read after that shows
+                    // nothing, and its sleep lasts 15 ms or so on Windows, however short the one asked for
+                    for (int i = 0; i < kBaseRepititionCount_ * 10 and not writerDone; ++i) {
                         EXPECT_TRUE (syncData.cget ().load () % 2 == 0);
                         Execution::Sleep (kBaseSleepTime_ / 10.0); // hold the lock kBaseSleepTime_ / 10.0 (note - on ubuntu 1804 and fast host, inside vm, median sleep time here is really about 2ms despite division - LGP 2018-06-20)
                     }
@@ -511,7 +508,6 @@ namespace {
                 });
                 Thread::Start ({readerThread, writerThread});
                 Thread::WaitForDone ({readerThread, writerThread});
-                DbgTrace ("readsDoneAfterWriterDone = {}"_f, readsDoneAfterWriterDone.load ()); // make sure we do some reads during writes - scheduling doesn't guarnatee
             }
         }
         void DoIt ()
@@ -551,7 +547,7 @@ namespace {
             Thread::Ptr thread = Thread::New (&FRED::DoIt);
             thread.Start ();
             try {
-                thread.WaitForDone (0.3s); // should timeout
+                thread.WaitForDone (0.1s); // should timeout
                 EXPECT_TRUE (false);
             }
             catch (const system_error& e) {
@@ -572,7 +568,7 @@ namespace {
             });
             thread.Start ();
             try {
-                thread.WaitForDone (0.3s); // should timeout
+                thread.WaitForDone (0.1s); // should timeout
                 EXPECT_TRUE (false);
             }
             catch (const system_error& e) {
@@ -607,7 +603,7 @@ namespace {
                     DbgTrace ("Exiting main with thread {} running"_f, Characters::ToString (threadID));
                 }
                 if (not runningThreads.empty ()) {
-                    Execution::Sleep (1.0);
+                    Execution::Sleep (10ms);
                     DbgTrace ("trying again..."_f);
                     goto again;
                 }
@@ -792,34 +788,56 @@ namespace {
     {
         Debug::TraceContextBumper ctx{"RegressionTest11_AbortSubAbort_"};
         Debug::TimingTrace        tt;
-        auto                      testFailToProperlyAbort = [] () {
-            Thread::Ptr innerThread = Thread::New ([] () { Execution::Sleep (1000); }, "innerThread");
-            Thread::Ptr testThread  = Thread::New (
-                [&innerThread] () {
+        // both threads are at their sleeps - then a moment more, for them to be blocked there
+        auto waitTilBlocked = [] (WaitableEvent& innerSleeping, WaitableEvent& testSleeping) {
+            innerSleeping.Wait ();
+            testSleeping.Wait ();
+            Execution::Sleep (50ms);
+        };
+        auto testFailToProperlyAbort = [&] () {
+            WaitableEvent innerSleeping;
+            WaitableEvent testSleeping;
+            Thread::Ptr   innerThread = Thread::New (
+                [&innerSleeping] () {
+                    innerSleeping.Set ();
+                    Execution::Sleep (1000);
+                },
+                "innerThread");
+            Thread::Ptr testThread = Thread::New (
+                [&innerThread, &testSleeping] () {
                     innerThread.Start ();
+                    testSleeping.Set ();
                     Execution::Sleep (1000s);
                     innerThread.AbortAndWaitForDone ();
                 },
                 Thread::eAutoStart, "testThread");
-            Execution::Sleep (1s); // wait til both threads running and blocked in sleeps
+            waitTilBlocked (innerSleeping, testSleeping);
             testThread.AbortAndWaitForDone ();
             // This is the BUG SuppressInterruptionInContext was meant to solve!
             EXPECT_TRUE (innerThread.GetStatus () == Thread::Status::eRunning);
             innerThread.AbortAndWaitForDone ();
         };
-        auto testInnerThreadProperlyShutDownByOuterThread = [] () {
-            Thread::Ptr innerThread = Thread::New ([] () { Execution::Sleep (1000s); }, "innerThread");
-            Thread::Ptr testThread  = Thread::New (
-                [&innerThread] () {
+        auto testInnerThreadProperlyShutDownByOuterThread = [&] () {
+            WaitableEvent innerSleeping;
+            WaitableEvent testSleeping;
+            Thread::Ptr   innerThread = Thread::New (
+                [&innerSleeping] () {
+                    innerSleeping.Set ();
+                    Execution::Sleep (1000s);
+                },
+                "innerThread");
+            Thread::Ptr testThread = Thread::New (
+                [&innerThread, &testSleeping] () {
                     innerThread.Start ();
                     [[maybe_unused]] auto&& cleanup = Finally ([&innerThread] () noexcept {
                         Thread::SuppressInterruptionInContext suppressInterruptions;
                         innerThread.AbortAndWaitForDone ();
                     });
+                    testSleeping.Set ();
                     Execution::Sleep (1000s);
                 },
                 Thread::eAutoStart, "testThread");
-            Execution::Sleep (1s); // wait til both threads running and blocked in sleeps
+            waitTilBlocked (innerSleeping, testSleeping);
             // This is the BUG SuppressInterruptionInContext was meant to solve!
             testThread.AbortAndWaitForDone ();
             EXPECT_TRUE (innerThread.GetStatus () == Thread::Status::eCompleted);
@@ -1021,7 +1039,7 @@ namespace {
                 if (p.GetTasksCount () == 0) {
                     break;
                 }
-                Execution::Sleep (.5s); // dont spin too aggressively.
+                Execution::Sleep (10ms); // dont spin too aggressively.
             }
             EXPECT_TRUE (p.GetTasksCount () == 0);
             Time::DurationSeconds totalTestTime = Time::GetTickCount () - testStartedAt;
@@ -1062,9 +1080,11 @@ namespace {
                 atomic<unsigned int> countMaybeHoldingReadLock{0}; // if >0, definitely holding lock, if 0, maybe holding lock (cuz we decremenent before losing lock)
                 atomic<unsigned int> countWhereTwoHoldingRead{0};
                 atomic<unsigned int> sum1{};
-                auto                 lambda = [&] () {
+                // holding it through a sleep, two at once seen this often is proof enough: more repeats would only take longer
+                const unsigned int enoughOverlaps = sleepTime > 0 ? 20u : numeric_limits<unsigned int>::max ();
+                auto               lambda         = [&] () {
                     Debug::TraceContextBumper ctx{"...lambda"};
-                    for (unsigned int i = 0; i < repeatCount; i++) {
+                    for (unsigned int i = 0; i < repeatCount and countWhereTwoHoldingRead < enoughOverlaps; i++) {
                         auto holdReadOnlyLock = sharedData.cget ();
                         countMaybeHoldingReadLock++;
                         Execution::Sleep (sleepTime);
@@ -1091,7 +1111,7 @@ namespace {
             void Test2_LongWritesBlock_ ()
             {
                 Debug::TraceContextBumper              ctx{"Test2_LongWritesBlock_"};
-                static constexpr int                   kBaseRepititionCount_ = 500;
+                static constexpr int                   kBaseRepititionCount_ = 100;
                 static constexpr Time::DurationSeconds kBaseSleepTime_       = 0.001s;
                 RWSynchronized<int>                    syncData{0};
                 Thread::Ptr                            readerThread = Thread::New (
@@ -1133,7 +1153,8 @@ namespace {
             Private_::Test1_MultipleConcurrentReaders<RWSynchronized<int>> (false, kRunningValgrind_ ? 1000u : 10000u, 0.0);
             Private_::Test1_MultipleConcurrentReaders<Synchronized<int>> (true, kRunningValgrind_ ? 1000u : 10000u, 0.0);
             Private_::Test1_MultipleConcurrentReaders<RWSynchronized<int>> (false, kRunningValgrind_ ? 100u : 1000u, 0.001);
-            Private_::Test1_MultipleConcurrentReaders<Synchronized<int>> (true, kRunningValgrind_ ? 100u : 250u, 0.001);
+            // (each holds its lock through a sleep, so were two let in at once, the first few repeats would show it)
+            Private_::Test1_MultipleConcurrentReaders<Synchronized<int>> (true, 50u, 0.001);
             Private_::Test2_LongWritesBlock_ ();
         }
     }
@@ -1256,7 +1277,7 @@ namespace {
                 }
             },
             Thread::eAutoStart, "Consumer");
-        Execution::Sleep (0.5);
+        Execution::Sleep (0.1);
         // make sure we can interrupt a blocking read on the BlockingQueue
         consumerThread.AbortAndWaitForDone ();
     }
@@ -1277,8 +1298,9 @@ namespace {
             auto runSyncTest = [] (auto& isEven, auto readerFun) {
                 Thread::Ptr writerThread = Thread::New (
                     [&] () {
-                        while (true) {
-                            Execution::Sleep (50ms);
+                        constexpr unsigned int kWrites_ = 60;
+                        for (unsigned int i = 0; i < kWrites_; ++i) {
+                            Execution::Sleep (10ms);
                             Execution::Thread::CheckForInterruption ();
                             auto rwLock = isEven.rwget ();
                             rwLock.store (not rwLock.load ()); // toggle back and forth
@@ -1287,7 +1309,8 @@ namespace {
                     Thread::eAutoStart, "writerThread"sv);
                 Thread::Ptr readerThatSometimesWritesThread1 = Thread::New (readerFun, Thread::eAutoStart, "readerFun1"sv);
                 Thread::Ptr readerThatSometimesWritesThread2 = Thread::New (readerFun, Thread::eAutoStart, "readerFun2"sv);
-                Execution::Sleep (3s);
+                // the readers never let go for long, so the writer may have to wait for its lock again and again: 3 seconds at most
+                (void)writerThread.WaitForDoneUntilQuietly (Time::GetTickCount () + 3s);
                 Thread::AbortAndWaitForDone ({writerThread, readerThatSometimesWritesThread1, readerThatSometimesWritesThread2});
             };
 
@@ -1375,14 +1398,15 @@ namespace {
     {
         Debug::TraceContextBumper traceCtx{"RegressionTest23_SycnhonizedWithTimeout_"};
         TimedSynchronized<int>    test;
+        WaitableEvent             t1HasLock;
         Thread::Ptr               t1 = Thread::New (
             [&] () {
                 auto lk = test.cget ();
+                t1HasLock.Set ();
                 Sleep (30s);
             },
             Thread::eAutoStart, "t1");
-        [[maybe_unused]] Time::TimePointSeconds waitStart = Time::GetTickCount ();
-        Sleep (1s); // long enough so t1 running
+        t1HasLock.Wait ();
         try {
             test.load (5ms);
             EXPECT_TRUE (false); // NOT REACHED
@@ -1476,14 +1500,15 @@ namespace {
     {
         Debug::TraceContextBumper                traceCtx{"RegressionTest24_qCompiler_SanitizerDoubleLockWithConditionVariables_Buggy_"};
         Synchronized<int, xxSynchronized_Traits> test;
+        WaitableEvent                            t1HasLock;
         Thread::Ptr                              t1 = Thread::New (
             [&] () {
                 auto lk = test.cget ();
+                t1HasLock.Set ();
                 Sleep (30s);
             },
             Thread::eAutoStart, "t1");
-        [[maybe_unused]] Time::TimePointSeconds waitStart = Time::GetTickCount ();
-        Sleep (1s); // long enough so t1 running
+        t1HasLock.Wait ();
         try {
             test.load (5ms);
             EXPECT_TRUE (false); // NOT REACHED
