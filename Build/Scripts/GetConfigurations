@@ -75,15 +75,18 @@ while [[ $# -gt 0 ]]; do
   esac
 done
 
+# Every configuration, sorted by name: the shell lists the files sorted too, but with Debug-x86.xml before Debug.xml.
+# On Windows, a bare sort can be Windows' own, a different program, as PATH has it.
 SORT=/usr/bin/sort
 if [ ! -e $SORT ]; then
 	SORT=sort
 fi
-#NB: need full path top find cuz of winDoze
-if [ -e "${CONFIGURATION_FILES_DIR_%/}/" ] ; then
-	#/usr/bin/find "${CONFIGURATION_FILES_DIR_%/}/" -mindepth 1 -maxdepth 1 -type f -print0 | xargs -0 -I {} basename "{}" .xml | tr '\n' ' '
-	RAW_CONFIGS=`/usr/bin/find "${CONFIGURATION_FILES_DIR_%/}/" -type f -exec basename \{} .xml \; | $SORT | tr '\n' ' '`
-fi
+RAW_CONFIGS=$(for f in "${CONFIGURATION_FILES_DIR_%/}"/*.xml ; do
+	if [ -e "$f" ] ; then	# with no configurations, f is the pattern itself
+		f="${f##*/}"
+		echo "${f%.xml}"
+	fi
+done | $SORT)
 # Take the raw configs, and apply restrictions to produce the list NEW_CONFIGS
 if [ "$CONFIG_TAG_RESTRICTION" == "" ] ; then
   if [ $ALL -eq 1 ]; then
