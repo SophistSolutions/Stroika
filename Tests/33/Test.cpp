@@ -679,6 +679,10 @@ namespace {
                             try {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
                                 Debug::TraceContextBumper ctx{"roundtriptesting", "ci={}, di={}"_f, ci, di};
+#else
+                                // some ciphers fail for every digest, passphrase and message: thousands of exceptions, whose traces, each
+                                // with a backtrace, take most of a Debug build's time here - the catch below traces what failed, and how
+                                Debug::TraceContextSuppressor suppressTraceInThisBlock;
 #endif
                                 OpenSSLCryptoParams cryptoParams{ci, OpenSSL::EVP_BytesToKey{ci, di, passphrase}};
                                 roundTripTester_ (cryptoParams, inputMessage);
