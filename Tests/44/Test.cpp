@@ -7,6 +7,7 @@
 #include <atomic>
 #include <cstdio>
 #include <cstdlib>
+#include <fstream>
 #include <iostream>
 #include <mutex>
 #include <optional>
@@ -23,6 +24,7 @@
 #include "Stroika/Foundation/Execution/CPUAffinity.h"
 #include "Stroika/Foundation/Execution/CallbackRegistry.h"
 #include "Stroika/Foundation/Execution/CommandLine.h"
+#include "Stroika/Foundation/Execution/DefaultApplication.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/Function.h"
 #include "Stroika/Foundation/Execution/IntervalTimer.h"
@@ -43,6 +45,7 @@
 #if qStroika_Platform_Windows
 #include "Stroika/Foundation/IO/Network/SystemFirewall.h"
 #endif
+#include "Stroika/Foundation/IO/Network/URI.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
@@ -1458,6 +1461,93 @@ namespace {
                 }
             });
         }
+    }
+}
+#endif
+
+#if qStroika_Platform_Linux or qStroika_Platform_MacOS
+namespace {
+    GTEST_TEST (Foundation_Execution_Other, OpenInDefaultApplication_)
+    {
+        Debug::TraceContextBumper ctx{"OpenInDefaultApplication_"};
+        // a directory of this test's own, with a stand-in for the program OpenInDefaultApplication asks, which only writes
+        // down what it is asked to open
+        string dirName = (filesystem::temp_directory_path () / "Stroika-OpenInDefaultApplication-XXXXXX").string ();
+        ASSERT_NE (::mkdtemp (dirName.data ()), nullptr);
+        const filesystem::path dir{dirName};
+        const filesystem::path standIn      = dir / (qStroika_Platform_MacOS ? "open" : "xdg-open");
+        const filesystem::path asked        = dir / "asked";
+        auto                   writeStandIn = [&] (const string& script) {
+            ofstream{standIn} << "#!/bin/sh\n" << script << "\n";
+            filesystem::permissions (standIn, filesystem::perms::owner_all);
+        };
+        // written aside and then renamed, so that asked, once there, is complete
+        const string writeArgument =
+            "printf '%s' \"$1\" > '" + asked.string () + ".tmp' && /bin/mv '" + asked.string () + ".tmp' '" + asked.string () + "'";
+        auto whatWasAsked = [&] () -> string {
+            // on Linux, the stand-in may still be running: OpenInDefaultApplication does not wait for xdg-open
+            const Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 60s;
+            while (not filesystem::exists (asked)) {
+                if (Time::GetTickCount () > giveUpAt) {
+                    return "(nothing)";
+                }
+                Sleep (10ms);
+            }
+            string result;
+            {
+                ifstream in{asked};
+                getline (in, result);
+            }
+            filesystem::remove (asked);
+            return result;
+        };
+
+        const optional<string> oldPATH = [] () -> optional<string> {
+            const char* p = ::getenv ("PATH");
+            return p == nullptr ? nullopt : optional<string>{p};
+        }();
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept {
+            if (oldPATH) {
+                (void)::setenv ("PATH", oldPATH->c_str (), 1);
+            }
+            else {
+                (void)::unsetenv ("PATH");
+            }
+            error_code ignored;
+            filesystem::remove_all (dir, ignored);
+        });
+        // PATH names only this directory, so that whatever goes wrong, the real program is not found, and nothing opens
+        ASSERT_EQ (::setenv ("PATH", dir.c_str (), 1), 0);
+
+        writeStandIn (writeArgument);
+        {
+            const string kURI_ = "https://example.com/a%20page?name=%C3%A9&x=a%26b#s%20t"; // each %XX as written: neither decoded, nor encoded again
+            Execution::OpenInDefaultApplication (IO::Network::URI{String{kURI_}});
+            EXPECT_EQ (whatWasAsked (), kURI_);
+        }
+        for (const filesystem::path& document : {filesystem::path{"document.txt"}, filesystem::path{"a document.txt"}}) {
+            Execution::OpenInDefaultApplication (document);
+            EXPECT_EQ (whatWasAsked (), (filesystem::current_path () / document).string ());
+        }
+#if qStroika_Platform_MacOS
+        writeStandIn ("exit 1"); // as open does, if the file is missing, or no application opens it
+#else
+        filesystem::remove (standIn); // no xdg-open
+#endif
+        EXPECT_ANY_THROW (Execution::OpenInDefaultApplication (filesystem::path{"document.txt"}));
+    }
+}
+#elif qStroika_Platform_Windows
+namespace {
+    GTEST_TEST (Foundation_Execution_Other, OpenInDefaultApplication_)
+    {
+        Debug::TraceContextBumper ctx{"OpenInDefaultApplication_"};
+        // only a document which is not there: opening anything else would show a window
+        const filesystem::path missing = filesystem::temp_directory_path () / "Stroika-no-such-directory" / "no such document.txt";
+        EXPECT_THROW (Execution::OpenInDefaultApplication (missing), system_error);
+        // and on a thread using COM as multithreaded, which it leaves so
+        CheckStepLeavesCallersCOM_ (COINIT_MULTITHREADED,
+                                    [&] () { EXPECT_THROW (Execution::OpenInDefaultApplication (missing), system_error); });
     }
 }
 #endif

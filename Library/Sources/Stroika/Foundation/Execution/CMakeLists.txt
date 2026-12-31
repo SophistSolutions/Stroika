@@ -3,6 +3,7 @@ target_sources (stroika-foundation PRIVATE
     CommandLine.cpp
     Console.cpp
     CPUAffinity.cpp
+    DefaultApplication.cpp
     DLLSupport.cpp
     Exceptions.cpp
     FeatureNotSupportedException.cpp
