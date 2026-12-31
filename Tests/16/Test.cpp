@@ -176,6 +176,29 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Containers_KeyedCollection, Constructors_WhereExtractorCannotBeDefaulted_)
+    {
+        Debug::TraceContextBumper ctx{"{}::Constructors_WhereExtractorCannotBeDefaulted_"};
+        struct A {
+            int f;
+        };
+        // The default extractor type, std::function, cannot be defaulted, so the constructor must be given an extractor
+        using KC = KeyedCollection<A, int>;
+        static_assert (not default_initializable<KC>);
+        static_assert (not is_constructible_v<KC, initializer_list<A>>);
+        KC c{[] (A e) { return e.f; }};
+        c.AddAll (initializer_list<A>{A{1}, A{2}});
+        EXPECT_EQ (c.size (), 2u);
+
+        // where the TRAITS' extractor can be defaulted, an initializer_list suffices
+        static_assert (is_constructible_v<KeyedCollection<T1, int, T1_Traits>, initializer_list<T1>>);
+        KeyedCollection<T1, int, T1_Traits> c2{T1{1, 101}, T1{2, 102}};
+        EXPECT_EQ (c2.size (), 2u);
+        EXPECT_EQ (c2.Lookup (2)->value, 102);
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Containers_KeyedCollection, CLEANUP)
     {
         EXPECT_TRUE (OnlyCopyableMoveableAndTotallyOrdered::GetTotalLiveCount () == 0 and OnlyCopyableMoveable::GetTotalLiveCount () == 0); // simple portable leak check

@@ -328,6 +328,6 @@ Containers::KeyedCollection<MountedFilesystemType, filesystem::path> IO::FileSys
 #else
     // @todo - maybe a start on macos would be to walk the directory /Volumes
     WeakAssertNotImplemented ();
-    return {};
+    return Containers::KeyedCollection<MountedFilesystemType, filesystem::path>{[] (const MountedFilesystemType& e) { return e.fMountedOn; }};
 #endif
 }
