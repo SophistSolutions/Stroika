@@ -152,7 +152,10 @@ STROIKA_COMMIT?=v3-Release
 latest-submodules:
 	@$(MAKE) --directory=ThirdPartyComponents/Stroika --no-print-directory unapply-patches MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Checkout Latest Stroika (STROIKA_COMMIT=${STROIKA_COMMIT})"
-	@(cd $(StroikaSourceRoot) && git checkout $(STROIKA_COMMIT) --quiet && git pull --quiet)
+	@# fetched first, as STROIKA_COMMIT may be newer than the last fetch - and pulled only on a branch: a tag or a commit hash leaves
+	@# none checked out, with nothing to pull
+	@(cd $(StroikaSourceRoot) && git fetch --tags --quiet && git checkout $(STROIKA_COMMIT) --quiet &&\
+		if git symbolic-ref --quiet HEAD > /dev/null; then git pull --quiet; fi)
 
 format-code:
 	@$(StroikaSourceRoot)Build/Scripts/FormatCode ${APP_NAME}/Sources '*.h' '*.inl' '*.cpp'
