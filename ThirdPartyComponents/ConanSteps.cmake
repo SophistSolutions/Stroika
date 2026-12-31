@@ -4,7 +4,10 @@
 # copied into the configuration's Builds directory (StroikaDeploy.py) - built there first, by its recipe, when the
 # configuration has no package of it yet.
 #
-# Their output goes to a log in the configuration's IntermediateFiles, ThirdPartyComponents/<component>/: BuildRecipeLog.txt
+# Each Conan command is a Python program to start, and nothing else uses the cache meanwhile (LOCK), so this runs as few as it
+# can: one (conan install) where the cache has the recipes and the packages already.
+#
+# Its output goes to a log in the configuration's IntermediateFiles, ThirdPartyComponents/<component>/: BuildRecipeLog.txt
 # where Conan builds a package (this one, or a tool it builds with), else FetchLog.txt. Each is written afresh, its first
 # line saying when; the other is left as it was, so a build's log outlives the fetches after it (make clean removes them).
 # The build shows where the log is as the step starts (its COMMENT) and one line as it ends - with Conan's warnings, and on
@@ -12,12 +15,12 @@
 #
 #   CONAN               conan
 #   PACKAGE             the package, as a reference (stroika-zlib/1.3.2)
-#   RECIPES             ThirdPartyComponents, where the recipes are
-#   EXPORTS             the references of the recipes to export: its own, and its tools'
-#   ARGUMENTS           Conan's arguments naming the package and the configuration (conan install's, and conan graph info's)
-#   DEPLOY_ARGUMENTS    conan install's arguments copying it into the Builds directory
+#   RECIPES             the recipes it needs, as references: its own, its tools', and those of the components it is built on
+#   FILES_<reference>   the files of each of those recipes
+#   RECIPES_DIRECTORY   ThirdPartyComponents, where the recipes are
+#   ARGUMENTS           conan install's arguments: the package, the configuration, and copying it into the Builds directory
 #   LOCK                the lock taken first, in Conan's home: Conan's cache is not safe for two Conan commands at once
-#   CONAN_HOME          Conan's home
+#   CONAN_HOME          Conan's home, where its cache is - and records of the recipes exported to it (stroika-recipes/, below)
 #   LOG_DIRECTORY       where its logs go
 #   STAMP               touched when done
 #
@@ -28,13 +31,37 @@ unset (ENV{MAKEFLAGS})
 unset (ENV{MFLAGS})
 set (ENV{NO_COLOR} 1)
 set (ENV{PYTHONUNBUFFERED} 1)
+# The home this build was configured with, whatever CONAN_HOME says now: the lock and the records are for the cache in it
+set (ENV{CONAN_HOME} "${CONAN_HOME}")
 
-# Run again (below), as the log's writer: its first lines (STROIKA_CONAN_LOG_START_), then conan install
+get_filename_component (scriptDirectory_ "${CMAKE_SCRIPT_MODE_FILE}" DIRECTORY)
+set (lockfile_ "${scriptDirectory_}/conan.lock")
+
+# Run again (below), as the log's writer: its first lines (STROIKA_CONAN_LOG_START_), then conan install. All that is for the
+# log goes to the standard error, as Conan writes what it says, and a build's output, there; its standard output is just the
+# graph it installed, as JSON.
 if (DEFINED STROIKA_CONAN_LOG_START_)
-    execute_process (COMMAND "${CMAKE_COMMAND}" -E cat "${STROIKA_CONAN_LOG_START_}")
-    execute_process (COMMAND "${CONAN}" install ${ARGUMENTS} ${DEPLOY_ARGUMENTS} COMMAND_ERROR_IS_FATAL ANY)
+    file (READ "${STROIKA_CONAN_LOG_START_}" logStart_)
+    message (NOTICE "${logStart_}")
+    execute_process (COMMAND "${CONAN}" install ${ARGUMENTS} --lockfile "${lockfile_}" --format json COMMAND_ERROR_IS_FATAL ANY)
     return ()
 endif ()
+
+#
+# StroikaRecipeDigest_ (<variable> <reference>)
+#
+# A digest of the recipe: its name, its version and its files.
+#
+function (StroikaRecipeDigest_ variable reference)
+    set (text_ "${reference}\n")
+    foreach (file_ IN LISTS FILES_${reference})
+        file (RELATIVE_PATH name_ "${RECIPES_DIRECTORY}" "${file_}")
+        file (SHA256 "${file_}" digest_)
+        string (APPEND text_ "${name_} ${digest_}\n")
+    endforeach ()
+    string (SHA256 digest_ "${text_}")
+    set (${variable} ${digest_} PARENT_SCOPE)
+endfunction ()
 
 string (TIMESTAMP start_ "%s")
 file (LOCK "${LOCK}" GUARD PROCESS TIMEOUT 0 RESULT_VARIABLE locked_)
@@ -43,44 +70,73 @@ if (NOT locked_ EQUAL 0)
     file (LOCK "${LOCK}" GUARD PROCESS)
 endif ()
 
+# The recipes, each exported to Conan's cache, and a lockfile naming the revision of each, for conan install to use. A revision
+# is of the recipe's files, so the cache may hold several of one version: those of other trees sharing it. Without a lockfile
+# Conan takes the one exported last, whichever tree's that is.
+#
+# A recipe already exported is not exported again. A record in Conan's home, named for a digest of the recipe, says which
+# folder of the cache it was exported to, and its revision. The record counts only while that folder exists: conan remove
+# deletes it, with the recipe. None is written if the files changed during the export, as the revision may then be of either.
 set (exported_)
-foreach (reference_ IN LISTS EXPORTS)
-    string (REPLACE "/" ";" nameAndVersion_ "${reference_}")
-    list (GET nameAndVersion_ 0 name_)
-    list (GET nameAndVersion_ 1 version_)
-    execute_process (COMMAND "${CONAN}" export "${RECIPES}" --name ${name_} --version ${version_}
-        OUTPUT_VARIABLE output_ ERROR_VARIABLE output_ RESULT_VARIABLE result_)
-    if (NOT result_ EQUAL 0)
-        message (NOTICE "${output_}")
-        message (FATAL_ERROR "${PACKAGE}: conan export ${reference_} failed")
+set (revisions_)
+set (records_)
+foreach (reference_ IN LISTS RECIPES)
+    StroikaRecipeDigest_ (digest_ ${reference_})
+    set (record_ "${CONAN_HOME}/stroika-recipes/${digest_}.txt")
+    set (revision_)
+    if (EXISTS "${record_}")
+        file (STRINGS "${record_}" recorded_)
+        list (POP_FRONT recorded_ folder_ revision_)
+        if (NOT EXISTS "${folder_}")
+            set (revision_)
+        endif ()
     endif ()
-    string (APPEND exported_ "${output_}")
+    if (NOT revision_)
+        string (REPLACE "/" ";" nameAndVersion_ "${reference_}")
+        list (GET nameAndVersion_ 0 name_)
+        list (GET nameAndVersion_ 1 version_)
+        execute_process (COMMAND "${CONAN}" export "${RECIPES_DIRECTORY}" --name ${name_} --version ${version_} --format json
+            OUTPUT_VARIABLE json_ ERROR_VARIABLE output_ RESULT_VARIABLE result_)
+        if (NOT result_ EQUAL 0)
+            message (NOTICE "${output_}")
+            message (FATAL_ERROR "${PACKAGE}: conan export ${reference_} failed")
+        endif ()
+        string (APPEND exported_ "${output_}")
+        string (JSON revision_ GET "${json_}" reference)
+        execute_process (COMMAND "${CONAN}" cache path "${revision_}"
+            OUTPUT_VARIABLE folder_ OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
+        file (TO_CMAKE_PATH "${folder_}" folder_)
+        StroikaRecipeDigest_ (digestAfter_ ${reference_})
+        if (digestAfter_ STREQUAL digest_)
+            file (WRITE "${record_}" "${folder_}\n${revision_}\n")
+        endif ()
+    endif ()
+    list (APPEND revisions_ "${revision_}")
+    list (APPEND records_ "${record_}")
 endforeach ()
+# Conan looks up a tool among the build_requires, and a component among the requires: each is in both
+list (JOIN revisions_ "\", \"" revisions_)
+file (WRITE "${lockfile_}" "{\"version\": \"0.5\", \"requires\": [\"${revisions_}\"], \"build_requires\": [\"${revisions_}\"]}\n")
 
-# Will Conan build anything? Asked as conan install is (ARGUMENTS: --build missing) - so which log this is
-execute_process (COMMAND "${CONAN}" graph info ${ARGUMENTS} --format json
-    OUTPUT_VARIABLE graph_ ERROR_VARIABLE output_ RESULT_VARIABLE result_)
-if (NOT result_ EQUAL 0)
-    message (NOTICE "${output_}")
-    message (FATAL_ERROR "${PACKAGE}: conan graph info failed")
+# Conan says whether it built anything only once done, so the log is written as a build's, BuildRecipeLog.txt - where the
+# COMMENT says it is - with the last build's set aside, to be put back (below) if this turns out to build nothing. If one is
+# set aside already, by a run that failed or was stopped, that is the last build's.
+set (log_ "${LOG_DIRECTORY}/BuildRecipeLog.txt")
+set (lastBuildLog_ "${LOG_DIRECTORY}/BuildRecipeLog-last.txt")
+if (EXISTS "${log_}" AND NOT EXISTS "${lastBuildLog_}")
+    file (RENAME "${log_}" "${lastBuildLog_}")
 endif ()
-if (graph_ MATCHES "\"binary\": *\"Build\"")
-    set (built_ ON)
-    set (log_ "${LOG_DIRECTORY}/BuildRecipeLog.txt")
-else ()
-    set (built_ OFF)
-    set (log_ "${LOG_DIRECTORY}/FetchLog.txt")
-endif ()
-
 file (MAKE_DIRECTORY "${LOG_DIRECTORY}")
 string (TIMESTAMP now_ "%Y-%m-%d %H:%M:%S")
-get_filename_component (logStart_ "${CMAKE_SCRIPT_MODE_FILE}" DIRECTORY)
-set (logStart_ "${logStart_}/conan-log-start.txt")
-file (WRITE "${logStart_}" "${PACKAGE}: Conan's steps, ${now_}\n\n${exported_}\n")
+set (logStart_ "${scriptDirectory_}/conan-log-start.txt")
+file (WRITE "${logStart_}" "${PACKAGE}: Conan's steps, ${now_}\n\n${exported_}")
 execute_process (COMMAND "${CMAKE_COMMAND}" "-DSTROIKA_CONAN_LOG_START_=${logStart_}" -P "${CMAKE_SCRIPT_MODE_FILE}"
-    OUTPUT_FILE "${log_}" ERROR_FILE "${log_}" RESULT_VARIABLE result_)
+    OUTPUT_VARIABLE graph_ ERROR_FILE "${log_}" RESULT_VARIABLE result_)
 file (REMOVE "${logStart_}")
 if (NOT result_ EQUAL 0)
+    # In case it failed for want of a recipe (its folder is there, but Conan's database does not have it, e.g. deleted), the
+    # next run exports them again
+    file (REMOVE ${records_})
     file (READ "${log_}" end_)
     string (LENGTH "${end_}" length_)
     if (length_ GREATER 6000)
@@ -93,6 +149,18 @@ if (NOT result_ EQUAL 0)
     # as it is - a FATAL_ERROR's text is wrapped and indented - and then the error, naming the log
     message (NOTICE "${PACKAGE}: the end of its log:\n${end_}")
     message (FATAL_ERROR "${PACKAGE}: Conan's steps failed - its log: ${log_}")
+endif ()
+
+if (graph_ MATCHES "\"binary\": *\"Build\"")
+    set (built_ ON)
+    file (REMOVE "${lastBuildLog_}")
+else ()
+    set (built_ OFF)
+    file (RENAME "${log_}" "${LOG_DIRECTORY}/FetchLog.txt")
+    set (log_ "${LOG_DIRECTORY}/FetchLog.txt")
+    if (EXISTS "${lastBuildLog_}")
+        file (RENAME "${lastBuildLog_}" "${LOG_DIRECTORY}/BuildRecipeLog.txt")
+    endif ()
 endif ()
 
 # Conan's warnings - StroikaDeploy.py's among them - on the console too: WARN: after the scope, if any (a package's)
@@ -117,7 +185,7 @@ math (EXPR seconds_ "${end_} - ${start_}")
 math (EXPR minutes_ "${seconds_} / 60")
 math (EXPR seconds_ "${seconds_} % 60")
 # the log as shown: its path relative to the source root - short, as the build's other output - unless it is outside it
-cmake_path (GET RECIPES PARENT_PATH sourceRoot_)
+cmake_path (GET RECIPES_DIRECTORY PARENT_PATH sourceRoot_)
 file (RELATIVE_PATH logShown_ "${sourceRoot_}" "${log_}")
 if (logShown_ MATCHES "^[.][.]")
     set (logShown_ "${log_}")

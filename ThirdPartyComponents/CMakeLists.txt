@@ -100,11 +100,15 @@ endfunction ()
 #
 # StroikaRecipeFiles_ (<variable> <directory>)
 #
-# The files of the recipe in <directory>, as conanfile.py exports them (export_sources).
+# The files of the recipe in <directory>, as conanfile.py exports them (exports, export_sources): its own, and those every
+# recipe has.
 #
 function (StroikaRecipeFiles_ variable directory)
     file (GLOB_RECURSE files_ LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*")
     list (FILTER files_ EXCLUDE REGEX "/${directory}/(CURRENT|ORIGS|ORIGs)")
+    foreach (file_ IN ITEMS conanfile.py StroikaDeploy.py StroikaThirdPartyComponent.cmake RemoveFiles.cmake)
+        list (APPEND files_ "${CMAKE_CURRENT_SOURCE_DIR}/${file_}")
+    endforeach ()
     set (${variable} "${files_}" PARENT_SCOPE)
 endfunction ()
 
@@ -132,7 +136,6 @@ function (StroikaConanConfiguration_ variable directory)
     set (notUsed_ STROIKA_CONFIGURATION STROIKA_CONFIGURATION_FILE STROIKA_BUILDS_DIR STROIKA_BASH)
     # the settings its files name, each as a regular expression - and this build configured again when one of those files changes
     StroikaRecipeFiles_ (files_ ${directory})
-    list (APPEND files_ "${CMAKE_CURRENT_SOURCE_DIR}/StroikaThirdPartyComponent.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/RemoveFiles.cmake")
     set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${files_})
     set (named_ STROIKA_PLATFORM_INCLUDE_DIRECTORIES)
     set (compiles_ ON)
@@ -186,8 +189,7 @@ function (StroikaComponentFromConan directory)
     StroikaRecipeFiles_ (recipe_ ${directory})
     set (binaryDir_ "${CMAKE_CURRENT_BINARY_DIR}/${directory}")
     # its configuration, dependencies and tools, as options (conanfile.py) - its own, and those of each component in its graph
-    # (added before it): each Conan command is given those of all added so far. Its tools' recipes it exports, as each
-    # component exports its own.
+    # (added before it): Conan is given those of all added so far
     set (depends_)
     set (dependsStamps_)
     foreach (component_ IN LISTS arg_DEPENDS)
@@ -196,13 +198,11 @@ function (StroikaComponentFromConan directory)
         list (APPEND dependsStamps_ "${CMAKE_CURRENT_BINARY_DIR}/${component_}/conan-stamp")
     endforeach ()
     set (tools_)
-    set (exports_)
     foreach (component_ IN LISTS arg_TOOLS ITEMS ${directory})
         StroikaConanPackage_ (package ${component_})
         if (NOT component_ STREQUAL directory)
             list (APPEND tools_ ${package})
         endif ()
-        list (APPEND exports_ ${package})
         StroikaConanConfiguration_ (configuration_ ${component_})
         set_property (GLOBAL APPEND PROPERTY STROIKA_CONAN_OPTIONS_ -o:a "${package_PACKAGE}/*:configuration=${configuration_}")
     endforeach ()
@@ -210,6 +210,24 @@ function (StroikaComponentFromConan directory)
     list (JOIN tools_ "," tools_)
     set_property (GLOBAL APPEND PROPERTY STROIKA_CONAN_OPTIONS_ -o:a "${this_PACKAGE}/*:depends=${depends_}" -o:a "${this_PACKAGE}/*:tools=${tools_}")
     get_property (options_ GLOBAL PROPERTY STROIKA_CONAN_OPTIONS_)
+    # the recipes of its graph - its own, its tools', and those of the graph of each component it depends on - and their files
+    set (graph_)
+    foreach (component_ IN LISTS arg_DEPENDS)
+        get_property (dependencyGraph_ GLOBAL PROPERTY STROIKA_CONAN_GRAPH_${component_})
+        list (APPEND graph_ ${dependencyGraph_})
+    endforeach ()
+    list (APPEND graph_ ${arg_TOOLS} ${directory})
+    list (REMOVE_DUPLICATES graph_)
+    set_property (GLOBAL PROPERTY STROIKA_CONAN_GRAPH_${directory} ${graph_})
+    set (recipes_)
+    set (setRecipeFiles_)
+    foreach (component_ IN LISTS graph_)
+        StroikaConanPackage_ (package ${component_})
+        StroikaRecipeFiles_ (files_ ${component_})
+        list (JOIN files_ "]==] [==[" files_)
+        list (APPEND recipes_ ${package})
+        string (APPEND setRecipeFiles_ "set (FILES_${package} [==[${files_}]==])\n")
+    endforeach ()
     # options and conf values for both contexts (:a) - the tools' (build) too, not just what is built into Stroika (host)
     set (arguments_ --requires ${this} --build missing
         ${options_} -pr:a "${STROIKA_CONAN_PROFILE}"
@@ -217,10 +235,10 @@ function (StroikaComponentFromConan directory)
     foreach (conf_ IN LISTS STROIKA_CONAN_CONF)
         list (APPEND arguments_ -c:a "${conf_}")
     endforeach ()
-    set (deployArguments_ --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py" --deployer-folder "${STROIKA_BUILDS_DIR}"
+    list (APPEND arguments_ --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py" --deployer-folder "${STROIKA_BUILDS_DIR}"
         --output-folder "${binaryDir_}")
     # each argument a bracket argument in the script, so none needs quoting
-    foreach (list_ IN ITEMS exports_ arguments_ deployArguments_)
+    foreach (list_ IN ITEMS recipes_ arguments_)
         list (JOIN ${list_} "]==] [==[" ${list_})
     endforeach ()
     set (logDirectory_ "${configurationDir_}/ThirdPartyComponents/${directory}")
@@ -230,10 +248,10 @@ function (StroikaComponentFromConan directory)
 # StroikaComponentFromConan, which wrote it\n\
 set (CONAN [==[${STROIKA_CONAN}]==])\n\
 set (PACKAGE [==[${this}]==])\n\
-set (RECIPES [==[${CMAKE_CURRENT_SOURCE_DIR}]==])\n\
-set (EXPORTS [==[${exports_}]==])\n\
+set (RECIPES [==[${recipes_}]==])\n\
+${setRecipeFiles_}\
+set (RECIPES_DIRECTORY [==[${CMAKE_CURRENT_SOURCE_DIR}]==])\n\
 set (ARGUMENTS [==[${arguments_}]==])\n\
-set (DEPLOY_ARGUMENTS [==[${deployArguments_}]==])\n\
 set (LOCK [==[${STROIKA_CONAN_LOCK}]==])\n\
 set (CONAN_HOME [==[${STROIKA_CONAN_HOME}]==])\n\
 set (LOG_DIRECTORY [==[${logDirectory_}]==])\n\
@@ -249,9 +267,7 @@ include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
     # run one at a time with everything else in it: its output is in a log, and the build shows where as it starts
     add_custom_command (OUTPUT "${binaryDir_}/conan-stamp"
         COMMAND "${CMAKE_COMMAND}" -P "${binaryDir_}/conan.cmake"
-        DEPENDS "${binaryDir_}/conan.cmake" ${recipe_} ${dependsStamps_} "${CMAKE_CURRENT_SOURCE_DIR}/StroikaThirdPartyComponent.cmake"
-                "${CMAKE_CURRENT_SOURCE_DIR}/RemoveFiles.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/conanfile.py"
-                "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py" "${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake"
+        DEPENDS "${binaryDir_}/conan.cmake" ${recipe_} ${dependsStamps_} "${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake"
                 "${CMAKE_TOOLCHAIN_FILE}" "${configurationDir_}/Stroika-Configuration.cmake"
         COMMENT "${this_PACKAGE} ${this_VERSION}: from Conan's cache, or built (log: ${logShown_})"
         VERBATIM

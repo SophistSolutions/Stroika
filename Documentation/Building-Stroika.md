@@ -408,6 +408,9 @@ not copied into `Builds`. A configuration that builds no component - each `no`, 
   configuration you expected to share the component.
 - Builds sharing the cache take turns at Conan's steps (a lock in its home): one needing a package another is building waits,
   then finds it in the cache.
+- Trees whose recipes differ, though a component's version is the same (e.g. one recipe being edited), can share the cache:
+  each tree uses only what its own recipes built. The folder `stroika-recipes` in Conan's home records which recipes the cache
+  has; it can be deleted at any time.
 - Conan keeps the components' packages, not their builds: their build and source folders are removed once packaged (as
   `make clean` removes a component's own). But a package keeps the component's C and C++ sources, copied with it into
   `Builds/<configuration>/src/<component>`, and its debug information names them there - so a debugger steps into a

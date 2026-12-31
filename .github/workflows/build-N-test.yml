@@ -191,8 +191,8 @@ jobs:
       # Conan's cache (Building-Stroika.md, "Conan's cache") from this job's last run, so the third-party components it built
       # are not built again - kept in the checkout (.conan-home), where both the steps (in the container) and the cache
       # actions find it: each matrix entry's own (named for its displayTargetName: a package is built for one configuration,
-      # so jobs on one image share none), saved under a key for the packages it holds, after third-party-components, and
-      # restored from this job's newest.
+      # so jobs on one image share none), saved under a key for the packages it holds and the records of their recipes
+      # (ThirdPartyComponents/ConanSteps.cmake), after third-party-components, and restored from this job's newest.
       - name: Restore Conan's cache
         uses: actions/cache/restore@v6
         with:
@@ -227,7 +227,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .conan-home
-          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
+          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt', '.conan-home/stroika-recipes/*') }}
       - name: Copy Build Artifacts (third-party-components Log Data etc)
         if: always()
         run: |
@@ -392,7 +392,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .conan-home
-          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
+          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt', '.conan-home/stroika-recipes/*') }}
       # as for Linux: each component's log, before make clean deletes it
       - name: Copy Build Artifacts (third-party-components Log Data)
         if: always()
@@ -578,7 +578,7 @@ jobs:
         uses: actions/cache/save@v6
         with:
           path: .conan-home
-          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
+          key: conan-${{ matrix.displayTargetName }}-${{ hashFiles('.conan-home/p/**/conaninfo.txt', '.conan-home/stroika-recipes/*') }}
       - name: Build Library and Tools
         shell: "bash"
         timeout-minutes: 120
@@ -742,7 +742,7 @@ jobs:
       uses: actions/cache/save@v6
       with:
         path: .conan-home
-        key: conan-codeql-analyze-${{ hashFiles('.conan-home/p/**/conaninfo.txt') }}
+        key: conan-codeql-analyze-${{ hashFiles('.conan-home/p/**/conaninfo.txt', '.conan-home/stroika-recipes/*') }}
     # as for Linux: each component's log, before make clean deletes it
     - name: Copy Build Artifacts (third-party-components Log Data)
       if: always()
