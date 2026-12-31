@@ -20,10 +20,6 @@ Generally will track stuff here between releases
          WSL, native Windows, and docker with MSYS;
        - several runs at once oversubscribe medusa.
      Next: time one platform alone, with the cache warm, to see what remains.
-   - Third-party components and Conan's cache:
-       - A tree built with boost 1.92, then updated in place to 1.93, fails to link (undefined boost::charconv::to_chars):
-         CMakeCache.txt keeps the old boost_json_DIR. Workaround: `cmake --preset <configuration> -U 'boost*'`. Fix idea: a
-         component's install removes its old version's lib/cmake folders, and drops the cached *_DIR.
    - Windows-Cygwin's Dockerfile: back to its commented-out nodejs-lts line - Chocolatey's nodejs-lts is 26 now (26.15.1).
    - Performance test: "Read bytes one at a time" warns on every 64-bit VS2022 run (2.05-2.20 times istringstream's time, limit
      1.3; VS2026 0.50). First try StreamReader's own Read1FromCache_, which nothing has called since 7381473ce9, in ReadBlocking

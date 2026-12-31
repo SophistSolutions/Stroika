@@ -235,7 +235,8 @@ function (StroikaComponentFromConan directory)
     foreach (conf_ IN LISTS STROIKA_CONAN_CONF)
         list (APPEND arguments_ -c:a "${conf_}")
     endforeach ()
-    list (APPEND arguments_ --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py" --deployer-folder "${STROIKA_BUILDS_DIR}"
+    list (APPEND arguments_ --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py"
+        --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaRemoveOldVersions.py" --deployer-folder "${STROIKA_BUILDS_DIR}"
         --output-folder "${binaryDir_}")
     # each argument a bracket argument in the script, so none needs quoting
     foreach (list_ IN ITEMS recipes_ arguments_)
@@ -268,6 +269,7 @@ include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
     add_custom_command (OUTPUT "${binaryDir_}/conan-stamp"
         COMMAND "${CMAKE_COMMAND}" -P "${binaryDir_}/conan.cmake"
         DEPENDS "${binaryDir_}/conan.cmake" ${recipe_} ${dependsStamps_} "${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake"
+                "${CMAKE_CURRENT_SOURCE_DIR}/StroikaRemoveOldVersions.py"
                 "${CMAKE_TOOLCHAIN_FILE}" "${configurationDir_}/Stroika-Configuration.cmake"
         COMMENT "${this_PACKAGE} ${this_VERSION}: from Conan's cache, or built (log: ${logShown_})"
         VERBATIM
