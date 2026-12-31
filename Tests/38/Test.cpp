@@ -480,7 +480,7 @@ namespace {
                         DbgTrace ("Exception processing SQL - this should generally not happen: {}"_f, current_exception ());
                     }
 
-                    Sleep (1s); // **cancellation point**
+                    Sleep (100ms); // **cancellation point**
                 }
             }
 
@@ -509,7 +509,7 @@ namespace {
                         // no need to check for ThreadAbort excepton, since Sleep is a cancellation point
                         DbgTrace ("Exception processing SQL - this should generally not happen: {}"_f, Characters::ToString (current_exception ()));
                     }
-                    Sleep (2s); // **cancellation point**
+                    Sleep (200ms); // **cancellation point**
                 }
             }
 
@@ -528,7 +528,7 @@ namespace {
                 Thread::CleanupPtr writeChecks{
                     Thread::CleanupPtr::eAbortBeforeWaiting,
                     Thread::New ([=] () { PeriodicallyWriteChecksForEmployeesTable_ (conn2); }, Thread::eAutoStart, "Write Checks")};
-                WaitableEvent{}.WaitQuietly (15s);
+                WaitableEvent{}.WaitQuietly (2s); // 20 rounds or so of one, 10 of the other
             }
 
         }
@@ -726,7 +726,7 @@ namespace {
                         DbgTrace ("Exception processing SQL - this should generally not happen: {}"_f, current_exception ());
                     }
 
-                    Sleep (1s); // **cancellation point**
+                    Sleep (100ms); // **cancellation point**
                 }
             }
 
@@ -751,7 +751,7 @@ namespace {
                         // no need to check for ThreadAbort excepton, since Sleep is a cancellation point
                         DbgTrace ("Exception processing SQL - this should generally not happen: {}"_f, current_exception ());
                     }
-                    Sleep (2s); // **cancellation point**
+                    Sleep (200ms); // **cancellation point**
                 }
             }
 
@@ -770,7 +770,7 @@ namespace {
                 Thread::CleanupPtr writeChecks{
                     Thread::CleanupPtr::eAbortBeforeWaiting,
                     Thread::New ([=] () { PeriodicallyWriteChecksForEmployeesTable_ (conn2); }, Thread::eAutoStart, "Write Checks")};
-                WaitableEvent{}.WaitQuietly (15s);
+                WaitableEvent{}.WaitQuietly (2s); // 20 rounds or so of one, 10 of the other
             }
         }
 
