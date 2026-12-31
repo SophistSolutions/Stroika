@@ -33,6 +33,8 @@ RUN apt-get update && apt-get -qq install -y build-essential
 #git:                           Not really a Stroika dependency, but its how we download/fetch stroika
 #xxd:                           used in regression tests (and maybe more soon as good resource strategy)
 #python3:                       switching build scripts to depend on python
+#tzdata:                        the time zones: without them a TZ such as America/Detroit (RunInDockerEnvironment's) gives
+#                              UTC times labeled "America" - this release's base image has none
 #
 RUN apt-get -qq install -y p7zip-full; \
     apt-get -qq install -y unzip; \
@@ -44,7 +46,8 @@ RUN apt-get -qq install -y p7zip-full; \
     apt-get -qq install -y doxygen; \
     apt-get -qq install -y git; \
     apt-get -qq install -y xxd; \
-    apt-get -qq install -y python3;
+    apt-get -qq install -y python3; \
+    DEBIAN_FRONTEND=noninteractive apt-get -qq install -y tzdata;
 
 # Conan, which builds third-party components (#1157): its own .deb, as Ubuntu has no Conan 2 package - its version pinned
 # here, and in the other Ubuntu*-Small, Windows-MSYS and Windows-Cygwin Dockerfiles

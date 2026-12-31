@@ -30,9 +30,6 @@ Generally will track stuff here between releases
        - A tree built with boost 1.92, then updated in place to 1.93, fails to link (undefined boost::charconv::to_chars):
          CMakeCache.txt keeps the old boost_json_DIR. Workaround: `cmake --preset <configuration> -U 'boost*'`. Fix idea: a
          component's install removes its old version's lib/cmake folders, and drops the cached *_DIR.
-   - Build and regression logs (LGP 2026-12-23): fewer full paths (24.04's run still had 704 lines with one), and matching
-     start and end marks, with times, for each part make builds - libraries, tools, tests, samples - as RegressionTests gives
-     its stages. Also, 22.04's docker runs print UTC times labeled "America".
    - Windows-Cygwin's Dockerfile: back to its commented-out nodejs-lts line - Chocolatey's nodejs-lts is 26 now (26.15.1).
    - Performance test: "Read bytes one at a time" warns on every 64-bit VS2022 run (2.05-2.20 times istringstream's time, limit
      1.3; VS2026 0.50). First try StreamReader's own Read1FromCache_, which nothing has called since 7381473ce9, in ReadBlocking

@@ -192,10 +192,13 @@ if command -v cygpath >/dev/null ; then
 fi
 BUILDS_ROOT_="${BUILDS_ROOT_#$HERE_/}"
 
-# Copies a build's output (stdin) to stdout, with the source root removed from the paths in CMake's "Linking ..." lines, so they
-# read as the log's other paths do. CMake's Makefile generator prints such a path relative only where it is inside the build
-# directory (since CMake 3.24), and Builds/ is not; Ninja always prints it absolute (with \ on Windows). Nothing in CMake changes
-# that, as of 4.2 - no policy, property or variable. So the filter is here, where the output goes to a file anyway, with no
+# Copies a build's output (stdin) to stdout, with the source root removed from the paths in lines that report only progress or
+# settings, so they read as the log's other paths do: CMake's "Linking ...", "Generating ...", "Building ... installer",
+# "Build files have been written to:" and CMAKE_TOOLCHAIN_FILE, ctest's "Test project", "(log: ...)", and a test's header
+# with its valgrind command. Other lines - a compiler's errors and warnings above all, which an editor may follow - are left
+# as they are. CMake's Makefile generator prints a "Linking" line's path relative only where it is inside the build directory
+# (since CMake 3.24), and Builds/ is not; Ninja always prints it absolute (with \ on Windows). Nothing in CMake changes these
+# lines, as of 4.2 - no policy, property or variable. So the filter is here, where the output goes to a file anyway, with no
 # terminal to lose colors on. Each line is written as it comes (fflush), as the log is read while the run goes.
 FilterBuildPaths_() {
 	# mawk (Ubuntu's awk) reads a pipe a large block at a time, holding the build's output back from the log for many minutes:
@@ -207,9 +210,8 @@ FilterBuildPaths_() {
 	fi
 	ROOT_SLASH_="$HERE_/" ROOT_BACKSLASH_="${HERE_//\//\\}\\" awk $awkOptions_ '
 		BEGIN { r1 = ENVIRON["ROOT_SLASH_"]; r2 = ENVIRON["ROOT_BACKSLASH_"] }
-		/\] Linking / {
-			if ((i = index($0, r1)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(r1))
-			else if ((i = index($0, r2)) > 0) $0 = substr($0, 1, i - 1) substr($0, i + length(r2))
+		/\] (Linking|Generating|Building (DEB|RPM|WIX) installer) |^-- Build files have been written to: |CMAKE_TOOLCHAIN_FILE:FILEPATH=|^Test project |\(log: |^[ \t]*\[[0-9]+\] .* - valgrind / {
+			while ((i = index($0, r1)) || (i = index($0, r2))) $0 = substr($0, 1, i - 1) substr($0, i + length(r1))
 		}
 		{ print; fflush() }'
 }
@@ -561,14 +563,15 @@ echo "<Make third-party-components>" >>$TEST_OUT_FILE 2>&1
 echo -n "Make third-party-components ($PARALELLMAKEFLAG)..."
 echo "$PREFIX_OUT_LABEL" "Make third-party-components ($PARALELLMAKEFLAG)..."  >>$TEST_OUT_FILE 2>&1
 STAGE_FIRST_LINE_=$(wc -l <$TEST_OUT_FILE)
-make third-party-components $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
-STAGE_STATUS_=$?
+make third-party-components $PARALELLMAKEFLAG 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
+# make's status, not the filter's
+STAGE_STATUS_=${PIPESTATUS[0]}
 if [ $STAGE_STATUS_ -ne 0 ] ; then
 	echo -n "failed, retrying once..."
 	echo "$PREFIX_OUT_LABEL" "WARNING: Make third-party-components failed (exit status $STAGE_STATUS_) - retrying once, as it may only be a download that failed" >>$TEST_OUT_FILE 2>&1
 	STAGE_FIRST_LINE_=$(wc -l <$TEST_OUT_FILE)
-	make third-party-components $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
-	STAGE_STATUS_=$?
+	make third-party-components $PARALELLMAKEFLAG 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
+	STAGE_STATUS_=${PIPESTATUS[0]}
 fi
 if [ $STAGE_STATUS_ -ne 0 ] ; then
 	# counted in the summary as a sample app's failure is
@@ -755,7 +758,7 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		echo -n "eval \"${BEFORE_CMD}\" && make CONFIGURATION=$CONFIG2USE  VALGRIND=$VALGRINDCMD2USE run-tests ..."
 		echo "$PREFIX_OUT_LABEL" "eval \"${BEFORE_CMD}\" && make TEST_FAILURES_CAUSE_FAILED_MAKE=0 CONFIGURATION=$CONFIG2USE VALGRIND=$VALGRINDCMD2USE run-tests ..." >>$TEST_OUT_FILE 2>&1
 		STAGE_STARTAT_INT=$(date +%s)
-		(eval "${BEFORE_CMD}" && make CONFIGURATION=$CONFIG2USE VALGRIND=$VALGRINDCMD2USE run-tests) >>$TEST_OUT_FILE 2>&1 
+		(eval "${BEFORE_CMD}" && make CONFIGURATION=$CONFIG2USE VALGRIND=$VALGRINDCMD2USE run-tests) 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
 		STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
@@ -976,7 +979,8 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		(cd $USE_SKEL_NAME && ThirdPartyComponents/Stroika/StroikaRoot/Build/Scripts/MakeBuildRoot) >>$TEST_OUT_FILE 2>&1
 		echo -n "cd $USE_SKEL_NAME && make CONFIGURATION=Debug ... " 2>&1
 		echo "cd $USE_SKEL_NAME && make CONFIGURATION=Debug $PARALELLMAKEFLAG" >>$TEST_OUT_FILE 2>&1
-		if ! (cd $USE_SKEL_NAME && make CONFIGURATION=Debug $PARALELLMAKEFLAG) >>$TEST_OUT_FILE 2>&1 ; then
+		(cd $USE_SKEL_NAME && make CONFIGURATION=Debug $PARALELLMAKEFLAG) 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
+		if [ ${PIPESTATUS[0]} -ne 0 ] ; then
 			# a failure of its own, counted in the summary as a sample app's is - the build's output, above, says why
 			echo -n "**FAILED** "
 			echo "**FAILED**" >>$TEST_OUT_FILE
