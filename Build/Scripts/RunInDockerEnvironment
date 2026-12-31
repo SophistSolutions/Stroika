@@ -184,11 +184,16 @@ RUN_START_=$(date +%s)
 
 # Run this to completion
 RunCMD_ docker exec ${CONTAINER_NAME} ${CMD2RUN}
+RUN_STATUS_=$?
 
-# Only when the run used Conan's cache: one that failed before building used none, and removing all it did not use would
+# Not after a run that failed (RegressionTests quits at a build stage that fails): it may not have built all it will want
+# again, and what it did not get to would be removed.
+# And only when the run used Conan's cache: one that failed before building used none, and removing all it did not use would
 # empty the cache. A run touches the folder of each recipe it uses (which is how conan remove --lru knows).
 if [ "${CONAN_CACHE_VOLUME}" != "" ] && [ ${CONAN_CACHE_KEEP_ONLY_USED} -eq 1 ] ; then
-	if docker exec ${CONTAINER_NAME} bash -c "find /conan-cache/p -mindepth 1 -maxdepth 1 -type d -newermt @${RUN_START_} 2>/dev/null | grep -q ." ; then
+	if [ $RUN_STATUS_ -ne 0 ] ; then
+		echo "The run failed (exit status $RUN_STATUS_): nothing removed from Conan's cache, volume ${CONAN_CACHE_VOLUME}"
+	elif docker exec ${CONTAINER_NAME} bash -c "find /conan-cache/p -mindepth 1 -maxdepth 1 -type d -newermt @${RUN_START_} 2>/dev/null | grep -q ." ; then
 		UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
 		echo "Removing from Conan's cache, volume ${CONAN_CACHE_VOLUME}, what this run did not use (unused for ${UNUSED_FOR_})"
 		docker exec ${CONTAINER_NAME} bash -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > /dev/null 2>&1"

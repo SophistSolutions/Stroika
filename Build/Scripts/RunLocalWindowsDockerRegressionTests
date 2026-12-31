@@ -86,7 +86,8 @@ $DOCKER exec \
     --env USE_TEST_BASENAME=$USE_TEST_BASENAME \
     --env "MONGO_CONNECTION_STRING=$MONGO_CONNECTION_STRING" \
     $CONTAINER_NAME \
-    bash -l -c "export PARALELLMAKEFLAG=-j${CPUS_}; cd c:/Stroika; ./Build/Scripts/RegressionTests; cp Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-OUT.txt c:/launchedfrom/Tests/HistoricalRegressionTestResults/; cp Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-* c:/launchedfrom/Tests/HistoricalPerformanceRegressionTestResults/"
+    bash -l -c "export PARALELLMAKEFLAG=-j${CPUS_}; cd c:/Stroika; ./Build/Scripts/RegressionTests; status=\$?; cp Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-*-OUT.txt c:/launchedfrom/Tests/HistoricalRegressionTestResults/; cp Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-* c:/launchedfrom/Tests/HistoricalPerformanceRegressionTestResults/; exit \$status"
+RUN_STATUS_=$?
 
 # The run ends with the container still running. One stopped or removed from outside (docker rm -f, a restart of Docker) took
 # the build's results and Conan's cache with it: nothing is left to copy out.
@@ -95,6 +96,9 @@ if [[ "$($DOCKER inspect --format '{{.State.Running}}' $CONTAINER_NAME 2>/dev/nu
     exit 1
 fi
 
+if [[ $RUN_STATUS_ -ne 0 ]] ; then
+    echo "The run FAILED (exit status $RUN_STATUS_): the results file says where. Not all the files below may be there."
+fi
 echo "Done; the results, copied out:"
 echo "    Tests/HistoricalRegressionTestResults/REGRESSION-TESTS-$USE_TEST_BASENAME-$VERSION-OUT.txt"
 echo "    Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_TEST_BASENAME-x86-$VERSION.txt"
@@ -104,10 +108,16 @@ echo "    Tests/HistoricalPerformanceRegressionTestResults/PerformanceDump-$USE_
 # empty the cache. A run touches the folder of each recipe it uses (which is how conan remove --lru knows).
 if [[ -n "${CONAN_CACHE_VOLUME}" ]] ; then
     if $DOCKER exec $CONTAINER_NAME powershell -Command "exit [int](-not (Get-ChildItem C:\conan\p -Directory -ErrorAction Ignore | Where-Object LastWriteTimeUtc -ge ([DateTimeOffset]::FromUnixTimeSeconds(${RUN_START_}).UtcDateTime)))" ; then
-        UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
-        echo "Copying out Conan's cache, to volume ${CONAN_CACHE_VOLUME}, less what this run did not use (unused for ${UNUSED_FOR_})"
-        # what it removes goes to a log in the container (C:/conan-remove.log: a line per recipe, with every binary's ID)
-        $DOCKER exec $CONTAINER_NAME bash -l -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > C:/conan-remove.log 2>&1"
+        # A run that failed (RegressionTests quits at a build stage that fails) may not have built all it will want again,
+        # so nothing is removed: what it did not get to would be.
+        if [[ $RUN_STATUS_ -ne 0 ]] ; then
+            echo "Copying out Conan's cache, to volume ${CONAN_CACHE_VOLUME}, all of it, as the run failed"
+        else
+            UNUSED_FOR_=$(( ($(date +%s) - RUN_START_) / 3600 + 1 ))h
+            echo "Copying out Conan's cache, to volume ${CONAN_CACHE_VOLUME}, less what this run did not use (unused for ${UNUSED_FOR_})"
+            # what it removes goes to a log in the container (C:/conan-remove.log: a line per recipe, with every binary's ID)
+            $DOCKER exec $CONTAINER_NAME bash -l -c "{ conan remove '*#*:*' --lru=${UNUSED_FOR_} --confirm; conan remove '*#*' --lru=${UNUSED_FOR_} --confirm; } > C:/conan-remove.log 2>&1"
+        fi
         # robocopy lists each file /MIR purges, /NFL /NDL notwithstanding (Server Core ltsc2025's) - thousands, for a package
         # dropped - so its output goes to a log in the container (C:\conan-copy-out.log): only a failure is shown
         $DOCKER exec $CONTAINER_NAME powershell -Command "Remove-Item -ErrorAction Ignore C:\conan-cache\complete; robocopy C:\conan C:\conan-cache /MIR ${CONAN_CACHE_COPY_} /LOG:C:\conan-copy-out.log > \$null; if (\$LASTEXITCODE -ge 8) { \"robocopy FAILED (\$LASTEXITCODE) - C:\conan-copy-out.log, in the container:\"; Select-String -Path C:\conan-copy-out.log -Pattern ' ERROR ' | ForEach-Object Line; exit 1 }; New-Item C:\conan-cache\complete > \$null"

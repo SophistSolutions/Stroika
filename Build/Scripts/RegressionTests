@@ -346,20 +346,242 @@ fi
 
 
 
+EchoBoth_ () {
+	echo "$1"
+	echo "$1" >>$TEST_OUT_FILE 2>&1
+}
+
+
+### The summary, and the "Finished at" line: at the run's end, or as it quits (QuitRun_)
+PrintSummary_ () {
+	echo >>$TEST_OUT_FILE 2>&1
+	echo >>$TEST_OUT_FILE 2>&1
+	echo "Regression Tests Summary:"
+	echo "$PREFIX_OUT_LABEL" "Regression Tests Summary:" >>$TEST_OUT_FILE 2>&1
+
+	TOTAL_REGTESTS_EXPECTED_TO_PASS=$(($NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS))
+
+	X1=`grep -c -F "[  PASSED  ]" $TEST_OUT_FILE`
+	NTSANS=`grep -c -F "because sudo sysctl vm.mmap_rnd_bits" $TEST_OUT_FILE`
+	### A WARNING: line is never a failure or an error, even when its text says so (e.g. "REGRESSION TEST ISSUE: ... Child
+	### process failed", "mirror failed, so retrying", "SSL connect error {LibCurl error: 35}") - it is already counted as a
+	### warning, below.
+	### Failures are counted by their MARKERS, once each - not by every line that says "failed", as a download that is retried
+	### does, five times: a test's '[  FAILED  ] Suite.Test (N ms)' (gtest's own, not its closing list), 'FAILED: ...' (the test
+	### harness - an assertion, a signal, an exception - or Tests/Scripts/RunTest, for a test that exited non-zero saying
+	### nothing or that it stopped at its time limit), RunTest's '... FAILED - not run', ctest's '***Timeout' (a test it killed
+	### at its TIMEOUT, the backstop to RunTest's time limit, which leaves no RunTest line), and this script's '**FAILED**' (a
+	### build stage, lint, a sample app, or the skel app's build).
+	XF=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E '\[  FAILED  \] .+ \([0-9]+ ms\)|FAILED: |FAILED - not run|\*\*\*Timeout|\*\*FAILED\*\*'`
+	XE=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E -i "error[ \t]*:"`
+	XC=`grep -c -i "core dump" $TEST_OUT_FILE`
+	### valgrind's lines, by its own prefix, ==PID== (indented, as all test output is) - not every line starting '==': Conan's
+	### section headers do too (======== Installing packages ========)
+	VOL=`grep -c -E '^[[:space:]]*==[0-9]+==' $TEST_OUT_FILE`
+	XW=`grep -c -E -i "warning.*:" $TEST_OUT_FILE`
+	### each test executable that skipped any (GTEST_SKIP, SkipTestPart) ends with '[  SKIPPED ] N test(s).' - sum the N's
+	XS=`cat $TEST_OUT_FILE | grep -oE '\[  SKIPPED \] [0-9]+ tests?' | awk '{ s += $4 } END { print s + 0 }'`
+	### a test executable built without googletest runs nothing, and says '[  SKIPPED ] every test' in place of its '[  PASSED  ]':
+	### it accounts for one expected result (so it is not a missing one), but it is not counted as a success
+	XSE=`grep -c -F "[  SKIPPED ] every test" $TEST_OUT_FILE`
+	LESS_SKIPPED_=""
+	if [ $XSE -gt 0 ]; then
+		TOTAL_REGTESTS_EXPECTED_TO_PASS=$(($TOTAL_REGTESTS_EXPECTED_TO_PASS - $XSE))
+		LESS_SKIPPED_=" - $XSE skipped"
+	fi
+
+	# Why the run quit, ahead of the counts. Written after the counts above were taken, so that they do not count these lines
+	# (with their 'FAILED:' and the error's text) a second time.
+	if [ -n "$QUIT_STAGE_" ] ; then
+		EchoBoth_ "   ***   FAILED: the run quit at '$QUIT_STAGE_', which failed: nothing after that stage ran. Its first error:"
+		while IFS= read -r m; do
+			EchoBoth_ "         $m"
+		done <<< "$QUIT_ERROR_"
+	fi
+	if [ $X1 -lt $TOTAL_REGTESTS_EXPECTED_TO_PASS ]; then
+		echo "   ***   WARNING: $X1 tests succeeded and expected $TOTAL_REGTESTS_EXPECTED_TO_PASS";
+		echo "   ***   WARNING: $X1 tests succeeded and expected $TOTAL_REGTESTS_EXPECTED_TO_PASS">>$TEST_OUT_FILE 2>&1
+	fi
+
+	TOTAL_WARNINGS_EXPECTED=0
+
+	if [ $X1 -eq $TOTAL_REGTESTS_EXPECTED_TO_PASS ]; then
+		echo "   $X1 items succeeded (AS expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)"
+		echo "   $X1 items succeeded (AS expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)">>$TEST_OUT_FILE 2>&1
+	else
+		echo "   $X1 items succeeded (expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)"
+		echo "   $X1 items succeeded (expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)">>$TEST_OUT_FILE 2>&1
+	fi
+	echo "   $XS tests skipped (see '[  SKIPPED ]' for which, and the 'Skipped' lines above them for why)"
+	echo "   $XS tests skipped (see '[  SKIPPED ]' for which, and the 'Skipped' lines above them for why)">>$TEST_OUT_FILE 2>&1
+	if [ $XSE -gt 0 ]; then
+		echo "   $XSE test executables skipped every test (built without googletest - see '[  SKIPPED ] every test')"
+		echo "   $XSE test executables skipped every test (built without googletest - see '[  SKIPPED ] every test')">>$TEST_OUT_FILE 2>&1
+	fi
+	echo "   $XF items failed (expected 0)"
+	echo "   $XF items failed (expected 0)">>$TEST_OUT_FILE 2>&1
+	echo "   $XE items error (expected 0)"
+	echo "   $XE items error (expected 0)">>$TEST_OUT_FILE 2>&1
+	echo "   $XW items warned (expected $TOTAL_WARNINGS_EXPECTED)"
+	echo "   $XW items warned (expected $TOTAL_WARNINGS_EXPECTED)">>$TEST_OUT_FILE 2>&1
+	echo "   $XC core dumps (expected 0)"
+	echo "   $XC core dumps (expected 0)">>$TEST_OUT_FILE 2>&1
+	if [ "$INCLUDE_VALGRIND_MEMCHECK_TESTS" -ne 0 ] ; then
+		echo "   $VOL valgrind output lines (apx $(($VOL / 27)) errors (expected 0)"
+		echo "   $VOL valgrind output lines (apx $(($VOL / 27)) errors (expected 0)" >>$TEST_OUT_FILE 2>&1
+		if [ $VOL -gt 0 ] ; then
+			### WHERE they are: each line counted above, by the test whose output it is in (the '[NN] TestName - ...' header
+			### Tests/Scripts/RunTest prints, plus the configuration from its Builds/<config>/ path) or the sample app (the
+			### valgrind command echoed before it), with that one's exact error count - --gen-suppressions=all prints one
+			### <insert_a_suppression_name_here> per error. The configuration matters: a sanitizer report starts with ==PID== too.
+			VALGRIND_BY_SOURCE_=$(awk '
+				function Key_(  k) {
+					k = (src == "" ? "(outside any test or sample app)" : src)
+					if (!(k in lines_)) { order_[++n_] = k; lines_[k] = 0; errs_[k] = 0 }
+					return k
+				}
+				/^<\/?[A-Z]/ || /^\)\)\)- / { src = "" }
+				/^[ \t]*\[[0-9]+\] / {
+					src = $0; sub(/^[ \t]*/, "", src); sub(/ - .*/, "", src)
+					if (match($0, /Builds\/[^\/ ]+\//)) { src = src " {" substr($0, RSTART + 7, RLENGTH - 8) "}" }
+				}
+				/--log-file=valgrind-log\.tmp / { src = $0; sub(/.*--log-file=valgrind-log\.tmp /, "", src); sub(/(\.\.\.| ).*/, "", src) }
+				/^[ \t]*==[0-9]+==/ { k = Key_(); ++lines_[k] }
+				/<insert_a_suppression_name_here>/ { k = Key_(); ++errs_[k] }
+				END {
+					for (i = 1; i <= n_; ++i) {
+						k = order_[i]
+						if (lines_[k] == 0) continue
+						printf "      %s: %d lines", k, lines_[k]
+						if (errs_[k] > 0) printf ", %d valgrind error%s", errs_[k], (errs_[k] == 1 ? "" : "s")
+						print ""
+					}
+				}' $TEST_OUT_FILE)
+			echo "$VALGRIND_BY_SOURCE_"
+			echo "$VALGRIND_BY_SOURCE_" >>$TEST_OUT_FILE 2>&1
+			echo "      (to find each in $TEST_OUT_FILE, search for ^\s*==[0-9]+== )"
+			echo "      (to find each in this file, search for ^\s*==[0-9]+== )" >>$TEST_OUT_FILE 2>&1
+		fi
+	fi
+	if [ "$NTSANS" -ne 0 ] ; then
+		if [ "$TSAN_SKIP_EXPECTED" -ne 0 ] ; then
+			echo "   TSAN configurations skipped, as expected for this target (vm.mmap_rnd_bits > 28)"
+			echo "   TSAN configurations skipped, as expected for this target (vm.mmap_rnd_bits > 28)" >>$TEST_OUT_FILE 2>&1
+		else
+			echo "   ***   WARNING: about sysctl vm.mmap_rnd_bits so TSAN disabled"
+			echo "   ***   WARNING: about sysctl vm.mmap_rnd_bits so TSAN disabled" >>$TEST_OUT_FILE 2>&1
+		fi
+	fi
+	### COMPILER INVENTORY. Every compiler this run's configurations use (their <CXX>), with the first line of its own
+	### --version, goes into the output as ')))- COMPILER: <cxx> => <version>': the record of what this run tested.
+	CompilerInventory_ () {
+		for f in ${CONFIGURATION_FILES_DIR_}*.xml; do
+			[ -e "$f" ] && Build/Scripts/GetConfigurationParameter "$(basename "$f" .xml)" CXX && echo
+		done 2>/dev/null | grep -v '^$' | sort -u | while IFS= read -r CXX_; do
+			echo "$CXX_ => $("$CXX_" --version 2>&1 | head -1 | tr -d '\r')"
+		done
+	}
+	COMPILER_INVENTORY_=$(CompilerInventory_)
+	if [ -n "$COMPILER_INVENTORY_" ] ; then
+		echo "$COMPILER_INVENTORY_" | sed "s/^/$PREFIX_OUT_LABEL COMPILER: /" >>$TEST_OUT_FILE 2>&1
+	fi
+	### A compiler newer than the version its bug workarounds were last reviewed for - in CompilerAndStdLib_.h's
+	### _STROIKA_CONFIGURATION_WARNING_ check - makes StroikaConfig.cpp print '... USING PREVIOUS COMPILER VERSION BUG DEFINES'
+	### as each configuration builds (after its 'Building Stroika libraries {<configuration>}:'). Each such message WARNs,
+	### naming the configurations that printed it: the trigger to re-test the workarounds that cover that compiler
+	### (qCompilerAndStdLib_*_Buggy in Library/Sources/Stroika/Foundation/Common/Private/CompilerAndStdLib_.h, configure's
+	### ApplyCompilerBugWorkarounds_). Raising that version, once they are re-tested, ends the warning.
+	UNREVIEWED_COMPILERS_=$(awk '
+		/Building Stroika [^{]*[{][^}]*[}]:/ { config = $0; sub(/.*[{]/, "", config); sub(/[}].*/, "", config) }
+		match($0, /(Info|Warning): .*USING PREVIOUS COMPILER VERSION BUG DEFINES/) {
+			msg = substr($0, RSTART, RLENGTH); sub(/^[A-Za-z]+: /, "", msg)
+			if (!(msg in configs_)) { order_[++n_] = msg }
+			if (index(configs_[msg] " ", " " config " ") == 0) { configs_[msg] = configs_[msg] " " config }
+		}
+		END { for (i = 1; i <= n_; ++i) { print "{" substr(configs_[order_[i]], 2) "}: " order_[i] } }' $TEST_OUT_FILE)
+	if [ -n "$UNREVIEWED_COMPILERS_" ] ; then
+		while IFS= read -r m; do
+			EchoBoth_ "   ***   WARNING: $m"
+		done <<< "$UNREVIEWED_COMPILERS_"
+		EchoBoth_ "   ***   WARNING: re-test the compiler bug workarounds that cover these compilers (qCompilerAndStdLib_*_Buggy in Foundation/Common/Private/CompilerAndStdLib_.h, configure's ApplyCompilerBugWorkarounds_), then raise the version in that header's _STROIKA_CONFIGURATION_WARNING_ check"
+	fi
+	TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STARTAT_INT )) / 60))
+	echo "Finished at `date` ($TOTAL_MINUTES_SPENT minutes)"
+	echo "$PREFIX_OUT_LABEL" "Finished at `date`  ($TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+}
+
+
+### A build stage that failed ends the run (#1380): the stages after it would test what was never built, and report each
+### such test or sample as a failure of its own. The log ends as any run's does, its summary starting with the stage and
+### its first error, so it is collected and scanned as usual; the exit status, 1, tells a caller the run did not complete.
+QUIT_STAGE_=
+QUIT_ERROR_=
+# The first error in $TEST_OUT_FILE after its line $1: a compiler's, linker's, CMake's or Conan's (e.g. "error:",
+# "error C2039:", "CMake Error ...", "undefined reference to"), else make's or ninja's own (e.g. "*** [all] Error 2",
+# "FAILED: ..."), which says only that a command failed. A WARNING: line is no error.
+FirstError_ () {
+	tail -n "+$(($1 + 1))" "$TEST_OUT_FILE" | awk '
+		{ sub(/\r$/, ""); l = tolower($0) }
+		l ~ /^[ \t]*warning:/ { next }
+		l ~ /error[ \t]*:|error [a-z]+[0-9]+[ \t]*:|^cmake error|undefined reference to|command not found|no space left on device/ {
+			first = substr($0, 1, 300)
+			# CMake says what is wrong on the lines after
+			if (l ~ /^cmake error/) {
+				while ((getline nextLine) > 0) {
+					sub(/\r$/, "", nextLine)
+					if (nextLine ~ /[^ \t]/) { first = first "\n" substr(nextLine, 1, 300); break }
+				}
+			}
+			exit
+		}
+		failedCommand == "" && /\*\*\*.*Error [0-9]+|^FAILED: / { failedCommand = substr($0, 1, 300) }
+		END {
+			if (first != "") print first
+			else if (failedCommand != "") print failedCommand
+			else print "(no error line found - see the output of that stage)"
+		}'
+}
+# QuitRun_ STAGE LINE: STAGE failed, its output being what follows line LINE of $TEST_OUT_FILE
+QuitRun_ () {
+	QUIT_STAGE_="$1"
+	QUIT_ERROR_="$(FirstError_ $2)"
+	PrintSummary_
+	exit 1
+}
+
+
+
 echo >>$TEST_OUT_FILE 2>&1
 echo >>$TEST_OUT_FILE 2>&1
 # The third-party components first, in a stage of their own (as CI does): they are built as part of the libraries
-# otherwise, hiding what they cost in that stage's time. A failure here does not stop the run: the stage after it builds
-# them again, and reports the failure for that configuration.
+# otherwise, hiding what they cost in that stage's time. A failure is retried once, as it may only be a download that
+# failed (what was built is not built again); failing twice, it ends the run.
 STAGE_STARTAT_INT=$(date +%s)
 echo "<Make third-party-components>" >>$TEST_OUT_FILE 2>&1
 echo -n "Make third-party-components ($PARALELLMAKEFLAG)..."
 echo "$PREFIX_OUT_LABEL" "Make third-party-components ($PARALELLMAKEFLAG)..."  >>$TEST_OUT_FILE 2>&1
+STAGE_FIRST_LINE_=$(wc -l <$TEST_OUT_FILE)
 make third-party-components $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
+STAGE_STATUS_=$?
+if [ $STAGE_STATUS_ -ne 0 ] ; then
+	echo -n "failed, retrying once..."
+	echo "$PREFIX_OUT_LABEL" "WARNING: Make third-party-components failed (exit status $STAGE_STATUS_) - retrying once, as it may only be a download that failed" >>$TEST_OUT_FILE 2>&1
+	STAGE_FIRST_LINE_=$(wc -l <$TEST_OUT_FILE)
+	make third-party-components $PARALELLMAKEFLAG >>$TEST_OUT_FILE 2>&1
+	STAGE_STATUS_=$?
+fi
+if [ $STAGE_STATUS_ -ne 0 ] ; then
+	# counted in the summary as a sample app's failure is
+	echo -n "**FAILED** "
+	echo "**FAILED**" >>$TEST_OUT_FILE
+fi
 STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 echo "</Make third-party-components>" >>$TEST_OUT_FILE 2>&1
+if [ $STAGE_STATUS_ -ne 0 ] ; then
+	QuitRun_ "Make third-party-components" $STAGE_FIRST_LINE_
+fi
 
 
 echo >>$TEST_OUT_FILE 2>&1
@@ -368,12 +590,24 @@ STAGE_STARTAT_INT=$(date +%s)
 echo "<Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
 echo -n "Make libraries tools tests samples ($PARALELLMAKEFLAG)..."
 echo "$PREFIX_OUT_LABEL" "Make libraries tools tests samples ($PARALELLMAKEFLAG)..."  >>$TEST_OUT_FILE 2>&1
+STAGE_FIRST_LINE_=$(wc -l <$TEST_OUT_FILE)
 make libraries tools tests samples $PARALELLMAKEFLAG 2>&1 | FilterBuildPaths_ >>$TEST_OUT_FILE
+# make's status, not the filter's
+STAGE_STATUS_=${PIPESTATUS[0]}
+if [ $STAGE_STATUS_ -ne 0 ] ; then
+	echo -n "**FAILED** "
+	echo "**FAILED**" >>$TEST_OUT_FILE
+fi
 STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
 echo "</Make libraries tools tests samples>" >>$TEST_OUT_FILE 2>&1
+if [ $STAGE_STATUS_ -ne 0 ] ; then
+	QuitRun_ "Make libraries tools tests samples" $STAGE_FIRST_LINE_
+fi
 
+
+# From here on - lint and the tests - a failure is counted and the run goes on: the later results are still useful.
 
 # make lint: the checks run before a release that building and testing do not do (the top Makefile's lint target) - each
 # that applies to the configuration's compiler; one that does not, or whose tool is missing here, says so in a line, and is
@@ -421,8 +655,8 @@ if Build/Scripts/HostOSMatches Windows ; then
 fi
 for LINT_DEBUG_CONFIGURATION_ in $LINT_DEBUG_CONFIGURATIONS_; do
 	STAGE_STARTAT_INT=$(date +%s)
-	echo -n "CheckMSVCClassLayouts ($LINT_DEBUG_CONFIGURATION_)..."
-	echo "$PREFIX_OUT_LABEL" "Build/Scripts/CheckMSVCClassLayouts --configuration $LINT_DEBUG_CONFIGURATION_ --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-1}" >>$TEST_OUT_FILE 2>&1
+	echo -n "Make lint, layout check only ($LINT_DEBUG_CONFIGURATION_)..."
+	echo "$PREFIX_OUT_LABEL" "Make lint, layout check only: Build/Scripts/CheckMSVCClassLayouts --configuration $LINT_DEBUG_CONFIGURATION_ --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-1}" >>$TEST_OUT_FILE 2>&1
 	if ! Build/Scripts/CheckMSVCClassLayouts --configuration "$LINT_DEBUG_CONFIGURATION_" --jobs ${CMAKE_BUILD_PARALLEL_LEVEL:-1} >>$TEST_OUT_FILE 2>&1; then
 		echo -n "**FAILED** "
 		echo "**FAILED**" >>$TEST_OUT_FILE
@@ -706,6 +940,7 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 	if [ $INCLUDE_PERFORMANCE_TESTS -ne 0 ] ; then
 		echo >>$TEST_OUT_FILE 2>&1
 		echo >>$TEST_OUT_FILE 2>&1
+		echo "<Performance tests>" >>$TEST_OUT_FILE 2>&1
 		echo -n "Build/Scripts/RunPerformanceRegressionTests ..."
 		echo -n "$PREFIX_OUT_LABEL" "Build/Scripts/RunPerformanceRegressionTests ..." >>$TEST_OUT_FILE 2>&1
 		STAGE_STARTAT_INT=$(date +%s)
@@ -713,11 +948,13 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+		echo "</Performance tests>" >>$TEST_OUT_FILE 2>&1
 	fi
 
 	if [ $DO_SKEL_TEST -ne 0 ]; then
 		echo >>$TEST_OUT_FILE 2>&1
 		echo >>$TEST_OUT_FILE 2>&1
+		echo "<Skel test>" >>$TEST_OUT_FILE 2>&1
 		echo -n "SKEL_TEST ... "
 		echo -n "$PREFIX_OUT_LABEL" "SKEL_TEST ... " >>$TEST_OUT_FILE 2>&1
 		STAGE_STARTAT_INT=$(date +%s)
@@ -747,158 +984,10 @@ if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 		STAGE_TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STAGE_STARTAT_INT )) / 60))
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)"
 		echo "done (in $STAGE_TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+		echo "</Skel test>" >>$TEST_OUT_FILE 2>&1
 	fi
 
 fi		# MATCHES if [ $INCLUDE_LOCAL_TESTS -eq 1 ]; then
 
 
-echo >>$TEST_OUT_FILE 2>&1
-echo >>$TEST_OUT_FILE 2>&1
-echo "Regression Tests Summary:"
-echo "$PREFIX_OUT_LABEL" "Regression Tests Summary:" >>$TEST_OUT_FILE 2>&1
-
-TOTAL_REGTESTS_EXPECTED_TO_PASS=$(($NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS))
-
-X1=`grep -c -F "[  PASSED  ]" $TEST_OUT_FILE`
-NTSANS=`grep -c -F "because sudo sysctl vm.mmap_rnd_bits" $TEST_OUT_FILE`
-### A WARNING: line is never a failure or an error, even when its text says so (e.g. "REGRESSION TEST ISSUE: ... Child
-### process failed", "mirror failed, so retrying", "SSL connect error {LibCurl error: 35}") - it is already counted as a
-### warning, below.
-### Failures are counted by their MARKERS, once each - not by every line that says "failed", as a download that is retried
-### does, five times: a test's '[  FAILED  ] Suite.Test (N ms)' (gtest's own, not its closing list), 'FAILED: ...' (the test
-### harness - an assertion, a signal, an exception - or Tests/Scripts/RunTest, for a test that exited non-zero saying
-### nothing or that it stopped at its time limit), RunTest's '... FAILED - not run', ctest's '***Timeout' (a test it killed
-### at its TIMEOUT, the backstop to RunTest's time limit, which leaves no RunTest line), and this script's '**FAILED**' (a
-### sample app, or the skel app's build).
-XF=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E '\[  FAILED  \] .+ \([0-9]+ ms\)|FAILED: |FAILED - not run|\*\*\*Timeout|\*\*FAILED\*\*'`
-XE=`grep -v -E '^[[:space:]]*WARNING:' $TEST_OUT_FILE | grep -c -E -i "error[ \t]*:"`
-XC=`grep -c -i "core dump" $TEST_OUT_FILE`
-### valgrind's lines, by its own prefix, ==PID== (indented, as all test output is) - not every line starting '==': Conan's
-### section headers do too (======== Installing packages ========)
-VOL=`grep -c -E '^[[:space:]]*==[0-9]+==' $TEST_OUT_FILE`
-XW=`grep -c -E -i "warning.*:" $TEST_OUT_FILE`
-### each test executable that skipped any (GTEST_SKIP, SkipTestPart) ends with '[  SKIPPED ] N test(s).' - sum the N's
-XS=`cat $TEST_OUT_FILE | grep -oE '\[  SKIPPED \] [0-9]+ tests?' | awk '{ s += $4 } END { print s + 0 }'`
-### a test executable built without googletest runs nothing, and says '[  SKIPPED ] every test' in place of its '[  PASSED  ]':
-### it accounts for one expected result (so it is not a missing one), but it is not counted as a success
-XSE=`grep -c -F "[  SKIPPED ] every test" $TEST_OUT_FILE`
-LESS_SKIPPED_=""
-if [ $XSE -gt 0 ]; then
-	TOTAL_REGTESTS_EXPECTED_TO_PASS=$(($TOTAL_REGTESTS_EXPECTED_TO_PASS - $XSE))
-	LESS_SKIPPED_=" - $XSE skipped"
-fi
-
-if [ $X1 -lt $TOTAL_REGTESTS_EXPECTED_TO_PASS ]; then
-	echo "   ***   WARNING: $X1 tests succeeded and expected $TOTAL_REGTESTS_EXPECTED_TO_PASS";
-	echo "   ***   WARNING: $X1 tests succeeded and expected $TOTAL_REGTESTS_EXPECTED_TO_PASS">>$TEST_OUT_FILE 2>&1
-fi
-
-TOTAL_WARNINGS_EXPECTED=0
-
-if [ $X1 -eq $TOTAL_REGTESTS_EXPECTED_TO_PASS ]; then
-	echo "   $X1 items succeeded (AS expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)"
-	echo "   $X1 items succeeded (AS expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)">>$TEST_OUT_FILE 2>&1
-else
-	echo "   $X1 items succeeded (expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)"
-	echo "   $X1 items succeeded (expected $NUM_PASSES_OF_REGTESTS_RUN * $NUM_REGTESTS$LESS_SKIPPED_)">>$TEST_OUT_FILE 2>&1
-fi
-echo "   $XS tests skipped (see '[  SKIPPED ]' for which, and the 'Skipped' lines above them for why)"
-echo "   $XS tests skipped (see '[  SKIPPED ]' for which, and the 'Skipped' lines above them for why)">>$TEST_OUT_FILE 2>&1
-if [ $XSE -gt 0 ]; then
-	echo "   $XSE test executables skipped every test (built without googletest - see '[  SKIPPED ] every test')"
-	echo "   $XSE test executables skipped every test (built without googletest - see '[  SKIPPED ] every test')">>$TEST_OUT_FILE 2>&1
-fi
-echo "   $XF items failed (expected 0)"
-echo "   $XF items failed (expected 0)">>$TEST_OUT_FILE 2>&1
-echo "   $XE items error (expected 0)"
-echo "   $XE items error (expected 0)">>$TEST_OUT_FILE 2>&1
-echo "   $XW items warned (expected $TOTAL_WARNINGS_EXPECTED)"
-echo "   $XW items warned (expected $TOTAL_WARNINGS_EXPECTED)">>$TEST_OUT_FILE 2>&1
-echo "   $XC core dumps (expected 0)"
-echo "   $XC core dumps (expected 0)">>$TEST_OUT_FILE 2>&1
-if [ "$INCLUDE_VALGRIND_MEMCHECK_TESTS" -ne 0 ] ; then
-	echo "   $VOL valgrind output lines (apx $(($VOL / 27)) errors (expected 0)"
-	echo "   $VOL valgrind output lines (apx $(($VOL / 27)) errors (expected 0)" >>$TEST_OUT_FILE 2>&1
-	if [ $VOL -gt 0 ] ; then
-		### WHERE they are: each line counted above, by the test whose output it is in (the '[NN] TestName - ...' header
-		### Tests/Scripts/RunTest prints, plus the configuration from its Builds/<config>/ path) or the sample app (the
-		### valgrind command echoed before it), with that one's exact error count - --gen-suppressions=all prints one
-		### <insert_a_suppression_name_here> per error. The configuration matters: a sanitizer report starts with ==PID== too.
-		VALGRIND_BY_SOURCE_=$(awk '
-			function Key_(  k) {
-				k = (src == "" ? "(outside any test or sample app)" : src)
-				if (!(k in lines_)) { order_[++n_] = k; lines_[k] = 0; errs_[k] = 0 }
-				return k
-			}
-			/^<\/?[A-Z]/ || /^\)\)\)- / { src = "" }
-			/^[ \t]*\[[0-9]+\] / {
-				src = $0; sub(/^[ \t]*/, "", src); sub(/ - .*/, "", src)
-				if (match($0, /Builds\/[^\/ ]+\//)) { src = src " {" substr($0, RSTART + 7, RLENGTH - 8) "}" }
-			}
-			/--log-file=valgrind-log\.tmp / { src = $0; sub(/.*--log-file=valgrind-log\.tmp /, "", src); sub(/(\.\.\.| ).*/, "", src) }
-			/^[ \t]*==[0-9]+==/ { k = Key_(); ++lines_[k] }
-			/<insert_a_suppression_name_here>/ { k = Key_(); ++errs_[k] }
-			END {
-				for (i = 1; i <= n_; ++i) {
-					k = order_[i]
-					if (lines_[k] == 0) continue
-					printf "      %s: %d lines", k, lines_[k]
-					if (errs_[k] > 0) printf ", %d valgrind error%s", errs_[k], (errs_[k] == 1 ? "" : "s")
-					print ""
-				}
-			}' $TEST_OUT_FILE)
-		echo "$VALGRIND_BY_SOURCE_"
-		echo "$VALGRIND_BY_SOURCE_" >>$TEST_OUT_FILE 2>&1
-		echo "      (to find each in $TEST_OUT_FILE, search for ^\s*==[0-9]+== )"
-		echo "      (to find each in this file, search for ^\s*==[0-9]+== )" >>$TEST_OUT_FILE 2>&1
-	fi
-fi
-if [ "$NTSANS" -ne 0 ] ; then
-	if [ "$TSAN_SKIP_EXPECTED" -ne 0 ] ; then
-		echo "   TSAN configurations skipped, as expected for this target (vm.mmap_rnd_bits > 28)"
-		echo "   TSAN configurations skipped, as expected for this target (vm.mmap_rnd_bits > 28)" >>$TEST_OUT_FILE 2>&1
-	else
-		echo "   ***   WARNING: about sysctl vm.mmap_rnd_bits so TSAN disabled"
-		echo "   ***   WARNING: about sysctl vm.mmap_rnd_bits so TSAN disabled" >>$TEST_OUT_FILE 2>&1
-	fi
-fi
-### COMPILER INVENTORY. Every compiler this run's configurations use (their <CXX>), with the first line of its own
-### --version, goes into the output as ')))- COMPILER: <cxx> => <version>': the record of what this run tested.
-CompilerInventory_ () {
-	for f in ${CONFIGURATION_FILES_DIR_}*.xml; do
-		[ -e "$f" ] && Build/Scripts/GetConfigurationParameter "$(basename "$f" .xml)" CXX && echo
-	done 2>/dev/null | grep -v '^$' | sort -u | while IFS= read -r CXX_; do
-		echo "$CXX_ => $("$CXX_" --version 2>&1 | head -1 | tr -d '\r')"
-	done
-}
-EchoBoth_ () {
-	echo "$1"
-	echo "$1" >>$TEST_OUT_FILE 2>&1
-}
-COMPILER_INVENTORY_=$(CompilerInventory_)
-if [ -n "$COMPILER_INVENTORY_" ] ; then
-	echo "$COMPILER_INVENTORY_" | sed "s/^/$PREFIX_OUT_LABEL COMPILER: /" >>$TEST_OUT_FILE 2>&1
-fi
-### A compiler newer than the version its bug workarounds were last reviewed for - in CompilerAndStdLib_.h's
-### _STROIKA_CONFIGURATION_WARNING_ check - makes StroikaConfig.cpp print '... USING PREVIOUS COMPILER VERSION BUG DEFINES'
-### as each configuration builds (after its 'Building Stroika libraries {<configuration>}:'). Each such message WARNs,
-### naming the configurations that printed it: the trigger to re-test the workarounds that cover that compiler
-### (qCompilerAndStdLib_*_Buggy in Library/Sources/Stroika/Foundation/Common/Private/CompilerAndStdLib_.h, configure's
-### ApplyCompilerBugWorkarounds_). Raising that version, once they are re-tested, ends the warning.
-UNREVIEWED_COMPILERS_=$(awk '
-	/Building Stroika [^{]*[{][^}]*[}]:/ { config = $0; sub(/.*[{]/, "", config); sub(/[}].*/, "", config) }
-	match($0, /(Info|Warning): .*USING PREVIOUS COMPILER VERSION BUG DEFINES/) {
-		msg = substr($0, RSTART, RLENGTH); sub(/^[A-Za-z]+: /, "", msg)
-		if (!(msg in configs_)) { order_[++n_] = msg }
-		if (index(configs_[msg] " ", " " config " ") == 0) { configs_[msg] = configs_[msg] " " config }
-	}
-	END { for (i = 1; i <= n_; ++i) { print "{" substr(configs_[order_[i]], 2) "}: " order_[i] } }' $TEST_OUT_FILE)
-if [ -n "$UNREVIEWED_COMPILERS_" ] ; then
-	while IFS= read -r m; do
-		EchoBoth_ "   ***   WARNING: $m"
-	done <<< "$UNREVIEWED_COMPILERS_"
-	EchoBoth_ "   ***   WARNING: re-test the compiler bug workarounds that cover these compilers (qCompilerAndStdLib_*_Buggy in Foundation/Common/Private/CompilerAndStdLib_.h, configure's ApplyCompilerBugWorkarounds_), then raise the version in that header's _STROIKA_CONFIGURATION_WARNING_ check"
-fi
-TOTAL_MINUTES_SPENT=$(($(( $(date +%s) - $STARTAT_INT )) / 60))
-echo "Finished at `date` ($TOTAL_MINUTES_SPENT minutes)"
-echo "$PREFIX_OUT_LABEL" "Finished at `date`  ($TOTAL_MINUTES_SPENT minutes)">>$TEST_OUT_FILE 2>&1
+PrintSummary_
