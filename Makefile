@@ -212,9 +212,10 @@ install-prefix-given_:
 # all of it.
 clean library-clobber:
 	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $(MAKE_INDENT_LEVEL) "Stroika $(call FUNCTION_CAPITALIZE_WORD,$@) {$(CONFIGURATION)}:"
-	@if [ -d $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake ]; then\
-		find $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake -mindepth 1 -maxdepth 1 ! -name ThirdParty -exec rm -rf {} +;\
-	fi
+	@# all in CMake/ but ThirdParty (.[!.]*: the files whose names start with a dot, which * leaves out)
+	@for f_ in $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/* $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/.[!.]* ; do\
+		case "$$f_" in */ThirdParty) ;; *) rm -rf "$$f_" || exit 1;; esac;\
+	done
 	@if [ "$@" = "clean" ] ; then\
 		rm -rf $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/ThirdPartyComponents;\
 		for stamp_ in $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/CMake/ThirdParty/*/stamp ; do\
@@ -251,8 +252,10 @@ distclean:
 ifneq ($(CONFIGURATION),)
 	$(error "make distclean applies to all configurations - and deletes all configurations")
 endif
-	@# the components' downloaded archives too - not those in git
-	@cd $(StroikaSourceRoot)ThirdPartyComponents/Origs-Cache && find . -type f ! -name .gitignore ! -name 'doxygen-1.8.2-setup.exe' ! -name 'doxygen-1.8.2-Windows-Installed.tar.gz' -exec rm -f {} +
+	@# the components' downloaded archives too - not those in git (doxygen's, and .gitignore, which * leaves out)
+	@for f_ in $(StroikaSourceRoot)ThirdPartyComponents/Origs-Cache/* ; do\
+		case "$$f_" in */doxygen-1.8.2-setup.exe|*/doxygen-1.8.2-Windows-Installed.tar.gz) ;; *) rm -rf "$$f_" || exit 1;; esac;\
+	done
 	@$(MAKE) --no-print-directory clobber MAKE_INDENT_LEVEL=$$(($(MAKE_INDENT_LEVEL)+1))
 	@# last: the makes above need the build root; ConfigurationFiles/ is where the configurations were before Stroika v3.0d26
 	@rm -rf $(patsubst %/,%,$(StroikaBuildsRoot) $(StroikaIntermediateFilesRoot)) $(TOP_ROOT)ConfigurationFiles

@@ -132,7 +132,9 @@ endif
 
 # A recipe command deleting what the build put in the build root, but not what makes it one: DirectoryLayout.mk, its
 # Makefile and its configurations (make clobber; make distclean deletes those too)
-StroikaClobberIntermediateFiles	=	/usr/bin/find $(StroikaIntermediateFilesRoot) -mindepth 1 -maxdepth 1 -not -name ConfigurationFiles -not -name DirectoryLayout.mk -not -name Makefile -exec rm -rf {} +
+StroikaClobberIntermediateFiles	=	for f_ in $(StroikaIntermediateFilesRoot)* $(StroikaIntermediateFilesRoot).[!.]* ; do\
+	case "$$f_" in */ConfigurationFiles|*/DirectoryLayout.mk|*/Makefile) ;; *) rm -rf "$$f_";; esac;\
+	done
 
 # A recipe's start, setting cmake_ to the configuration's cmake, and ctest_ to the ctest beside it: with Visual Studio,
 # Visual Studio's own; else those on PATH -
