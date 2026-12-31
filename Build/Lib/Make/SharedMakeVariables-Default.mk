@@ -1,10 +1,8 @@
 #
-# One would mostly want to edit this file if there was some flag one wanted to add to CFLAGS for example, that wasn't arleady controlled
-# by a value in Configuration.mk
-#
-# NB: Invididual makefiles will OFTEN override these values - adding INCLUDES ot the list
-#
-# Common bits of script / functions that maybe used in Stroika makefiles.
+# What Stroika's makefiles, and those of an application built on Stroika (as Skel makes them), share: the build's directories,
+# what runs a configuration's CMake build from a recipe (StroikaFindCMake, StroikaFindJobs, ...), and what gets a
+# configuration's settings (StroikaConfigurationSettings). Then, DEPRECATED, what make's own build (before Stroika v3.0d26)
+# compiled and linked with: @see DEPRECATED BELOW.
 # This has no dependencies (besides gnu make)
 #
 # NB: we export variables like ECHO since they dont change from makefile to makefile and pass the values to submakes and avoid being recomputed/re-fetched(performance tweek on make)
@@ -47,9 +45,8 @@
 #
 #		StroikaIntermediateFilesRoot	(default $(TOP_ROOT)IntermediateFiles/)
 #			The build root - as CMake's -B names a build directory: the directory that says where everything else is.
-#			It holds the objects, generated files, third-party component builds, each configuration's Configuration.mk
-#			(which ApplyConfiguration writes from the configuration's .xml, and this file includes) and Toolchain.cmake
-#			(the same configuration as a CMake toolchain file, which ApplyConfiguration writes too) - and what makes it a
+#			It holds the objects, generated files, third-party component builds, each configuration's Toolchain.cmake
+#			(the configuration as a CMake toolchain file, which ApplyConfiguration writes from its .xml) - and what makes it a
 #			build root:
 #				DirectoryLayout.mk		the directories below, each absolute (and the TOP_ROOT it builds, checked)
 #				ConfigurationFiles/		the named configurations
@@ -67,7 +64,7 @@
 #			the tests, the samples and applications built on Stroika all use the libraries from here.
 #
 #		StroikaPlatformTargetBuildDir	($(StroikaBuildsRoot)$(CONFIGURATION)/ - defined below)
-#			One configuration's products: lib/ (StroikaLibDir), include/, bin/, Tests/, the samples. Also the --prefix the
+#			One configuration's products: lib/, include/, bin/, Tests/, the samples. Also the --prefix the
 #			third-party components install into.
 #
 #	A make finds the build root through StroikaIntermediateFilesRoot - from the environment (a parent make exports it),
@@ -180,14 +177,21 @@ StroikaFindPrefix = case "$$(command -v "$$cmake_")" in /usr/bin/*) Path_ () { e
 # Skel's templates do), would not reach it. Recipes need nothing: every version passes them exported variables. The rest
 # follows from the build root.
 # Delete this, and its uses, once the oldest GNU make Stroika supports is 4.4 (as of 2026-11: macOS ships 3.81 - and
-# never anything newer, as later versions are GPLv3 - and Ubuntu 22.04 and 24.04 ship 4.3), or once the build moves to
-# CMake (https://github.com/SophistSolutions/Stroika/issues/1157), whichever comes first.
+# never anything newer, as later versions are GPLv3 - and Ubuntu 22.04 and 24.04 ship 4.3).
 StroikaDirectoryLayoutEnv	:=	StroikaIntermediateFilesRoot="$(StroikaIntermediateFilesRoot)" TOP_ROOT="$(TOP_ROOT)"
 
-ifneq ($(CONFIGURATION),)
-	#no error if missing cuz could be doing make clobber
-	-include $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk
-endif
+# Settings of the configuration (CONFIGURATION), as make variables - this sets those three:
+#	$(call StroikaConfigurationSettings,ARCH TargetPlatforms STRIP)
+# The variables are set at the call, so put it before any ifeq or $(shell ...) that uses them. Call it once, with all that the
+# makefile needs: a call's time is nearly all Python starting (GetConfigurationParameter), however many settings it gets. Where
+# CONFIGURATION is empty, or names no configuration, it sets nothing and prints nothing.
+StroikaConfigurationSettings = $(if $(wildcard $(StroikaConfigurationFilesDir)$(CONFIGURATION).xml),$(eval $(subst @NEWLINE@,$(StroikaNewline_),$(shell $(StroikaDirectoryLayoutEnv) $(StroikaSourceRoot)Build/Scripts/GetConfigurationParameter --make $(CONFIGURATION) $1))))
+define StroikaNewline_
+
+
+endef
+# A #, for the assignments GetConfigurationParameter --make writes
+StroikaHash_	:=	\#
 
 
 
@@ -224,6 +228,53 @@ endif
 
 FUNCTION_CAPITALIZE_WORD=$(shell $(ECHO) $1 | tr '[:lower:]' '[:upper:]' | cut -c 1-1)$(shell $(ECHO) $1 | cut -c 2-99)
 
+# intentionally export cuz sometimes MAKE_INDENT_LEVEL doesnt go up as fast as MAKELEVEL, and so submakes work out
+# looking better with less explicit setting
+export MAKE_INDENT_LEVEL?=$(MAKELEVEL)
+
+# intentionally DONT set export for this cuz it could vary from makefile to makefile
+SHELL?=/bin/bash
+
+
+#
+#	StroikaPlatformTargetBuildDir: @see THE DIRECTORIES A STROIKA BUILD USES, at the top of this file
+#
+ifndef StroikaPlatformTargetBuildDir
+	StroikaPlatformTargetBuildDir		:=	$(StroikaBuildsRoot)$(CONFIGURATION)/
+endif
+
+
+#
+# Workaround MSYS compatabilty issues with microsoft visual C++ tools.
+#		Note: MSYS2_ENV_CONV_EXCL doesn't appear necessary (as of 2022-01-25)
+#	    NOTE: As of 2025-06-10, this does still appear to be needed (didnt dig into why) but build of sqlite fails without it
+#             on Windows with MSYS2
+#
+ifeq ($(DETECTED_HOST_OS),MSYS)
+# See https://www.msys2.org/docs/filesystem-paths/
+export MSYS2_ARG_CONV_EXCL=*
+endif
+
+
+
+#
+## DEPRECATED BELOW - since Stroika v3.0d27, to the end of this file
+#
+#	What make's own build, gone since Stroika v3.0d26, compiled and linked with - and Configuration.mk, all of a configuration's
+#	settings as make variables. Nothing of Stroika's uses them: they are here for an application's makefiles. Those that build its
+#	own sources should build them with CMake instead, as Skel's templates do; one that only needs a setting or two (e.g. to make
+#	an installer) gets them with StroikaConfigurationSettings, above.
+#
+#	When deleting it, put here: unexport CPPFLAGS CFLAGS CXXFLAGS. Setting them, below, keeps those of the environment make was
+#	started in from the builds it runs: some third-party components', and CMake's with Visual Studio, would add them to the
+#	configuration's.
+#
+
+ifneq ($(CONFIGURATION),)
+	#no error if missing cuz could be doing make clobber
+	-include $(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk
+endif
+
 #
 # If ECHO_BUILD_LINES is set to 1, the makefile default rules will echo the build line details
 #
@@ -233,13 +284,6 @@ ECHO_BUILD_LINES?=0
 #	WRITE_PREPROCESSOR_OUTPUT if set in make commandline, then .i files written next to each .o file
 #
 WRITE_PREPROCESSOR_OUTPUT?=0
-
-# intentionally export cuz sometimes MAKE_INDENT_LEVEL doesnt go up as fast as MAKELEVEL, and so submakes work out
-# looking better with less explicit setting
-export MAKE_INDENT_LEVEL?=$(MAKELEVEL)
-
-# intentionally DONT set export for this cuz it could vary from makefile to makefile
-SHELL?=/bin/bash
 
 
 #
@@ -260,14 +304,6 @@ ObjDir_ToolsSafe	=	$(shell cygpath --mixed ${ObjDir})
 else
 ObjDir_ToolsSafe	=	${ObjDir}
 endif
-
-#
-#	StroikaPlatformTargetBuildDir: @see THE DIRECTORIES A STROIKA BUILD USES, at the top of this file
-#
-ifndef StroikaPlatformTargetBuildDir
-	StroikaPlatformTargetBuildDir		:=	$(StroikaBuildsRoot)$(CONFIGURATION)/
-endif
-
 
 #
 #	StroikaLibDir
@@ -347,18 +383,6 @@ PATCH_PATH_FOR_TOOLPATH_ADDITION_IF_NEEDED=\
 $(if $(STROIKA_TOOLS_PATH_ADDED_),,$(eval export STROIKA_TOOLS_PATH_ADDED_=1)$(eval export PATH=$(shell cygpath --unix --path "${TOOLS_PATH_ADDITIONS}"):${shell echo $$PATH}))
 endif
 
-
-
-#
-# Workaround MSYS compatabilty issues with microsoft visual C++ tools.
-#		Note: MSYS2_ENV_CONV_EXCL doesn't appear necessary (as of 2022-01-25)
-#	    NOTE: As of 2025-06-10, this does still appear to be needed (didnt dig into why) but build of sqlite fails without it
-#             on Windows with MSYS2
-#
-ifeq ($(DETECTED_HOST_OS),MSYS)
-# See https://www.msys2.org/docs/filesystem-paths/
-export MSYS2_ARG_CONV_EXCL=*
-endif
 
 
 #

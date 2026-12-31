@@ -296,8 +296,15 @@ The reason this is so important, is that it allows an external build system like
 
 ### Printing configure variables from a script
 
-`Build/Scripts/GetConfigurationParameter CONFIGURATION PARAMETER` prints one element of `ConfigurationFiles/CONFIGURATION.xml`:
-PARAMETER is the element's name, as that file shows it.
+`Build/Scripts/GetConfigurationParameter CONFIGURATION PARAMETER...` prints elements of `ConfigurationFiles/CONFIGURATION.xml`:
+PARAMETER is the element's name, as that file shows it. Given several, it prints each one's value on a line of its own - in about
+the time it takes for one.
+
+A makefile that includes `Build/Lib/Make/SharedMakeVariables-Default.mk` gets them as make variables:
+
+~~~make
+$(call StroikaConfigurationSettings,ARCH TargetPlatforms STRIP)
+~~~
 
 #### Examples
 
@@ -554,13 +561,9 @@ nothing here is marked executable.
 files include, and an application's get through Stroika's CMake package. Beside them are scripts run with
 `cmake -P` (`EmbedFile.cmake`, `InstallerDeb.cmake`, ...), each giving its command line at its top.
 
-**Build/Lib/Make/** holds `SharedMakeVariables-Default.mk` (variables, among them `StroikaFindCMake` and
-`StroikaFindJobs`, with which a makefile runs a configuration's CMake build) and `SharedBuildRules-Default.mk` (make
-rules for an application's own sources - DEPRECATED since Stroika v3.0d26: build them with CMake, as Skel's templates
-do). **Include them in that order** - the rules file needs variables the other defines, and warns if you get it
-backwards. `Makefile-CMake-Common.mk` (`CMAKE_...` variables, for a makefile building a cmake-based component of its
-own) is deprecated too: give such a build the configuration's toolchain file.
-`Makefile-Common.mk` is deprecated (it just forwards to `SharedMakeVariables-Default.mk`).
+**Build/Lib/Make/** holds `SharedMakeVariables-Default.mk`: what Stroika's makefile, and those of an application built on
+Stroika (as Skel's templates), include - e.g. `StroikaFindCMake` and `StroikaFindJobs`, with which a makefile runs a
+configuration's CMake build, and `StroikaConfigurationSettings`, which gives it a configuration's settings.
 
 ### Build/Shared
 
@@ -649,7 +652,7 @@ Code's CMake Tools runs; Visual Studio runs its own, the same for a configuratio
 
 - `make apply-configurations`
 
-  Writes what each configuration implies - its `Configuration.mk`, toolchain file and CMake preset (`CMakeUserPresets.json`, which an IDE reads), and VS Code's settings (`.vscode/c_cpp_properties.json`) - making the default configurations first, if there are none. Every build of a configuration applies it too, if it has changed; run it yourself before opening an IDE. (Before Stroika v3.0d26: `make project-files`, now deprecated.)
+  Writes what each configuration implies - its toolchain file and CMake preset (`CMakeUserPresets.json`, which an IDE reads), and VS Code's settings (`.vscode/c_cpp_properties.json`) - making the default configurations first, if there are none. Every build of a configuration applies it too, if it has changed; run it yourself before opening an IDE. (Before Stroika v3.0d26: `make project-files`, now deprecated.)
 
 ### CONFIGURATION arguments to make
 

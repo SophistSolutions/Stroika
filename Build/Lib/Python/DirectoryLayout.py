@@ -12,10 +12,10 @@ read, and native Windows tools too.
 """
 
 import os
-import re
-import shutil
-import subprocess
 import sys
+
+# subprocess and shutil are imported where they are used: a GetConfigurationParameter call uses neither, and loading them
+# takes a good part of the time such a call would otherwise take
 
 STROIKA_SOURCE_ROOT = os.path.normpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "..")) + "/"
 
@@ -31,7 +31,7 @@ def _IsAbsolute(path):
     3.9 or MSYS's 3.14 (as of 3.14.10): their posixpath sees a relative path, which os.path.abspath puts under the
     current directory
     """
-    return os.path.isabs(path) or (sys.platform in ("cygwin", "msys") and re.match("[A-Za-z]:/", path) is not None)
+    return os.path.isabs(path) or (sys.platform in ("cygwin", "msys") and path[:1].isalpha() and path[1:3] == ":/")
 
 
 def _CheckDir(name, value):
@@ -44,6 +44,7 @@ def AbsoluteDir(path):
     """path as the build writes it: absolute, ending in /, and on Windows (Cygwin and MSYS python report "cygwin") C:/..."""
     path = os.path.normpath(path) if _IsAbsolute(path) else os.path.abspath(path)
     if sys.platform in ("cygwin", "msys"):
+        import subprocess
         path = subprocess.run(["cygpath", "--mixed", path], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
     return path.rstrip("/") + "/"
 
@@ -54,6 +55,7 @@ def ShellPath(path):
     such as PKG_CONFIG_PATH or PATH, which cannot hold a drive letter's colon
     """
     if sys.platform in ("cygwin", "msys"):
+        import subprocess
         return subprocess.run(["cygpath", "--unix", path], stdout=subprocess.PIPE, text=True, check=True).stdout.strip()
     return path
 
@@ -129,8 +131,9 @@ def _WriteFile(path, text):
 def _CopyOldConfigurations(configurationFilesDir, intermediateFilesRoot):
     """
     Before Stroika v3.0d26, the configurations were in ConfigurationFiles/ beside IntermediateFiles/: copy any there in.
-    Copied with a new time, so each configuration's Configuration.mk - which may name the old variables - is re-made.
+    Copied with a new time, so each configuration is applied again: what applying it wrote before may name the old variables.
     """
+    import shutil
     old = os.path.dirname(intermediateFilesRoot.rstrip("/")) + "/ConfigurationFiles/"
     copied = 0
     if os.path.isdir(old):

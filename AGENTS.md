@@ -245,8 +245,7 @@ still present *after* the run has finished is an orphan, meaning the cleanup ste
 or the `rm` lost a race with something holding the file open, which on Windows is routinely an
 indexer or the IDE.
 
-They are inert — nothing compiles them, since the build's only compile rule is
-`$(ObjDir)%${OBJ_SUFFIX} : %.cpp` and `foo.cpp.tmp` does not match `%.cpp`. But they are NOT
+They are inert — nothing compiles them, since each `CMakeLists.txt` names its sources. But they are NOT
 gitignored, so they surface as untracked files and `git add -A` will happily commit one. Check
 `git status` for `.tmp` before committing.
 
@@ -444,8 +443,7 @@ still compile". Say which one you did.
     appearing to work on Windows (MSYS/Cygwin fake the mode).
   - `Build/Lib/` — libraries pulled *into* other build files and never executed: `CMake/` holds Stroika's CMake
     functions (`StroikaEmbedFiles`, `StroikaInstallers`, ...; an application gets them through Stroika's CMake package)
-    and scripts run with `cmake -P`; `Make/` the `.mk` fragments (`SharedMakeVariables-Default.mk` for variables, then
-    `SharedBuildRules-Default.mk` for rules, DEPRECATED since 3.0d26 — that include order is required);
+    and scripts run with `cmake -P`; `Make/` `SharedMakeVariables-Default.mk`, what makefiles share;
     `Python/` the modules the Python scripts import.
   - `Build/Shared/` — data read at build time rather than code: `Skel-Templates/`, the app skeletons
     `Skel` copies and substitutes into.

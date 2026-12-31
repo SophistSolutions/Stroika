@@ -1,4 +1,5 @@
 #!/bin/bash
+# DEPRECATED since Stroika v3.0d27: nothing of Stroika's runs it (make's own build did, before Stroika v3.0d26)
 for file2Check in "$@"
 do
 	if [ ! -e $file2Check ] ; then

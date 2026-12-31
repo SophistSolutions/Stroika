@@ -97,7 +97,7 @@ help:
 
 #
 # The build is CMake's (#1157): Stroika's CMakeLists.txt, one build directory per configuration (CMake/, beside its
-# Configuration.mk), with the configuration's preset (CMakeUserPresets.json, written as it is applied) - and its
+# Toolchain.cmake), with the configuration's preset (CMakeUserPresets.json, written as it is applied) - and its
 # generator, printed as the build starts (configure's --cmake-generator: by default ninja with Visual Studio, else
 # make). Configured each time, which builds the third-party components first. The targets: all, or a part
 # (libraries, tools, tests, samples, documentation, third-party-components) with what it needs; -jN, N jobs at once
@@ -184,10 +184,10 @@ skel-test:	libraries
 		$(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --preset $(CONFIGURATION) --log-level=NOTICE\
 			$(if $(PREFIX),"-DCMAKE_TOOLCHAIN_FILE=$$prefix_/lib/cmake/Stroika/Toolchain.cmake" "-DCMAKE_PREFIX_PATH=$$prefix_") &&\
 		$(StroikaCMakeEnv) $${jobs_:+CMAKE_BUILD_PARALLEL_LEVEL=$$jobs_} "$$cmake_" --build --preset $(CONFIGURATION)
-ifneq ($(CrossCompiling),true)
-	@$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Running $(SkelTestProgram_)"
-	@"$(SkelTestProgram_)"
-endif
+	@if [ "$$($(StroikaSourceRoot)Build/Scripts/GetConfigurationParameter $(CONFIGURATION) CrossCompiling)" != true ] ; then\
+		$(StroikaSourceRoot)Build/Scripts/PrintProgressLine $$(($(MAKE_INDENT_LEVEL)+1)) "Running $(SkelTestProgram_)" &&\
+		"$(SkelTestProgram_)";\
+	fi
 
 # The configuration installed in PREFIX (cmake --install; Library/CMakeLists.txt says what): an installation needing neither
 # this source tree nor its build, as a package manager installs Stroika. A Visual Studio generator's build installs the
@@ -416,7 +416,7 @@ endif
 
 
 # Each configuration applied - the default ones made first, if there are none: what it implies written - its
-# Configuration.mk, toolchain file and CMake preset (CMakeUserPresets.json, which an IDE reads: Visual Studio's
+# toolchain file and CMake preset (CMakeUserPresets.json, which an IDE reads: Visual Studio's
 # File > Open > Folder lists the configurations it holds), and VS Code's settings (.config.json too, from
 # .config-default.json if newer)
 apply-configurations:	$(StroikaIntermediateFilesRoot)ASSURE_DEFAULT_CONFIGURATIONS_BUILT
@@ -441,8 +441,8 @@ apply-configurations-if-needed:
 ifneq ($(CONFIGURATION),)
 #
 # Re-runs configure when STROIKA_VERSION is newer than the configuration (each new version, it is a good idea to regenerate
-# the configuration files), then ApplyConfiguration when the configuration is newer than its Configuration.mk, or its
-# Toolchain.cmake is missing - or ApplyConfiguration itself is newer: what it writes (Stroika-Configuration.cmake, which the
+# the configuration files), then ApplyConfiguration when the configuration is newer than its Toolchain.cmake, or
+# that is missing - or ApplyConfiguration itself is newer: what it writes (Stroika-Configuration.cmake, which the
 # CMake build reads) may have changed - or an application's CMakeUserPresets.json lacks its preset.
 # Tested here, not written as rules making those files: SharedMakeVariables-Default.mk includes Configuration.mk, and make
 # first remakes an included makefile it has a rule for - with the recipe running this makefile again, which would do the same.
@@ -456,7 +456,7 @@ ApplicationPresetMissing_ = $(and $(filter-out $(realpath $(StroikaSourceRoot)),
 .PHONY: apply-configuration-if-stale_
 apply-configuration-if-stale_:
 	@if [ STROIKA_VERSION -nt "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" ] ; then $(MAKE) reconfigure; fi
-	@if [ "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] || [ ! -f "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ "$(StroikaSourceRoot)Build/Scripts/ApplyConfiguration" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Configuration.mk" ] || [ -n "$(ApplicationPresetMissing_)" ] ; then\
+	@if [ "$(StroikaConfigurationFilesDir)$(CONFIGURATION).xml" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ ! -f "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ "$(StroikaSourceRoot)Build/Scripts/ApplyConfiguration" -nt "$(StroikaIntermediateFilesRoot)$(CONFIGURATION)/Toolchain.cmake" ] || [ -n "$(ApplicationPresetMissing_)" ] ; then\
 		$(MAKE) --no-print-directory apply-configuration;\
 	fi
 	

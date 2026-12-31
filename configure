@@ -1288,7 +1288,6 @@ class Configure_:
         # image. So mongo now defaults OFF for armhf asan (see MongoCXXDriverDefaultsOn_); -O2 stays for when it is
         # forced on to retest, and because armhf asan has only been validated at -O2.
         # https://github.com/SophistSolutions/Stroika/issues/1174
-        # (Makefile-CMake-Common.mk makes sure the configuration's -O is what reaches the cmake-built components.)
         if self.ARCH == "armhf" and self.IsTargettingSanitizer_("address"):
             self.COPTIMIZE_FLAGS = "-O2"
 
@@ -1500,7 +1499,7 @@ class Configure_:
                 # under it, sharing the build's -j, whatever the number - gcc's lto-wrapper replaces -flto=N by a jobserver it
                 # detects (run_gcc - not in gcc's manual: https://github.com/gcc-mirror/gcc/blob/releases/gcc-15.2.0/gcc/lto-wrapper.cc#L1694-L1705).
                 # make 4.4's jobserver (a named fifo) reaches every link; older make's only a recipe line marked '+', which
-                # DEFAULT_LINK_LINE is, but CMake's link rules are not. The 2 is for those, and for Ninja: -flto=auto starts one
+                # CMake's link rules are not. The 2 is for those, and for Ninja: -flto=auto starts one
                 # job per CPU there, in every link at once - and -flto=jobserver falls back to that. (-flto=0, 1 or missing
                 # produce warnings: lto-wrapper: warning: using serial compilation of 13 LTRANS jobs)
                 self.LinkerArgs_ExtraPrefix += " -flto=2"
@@ -2346,7 +2345,7 @@ OPTIONS_ = [
             Set_("ENABLE_TRACE2FILE")),
     Option_("static-link-gccruntime", {"enable": True, "disable": False}, "Enables/disable gcc runtime static link (only applies if gcc family compiler)",
             Set_("STATIC_LINK_GCCRUNTIME")),
-    Option_("make-define", "{ARG}", "Define makefile define for the given configuration: text of arg appears as line in Configuration.mk",
+    Option_("make-define", "{ARG}", "DEPRECATED since Stroika v3.0d27 - adds a line, the text of arg, to the configuration's Configuration.mk, which is DEPRECATED",
             Append_("useExtraMakeDefines")),
     Option_("compiler-driver", "{ARG}", "default is gcc",
             Configure_.OptionCompilerDriver_, when=WITH_COMPILER_),

@@ -1,4 +1,5 @@
 #!/usr/bin/python3
+# DEPRECATED since Stroika v3.0d27: only the DEPRECATED part of Build/Lib/Make/SharedMakeVariables-Default.mk runs it (DEFAULT_LINK_LINE)
 
 #
 # pkg-config-msvc - just like pkg-config --msvc-syntax but fixes up a few cases apparently not handled by pkg-config --msvc-syntax

@@ -1,9 +1,14 @@
 #!/usr/bin/python3
 #
-#   GetConfigurationParameter CONFIGURATION PARAMETER
+#   GetConfigurationParameter [--make] CONFIGURATION PARAMETER...
 #
-#   Prints PARAMETER's value in ConfigurationFiles/CONFIGURATION.xml (no newline added); ExtraMakeDefines prints its
-#   values run together. See Build/Lib/Python/ConfigurationReader.py.
+#   Prints the PARAMETER's value in ConfigurationFiles/CONFIGURATION.xml, with no newline added; given several, each one's on a
+#   line of its own, in that order. ExtraMakeDefines gives its values run together. See Build/Lib/Python/ConfigurationReader.py.
+#
+#   Get several in one call where you can: a call's time is nearly all Python starting, however many it gives.
+#
+#   --make: prints make assignments, PARAMETER := value, for a makefile's $(call StroikaConfigurationSettings,PARAMETER...)
+#   (SharedMakeVariables-Default.mk) - with @NEWLINE@ where a line ends, as make turns a $(shell ...)'s newlines into spaces.
 #
 import os
 import sys
@@ -18,11 +23,26 @@ def Die(msg):
     sys.exit(255)  # as Perl's die did
 
 
-if len(sys.argv) < 3:
+args = sys.argv[1:]
+forMake = args[:1] == ["--make"]
+if forMake:
+    del args[0]
+if len(args) < 1:
     Die("Missing configuration name argument")
-if sys.argv[2] == "":
+if len(args) < 2 or "" in args[1:]:
     Die("Missing configuration parameter name argument")
 
-value = ConfigurationReader.GetConfigurationParameter(sys.argv[1], sys.argv[2])
-out = "".join(value) if isinstance(value, list) else value
+values = []
+for parameter in args[1:]:
+    value = ConfigurationReader.GetConfigurationParameter(args[0], parameter)
+    values.append("".join(value) if isinstance(value, list) else value)
+if forMake:
+    # A $ or a # in a value must reach make as itself - not start a variable's expansion, or a comment. StroikaHash_ is a #
+    # (writing \# would not do: a backslash already before the # changes what that means). And each value is followed by $(),
+    # which is nothing, so that one ending in a backslash does not take the next line into itself
+    out = "@NEWLINE@".join(p + " := " + v.replace("$", "$$").replace("#", "$(StroikaHash_)") + "$()" for p, v in zip(args[1:], values))
+elif len(values) == 1:
+    out = values[0]
+else:
+    out = "".join(v + "\n" for v in values)
 sys.stdout.buffer.write(out.encode(ConfigurationReader.ENCODING))
