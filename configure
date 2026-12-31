@@ -1897,7 +1897,10 @@ class Configure_:
         # shell's PATH may hold /c/msys64/mingw64/bin, which cygpath gives back as /mingw64/bin)
         myOrigFullPath = self.Cygpath(["--unix", "--path"], [self.Cygpath(["--windows", "--path"], [os.environ.get("PATH") or ""])[0]])[0]
         newFullPath = self.Cygpath(["--unix", "--path"], [resEnv.get("PATH", "")])[0]
-        myOrigFullPathHash = set(SplitList_(myOrigFullPath, ":"))
+        # A developer shell's PATH holds Visual Studio's and the Windows SDK's directories already: those are the configuration's,
+        # not the shell's, so added too - else its builds would find ninja, rc and mt only in such a shell
+        toolRoots = tuple(self.Cygpath(["--unix"], [resEnv[n]])[0].rstrip("/").lower() + "/" for n in ("VSINSTALLDIR", "WindowsSdkDir") if resEnv.get(n))
+        myOrigFullPathHash = set(ip for ip in SplitList_(myOrigFullPath, ":") if not (ip.rstrip("/").lower() + "/").startswith(toolRoots))
         newFullPathHash = set(SplitList_(newFullPath, ":")) - myOrigFullPathHash
         # Sorting is not desirable, but has doesn't preserve order anyhow, so best the output is regular (the same across runs)
         # todo must do similar but be careful about how to treat colon in paths.
