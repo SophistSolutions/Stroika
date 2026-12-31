@@ -390,9 +390,9 @@ namespace {
     GTEST_TEST (Frameworks_SystemPerformance, Network_TCPIsHostWide_)
     {
         Debug::TraceContextBumper        ctx{"Network_TCPIsHostWide_"};
-        Instruments::Network::Instrument instrument;
+        Instruments::Network::Instrument instrument{Instruments::Network::Options{.fMinimumAveragingInterval = 100ms}};
         (void)instrument.CaptureOneMeasurement<NetworkInfo_> (); // so the capture below has rates
-        Execution::Sleep (1100ms);
+        Execution::Sleep (150ms);
 #if qStroika_Platform_Linux or qStroika_Platform_Windows
         optional<TCPCounts_> before = ReadTCPCounts_ ();
         NetworkInfo_         info   = instrument.CaptureOneMeasurement<NetworkInfo_> ();
@@ -474,7 +474,7 @@ namespace {
     /*
      *  A capture sooner than fMinimumAveragingInterval after the totals the rates are averaged from gives no rates, and leaves
      *  those totals: so captures closer together than that still give rates, once it has passed - the third of these at the
-     *  latest, 1.2 s after the first (which of them, depends on how long each capture takes).
+     *  latest, 1.2 s after the first (which of them, depends on how long each capture takes) - and with that, the test is done.
      */
     GTEST_TEST (Frameworks_SystemPerformance, Network_FrequentCapturesStillGetRates_)
     {
@@ -482,7 +482,7 @@ namespace {
         Instruments::Network::Instrument instrument; // averaging over at least 1s (Options::fMinimumAveragingInterval)
         NetworkInfo_                     info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
         bool                             gaveRates = false;
-        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+        for (int i = 0; i < 4 and not gaveRates; ++i) { // each 0.6 s after the one before - sooner than 1 s
             Execution::Sleep (600ms);
             info      = instrument.CaptureOneMeasurement<NetworkInfo_> ();
             gaveRates = gaveRates or (info.fSummaryIOStatistics and info.fSummaryIOStatistics->fBytesPerSecondReceived);
@@ -515,7 +515,7 @@ namespace {
             EXPECT_FALSE (info.fTotalCPUUsage.has_value ()) << "a rate averaged over less than 1 s";
         }
         bool gaveRates = info.fTotalCPUUsage.has_value ();
-        for (int i = 0; i < 3; ++i) { // each 0.6 s after the one before - sooner than 1 s
+        for (int i = 0; i < 3 and not gaveRates; ++i) { // each 0.6 s after the one before - sooner than 1 s
             Execution::Sleep (600ms);
             info      = instrument.CaptureOneMeasurement<Instruments::CPU::Info> ();
             gaveRates = gaveRates or info.fTotalCPUUsage.has_value ();
@@ -532,7 +532,7 @@ namespace {
         (void)instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
         bool hadIOTotals = false;
         bool gaveRates   = false;
-        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+        for (int i = 0; i < 4 and not gaveRates; ++i) { // each 0.6 s after the one before - sooner than 1 s
             Execution::Sleep (600ms);
             Instruments::Filesystem::Info info = instrument.CaptureOneMeasurement<Instruments::Filesystem::Info> ();
             for (const auto& fs : info.fMountedFilesystems) {
@@ -554,7 +554,7 @@ namespace {
         Instruments::Memory::Info       info = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
         EXPECT_FALSE (info.fPaging.fMinorPageFaultsPerSecond.has_value ()) << "a rate from the first capture, with nothing to average from";
         bool gaveRates = false;
-        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+        for (int i = 0; i < 4 and not gaveRates; ++i) { // each 0.6 s after the one before - sooner than 1 s
             Execution::Sleep (600ms);
             info      = instrument.CaptureOneMeasurement<Instruments::Memory::Info> ();
             gaveRates = gaveRates or info.fPaging.fMinorPageFaultsPerSecond.has_value ();
@@ -573,7 +573,7 @@ namespace {
         Instruments::Process::Instrument instrument{options}; // averaging over at least 1s (Options::fMinimumAveragingInterval)
         Instruments::Process::Info       info      = instrument.CaptureOneMeasurement<Instruments::Process::Info> ();
         bool                             gaveRates = false;
-        for (int i = 0; i < 4; ++i) { // each 0.6 s after the one before - sooner than 1 s
+        for (int i = 0; i < 4 and not gaveRates; ++i) { // each 0.6 s after the one before - sooner than 1 s
             for (Time::TimePointSeconds until = Time::GetTickCount () + 600ms; Time::GetTickCount () < until;) {
                 // busy, so this process has CPU time to average
             }
