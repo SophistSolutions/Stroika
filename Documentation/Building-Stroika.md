@@ -393,14 +393,19 @@ Conan (Conan 2: [Installing-Required-Tools.md](Installing-Required-Tools.md)) bu
 recipe (`ThirdPartyComponents/<name>/CMakeLists.txt`, through `ThirdPartyComponents/conanfile.py`) - and keeps what it builds
 in its cache. So a configuration's components are built once on a machine: each build tree copies them from the cache into its
 `Builds/<configuration>`, and another tree, or the same one after `make clobber`, builds none of them again. Conan keeps a
-component for its version, its recipe's files, and the configuration's toolchain file and Stroika settings: changing any of
-those builds it again; renaming the configuration, or moving the tree, does not. A component built on others (curl on
-OpenSSL, say) is kept for theirs too, and built again with them. WIX, the Windows tool that builds the samples' installers,
+component for its version, its recipe's files, and what its build uses of the configuration - the compilers (their versions
+too) and flags, and the settings its recipe names. Changing any of those builds it again. Renaming the configuration or moving
+the tree does not, nor does a change that component does not use, e.g. whether the configuration builds Xerces - nor, on
+Windows, building from Cygwin after MSYS2. A component built on others (e.g. curl on OpenSSL) is kept for theirs too, and
+built again with them. WIX, the Windows tool that builds the samples' installers,
 is copied into `Builds/<configuration>/bin/WIX`; StrawberryPerl, the perl OpenSSL's Windows build runs, Conan keeps as a tool,
 not copied into `Builds`. A configuration that builds no component - each `no`, or `use-system` - needs no Conan.
 
 - The cache is Conan's own - `~/.conan2`, or `$CONAN_HOME` - shared by all the user's build trees. To build the components
   again anyway: `conan remove "stroika-*" --confirm`.
+- To see why Conan built a component again, look at what it was kept for:
+  `IntermediateFiles/<configuration>/CMake/ThirdParty/<component>/conan-configuration.txt`. Compare it with that of a
+  configuration you expected to share the component.
 - Builds sharing the cache take turns at Conan's steps (a lock in its home): one needing a package another is building waits,
   then finds it in the cache.
 - Conan keeps the components' packages, not their builds: their build and source folders are removed once packaged (as

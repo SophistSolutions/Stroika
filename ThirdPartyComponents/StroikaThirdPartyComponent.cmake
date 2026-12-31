@@ -224,7 +224,8 @@ endfunction ()
 # Built by Conan, with the configuration's STROIKA_THIRD_PARTY_SOURCES, its package carries its sources - those of its
 # binary directory's files (src/ and build/) that PACKAGE_SOURCES matches, by default its C and C++ files - for its debug
 # information to name once deployed (StroikaThirdPartyDebugPathFlags): conanfile.py copies them, as package-sources.txt
-# in its binary directory lists the patterns. NO_SOURCES for a tool, or binaries, it does not compile (StrawberryPerl, WIX).
+# in its binary directory lists the patterns. NO_SOURCES for a tool, or binaries, it does not compile (StrawberryPerl, WIX) -
+# which Conan then keeps once, for every configuration (CMakeLists.txt's StroikaConanConfiguration_).
 #
 function (StroikaThirdPartyComponent name)
     cmake_parse_arguments (PARSE_ARGV 1 arg "BUILD_IN_SOURCE;NO_SOURCES" "ARCHIVE;SOURCE_SUBDIR"

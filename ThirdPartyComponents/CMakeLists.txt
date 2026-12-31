@@ -33,22 +33,22 @@ foreach (variable_ IN LISTS variables_)
 endforeach ()
 if (buildsComponents_ AND STROIKA_THIRD_PARTY_FROM_CONAN)
     find_program (STROIKA_CONAN conan REQUIRED)
-    # The configuration, to Conan (conanfile.py's option "configuration"): a digest of its toolchain file and Stroika settings,
-    # less what names this build tree or the configuration - their paths, its name and file - so the same configuration in
-    # another tree finds its components in Conan's cache. And of its generator, which can change what a component installs:
-    # mongo-cxx-driver's library names carry the Visual Studio toolset only under a Visual Studio generator.
-    file (READ "${CMAKE_TOOLCHAIN_FILE}" toolchain_)
-    file (READ "${configurationDir_}/Stroika-Configuration.cmake" settings_)
-    string (REGEX REPLACE "#[^\n]*\n" "" toolchain_ "${toolchain_}") # their comments name the configuration
-    string (REGEX REPLACE "#[^\n]*\n" "" settings_ "${settings_}")
-    string (REGEX REPLACE "set\\(STROIKA_CONFIGURATION(_FILE)? [^\n]*\n" "" settings_ "${settings_}")
-    cmake_path (GET configurationDir_ PARENT_PATH buildRoot_)
-    cmake_path (GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH sourceRoot_)
-    foreach (path_ IN ITEMS "${STROIKA_BUILDS_DIR}" "${buildRoot_}" "${sourceRoot_}")
-        string (REPLACE "${path_}" "<tree>" toolchain_ "${toolchain_}")
-        string (REPLACE "${path_}" "<tree>" settings_ "${settings_}")
-    endforeach ()
-    string (SHA256 STROIKA_CONAN_CONFIGURATION_DIGEST "${toolchain_}${settings_}${CMAKE_GENERATOR}|${CMAKE_GENERATOR_PLATFORM}|${CMAKE_GENERATOR_TOOLSET}")
+    # What of the configuration every component's package is kept for (StroikaConanConfiguration_ adds what each one's build uses):
+    #   - its toolchain file: the compilers and flags - less its comments, which name the configuration;
+    #   - its generator, which can change what a component installs: mongo-cxx-driver's library names carry the Visual Studio
+    #     toolset only under a Visual Studio generator;
+    #   - its compilers' versions, as a compiler upgraded in place keeps its path (/usr/bin/g++-15) - but not MSVC's, whose path
+    #     holds it (.../MSVC/14.52.37025/...).
+    file (READ "${CMAKE_TOOLCHAIN_FILE}" STROIKA_CONAN_CONFIGURATION)
+    string (REGEX REPLACE "#[^\n]*\n" "" STROIKA_CONAN_CONFIGURATION "${STROIKA_CONAN_CONFIGURATION}")
+    string (APPEND STROIKA_CONAN_CONFIGURATION "generator: ${CMAKE_GENERATOR}|${CMAKE_GENERATOR_PLATFORM}|${CMAKE_GENERATOR_TOOLSET}\n")
+    if (NOT STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
+        foreach (compiler_ IN ITEMS "${CMAKE_C_COMPILER}" "${CMAKE_CXX_COMPILER}")
+            execute_process (COMMAND "${compiler_}" --version OUTPUT_VARIABLE compilerVersion_ COMMAND_ERROR_IS_FATAL ANY)
+            string (REGEX REPLACE "\n.*" "" compilerVersion_ "${compilerVersion_}")
+            string (APPEND STROIKA_CONAN_CONFIGURATION "compiler: ${compilerVersion_}\n")
+        endforeach ()
+    endif ()
     # its profile: just the OS building - which Conan needs, to write its scripts for its shell - as the components declare no
     # settings (so it is no part of a package's identity)
     set (os_ "${CMAKE_HOST_SYSTEM_NAME}")
@@ -98,6 +98,79 @@ function (StroikaConanPackage_ variable directory)
 endfunction ()
 
 #
+# StroikaRecipeFiles_ (<variable> <directory>)
+#
+# The files of the recipe in <directory>, as conanfile.py exports them (export_sources).
+#
+function (StroikaRecipeFiles_ variable directory)
+    file (GLOB_RECURSE files_ LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*")
+    list (FILTER files_ EXCLUDE REGEX "/${directory}/(CURRENT|ORIGS|ORIGs)")
+    set (${variable} "${files_}" PARENT_SCOPE)
+endfunction ()
+
+#
+# StroikaConanConfiguration_ (<variable> <directory>)
+#
+# The configuration, as Conan knows it for the component in <directory>: conanfile.py's option "configuration", a digest of
+# just what that component's build uses. So configurations that differ only in something else (e.g. whether they build Xerces,
+# or Stroika's own preprocessor definitions) share its package, as do build trees anywhere on the machine:
+#   - STROIKA_CONAN_CONFIGURATION, above;
+#   - the platform's include directories: a compiler finds its headers there, and Windows' SDK, whether or not a recipe names them;
+#   - each of the configuration's Stroika settings (Stroika-Configuration.cmake) that the files building it name - found by
+#     looking in those files, so that a recipe can start using a setting with nothing to change here. A name with a computed
+#     part (STROIKA_PLATFORM_${language_}_FLAGS) stands for every setting it could be.
+# Less what only names this build tree (its paths become <tree>) or this configuration - and STROIKA_BASH, the shell make runs in,
+# which the components' builds use only to find patch: so on Windows, builds under MSYS2 and Cygwin share their packages. Each
+# shell's build of the components is therefore tested only where the shells do not share a cache: CI's jobs, and the Windows
+# docker regression runs. AGENTS.md ("Which platforms and compilers get tested") says to keep both there.
+# One that compiles nothing (NO_SOURCES: StrawberryPerl, WIX) uses none of the configuration: one package for them all.
+#
+# What was digested is in conan-configuration.txt, in the component's binary directory: comparing two configurations' says why
+# they do not share a package.
+#
+function (StroikaConanConfiguration_ variable directory)
+    set (notUsed_ STROIKA_CONFIGURATION STROIKA_CONFIGURATION_FILE STROIKA_BUILDS_DIR STROIKA_BASH)
+    # the settings its files name, each as a regular expression - and this build configured again when one of those files changes
+    StroikaRecipeFiles_ (files_ ${directory})
+    list (APPEND files_ "${CMAKE_CURRENT_SOURCE_DIR}/StroikaThirdPartyComponent.cmake" "${CMAKE_CURRENT_SOURCE_DIR}/RemoveFiles.cmake")
+    set_property (DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS ${files_})
+    set (named_ STROIKA_PLATFORM_INCLUDE_DIRECTORIES)
+    set (compiles_ ON)
+    foreach (file_ IN LISTS files_)
+        file (READ "${file_}" text_)
+        string (REGEX MATCHALL "STROIKA_([A-Za-z0-9_]|\\$\\{[A-Za-z0-9_]+\\})+" names_ "${text_}")
+        list (APPEND named_ ${names_})
+        if (text_ MATCHES "\n *NO_SOURCES\n" AND NOT file_ MATCHES "/StroikaThirdPartyComponent.cmake$")
+            set (compiles_ OFF)
+        endif ()
+    endforeach ()
+    list (REMOVE_DUPLICATES named_)
+    list (TRANSFORM named_ REPLACE "\\$\\{[A-Za-z0-9_]+\\}" "[A-Za-z0-9_]+")
+    list (JOIN named_ "|" named_)
+    # of those the configuration sets, their values
+    file (READ "${configurationDir_}/Stroika-Configuration.cmake" text_)
+    string (REGEX MATCHALL "set\\(STROIKA_[A-Za-z0-9_]+" settings_ "${text_}")
+    list (TRANSFORM settings_ REPLACE "^set\\(" "")
+    list (REMOVE_ITEM settings_ ${notUsed_})
+    list (FILTER settings_ INCLUDE REGEX "^(${named_})$")
+    set (configuration_ "${STROIKA_CONAN_CONFIGURATION}")
+    foreach (setting_ IN LISTS settings_)
+        string (APPEND configuration_ "${setting_}: ${${setting_}}\n")
+    endforeach ()
+    cmake_path (GET configurationDir_ PARENT_PATH buildRoot_)
+    cmake_path (GET CMAKE_CURRENT_SOURCE_DIR PARENT_PATH sourceRoot_)
+    foreach (path_ IN ITEMS "${STROIKA_BUILDS_DIR}" "${buildRoot_}" "${sourceRoot_}")
+        string (REPLACE "${path_}" "<tree>" configuration_ "${configuration_}")
+    endforeach ()
+    if (NOT compiles_)
+        set (configuration_ "any: it compiles nothing\n")
+    endif ()
+    file (WRITE "${CMAKE_CURRENT_BINARY_DIR}/${directory}/conan-configuration.txt" "${configuration_}")
+    string (SHA256 digest_ "${configuration_}")
+    set (${variable} ${digest_} PARENT_SCOPE)
+endfunction ()
+
+#
 # StroikaComponentFromConan (<directory> [DEPENDS <component>...] [TOOLS <component>...])
 #
 # The component in <directory>, from Conan's cache, copied into the configuration's Builds directory (StroikaDeploy.py) -
@@ -110,13 +183,11 @@ endfunction ()
 function (StroikaComponentFromConan directory)
     cmake_parse_arguments (PARSE_ARGV 1 arg "" "" "DEPENDS;TOOLS")
     StroikaConanPackage_ (this ${directory})
-    # what builds it, as conanfile.py exports it
-    file (GLOB_RECURSE recipe_ LIST_DIRECTORIES false "${CMAKE_CURRENT_SOURCE_DIR}/${directory}/*")
-    list (FILTER recipe_ EXCLUDE REGEX "/${directory}/(CURRENT|ORIGS|ORIGs)")
+    StroikaRecipeFiles_ (recipe_ ${directory})
     set (binaryDir_ "${CMAKE_CURRENT_BINARY_DIR}/${directory}")
-    # its dependencies and tools, as options (conanfile.py) - its own, and those of each component in its graph (added
-    # before it): each Conan command is given those of all added so far. Its tools' recipes it exports, as each component
-    # exports its own.
+    # its configuration, dependencies and tools, as options (conanfile.py) - its own, and those of each component in its graph
+    # (added before it): each Conan command is given those of all added so far. Its tools' recipes it exports, as each
+    # component exports its own.
     set (depends_)
     set (dependsStamps_)
     foreach (component_ IN LISTS arg_DEPENDS)
@@ -132,6 +203,8 @@ function (StroikaComponentFromConan directory)
             list (APPEND tools_ ${package})
         endif ()
         list (APPEND exports_ ${package})
+        StroikaConanConfiguration_ (configuration_ ${component_})
+        set_property (GLOBAL APPEND PROPERTY STROIKA_CONAN_OPTIONS_ -o:a "${package_PACKAGE}/*:configuration=${configuration_}")
     endforeach ()
     list (JOIN depends_ "," depends_)
     list (JOIN tools_ "," tools_)
@@ -139,7 +212,7 @@ function (StroikaComponentFromConan directory)
     get_property (options_ GLOBAL PROPERTY STROIKA_CONAN_OPTIONS_)
     # options and conf values for both contexts (:a) - the tools' (build) too, not just what is built into Stroika (host)
     set (arguments_ --requires ${this} --build missing
-        -o:a "stroika-*/*:configuration=${STROIKA_CONAN_CONFIGURATION_DIGEST}" ${options_} -pr:a "${STROIKA_CONAN_PROFILE}"
+        ${options_} -pr:a "${STROIKA_CONAN_PROFILE}"
         -c:a "user.stroika:toolchain_file=${CMAKE_TOOLCHAIN_FILE}" -c:a "user.stroika:origs_cache=${STROIKA_ORIGS_CACHE}")
     foreach (conf_ IN LISTS STROIKA_CONAN_CONF)
         list (APPEND arguments_ -c:a "${conf_}")

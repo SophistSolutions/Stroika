@@ -271,8 +271,9 @@ Must be done on a Windows machine - medusa-windows-dev runs them (docker with hy
 
   Each image's runs keep Conan's cache in a docker volume of their own, `<image>-conan-cache` (as
   `stroika-buildvm-windows-msys-vs2k26-conan-cache`), so a run builds only the third-party components changed since the
-  last. `docker system df -v` shows the volumes' sizes; `docker volume rm <name>` starts one afresh;
-  `CONAN_CACHE_VOLUME=` (empty) runs without one.
+  last. Do not have the MSYS and Cygwin images share one: native Windows builds share a cache between the two shells, so it is
+  these runs, and CI's jobs, that test building the components from each shell. `docker system df -v` shows the volumes'
+  sizes; `docker volume rm <name>` starts one afresh; `CONAN_CACHE_VOLUME=` (empty) runs without one.
 
 - WSL (tested on Ubuntu 26.04) test
   (inside WSL2 bash prompt)

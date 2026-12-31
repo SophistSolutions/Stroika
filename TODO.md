@@ -11,8 +11,8 @@ Generally will track stuff here between releases
 - v3.0d27x - at the start
    - **Issues scheduled for this release: milestone 3.0d27** - https://github.com/SophistSolutions/Stroika/milestone/5.
      What follows here has no issue.
-   - **First: the downstream apps move to 3.0d26** (LGP 2026-12-26: before really starting on 3.0d27). What the upgrade notes
-     miss, or have wrong, gets fixed in Release-Notes.md, as #1386 did for IPAM's trial.
+   - AskHealthFrame moves to the latest Stroika in parallel with this release (LGP 2026-12-30). What the upgrade notes miss, or
+     have wrong, gets fixed in Release-Notes.md, as #1386 did for IPAM's trial.
    - **Release regression runs took 0.7-1.9x as long as 3.0d25's, median 1.2** (the final 3.0d26 runs): e.g. Ubuntu 24.04
      638 -> 613 min, 26.04 647 -> 798, native Windows MSYS VS2k26 319 -> 409, MSYS VS2k22 in docker 282 -> 540. Known causes:
        - the tests: a configuration runs 1073 tests in 61 programs, where 3.0d25 ran about 610 in 57 (#1359 reviews them);
@@ -21,12 +21,6 @@ Generally will track stuff here between releases
        - several runs at once oversubscribe medusa.
      Next: time one platform alone, with the cache warm, to see what remains.
    - Third-party components and Conan's cache:
-       - On Linux and macOS, the cache does not notice a compiler upgraded in place: the digest that identifies a
-         configuration (ThirdPartyComponents/CMakeLists.txt) holds the compiler's path, not its version, so components the old
-         compiler built are used again (read in the code, not tested). Fix before packages are shared between machines.
-       - MSYS and Cygwin builds share no packages, as that digest includes STROIKA_BASH: a native run after the other shell's
-         builds every component again, ~110 minutes. Dropping it would share them, but a Cygwin run would then no longer test
-         building the components under Cygwin - LGP's call.
        - A tree built with boost 1.92, then updated in place to 1.93, fails to link (undefined boost::charconv::to_chars):
          CMakeCache.txt keeps the old boost_json_DIR. Workaround: `cmake --preset <configuration> -U 'boost*'`. Fix idea: a
          component's install removes its old version's lib/cmake folders, and drops the cached *_DIR.

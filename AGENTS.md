@@ -191,6 +191,10 @@ Standing policy, applied to both `build-N-test-Matrix.json` and
   cover different sets, so it is easy for a compiler to be claimed under "Compilers Tested/Supported"
   in Release-Notes while living in exactly one commented-out line. Cross-check both lists against
   that claim, not against each other.
+- **Keep both Windows shells, MSYS2 and Cygwin, in CI or in the Windows docker regression runs** (LGP, 2026-12-30). A native
+  Windows build takes the third-party components from Conan's cache, whichever shell built them, so the shell that builds
+  second does not test building them. CI's jobs and the docker images each have a cache of their own, so they do. Never drop
+  a shell from both, nor let the two shells share a cache in both.
 
 Matrix mechanics worth knowing before editing it:
 

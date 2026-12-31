@@ -8,8 +8,9 @@ What identifies a package:
   - its version: its recipe's (set (version_ ...)), given as Conan's --version;
   - its recipe revision: a digest of the files that build it (export_sources) - StroikaThirdPartyComponent.cmake,
     RemoveFiles.cmake and its directory, and StroikaDeploy.py - so editing them builds it again;
-  - the option "configuration": a digest of the configuration's toolchain file and Stroika settings. No settings: the
-    compilers and flags are the configuration's;
+  - the option "configuration": a digest of what the component's build uses of the configuration - its compilers and flags,
+    and the Stroika settings its recipe names (StroikaConanConfiguration_, in ThirdPartyComponents/CMakeLists.txt). No Conan
+    settings: the compilers and flags are the configuration's;
   - the options "depends" and "tools": the components it is built on, and the tools its build runs (StroikaComponent's
     DEPENDS and TOOLS, in ThirdPartyComponents/CMakeLists.txt), each "stroika-<directory>/<version>", comma-separated - and
     each of those components' packages: built on another, it is built again.
