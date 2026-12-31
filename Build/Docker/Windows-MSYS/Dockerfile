@@ -98,7 +98,6 @@ RUN  \
     [Environment]::SetEnvironmentVariable('HOME', 'c:\msys64\home', [EnvironmentVariableTarget]::Machine);
 
 # Install a bunch of components - mostly that Stroika builds will find handy
-# xxd for 'resource' strategy (currently just in Tests - as of 2023-12-16) - weirdly in vim package
 # python is MSYS's own too - /usr/bin/python3, which Stroika's Python build scripts name in their #! line - not
 # mingw-w64-x86_64-python: a native Windows program, it cannot open the /c/... paths make runs them by.
 # Then check that each command the build needs is here - those Build/Scripts/CheckPrerequisiteTools checks, then make, git,
@@ -108,9 +107,9 @@ RUN  \
 # bash.exe broken.
 RUN \
     function msys() { C:\msys64\usr\bin\bash.exe @('-lc') + @Args; if ($LASTEXITCODE -ne 0) { throw ('msys failed, exit code ' + $LASTEXITCODE + ': ' + $Args) } } \
-    msys 'pacman --noconfirm -S base-devel git unzip p7zip doxygen pkg-config vim python'; \
+    msys 'pacman --noconfirm -S base-devel git unzip p7zip doxygen pkg-config python'; \
     msys 'pacman --noconfirm -Syuu'; \
-    msys 'for c in sed wget python3 tar patch tr pkg-config realpath xxd make git unzip 7z doxygen; do command -v $c > /dev/null || { echo not installed: $c; exit 1; }; done'
+    msys 'for c in sed wget python3 tar patch tr pkg-config realpath make git unzip 7z doxygen; do command -v $c > /dev/null || { echo not installed: $c; exit 1; }; done'
 
 # Conan, which builds third-party components (#1157): its own Windows build, a native conan.exe - not a pip install into
 # MSYS2's python, which would give CMake POSIX paths - on the Windows PATH, which bash here inherits (MSYS2_PATH_TYPE

@@ -31,8 +31,8 @@
  *  Embedded as BYTES rather than written as a C++ string literal because that notice carries a copyright sign: MSVC is
  *  passed no /utf-8, so a literal of it would be read as cp1252 and the notice mangled on Windows alone.
  *
- *      @todo   the xxd rule in this directory's Makefile, and the .embed it generates, go away for #embed once every
- *              compiler Stroika supports has it - the file, and everything said above, stay as they are.
+ *      @todo   the .embed file the build generates from the schema (StroikaEmbedFiles) goes away for #embed once every
+ *              compiler Stroika supports has it - the schema file, and everything said above, stay as they are.
  */
 // the embed too, not just the function: with no schema support this file has nothing to compile, and an unused array of 6K
 // would warn

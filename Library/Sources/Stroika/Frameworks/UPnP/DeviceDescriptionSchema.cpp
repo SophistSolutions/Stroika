@@ -30,8 +30,8 @@
  *  else's file, and a literal would be read as cp1252 by the MSVC builds, which are passed no /utf-8, the day one of
  *  them gains a character outside ASCII.
  *
- *      @todo   the xxd rule in this directory's Makefile, and the .embed it generates, go away for #embed once every
- *              compiler Stroika supports has it - the file, and everything said above, stay as they are.
+ *      @todo   the .embed file the build generates from the schema (StroikaEmbedFiles) goes away for #embed once every
+ *              compiler Stroika supports has it - the schema file, and everything said above, stay as they are.
  */
 // the embed too, not just the function: with no schema support this file has nothing to compile, and an unused array
 // of 11K would warn
