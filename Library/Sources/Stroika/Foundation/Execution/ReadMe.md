@@ -14,6 +14,7 @@ Execution pattern classes (external process runner, exception handling support, 
 - [CommandLine.h](CommandLine.h) - parse command lines
 - [Common.h](Common.h)
 - [ConditionVariable.h](ConditionVariable.h) - support use of std::condition_variable
+- [Console.h](Console.h) - the console window this program runs in: closing the one Windows opened just for it
 - [DLLSupport.h](DLLSupport.h)
 - [Exceptions.h](Exceptions.h)
 - [FeatureNotSupportedException.h](FeatureNotSupportedException.h)

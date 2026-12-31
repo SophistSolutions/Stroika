@@ -1,6 +1,7 @@
 target_sources (stroika-foundation PRIVATE
     Activity.cpp
     CommandLine.cpp
+    Console.cpp
     CPUAffinity.cpp
     DLLSupport.cpp
     Exceptions.cpp
