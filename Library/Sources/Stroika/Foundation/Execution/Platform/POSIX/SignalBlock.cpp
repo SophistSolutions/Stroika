@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include <cerrno>
+#include <ctime>
 #include <mutex>
 
 #include "Stroika/Foundation/Characters/Format.h"
@@ -55,4 +57,43 @@ ScopedBlockCurrentThreadSignal::~ScopedBlockCurrentThreadSignal ()
         DbgTrace ("ScopedBlockCurrentThreadSignal restoring signals"_f);
     }
     Verify (::pthread_sigmask (SIG_SETMASK, &fRestoreMask_, nullptr) == 0);
+}
+
+/*
+ ********************************************************************************
+ *********** Platform::POSIX::ScopedSuppressCurrentThreadSIGPIPE ****************
+ ********************************************************************************
+ */
+
+namespace {
+    bool IsSIGPIPEPending_ ()
+    {
+        sigset_t pending;
+        Verify (::sigpending (&pending) == 0);
+        return sigismember (&pending, SIGPIPE) == 1;
+    }
+}
+
+ScopedSuppressCurrentThreadSIGPIPE::ScopedSuppressCurrentThreadSIGPIPE ()
+    : fPendingBefore_{IsSIGPIPEPending_ ()}
+{
+}
+
+ScopedSuppressCurrentThreadSIGPIPE::~ScopedSuppressCurrentThreadSIGPIPE ()
+{
+    const int savedErrno = errno;
+    // Where SIGPIPE is ignored, the system may discard it at once, so that none is pending
+    if (not fPendingBefore_ and IsSIGPIPEPending_ ()) {
+        sigset_t sigpipe;
+        Verify (sigemptyset (&sigpipe) == 0);
+        Verify (sigaddset (&sigpipe, SIGPIPE) == 0);
+#if qStroika_Platform_MacOS
+        int taken;
+        (void)::sigwait (&sigpipe, &taken); // macOS has no sigtimedwait, as of 26.5
+#else
+        constexpr timespec kDontWait_{};
+        (void)::sigtimedwait (&sigpipe, nullptr, &kDontWait_);
+#endif
+    }
+    errno = savedErrno;
 }

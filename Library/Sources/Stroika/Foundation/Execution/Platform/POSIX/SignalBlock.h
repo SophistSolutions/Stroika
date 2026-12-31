@@ -43,6 +43,34 @@ namespace Stroika::Foundation::Execution::Platform::POSIX {
         sigset_t fRestoreMask_;
     };
 
+    /**
+     *  \brief For the lifetime of this object, this thread's writes to a closed pipe or connection raise no SIGPIPE: they just fail, with EPIPE
+     *
+     *  SIGPIPE's default action ends the program. This is for a write that no flag can keep from raising it, as MSG_NOSIGNAL does a
+     *  socket's send: one to a pipe, or one made inside a library. It changes nothing for other threads, as ignoring SIGPIPE would.
+     *
+     *  It blocks SIGPIPE in this thread, so one that a write raises stays pending, and the destructor discards it: once unblocked,
+     *  it would be delivered after all. One already pending when this object was made is not from these writes, and is left. The
+     *  destructor leaves errno as it was, so a write's can still be read after it.
+     *
+     *  \note   This relies on the SIGPIPE a write raises being sent to the thread that wrote, as POSIX requires. macOS (seen through
+     *          26.5) sends it to the process instead, where another thread may take it. So there, also keep the pipe or socket itself from
+     *          raising it: with F_SETNOSIGPIPE or SO_NOSIGPIPE.
+     */
+    class ScopedSuppressCurrentThreadSIGPIPE {
+    public:
+        ScopedSuppressCurrentThreadSIGPIPE ();
+        ScopedSuppressCurrentThreadSIGPIPE (const ScopedSuppressCurrentThreadSIGPIPE&) = delete;
+        ~ScopedSuppressCurrentThreadSIGPIPE ();
+
+    public:
+        nonvirtual ScopedSuppressCurrentThreadSIGPIPE& operator= (const ScopedSuppressCurrentThreadSIGPIPE&) = delete;
+
+    private:
+        ScopedBlockCurrentThreadSignal fBlock_{SIGPIPE};
+        bool                           fPendingBefore_;
+    };
+
 }
 
 /*

@@ -124,42 +124,12 @@ namespace {
 
     /*
      *  ::write () - but a write to a pipe whose reader has closed it fails with EPIPE, and raises no SIGPIPE, whose default action
-     *  would end this process. No flag reaches a pipe's write, as MSG_NOSIGNAL does a socket's send. So:
-     *      1.  SIGPIPE is blocked in this thread - the SIGPIPE a write raises is sent to the thread that wrote, so it stays pending
-     *          (as POSIX requires; macOS sends it to the process, so there the pipe raises none - @see where it is made)
-     *      2.  the write
-     *      3.  if it failed with EPIPE, its SIGPIPE is taken (sigwait) - once unblocked, it would be delivered after all
-     *  Step 3 has two guards. A SIGPIPE pending before the write is not the write's - one kind of signal does not queue, so the
-     *  write's merged into it - and is left for its owner. And with SIGPIPE ignored, the system may discard it at once, so none
-     *  is pending - where sigwait would wait forever (macOS has no sigtimedwait, which could time out).
-     *
-     *  sigemptyset and the like are macros on macOS: no ::
+     *  would end this process. No flag reaches a pipe's write, as MSG_NOSIGNAL does a socket's send.
      */
     ssize_t WriteRaisingNoSIGPIPE_ (int fd, const void* data, size_t size)
     {
-        auto sigpipePending = [] () {
-            sigset_t pending;
-            (void)::sigpending (&pending);
-            return sigismember (&pending, SIGPIPE) == 1;
-        };
-        ssize_t result;
-        int     writeErrno;
-        {
-            Execution::Platform::POSIX::ScopedBlockCurrentThreadSignal blockSIGPIPE{SIGPIPE}; // 1
-
-            bool pendingBefore = sigpipePending ();
-            result             = ::write (fd, data, size); // 2
-            writeErrno         = errno;
-            if (result < 0 and writeErrno == EPIPE and not pendingBefore and sigpipePending ()) { // 3, and its guards
-                sigset_t sigpipe;
-                (void)sigemptyset (&sigpipe);
-                (void)sigaddset (&sigpipe, SIGPIPE);
-                int taken;
-                (void)::sigwait (&sigpipe, &taken);
-            }
-        }
-        errno = writeErrno;
-        return result;
+        Execution::Platform::POSIX::ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+        return ::write (fd, data, size);
     }
 }
 #endif

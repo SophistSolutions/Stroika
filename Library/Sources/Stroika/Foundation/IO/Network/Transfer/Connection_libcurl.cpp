@@ -3,8 +3,6 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
-#include <csignal>
-
 #if qStroika_HasComponent_libcurl
 #include <curl/curl.h>
 #endif
@@ -24,6 +22,9 @@
 #include "Stroika/Foundation/Common/TemplateUtilities.h"
 #include "Stroika/Foundation/Debug/Trace.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#if qStroika_Platform_POSIX
+#include "Stroika/Foundation/Execution/Platform/POSIX/SignalBlock.h"
+#endif
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Headers.h"
 #include "Stroika/Foundation/IO/Network/HTTP/Methods.h"
@@ -70,6 +71,27 @@ namespace {
              */
             Verify (::curl_global_init (CURL_GLOBAL_SSL | CURL_GLOBAL_ACK_EINTR) == 0);
         });
+    }
+
+    /*
+     *  libcurl's functions that write to a connection, which its peer may have closed: these raise no SIGPIPE, whose default action
+     *  would end the program. libcurl keeps most of its writes from raising one, but not all (@see its CURLOPT_NOSIGNAL). For the
+     *  rest it would ignore SIGPIPE while it runs - in the whole process, which is not safe with several threads, so Rep_ sets
+     *  CURLOPT_NOSIGNAL, which turns that off. This suppresses it in just this thread.
+     */
+    CURLcode EasyPerform_ (CURL* curlHandle)
+    {
+#if qStroika_Platform_POSIX
+        Execution::Platform::POSIX::ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+#endif
+        return ::curl_easy_perform (curlHandle);
+    }
+    void EasyCleanup_ (CURL* curlHandle)
+    {
+#if qStroika_Platform_POSIX
+        Execution::Platform::POSIX::ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+#endif
+        ::curl_easy_cleanup (curlHandle); // it may tell the peer that the connection is closing (TLS's close_notify)
     }
 
 #if qStroika_HasComponent_OpenSSL
@@ -254,7 +276,7 @@ namespace {
         virtual ~Rep_ ()
         {
             if (fCurlHandle_ != nullptr) {
-                ::curl_easy_cleanup (fCurlHandle_);
+                EasyCleanup_ (fCurlHandle_);
             }
             if (fSavedHeaders_ != nullptr) {
                 ::curl_slist_free_all (fSavedHeaders_);
@@ -304,7 +326,7 @@ namespace {
         virtual void Close () override
         {
             if (fCurlHandle_ != nullptr) {
-                ::curl_easy_cleanup (fCurlHandle_);
+                EasyCleanup_ (fCurlHandle_);
                 fCurlHandle_ = nullptr;
             }
         }
@@ -414,7 +436,7 @@ namespace {
             fSavedHeaders_ = tmpH;
 
             // a callback that threw aborted the transfer itself, so its exception is the error - not whatever libcurl made of being aborted
-            CURLcode performResult = ::curl_easy_perform (fCurlHandle_);
+            CURLcode performResult = EasyPerform_ (fCurlHandle_);
             ThrowIfCapturedCallbackException_ ();
             if (fServerCertificateRefused_) [[unlikely]] {
                 // as libcurl reports a certificate it refuses itself
@@ -483,22 +505,8 @@ namespace {
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_VERBOSE, 1));
 #endif
 
-                /*
-                 *  We may want this to be optional? Or use ares, for resolution (may want that anyhow).
-                 *  But for now, this is most likely to avoid untoward interactions with other libraries (guess)
-                 *      --LGP 2015-11-12
-                 */
+                // libcurl leaves signals and their actions alone, as they belong to the whole process (for SIGPIPE, @see EasyPerform_)
                 ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_NOSIGNAL, 1));
-
-#if qStroika_Foundation_Debug_AssertionsChecked && qStroika_Platform_POSIX
-                {
-                    struct sigaction oldact;
-                    (void)::sigaction (SIGPIPE, NULL, &oldact);
-                    if (oldact.sa_handler == SIG_DFL) {
-                        DbgTrace ("Warning: no override of SIGPIPE. This is a risk factor with curl. Often just ignore"_f);
-                    }
-                }
-#endif
 
                 if (fOptions_.fMaxAutomaticRedirects == 0) {
                     ThrowIfError (::curl_easy_setopt (fCurlHandle_, CURLOPT_FOLLOWLOCATION, 0L));

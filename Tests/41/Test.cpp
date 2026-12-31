@@ -19,6 +19,9 @@
 #include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
+#if qStroika_Platform_POSIX
+#include "Stroika/Foundation/Execution/Platform/POSIX/SignalBlock.h"
+#endif
 #include "Stroika/Foundation/Execution/SignalHandlers.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
@@ -328,6 +331,63 @@ namespace {
         Verify (::waitpid (child, &status, 0) == child);
         EXPECT_TRUE (WIFEXITED (status) and WEXITSTATUS (status) == 42)
             << "wait status " << status << " (killed by signal " << (WIFSIGNALED (status) ? WTERMSIG (status) : 0) << ")";
+    }
+}
+#endif
+
+#if qStroika_Platform_POSIX and not qStroika_Platform_MacOS
+namespace {
+    // A write to a pipe whose reader has closed it raises SIGPIPE, whose default action would end this program. Not on macOS, which
+    // sends it to the process, not to the thread that wrote (@see ScopedSuppressCurrentThreadSIGPIPE).
+    GTEST_TEST (Foundation_Execution_Signals, ScopedSuppressCurrentThreadSIGPIPE_)
+    {
+        Debug::TraceContextBumper ctx{"ScopedSuppressCurrentThreadSIGPIPE_"};
+        using Execution::Platform::POSIX::ScopedBlockCurrentThreadSignal;
+        using Execution::Platform::POSIX::ScopedSuppressCurrentThreadSIGPIPE;
+        int fds[2];
+        ASSERT_EQ (::pipe (fds), 0);
+        [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { ::close (fds[1]); });
+        ::close (fds[0]);
+        auto writeToClosedPipe = [&] () {
+            errno = 0;
+            EXPECT_EQ (::write (fds[1], "x", 1), -1);
+            EXPECT_EQ (errno, EPIPE);
+        };
+        auto sigpipePending = [] () {
+            sigset_t pending;
+            Verify (::sigpending (&pending) == 0);
+            return sigismember (&pending, SIGPIPE) == 1;
+        };
+        {
+            ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+            writeToClosedPipe ();
+            EXPECT_TRUE (sigpipePending ()) << "or this test shows nothing";
+        }
+        EXPECT_EQ (errno, EPIPE) << "the write's errno was lost";
+        EXPECT_FALSE (sigpipePending ());
+        {
+            // one already pending is not the write's: it is left for whoever it is meant for
+            ScopedBlockCurrentThreadSignal blockSIGPIPE{SIGPIPE};
+            ASSERT_EQ (::pthread_kill (::pthread_self (), SIGPIPE), 0);
+            {
+                ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+                writeToClosedPipe ();
+            }
+            EXPECT_TRUE (sigpipePending ());
+            sigset_t sigpipe;
+            (void)sigemptyset (&sigpipe);
+            (void)sigaddset (&sigpipe, SIGPIPE);
+            int taken{};
+            EXPECT_EQ (::sigwait (&sigpipe, &taken), 0);
+        }
+        {
+            // where SIGPIPE is ignored, none is left pending to discard: that must not wait for one
+            Set<SignalHandler> saved = SignalHandlerRegistry::sThe.GetSignalHandlers (SIGPIPE);
+            SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, SignalHandlerRegistry::kIGNORED);
+            [[maybe_unused]] auto&& restore = Finally ([&] () noexcept { SignalHandlerRegistry::sThe.SetSignalHandlers (SIGPIPE, saved); });
+            ScopedSuppressCurrentThreadSIGPIPE noSIGPIPE;
+            writeToClosedPipe ();
+        }
     }
 }
 #endif
