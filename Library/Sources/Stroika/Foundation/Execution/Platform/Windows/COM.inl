@@ -28,9 +28,8 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
                 return; // harmless, already initialized
             case RPC_E_CHANGED_MODE: {
                 if (worksWithAnyCoInitFlag) {
-                    fNeedsShutdown_ = true;
                     DbgTrace ("RPC_E_CHANGED_MODE being ignored"_f);
-                    return; // harmless, already initialized and we don't care how
+                    return; // already initialized, and we don't care how - but not by this object, so it must not CoUninitialize ()
                 }
                 else {
                     ThrowIfErrorHRESULT (RPC_E_CHANGED_MODE);

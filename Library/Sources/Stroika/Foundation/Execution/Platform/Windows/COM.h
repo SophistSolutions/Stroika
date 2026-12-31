@@ -25,7 +25,12 @@ namespace Stroika::Foundation::Execution::Platform::Windows {
         /**
          *  Declare one of these objects to have the scope/lifetime for which you want COM initialized.
          *
-         *  if (worksWithAnyCoInitFlag) then ignore RPC_E_CHANGED_MODE, and allow any successful COM initialization
+         *  The constructor calls CoInitializeEx (), and the destructor - on the same thread - calls CoUninitialize () to match
+         *  it, only if it succeeded.
+         *
+         *  It fails with RPC_E_CHANGED_MODE where the thread has already initialized COM in the other mode. If
+         *  (worksWithAnyCoInitFlag) then that is ignored: the thread keeps its mode, and this object does nothing - so COM lasts
+         *  only as long as whoever initialized it keeps it so. Else the constructor throws.
          *
          *  \par Example Usage
          *      \code

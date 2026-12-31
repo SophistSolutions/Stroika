@@ -31,12 +31,18 @@
 #include "Stroika/Foundation/Execution/Module.h"
 #include "Stroika/Foundation/Execution/ModuleGetterSetter.h"
 #include "Stroika/Foundation/Execution/PIDLoop.h"
+#if qStroika_Platform_Windows
+#include "Stroika/Foundation/Execution/Platform/Windows/COM.h"
+#endif
 #include "Stroika/Foundation/Execution/ProcessRunner.h"
 #include "Stroika/Foundation/Execution/ProgressMonitor.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
+#if qStroika_Platform_Windows
+#include "Stroika/Foundation/IO/Network/SystemFirewall.h"
+#endif
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Time/DateTime.h"
 #include "Stroika/Foundation/Time/Duration.h"
@@ -1388,6 +1394,74 @@ namespace {
 #endif
     }
 }
+
+#if qStroika_Platform_Windows
+namespace {
+    /*
+     *  On a new thread which has initialized COM itself, in callersMode: do step, and check the thread still has the COM it
+     *  had. CoGetApartmentType () is checked too, as CoCreateInstance () succeeds on a thread which has not initialized COM,
+     *  while any other thread of the process is multithreaded.
+     */
+    void CheckStepLeavesCallersCOM_ (COINIT callersMode, const function<void ()>& step)
+    {
+        struct Apartment_ {
+            HRESULT          fResult{};
+            APTTYPE          fType{};
+            APTTYPEQUALIFIER fQualifier{};
+            bool             operator== (const Apartment_&) const = default;
+        };
+        auto currentApartment = [] () {
+            Apartment_ a;
+            a.fResult = ::CoGetApartmentType (&a.fType, &a.fQualifier);
+            return a;
+        };
+        HRESULT    initialized{};
+        HRESULT    created{};
+        Apartment_ before;
+        Apartment_ after;
+        std::thread{[&] () {
+            initialized = ::CoInitializeEx (nullptr, callersMode);
+            before      = currentApartment ();
+            step ();
+            after                      = currentApartment ();
+            IGlobalInterfaceTable* git = nullptr;
+            created = ::CoCreateInstance (CLSID_StdGlobalInterfaceTable, nullptr, CLSCTX_INPROC_SERVER, IID_IGlobalInterfaceTable,
+                                          reinterpret_cast<void**> (&git));
+            if (git != nullptr) {
+                git->Release ();
+            }
+            ::CoUninitialize ();
+        }}.join ();
+        EXPECT_EQ (initialized, S_OK);
+        EXPECT_EQ (before.fResult, S_OK);
+        EXPECT_TRUE (after == before) << "CoGetApartmentType: " << std::hex << after.fResult;
+        EXPECT_EQ (created, S_OK) << "CoCreateInstance: " << std::hex << created;
+    }
+
+    GTEST_TEST (Foundation_Execution_Other, COMInitializer_LeavesCallersCOM_)
+    {
+        Debug::TraceContextBumper ctx{"COMInitializer_LeavesCallersCOM_"};
+        using Execution::Platform::Windows::COMInitializer;
+        for (COINIT callersMode : {COINIT_MULTITHREADED, COINIT_APARTMENTTHREADED}) {
+            for (COINIT askedForMode : {COINIT_MULTITHREADED, COINIT_APARTMENTTHREADED}) {
+                SCOPED_TRACE (testing::Message () << "caller's mode " << callersMode << ", asked for " << askedForMode);
+                CheckStepLeavesCallersCOM_ (callersMode, [=] () { COMInitializer initCOMForScope{askedForMode}; });
+            }
+            // SystemFirewall::Manager uses a COMInitializer of its own
+            SCOPED_TRACE (testing::Message () << "caller's mode " << callersMode << ", SystemFirewall::Manager::Lookup");
+            CheckStepLeavesCallersCOM_ (callersMode, [] () {
+                try {
+                    (void)IO::Network::SystemFirewall::Manager{}.Lookup ("Stroika-no-such-rule"sv);
+                }
+                catch (...) {
+                    DbgTrace ("No firewall to look in here: {}"_f, current_exception ()); // what COM is left with is still checked
+                }
+            });
+        }
+    }
+}
+#endif
+
 #endif
 
 namespace {
