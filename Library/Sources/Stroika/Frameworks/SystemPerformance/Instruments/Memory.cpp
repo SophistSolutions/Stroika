@@ -177,8 +177,8 @@ namespace {
              *          We couuld read data and form a map so lookups faster. Or at least keep a list of items alreayd found and not
              *          look for them more, and stop when none left to look for (wont work if some like sreclaimable not found).
              */
-            static const filesystem::path                          kProcMemInfoFileName_{"/proc/meminfo"sv};
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{':', ' ', '\t'}};
+            static const filesystem::path kProcMemInfoFileName_{"/proc/meminfo"sv};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {':', ' ', '\t'}, .fMergeDelimiters = true}};
             // Note - /procfs files always unseekable
             optional<uint64_t> memTotal;
             optional<uint64_t> slabReclaimable;
@@ -250,7 +250,7 @@ namespace {
                 {
                     unsigned int nFound{};
                     // Note - /procfs files always unseekable
-                    DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
+                    DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
                     for (const Sequence<String>& line : reader.ReadMatrix (
                              IO::FileSystem::FileInputStream::New (kProcVMStatFileName_, IO::FileSystem::FileInputStream::eNotSeekable))) {
                         if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {

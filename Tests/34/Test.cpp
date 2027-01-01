@@ -647,7 +647,7 @@ namespace {
             stringstream tmp;
             tmp << "3,4" << endl;
             tmp << "4,5" << endl;
-            Iterable<Sequence<String>> s = Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp);
+            Iterable<Sequence<String>> s = Variant::CharacterDelimitedLines::Reader{}.ReadMatrix (tmp);
             EXPECT_TRUE (s.size () == 2);
             EXPECT_TRUE (s.Nth (1)[1] == "5");
         };
@@ -691,14 +691,14 @@ namespace {
                 String aaa = String{kCase1_spaceSep_.dataAsFile};
                 EXPECT_EQ (serialized.AsASCII (), kCase1_spaceSep_.dataAsFile);
                 stringstream tmp{kCase1_spaceSep_.dataAsFile};
-                EXPECT_EQ (kCase1_spaceSep_.data, (Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp)}));
+                EXPECT_EQ (kCase1_spaceSep_.data, (Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{}.ReadMatrix (tmp)}));
             }
             {
                 auto serialized =
                     Variant::CharacterDelimitedLines::Writer{WriterOptions{.fSpaceSeparate = false}}.WriteAsString (kCase2_noSpace_.data);
                 EXPECT_EQ (serialized.AsASCII (), kCase2_noSpace_.dataAsFile);
                 stringstream tmp{kCase2_noSpace_.dataAsFile};
-                EXPECT_EQ (kCase2_noSpace_.data, Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}}.ReadMatrix (tmp)});
+                EXPECT_EQ (kCase2_noSpace_.data, Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{}.ReadMatrix (tmp)});
             }
         };
 
@@ -706,16 +706,33 @@ namespace {
             // each kind of line ending, and none after the last line, from a stream that cannot seek; the tokens trimmed, or not
             const Memory::BLOB kData_ = Memory::BLOB{"a, b\r\n1,2\rx,y\nlast, one"sv};
             auto               read   = [&] (bool trimTokens) {
-                return Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}, trimTokens}.ReadMatrix (
+                return Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{.fTrimTokens = trimTokens}}.ReadMatrix (
                     BinaryToText::Reader::New (kData_.As<InputStream::Ptr<byte>> (), SeekableFlag::eNotSeekable))};
             };
             EXPECT_EQ (read (true), (Sequence<Sequence<String>>{{"a", "b"}, {"1", "2"}, {"x", "y"}, {"last", "one"}}));
             EXPECT_EQ (read (false), (Sequence<Sequence<String>>{{"a", " b\r\n"}, {"1", "2\r"}, {"x", "y\n"}, {"last", " one"}}));
         };
 
+        auto DoReadColumnDelimiters_ = [] () {
+            // any of the delimiters ends a column; merged, several in a row end just one
+            Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {':', ' ', '\t'}, .fMergeDelimiters = true}};
+            EXPECT_EQ ((Sequence<Sequence<String>>{reader.ReadMatrix (String{"cpu  12 7\neth0:\t 1,5\n"sv})}),
+                       (Sequence<Sequence<String>>{{"cpu", "12", "7"}, {"eth0", "1,5"}}));
+        };
+
+        auto DoEmptyColumns_ = [] () {
+            // an empty column is kept, wherever it is in the line: so what the Writer wrote reads back the same
+            const Sequence<Sequence<String>> kData_{{"3", "", "5"}, {"", "x", ""}, {"", "", ""}, {"y"}};
+            const String                     kText_ = Variant::CharacterDelimitedLines::Writer{}.WriteAsString (kData_);
+            EXPECT_EQ (kText_.Tokenize ({'\r', '\n'}), (Sequence<String>{"3,,5", ",x,", ",,", "y"}));
+            EXPECT_EQ ((Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{}.ReadMatrix (kText_)}), kData_);
+        };
+
         DoBasicReader1_ ();
         DoBasicWriterAndReader1_ ();
         DoReadLineEndings_ ();
+        DoEmptyColumns_ ();
+        DoReadColumnDelimiters_ ();
     }
 }
 

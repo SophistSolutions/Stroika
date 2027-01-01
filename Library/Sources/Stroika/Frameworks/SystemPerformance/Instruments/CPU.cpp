@@ -193,7 +193,7 @@ namespace {
         static POSIXSysTimeCaptureContext_ GetSysTimes_ ()
         {
             POSIXSysTimeCaptureContext_                            result{};
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
             static const filesystem::path                          kFileName_{"/proc/stat"sv};
             // Note - /procfs files always unseekable
             for (const Sequence<String>& line :

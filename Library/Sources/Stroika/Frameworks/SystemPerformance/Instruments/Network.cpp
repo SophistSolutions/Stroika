@@ -192,8 +192,8 @@ namespace {
         {
             RequireNotNull (interfaceResults);
             const auto systemInterfaces = SystemInterfacesMgr{}.GetAll (); // once, not a GetById - which reads them all - for each line
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{':', ' ', '\t'}};
-            static const filesystem::path                          kProcFileName_{"/proc/net/dev"};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {':', ' ', '\t'}, .fMergeDelimiters = true}};
+            static const filesystem::path kProcFileName_{"/proc/net/dev"};
             //static    const String kProcFileName_ { L"c:\\Sandbox\\VMSharedFolder\\proc-net-dev"sv };
             // Note - /procfs files always unseekable
             unsigned int nLine  = 0;
@@ -236,7 +236,7 @@ namespace {
         void Read_proc_net_snmp_ (IOStatistics* accumSummary)
         {
             RequireNotNull (accumSummary);
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
             static const filesystem::path                          kProcFileName_{"/proc/net/snmp"sv};
             // Note - /procfs files always unseekable
             bool                    firstTime = true;

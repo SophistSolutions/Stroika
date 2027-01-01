@@ -576,7 +576,7 @@ namespace {
         static Mapping<dev_t, PerfStats_> ReadProcFS_diskstats_ ()
         {
             Mapping<dev_t, PerfStats_>                             result;
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
             static const filesystem::path                          kProcMemInfoFileName_{"/proc/diskstats"sv};
             // Note - /procfs files always unseekable
             for (const Sequence<String>& line :

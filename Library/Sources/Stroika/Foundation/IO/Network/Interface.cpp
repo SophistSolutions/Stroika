@@ -367,7 +367,7 @@ namespace {
         Containers::Mapping<String, InternetAddress> result;
         try {
 #if qStroika_Platform_Linux
-            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{' ', '\t'}};
+            DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
             static const filesystem::path                          kFileName_{"/proc/net/route"};
             /*
              * EXAMPLE OUTPUT:

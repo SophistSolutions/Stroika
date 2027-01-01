@@ -17,8 +17,6 @@
  *  \file
  *
  *  \note Code-Status:  <a href="Code-Status.md#Beta">Beta</a>
- *
- * TODO:
  */
 
 namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
@@ -48,7 +46,7 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
      *...
      *      \code
      *          Bijection<InternetMediaType, FileSuffixType> results{};
-     *          for (Sequence<String> line : DataExchange::Variant::CharacterDelimitedLines::Reader{{':'}}.ReadMatrix (IO::FileSystem::FileInputStream::New ("/usr/share/mime/globs"sv))) {
+     *          for (Sequence<String> line : DataExchange::Variant::CharacterDelimitedLines::Reader{{.fColumnDelimiters = {':'}}}.ReadMatrix (IO::FileSystem::FileInputStream::New ("/usr/share/mime/globs"sv))) {
      *              if (line.length () == 2) {
      *                  String glob = line[1];
      *                  if (glob.StartsWith ('*')) {
@@ -67,17 +65,57 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
         class Rep_;
 
     public:
-        Reader (const Set<Character>& columnDelimiters, bool trimTokens = true);
+        /**
+         *  \brief How a line is split into columns. By default, at commas - as the Writer writes by default
+         */
+        struct Options {
+            /**
+             *  \brief Any one of these characters ends a column
+             *
+             *  \note Set fMergeDelimiters to suit them: nearly always true for spaces, and false for a comma.
+             */
+            Set<Character> fColumnDelimiters{','};
+
+            /**
+             *  \brief Treat several delimiters in a row as one
+             *
+             *  If false, there is an empty column between two delimiters: "a,,b" has three columns. Which is right depends on
+             *  fColumnDelimiters:
+             *      o   spaces: nearly always true, as there are often several of them, to line the columns up (e.g. Linux's /proc files)
+             *      o   a comma: false, as an empty column in a CSV file is written so
+             *      o   a tab: false for a file of tab-separated values, which may have empty columns; true where tabs only line the columns up
+             */
+            bool fMergeDelimiters{false};
+
+            /**
+             *  \brief Remove the whitespace around each column's text
+             *
+             *  If false, all of it is kept: in the last column, the end of the line too.
+             */
+            bool fTrimTokens{true};
+        };
+
+    public:
+        /**
+         *  \brief Construct a Reader with the specified options.
+         */
+#if qCompilerAndStdLib_default_member_initializer_needed_within_enclosing_class_Buggy
+        Reader (const Options& options);
+        Reader (); ///< \brief Same as Reader{Options{}}
+#else
+        Reader (const Options& options = {});
+#endif
+        [[deprecated ("Since Stroika v3.0d27 use Reader{Options} - with .fMergeDelimiters = true to split as this does")]] Reader (
+            const Set<Character>& columnDelimiters, bool trimTokens = true);
 
     public:
         /**
          *  Alternative reading API for this file type, which maybe helpful, to read as a series of lines.
          *
-         *  This reads all of 'in' before it returns, but splits each line only as an iteration reaches it: so a caller that stops
-         *  early does not pay for splitting the rest.
-         *
-         *  \note Each iteration over the result splits the lines again, and Nth () iterates too. A caller that uses the rows many times
-         *        can keep them split: Sequence<Sequence<String>>{reader.ReadMatrix (in)}.
+         *  \note Implementation note (not a promise - this may change): all the lines are read before this returns, but each is split only
+         *        as an iteration reaches it, and again by each iteration. So a caller that stops early does not pay for splitting the rest,
+         *        and one that goes through the rows many times may save time by copying them first:
+         *        Sequence<Sequence<String>>{reader.ReadMatrix (in)}.
          */
         nonvirtual Iterable<Sequence<String>> ReadMatrix (const Streams::InputStream::Ptr<byte>& in) const;
         nonvirtual Iterable<Sequence<String>> ReadMatrix (const Streams::InputStream::Ptr<Character>& in) const;
