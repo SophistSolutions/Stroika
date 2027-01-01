@@ -1688,7 +1688,7 @@ namespace {
                     d, dd, SSDP::Server::LocationFillingInHost (location),
                     SSDP::Server::BasicServer::Options{.fIPVersion = IPVersionSupport::eIPV4Only, .fInterfaces = serverInterfaces}};
                 if (heardEvent.WaitQuietly (10s) == Execution::WaitableEvent::WaitStatus::eTriggered) {
-                    Execution::Sleep (1s); // and the ones out of the other interfaces
+                    Execution::Sleep (250ms); // and the ones out of the other interfaces - all sent before the server's constructor returned
                     EXPECT_FALSE (listener.GetNetworkInterfaces ().empty ());
                     EXPECT_FALSE (server.GetNetworkInterfaces ().empty ());
                     EXPECT_TRUE (server.GetNetworkInterfaces ().All ([&] (const Interface& i) { return serverInterfaces (i); }));
@@ -1768,6 +1768,16 @@ namespace {
         });
     }
 
+    // a socket to send M-SEARCHes from, out of via - and for our own server to hear. A new one for each question asked: then what
+    // comes in on it answers that question, not one asked before - whose answers, each after a random wait, may still be coming
+    ConnectionlessSocket::Ptr NewSearchSocket_ (const Interface& via)
+    {
+        ConnectionlessSocket::Ptr s = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
+        s.SetMulticastLoopMode (true); // so our own server hears it
+        s.SetMulticastInterface (via);
+        return s;
+    }
+
     /*
      *  A BasicServer that stops says so: an ssdp:byebye for each of its advertisements, out of each interface it announced on -
      *  so control points drop the device at once, rather than when its max-age (30 minutes) runs out - and no ssdp:alive after
@@ -1808,6 +1818,13 @@ namespace {
         Execution::Synchronized<Containers::Sequence<SSDP::Advertisement>> heard; // Synchronized: the listener calls back on its own thread
         Execution::WaitableEvent                                           aliveHeard;
         Execution::WaitableEvent                                           byebyeHeard;
+        // two sets of each, heard: an ssdp:alive (or ssdp:byebye) for each of its 5 advertisements - waiting 5 seconds at most
+        auto waitForBothSets = [&] (bool alive) {
+            auto count = [&] () { return heard.load ().Where ([&] (const SSDP::Advertisement& a) { return a.fAlive == alive; }).size (); };
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 5s; count () < 2 * 5 and Time::GetTickCount () < giveUpAt;) {
+                Execution::Sleep (10ms);
+            }
+        };
         try {
             SSDP::Client::Listener listener{[&] (const SSDP::Advertisement& a) {
                                                 if (a.fUSN.Contains (deviceID)) { // any of its advertisements
@@ -1825,11 +1842,12 @@ namespace {
                                                               "seconds (this environment probably blocks multicast, or UDP 1900)");
                     return;
                 }
-                Execution::Sleep (1s); // and the rest of that round of ssdp:alive - its second set, 100 ms after the first
+                waitForBothSets (true);
             } // the server stops
             EXPECT_TRUE (byebyeHeard.WaitQuietly (10s) == Execution::WaitableEvent::WaitStatus::eTriggered)
                 << "no ssdp:byebye heard after the server stopped";
-            Execution::Sleep (1s); // for anything after it
+            waitForBothSets (false);
+            Execution::Sleep (250ms); // for anything after them
         }
         catch (...) {
             Stroika::Frameworks::Test::WarnTestIssue (
@@ -1888,6 +1906,7 @@ namespace {
         dd.fUDN          = "uuid:" + deviceID;
         Execution::Synchronized<Containers::Sequence<SSDP::Advertisement>> heard; // Synchronized: the listener calls back on its own thread
         Execution::WaitableEvent                                           aliveHeard;
+        size_t                                                             nInterfaces{};
         try {
             SSDP::Client::Listener listener{[&] (const SSDP::Advertisement& a) {
                                                 if (a.fUSN.Contains (deviceID)) { // any of its advertisements
@@ -1907,9 +1926,15 @@ namespace {
                                                               "10 seconds (this environment probably blocks multicast, or UDP 1900)");
                     return;
                 }
-                Execution::Sleep (1s); // the rest of its alive sets
+                nInterfaces = server.GetNetworkInterfaces ().size (); // its alive sets all went out before its constructor returned
             } // the server stops
-            Execution::Sleep (1s); // its byebye sets
+            // its alive and byebye sets - two of each, of its 3 advertisements, from each interface - waiting 3 seconds at most; then
+            // a moment more, as where two interfaces are on one network, some are heard twice, before others are heard at all
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 3s;
+                 heard.cget ()->size () < (2 + 2) * 3 * nInterfaces and Time::GetTickCount () < giveUpAt;) {
+                Execution::Sleep (10ms);
+            }
+            Execution::Sleep (500ms);
         }
         catch (...) {
             Stroika::Frameworks::Test::WarnTestIssue (
@@ -2001,23 +2026,34 @@ namespace {
             return {wasFound, wasHeard, wasCached};
         };
 
+        tuple<bool, bool, bool> withTTL3{false, false, false};
+        exception_ptr           threwWithTTL3;
         try {
-            if (foundAndHeard (SSDP::kDefaultMulticastTTL) != tuple{true, true, true}) {
-                Stroika::Frameworks::Test::WarnTestIssue ("SSDP_Loopback_MulticastTTL_ skipped - even with the default TTL, our own device "
-                                                          "was not found, heard and cached within "
-                                                          "10 seconds (this environment probably blocks multicast, or UDP 1900)");
+            withTTL3 = foundAndHeard (3);
+        }
+        catch (...) {
+            threwWithTTL3 = current_exception ();
+        }
+        if (withTTL3 != tuple{true, true, true}) {
+            // is that the TTL's doing? Only if the same works with the default one
+            try {
+                if (foundAndHeard (SSDP::kDefaultMulticastTTL) != tuple{true, true, true}) {
+                    Stroika::Frameworks::Test::WarnTestIssue (
+                        "SSDP_Loopback_MulticastTTL_ skipped - even with the default TTL, our own device "
+                        "was not found, heard and cached within "
+                        "10 seconds (this environment probably blocks multicast, or UDP 1900)");
+                    return;
+                }
+            }
+            catch (...) {
+                Stroika::Frameworks::Test::WarnTestIssue (
+                    "SSDP_Loopback_MulticastTTL_ skipped - could not run an SSDP server, listener, search and cache here: {}"_f(current_exception ())
+                        .AsNarrowSDKString ()
+                        .c_str ());
                 return;
             }
         }
-        catch (...) {
-            Stroika::Frameworks::Test::WarnTestIssue (
-                "SSDP_Loopback_MulticastTTL_ skipped - could not run an SSDP server, listener, search and cache here: {}"_f(current_exception ())
-                    .AsNarrowSDKString ()
-                    .c_str ());
-            return;
-        }
-        tuple<bool, bool, bool> withTTL3{false, false, false};
-        EXPECT_NO_THROW (withTTL3 = foundAndHeard (3));
+        EXPECT_TRUE (threwWithTTL3 == nullptr) << "with TTL 3, threw: " << Characters::ToString (threwWithTTL3).AsNarrowSDKString ();
         EXPECT_TRUE (get<0> (withTTL3)) << "not found by our own search, its M-SEARCH sent with TTL 3";
         EXPECT_TRUE (get<1> (withTTL3)) << "not heard by our own listener, its NOTIFYs sent with TTL 3";
         EXPECT_TRUE (get<2> (withTTL3)) << "not cached by our own CachingListener, its M-SEARCHes sent with TTL 3";
@@ -2702,7 +2738,9 @@ namespace {
             optional<SSDP::Server::BasicServer> server;
             server.emplace (d, dd, SSDP::Server::LocationFillingInHost (location),
                             SSDP::Server::BasicServer::Options{.fIPVersion = IPVersionSupport::eIPV4Only});
-            Execution::Sleep (1s); // the NOTIFYs it starts with are done: what the CachingListener has, its search found
+            // the NOTIFYs it starts with went out before its constructor returned: what the CachingListener has, its search found (the
+            // wait is for copies of them that a network relays - an access point, from one of this machine's interfaces to another)
+            Execution::Sleep (300ms);
             CachingListener cache{[&] (const SSDP::Advertisement& a) {
                                       if (a.fUSN.Contains (deviceID)) {
                                           told.rwget ()->Append (a);
@@ -2715,9 +2753,23 @@ namespace {
                                                           "seconds (this environment probably blocks multicast, or UDP 1900)");
                 return;
             }
-            Execution::Sleep (3s); // more answers (to its second M-SEARCH, 2 seconds in): those still waiting as the server stops are dropped
-                                   // - its responder stops before its ssdp:byebyes - so no answer crosses them
-            server.reset ();       // it stops: an ssdp:byebye for each advertisement
+            // another answer (to its second M-SEARCH, 2 seconds in) - which the cache shows as heard again - waiting 3 seconds at most
+            auto lastHeard = [&] () {
+                optional<Time::TimePointSeconds> result;
+                for (const SSDP::Advertisement& a : cache.GetAdvertisements ()) {
+                    if (a.fUSN.Contains (deviceID) and a.fReceivedAt) {
+                        result = max (result.value_or (*a.fReceivedAt), *a.fReceivedAt);
+                    }
+                }
+                return result;
+            };
+            const optional<Time::TimePointSeconds> firstHeard = lastHeard ();
+            for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 3s; lastHeard () == firstHeard and Time::GetTickCount () < giveUpAt;) {
+                Execution::Sleep (50ms);
+            }
+            // it stops: an ssdp:byebye for each advertisement. Answers still waiting then are dropped - its responder stops before its
+            // ssdp:byebyes - so no answer crosses them
+            server.reset ();
             EXPECT_TRUE (waitUntil ([&] () { return usnsTold (false).ContainsAll (usns); }));
             Execution::Sleep (500ms); // for anything after it
             EXPECT_FALSE (cache.GetAdvertisements ().Any ([&] (const SSDP::Advertisement& a) { return a.fUSN.Contains (deviceID); }));
@@ -2895,19 +2947,17 @@ namespace {
         try {
             SSDP::Server::BasicServer server{d, dd, SSDP::Server::LocationFillingInHost (location),
                                              SSDP::Server::BasicServer::Options{.fIPVersion = IPVersionSupport::eIPV4Only}};
-            ConnectionlessSocket::Ptr asker = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-            asker.SetMulticastLoopMode (true); // so our own server hears it
-            asker.SetMulticastInterface (*via);
-            auto search = [&] (const String& searchTarget, optional<unsigned int> mx) {
+            auto search = [] (const ConnectionlessSocket::Ptr& asker, const String& searchTarget, optional<unsigned int> mx) {
                 String request = "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nST: {}\r\n{}\r\n"_f(
                     searchTarget, mx ? "MX: {}\r\n"_f(*mx) : String{});
                 string utf8 = request.AsUTF8<string> ();
                 asker.SendTo (as_bytes (span{utf8}), SSDP::V4::kSocketAddress);
             };
-            // when each answer from our device came, until until - or until enough have. Every device on the network answers
+            // when each answer from our device came to asker, until until - or until enough have. Every device on the network answers
             // ssdp:all: theirs are skipped unparsed, as parsing each is slow in some builds, and ours would wait behind them
             const string deviceIDText = deviceID.AsASCII ();
-            auto         answersUntil = [&] (Time::TimePointSeconds until, size_t enough = numeric_limits<size_t>::max ()) {
+            auto         answersUntil = [&] (const ConnectionlessSocket::Ptr& asker, Time::TimePointSeconds until,
+                                             size_t enough = numeric_limits<size_t>::max ()) {
                 Containers::Sequence<Time::TimePointSeconds> result;
                 while (result.size () < enough and not Execution::WaitForIOReady<ConnectionlessSocket::Ptr>{asker}.WaitQuietlyUntil (until).empty ()) {
                     std::byte           buf[8 * 1024];
@@ -2925,12 +2975,12 @@ namespace {
                 }
                 return result;
             };
-            // until the server hears us (it joins the multicast group on its own thread): search till it answers - then let the
-            // rest of those answers come
-            bool answered = false;
+            // until the server hears us (it joins the multicast group on its own thread): search till it answers
+            const ConnectionlessSocket::Ptr firstAsker = NewSearchSocket_ (*via);
+            bool                            answered   = false;
             for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not answered and Time::GetTickCount () < giveUpAt;) {
-                search (deviceType, 1);
-                answered = not answersUntil (Time::GetTickCount () + 1.5s, 1).empty ();
+                search (firstAsker, deviceType, 1);
+                answered = not answersUntil (firstAsker, Time::GetTickCount () + 0.5s, 1).empty ();
             }
             if (not answered) {
                 Stroika::Frameworks::Test::WarnTestIssue (
@@ -2938,13 +2988,16 @@ namespace {
                     "seconds (this environment probably blocks multicast, or UDP 1900)");
                 return;
             }
-            (void)answersUntil (Time::GetTickCount () + 1.5s);
+            // no MX: ignored - so nothing comes to noMXAsker, in all the time the answers to the searches below take
+            const ConnectionlessSocket::Ptr noMXAsker = NewSearchSocket_ (*via);
+            search (noMXAsker, deviceType, nullopt);
             // MX 1: each answer - one for each of its advertisements (3), searched for ssdp:all - after a random wait of up to a second
-            const Time::TimePointSeconds sentAt = Time::GetTickCount ();
+            const ConnectionlessSocket::Ptr asker  = NewSearchSocket_ (*via);
+            const Time::TimePointSeconds    sentAt = Time::GetTickCount ();
             for (int i = 0; i < 3; ++i) {
-                search (SSDP::kTarget_SSDPAll, 1);
+                search (asker, SSDP::kTarget_SSDPAll, 1);
             }
-            Containers::Sequence<Time::TimePointSeconds> came = answersUntil (sentAt + 3s); // all of them, before asking anything else
+            Containers::Sequence<Time::TimePointSeconds> came = answersUntil (asker, sentAt + 3s);
             EXPECT_GE (came.size (), 3u * 3u); // (more if the OS hands the server a search more than once)
             if (came.empty ()) {
                 return;
@@ -2954,9 +3007,7 @@ namespace {
             EXPECT_GE ((came.MaxValue () - came.MinValue ()).count (), 0.1) << "all at once";
             EXPECT_LE ((came.MaxValue () - sentAt).count (), 2.5)
                 << "longer than the MX (1 second) after, even allowing for slow processing";
-            // no MX: ignored - asked once those answers are all in, so the server is known to hear us
-            search (deviceType, nullopt);
-            EXPECT_TRUE (answersUntil (Time::GetTickCount () + 1.5s).empty ()) << "answered a multicast M-SEARCH with no MX";
+            EXPECT_TRUE (answersUntil (noMXAsker, Time::GetTickCount ()).empty ()) << "answered a multicast M-SEARCH with no MX";
         }
         catch (...) {
             Stroika::Frameworks::Test::WarnTestIssue ("SSDP_Loopback_SearchAnswerWaits_ skipped - could not run an SSDP server here: {}"_f(current_exception ())
@@ -3002,17 +3053,20 @@ namespace {
         try {
             const SSDP::Server::BasicServer::Options serverOptions{.fIPVersion = IPVersionSupport::eIPV4Only};
             optional<SSDP::Server::BasicServer>      server{in_place, d, dd, SSDP::Server::LocationFillingInHost (location), serverOptions};
-            ConnectionlessSocket::Ptr                asker = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-            asker.SetMulticastLoopMode (true); // so our own server hears it
-            asker.SetMulticastInterface (*via);
-            auto search = [&] (const SocketAddress& to, const String& host, optional<unsigned int> mx) {
+            // each question's socket, kept open to the end: an answer sent to a closed one can come back to the server as an error
+            Containers::Sequence<ConnectionlessSocket::Ptr> askers;
+            auto                                            newAsker = [&] () {
+                askers += NewSearchSocket_ (*via);
+                return *askers.Last ();
+            };
+            auto search = [&] (const ConnectionlessSocket::Ptr& asker, const SocketAddress& to, const String& host, optional<unsigned int> mx) {
                 String request = "M-SEARCH * HTTP/1.1\r\nHOST: {}\r\nMAN: \"ssdp:discover\"\r\nST: {}\r\n{}\r\n"_f(
                     host, deviceType, mx ? "MX: {}\r\n"_f(*mx) : String{});
                 string utf8 = request.AsUTF8<string> ();
                 asker.SendTo (as_bytes (span{utf8}), to);
             };
-            // our device's first answer, by until - its LOCATION
-            auto answerBy = [&] (Time::TimePointSeconds until) -> optional<URI> {
+            // our device's first answer to asker, by until - its LOCATION
+            auto answerBy = [&] (const ConnectionlessSocket::Ptr& asker, Time::TimePointSeconds until) -> optional<URI> {
                 while (not Execution::WaitForIOReady<ConnectionlessSocket::Ptr>{asker}.WaitQuietlyUntil (until).empty ()) {
                     std::byte           buf[8 * 1024];
                     SocketAddress       from;
@@ -3025,18 +3079,13 @@ namespace {
                 }
                 return nullopt;
             };
-            // until the server hears us (it joins the multicast group on its own thread) - a multicast search, answered - then the
-            // rest of those answers
+            // until the server hears us (it joins the multicast group on its own thread) - a multicast search, answered
             auto heard = [&] () {
-                bool answered = false;
+                const ConnectionlessSocket::Ptr asker    = newAsker ();
+                bool                            answered = false;
                 for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not answered and Time::GetTickCount () < giveUpAt;) {
-                    search (SSDP::V4::kSocketAddress, "239.255.255.250:1900"sv, 1);
-                    answered = answerBy (Time::GetTickCount () + 1.5s).has_value ();
-                }
-                if (answered) {
-                    Execution::Sleep (1.5s);
-                    while (answerBy (Time::GetTickCount () + 0.1s)) {
-                    }
+                    search (asker, SSDP::V4::kSocketAddress, "239.255.255.250:1900"sv, 1);
+                    answered = answerBy (asker, Time::GetTickCount () + 0.5s).has_value ();
                 }
                 return answered;
             };
@@ -3047,8 +3096,12 @@ namespace {
             }
             // unicast, its HOST saying so: answered, with the address it was sent to
             const SocketAddress toOurs{ours, SSDP::V4::kSocketAddress.GetPort ()};
-            search (toOurs, "{}:1900"_f(ours), nullopt);
-            optional<URI> answer = answerBy (Time::GetTickCount () + 1.5s);
+            auto                askUnicast = [&] (const String& host) {
+                const ConnectionlessSocket::Ptr asker = newAsker ();
+                search (asker, toOurs, host, nullopt);
+                return answerBy (asker, Time::GetTickCount () + 1.5s);
+            };
+            optional<URI> answer = askUnicast ("{}:1900"_f(ours));
             if (not answer) {
                 // a datagram sent to one address and port goes to just one of the sockets bound there - so to another SSDP stack's,
                 // where one holds port 1900 too (Windows' SSDP Discovery service, say)
@@ -3060,17 +3113,10 @@ namespace {
                 return;
             }
             EXPECT_EQ (answer->GetAuthority ()->GetHost ()->AsInternetAddress (), ours);
-            Execution::Sleep (0.5s);
-            while (answerBy (Time::GetTickCount () + 0.1s)) {
-            }
             // unicast, though its HOST names the multicast group: answered all the same
-            search (toOurs, "239.255.255.250:1900"sv, nullopt);
-            answer = answerBy (Time::GetTickCount () + 1.5s);
+            answer = askUnicast ("239.255.255.250:1900"sv);
             ASSERT_TRUE (answer.has_value ()) << "no answer to a unicast M-SEARCH whose HOST names the multicast group";
             EXPECT_EQ (answer->GetAuthority ()->GetHost ()->AsInternetAddress (), ours);
-            Execution::Sleep (0.5s);
-            while (answerBy (Time::GetTickCount () + 0.1s)) {
-            }
 #if qStroika_Platform_Linux or qStroika_Platform_MacOS
             // with a Listener beside the server - made after it (Linux sends a unicast datagram to the last socket bound there), then
             // before one (macOS, to the first). Here a Listener binds the group's own address, so is never sent one; not on Windows,
@@ -3079,14 +3125,7 @@ namespace {
             // unanswered beside a Listener is the Listener's doing only if, the Listener gone, the same search is answered - else
             // something else on this machine took it, an SSDP program started since: a test issue, not a failure
             auto answeredBeside = [&] (optional<Listener>& listener, const char* made) {
-                auto answered = [&] () {
-                    search (toOurs, "{}:1900"_f(ours), nullopt);
-                    bool r = answerBy (Time::GetTickCount () + 1.5s).has_value ();
-                    Execution::Sleep (0.5s);
-                    while (answerBy (Time::GetTickCount () + 0.1s)) {
-                    }
-                    return r;
-                };
+                auto answered = [&] () { return askUnicast ("{}:1900"_f(ours)).has_value (); };
                 if (not answered ()) {
                     listener.reset ();
                     if (answered ()) {
@@ -3155,16 +3194,14 @@ namespace {
         try {
             SSDP::Server::BasicServer server{d, dd, SSDP::Server::LocationFillingInHost (location),
                                              SSDP::Server::BasicServer::Options{.fIPVersion = IPVersionSupport::eIPV4Only}};
-            ConnectionlessSocket::Ptr asker = ConnectionlessSocket::New (SocketAddress::INET, Socket::DGRAM);
-            asker.SetMulticastLoopMode (true); // so our own server hears it
-            asker.SetMulticastInterface (*via);
-            auto search = [&] (const String& searchTarget) {
+            auto                      search = [] (const ConnectionlessSocket::Ptr& asker, const String& searchTarget) {
                 string request =
                     "M-SEARCH * HTTP/1.1\r\nHOST: 239.255.255.250:1900\r\nMAN: \"ssdp:discover\"\r\nST: {}\r\nMX: 1\r\n\r\n"_f(searchTarget).AsUTF8<string> ();
                 asker.SendTo (as_bytes (span{request}), SSDP::V4::kSocketAddress);
             };
-            // the answers from our device until until - or until enough have come
-            auto answersUntil = [&] (Time::TimePointSeconds until, size_t enough = numeric_limits<size_t>::max ()) {
+            // the answers from our device to asker until until - or until enough have come
+            auto answersUntil = [&] (const ConnectionlessSocket::Ptr& asker, Time::TimePointSeconds until,
+                                     size_t enough = numeric_limits<size_t>::max ()) {
                 Containers::Sequence<SSDP::Advertisement> result;
                 while (result.size () < enough and not Execution::WaitForIOReady<ConnectionlessSocket::Ptr>{asker}.WaitQuietlyUntil (until).empty ()) {
                     std::byte           buf[8 * 1024];
@@ -3179,10 +3216,11 @@ namespace {
                 return result;
             };
             // until the server hears us (it joins the multicast group on its own thread): search for its own device type till it answers
-            bool answered = false;
+            const ConnectionlessSocket::Ptr firstAsker = NewSearchSocket_ (*via);
+            bool                            answered   = false;
             for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not answered and Time::GetTickCount () < giveUpAt;) {
-                search (deviceType (2));
-                answered = not answersUntil (Time::GetTickCount () + 1.5s, 1).empty ();
+                search (firstAsker, deviceType (2));
+                answered = not answersUntil (firstAsker, Time::GetTickCount () + 0.5s, 1).empty ();
             }
             if (not answered) {
                 Stroika::Frameworks::Test::WarnTestIssue (
@@ -3191,10 +3229,11 @@ namespace {
                 return;
             }
             // an older version of each type, and a newer one of the device's than it has - MX 1, so all answered within a second
+            const ConnectionlessSocket::Ptr asker = NewSearchSocket_ (*via);
             for (const String& t : {deviceType (1), serviceType (2), deviceType (3)}) {
-                search (t);
+                search (asker, t);
             }
-            Containers::Sequence<SSDP::Advertisement> came = answersUntil (Time::GetTickCount () + 2.5s); // (allowing for slow processing)
+            Containers::Sequence<SSDP::Advertisement> came = answersUntil (asker, Time::GetTickCount () + 2.5s); // (allowing for slow processing)
             for (const SSDP::Advertisement& a : came) {
                 DbgTrace ("answer: {}"_f, a);
                 EXPECT_EQ (a.fUSN, "uuid:{}::{}"_f(deviceID, a.fTarget)) << "its USN names the type at the version its ST does";
@@ -3405,7 +3444,8 @@ namespace {
         };
         Execution::Synchronized<Containers::Sequence<Event_>> heard;
         auto                                                  heardSize = [&] () { return heard.cget ()->size (); };
-        auto                                                  waitUntil = [] (const function<bool ()>& done) {
+        auto heardWithSID = [&] (const String& sid) { return heard.load ().Where ([&] (const Event_& e) { return e.fSID == sid; }).size (); };
+        auto waitUntil = [] (const function<bool ()>& done) {
             for (Time::TimePointSeconds giveUpAt = Time::GetTickCount () + 10s; not done () and Time::GetTickCount () < giveUpAt;) {
                 Execution::Sleep (50ms);
             }
@@ -3458,20 +3498,22 @@ namespace {
         EXPECT_EQ (GENARequest_ ("SUBSCRIBE"sv, {{"SID"sv, "uuid:no-such-subscription"sv}}).GetStatus (), HTTP::StatusCodes::kPreconditionFailed);
         EXPECT_EQ (GENARequest_ ("SUBSCRIBE"sv, {{"CALLBACK"sv, kCallback}, {"NT"sv, "upnp:other"sv}}).GetStatus (), HTTP::StatusCodes::kPreconditionFailed);
         EXPECT_EQ (GENARequest_ ("SUBSCRIBE"sv, {{"NT"sv, "upnp:event"sv}}).GetStatus (), HTTP::StatusCodes::kPreconditionFailed);
-        // unsubscribed: no more events
+        // unsubscribed: no more events (@see below: by the end of the test, one would have come)
         EXPECT_TRUE (GENARequest_ ("UNSUBSCRIBE"sv, {{"SID"sv, sid}}).GetSucceeded ());
         EXPECT_EQ (GENARequest_ ("UNSUBSCRIBE"sv, {{"SID"sv, sid}}).GetStatus (), HTTP::StatusCodes::kPreconditionFailed);
         events.Notify ({{"Status"sv, "0"sv}});
-        Execution::Sleep (1s);
-        EXPECT_EQ (heardSize (), 2u) << "an event after UNSUBSCRIBE";
         // a TIMEOUT run out, unrenewed: no more events either
         r = GENARequest_ ("SUBSCRIBE"sv, {{"CALLBACK"sv, kCallback}, {"NT"sv, "upnp:event"sv}, {"TIMEOUT"sv, "Second-1"sv}});
         EXPECT_EQ (GENAHeader_ (r, "TIMEOUT"sv), "Second-1"sv);
-        EXPECT_TRUE (waitUntil ([&] () { return heardSize () >= 3; })) << "no first event";
+        const String sid2 = GENAHeader_ (r, "SID"sv);
+        EXPECT_NE (sid2, sid);
+        EXPECT_TRUE (waitUntil ([&] () { return heardWithSID (sid2) >= 1; })) << "no first event";
         Execution::Sleep (1.5s);
         events.Notify ({{"Status"sv, "1"sv}});
         Execution::Sleep (1s);
-        EXPECT_EQ (heardSize (), 3u) << "an event after its TIMEOUT";
+        EXPECT_EQ (heardWithSID (sid2), 1u) << "an event after its TIMEOUT";
+        EXPECT_EQ (heardWithSID (sid), 2u) << "an event after UNSUBSCRIBE";
+        EXPECT_EQ (heardSize (), 3u);
     }
 
 #if qStroika_Foundation_DataExchange_XML_SupportDOM
