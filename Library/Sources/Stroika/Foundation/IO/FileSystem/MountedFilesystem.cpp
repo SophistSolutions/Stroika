@@ -119,7 +119,8 @@ namespace {
          *       ...
          */
         KeyedCollection<MountedFilesystemType, filesystem::path> results{[] (const MountedFilesystemType& e) { return e.fMountedOn; }};
-        DataExchange::Variant::CharacterDelimitedLines::Reader   reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
+        DataExchange::Variant::CharacterDelimitedLines::Reader   reader{
+            {.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true, .fQuoteCharacter = nullopt}};
         for (Sequence<String> line : reader.ReadMatrix (readStream)) {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("in IO::FileSystem::{{}}::ReadMountInfo_MTabLikeFile_ linesize={}, line[0]={}"_f, line.size (),

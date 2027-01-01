@@ -3,6 +3,8 @@
  */
 #include "Stroika/Foundation/StroikaPreComp.h"
 
+#include "Stroika/Foundation/DataExchange/BadFormatException.h"
+#include "Stroika/Foundation/Execution/Throw.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/TextToBinary.h"
 
@@ -33,6 +35,7 @@ public:
     Rep_ (const Options& options)
         : fOptions_{options}
     {
+        Require (options.fQuoteCharacter != options.fSeparator);
     }
     virtual optional<filesystem::path> GetDefaultFileSuffix () const override
     {
@@ -67,7 +70,7 @@ public:
 #endif
         StringBuilder sb;
         for (Iterator<String> i = line.begin (); i != line.end (); ++i) {
-            sb << *i;
+            sb << QuoteIfNeeded_ (*i);
             if (i + 1 != line.end ()) {
                 sb << fOptions_.fSeparator;
                 if (fOptions_.fSpaceSeparate) {
@@ -76,6 +79,24 @@ public:
             }
         }
         out.WriteLn (sb);
+    }
+
+private:
+    nonvirtual String QuoteIfNeeded_ (const String& column) const
+    {
+        const optional<Character> quote = fOptions_.fQuoteCharacter;
+        bool endsColumn                 = column.Any ([&] (Character c) { return c == fOptions_.fSeparator or c == '\r' or c == '\n'; });
+        if (not quote) {
+            if (endsColumn) {
+                Execution::Throw (BadFormatException{"A column with a separator or a line break in it can only be written quoted"sv});
+            }
+            return column;
+        }
+        if (endsColumn or column.Contains (*quote) or column != column.Trim ()) {
+            const String q{*quote};
+            return q + column.ReplaceAll (q, q + q) + q;
+        }
+        return column;
     }
 
 private:

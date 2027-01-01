@@ -728,10 +728,103 @@ namespace {
             EXPECT_EQ ((Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{}.ReadMatrix (kText_)}), kData_);
         };
 
+        auto DoQuotedColumns_ = [] () {
+            using Variant::CharacterDelimitedLines::Reader;
+            using Variant::CharacterDelimitedLines::Writer;
+            auto read = [] (const String& s, const Reader::Options& options = {}) {
+                return Sequence<Sequence<String>>{Reader{options}.ReadMatrix (s)};
+            };
+            {
+                // what would not read back as written is quoted - and only that
+                const Sequence<Sequence<String>> kData_{
+                    {"Smith, John", "5"}, {"say \"hi\"", "two\nlines", "and\r\n\r\nmore"}, {" x ", "", "\""}, {"plain text", "1.5"}};
+                EXPECT_EQ (Writer{}.WriteAsString (Sequence<Sequence<String>>{kData_[0]}).Trim (), "\"Smith, John\",5"sv);
+                EXPECT_EQ (Writer{}.WriteAsString (Sequence<Sequence<String>>{kData_[3]}).Trim (), "plain text,1.5"sv);
+                EXPECT_EQ (read (Writer{}.WriteAsString (kData_)), kData_);
+                EXPECT_EQ (read (Writer{Writer::Options{.fSpaceSeparate = true}}.WriteAsString (kData_)), kData_);
+                EXPECT_EQ (read (Writer{Writer::Options{.fSeparator = ';', .fQuoteCharacter = '\''}}.WriteAsString (kData_),
+                                 {.fColumnDelimiters = {';'}, .fQuoteCharacter = '\''}),
+                           kData_);
+            }
+            // as others write it: whitespace around the quotes, a quote inside other text, and no line break at the end
+            EXPECT_EQ (read ("a, \"b, c\" ,d\n5\" pipe,\"\",\" e \""sv), (Sequence<Sequence<String>>{{"a", "b, c", "d"}, {"5\" pipe", "", " e "}}));
+            EXPECT_EQ (read ("\"a b\"  c\n"sv, {.fColumnDelimiters = {' '}, .fMergeDelimiters = true}), (Sequence<Sequence<String>>{{"a b", "c"}}));
+            EXPECT_THROW (read ("a,b\n\"c,d\ne,f\n"sv), BadFormatException); // never closed
+            EXPECT_THROW (read ("\"a\"b,c\n"sv), BadFormatException);        // text after the closing quote
+            // with no quote character, a quote is just text - and a column that needs quoting cannot be written
+            EXPECT_EQ (read ("\"a,b\"\n"sv, {.fQuoteCharacter = nullopt}), (Sequence<Sequence<String>>{{"\"a", "b\""}}));
+            const Writer kNoQuotes_{Writer::Options{.fQuoteCharacter = nullopt}};
+            EXPECT_EQ (kNoQuotes_.WriteAsString (Sequence<Sequence<String>>{{"\"a", "b"}}).Trim (), "\"a,b"sv);
+            EXPECT_THROW ((void)kNoQuotes_.WriteAsString (Sequence<Sequence<String>>{{"a,b"}}), BadFormatException);
+            EXPECT_THROW ((void)kNoQuotes_.WriteAsString (Sequence<Sequence<String>>{{"a\nb"}}), BadFormatException);
+            // text without a quote reads the same, whether or not a column may be quoted
+            for (const String& s : {String{"a b  c \n\n d\t, ,e,,\n,\n   \nlast "sv}, String{" a,b \r\n,, c\rx"sv}, String{"\n"sv}, String{}}) {
+                for (const Set<Character>& delimiters : {Set<Character>{','}, Set<Character>{' ', '\t'}, Set<Character>{',', ' '}}) {
+                    for (bool merge : {false, true}) {
+                        for (bool trim : {false, true}) {
+                            const Reader::Options o{.fColumnDelimiters = delimiters, .fMergeDelimiters = merge, .fTrimTokens = trim};
+                            Reader::Options       noQuotes{o};
+                            noQuotes.fQuoteCharacter = nullopt;
+                            EXPECT_EQ (read (s, o), read (s, noQuotes)) << Characters::ToString (s).AsNarrowSDKString () << merge << trim;
+                        }
+                    }
+                }
+            }
+        };
+
+        auto DoMultiPass_ = [] () {
+            using Variant::CharacterDelimitedLines::Reader;
+            using Traversal::Iterable;
+            using Traversal::Iterator;
+            const String                     kText_ = "a,b\n\"c\nd\",e\nf\n"sv;
+            const Sequence<Sequence<String>> kRows_{{"a", "b"}, {"c\nd", "e"}, {"f"}};
+            {
+                // by default the rows can be iterated any number of times, also after the Reader is gone
+                Iterable<Sequence<String>> rows = Reader{}.ReadMatrix (kText_);
+                for (int i = 0; i < 3; ++i) {
+                    EXPECT_EQ (rows.size (), 3u);
+                    EXPECT_EQ (Sequence<Sequence<String>>{rows}, kRows_);
+                }
+            }
+            auto readOnePass = [&] () { return Reader{{.fMultiPass = false}}.ReadMatrix (kText_); };
+            EXPECT_EQ (Sequence<Sequence<String>>{readOnePass ()}, kRows_);
+            EXPECT_TRUE (Reader{{.fMultiPass = false}}.ReadMatrix (String{}).empty ());
+            EXPECT_EQ ((Reader{{.fMultiPass = false}}.Read (kText_)), Reader{}.Read (kText_));
+            {
+                // with one pass, each row is read only as the iteration reaches it: so a row is there before the next is written
+                auto pipe = Streams::SharedMemoryStream::New<Character> ({.fSeekable = false});
+                pipe.Write (String{"a,b\n\"c"sv});
+                Iterable<Sequence<String>> rows = Reader{{.fMultiPass = false}}.ReadMatrix (InputStream::Ptr<Character>{pipe});
+                Iterator<Sequence<String>> i    = rows.MakeIterator ();
+                EXPECT_EQ (*i, kRows_[0]);
+                pipe.Write (String{"\nd\",e\n"sv});
+                ++i;
+                EXPECT_EQ (*i, kRows_[1]);
+                pipe.Write (String{"f"sv});
+                pipe.CloseWrite ();
+                ++i;
+                EXPECT_EQ (*i, kRows_[2]);
+                ++i;
+                EXPECT_TRUE (i.AtEnd ());
+            }
+#if qStroika_Foundation_Debug_AssertionsChecked
+            // and a second pass is caught, rather than finding rows missing
+            EXPECT_DEATH_IF_SUPPORTED (
+                {
+                    Iterable<Sequence<String>> rows = readOnePass ();
+                    (void)rows.size ();
+                    (void)rows.size ();
+                },
+                "");
+#endif
+        };
+
         DoBasicReader1_ ();
         DoBasicWriterAndReader1_ ();
         DoReadLineEndings_ ();
         DoEmptyColumns_ ();
+        DoQuotedColumns_ ();
+        DoMultiPass_ ();
         DoReadColumnDelimiters_ ();
     }
 }

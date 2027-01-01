@@ -436,8 +436,8 @@ auto InternetMediaTypeRegistry::EtcMimeTypesDefaultBackend () -> shared_ptr<IBac
             Debug::TraceContextBumper ctx{"InternetMediaTypeRegistry::{}::EtcMimeTypesRep_::CTOR"};
 #endif
             for (Sequence<String> line :
-                 DataExchange::Variant::CharacterDelimitedLines::Reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}}.ReadMatrix (
-                     IO::FileSystem::FileInputStream::New ("/etc/mime.types"sv))) {
+                 DataExchange::Variant::CharacterDelimitedLines::Reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true, .fQuoteCharacter = nullopt}}
+                     .ReadMatrix (IO::FileSystem::FileInputStream::New ("/etc/mime.types"sv))) {
                 if (line.length () >= 2 and not line[0].StartsWith ("#"_k)) {
                     InternetMediaType ct;
                     try {
@@ -544,8 +544,9 @@ auto InternetMediaTypeRegistry::UsrSharedDefaultBackend () -> shared_ptr<IBacken
                 if (filesystem::exists (fn)) {
                     Debug::TraceContextBumper ctx1{"UsrShareMIMERep_::CTOR::loadGlobsFromFile", "exists=true,fn={}"_f, fn};
                     try {
-                        for (Sequence<String> line : DataExchange::Variant::CharacterDelimitedLines::Reader{{.fColumnDelimiters = {':'}}}.ReadMatrix (
-                                 IO::FileSystem::FileInputStream::New (fn))) {
+                        for (Sequence<String> line :
+                             DataExchange::Variant::CharacterDelimitedLines::Reader{{.fColumnDelimiters = {':'}, .fQuoteCharacter = nullopt}}
+                                 .ReadMatrix (IO::FileSystem::FileInputStream::New (fn))) {
                             if (line.length () == 2) {
                                 String glob = line[1];
                                 if (glob.StartsWith ('*')) {

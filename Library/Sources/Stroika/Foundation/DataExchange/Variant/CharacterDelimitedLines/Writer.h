@@ -46,10 +46,31 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
 
     public:
         /**
+         *  \brief How a row's columns are written, as a line. By default, as a CSV file - which is what the Reader reads by default
          */
         struct Options {
+            /**
+             *  \brief Written between the columns
+             */
             Characters::Character fSeparator{','};
-            bool                  fSpaceSeparate{false}; // if true, emit space after all separators on a line but the last
+
+            /**
+             *  \brief Write a space after each separator
+             */
+            bool fSpaceSeparate{false};
+
+            /**
+             *  \brief A column that would not read back as written is quoted with this character, as CSV files usually are (RFC 4180)
+             *
+             *  That is a column with the separator, a line break, or this character in it (which is then written twice), or with
+             *  whitespace at either end (which the Reader removes by default).
+             *
+             *  If nullopt, no column is quoted, and writing one with the separator or a line break in it throws BadFormatException: it
+             *  would be read back as more than one.
+             *
+             *  \pre fSeparator != fQuoteCharacter
+             */
+            optional<Characters::Character> fQuoteCharacter{'\"'};
         };
 
     public:

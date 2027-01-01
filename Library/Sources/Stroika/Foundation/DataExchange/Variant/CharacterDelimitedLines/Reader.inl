@@ -31,7 +31,7 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
 
     //////////////////////////// DEPRECATED BELOW.../////////////////////////////
     inline Reader::Reader (const Set<Character>& columnDelimiters, bool trimTokens)
-        : Reader{Options{.fColumnDelimiters = columnDelimiters, .fMergeDelimiters = true, .fTrimTokens = trimTokens}}
+        : Reader{Options{.fColumnDelimiters = columnDelimiters, .fMergeDelimiters = true, .fQuoteCharacter = nullopt, .fTrimTokens = trimTokens}}
     {
     }
 

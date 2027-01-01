@@ -66,7 +66,8 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
 
     public:
         /**
-         *  \brief How a line is split into columns. By default, at commas - as the Writer writes by default
+         *  \brief How the lines are split into columns, and how the result can be used. By default, as a CSV file - which is what the
+         *         Writer writes by default
          */
         struct Options {
             /**
@@ -88,11 +89,37 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
             bool fMergeDelimiters{false};
 
             /**
+             *  \brief A column may be quoted with this character, and then may have delimiters and line breaks in it. nullopt: none is
+             *
+             *  As CSV files are usually written (RFC 4180): "Smith, John",5 is two columns, the first of them: Smith, John. Two quotes
+             *  inside the quotes stand for one; and a quote after other text, as in 5" pipe, is just text.
+             *
+             *  nullopt is right for a file whose writer does not quote, as Linux's /proc files: there a quote is just text.
+             *
+             *  \pre not fColumnDelimiters.Contains (fQuoteCharacter)
+             */
+            optional<Character> fQuoteCharacter{'\"'};
+
+            /**
              *  \brief Remove the whitespace around each column's text
              *
-             *  If false, all of it is kept: in the last column, the end of the line too.
+             *  But not inside quotes. If false, all of it is kept: in the last column, the end of the line too.
              */
             bool fTrimTokens{true};
+
+            /**
+             *  \brief Whether the rows ReadMatrix () returns can be iterated more than once
+             *
+             *  true is the safe choice: they can be iterated any number of times, as the elements of any container can. All of them are kept
+             *  in memory for that.
+             *
+             *  false is for a caller that iterates them just once: none is kept, and each is read only as the iteration reaches it. Often
+             *  that is just an optimization, e.g. for a caller that stops early. But it is needed for a file too big to hold in memory, and
+             *  for a stream still being written (e.g. a pipe), whose rows may otherwise come only once it is closed.
+             *
+             *  With false, iterating them again is a bug, which an assertion catches - and size (), Nth () and the like each iterate.
+             */
+            bool fMultiPass{true};
         };
 
     public:
@@ -105,17 +132,23 @@ namespace Stroika::Foundation::DataExchange::Variant::CharacterDelimitedLines {
 #else
         Reader (const Options& options = {});
 #endif
-        [[deprecated ("Since Stroika v3.0d27 use Reader{Options} - with .fMergeDelimiters = true to split as this does")]] Reader (
-            const Set<Character>& columnDelimiters, bool trimTokens = true);
+        [[deprecated ("Since Stroika v3.0d27 use Reader{Options} - with .fMergeDelimiters = true, .fQuoteCharacter = nullopt to split as "
+                      "this does")]] Reader (const Set<Character>& columnDelimiters, bool trimTokens = true);
 
     public:
         /**
-         *  Alternative reading API for this file type, which maybe helpful, to read as a series of lines.
+         *  \brief Read the rows: each a line of 'in' (or several, where a quoted column has line breaks in it), split into its columns
          *
-         *  \note Implementation note (not a promise - this may change): all the lines are read before this returns, but each is split only
-         *        as an iteration reaches it, and again by each iteration. So a caller that stops early does not pay for splitting the rest,
-         *        and one that goes through the rows many times may save time by copying them first:
-         *        Sequence<Sequence<String>>{reader.ReadMatrix (in)}.
+         *  This is the main way to use a Reader. Read () gives the same rows, as a VariantValue.
+         *
+         *  How much of 'in' is read before this returns, and how much as the result is iterated, is not promised - but with
+         *  Options::fMultiPass false, it is no more than the iteration needs. So do not use 'in' for anything else until done with the
+         *  result; and an istream or wistream must exist until then.
+         *
+         *  This throws BadFormatException, or the iteration over the result does, where a quoted column has no closing quote, or has other
+         *  text after it.
+         *
+         *  \pre the result is iterated only once, if Options::fMultiPass is false
          */
         nonvirtual Iterable<Sequence<String>> ReadMatrix (const Streams::InputStream::Ptr<byte>& in) const;
         nonvirtual Iterable<Sequence<String>> ReadMatrix (const Streams::InputStream::Ptr<Character>& in) const;

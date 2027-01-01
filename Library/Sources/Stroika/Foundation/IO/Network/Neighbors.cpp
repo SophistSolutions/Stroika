@@ -136,8 +136,9 @@ namespace {
         Debug::TraceContextBumper ctx{"{}ProcNetArp_", "includePurgedEntries={}"_f, includePurgedEntries};
 #endif
         Collection<Neighbor>                                   result;
-        DataExchange::Variant::CharacterDelimitedLines::Reader reader{{.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true}};
-        static const filesystem::path                          kProcFileName_{"/proc/net/arp"sv};
+        DataExchange::Variant::CharacterDelimitedLines::Reader reader{
+            {.fColumnDelimiters = {' ', '\t'}, .fMergeDelimiters = true, .fQuoteCharacter = nullopt}};
+        static const filesystem::path kProcFileName_{"/proc/net/arp"sv};
         /*
             IP address       HW type     Flags       HW address            Mask     Device
             192.168.244.194  0x1         0x0         00:00:00:00:00:00     *        enp0s31f6

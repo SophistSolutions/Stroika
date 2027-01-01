@@ -390,7 +390,7 @@ namespace Stroika::Foundation::Streams {
     {
         return Traversal::CreateGenerator<Characters::String> ([this] () -> optional<Characters::String> {
             Characters::String line = ReadLine ();
-            if (line.empty ()) {
+            if (line.empty ()) [[unlikely]] {
                 return nullopt;
             }
             return line;
