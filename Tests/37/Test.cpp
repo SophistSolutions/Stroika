@@ -253,6 +253,16 @@ namespace {
         auto encodedJWT =
             "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXUyJ9.eyJpc3MiOiJhdXRoMCIsInNhbXBsZSI6InRlc3QifQ.lQm3N2bVlqt2-1L-FsOjtR6uE-L4E9zJutMWKIe1v1M";
         JWT jwt{encodedJWT};
+        {
+            // exactly three parts, none of them empty
+            const String kHeader_ = "eyJhbGciOiJub25lIiwidHlwIjoiSldUIn0"sv, kPayload_ = "eyJuYmYiOjEwMDAsImV4cCI6MjAwMH0"sv, kSignature_ = "c2ln"sv;
+            EXPECT_NO_THROW ((JWT{kHeader_ + "." + kPayload_ + "." + kSignature_, false}));
+            EXPECT_THROW ((JWT{kHeader_ + ".." + kPayload_ + "." + kSignature_, false}), BadFormatException);
+            EXPECT_THROW ((JWT{kHeader_ + "." + kPayload_ + "." + kSignature_ + ".", false}), BadFormatException);
+            EXPECT_THROW ((JWT{"." + kHeader_ + "." + kPayload_ + "." + kSignature_, false}), BadFormatException);
+            EXPECT_THROW ((JWT{kHeader_ + "." + kPayload_ + ".", false}), BadFormatException); // no signature
+            EXPECT_THROW ((JWT{kHeader_ + "." + kPayload_, false}), BadFormatException);
+        }
         for (auto& claim : jwt.GetHeaderClaims ()) {
             DbgTrace ("header claim: {}"_f, claim);
         }

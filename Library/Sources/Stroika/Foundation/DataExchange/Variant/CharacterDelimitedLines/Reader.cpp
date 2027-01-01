@@ -85,24 +85,9 @@ namespace {
     private:
         nonvirtual Sequence<String> SplitLine_ (const String& line) const
         {
-            Sequence<String> tokens;
-            if (fOptions_.fMergeDelimiters) {
-                tokens = line.Tokenize (fOptions_.fColumnDelimiters);
-            }
-            else {
-                size_t startOfToken = 0;
-                for (size_t i = 0; i < line.size (); ++i) {
-                    if (fOptions_.fColumnDelimiters.Contains (line[i])) {
-                        tokens.Append (line.SubString (startOfToken, i));
-                        startOfToken = i + 1;
-                    }
-                }
-                tokens.Append (line.SubString (startOfToken)); // the last one, which no delimiter ends
-            }
-            if (fOptions_.fTrimTokens) {
-                tokens = tokens.Map<Sequence<String>> ([] (const String& i) { return i.Trim (); });
-            }
-            return tokens;
+            Sequence<String> tokens =
+                fOptions_.fMergeDelimiters ? line.Tokenize (fOptions_.fColumnDelimiters) : line.Split (fOptions_.fColumnDelimiters);
+            return fOptions_.fTrimTokens ? tokens.Map<Sequence<String>> ([] (const String& i) { return i.Trim (); }) : tokens;
         }
 
     private:

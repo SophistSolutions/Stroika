@@ -34,9 +34,12 @@ JWT::JWT (const String& encodedString, bool fullyValidate)
     // super quick and dirty incomplete impl
     //      @todo track / validate signature
     //      @todo validate numeric assertions (like enddate - only validating we can convert type to string)
-    Sequence<String> parts = encodedString.Tokenize ({'.'});
+    Sequence<String> parts = encodedString.Split ({'.'});
     if (parts.size () != 3) {
         Throw (BadFormatException{"JWT must contain exactly two . characters"});
+    }
+    if (parts[2].empty ()) {
+        Throw (BadFormatException{"JWT has no signature"}); // RFC 7519 allows that (an 'unsecured' JWT), but nothing then says who issued it
     }
     BLOB                  joseHeader = Cryptography::Encoding::Algorithm::Base64::Decode (parts[0]);
     BLOB                  payload    = Cryptography::Encoding::Algorithm::Base64::Decode (parts[1]);

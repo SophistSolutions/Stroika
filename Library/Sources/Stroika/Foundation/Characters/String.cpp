@@ -1380,6 +1380,17 @@ Sequence<String> String::Tokenize (const function<bool (Character)>& isTokenSepa
     return r;
 }
 
+namespace {
+    void ThrowIfEmptySeparator_ (const pair<size_t, size_t>& match)
+    {
+        if (match.first == match.second) [[unlikely]] {
+            static const auto kException_ =
+                Execution::Exception<runtime_error>{"separator regular expression argument to Tokenize or Split must be non-empty or not match"sv};
+            Execution::Throw (kException_);
+        }
+    }
+}
+
 Sequence<String> String::Tokenize (const RegularExpression& isSeparator) const
 {
     Sequence<String> r;
@@ -1388,11 +1399,7 @@ Sequence<String> String::Tokenize (const RegularExpression& isSeparator) const
         if (optional<pair<size_t, size_t>> ofi = Find (isSeparator, startAt)) {
             Assert (ofi->first >= startAt);
             Assert (ofi->first <= ofi->second);
-            if (ofi->first == ofi->second) [[unlikely]] {
-                static const auto kException_ =
-                    Execution::Exception<runtime_error>{"separator regular expression argument to Tokenize must be non-empty or not match"sv};
-                Execution::Throw (kException_);
-            }
+            ThrowIfEmptySeparator_ (*ofi);
             if (ofi->first > startAt) {
                 r += SubString (startAt, ofi->first);
             }
@@ -1413,6 +1420,37 @@ Sequence<String> String::Tokenize (const Set<Character>& delimiters) const
      *  @todo Inefficient impl, to encourage code saving. Do more efficiently.
      */
     return Tokenize ([delimiters] (Character c) -> bool { return delimiters.Contains (c); });
+}
+
+Sequence<String> String::Split (const function<bool (Character)>& isSeparator) const
+{
+    Sequence<String> r;
+    size_t           startOfPart = 0;
+    size_t           len         = size ();
+    for (size_t i = 0; i < len; ++i) {
+        if (isSeparator (GetCharAt (i))) {
+            r += SubString (startOfPart, i);
+            startOfPart = i + 1;
+        }
+    }
+    r += SubString (startOfPart); // the last part, which no separator ends
+    return r;
+}
+Sequence<String> String::Split (const RegularExpression& isSeparator) const
+{
+    Sequence<String> r;
+    size_t           startOfPart = 0;
+    while (optional<pair<size_t, size_t>> ofi = Find (isSeparator, startOfPart)) {
+        ThrowIfEmptySeparator_ (*ofi);
+        r += SubString (startOfPart, ofi->first);
+        startOfPart = ofi->second;
+    }
+    r += SubString (startOfPart); // the last part, which no separator ends
+    return r;
+}
+Sequence<String> String::Split (const Set<Character>& delimiters) const
+{
+    return Split ([&delimiters] (Character c) -> bool { return delimiters.Contains (c); });
 }
 
 Sequence<String> String::AsLines () const

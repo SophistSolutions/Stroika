@@ -973,8 +973,8 @@ namespace Stroika::Foundation::Characters {
          *      o   Everything that is not a separator stays in its token, at either end - Tokenize ({'='}) keeps the spaces
          *          around the '='. Name ' ' as a separator too, or Trim () each token, to drop them.
          *
-         *  This is often called 'Split' in other APIs. It is not a replacement for flex, but for simple, common string
-         *  splitting needs.
+         *  It is not a replacement for flex, but for simple, common string splitting needs. Split () is like this, but keeps empty
+         *  tokens.
          *
          *  A regular expression that matches the empty string throws (runtime_error) - it would make a separator of nothing.
          *
@@ -1028,6 +1028,35 @@ namespace Stroika::Foundation::Characters {
         nonvirtual Containers::Sequence<String> Tokenize (const function<bool (Character)>& isTokenSeparator) const; ///< \brief The tokens between the characters isTokenSeparator says are separators
         nonvirtual Containers::Sequence<String> Tokenize (const RegularExpression& isSeparator) const; ///< \brief The tokens between the matches of isSeparator
         nonvirtual Containers::Sequence<String> Tokenize (const Containers::Set<Character>& delimiters) const; ///< \brief The tokens between the characters in delimiters
+
+    public:
+        /**
+         *  \brief Break this String at each separator. Unlike Tokenize (), this keeps empty parts: "a,,b" has three
+         *
+         *  The separators are given as Tokenize ()'s are: by a set of characters, by a predicate (true for a separator), or by a
+         *  regular expression (each match is one separator). They never appear in the result.
+         *
+         *  There is always one part more than there are separators. So a separator at the start or end of the string has an empty part
+         *  before or after it, and an empty string has one part: itself.
+         *
+         *  This suits text where a part's place says what it is, as the columns of a CSV file. Tokenize () suits text where several
+         *  separators in a row mean no more than one, as spaces between words.
+         *
+         *  A regular expression that matches the empty string throws (runtime_error) - it would make a separator of nothing.
+         *
+         *  \par Example Usage
+         *      \code
+         *          Assert (("a,,b"_k.Split ({','}) == Sequence<String>{"a", "", "b"}));
+         *          Assert ((",a,"_k.Split ({','}) == Sequence<String>{"", "a", ""}));
+         *          Assert ((""_k.Split ({','}) == Sequence<String>{""}));
+         *          Assert (("1 - 2 - 3"_k.Split (" - "_RegEx) == Sequence<String>{"1", "2", "3"}));
+         *      \endcode
+         *
+         *  @see Tokenize
+         */
+        nonvirtual Containers::Sequence<String> Split (const function<bool (Character)>& isSeparator) const;
+        nonvirtual Containers::Sequence<String> Split (const RegularExpression& isSeparator) const; ///< \brief The parts between the matches of isSeparator
+        nonvirtual Containers::Sequence<String> Split (const Containers::Set<Character>& delimiters) const; ///< \brief The parts between the characters in delimiters
 
     public:
         /**

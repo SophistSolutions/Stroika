@@ -2126,6 +2126,31 @@ namespace {
 }
 
 namespace {
+    GTEST_TEST (Foundation_Characters, Split_)
+    {
+        Debug::TraceContextBumper ctx{"Split_"};
+        struct Case_ {
+            String           fText;
+            Sequence<String> fParts;
+        };
+        for (const Case_& c : initializer_list<Case_>{
+                 {"a,,b", {"a", "", "b"}},
+                 {",a,", {"", "a", ""}},
+                 {",", {"", ""}},
+                 {"", {""}},
+                 {"a b", {"a b"}},
+                 {u"\u00e9,\U0001F600,\u4e00", {u"\u00e9", u"\U0001F600", u"\u4e00"}},
+             }) {
+            EXPECT_EQ (c.fText.Split ({','}), c.fParts);
+            EXPECT_EQ (c.fText.Split ([] (Character ch) { return ch == ','; }), c.fParts);
+            EXPECT_EQ (c.fText.Split (","_RegEx), c.fParts);
+            // Tokenize () gives the same, but for the empty ones
+            EXPECT_EQ (c.fText.Tokenize ({','}), c.fParts.Where ([] (const String& i) { return not i.empty (); }));
+        }
+        EXPECT_EQ (String{"a,b;c"}.Split ({',', ';'}), (Sequence<String>{"a", "b", "c"}));
+        EXPECT_EQ (String{"1 - 2 -  - 3"}.Split (" - "_RegEx), (Sequence<String>{"1", "2", "", "3"}));
+        EXPECT_THROW ((void)String{"abc"}.Split ("x*"_RegEx), runtime_error); // a separator of nothing
+    }
     GTEST_TEST (Foundation_Characters, Tokenize_)
     {
         Debug::TraceContextBumper ctx{"Tokenize_"};
