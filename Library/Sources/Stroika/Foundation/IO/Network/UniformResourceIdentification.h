@@ -14,8 +14,9 @@
 #include "Stroika/Foundation/Characters/String.h"
 #include "Stroika/Foundation/Common/Common.h"
 #include "Stroika/Foundation/Common/Compare.h"
-#include "Stroika/Foundation/Containers/Concrete/SequencedMapping_HashTable.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
+#include "Stroika/Foundation/Containers/SequencedAssociation.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/IO/Network/InternetAddress.h"
 #include "Stroika/Foundation/IO/Network/Port.h"
 
@@ -573,23 +574,64 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     };
 
     /**
-     *  \note case sensitive - https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.1
-     * 
-     *  \note Map, not Association - since https://www.rfc-editor.org/rfc/rfc3986#section-3.4 doesn't clearly indicate
-     *        that keys can be repeated, and common practice is to store query args in javascript 'object' which doesn't
-     *        allow duplicates. Do likewise for now... --LGP 2024-11-20
-     * 
-     *  \note Keeps its fields in order - those parsed, as the query string gave them, then each one added - and
-     *        ComputeQueryString () writes them in that order. So editing a field leaves the others where they were (AddField
-     *        on a field already there changes its value in place), as a signed URL, or a cache keyed by URL, needs.
+     *  \brief A URI's query, as its fields: names and values, in plain text. "tag=a%26b&page=2" has the fields tag, "a&b", and page, "2"
+     *
+     *  Most names are there once, and for those a Query is used much as a Mapping is: Lookup () gives a name's value, and SetField ()
+     *  sets it.
+     *
+     *  But a name may be repeated: a form sends one field for each box checked (?tag=a&tag=b). A Query keeps every field, as
+     *  FormURLEncoded::Reader does for the same form sent by POST. For such a name, LookupAll () gives every value, and Lookup () the
+     *  first; AddField () adds one more, and SetField () leaves just one.
+     *
+     *  \par Example Usage
+     *      \code
+     *          URI::Query q{"tag=a&page=2&tag=b"sv};
+     *          q.Lookup ("tag"sv);          // "a"
+     *          q.LookupAll ("tag"sv);       // "a", "b"
+     *          q.SetField ("page"sv, "3"sv);
+     *          q.AddField ("tag"sv, "c"sv);
+     *          q.ComputeQueryString ();     // "tag=a&page=3&tag=b&tag=c"
+     *          q.SetField ("tag"sv, "d"sv);
+     *          q.ComputeQueryString ();     // "tag=d&page=3"
+     *      \endcode
+     *
+     *      Its fields from a container, and back:
+     *      \code
+     *          Mapping<String, String>              m{{"name", "Joe"}, {"x", "a&b"}};
+     *          SequencedAssociation<String, String> a{{"tag", "a"}, {"page", "2"}, {"tag", "b"}};
+     *          URI::Query{m}.ComputeQueryString (); // "name=Joe&x=a%26b", or x first: a Mapping promises no order
+     *          URI::Query{a}.ComputeQueryString (); // "tag=a&page=2&tag=b": a SequencedAssociation keeps its order, and each tag
+     *
+     *          URI::Query q{"tag=a&page=2&tag=b"sv};
+     *          SequencedAssociation<String, String> all = q.GetFields ();   // tag=a, page=2, tag=b
+     *          Mapping<String, String>              last{q.GetFields ()};   // page=2, tag=b
+     *      \endcode
+     *      A Mapping holds one value for each name, so converting to it drops the duplicates: of a repeated name, it keeps the last
+     *      value (where Lookup () gives the first).
+     *
+     *  \note Names and values are case sensitive, unlike a URI's scheme and host: "Tag=a" has no field named "tag"
+     *        (https://www.rfc-editor.org/rfc/rfc3986#section-6.2.2.1). To look a name up whatever its case, get the fields as a
+     *        Mapping with a case insensitive comparer:
+     *      \code
+     *          Mapping<String, String> m{String::EqualsComparer{Characters::eCaseInsensitive}, URI::Query{"Tag=a"sv}.GetFields ()};
+     *          m.Lookup ("tag"sv); // "a"
+     *      \endcode
+     *
+     *  \note The order of the fields is preserved: those parsed, as the query string gave them, then each one added.
+     *        ComputeQueryString () writes them in that order, and editing a field leaves the others where they were (SetField on a
+     *        field already there changes its value in place).
+     *
+     *        Often the order does not matter: it depends on whom you exchange the data with, and most look each field up by its name.
+     *        It is preserved for those that care, e.g. for a signed URL, or a cache keyed by URL. If you do not care, get the fields
+     *        as a Mapping: Mapping<String, String>{q.GetFields ()}.
      *
      *  \note <a href="Design-Overview.md#Comparisons">Comparisons</a>:
      *        o Standard Stroika Comparison support (operator<=>,operator==, etc);
-     *        o The fields' order does not matter: "a=1&b=2" equals "b=2&a=1" (though their ComputeQueryString () differ).
-     *
-     *          comparing for equals makes full sense. But comparing < really doesn't, because there is no obvious preferred order for query strings
-     *          So pick a preferred ordering (alphabetical) - and compare one after the other
-     *          @todo see https://github.com/SophistSolutions/Stroika/issues/279 (STK-144) and fix when that is fixed
+     *        o Two are equal if they have the same names and values, in the same order: "a=1&b=2" does not equal "b=2&a=1" (operator==
+     *          says how to compare them where the order does not matter). How their text was percent-encoded does not count: "a=%41"
+     *          equals "a=A".
+     *        o Which of two is less means nothing about them: queries have no natural order. operator<=> is there to sort them, or
+     *          to use one as a key, and agrees with operator==: it compares their fields one after the other, by name, then value.
      *
      * According to http://tools.ietf.org/html/rfc3986 - URLs need to be treated as UTF-8 before doing % etc substitution, so support u8string overload.
      */
@@ -598,12 +640,17 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         /**
          *  \brief The fields in a query's text, which is percent-encoded, as in a URL: "x=a%26b" is a field x whose value is "a&b"
          *
-         *  To build one from names and values that are not encoded, begin with an empty one, Query{""sv}, and AddField () each.
+         *  To build one from names and values that are not encoded, give them in a container (e.g. a Mapping), or AddField () each to
+         *  an empty one, Query{""sv}.
+         *
+         *  A field with no '=' (?flag) has the empty value. A '%' that begins no %XX is itself, as in the URL standard
+         *  (https://url.spec.whatwg.org/#percent-decode): "x=100%" is a field x whose value is "100%".
          *
          *  The String overload reads the String's UTF-8 encoding, as the u8string one does, so the text need not be all ASCII.
          */
         Query (const u8string& query);
         Query (const String& query); ///< \brief as the u8string overload, from the String's UTF-8 encoding
+        explicit Query (const Traversal::Iterable<Common::KeyValuePair<String, String>>& fields); ///< \brief The names and values of a container (e.g. a Mapping, or a SequencedAssociation), in its iteration order - as they are, not percent-encoded
         Query (const Query&) noexcept = default;
         Query (Query&&) noexcept      = default;
 
@@ -613,53 +660,115 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
-         *  \brief The fields, by name - iterating in the order kept: those parsed, then each one added
+         *  \brief Every field, in the order kept: those parsed, then each one added
+         *
+         *  \par Example Usage
+         *      \code
+         *          URI::Query q{"tag=a&page=2&tag=b"sv};
+         *
+         *          // every field, in order: tag=a, page=2, tag=b
+         *          SequencedAssociation<String, String> all = q.GetFields ();
+         *
+         *          // as a Mapping, which drops the duplicates: it has one value for each name, the last - page=2, tag=b
+         *          Mapping<String, String> m{q.GetFields ()};
+         *          m.Lookup ("page"sv); // "2"
+         *      \endcode
+         *
+         *  \note Where neither the order nor a repeated name matters to you, which is often, the Mapping is the simpler one to use.
          */
-        nonvirtual const Containers::SequencedMapping<String, String>& GetMap () const;
-
-    public:
-        nonvirtual String operator() (const u8string& idx) const;
-        nonvirtual String operator() (const String& idx) const;
-
-    public:
-        nonvirtual bool HasField (const u8string& idx) const;
-        nonvirtual bool HasField (const String& idx) const;
+        nonvirtual Containers::SequencedAssociation<String, String> GetFields () const;
 
     public:
         /**
-         *  \brief lookup argument in map
+         *  \brief The value of the field of that name - the first, if it is repeated - or the empty string, if there is none
+         *
+         *  \see Lookup (), which tells a field that is missing from one whose value is empty
          */
-        nonvirtual optional<String> Lookup (const String& idx) const;
+        nonvirtual String operator() (const u8string& name) const;
+        nonvirtual String operator() (const String& name) const; ///< \brief The first value of that name, or the empty string if there is none
 
     public:
         /**
-         *  \brief Sets the field idx to value: a field already there keeps its place; a new one goes last
+         *  \brief Is there a field of that name, once or more?
+         */
+        nonvirtual bool HasField (const u8string& name) const;
+        nonvirtual bool HasField (const String& name) const; ///< \brief Is there a field of that name, once or more?
+
+    public:
+        /**
+         *  \brief The value of the field of that name - the first, if it is repeated - or nullopt, if there is none
+         *
+         *  \see LookupAll ()
+         */
+        nonvirtual optional<String> Lookup (const String& name) const;
+
+    public:
+        /**
+         *  \brief Every value of that name, in the order kept - empty, if there is none
+         *
+         *  \see Lookup (), for a name that is not expected to repeat
+         */
+        nonvirtual Traversal::Iterable<String> LookupAll (const String& name) const;
+
+    public:
+        /**
+         *  \brief Adds a field, last - even if there is one of that name already, which stays
          *
          *  Both are given as they are, not percent-encoded: ComputeQueryString () does that.
+         *
+         *  \note Before Stroika v3.0d27, it replaced the value of a field already there: that is SetField ().
+         *
+         *  \see SetField ()
          */
-        nonvirtual void AddField (const String& idx, const String& value);
+        nonvirtual void AddField (const String& name, const String& value);
 
     public:
-        nonvirtual void RemoveFieldIfAny (const u8string& idx);
-        nonvirtual void RemoveFieldIfAny (const String& idx);
+        /**
+         *  \brief Gives the name just this one value, as in a Mapping: any values it had are gone
+         *
+         *  The field takes the place of the name's first one, or goes last if there was none - as URLSearchParams.set () does in a
+         *  browser (https://url.spec.whatwg.org/#dom-urlsearchparams-set).
+         *
+         *  Both are given as they are, not percent-encoded: ComputeQueryString () does that.
+         *
+         *  \see AddField (), which gives the name one more value
+         */
+        nonvirtual void SetField (const String& name, const String& value);
 
     public:
-        // Return wide string, but all ascii characters
-        // http://tools.ietf.org/html/rfc3986
+        /**
+         *  \brief Removes every field of that name
+         */
+        nonvirtual void RemoveFieldIfAny (const u8string& name);
+        nonvirtual void RemoveFieldIfAny (const String& name); ///< \brief Removes every field of that name
+
+    public:
+        /**
+         * Return Stroika string, but all ascii characters
+         *  http://tools.ietf.org/html/rfc3986
+         */
         nonvirtual String ComputeQueryString () const;
 
     public:
         /**
+         *  \brief An order to sort by, or to use a Query as a key. It means nothing else, but agrees with operator==
          */
         nonvirtual strong_ordering operator<=> (const Query& rhs) const;
 
     public:
         /**
+         *  \brief Do they have the same names and values, in the same order? In a different order, they are not equal
+         *
+         *  So "a=1&b=2" does not equal "b=2&a=1": most servers answer both the same way, but one may not, and a comparison must not
+         *  take two different URIs for the same one (RFC 3986, section 6.1). Where you know that the order does not matter, compare
+         *  the fields as Mappings:
+         *      \code
+         *          Mapping<String, String>{q1.GetFields ()} == Mapping<String, String>{q2.GetFields ()}
+         *      \endcode
+         *
+         *  \note Before Stroika v3.0d27, the order did not count.
          */
         nonvirtual bool operator== (const Query& rhs) const;
-
-    private:
-        static strong_ordering TWC_ (const Query& lhs, const Query& rhs); // utility code share between c++17 and c++20 versions
 
     public:
         /**
@@ -671,7 +780,13 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         nonvirtual String ToString (Characters::SensitiveData sensitiveData = Characters::eMaskSensitiveData) const;
 
     private:
-        Containers::Concrete::SequencedMapping_HashTable<String, String> fMap_; // keeps the fields in order
+        Containers::SequencedAssociation<String, String> fFields_;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d27 - use GetFields (), Lookup () or LookupAll (): of a name repeated, this has only the last "
+                      "value")]] Containers::SequencedMapping<String, String>
+        GetMap () const;
     };
 
     namespace Private_ {

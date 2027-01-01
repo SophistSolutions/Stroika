@@ -227,46 +227,53 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      ********************************************************************************
      */
 
-    inline const Containers::SequencedMapping<String, String>& Query::GetMap () const
+    inline Containers::SequencedAssociation<String, String> Query::GetFields () const
     {
-        return fMap_;
+        return fFields_;
     }
-    inline String Query::operator() (const String& idx) const
+    inline String Query::operator() (const String& name) const
     {
-        return Memory::NullCoalesce (fMap_.Lookup (idx));
+        return Memory::NullCoalesce (Lookup (name));
     }
-    inline String Query::operator() (const u8string& idx) const
+    inline String Query::operator() (const u8string& name) const
     {
-        return operator() (Characters::String::FromUTF8 (idx));
+        return operator() (Characters::String::FromUTF8 (name));
     }
-    inline bool Query::HasField (const String& idx) const
+    inline bool Query::HasField (const String& name) const
     {
-        return fMap_.ContainsKey (idx);
+        return fFields_.ContainsKey (name);
     }
-    inline bool Query::HasField (const u8string& idx) const
+    inline bool Query::HasField (const u8string& name) const
     {
-        return HasField (Characters::String::FromUTF8 (idx));
+        return HasField (Characters::String::FromUTF8 (name));
     }
-    inline optional<String> Query::Lookup (const String& idx) const
+    inline optional<String> Query::Lookup (const String& name) const
     {
-        return fMap_.Lookup (idx);
+        return fFields_.LookupOne (name);
     }
-    inline void Query::AddField (const String& idx, const String& value)
+    inline Traversal::Iterable<String> Query::LookupAll (const String& name) const
     {
-        fMap_.Add (idx, value);
+        return fFields_.Lookup (name);
     }
-    inline void Query::RemoveFieldIfAny (const u8string& idx)
+    inline void Query::AddField (const String& name, const String& value)
     {
-        RemoveFieldIfAny (Characters::String::FromUTF8 (idx));
+        fFields_.Add (name, value);
     }
-    inline strong_ordering Query::operator<=> (const Query& rhs) const
+    inline void Query::RemoveFieldIfAny (const u8string& name)
     {
-        return TWC_ (*this, rhs);
+        RemoveFieldIfAny (Characters::String::FromUTF8 (name));
     }
     inline bool Query::operator== (const Query& rhs) const
     {
-        return TWC_ (*this, rhs) == 0;
+        return fFields_.SequentialEquals (rhs.fFields_); // SequencedAssociation's operator== ignores the order
     }
+
+    //////////////////////////// DEPRECATED BELOW.../////////////////////////////
+    inline Containers::SequencedMapping<String, String> Query::GetMap () const
+    {
+        return Containers::SequencedMapping<String, String>{fFields_};
+    }
+
 }
 
 #endif /*_Stroika_Foundation_IO_Network_URL_UniformResourceIdentification_*/

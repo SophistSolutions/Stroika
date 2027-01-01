@@ -25,6 +25,10 @@ using namespace Stroika::Foundation::IO::Network;
 using namespace Stroika::Foundation::IO::Network::UniformResourceIdentification;
 
 namespace {
+    constexpr bool IsHexDigit_ (char8_t c)
+    {
+        return (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F');
+    }
     inline uint8_t ConvertReadSingleHexDigit_ (char digit)
     {
         static const auto kException_ = Execution::Exception<runtime_error>{"illegal hex digit"sv};
@@ -317,7 +321,8 @@ Authority UniformResourceIdentification::Private_::MaskPassword (const Authority
  */
 
 namespace {
-    // a field's name or value: '+' is a space, and %XX the byte XX (of its UTF-8) - as EncodeURLQueryStringField writes them
+    // a field's name or value: '+' is a space, and %XX the byte XX (of its UTF-8) - as EncodeURLQueryStringField writes them.
+    // A '%' that begins no %XX stays as it is: https://url.spec.whatwg.org/#percent-decode
     String DecodeURLQueryStringField_ (u8string field)
     {
         for (auto p = field.begin (); p != field.end (); ++p) {
@@ -326,7 +331,7 @@ namespace {
                     *p = ' ';
                     break;
                 case '%': {
-                    if (p + 2 < field.end ()) {
+                    if (field.end () - p > 2 and IsHexDigit_ (*(p + 1)) and IsHexDigit_ (*(p + 2))) {
                         unsigned char newC = (ConvertReadSingleHexDigit_ (*(p + 1)) << 4) + ConvertReadSingleHexDigit_ (*(p + 2));
                         p                  = field.erase (p, p + 2);
                         *p                 = static_cast<char> (newC);
@@ -339,8 +344,8 @@ namespace {
     }
     // According to http://tools.ietf.org/html/rfc3986 - URLs need to be treated as UTF-8 before
     // doing % etc substitution
-    // Note - not quite the same as PCTDecode (because of + expansion), and because of looking for = and building a map (and cuz = can be pct encoded)
-    void InitURLQueryDecoder_ (Mapping<String, String>* m, const u8string& utf8Query)
+    // Note - not quite the same as PCTDecode (because of + expansion), and because of looking for = and collecting the fields (and cuz = can be pct encoded)
+    void InitURLQueryDecoder_ (SequencedAssociation<String, String>* fields, const u8string& utf8Query)
     {
         size_t utfqLen = utf8Query.length ();
         for (size_t i = 0; i < utfqLen;) {
@@ -349,8 +354,8 @@ namespace {
             if (not elt.empty ()) {
                 // a field with no '=' (?flag) has the empty value, as the WHATWG URL standard reads it
                 size_t brk = elt.find ('=');
-                m->Add (DecodeURLQueryStringField_ (elt.substr (0, brk)),
-                        brk == u8string::npos ? String{} : DecodeURLQueryStringField_ (elt.substr (brk + 1)));
+                fields->Add (DecodeURLQueryStringField_ (elt.substr (0, brk)),
+                             brk == u8string::npos ? String{} : DecodeURLQueryStringField_ (elt.substr (brk + 1)));
             }
             if (e == String::npos) {
                 break;
@@ -361,23 +366,49 @@ namespace {
 }
 Query::Query (const String& query)
 {
-    InitURLQueryDecoder_ (&fMap_, query.AsUTF8<u8string> ());
+    InitURLQueryDecoder_ (&fFields_, query.AsUTF8<u8string> ());
 }
 
 Query::Query (const u8string& query)
 {
-    InitURLQueryDecoder_ (&fMap_, query);
+    InitURLQueryDecoder_ (&fFields_, query);
 }
 
-void Query::RemoveFieldIfAny (const String& idx)
+Query::Query (const Traversal::Iterable<Common::KeyValuePair<String, String>>& fields)
+    : fFields_{fields}
 {
-    fMap_.Remove (idx);
+}
+
+void Query::SetField (const String& name, const String& value)
+{
+    bool placed = false;
+    for (auto i = fFields_.begin (); i != fFields_.end ();) {
+        if (i->fKey != name) {
+            ++i;
+        }
+        else if (placed) {
+            fFields_.Remove (i, &i); // a later field of that name
+        }
+        else {
+            fFields_.Update (i, value, &i); // the first one: it keeps its place
+            placed = true;
+            ++i;
+        }
+    }
+    if (not placed) {
+        fFields_.Add (name, value);
+    }
+}
+
+void Query::RemoveFieldIfAny (const String& name)
+{
+    fFields_.RemoveAll ([&] (const KeyValuePair<String, String>& field) { return field.fKey == name; });
 }
 
 String Query::ComputeQueryString () const
 {
     u8string result;
-    for (auto i = fMap_.begin (); i != fMap_.end (); ++i) {
+    for (auto i = fFields_.begin (); i != fFields_.end (); ++i) {
         Containers::Support::ReserveTweaks::Reserve4Add1 (result);
         if (not result.empty ()) {
             result += u8"&";
@@ -390,33 +421,18 @@ String Query::ComputeQueryString () const
 
 String Query::ToString (SensitiveData sensitiveData) const
 {
-    // could use ComputeQueryString, Characters::ToString (ComputeQueryString), or Characters::ToString (fMap_)
+    // could use ComputeQueryString, Characters::ToString (ComputeQueryString), or Characters::ToString (fFields_)
     // Chose this representation because it shows most characters 'decoded' (%xy)
     if (sensitiveData == eMaskSensitiveData) {
-        Containers::Concrete::SequencedMapping_HashTable<String, String> masked; // in fMap_'s order
-        for (const auto& i : fMap_) {
-            masked.Add (i.fKey, "*"sv);
-        }
-        return Characters::ToString (masked);
+        return Characters::ToString (
+            fFields_.Map ([] (const KeyValuePair<String, String>& field) { return KeyValuePair<String, String>{field.fKey, "*"sv}; }));
     }
-    return Characters::ToString (fMap_);
+    return Characters::ToString (fFields_);
 }
 
-strong_ordering Query::TWC_ (const Query& lhs, const Query& rhs)
+strong_ordering Query::operator<=> (const Query& rhs) const
 {
-    // Nothing in https://tools.ietf.org/html/rfc3986#section-3.4 appears to indicate case insensative so treat as case sensitive
-
-    // comparing for equals makes full sense. But comparing < really doesn't, because there is no obvious preferred order for query strings
-    // So pick a preferred ordering (alphabetical) - and compare one after the other
-    for (String i : (Set<String>{lhs.GetMap ().Keys ()} + Set<String>{rhs.GetMap ().Keys ()}).OrderBy (less<String>{})) {
-        optional<String> lhsVal = lhs.GetMap ().Lookup (i);
-        optional<String> rhsVal = rhs.GetMap ().Lookup (i);
-        strong_ordering  cmp    = Common::StdCompat::compare_three_way{}(lhsVal, rhsVal);
-        if (cmp != strong_ordering::equal) {
-            return cmp;
-        }
-    }
-    return strong_ordering::equal;
+    return Iterable<KeyValuePair<String, String>>::SequentialThreeWayComparer<>{}(fFields_, rhs.fFields_);
 }
 
 /*
@@ -480,8 +496,6 @@ u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTE
         useOptions.allowSubDelims = true;
     }
 
-    auto isHexDigit = [] (char8_t c) { return (c >= '0' and c <= '9') or (c >= 'a' and c <= 'f') or (c >= 'A' and c <= 'F'); };
-
     for (size_t i = 0; i < sLength; ++i) {
         const char8_t c = s[i]; // char8_t, not char: a signed char makes each byte of a non-ASCII character negative - %FFFFFFC3, not %C3
         bool          encode{true};
@@ -500,7 +514,7 @@ u8string UniformResourceIdentification::PCTEncode (const u8string& s, const PCTE
 
         if (useOptions.allowPCTEncoded) {
             // a %XX's '%' - its two digits need no encoding
-            if (c == '%' and i + 2 < sLength and isHexDigit (s[i + 1]) and isHexDigit (s[i + 2])) {
+            if (c == '%' and i + 2 < sLength and IsHexDigit_ (s[i + 1]) and IsHexDigit_ (s[i + 2])) {
                 encode = false;
             }
         }
@@ -586,7 +600,7 @@ u8string UniformResourceIdentification::PCTDecode (const u8string& s)
     for (auto p = s.begin (); p != s.end (); ++p) {
         switch (*p) {
             case '%': {
-                if (p + 2 < s.end ()) {
+                if (s.end () - p > 2) {
                     unsigned char newC = (ConvertReadSingleHexDigit_ (*(p + 1)) << 4) + ConvertReadSingleHexDigit_ (*(p + 2));
                     p += 2;
                     result += (newC);

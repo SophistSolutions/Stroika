@@ -34,6 +34,8 @@
 #include "Stroika/Foundation/Characters/ToString.h"
 #include "Stroika/Foundation/Containers/Mapping.h"
 #include "Stroika/Foundation/Containers/Sequence.h"
+#include "Stroika/Foundation/Containers/SequencedAssociation.h"
+#include "Stroika/Foundation/Containers/SequencedMapping.h"
 #include "Stroika/Foundation/Containers/Set.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Sanitizer.h"
@@ -491,9 +493,9 @@ GTEST_TEST (Foundation_IO_Network, Host_Parse_NonASCII_)
 GTEST_TEST (Foundation_IO_Network, Query_NonASCII_)
 {
     using namespace IO::Network::UniformResourceIdentification;
-    EXPECT_EQ (Query{String{"k=v&a=b"sv}}.GetMap ().LookupValue (String{"k"sv}), "v"sv); // ASCII unchanged
-    EXPECT_EQ (Query{String{u"k=\u03A9%c3%ab&a=b"}}.GetMap ().LookupValue (String{"k"sv}), String{u"\u03A9\u00EB"});
-    EXPECT_EQ (Query{u8string{u8"k=\u03A9%c3%ab&a=b"}}.GetMap ().LookupValue (String{"k"sv}), String{u"\u03A9\u00EB"});
+    EXPECT_EQ (Query{String{"k=v&a=b"sv}}.Lookup ("k"sv), "v"sv); // ASCII unchanged
+    EXPECT_EQ (Query{String{u"k=\u03A9%c3%ab&a=b"}}.Lookup ("k"sv), String{u"\u03A9\u00EB"});
+    EXPECT_EQ (Query{u8string{u8"k=\u03A9%c3%ab&a=b"}}.Lookup ("k"sv), String{u"\u03A9\u00EB"});
 }
 
 /*
@@ -514,26 +516,215 @@ GTEST_TEST (Foundation_IO_Network, URI_ToStringMasksSecrets_)
     URI::Query q{"apiKey=k&page=2"sv};
     EXPECT_TRUE (q.ToString ().Contains ("{apiKey: *}"sv)) << q.ToString ();
     EXPECT_TRUE (q.ToString (eShowSensitiveData).Contains ("{apiKey: k}"sv)) << q.ToString (eShowSensitiveData);
+    URI::Query repeated{"key=k1&key=k2"sv};
+    EXPECT_FALSE (repeated.ToString ().Contains ("k1"sv) or repeated.ToString ().Contains ("k2"sv)) << repeated.ToString ();
+    EXPECT_TRUE (repeated.ToString (eShowSensitiveData).Contains ("k1"sv) and repeated.ToString (eShowSensitiveData).Contains ("k2"sv));
     EXPECT_FALSE (Characters::ToString (Containers::Sequence<URI>{u}).Contains ("password"sv));
     EXPECT_TRUE (Characters::ToString (Containers::Sequence<URI>{u}, eShowSensitiveData).Contains ("password"sv));
     EXPECT_TRUE (Characters::ToString (optional<URI>{u}, eShowSensitiveData).Contains ("password"sv));
 }
 
 /*
- *  A Query keeps its fields in order, so editing one - AddField, RemoveFieldIfAny - changes the query string only there (a
- *  signed URL, or a cache keyed by URL, depends on it); comparing ignores the order
+ *  A Query keeps its fields in order, so editing one - SetField, RemoveFieldIfAny - changes the query string only there (a
+ *  signed URL, or a cache keyed by URL, depends on it); in another order, the query is not equal
  */
 GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsFieldOrder_)
 {
     URI        u{"http://host/p?q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"};
     URI::Query q = *u.GetQuery ();
     EXPECT_EQ (q.ComputeQueryString (), "q=stroika&page=2&sort=desc&lang=en&id=42&format=json&debug=0&utm_source=mail"sv);
-    q.AddField ("page"sv, "3"sv); // keeps its place
+    q.SetField ("page"sv, "3"sv); // keeps its place
     q.RemoveFieldIfAny ("debug"sv);
-    q.AddField ("token"sv, "abc"sv); // a new field goes last
+    q.SetField ("token"sv, "abc"sv); // a new field goes last
     u.SetQuery (q);
     EXPECT_EQ (u.As<String> (), "http://host/p?q=stroika&page=3&sort=desc&lang=en&id=42&format=json&utm_source=mail&token=abc"sv);
-    EXPECT_TRUE ((URI::Query{"a=1&b=2"sv} == URI::Query{"b=2&a=1"sv}));
+    const URI::Query kAB_{"a=1&b=2"sv};
+    const URI::Query kBA_{"b=2&a=1"sv};
+    EXPECT_NE (kAB_, kBA_);
+    // compared as Mappings, their order does not count
+    EXPECT_EQ ((Containers::Mapping<String, String>{kAB_.GetFields ()}), (Containers::Mapping<String, String>{kBA_.GetFields ()}));
+}
+
+/*
+ *  A name may be repeated in a query, as a form with several values for one name sends it: each value is kept, in its place
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryKeepsRepeatedNames_)
+{
+    const URI        u{"http://host/p?tag=a&q=x&tag=b%26&tag=c&flag"};
+    const URI::Query q = *u.GetQuery ();
+    EXPECT_EQ (q.ComputeQueryString (), "tag=a&q=x&tag=b%26&tag=c&flag="sv);
+    EXPECT_EQ (u.LookupQueryArg ("tag"sv), "a"sv); // the first
+    EXPECT_EQ (q.Lookup ("tag"sv), "a"sv);
+    EXPECT_EQ (q ("tag"sv), "a"sv);
+    EXPECT_EQ (q (u8string{u8"tag"}), "a"sv);
+    EXPECT_TRUE (q.HasField ("tag"sv));
+    EXPECT_EQ (q.Lookup ("none"sv), nullopt);
+    EXPECT_EQ (q ("none"sv), ""sv);
+    EXPECT_FALSE (q.HasField ("none"sv));
+    URI copy{"http://host/p"};
+    copy.SetQuery (q);
+    EXPECT_EQ (copy.As<String> (), "http://host/p?tag=a&q=x&tag=b%26&tag=c&flag="sv);
+    EXPECT_EQ (copy, u);
+}
+
+/*
+ *  LookupAll gives each value of a repeated name, in order; AddField adds one more, SetField leaves one, and RemoveFieldIfAny none
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryEditsRepeatedNames_)
+{
+    const URI::Query kOriginal_{"tag=a&q=x&tag=b&page=2&tag=c"sv};
+    auto             edited = [&] (const function<void (URI::Query&)>& edit) {
+        URI::Query q = kOriginal_;
+        edit (q);
+        return q.ComputeQueryString ();
+    };
+    EXPECT_EQ (kOriginal_.LookupAll ("tag"sv).As<vector<String>> (), (vector<String>{"a", "b", "c"}));
+    EXPECT_EQ (kOriginal_.LookupAll ("q"sv).As<vector<String>> (), (vector<String>{"x"}));
+    EXPECT_TRUE (kOriginal_.LookupAll ("none"sv).empty ());
+    EXPECT_EQ (kOriginal_.GetFields ().Keys ().As<vector<String>> (), (vector<String>{"tag", "q", "tag", "page", "tag"}));
+    EXPECT_EQ (kOriginal_.GetFields ().MappedValues ().As<vector<String>> (), (vector<String>{"a", "x", "b", "2", "c"}));
+
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.AddField ("tag"sv, "d"sv); }), "tag=a&q=x&tag=b&page=2&tag=c&tag=d"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.AddField ("tag"sv, "a"sv); }), "tag=a&q=x&tag=b&page=2&tag=c&tag=a"sv); // a value already there too
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.AddField ("new"sv, "1"sv); }), "tag=a&q=x&tag=b&page=2&tag=c&new=1"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.SetField ("tag"sv, "d&"sv); }), "tag=d%26&q=x&page=2"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.SetField ("q"sv, "y"sv); }), "tag=a&q=y&tag=b&page=2&tag=c"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.SetField ("new"sv, "1"sv); }), "tag=a&q=x&tag=b&page=2&tag=c&new=1"sv);
+    {
+        URI::Query q{"b=1&a=1&a=2&a=3"sv}; // the ones to remove: side by side, and last
+        q.SetField ("a"sv, "4"sv);
+        EXPECT_EQ (q.ComputeQueryString (), "b=1&a=4"sv);
+        EXPECT_EQ (q.LookupAll ("a"sv).As<vector<String>> (), (vector<String>{"4"}));
+    }
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.RemoveFieldIfAny ("tag"sv); }), "q=x&page=2"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.RemoveFieldIfAny (u8string{u8"tag"}); }), "q=x&page=2"sv);
+    EXPECT_EQ (edited ([] (URI::Query& q) { q.RemoveFieldIfAny ("none"sv); }), kOriginal_.ComputeQueryString ());
+    EXPECT_EQ (kOriginal_.ComputeQueryString (), "tag=a&q=x&tag=b&page=2&tag=c"sv); // a copy edited leaves the original
+
+    // the deprecated GetMap () still gives each name once: its last value, in its first place
+    DISABLE_COMPILER_GCC_WARNING_START ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_CLANG_WARNING_START ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_MSC_WARNING_START (4996);
+    EXPECT_EQ (kOriginal_.GetMap ().Keys ().As<vector<String>> (), (vector<String>{"tag", "q", "page"}));
+    EXPECT_EQ (kOriginal_.GetMap ().MappedValues ().As<vector<String>> (), (vector<String>{"c", "x", "2"}));
+    DISABLE_COMPILER_MSC_WARNING_END (4996);
+    DISABLE_COMPILER_CLANG_WARNING_END ("clang diagnostic ignored \"-Wdeprecated-declarations\"");
+    DISABLE_COMPILER_GCC_WARNING_END ("GCC diagnostic ignored \"-Wdeprecated-declarations\"");
+}
+
+/*
+ *  A Query's fields come from a container of names and values, and go back to one: a SequencedAssociation keeps all of them, in
+ *  order; a Mapping has one value for each name, the last
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryFromAndToContainers_)
+{
+    using Containers::Mapping;
+    using Containers::SequencedAssociation;
+    using Containers::SequencedMapping;
+    using Fields_ = SequencedAssociation<String, String>;
+
+    const Fields_    kFields_{{"tag", "a"}, {"page", "2"}, {"tag", "b&c"}};
+    const URI::Query kFromFields_{kFields_};
+    EXPECT_EQ (kFromFields_.ComputeQueryString (), "tag=a&page=2&tag=b%26c"sv);
+    EXPECT_TRUE (kFromFields_.GetFields ().SequentialEquals (kFields_));
+
+    // given as they are: what looks percent-encoded is not decoded
+    EXPECT_EQ ((URI::Query{Fields_{{"x", "%41 +"}}}.Lookup ("x"sv)), "%41 +"sv);
+
+    const Mapping<String, String> kMapping_{{"name", "Joe"}, {"x", "a&b"}};
+    const URI::Query              fromMapping{kMapping_};
+    EXPECT_EQ (fromMapping.Lookup ("x"sv), "a&b"sv);
+    EXPECT_EQ ((Mapping<String, String>{fromMapping.GetFields ()}), kMapping_);
+    EXPECT_EQ ((URI::Query{SequencedMapping<String, String>{{"b", "1"}, {"a", "2"}}}.ComputeQueryString ()), "b=1&a=2"sv);
+    EXPECT_EQ (URI::Query{Fields_{}}, URI::Query{""sv});
+
+    const Mapping<String, String> kLast_{kFromFields_.GetFields ()};
+    EXPECT_EQ (kLast_, (Mapping<String, String>{{"page", "2"}, {"tag", "b&c"}}));
+
+    // names are case sensitive, but for a Mapping with a comparer that says otherwise
+    const URI::Query kCased_{"Tag=a"sv};
+    EXPECT_EQ (kCased_.Lookup ("tag"sv), nullopt);
+    EXPECT_EQ ((Mapping<String, String>{String::EqualsComparer{Characters::eCaseInsensitive}, kCased_.GetFields ()}.Lookup ("tag"sv)), "a"sv);
+
+    URI u{"http://host/p"sv};
+    u.SetQuery (URI::Query{kFields_});
+    EXPECT_EQ (u.As<String> (), "http://host/p?tag=a&page=2&tag=b%26c"sv);
+}
+
+/*
+ *  Queries with the same names and values, in the same order, are equal, however they were encoded; and <=> orders the rest
+ *  consistently: equivalent exactly where == says equal, and sorting by it works
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryCompare_)
+{
+    struct Case {
+        Case (const char* text, int same)
+            : fText{text}
+            , fSame{same}
+            , fQuery{String{text}}
+            , fURI{"http://host/p?"s + text}
+        {
+        }
+        string     fText;
+        int        fSame; // equal exactly where this is
+        URI::Query fQuery;
+        URI        fURI;
+    };
+    const vector<Case> kCases_{{"a=2", 1},      {"a=1&a=2", 2},      {"a=2&a=1", 3},      {"a=1", 4},          {"%61=%31", 4},
+                               {"a=1&a=1", 5},  {"a=1&a=1&a=2", 6},  {"a=1&a=2&a=1", 7},  {"a=1&a=2&a=2", 8},  {"a=1&b=2", 9},
+                               {"b=2&a=1", 10}, {"a=1&b=2&a=3", 11}, {"b=2&a=3&a=1", 12}, {"a=3&b=1&a=2", 13}, {"a", 14},
+                               {"a=", 14},      {"A=1", 15},         {"b=1", 16},         {"a=1&b", 17},       {"a=b&c=d", 18},
+                               {"a=d&c=b", 19}};
+    for (auto li = kCases_.begin (); li != kCases_.end (); ++li) {
+        for (auto ri = li; ri != kCases_.end (); ++ri) {
+            const Case& l      = *li;
+            const Case& r      = *ri;
+            const bool  kSame_ = l.fSame == r.fSame;
+            EXPECT_EQ (l.fQuery == r.fQuery, kSame_) << l.fText << ", " << r.fText;
+            const strong_ordering cmp = l.fQuery <=> r.fQuery;
+            EXPECT_EQ (cmp == strong_ordering::equal, kSame_) << l.fText << ", " << r.fText;
+            EXPECT_EQ (cmp == strong_ordering::less, (r.fQuery <=> l.fQuery) == strong_ordering::greater) << l.fText << ", " << r.fText;
+            EXPECT_EQ (l.fURI == r.fURI, kSame_) << l.fText << ", " << r.fText;
+        }
+    }
+    vector<Case> sorted = kCases_;
+    sort (sorted.begin (), sorted.end (), [] (const Case& l, const Case& r) { return l.fQuery < r.fQuery; });
+    for (size_t i = 0; i < sorted.size (); ++i) {
+        for (size_t j = i; j < sorted.size (); ++j) {
+            EXPECT_FALSE (sorted[j].fQuery < sorted[i].fQuery) << sorted[i].fText << ", " << sorted[j].fText;
+        }
+    }
+    EXPECT_TRUE (URI::Query{""sv} == URI::Query{"&&"sv});
+    EXPECT_TRUE (URI::Query{""sv} < URI::Query{"a"sv});
+}
+
+/*
+ *  A '%' that begins no %XX is itself in a query, as in the URL standard: so a URI with one, which a client may send, can be
+ *  compared, and its query read, without throwing. In a path, or a host, one is refused as the URI is parsed.
+ */
+GTEST_TEST (Foundation_IO_Network, URI_QueryPercentThatBeginsNoEscape_)
+{
+    for (const auto& [encoded, decoded] : initializer_list<pair<const char*, const char*>>{
+             {"%zz", "%zz"},
+             {"%%41", "%A"},
+             {"%4", "%4"},
+             {"%4g", "%4g"},
+             {"%g4", "%g4"},
+             {"%", "%"},
+             {"%%", "%%"},
+             {"100%+sure", "100% sure"},
+             {"%2541", "%41"}, // decoded once
+             {"%41%", "A%"},
+         }) {
+        const URI u{"http://host/p?x="s + encoded + "&" + encoded + "=y"}; // in a value, and in a name
+        EXPECT_EQ (u.LookupQueryArg ("x"sv), String{decoded});
+        EXPECT_EQ (u.LookupQueryArg (String{decoded}), "y"sv);
+        EXPECT_EQ (u, u);
+        EXPECT_EQ (URI{u.As<string> ()}, u); // written, its '%' is %25
+    }
+    for (const char* bad : {"http://host/%zz", "http://host/100%", "http://host/%4", "http://ho%st/", "http://host%/", "http://user%@host/"}) {
+        EXPECT_THROW (URI{bad}, runtime_error) << bad;
+    }
 }
 
 /*
@@ -548,7 +739,7 @@ GTEST_TEST (Foundation_IO_Network, URI_QueryDecodesNamesAndKeepsFieldsWithoutVal
     EXPECT_EQ (q ("flag"sv), ""sv);
     EXPECT_EQ (q ("c d"sv), "2"sv);
     EXPECT_EQ (q ("e"sv), "A"sv);
-    EXPECT_EQ (q.GetMap ().size (), 4u); // "&&": no field between
+    EXPECT_EQ (q.GetFields ().size (), 4u); // "&&": no field between
     EXPECT_EQ (q.ComputeQueryString (), "a+b=1&flag=&c+d=2&e=A"sv);
 }
 

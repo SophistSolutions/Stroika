@@ -53,9 +53,12 @@ namespace Stroika::Frameworks::WebService::Server::VariantValue {
      *  @see PickoutParamValues () to pickout params from both url arg and body
      *
      *  \note - PickoutParamValuesFromURL maps exceptions returned to IO::Network::HTTP::ClientErrorException
+     *
+     *  \note - Of a name repeated (?x=1&x=2), an argument has the last value, as Variant::FormURLEncoded::Reader's Read () gives for a
+     *          form. A service taking several values for a name gets them from the request: request.url ().GetQuery ()->LookupAll ("x"sv).
      */
     Mapping<String, VariantValue> PickoutParamValuesFromURL (const Request& request);
-    Mapping<String, VariantValue> PickoutParamValuesFromURL (const URI& url);
+    Mapping<String, VariantValue> PickoutParamValuesFromURL (const URI& url); ///< \brief The url's query arguments, by name
 
     /**
      * Convert body to a mapping of name to value pairs (so they can be mapped to objects)

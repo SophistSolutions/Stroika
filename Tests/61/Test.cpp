@@ -15,6 +15,7 @@
 #include "Stroika/Foundation/DataExchange/JSON/Patch.h"
 #include "Stroika/Foundation/DataExchange/ObjectVariantMapper.h"
 #include "Stroika/Foundation/DataExchange/TypedBLOB.h"
+#include "Stroika/Foundation/DataExchange/Variant/FormURLEncoded/Reader.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Writer.h"
 #include "Stroika/Foundation/DataExchange/XML/Common.h"
@@ -191,6 +192,12 @@ namespace {
         Assert (tmp.size () == 2);
         Assert (tmp[0].ConvertTo (VariantValue::eInteger) == 5);
         Assert (tmp[1] == nullptr);
+        // of a name repeated, an argument has the last value, as a form's does (FormURLEncoded::Reader)
+        Mapping<String, VariantValue> args = PickoutParamValuesFromURL (URI{"http://www.sophist.com?x=1&page=5&x=2"});
+        EXPECT_EQ (args.LookupValue ("x"sv), VariantValue{"2"sv});
+        EXPECT_EQ (args.LookupValue ("page"sv), VariantValue{"5"sv});
+        EXPECT_EQ (args.size (), 2u);
+        EXPECT_EQ (Variant::FormURLEncoded::Reader{}.Read (String{"x=1&page=5&x=2"sv}), VariantValue{args});
     }
 }
 

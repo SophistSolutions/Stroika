@@ -88,13 +88,14 @@ namespace Stroika::Foundation::IO::Network {
      *
      *      Taking a URI apart:
      *      \code
-     *          URI u{"https://example.com/a%20page?name=Joe&x=a%26b#section%202"sv};
-     *          u.GetPath ();                     // "/a page"
-     *          u.LookupQueryArg ("x"sv);         // "a&b"
-     *          u.GetFragment (URI::eDecoded);    // "section 2"
-     *          u.GetFragment (URI::ePCTEncoded); // "section%202"
-     *          u.As<String> ();                  // to send, or to store: "https://example.com/a%20page?name=Joe&x=a%26b#section%202"
-     *          u.As<String> (URI::eDecoded);     // to show to a person:  "https://example.com/a page?name=Joe&x=a%26b#section%202"
+     *          URI u{"https://example.com/a%20page?name=Joe&tag=a%26b&tag=c#section%202"sv};
+     *          u.GetPath ();                       // "/a page"
+     *          u.LookupQueryArg ("tag"sv);         // "a&b": the first value of that name
+     *          u.GetQuery ()->LookupAll ("tag"sv); // "a&b", "c"
+     *          u.GetFragment (URI::eDecoded);      // "section 2"
+     *          u.GetFragment (URI::ePCTEncoded);   // "section%202"
+     *          u.As<String> ();                    // to send, or to store: "https://example.com/a%20page?name=Joe&tag=a%26b&tag=c#section%202"
+     *          u.As<String> (URI::eDecoded);       // to show to a person:  "https://example.com/a page?name=Joe&tag=a%26b&tag=c#section%202"
      *      \endcode
      *
      *      Building the same one:
@@ -102,7 +103,8 @@ namespace Stroika::Foundation::IO::Network {
      *          URI        u{"https://example.com"sv};
      *          URI::Query q{""sv};
      *          q.AddField ("name"sv, "Joe"sv);
-     *          q.AddField ("x"sv, "a&b"sv);
+     *          q.AddField ("tag"sv, "a&b"sv);
+     *          q.AddField ("tag"sv, "c"sv);
      *          u.SetPath ("/a page"sv);
      *          u.SetQuery (q);
      *          u.SetFragment ("section 2"sv, URI::eDecoded);
@@ -110,7 +112,7 @@ namespace Stroika::Foundation::IO::Network {
      *
      *      Or by the constructor, which takes the path as plain text, but the query and the fragment as in the URI's text:
      *      \code
-     *          URI u{"https"sv, URI::Authority{URI::Host{"example.com"sv}}, "/a page"sv, "name=Joe&x=a%26b"sv, "section%202"sv};
+     *          URI u{"https"sv, URI::Authority{URI::Host{"example.com"sv}}, "/a page"sv, "name=Joe&tag=a%26b&tag=c"sv, "section%202"sv};
      *      \endcode
      *
      *      Why each is as it is:
@@ -119,7 +121,7 @@ namespace Stroika::Foundation::IO::Network {
      *          o   The path: it is compared with other plain text, like a file's name or a route. Only a %2F is lost: "/a%2Fb" is the
      *              same URI as "/a/b".
      *          o   The query's names and values: a Query keeps them apart, so nothing is lost. In the query's text, only the %26 says
-     *              that "x=a%26b" is one field, not two (RFC 3986, section 2.4).
+     *              that "tag=a%26b" is one field, not two (RFC 3986, section 2.4).
      *          o   The fragment: "section 2" is plain text. But "state=a%26b&x=1" makes sense only percent-encoded: decoded, it is
      *              "state=a&b&x=1". So a caller says which. (And so for a Host's and a UserInfo's As<> (): DNS takes a host's plain
      *              name, but a URI's text has it percent-encoded.)
@@ -346,7 +348,7 @@ namespace Stroika::Foundation::IO::Network {
          *  \par Example Usage
          *      \code
          *          URI::Query q = u.GetQuery ().value_or (URI::Query{""sv});
-         *          q.AddField ("x"sv, "a&b"sv);
+         *          q.SetField ("x"sv, "a&b"sv);
          *          u.SetQuery (q); // in the URI's text: x=a%26b
          *      \endcode
          */
@@ -359,7 +361,11 @@ namespace Stroika::Foundation::IO::Network {
 
     public:
         /**
-         * \brief shortcut for url.GetQuery ()? url.GetQuery ()->Lookup (arg): nullopt;
+         *  \brief The value of the query's field of that name - the first, if it is repeated - or nullopt, if there is none
+         *
+         *  A shortcut for url.GetQuery ()? url.GetQuery ()->Lookup (arg): nullopt
+         *
+         *  \see Query::LookupAll (), for every value of a name that may repeat
          */
         nonvirtual optional<String> LookupQueryArg (const String& arg) const;
 

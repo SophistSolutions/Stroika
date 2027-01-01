@@ -35,8 +35,9 @@ Mapping<String, DataExchange::VariantValue> Server::VariantValue::PickoutParamVa
     return ClientErrorException::TreatExceptionsAsClientError ([&] () {
         Mapping<String, VariantValue> result;
         if (auto query = url.GetQuery ()) {
-            Mapping<String, String> unconverted = query->GetMap ();
-            unconverted.Apply ([&] (const KeyValuePair<String, String>& kvp) { result.Add (kvp.fKey, kvp.fValue); });
+            for (const KeyValuePair<String, String>& field : query->GetFields ()) {
+                result.Add (field.fKey, field.fValue); // of a name repeated, the last value stays
+            }
         }
         return result;
     });
@@ -135,11 +136,7 @@ DataExchange::VariantValue Server::VariantValue::ExtractArgumentsAsVariantValue:
 DataExchange::VariantValue Server::VariantValue::ExtractArgumentsAsVariantValue::FromRequestURL (Request& request)
 {
     return ClientErrorException::TreatExceptionsAsClientError ([&] () {
-        Mapping<String, VariantValue> result;
-        if (auto query = request.url ().GetQuery ()) {
-            Mapping<String, String> unconverted = query->GetMap ();
-            unconverted.Apply ([&] (const KeyValuePair<String, String>& kvp) { result.Add (kvp.fKey, VariantValue{kvp.fValue}); });
-        }
+        Mapping<String, VariantValue> result = PickoutParamValuesFromURL (request);
         if (result.empty ()) {
             return VariantValue{};
         }
