@@ -30,6 +30,8 @@
 #include "Stroika/Foundation/Execution/Sleep.h"
 #include "Stroika/Foundation/Execution/Thread.h"
 #include "Stroika/Foundation/Execution/WaitableEvent.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedMasterSocket.h"
+#include "Stroika/Foundation/IO/Network/ConnectionOrientedStreamSocket.h"
 #include "Stroika/Foundation/IO/Network/ConnectionlessSocket.h"
 #include "Stroika/Foundation/Time/Realtime.h"
 
@@ -586,6 +588,30 @@ namespace {
             EXPECT_TRUE (gaveRates) << "2.4 s of captures, each sooner than 1 s after the one before, but none gave rates";
         }
     }
+
+#if qStroika_Platform_Linux
+    /*
+     *  The TCP statistics are counts of the connections a process can see, whichever process has them: so they include this test's.
+     */
+    GTEST_TEST (Frameworks_SystemPerformance, Process_TCPStatistics_)
+    {
+        using namespace IO::Network;
+        Debug::TraceContextBumper           ctx{"Process_TCPStatistics_"};
+        ConnectionOrientedMasterSocket::Ptr listener = ConnectionOrientedMasterSocket::New (SocketAddress::INET, Socket::STREAM);
+        listener.Bind (SocketAddress{V4::kLocalhost, 0});
+        listener.Listen (1);
+        ConnectionOrientedStreamSocket::Ptr client = ConnectionOrientedStreamSocket::NewConnection (*listener.GetLocalAddress ());
+        const Execution::pid_t              self   = Execution::GetCurrentProcessID ();
+        Instruments::Process::Options       options;
+        options.fRestrictToPIDs       = Containers::Set<Execution::pid_t>{self};
+        options.fCaptureTCPStatistics = true;
+        Instruments::Process::Instrument            instrument{options};
+        optional<Instruments::Process::ProcessType> p = instrument.CaptureOneMeasurement<Instruments::Process::Info> ().Lookup (self);
+        ASSERT_TRUE (p and p->fTCPStats);
+        EXPECT_GE (p->fTCPStats->fListening, 1u);
+        EXPECT_GE (p->fTCPStats->fEstablished, 2u); // both ends of the connection
+    }
+#endif
 }
 #endif
 

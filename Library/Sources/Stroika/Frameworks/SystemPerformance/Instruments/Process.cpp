@@ -37,6 +37,7 @@
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
 #include "Stroika/Foundation/Streams/MemoryStream.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 #include "Stroika/Foundation/Streams/iostream/FStreamSupport.h"
 #include "Stroika/Foundation/Time/Duration.h"
 
@@ -1005,14 +1006,12 @@ namespace {
                 }
                 return nullopt;
             }
-            ProcessType::TCPStats stats;
-            bool                  didSkip = false;
-            for (const String& i :
-                 BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (fullPath, IO::FileSystem::FileInputStream::eNotSeekable)).ReadLines ()) { // @todo redo using .Skip(1) but crashes --LGP 2016-05-17
-                if (not didSkip) {
-                    didSkip = true;
-                    continue;
-                }
+            ProcessType::TCPStats   stats;
+            StreamReader<Character> reader{
+                BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (fullPath, IO::FileSystem::FileInputStream::eNotSeekable)),
+                {.fSynchronizeToUnderlyingStream = false}};
+            (void)reader.ReadLine (); // the header
+            for (const String& i : reader.ReadLines ()) {
                 Sequence<String> splits = i.Tokenize ({' '});
                 if (splits.size () >= 4) {
                     int st = Number::ParseQuietly<unsigned int> (splits[3], {.fRadix = 16}).value_or (0);

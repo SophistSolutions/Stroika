@@ -55,13 +55,15 @@ namespace Stroika::Foundation::Streams {
     }
 
     /**
-     *  \brief StreamReader is an non-essential Stream utility, adding simplicity of use for a common use case, and a significant performance boost.
-     * 
+     *  \brief Read an InputStream through the same API that InputStream::Ptr has, but with significantly better performance, and always seekable
+     *
+     *  A caller can make a StreamReader of its stream, and call the same methods on that, for either of its two purposes:
+     *      o   speed - above all to read much in small pieces, an element or a line at a time
+     *      o   to seek, even over a stream that cannot (within limits, @see Seek ())
+     *
      * \see also https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader?view=net-8.0 - similar idea, except there you specify conversion from
      *      binary stream.
      *
-     *  StreamReader is an unnecessary class for using the Streams library, but it is easy to use, has a similar API to InputStream<T>::Ptr, and significantly more performant.
-     * 
      *  \note A StreamReader is always seekable - over a stream that cannot seek, within limits (@see Seek ()). By default it
      *        requires the stream it reads to be seekable as well. With StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
      *        false, it also reads a stream that cannot seek (e.g. a SocketStream): it reads ahead of the caller, and leaves the

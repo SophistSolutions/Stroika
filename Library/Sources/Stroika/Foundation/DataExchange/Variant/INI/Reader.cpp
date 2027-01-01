@@ -8,6 +8,7 @@
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 
 #include "Reader.h"
 
@@ -43,7 +44,8 @@ public:
         Profile          p;
         optional<String> readingSection;
         Section          currentSection;
-        for (String line : in.ReadLines ()) {
+        StreamReader<Character> reader{in, {.fSynchronizeToUnderlyingStream = false}}; // reads to the end, so there is no read-ahead to give back
+        for (String line : reader.ReadLines ()) {
             line = line.Trim ();
             if (line.StartsWith ("["sv) and line.EndsWith ("]"sv)) {
                 if (readingSection.has_value ()) {

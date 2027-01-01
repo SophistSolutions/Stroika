@@ -42,6 +42,7 @@
 #include "Stroika/Foundation/IO/FileSystem/FileSystem.h"
 #include "Stroika/Foundation/Memory/StackBuffer.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 
 #include "SystemConfiguration.h"
 
@@ -373,9 +374,11 @@ SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
         optional<unsigned int> currentProcessorID;
         optional<String>       currentModelName;
         optional<unsigned int> currentSocketID;
-        for (const String& line :
-             BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (kProcCPUInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable))
-                 .ReadLines ()) {
+
+        StreamReader<Character> reader{
+            BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (kProcCPUInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable)),
+            {.fSynchronizeToUnderlyingStream = false}};
+        for (const String& line : reader.ReadLines ()) {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("in Configuration::GetSystemConfiguration_CPU capture_ line={}"_f, line);
             }

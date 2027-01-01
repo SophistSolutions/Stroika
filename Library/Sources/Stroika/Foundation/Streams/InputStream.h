@@ -540,8 +540,7 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  StreamReader<Character> constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false, and call
          *  that reader's ReadLine (). Or, to keep using this API, the caller can wrap the stream with ToSeekableInputStream::New ().
          *
-         *  \note This reads one character at a time, which is slow for more than a few lines: StreamReader<Character>::ReadLine () reads
-         *        through a buffer.
+         *  \note StreamReader<Character>::ReadLine () does the same, with significantly better performance.
          *
          *  This API is always blocking.
          */
@@ -567,9 +566,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          *        character that the stream no longer has: after a line that ends in CR, the next character has been read already, to
          *        see whether it is an LF.
          *
-         *  \note This reads one character at a time, which is slow for more than a few lines: StreamReader<Character>::ReadLines () reads
-         *        through a buffer. It too can read a stream that cannot seek (StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
-         *        false).
+         *  \note StreamReader<Character>::ReadLines () does the same, with significantly better performance. It too can read a stream that
+         *        cannot seek (with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false).
          *
          *  This API is always blocking.
          */

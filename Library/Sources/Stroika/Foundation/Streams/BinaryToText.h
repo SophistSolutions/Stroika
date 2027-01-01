@@ -109,7 +109,10 @@ namespace Stroika::Foundation::Streams::BinaryToText {
          *
          *  \par Example Usage
          *      \code
-         *          for (String line : BinaryToText::Reader::New (FileInputStream::New (kProcCPUInfoFileName_, FileInputStream::eNotSeekable)).ReadLines ()) {
+         *          // optionally use StreamReader for better reading performance
+         *          StreamReader<Character> reader{BinaryToText::Reader::New (FileInputStream::New (kProcCPUInfoFileName_, FileInputStream::eNotSeekable)),
+         *                                         {.fSynchronizeToUnderlyingStream = false}};
+         *          for (String line : reader.ReadLines ()) {
          *              DbgTrace ("***in Common::GetSystemConfiguration_CPU capture_ line={}"_f, line);
          *          }
          *      \endcode

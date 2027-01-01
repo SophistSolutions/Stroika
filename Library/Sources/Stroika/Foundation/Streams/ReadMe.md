@@ -67,6 +67,8 @@ two quite different ways - which look the same in code, so code written for one 
 
 - `ReadBlocking (span)` returns at least one element - perhaps fewer than asked - or an empty span at EOF.
   `ReadAll ()` reads to EOF, `ReadLines ()` reads text by line, `ReadRaw<T> ()` reads binary records.
+- A [StreamReader](StreamReader.h) has the same API, with significantly better performance: make one of the stream, and read
+  through that.
 - Reach first for `ReadBlocking ()` - and `SeekBlocking ()` to seek: plain blocking code is the simplest to write, read
   and debug, and it returns the span itself, with no `expected` to unwrap. A read has two other spellings, each for a
   reason: `ReadNonBlocking ()`, for code that must not wait, and `Read (span, blockFlag)`, for code that passes on its
