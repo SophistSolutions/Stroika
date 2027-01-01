@@ -540,6 +540,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  StreamReader<Character> constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false, and call
          *  that reader's ReadLine (). Or, to keep using this API, the caller can wrap the stream with ToSeekableInputStream::New ().
          *
+         *  \note This reads one character at a time, which is slow for more than a few lines: StreamReader<Character>::ReadLine () reads
+         *        through a buffer.
+         *
          *  This API is always blocking.
          */
         nonvirtual String ReadLine () const
@@ -555,6 +558,18 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  Like ReadLine(), the returned lines include trailing newlines/etc.
          * 
          *  However, UNLIKE ReadLine(), this function does NOT require the input stream be seekable!
+         *
+         *  The lines are read lazily: the first one by this call, and each later one as the iteration moves to it. So the result can be
+         *  iterated only once, as its lines are then gone from the stream.
+         *
+         *  \note Do NOT use the stream (this Ptr, or a copy of it) for anything else during the iteration, or grave disorder may result:
+         *        the iteration goes on from wherever the stream then is. And over a stream that cannot seek, the iteration may hold a
+         *        character that the stream no longer has: after a line that ends in CR, the next character has been read already, to
+         *        see whether it is an LF.
+         *
+         *  \note This reads one character at a time, which is slow for more than a few lines: StreamReader<Character>::ReadLines () reads
+         *        through a buffer. It too can read a stream that cannot seek (StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
+         *        false).
          *
          *  This API is always blocking.
          */

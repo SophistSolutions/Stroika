@@ -8,6 +8,7 @@
 #include "Stroika/Foundation/DataExchange/BadFormatException.h"
 #include "Stroika/Foundation/Memory/BlockAllocated.h"
 #include "Stroika/Foundation/Streams/BinaryToText.h"
+#include "Stroika/Foundation/Streams/StreamReader.h"
 
 #include "Reader.h"
 
@@ -64,21 +65,21 @@ public:
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"DataExchange::Variant::CharacterDelimitedLines::Reader::Rep_::ReadMatrix"};
 #endif
-        Sequence<Sequence<String>> result;
-        for (const String& line : in.ReadLines ()) {
-            Sequence<String> tokens{line.Tokenize (fDelimiters_)};
-            if (fTrimTokens_) {
-                tokens = tokens.Map<Sequence<String>> ([] (auto i) { return i.Trim (); });
-            }
-            if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
-                DbgTrace ("DataExchange::Variant::CharacterDelimitedLines::Reader::ReadMatrix: line={}, tokenCount={}"_f, line, tokens.size ());
-                for (const auto& i : tokens) {
-                    DbgTrace ("token='{}'"_f, i);
+        // A StreamReader, as in.ReadLines () reads a character at a time. This reads to the end, so there is no read-ahead to give back.
+        StreamReader<Character> reader{in, {.fSynchronizeToUnderlyingStream = false}};
+        // Map<Iterable<...>> () is lazy: it splits a line as an iteration reaches it. The result may outlive this Reader, so the lambda
+        // has copies of what it needs.
+        return Sequence<String>{reader.ReadLines ()}.Map<Iterable<Sequence<String>>> (
+            [delimiters = fDelimiters_, trimTokens = fTrimTokens_] (const String& line) -> Sequence<String> {
+                Sequence<String> tokens{line.Tokenize (delimiters)};
+                if (trimTokens) {
+                    tokens = tokens.Map<Sequence<String>> ([] (auto i) { return i.Trim (); });
                 }
-            }
-            result.Append (tokens);
-        }
-        return result;
+                if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
+                    DbgTrace ("DataExchange::Variant::CharacterDelimitedLines::Reader::ReadMatrix: line={}, tokens={}"_f, line, tokens);
+                }
+                return tokens;
+            });
     }
 };
 CharacterDelimitedLines::Reader::Reader (const Set<Character>& columnDelimiters, bool trimTokens)

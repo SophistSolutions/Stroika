@@ -702,8 +702,20 @@ namespace {
             }
         };
 
+        auto DoReadLineEndings_ = [] () {
+            // each kind of line ending, and none after the last line, from a stream that cannot seek; the tokens trimmed, or not
+            const Memory::BLOB kData_ = Memory::BLOB{"a, b\r\n1,2\rx,y\nlast, one"sv};
+            auto               read   = [&] (bool trimTokens) {
+                return Sequence<Sequence<String>>{Variant::CharacterDelimitedLines::Reader{{','}, trimTokens}.ReadMatrix (
+                    BinaryToText::Reader::New (kData_.As<InputStream::Ptr<byte>> (), SeekableFlag::eNotSeekable))};
+            };
+            EXPECT_EQ (read (true), (Sequence<Sequence<String>>{{"a", "b"}, {"1", "2"}, {"x", "y"}, {"last", "one"}}));
+            EXPECT_EQ (read (false), (Sequence<Sequence<String>>{{"a", " b\r\n"}, {"1", "2\r"}, {"x", "y\n"}, {"last", " one"}}));
+        };
+
         DoBasicReader1_ ();
         DoBasicWriterAndReader1_ ();
+        DoReadLineEndings_ ();
     }
 }
 
