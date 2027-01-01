@@ -1581,6 +1581,13 @@ namespace {
                        "<s:Envelope xmlns:s=\"http://schemas.xmlsoap.org/soap/envelope/\"></s:Envelope>\n"sv);
         }
         {
+            // a namespace is its exact text, so its %20 stays - as the default one, and for a prefix
+            const URI kNS_{"http://example.com/a%20name"sv};
+            EXPECT_EQ (written (VariantValue{1}, Binding{.fName = NameWithNamespace{kNS_, "a"sv}}), "<a xmlns=\"http://example.com/a%20name\">1</a>\n"sv);
+            EXPECT_EQ (written (VariantValue{1}, Binding{.fName = NameWithNamespace{kNS_, "a"sv}, .fNamespacePrefixes = {{kNS_, "p"sv}}}),
+                       "<p:a xmlns:p=\"http://example.com/a%20name\">1</p:a>\n"sv);
+        }
+        {
             // a prefix declared again inside, for another namespace, names only that one there - so an element inside it, in the
             // first namespace, has a default namespace instead
             const URI     kA_{"urn:a"sv};

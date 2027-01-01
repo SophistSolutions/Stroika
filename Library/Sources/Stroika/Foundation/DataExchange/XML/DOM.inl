@@ -171,7 +171,7 @@ namespace Stroika::Foundation::DataExchange::XML::DOM {
     }
     inline void Element::Ptr::SetDefaultNamespace (const optional<URI> defaultNS)
     {
-        SetAttribute (kXMLNS, defaultNS == nullopt ? optional<String>{} : defaultNS->As<String> (URI::eDecoded)); // as the providers write each namespace
+        SetAttribute (kXMLNS, defaultNS == nullopt ? optional<String>{} : defaultNS->As<String> ());
     }
     inline optional<String> Element::Ptr::GetValue (const XPath::Expression& e) const
     {

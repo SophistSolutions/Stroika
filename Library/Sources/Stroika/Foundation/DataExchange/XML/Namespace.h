@@ -68,6 +68,29 @@ namespace Stroika::Foundation::DataExchange::XML {
 
         /**
          *  \brief The namespace fName is in, however the document said so - nullopt for a name in no namespace
+         *
+         *  A namespace is its exact text: two are the same only if their text is, with nothing in it percent-encoded or decoded
+         *  (https://www.w3.org/TR/xml-names/, section 2.3). So give the URI the text that the document has.
+         *
+         *  \par Example Usage
+         *      \code
+         *          // the namespace in <doc xmlns="http://example.com/a%20name"/>
+         *          URI ns{"http://example.com/a%20name"sv};
+         *          ns.As<String> ();              // "http://example.com/a%20name": the document's text. This is looked up, and written
+         *          ns.As<String> (URI::eDecoded); // "http://example.com/a name": easier to read, but a different namespace
+         *
+         *          doc.GetRootElement ().GetName () == NameWithNamespace{ns, "doc"sv}; // true
+         *      \endcode
+         *
+         *  \note A few namespaces do not keep their text, as a URI holds its path decoded (@see IO::Network::URI,
+         *        "Percent-encoding"). An XPath or an attribute's name does not find these in a document that has them, and an
+         *        element added in one of them is written with the other text:
+         *      \code
+         *          URI{"http://www.w3.org/2000/09/xmldsig#"sv}.As<String> (); // "http://www.w3.org/2000/09/xmldsig": drops a '#' or '?' at the end
+         *          URI{"http://example.com/%7Ejoe"sv}.As<String> ();          // "http://example.com/~joe": the path did not need that escape (nor %2F)
+         *          URI{"http://example.com/%c3%a9"sv}.As<String> ();          // "http://example.com/%C3%A9": escapes are written in uppercase
+         *          URI{"http://example.com/a name"sv}.As<String> ();          // "http://example.com/a%20name": no URI may have a space (nor a '{')
+         *      \endcode
          */
         optional<URI> fNamespace;
 

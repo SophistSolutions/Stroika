@@ -45,16 +45,6 @@ CompileTimeFlagChecker_SOURCE (Stroika::Foundation::DataExchange::XML, qStroika_
 static_assert (LIBXML_VERSION >= 21400, "Stroika needs libxml2 2.14 or later - configure --libxml2 use (the default) builds one");
 
 namespace {
-    // From https://www.w3.org/TR/xml-names/
-    //      In a namespace declaration, the URI reference is the normalized value of the attribute, so replacement of XML
-    //      character and entity references has already been done before any comparison.
-    //
-    //  Not 100% sure, but I think that means decode %x stuff too (at least that fixes bug I'm encountering with ASTM-CCR files)
-    //      --LGP 2024-01-31
-    constexpr auto kUseURIEncodingFlag_ = URI::StringPCTEncodedFlag::eDecoded;
-}
-
-namespace {
     /*
      *  What a schema compile loads - an xs:import's or xs:include's schemaLocation - through its Resource::ResolverPtr, as that
      *  compile's own loader (xmlSchemaSetResourceLoader): nothing process-global, so neither another thread nor another user of
@@ -469,7 +459,7 @@ namespace {
          */
         static xmlNsPtr genPrefixedNS2Use_ (xmlNode* n, const URI& ns)
         {
-            const string href = ns.As<String> (kUseURIEncodingFlag_).AsUTF8<string> ();
+            const string href = ns.As<String> ().AsUTF8<string> ();
             for (xmlNode* i = n; i != nullptr and i->type == XML_ELEMENT_NODE; i = i->parent) {
                 for (xmlNs* d = i->nsDef; d != nullptr; d = d->next) {
                     if (d->prefix != nullptr and ::xmlStrEqual (d->href, BAD_CAST href.c_str ())) {
@@ -514,7 +504,7 @@ namespace {
         }
         static xmlNsPtr genNS2Use_ (xmlNode* n, const URI& ns)
         {
-            xmlNsPtr ns2Use = xmlSearchNsByHref (n->doc, n, BAD_CAST ns.As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str ());
+            xmlNsPtr ns2Use = xmlSearchNsByHref (n->doc, n, BAD_CAST ns.As<String> ().AsUTF8 ().c_str ());
             string   prefix2Try{"a"};
             while (ns2Use == nullptr) {
                 // Need to hang the namespace declaration someplace? Could do it just on this element (xmlNewNs)
@@ -522,7 +512,7 @@ namespace {
                 // For now - do on DOC, so we end up with a more terse overall document.
                 // Also - sadly - must cons up SOME prefix, which doesn't conflict. No good way I can see todo that, so do a bad way.
                 // OK - can do still manually using docs root elt - maybe - but do this way for now... cuz xmlNewGlobalNs deprecated
-                ns2Use = xmlNewNs (n, BAD_CAST ns.As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str (), BAD_CAST prefix2Try.c_str ());
+                ns2Use = xmlNewNs (n, BAD_CAST ns.As<String> ().AsUTF8 ().c_str (), BAD_CAST prefix2Try.c_str ());
                 if (ns2Use == nullptr) {
                     ++prefix2Try[0]; // if 'a' didn't work, try 'b' // @todo this could use better error handling, but pragmatically probably OK
                 }
@@ -556,7 +546,7 @@ namespace {
         virtual optional<String> GetAttribute (const NameWithNamespace& attrName) const override
         {
             auto r = attrName.fNamespace ? ::xmlGetNsProp (fNode_, BAD_CAST attrName.fName.AsUTF8 ().c_str (),
-                                                           BAD_CAST attrName.fNamespace->As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str ())
+                                                           BAD_CAST attrName.fNamespace->As<String> ().AsUTF8 ().c_str ())
                                          : ::xmlGetProp (fNode_, BAD_CAST attrName.fName.AsUTF8 ().c_str ());
             if (r == nullptr) {
                 return nullopt;
@@ -600,8 +590,7 @@ namespace {
                  *  delete through, so search for one instead - where none is declared, no attribute is in it.
                  */
                 if (attrName.fNamespace) {
-                    if (xmlNs* ns = ::xmlSearchNsByHref (fNode_->doc, fNode_,
-                                                         BAD_CAST attrName.fNamespace->As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str ())) {
+                    if (xmlNs* ns = ::xmlSearchNsByHref (fNode_->doc, fNode_, BAD_CAST attrName.fNamespace->As<String> ().AsUTF8 ().c_str ())) {
                         ::xmlUnsetNsProp (fNode_, ns, BAD_CAST attrName.fName.AsUTF8 ().c_str ());
                     }
                 }
@@ -731,8 +720,7 @@ namespace {
                         Execution::Throw (XPath::XPathExpressionNotSupported::kThe);
                     }
                     for (Common::KeyValuePair ni : namespaceDefs.GetPrefixedNamespaces ()) {
-                        xmlXPathRegisterNs (fCtx, BAD_CAST ni.fKey.AsUTF8 ().c_str (),
-                                            BAD_CAST ni.fValue.As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str ());
+                        xmlXPathRegisterNs (fCtx, BAD_CAST ni.fKey.AsUTF8 ().c_str (), BAD_CAST ni.fValue.As<String> ().AsUTF8 ().c_str ());
                     }
                     fCtx->node      = contextNode;
                     fResultNodeList = xmlXPathEvalExpression (BAD_CAST e.GetExpression ().AsUTF8 ().c_str (), fCtx);
@@ -984,7 +972,7 @@ namespace {
             //      --LGP 2024-02-29
             xmlNsPtr ns{nullptr};
             if (newEltName.fNamespace) {
-                const string href = newEltName.fNamespace->As<String> (kUseURIEncodingFlag_).AsUTF8<string> ();
+                const string href = newEltName.fNamespace->As<String> ().AsUTF8<string> ();
                 // a prefix declares xmlns:PREFIX and the element is written with it; none declares the default namespace
                 ns = namespacePrefix == nullopt
                          ? xmlNewNs (nullptr, BAD_CAST href.c_str (), nullptr)
@@ -1089,8 +1077,7 @@ namespace {
         auto wrapperDoc = GetWrapperDoc_ (d);
         if (wrapperDoc->fXmlnsNamespace2Use == nullptr) {
             // lazy create, since not always needed
-            wrapperDoc->fXmlnsNamespace2Use =
-                xmlNewNs (nullptr, BAD_CAST kXMLNS.fNamespace->As<String> (kUseURIEncodingFlag_).AsUTF8 ().c_str (), nullptr);
+            wrapperDoc->fXmlnsNamespace2Use = xmlNewNs (nullptr, BAD_CAST kXMLNS.fNamespace->As<String> ().AsUTF8 ().c_str (), nullptr);
             wrapperDoc->fNSs2Free_.push_front (wrapperDoc->fXmlnsNamespace2Use);
         }
         return wrapperDoc->fXmlnsNamespace2Use;

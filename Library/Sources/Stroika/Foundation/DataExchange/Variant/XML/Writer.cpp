@@ -137,7 +137,7 @@ namespace {
                 return scope.fDefaultNamespace; // written prefix:local, so the default namespace is untouched
             }
             fOut.Write (" xmlns=\""sv);
-            fOut.Write (String{QuoteForXMLAttribute (name.fNamespace->As<String> (IO::Network::URI::StringPCTEncodedFlag::eDecoded))});
+            fOut.Write (String{QuoteForXMLAttribute (name.fNamespace->As<String> ())});
             fOut.Write ('"');
             return name.fNamespace;
         }
@@ -160,7 +160,7 @@ namespace {
                 fOut.Write (" xmlns:"sv);
                 fOut.Write (i.fValue);
                 fOut.Write ("=\""sv);
-                fOut.Write (String{QuoteForXMLAttribute (i.fKey.As<String> (IO::Network::URI::StringPCTEncodedFlag::eDecoded))});
+                fOut.Write (String{QuoteForXMLAttribute (i.fKey.As<String> ())});
                 fOut.Write ('"');
             }
             scope->fDefaultNamespace = WriteNamespaceIfNew_ (name, *scope);

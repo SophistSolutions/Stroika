@@ -2367,6 +2367,90 @@ namespace {
     }
 
     /*
+     *  A namespace is its exact text: nothing in it is percent-encoded or decoded (XML Namespaces, section 2.3). So the
+     *  namespace a document declares, as the default one or for a prefix, is found by an element's name, an attribute's and an
+     *  XPath, and written back, as the document had it.
+     */
+    GTEST_TEST (Foundation_DataExchange_XML, DOM_NamespaceIsItsExactText_)
+    {
+        using namespace XML::DOM;
+        auto occurrences = [] (const String& in, const String& what) {
+            size_t n = 0;
+            for (size_t i = 0; optional<size_t> at = in.Find (what, i); i = *at + what.size ()) {
+                ++n;
+            }
+            return n;
+        };
+        for (const string_view nsLiteral : {"http://example.com/a%20name"sv, "http://example.com/x:y/%7Bid%7D"sv, "urn:astm-org:CCR"sv,
+                                            "http://www.w3.org/2001/XMLSchema"sv, "http://example.com/%C3%A9?q=a%20b%26#f%20g"sv}) {
+            const String                     nsText{nsLiteral};
+            const URI                        kNS_{nsText};
+            const String                     kDefault_  = "xmlns=\""sv + nsText + "\""sv;
+            const String                     kPrefixed_ = "xmlns:p=\""sv + nsText + "\""sv;
+            const XPath::Expression::Options kXPathOptions_{.fNamespaces = Mapping<String, URI>{{"n", kNS_}}};
+            DoWithEachXMLProvider_ ([&] ([[maybe_unused]] auto saxParser, [[maybe_unused]] auto schemaFactory, auto domFactory) {
+                auto parse = [&] (const String& s) {
+                    const string utf8 = s.AsUTF8<string> ();
+                    return Document::Ptr{domFactory (BLOB{as_bytes (span{utf8})}, nullptr)};
+                };
+                auto findByXPath = [&] (const Element::Ptr& e, const String& path) -> Node::Ptr {
+                    try {
+                        return e.LookupOneNode (XPath::Expression{path, kXPathOptions_});
+                    }
+                    catch (const XPath::XPathExpressionNotSupported&) {
+                        return e; // Xerces has only a subset of XPath
+                    }
+                };
+                {
+                    // read: found, whether the document declares it as the default or for a prefix
+                    Document::Ptr doc  = parse ("<root "sv + kDefault_ + "><kid/><p:other "sv + kPrefixed_ + " p:attr=\"v\"/></root>"sv);
+                    Element::Ptr  root = doc.GetRootElement ();
+                    EXPECT_EQ (root.GetName (), (XML::NameWithNamespace{kNS_, "root"sv}));
+                    EXPECT_EQ (root.GetName ().fNamespace->As<String> (), nsText);
+                    EXPECT_NE (findByXPath (root, "n:kid"sv), nullptr) << nsText.AsNarrowSDKString ();
+                    EXPECT_NE (findByXPath (root, "n:other/@n:attr"sv), nullptr) << nsText.AsNarrowSDKString ();
+                    Element::Ptr other = root.LookupOneElement (XPath::Expression{"n:other"sv, kXPathOptions_});
+                    ASSERT_NE (other, nullptr) << nsText.AsNarrowSDKString ();
+                    EXPECT_EQ (other.GetAttribute (XML::NameWithNamespace{kNS_, "attr"sv}), "v"sv) << nsText.AsNarrowSDKString ();
+
+                    // written back: as declared. What is added in that namespace uses those declarations, so needs none of its own
+                    other.SetAttribute (XML::NameWithNamespace{kNS_, "attr2"sv}, optional<String>{"w"sv});
+                    other.SetAttribute (XML::NameWithNamespace{kNS_, "attr"sv}, optional<String>{});
+                    other.Append (XML::NameWithNamespace{kNS_, "added"sv});
+                    const String written = doc.Write ();
+                    EXPECT_EQ (occurrences (written, kDefault_), 1u) << written.AsNarrowSDKString ();
+                    EXPECT_EQ (occurrences (written, kPrefixed_), 1u) << written.AsNarrowSDKString ();
+                    EXPECT_EQ (occurrences (written, "xmlns"sv), 2u) << written.AsNarrowSDKString ();
+                    EXPECT_TRUE (written.Contains ("p:attr2=\"w\""sv)) << written.AsNarrowSDKString ();
+                    EXPECT_FALSE (written.Contains ("p:attr="sv)) << written.AsNarrowSDKString ();
+                    Document::Ptr reRead = parse (written);
+                    EXPECT_NE (reRead.GetRootElement ().LookupOneElement (XPath::Expression{"n:other/n:added"sv, kXPathOptions_}), nullptr)
+                        << written.AsNarrowSDKString ();
+                }
+                {
+                    // built: declared by ReplaceRootElement, as the default or for a prefix; and by SetAttribute, which needs a prefix
+                    Document::Ptr doc = parse ("<ignored/>"sv);
+                    doc.ReplaceRootElement (XML::NameWithNamespace{kNS_, "root"sv});
+                    doc.GetRootElement ().Append (XML::NameWithNamespace{kNS_, "kid"sv});
+                    EXPECT_EQ (occurrences (doc.Write (), kDefault_), 1u) << doc.Write ().AsNarrowSDKString ();
+                    EXPECT_EQ (occurrences (doc.Write (), "xmlns"sv), 1u) << doc.Write ().AsNarrowSDKString ();
+                    doc.ReplaceRootElement (XML::NameWithNamespace{kNS_, "root"sv}, "p"sv);
+                    doc.GetRootElement ().Append (XML::NameWithNamespace{kNS_, "kid"sv});
+                    EXPECT_EQ (occurrences (doc.Write (), kPrefixed_), 1u) << doc.Write ().AsNarrowSDKString ();
+                    EXPECT_EQ (occurrences (doc.Write (), "xmlns"sv), 1u) << doc.Write ().AsNarrowSDKString ();
+                    doc = parse ("<root/>"sv);
+                    doc.GetRootElement ().SetAttribute (XML::NameWithNamespace{kNS_, "attr"sv}, optional<String>{"v"sv});
+                    EXPECT_EQ (occurrences (doc.Write (), "=\""sv + nsText + "\""sv), 1u) << doc.Write ().AsNarrowSDKString ();
+                    doc = parse ("<root/>"sv);
+                    doc.GetRootElement ().SetDefaultNamespace (kNS_);
+                    EXPECT_EQ (doc.GetRootElement ().GetDefaultNamespace (), kNS_);
+                    EXPECT_EQ (occurrences (doc.Write (), kDefault_), 1u) << doc.Write ().AsNarrowSDKString ();
+                }
+            });
+        }
+    }
+
+    /*
      *  SerializationOptions::fPrettyPrint false ADDS no whitespace: written and read back, a document's text - its
      *  whitespace-only text included - is what it was. Checked on its text, not on the bytes written, which it does not promise.
      */

@@ -63,7 +63,7 @@ namespace Stroika::Foundation::DataExchange::XML {
     {
         Characters::StringBuilder sb;
         if (fNamespace) {
-            sb << fNamespace->As<String> (URI::eDecoded) << ":"sv;
+            sb << fNamespace->As<String> (URI::eDecoded) << ":"sv; // decoded: this is for a person to read
         }
         sb << fName;
         return sb;

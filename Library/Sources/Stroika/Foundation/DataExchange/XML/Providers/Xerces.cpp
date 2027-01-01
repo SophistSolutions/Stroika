@@ -47,16 +47,6 @@ static_assert (qStroika_HasComponent_xerces, "Don't compile this file if qStroik
 
 CompileTimeFlagChecker_SOURCE (Stroika::Foundation::DataExchange::XML, qStroika_HasComponent_xerces, qStroika_HasComponent_xerces);
 
-namespace {
-    // From https://www.w3.org/TR/xml-names/
-    //      In a namespace declaration, the URI reference is the normalized value of the attribute, so replacement of XML
-    //      character and entity references has already been done before any comparison.
-    //
-    //  Not 100% sure, but I think that means decode %x stuff too (at least that fixes bug I'm encountering with ASTM-CCR files)
-    //      --LGP 2024-01-31
-    constexpr auto kUseURIEncodingFlag_ = URI::StringPCTEncodedFlag::eDecoded;
-}
-
 /*
  */
 #define START_LIB_EXCEPTION_MAPPER_ try {
@@ -813,9 +803,8 @@ namespace {
             {
                 xercesc::DOMDocument* doc = fNode_->getOwnerDocument ();
                 AssertNotNull (doc);
-                fNode_ = doc->renameNode (
-                    fNode_, name.fNamespace == nullopt ? nullptr : name.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str (),
-                    name.fName.As<u16string> ().c_str ());
+                fNode_ = doc->renameNode (fNode_, name.fNamespace == nullopt ? nullptr : name.fNamespace->As<String> ().As<u16string> ().c_str (),
+                                          name.fName.As<u16string> ().c_str ());
                 AssertNotNull (fNode_);
             }
             END_LIB_EXCEPTION_MAPPER_
@@ -913,10 +902,9 @@ namespace {
             {
                 if (fNode_->getNodeType () == DOMNode::ELEMENT_NODE) {
                     DOMElement* elt = Debug::UncheckedDynamicCast<DOMElement*> (fNode_);
-                    const XMLCh* s = attrName.fNamespace
-                                         ? elt->getAttributeNS (attrName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str (),
-                                                                attrName.fName.As<u16string> ().c_str ())
-                                         : elt->getAttribute (attrName.fName.As<u16string> ().c_str ());
+                    const XMLCh* s = attrName.fNamespace ? elt->getAttributeNS (attrName.fNamespace->As<String> ().As<u16string> ().c_str (),
+                                                                                attrName.fName.As<u16string> ().c_str ())
+                                                         : elt->getAttribute (attrName.fName.As<u16string> ().c_str ());
                     AssertNotNull (s);
                     if (*s != '\0') {
                         return s;
@@ -964,8 +952,8 @@ namespace {
                         if (attrName.fName != kXMLNS.fName) {
                             qName = u"xmlns:" + qName;
                         }
-                        element->setAttributeNS (attrName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str (),
-                                                 qName.c_str (), v->As<u16string> ().c_str ());
+                        element->setAttributeNS (attrName.fNamespace->As<String> ().As<u16string> ().c_str (), qName.c_str (),
+                                                 v->As<u16string> ().c_str ());
                     }
                     else if (attrName.fNamespace) {
                         /*
@@ -974,7 +962,7 @@ namespace {
                          *  that namespace, or declare one: without it setAttributeNS writes the attribute unqualified, which
                          *  says the opposite of what was asked for.
                          */
-                        u16string    ns16 = attrName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ();
+                        u16string    ns16 = attrName.fNamespace->As<String> ().As<u16string> ();
                         const XMLCh* had  = element->lookupPrefix (ns16.c_str ());
                         u16string    prefix;
                         if (had != nullptr and *had != u'\0') {
@@ -998,9 +986,8 @@ namespace {
                     }
                 }
                 else {
-                    element->removeAttributeNS (
-                        attrName.fNamespace ? attrName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str () : nullptr,
-                        attrName.fName.As<u16string> ().c_str ());
+                    element->removeAttributeNS (attrName.fNamespace ? attrName.fNamespace->As<String> ().As<u16string> ().c_str () : nullptr,
+                                                attrName.fName.As<u16string> ().c_str ());
                 }
             }
             END_LIB_EXCEPTION_MAPPER_
@@ -1056,7 +1043,7 @@ namespace {
                 }
                 return parent->getNamespaceURI ();
             }
-            *buf = eltName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ();
+            *buf = eltName.fNamespace->As<String> ().As<u16string> ();
             // a prefix already declared for that namespace is the one to write it with, for the same reason
             if (const XMLCh* had = parent->lookupPrefix (buf->c_str ()); had != nullptr and *had != u'\0') {
                 *qName = u16string{had} + u":" + *qName;
@@ -1146,12 +1133,10 @@ namespace {
                 resolver.emplace (doc->createNSResolver (nullptr));
                 auto namespaceDefs = e.GetOptions ().fNamespaces;
                 if (namespaceDefs.GetDefaultNamespace ()) {
-                    (*resolver)->addNamespaceBinding (
-                        u"", namespaceDefs.GetDefaultNamespace ()->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str ());
+                    (*resolver)->addNamespaceBinding (u"", namespaceDefs.GetDefaultNamespace ()->As<String> ().As<u16string> ().c_str ());
                 }
                 for (Common::KeyValuePair ni : namespaceDefs.GetPrefixedNamespaces ()) {
-                    (*resolver)->addNamespaceBinding (ni.fKey.As<u16string> ().c_str (),
-                                                      ni.fValue.As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str ());
+                    (*resolver)->addNamespaceBinding (ni.fKey.As<u16string> ().c_str (), ni.fValue.As<String> ().As<u16string> ().c_str ());
                 }
                 try {
                     expr.emplace (doc->createExpression (e.GetExpression ().As<u16string> ().c_str (), *resolver));
@@ -1440,8 +1425,7 @@ namespace {
             }
             DOMElement* n = newEltName.fNamespace == nullopt
                                 ? fXMLDoc->createElement (qName.c_str ())
-                                : fXMLDoc->createElementNS (newEltName.fNamespace->As<String> (kUseURIEncodingFlag_).As<u16string> ().c_str (),
-                                                            qName.c_str ());
+                                : fXMLDoc->createElementNS (newEltName.fNamespace->As<String> ().As<u16string> ().c_str (), qName.c_str ());
             AssertNotNull (n);
             DOMElement* oldRoot = fXMLDoc->getDocumentElement ();
             if (oldRoot == nullptr) {
@@ -1472,7 +1456,7 @@ namespace {
             if (newEltName.fNamespace) {
                 // declare it: as the default (xmlns=), or for the prefix the element was just given its name with
                 r.SetAttribute (namespacePrefix == nullopt ? kXMLNS : NameWithNamespace{kXMLNS.fNamespace, *namespacePrefix},
-                                newEltName.fNamespace->As<String> (kUseURIEncodingFlag_));
+                                newEltName.fNamespace->As<String> ());
             }
             return r;
         }

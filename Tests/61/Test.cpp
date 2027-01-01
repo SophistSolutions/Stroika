@@ -441,7 +441,9 @@ namespace {
         const String        kAwkward_{u"R&D <\"caf\u00e9\"> 'x'"sv};
         const SOAP::Request kRequest_{
             .fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Symbol"sv, kAwkward_}, {"Empty"sv, String{}}}};
-        const SOAP::Response kResponse_{.fNamespace = "urn:example:stock"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
+        // a namespace is its exact text: its %20 reads back as it was written
+        const SOAP::Response kResponse_{
+            .fNamespace = "http://example.com/stock%20quote"sv, .fMethod = "GetPrice"sv, .fArguments = {{"Price"sv, "1.23"sv}}};
         const SOAP::Fault kFault_{.fFaultCode = SOAP::Fault::kServer, .fFaultString = "later"sv, .fDetail = "<x:Why xmlns:x=\"urn:example:why\">because</x:Why>"sv};
         for (const DataExchange::XML::Providers::IXMLProvider* writeWith : providers) {
             for (const DataExchange::XML::Providers::IXMLProvider* readWith : providers) {
