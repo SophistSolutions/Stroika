@@ -5,7 +5,9 @@ replaced, in each text file, by that folder. A file already there with the same 
 nothing built from it is built again. Not the tools a component's build runs (StrawberryPerl): only what is built into
 Stroika, the host context's packages.
 
-CopyPackage does the copying, for conanfile.py too - which copies the components one is built on into its install directory.
+With STROIKA_STAGED_FILE set in the environment, it copies the packages a component is built on, and the tools its build runs,
+into the directory that component is installed into (ConanSteps.cmake) - and writes there which files those are, as JSON, for
+conanfile.py to leave them out of its package.
 
 A component's debug information names where its sources (src/<directory>, which conanfile.py packages) and the headers it
 includes will be once deployed, by DEPLOY_DIR_PLACEHOLDER standing for the deployer folder (StroikaThirdPartyComponent.cmake).
@@ -21,6 +23,7 @@ as it is, and named in a warning.
 """
 
 import hashlib
+import json
 import os
 import re
 import shutil
@@ -31,7 +34,7 @@ _CONAN_FILES = ("conaninfo.txt", "conanmanifest.txt", INSTALL_PREFIX_FILE)
 
 # The deployer folder, as a component's debug information names it (gcc's, clang's): the same on every machine, so that a
 # package built on one deploys to any; long enough for the folder.
-DEPLOY_DIR_PLACEHOLDER = "/StroikaDeployDirectory".ljust(128, "_")
+DEPLOY_DIR_PLACEHOLDER = "/StroikaDeployDirectory_________________________________________________________________________________________________________"
 
 
 def Digest(data):
@@ -44,7 +47,7 @@ def CopyPackage(package, target, output, deploying=True):
     The package - a folder Conan's cache holds, of one of Stroika's components - copied into the folder target, the directory
     it was installed to replaced by target in each text file; a file already there with the same contents left alone. When
     deploying, DEPLOY_DIR_PLACEHOLDER is replaced by target in each binary file too, as the debug information names it - not
-    when copying a package into the install directory of a component built on it (conanfile.py), whose programs, linking
+    when copying a package into the install directory of a component built on it (ConanSteps.cmake), whose programs, linking
     its libraries, take their debug information as it is, to be deployed with them.
     Returns the relative path of each file, with a digest of its contents as copied.
     """
@@ -115,7 +118,19 @@ _DEBUGGER_FILES = {
 
 
 def deploy(graph, output_folder, **kwargs):
-    for node in graph.nodes[1:]:  # [0] is the consumer, the command line
+    nodes = graph.nodes[1:]  # [0] is the consumer, the command line
+    stagedFile = os.environ.get("STROIKA_STAGED_FILE")
+    if stagedFile:
+        staged = {}
+        for node in nodes:
+            # A component built already may have a tool that its own build ran (e.g. OpenSSL's StrawberryPerl). This build does
+            # not run it, so Conan gives it no folder.
+            if node.conanfile.package_folder:
+                staged.update(CopyPackage(node.conanfile.package_folder, output_folder, node.conanfile.output, deploying=False))
+        with open(stagedFile, "w") as f:
+            json.dump(staged, f)
+        return
+    for node in nodes:
         if node.context == "host":
             CopyPackage(node.conanfile.package_folder, output_folder, node.conanfile.output)
     folder = output_folder.replace("\\", "/").rstrip("/")

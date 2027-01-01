@@ -36,8 +36,17 @@ set (asmFlags_)
 if (NOT toolset_ STREQUAL "msvc")
     set (asmFlags_ "${debugPathFlags_}")
 endif ()
+# Its jobs, as this build is given them (STROIKA_THIRD_PARTY_JOBS: ConanSteps.cmake; else 8) - each compile taking one of make's
+# job slots, where that is how it is given them
+if (NOT STROIKA_THIRD_PARTY_JOBS)
+    set (STROIKA_THIRD_PARTY_JOBS 8)
+endif ()
+set (compiler_ "\"${CMAKE_CXX_COMPILER}\"")
+if (STROIKA_THIRD_PARTY_MAKE_JOB_SLOTS)
+    set (compiler_ "bash \"${CMAKE_CURRENT_SOURCE_DIR}/WithMakeJobSlots.sh\" compile ${compiler_}")
+endif ()
 file (CONFIGURE OUTPUT "${CMAKE_CURRENT_BINARY_DIR}/user-config.jam" @ONLY
-    CONTENT "using ${toolset_} : : \"${CMAKE_CXX_COMPILER}\" : <cflags>\"${cFlags_}\" <cxxflags>\"${cxxFlags_}\" <asmflags>\"${asmFlags_}\" <linkflags>\"\" ;\n")
+    CONTENT "using ${toolset_} : : ${compiler_} : <cflags>\"${cFlags_}\" <cxxflags>\"${cxxFlags_}\" <asmflags>\"${asmFlags_}\" <linkflags>\"\" ;\n")
 
 # --hash: b2 names its build directories by a hash, not by their properties - else too long for Windows
 set (b2Args_ toolset=${toolset_} link=static runtime-link=static threading=multi --layout=system
@@ -57,12 +66,11 @@ if (STROIKA_ASSERTIONS_ENABLED)
 else ()
     list (APPEND b2Args_ variant=release)
 endif ()
-list (APPEND b2Args_ --hash -d2 "--prefix=${STROIKA_BUILDS_DIR}" "-sBOOST_BUILD_USER_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/user-config.jam")
+list (APPEND b2Args_ --hash -d2 -j${STROIKA_THIRD_PARTY_JOBS} "--prefix=${STROIKA_BUILDS_DIR}" "-sBOOST_BUILD_USER_CONFIG=${CMAKE_CURRENT_BINARY_DIR}/user-config.jam")
 
 if (toolset_ STREQUAL "msvc")
     # Bootstrapped in tools/build, whose b2 also goes beside its sources - and, installed, in the configuration's Builds
-    # directory. Then its build, for the configuration's architecture; b2's jobs its own default, one per processor, as
-    # with make.
+    # directory. Then its build, for the configuration's architecture.
     if (STROIKA_ARCH STREQUAL "x86")
         list (APPEND b2Args_ address-model=32)
     else ()
@@ -76,10 +84,12 @@ if not exist ..\\..\\b2.exe copy src\\engine\\b2.exe ..\\..\\b2.exe
     StroikaVisualStudioCommand (build_ build "if exist bin.v2 rmdir /s /q bin.v2\n.\\b2 ${b2Args_} install")
     set (pc_ boost-msvc.pc)
 else ()
-    # b2 takes no job slots from make (it is no jobserver client): the jobs to give it
-    set (STROIKA_BOOST_JOBS 8 CACHE STRING "boost's b2 -j: how many compiles at once")
     set (configure_ ./bootstrap.sh "--prefix=${STROIKA_BUILDS_DIR}")
-    set (build_ "${CMAKE_COMMAND}" -E rm -rf bin.v2 COMMAND ./b2 ${b2Args_} -j${STROIKA_BOOST_JOBS} install)
+    set (build_ "${CMAKE_COMMAND}" -E rm -rf bin.v2 COMMAND ./b2 ${b2Args_} install)
+    if (STROIKA_THIRD_PARTY_MAKE_JOB_SLOTS)
+        # $(MAKE): make hands its job slots down only to a command that names it so (before make 4.4)
+        list (INSERT build_ 6 "${CMAKE_COMMAND}" -E env "MAKE=$(MAKE)" bash "${CMAKE_CURRENT_SOURCE_DIR}/WithMakeJobSlots.sh" run)
+    endif ()
     set (pc_ boost.pc)
 endif ()
 # Stroika's boost.pc, and BOOST_AUTO_LINK_SYSTEM in boost/config/user.hpp: it is built with --layout=system

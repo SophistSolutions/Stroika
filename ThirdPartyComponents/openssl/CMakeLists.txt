@@ -65,8 +65,8 @@ if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     set (environment_)
     set (dependsOn_)
     if (STROIKA_FEATURE_StrawberryPerl STREQUAL "use")
-        # the StrawberryPerl component's perl (else the one on PATH), where it is installed - beside this, or, built by Conan
-        # (ThirdPartyComponents/conanfile.py), where Conan puts the tools its build runs - whose OpenSSL scripts take \ for /
+        # the StrawberryPerl component's perl (else the one on PATH), where it is installed - beside this, or, built for
+        # Conan's cache (ConanSteps.cmake), copied into the directory this is installed into - whose OpenSSL scripts take \ for /
         # in the flags
         file (TO_NATIVE_PATH "${STROIKA_BUILDS_DIR}StrawberryPerl/perl/bin" perlBin_)
         string (APPEND environment_ "set \"PATH=${perlBin_};%PATH%\"\n")
@@ -110,6 +110,9 @@ if (CMAKE_GENERATOR MATCHES "Makefiles")
     set (make_ "$(MAKE)") # sharing make's job slots
 else ()
     find_program (make_ make REQUIRED)
+    if (STROIKA_THIRD_PARTY_JOBS)
+        list (APPEND make_ -j${STROIKA_THIRD_PARTY_JOBS}) # the jobs this build is given (ConanSteps.cmake)
+    endif ()
 endif ()
 StroikaThirdPartyComponent (openssl
     ARCHIVE ${base_}.tar.gz

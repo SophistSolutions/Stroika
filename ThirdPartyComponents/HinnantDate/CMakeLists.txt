@@ -10,8 +10,8 @@ StroikaThirdPartyComponent (HinnantDate
     ARCHIVE HinnantDate-${version_}.zip
     URLS https://github.com/HowardHinnant/date/archive/refs/tags/v${version_}.zip
     CMAKE_ARGS -DBUILD_TZ_LIB=ON -DUSE_SYSTEM_TZ_DB=ON -DBUILD_SHARED_LIBS=OFF -DENABLE_DATE_TESTING=OFF -DCMAKE_INSTALL_LIBDIR=lib
-    # its own date.pc names the directory it is installed into (in Conan's cache, when Conan builds it): Stroika's names its own,
-    # and gives the definition its headers are built with
+    # its own date.pc names the directory it is installed into (in its build folder, when it is built for Conan's cache): Stroika's
+    # names its own, and gives the definition its headers are built with
     INSTALL_COMMAND "${CMAKE_COMMAND}" --install <BINARY_DIR>
             COMMAND "${CMAKE_COMMAND}" -E copy "${CMAKE_CURRENT_SOURCE_DIR}/date.pc" "${STROIKA_BUILDS_DIR}lib/pkgconfig/date.pc"
 )

@@ -1,9 +1,9 @@
 #
 # How Stroika builds a third-party component: the settings from the configuration that each component's own build is
 # given, and StroikaThirdPartyComponent, which each <name>/CMakeLists.txt calls. Included by ThirdPartyComponents/
-# CMakeLists.txt, which builds the configuration's components, and by Conan's build of one (conanfile.py) - so this file
-# and the component's directory are what Conan keeps a component for: editing them builds it again in Conan's cache, and
-# editing ThirdPartyComponents/CMakeLists.txt (which components, how Conan runs) does not.
+# CMakeLists.txt, which builds the configuration's components, and by the build of one for Conan's cache (ConanSteps.cmake) - so
+# this file and the component's directory are what Conan keeps a component for: editing them builds it again, and editing
+# ThirdPartyComponents/CMakeLists.txt (which components) or ConanSteps.cmake (how they are built and kept) does not.
 #
 
 # the configuration's Stroika settings, which ApplyConfiguration writes beside its toolchain file
@@ -15,15 +15,15 @@ include ("${configurationDir_}/Stroika-Configuration.cmake")
 if (NOT DEFINED STROIKA_PLATFORM_C_FLAGS)
     message (FATAL_ERROR "${configurationDir_}/Stroika-Configuration.cmake was written by an older Stroika: apply the configuration again - make CONFIGURATION=${STROIKA_CONFIGURATION} apply-configuration")
 endif ()
-# Built by Conan, in its cache (conanfile.py): installed into STROIKA_THIRD_PARTY_PREFIX, not the configuration's Builds
+# Built for Conan's cache (ConanSteps.cmake): installed into STROIKA_THIRD_PARTY_PREFIX, not the configuration's Builds
 # directory
 if (DEFINED STROIKA_THIRD_PARTY_PREFIX)
     set (STROIKA_BUILDS_DIR "${STROIKA_THIRD_PARTY_PREFIX}")
 endif ()
 
-# STROIKA_THIRD_PARTY_DEBUG_PATH_LINK_FLAGS for a component's programs' links: built by Conan, on a Mac, the linker's debug
-# map names each object a program links, by path - those of the static libraries in the directory the component is
-# installed into too, in Conan's build folder, removed once packaged - so names them relative to it. (What a compile's debug
+# STROIKA_THIRD_PARTY_DEBUG_PATH_LINK_FLAGS for a component's programs' links: built for Conan's cache, on a Mac, the linker's
+# debug map names each object a program links, by path - those of the static libraries in the directory the component is
+# installed into too, in its build folder, removed once packaged - so names them relative to it. (What a compile's debug
 # information names: StroikaThirdPartyDebugPathFlags.)
 set (STROIKA_THIRD_PARTY_DEBUG_PATH_LINK_FLAGS)
 if (DEFINED STROIKA_THIRD_PARTY_PREFIX AND CMAKE_HOST_APPLE)
@@ -36,9 +36,9 @@ if (POLICY CMP0135)
 endif ()
 include (ExternalProject)
 
-# What each component's own CMake build is given, as Build/Lib/Make/Makefile-CMake-Common.mk gives it: the configuration's
-# toolchain file, and its Builds directory to install into. A Visual Studio configuration's build type follows its
-# assertions; any other's is None, with the configuration's flags - and -DNDEBUG where its assertions are off.
+# What each component's own CMake build is given: the configuration's toolchain file, and its Builds directory to install
+# into. A Visual Studio configuration's build type follows its assertions; any other's is None, with the configuration's
+# flags - and -DNDEBUG where its assertions are off.
 set (STROIKA_THIRD_PARTY_CMAKE_ARGS "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}" "-DCMAKE_INSTALL_PREFIX=${STROIKA_BUILDS_DIR}" -DCMAKE_VERBOSE_MAKEFILE=1)
 if (STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
     list (APPEND STROIKA_THIRD_PARTY_CMAKE_ARGS -DCMAKE_POLICY_DEFAULT_CMP0091=NEW)
@@ -69,7 +69,7 @@ else ()
     list (APPEND STROIKA_THIRD_PARTY_CMAKE_ARGS -DCMAKE_BUILD_TYPE=None "-DCMAKE_C_FLAGS=${STROIKA_THIRD_PARTY_C_FLAGS}" "-DCMAKE_CXX_FLAGS=${STROIKA_THIRD_PARTY_CXX_FLAGS}")
 endif ()
 
-if (NOT DEFINED STROIKA_ORIGS_CACHE) # given for a component Conan builds (conanfile.py): the source tree's
+if (NOT DEFINED STROIKA_ORIGS_CACHE) # given for one built for Conan's cache (ConanSteps.cmake): the source tree's
     set (STROIKA_ORIGS_CACHE "${CMAKE_CURRENT_LIST_DIR}/Origs-Cache")
 endif ()
 set (STROIKA_PKG_CONFIG_PATH "${STROIKA_BUILDS_DIR}lib/pkgconfig")
@@ -116,7 +116,7 @@ endfunction ()
 #
 # StroikaThirdPartyDebugPathFlags (<variable> [SOURCES_ONLY] [MAP <directory> <deployed>])
 #
-# The compiler flags (a list) with which the calling directory's component, built by Conan, names in its debug information
+# The compiler flags (a list) with which the calling directory's component, built for Conan's cache, names in its debug information
 # where its sources, and the headers it includes, will be once deployed into a configuration's Builds directory
 # (StroikaDeploy.py) - each by STROIKA_THIRD_PARTY_DEPLOY_PLACEHOLDER, which deploying writes over with that directory, so
 # that a debugger finds them with nothing set up; with MSVC, relative to that directory, which the debugger is given as its
@@ -128,7 +128,7 @@ endfunction ()
 #     version information): its libraries would name that directory, which deploying warns of;
 #   - MAP's directory, in its binary directory, as <deployed> there (relative to it): boost's headers as include/boost,
 #     where its install copied them, rather than packaged again.
-# Empty where Conan does not build it. Where two match a path, MSVC takes the first, gcc and clang the last: so MAP's goes
+# Empty where it is not built for Conan's cache. Where two match a path, MSVC takes the first, gcc and clang the last: so MAP's goes
 # first, or last. -pathmap, not /pathmap: OpenSSL's Windows build turns each / in its flags into \.
 #
 function (StroikaThirdPartyDebugPathFlags variable)
@@ -192,7 +192,7 @@ endfunction ()
 #
 # For a component's own CMake build: -DCMAKE_PROJECT_INCLUDE=<file>, a file giving each project () of its build
 # StroikaThirdPartyDebugPathFlags as compile options - not in its CMAKE_<LANG>_FLAGS, which a component may compile in
-# (mongo-c-driver sends them to the server, in its handshake). Empty where Conan does not build it.
+# (mongo-c-driver sends them to the server, in its handshake). Empty where it is not built for Conan's cache.
 #
 function (StroikaThirdPartyDebugPathProjectInclude variable)
     StroikaThirdPartyDebugPathFlags (flags_ ${ARGN})
@@ -221,7 +221,7 @@ endfunction ()
 # among its sources - and, its own flags, StroikaThirdPartyDebugPathFlags. SOURCE_SUBDIR, PATCH_COMMAND and those are
 # ExternalProject_Add's. Each step's output goes to a log file in the component's build directory, shown when the step fails.
 #
-# Built by Conan, with the configuration's STROIKA_THIRD_PARTY_SOURCES, its package carries its sources - those of its
+# Built for Conan's cache, with the configuration's STROIKA_THIRD_PARTY_SOURCES, its package carries its sources - those of its
 # binary directory's files (src/ and build/) that PACKAGE_SOURCES matches, by default its C and C++ files - for its debug
 # information to name once deployed (StroikaThirdPartyDebugPathFlags): conanfile.py copies them, as package-sources.txt
 # in its binary directory lists the patterns. NO_SOURCES for a tool, or binaries, it does not compile (StrawberryPerl, WIX) -

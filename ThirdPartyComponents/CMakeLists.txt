@@ -5,8 +5,9 @@
 # CMakeLists.txt, which builds this as it is configured). For one configuration:
 #     cmake -S ThirdPartyComponents -B <build directory> -DCMAKE_TOOLCHAIN_FILE=<build root>/<configuration>/Toolchain.cmake
 #     CMAKE_BUILD_PARALLEL_LEVEL=8 cmake --build <build directory>
-# The jobs: the components build one at a time (Conan's lock), each with CMAKE_BUILD_PARALLEL_LEVEL's (make's -jN sets
-# it). curl builds here on UNIX only, as Stroika uses it only there.
+# The jobs: the components build side by side, as far as they do not depend on each other, and share
+# CMAKE_BUILD_PARALLEL_LEVEL's (make's -jN sets it) - make's job slots, or StroikaTakeJobSlots_'s (ConanSteps.cmake). curl
+# builds here on UNIX only, as Stroika uses it only there.
 #
 cmake_minimum_required (VERSION 3.22)
 project (StroikaThirdPartyComponents LANGUAGES NONE)
@@ -21,6 +22,12 @@ include ("${CMAKE_CURRENT_SOURCE_DIR}/StroikaThirdPartyComponent.cmake")
 # this build tree.
 #
 set (STROIKA_THIRD_PARTY_FROM_CONAN zlib zstd c-ares StrawberryPerl openssl curl boost mongo-cxx-driver libxml2 Xerces sqlite lzma fmtlib HinnantDate GoogleTest WIX)
+# Those of them that take longest to build: where the components do not share make's job slots, these are given most of the jobs
+# (StroikaTakeJobSlots_, in ConanSteps.cmake). Not OpenSSL with Visual Studio: nmake builds it, one job at a time.
+set (STROIKA_THIRD_PARTY_LARGE boost mongo-cxx-driver)
+if (NOT STROIKA_BUILD_PLATFORM MATCHES "^VisualStudio")
+    list (APPEND STROIKA_THIRD_PARTY_LARGE openssl)
+endif ()
 # Conan, where the configuration builds a component (configure's --<component> use): one that builds none - each no, or
 # use-system - needs no Conan installed. make checks for it by the same rule (check-prerequisite-tools-current-configuration).
 get_cmake_property (variables_ VARIABLES)
@@ -57,22 +64,30 @@ if (buildsComponents_ AND STROIKA_THIRD_PARTY_FROM_CONAN)
     endif ()
     set (STROIKA_CONAN_PROFILE "${CMAKE_CURRENT_BINARY_DIR}/conan-profile")
     file (WRITE "${STROIKA_CONAN_PROFILE}" "# Stroika's third-party components declare no settings: the configuration is an option (conanfile.py)\n[settings]\nos=${os_}\n")
-    # What a component's own build, in Conan's cache, uses as this one does (conanfile.py): cmake, its generator - and Visual
-    # Studio's platform, toolset and instance, or the make program (Ninja's) - and, with a multi-configuration generator
-    # (Visual Studio's), the build type
-    set (STROIKA_CONAN_CONF "user.stroika:cmake=${CMAKE_COMMAND}" "user.stroika:generator=${CMAKE_GENERATOR}")
-    foreach (setting_ IN ITEMS GENERATOR_PLATFORM GENERATOR_TOOLSET GENERATOR_INSTANCE MAKE_PROGRAM)
-        if (CMAKE_${setting_} AND NOT (setting_ STREQUAL "MAKE_PROGRAM" AND CMAKE_GENERATOR MATCHES "^Visual Studio"))
-            string (TOLOWER "${setting_}" name_)
-            list (APPEND STROIKA_CONAN_CONF "user.stroika:${name_}=${CMAKE_${setting_}}")
+    # What a component's own build uses as this one does: its generator - with Visual Studio's platform, toolset and instance,
+    # or the make program (Ninja's) - the toolchain file, the archives, and, with a multi-configuration generator (Visual
+    # Studio's), the build type
+    set (STROIKA_CONFIGURE_ARGUMENTS ${STROIKA_THIRD_PARTY_GENERATOR_ARGS} "-DCMAKE_TOOLCHAIN_FILE=${CMAKE_TOOLCHAIN_FILE}"
+        "-DSTROIKA_ORIGS_CACHE=${STROIKA_ORIGS_CACHE}")
+    foreach (setting_ IN ITEMS CMAKE_GENERATOR_INSTANCE CMAKE_MAKE_PROGRAM)
+        if (${setting_} AND NOT (setting_ STREQUAL "CMAKE_MAKE_PROGRAM" AND CMAKE_GENERATOR MATCHES "^Visual Studio"))
+            list (APPEND STROIKA_CONFIGURE_ARGUMENTS "-D${setting_}=${${setting_}}")
         endif ()
     endforeach ()
+    set (STROIKA_BUILD_TYPE)
     get_property (multiConfig_ GLOBAL PROPERTY GENERATOR_IS_MULTI_CONFIG)
     if (multiConfig_)
-        list (APPEND STROIKA_CONAN_CONF "user.stroika:build_config=${STROIKA_THIRD_PARTY_BUILD_TYPE}")
+        set (STROIKA_BUILD_TYPE ${STROIKA_THIRD_PARTY_BUILD_TYPE})
     endif ()
-    # the lock each component's Conan steps take, in Conan's home: so builds sharing its cache - which is not safe for two
-    # Conan commands at once - take turns
+    # How many jobs this build runs at once where CMAKE_BUILD_PARALLEL_LEVEL does not say: as CMake's Makefiles do, one - and
+    # as Ninja and Visual Studio's msbuild, one per processor
+    set (STROIKA_JOBS 1)
+    if (NOT CMAKE_GENERATOR MATCHES "Makefiles")
+        cmake_host_system_information (RESULT STROIKA_JOBS QUERY NUMBER_OF_LOGICAL_CORES)
+    endif ()
+    file (MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/job-slots")
+    # the lock each Conan command is run with, in Conan's home: so builds sharing its cache - which is not safe for two at
+    # once - take turns
     execute_process (COMMAND "${STROIKA_CONAN}" config home OUTPUT_VARIABLE STROIKA_CONAN_HOME OUTPUT_STRIP_TRAILING_WHITESPACE COMMAND_ERROR_IS_FATAL ANY)
     file (TO_CMAKE_PATH "${STROIKA_CONAN_HOME}" STROIKA_CONAN_HOME)
     set (STROIKA_CONAN_LOCK "${STROIKA_CONAN_HOME}/stroika-third-party.lock")
@@ -174,43 +189,64 @@ function (StroikaConanConfiguration_ variable directory)
 endfunction ()
 
 #
+# StroikaConanStepsOf_ (<directory> [DEPENDS <component>...] [TOOLS <component>...])
+#
+# What the steps of the component in <directory>, and of each built on it, are given of it, kept as global properties:
+# STROIKA_CONAN_OPTIONS_<directory>, Conan's arguments for its package's options (conanfile.py), and STROIKA_CONAN_SET_<directory>,
+# the lines that set its variables in their scripts (ConanSteps.cmake).
+#
+function (StroikaConanStepsOf_ directory)
+    cmake_parse_arguments (PARSE_ARGV 1 arg "" "" "DEPENDS;TOOLS")
+    StroikaConanPackage_ (this ${directory})
+    StroikaRecipeFiles_ (files_ ${directory})
+    StroikaConanConfiguration_ (configuration_ ${directory})
+    foreach (list_ IN ITEMS DEPENDS TOOLS)
+        set (${list_}_)
+        foreach (component_ IN LISTS arg_${list_})
+            StroikaConanPackage_ (package ${component_})
+            list (APPEND ${list_}_ ${package})
+        endforeach ()
+    endforeach ()
+    set (settings_ "set (DIRECTORY_${this} [==[${directory}]==])\nset (CONFIGURATION_${this} ${configuration_})\n")
+    set (large_ OFF)
+    if (directory IN_LIST STROIKA_THIRD_PARTY_LARGE)
+        set (large_ ON)
+    endif ()
+    string (APPEND settings_ "set (LARGE_${this} ${large_})\nset (DEPENDS_${this} ${DEPENDS_})\nset (TOOLS_${this} ${TOOLS_})\n")
+    list (JOIN files_ "]==] [==[" files_)
+    string (APPEND settings_ "set (FILES_${this} [==[${files_}]==])\n")
+    set_property (GLOBAL PROPERTY STROIKA_CONAN_SET_${directory} "${settings_}")
+    list (JOIN DEPENDS_ "," DEPENDS_)
+    list (JOIN TOOLS_ "," TOOLS_)
+    set_property (GLOBAL PROPERTY STROIKA_CONAN_OPTIONS_${directory} -o:a "${this_PACKAGE}/*:configuration=${configuration_}"
+        -o:a "${this_PACKAGE}/*:depends=${DEPENDS_}" -o:a "${this_PACKAGE}/*:tools=${TOOLS_}")
+endfunction ()
+
+#
 # StroikaComponentFromConan (<directory> [DEPENDS <component>...] [TOOLS <component>...])
 #
 # The component in <directory>, from Conan's cache, copied into the configuration's Builds directory (StroikaDeploy.py) -
-# built into the cache first, by its recipe here (conanfile.py), when the configuration has no package of it there yet, on the
-# components it DEPENDS on, with the TOOLS its build runs (each one Conan keeps). A target of its name, as
-# StroikaThirdPartyComponent makes, for the components built after it; it runs Conan again only once what builds the
-# component, or one it depends on, changes. Conan's commands are in a script (conan.cmake, in the component's binary
-# directory; ConanSteps.cmake), which takes Conan's lock first, and logs them in the configuration's IntermediateFiles.
+# built first, by its recipe here, and put into the cache (conanfile.py), when the configuration has no package of it there yet:
+# on the components it DEPENDS on, with the TOOLS its build runs (each one Conan keeps). A target of its name, as
+# StroikaThirdPartyComponent makes, for the components built after it; its steps run again only once what builds the component,
+# or one it depends on, changes. They are in a script (conan.cmake, in the component's binary directory; ConanSteps.cmake),
+# which logs them in the configuration's IntermediateFiles.
 #
 function (StroikaComponentFromConan directory)
     cmake_parse_arguments (PARSE_ARGV 1 arg "" "" "DEPENDS;TOOLS")
     StroikaConanPackage_ (this ${directory})
     StroikaRecipeFiles_ (recipe_ ${directory})
     set (binaryDir_ "${CMAKE_CURRENT_BINARY_DIR}/${directory}")
-    # its configuration, dependencies and tools, as options (conanfile.py) - its own, and those of each component in its graph
-    # (added before it): Conan is given those of all added so far
-    set (depends_)
     set (dependsStamps_)
     foreach (component_ IN LISTS arg_DEPENDS)
-        StroikaConanPackage_ (dependency ${component_})
-        list (APPEND depends_ ${dependency})
         list (APPEND dependsStamps_ "${CMAKE_CURRENT_BINARY_DIR}/${component_}/conan-stamp")
     endforeach ()
-    set (tools_)
-    foreach (component_ IN LISTS arg_TOOLS ITEMS ${directory})
-        StroikaConanPackage_ (package ${component_})
-        if (NOT component_ STREQUAL directory)
-            list (APPEND tools_ ${package})
-        endif ()
-        StroikaConanConfiguration_ (configuration_ ${component_})
-        set_property (GLOBAL APPEND PROPERTY STROIKA_CONAN_OPTIONS_ -o:a "${package_PACKAGE}/*:configuration=${configuration_}")
+    foreach (component_ IN LISTS arg_TOOLS)
+        StroikaConanStepsOf_ (${component_})
     endforeach ()
-    list (JOIN depends_ "," depends_)
-    list (JOIN tools_ "," tools_)
-    set_property (GLOBAL APPEND PROPERTY STROIKA_CONAN_OPTIONS_ -o:a "${this_PACKAGE}/*:depends=${depends_}" -o:a "${this_PACKAGE}/*:tools=${tools_}")
-    get_property (options_ GLOBAL PROPERTY STROIKA_CONAN_OPTIONS_)
-    # the recipes of its graph - its own, its tools', and those of the graph of each component it depends on - and their files
+    StroikaConanStepsOf_ (${directory} DEPENDS ${arg_DEPENDS} TOOLS ${arg_TOOLS})
+    # its graph: itself, its tools, and the graph of each component it depends on (added before it) - each after those it is
+    # built on
     set (graph_)
     foreach (component_ IN LISTS arg_DEPENDS)
         get_property (dependencyGraph_ GLOBAL PROPERTY STROIKA_CONAN_GRAPH_${component_})
@@ -219,42 +255,41 @@ function (StroikaComponentFromConan directory)
     list (APPEND graph_ ${arg_TOOLS} ${directory})
     list (REMOVE_DUPLICATES graph_)
     set_property (GLOBAL PROPERTY STROIKA_CONAN_GRAPH_${directory} ${graph_})
-    set (recipes_)
-    set (setRecipeFiles_)
+    set (packages_)
+    set (options_)
+    set (setPackages_)
     foreach (component_ IN LISTS graph_)
         StroikaConanPackage_ (package ${component_})
-        StroikaRecipeFiles_ (files_ ${component_})
-        list (JOIN files_ "]==] [==[" files_)
-        list (APPEND recipes_ ${package})
-        string (APPEND setRecipeFiles_ "set (FILES_${package} [==[${files_}]==])\n")
+        list (APPEND packages_ ${package})
+        get_property (componentOptions_ GLOBAL PROPERTY STROIKA_CONAN_OPTIONS_${component_})
+        list (APPEND options_ ${componentOptions_})
+        get_property (setPackage_ GLOBAL PROPERTY STROIKA_CONAN_SET_${component_})
+        string (APPEND setPackages_ "${setPackage_}")
     endforeach ()
-    # options and conf values for both contexts (:a) - the tools' (build) too, not just what is built into Stroika (host)
-    set (arguments_ --requires ${this} --build missing
-        ${options_} -pr:a "${STROIKA_CONAN_PROFILE}"
-        -c:a "user.stroika:toolchain_file=${CMAKE_TOOLCHAIN_FILE}" -c:a "user.stroika:origs_cache=${STROIKA_ORIGS_CACHE}")
-    foreach (conf_ IN LISTS STROIKA_CONAN_CONF)
-        list (APPEND arguments_ -c:a "${conf_}")
-    endforeach ()
-    list (APPEND arguments_ --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaDeploy.py"
-        --deployer "${CMAKE_CURRENT_SOURCE_DIR}/StroikaRemoveOldVersions.py" --deployer-folder "${STROIKA_BUILDS_DIR}"
-        --output-folder "${binaryDir_}")
+    list (APPEND options_ -pr:a "${STROIKA_CONAN_PROFILE}")
+    set (configureArguments_ ${STROIKA_CONFIGURE_ARGUMENTS})
     # each argument a bracket argument in the script, so none needs quoting
-    foreach (list_ IN ITEMS recipes_ arguments_)
+    foreach (list_ IN ITEMS packages_ options_ configureArguments_)
         list (JOIN ${list_} "]==] [==[" ${list_})
     endforeach ()
     set (logDirectory_ "${configurationDir_}/ThirdPartyComponents/${directory}")
     # written only when changed (file (CONFIGURE)), so the script's time says when it last did
     file (CONFIGURE OUTPUT "${binaryDir_}/conan.cmake" @ONLY CONTENT "\
-# ${this_PACKAGE}'s Conan steps (ConanSteps.cmake says what they do): cmake -P, by ThirdPartyComponents/CMakeLists.txt's\n\
+# ${this_PACKAGE}'s steps (ConanSteps.cmake says what they do): cmake -P, by ThirdPartyComponents/CMakeLists.txt's\n\
 # StroikaComponentFromConan, which wrote it\n\
 set (CONAN [==[${STROIKA_CONAN}]==])\n\
 set (PACKAGE [==[${this}]==])\n\
-set (RECIPES [==[${recipes_}]==])\n\
-${setRecipeFiles_}\
+set (GRAPH [==[${packages_}]==])\n\
+${setPackages_}\
 set (RECIPES_DIRECTORY [==[${CMAKE_CURRENT_SOURCE_DIR}]==])\n\
-set (ARGUMENTS [==[${arguments_}]==])\n\
-set (LOCK [==[${STROIKA_CONAN_LOCK}]==])\n\
+set (OPTIONS [==[${options_}]==])\n\
+set (BUILDS_DIRECTORY [==[${STROIKA_BUILDS_DIR}]==])\n\
+set (CONFIGURE_ARGUMENTS [==[${configureArguments_}]==])\n\
+set (BUILD_TYPE [==[${STROIKA_BUILD_TYPE}]==])\n\
+set (JOBS ${STROIKA_JOBS})\n\
+set (JOB_SLOTS [==[${CMAKE_CURRENT_BINARY_DIR}/job-slots]==])\n\
 set (CONAN_HOME [==[${STROIKA_CONAN_HOME}]==])\n\
+set (CACHE_LOCK [==[${STROIKA_CONAN_LOCK}]==])\n\
 set (LOG_DIRECTORY [==[${logDirectory_}]==])\n\
 set (STAMP [==[${binaryDir_}/conan-stamp]==])\n\
 include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
@@ -264,10 +299,15 @@ include ([==[${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake]==])\n\
     if (logShown_ MATCHES "^[.][.]")
         set (logShown_ "${logDirectory_}/BuildRecipeLog.txt")
     endif ()
+    # $(MAKE), under CMake's Makefiles: make hands its job slots down only to a command that names it so (before make 4.4)
+    set (make_)
+    if (CMAKE_GENERATOR MATCHES "Makefiles")
+        set (make_ "-DMAKE=$(MAKE)")
+    endif ()
     # run again when one it depends on was: its package is then another. Not in the terminal (USES_TERMINAL), which would
     # run one at a time with everything else in it: its output is in a log, and the build shows where as it starts
     add_custom_command (OUTPUT "${binaryDir_}/conan-stamp"
-        COMMAND "${CMAKE_COMMAND}" -P "${binaryDir_}/conan.cmake"
+        COMMAND "${CMAKE_COMMAND}" ${make_} -P "${binaryDir_}/conan.cmake"
         DEPENDS "${binaryDir_}/conan.cmake" ${recipe_} ${dependsStamps_} "${CMAKE_CURRENT_SOURCE_DIR}/ConanSteps.cmake"
                 "${CMAKE_CURRENT_SOURCE_DIR}/StroikaRemoveOldVersions.py"
                 "${CMAKE_TOOLCHAIN_FILE}" "${configurationDir_}/Stroika-Configuration.cmake"
@@ -286,8 +326,8 @@ endfunction ()
 # The component in <directory>, where the configuration uses it (configure's --<feature> use): from Conan's cache, if it is
 # one Conan keeps (STROIKA_THIRD_PARTY_FROM_CONAN), else built here. What it DEPENDS on - as its recipe's own DEPENDS
 # (StroikaThirdPartyComponent), the components its build finds installed - and the TOOLS its build runs are those the
-# configuration uses; a TOOL - a program another's build runs, not built into Stroika - Conan builds only as that one's
-# tool, which is not copied into the configuration's Builds directory.
+# configuration uses; a TOOL - a program another's build runs, not built into Stroika - is built only as that one's tool, and
+# not copied into the configuration's Builds directory.
 #
 function (StroikaComponent directory feature)
     cmake_parse_arguments (PARSE_ARGV 2 arg "TOOL" "" "DEPENDS;TOOLS")
