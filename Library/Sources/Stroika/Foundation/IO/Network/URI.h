@@ -81,7 +81,7 @@ namespace Stroika::Foundation::IO::Network {
      *      
      *  \par Percent-encoding
      *      Percent-encoding is a URI's exchange format: how it is written to be sent to another program, or stored, and what parsing
-     *      one takes. So it is what As<> () gives, unless asked for plain text (eDecoded), to show to a person.
+     *      one takes. So it is what As<> () gives, unless asked for plain text (ePlainText), to show to a person.
      *
      *      A program works with a URI's parts as plain text, and they are percent-encoded for it when the URI is written out. But the
      *      fragment is used in both forms, so a call that gives or takes it says which.
@@ -92,10 +92,10 @@ namespace Stroika::Foundation::IO::Network {
      *          u.GetPath ();                       // "/a page"
      *          u.LookupQueryArg ("tag"sv);         // "a&b": the first value of that name
      *          u.GetQuery ()->LookupAll ("tag"sv); // "a&b", "c"
-     *          u.GetFragment (URI::eDecoded);      // "section 2"
+     *          u.GetFragment (URI::ePlainText);    // "section 2"
      *          u.GetFragment (URI::ePCTEncoded);   // "section%202"
      *          u.As<String> ();                    // to send, or to store: "https://example.com/a%20page?name=Joe&tag=a%26b&tag=c#section%202"
-     *          u.As<String> (URI::eDecoded);       // to show to a person:  "https://example.com/a page?name=Joe&tag=a%26b&tag=c#section%202"
+     *          u.As<String> (URI::ePlainText);     // to show to a person:  "https://example.com/a page?name=Joe&tag=a%26b&tag=c#section%202"
      *      \endcode
      *
      *      Building the same one:
@@ -107,7 +107,7 @@ namespace Stroika::Foundation::IO::Network {
      *          q.AddField ("tag"sv, "c"sv);
      *          u.SetPath ("/a page"sv);
      *          u.SetQuery (q);
-     *          u.SetFragment ("section 2"sv, URI::eDecoded);
+     *          u.SetFragment ("section 2"sv, URI::ePlainText);
      *      \endcode
      *
      *      Or by the constructor, which takes the path as plain text, but the query and the fragment as in the URI's text:
@@ -149,7 +149,7 @@ namespace Stroika::Foundation::IO::Network {
 
     public:
         using StringPCTEncodedFlag        = UniformResourceIdentification::StringPCTEncodedFlag;
-        static constexpr auto eDecoded    = StringPCTEncodedFlag::eDecoded;
+        static constexpr auto ePlainText  = StringPCTEncodedFlag::ePlainText;
         static constexpr auto ePCTEncoded = StringPCTEncodedFlag::ePCTEncoded;
 
     public:
@@ -371,29 +371,27 @@ namespace Stroika::Foundation::IO::Network {
 
     public:
         /**
-         *  \brief The fragment (what follows the '#'): plain text (eDecoded), or as it is in the URI's text (ePCTEncoded)
+         *  \brief The fragment (what follows the '#'): plain text (ePlainText), or as it is in the URI's text (ePCTEncoded)
          *
          *  \see "Percent-encoding" above, for which to ask for
          */
         nonvirtual optional<String> GetFragment (StringPCTEncodedFlag pctEncoded) const;
-        [[deprecated ("Since Stroika v3.0d27 - say which: GetFragment (eDecoded), or GetFragment (ePCTEncoded), which this is")]] optional<String>
-        GetFragment () const;
+        [[deprecated ("Since Stroika v3.0d27 - use GetFragment (ePlainText), or GetFragment (ePCTEncoded), which this is")]] optional<String> GetFragment () const;
 
     public:
         /**
-         *  \brief Set the fragment (what follows the '#'), given as plain text (eDecoded), or already percent-encoded (ePCTEncoded)
+         *  \brief Set the fragment (what follows the '#'), given as plain text (ePlainText), or already percent-encoded (ePCTEncoded)
          *
          *  \see "Percent-encoding" above, for which to give
          *
          *  \par Example Usage
          *      \code
-         *          u.SetFragment ("section 2"sv, URI::eDecoded);          // in the URI's text: #section%202
+         *          u.SetFragment ("section 2"sv, URI::ePlainText);        // in the URI's text: #section%202
          *          u.SetFragment ("state=a%26b&x=1"sv, URI::ePCTEncoded); // in the URI's text: #state=a%26b&x=1
          *      \endcode
          */
         nonvirtual void SetFragment (const optional<String>& fragment, StringPCTEncodedFlag pctEncoded);
-        [[deprecated ("Since Stroika v3.0d27 - say which: SetFragment (fragment, eDecoded), or SetFragment (fragment, ePCTEncoded), which "
-                      "this is")]] void
+        [[deprecated ("Since Stroika v3.0d27 - use SetFragment (s, ePlainText), or SetFragment (s, ePCTEncoded), which this is")]] void
         SetFragment (const optional<String>& fragment);
 
     public:
@@ -435,11 +433,12 @@ namespace Stroika::Foundation::IO::Network {
          *  pctEncoded:
          *      ePCTEncoded - the raw URI format (as it would appear in a web-browser or html link), all ASCII. Use this to send the
          *                    URI, or to store it: it parses back to an equal URI.
-         *      eDecoded    - its path and authority decoded, to show to a person: it may not be ASCII, and may not parse back.
+         *      ePlainText  - its path and authority as plain text, to show to a person. Its query and fragment keep their %XXs. It may
+         *                    not be ASCII, and may not parse back.
          *
          *  Supported conversion-targets (T):
          *      String
-         *      string - given eDecoded, throws if the text is not ASCII
+         *      string - given ePlainText, throws if the text is not ASCII
          *
          *  \see "Percent-encoding" above
          */
@@ -507,6 +506,10 @@ namespace Stroika::Foundation::IO::Network {
         optional<String>                    fQuery_;     // percent-encoded
         optional<String>                    fFragment_;  // percent-encoded
         Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d27 - use ePlainText")]] static constexpr auto eDecoded = StringPCTEncodedFlag::ePlainText;
     };
     static_assert (totally_ordered<URI>);
 

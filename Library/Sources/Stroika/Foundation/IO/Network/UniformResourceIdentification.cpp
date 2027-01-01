@@ -166,7 +166,7 @@ String Host::EncodeAsRawURL_ (const InternetAddress& ipAddr)
 
 String Host::ToString () const
 {
-    return Characters::ToString (As<String> (StringPCTEncodedFlag::eDecoded));
+    return Characters::ToString (As<String> (StringPCTEncodedFlag::ePlainText));
 }
 
 /*
@@ -193,7 +193,7 @@ String UserInfo::EncodeAsRawURL_ (const String& decodedName)
 
 String UserInfo::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (eDecoded));
+    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (ePlainText));
 }
 
 UserInfo UniformResourceIdentification::Private_::MaskPassword (const UserInfo& userInfo)
@@ -302,7 +302,7 @@ string Authority::As (StringPCTEncodedFlag pctEncoded) const
 
 String Authority::ToString (SensitiveData sensitiveData) const
 {
-    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (eDecoded));
+    return Characters::ToString ((sensitiveData == eMaskSensitiveData ? Private_::MaskPassword (*this) : *this).As<String> (ePlainText));
 }
 
 Authority UniformResourceIdentification::Private_::MaskPassword (const Authority& authority)
@@ -643,5 +643,5 @@ String UniformResourceIdentification::PCTDecode2String (const String& s)
 size_t std::hash<Stroika::Foundation::IO::Network::UniformResourceIdentification::Host>::operator() (
     const Stroika::Foundation::IO::Network::UniformResourceIdentification::Host& arg) const
 {
-    return hash<Characters::String>{}(arg.As<Characters::String> (UniformResourceIdentification::Host::eDecoded));
+    return hash<Characters::String>{}(arg.As<Characters::String> (UniformResourceIdentification::Host::ePlainText));
 }

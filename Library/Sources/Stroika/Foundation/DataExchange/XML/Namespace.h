@@ -76,8 +76,8 @@ namespace Stroika::Foundation::DataExchange::XML {
          *      \code
          *          // the namespace in <doc xmlns="http://example.com/a%20name"/>
          *          URI ns{"http://example.com/a%20name"sv};
-         *          ns.As<String> ();              // "http://example.com/a%20name": the document's text. This is looked up, and written
-         *          ns.As<String> (URI::eDecoded); // "http://example.com/a name": easier to read, but a different namespace
+         *          ns.As<String> ();                // "http://example.com/a%20name": the document's text. This is looked up, and written
+         *          ns.As<String> (URI::ePlainText); // "http://example.com/a name": easier to read, but a different namespace
          *
          *          doc.GetRootElement ().GetName () == NameWithNamespace{ns, "doc"sv}; // true
          *      \endcode

@@ -178,13 +178,13 @@ optional<String> URI::GetFragment (StringPCTEncodedFlag pctEncoded) const
         return nullopt;
     }
     String encoded = EncodeQueryOrFragment_ (*fFragment_);
-    return pctEncoded == eDecoded ? UniformResourceIdentification::PCTDecode2String (encoded) : encoded;
+    return pctEncoded == ePlainText ? UniformResourceIdentification::PCTDecode2String (encoded) : encoded;
 }
 
 void URI::SetFragment (const optional<String>& fragment, StringPCTEncodedFlag pctEncoded)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{fThisAssertExternallySynchronized_};
-    if (fragment and pctEncoded == eDecoded) {
+    if (fragment and pctEncoded == ePlainText) {
         static constexpr UniformResourceIdentification::PCTEncodeOptions kEncodeOptions_{.allowFragOrQueryChars = true};
         fFragment_ = UniformResourceIdentification::PCTEncode2String (*fragment, kEncodeOptions_);
     }
@@ -215,7 +215,7 @@ String URI::AsString_ (StringPCTEncodedFlag pctEncode) const
         Execution::Throw (kException_);
     }
 
-    if (pctEncode == eDecoded) {
+    if (pctEncode == ePlainText) {
         result << fPath_;
     }
     else {
@@ -225,12 +225,12 @@ String URI::AsString_ (StringPCTEncodedFlag pctEncode) const
     }
 
     if (fQuery_) {
-        result << "?"sv << (pctEncode == eDecoded ? *fQuery_ : EncodeQueryOrFragment_ (*fQuery_));
+        result << "?"sv << (pctEncode == ePlainText ? *fQuery_ : EncodeQueryOrFragment_ (*fQuery_));
     }
     if (fFragment_) {
-        result << "#"sv << (pctEncode == eDecoded ? *fFragment_ : EncodeQueryOrFragment_ (*fFragment_));
+        result << "#"sv << (pctEncode == ePlainText ? *fFragment_ : EncodeQueryOrFragment_ (*fFragment_));
     }
-    Ensure (pctEncode == eDecoded or result.str ().All ([] (Character c) { return c.IsASCII (); }));
+    Ensure (pctEncode == ePlainText or result.str ().All ([] (Character c) { return c.IsASCII (); }));
     return result.str ();
 }
 
@@ -312,7 +312,7 @@ String URI::ToString (SensitiveData sensitiveData) const
         result << *fScheme_ << ":"sv;
     }
     if (fAuthority_) {
-        result << "//"sv << (mask ? UniformResourceIdentification::Private_::MaskPassword (*fAuthority_) : *fAuthority_).As<String> (eDecoded);
+        result << "//"sv << (mask ? UniformResourceIdentification::Private_::MaskPassword (*fAuthority_) : *fAuthority_).As<String> (ePlainText);
     }
     result << fPath_;
     if (fQuery_) {

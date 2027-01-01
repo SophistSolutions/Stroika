@@ -95,17 +95,18 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      *
      *              So the Path in Stroika does not use optional.
      *
-     *  \note   As<> (ePCTEncoded) versus As<> (eDecoded)
-     *          Percent-encoding is the exchange format of an Authority or a URI: from its decoded text, a program could not tell the
+     *  \note   As<> (ePCTEncoded) versus As<> (ePlainText)
+     *          Percent-encoding is the exchange format of an Authority or a URI: from its plain text, a program could not tell the
      *          pieces apart, to get back the original. So their As<> defaults to ePCTEncoded, whatever the type of string: that text can
-     *          be sent or stored, and parsed again. Decoded text is for a person to read, and a caller asks for it:
-     *          As<String> (eDecoded). To forget that shows a person a %20; were it the default, to forget would send a broken URI.
+     *          be sent or stored, and parsed again. Plain text is for a person to read, and a caller asks for it:
+     *          As<String> (ePlainText). To forget that shows a person a %20; were it the default, to forget would send a broken URI.
      *
-     *          A Host or a UserInfo makes sense in either form, so its As<> has no default: a caller says which. Decoded is what its
+     *          A Host or a UserInfo makes sense in either form, so its As<> has no default: a caller says which. Plain text is what its
      *          constructor takes, and what takes a plain name (DNS, given a host's); percent-encoded is what its Parse () takes, and
      *          what goes in a URI.
      *
-     *          (Before Stroika v3.0d27, each defaulted to eDecoded for a String, and to ePCTEncoded for a string.)
+     *          (Before Stroika v3.0d27, each defaulted to plain text for a String, and to ePCTEncoded for a string; and ePlainText was
+     *          named eDecoded.)
      *
      *          One SLIGHT exception is the ToString() method, which is just for debugging, and there we emit what will be easier/better
      *          for debugging, and don't worry about reversibility.
@@ -114,17 +115,23 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      */
 
     /**
-     * \brief for some purposes, we may want to render objects PCT-encoded, and sometimes not (plain or decoded). This flag is just used
-     *        to specify in some 'As<String>' APIs - which is preferred for output. The note on As<>, above, says which default to
-     *        ePCTEncoded, and why.
-     * 
+     *  \brief The form a text is in, or is wanted in: plain text, or percent-encoded, as in a URI's text
+     *
+     *  Each name says what the text is, not what to do with it: SetFragment ("a%26b"sv, ePCTEncoded) is given a fragment that is
+     *  percent-encoded already.
+     *
+     *  The note on As<>, above, says which default to ePCTEncoded, and why.
+     *
      *  \note - SEE https://github.com/SophistSolutions/Stroika/issues/1132 (STK-1000) -- issue about maybe needed more nuanced approach
      *         PERHAPS add another flag eDecodedUNICODEButEncodeSOMETUFFNeededToUnparseDisambiguate (not sure that ever happens)?
      *         (OK - I do have an example - the # character - and maybe sometimes ? character??? - (# in query for example - comes before fragment).
      */
     enum class StringPCTEncodedFlag {
-        eDecoded,
-        ePCTEncoded,
+        ePlainText,  ///< \brief The text itself, with nothing percent-encoded: "a page"
+        ePCTEncoded, ///< \brief As in a URI's text (RFC 3986's pct-encoded): "a%20page"
+
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        eDecoded [[deprecated ("Since Stroika v3.0d27 - use ePlainText")]] = ePlainText,
     };
 
     /**
@@ -209,7 +216,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      */
     class Host {
     public:
-        static constexpr auto eDecoded    = StringPCTEncodedFlag::eDecoded;
+        static constexpr auto ePlainText  = StringPCTEncodedFlag::ePlainText;
         static constexpr auto ePCTEncoded = StringPCTEncodedFlag::ePCTEncoded;
 
     public:
@@ -272,17 +279,17 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
-         *  \brief Returns the hostname, either encoded or decoded (PCT encoding) as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
+         *  \brief Returns the hostname, either as plain text or percent-encoded, as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
          * 
-         *  if (pctEncoded == StringPCTEncodedFlag::eDecoded)
-         *      Returns decoded (no PCT encoding etc) hostname: a registered name, as DNS::sThe.GetHostAddresses () takes it, or an
+         *  if (pctEncoded == StringPCTEncodedFlag::ePlainText)
+         *      Returns the plain hostname (nothing percent-encoded): a registered name, as DNS::sThe.GetHostAddresses () takes it, or an
          *      ipv4 address, or an ipv6 address in [].
          *  if (pctEncoded == StringPCTEncodedFlag::ePCTEncoded)
          *      Returns encoded result (%-encoding host names, and wrapping [] around ipv6 addresses).
          *
          *  \par Example Usage
          *      \code
-         *          auto locAddrs = IO::Network::DNS::sThe.GetHostAddresses (host.As<String> (StringPCTEncodedFlag::eDecoded));
+         *          auto locAddrs = IO::Network::DNS::sThe.GetHostAddresses (host.As<String> (StringPCTEncodedFlag::ePlainText));
          *      \endcode
          */
         template <typename RESULT_TYPE = String>
@@ -324,9 +331,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::eDecoded)")]] String AsDecoded () const
+        [[deprecated ("Since Stroika v3.0d27 - use ePlainText")]] static constexpr auto eDecoded = StringPCTEncodedFlag::ePlainText;
+        [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::ePlainText)")]] String AsDecoded () const
         {
-            return As<String> (StringPCTEncodedFlag::eDecoded);
+            return As<String> (StringPCTEncodedFlag::ePlainText);
         }
         template <typename RESULT_TYPE = String>
         [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::ePCTEncoded)")]] RESULT_TYPE AsEncoded () const
@@ -353,7 +361,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      */
     class UserInfo {
     public:
-        static constexpr auto eDecoded    = StringPCTEncodedFlag::eDecoded;
+        static constexpr auto ePlainText  = StringPCTEncodedFlag::ePlainText;
         static constexpr auto ePCTEncoded = StringPCTEncodedFlag::ePCTEncoded;
 
     public:
@@ -388,10 +396,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         /**
-         *  \brief Returns the user info, either encoded or decoded (PCT encoding) as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
+         *  \brief Returns the user info, either as plain text or percent-encoded, as some form of printed derivitive string. If the result type is 'std::string' - throws if data not ASCII;
          * 
-         *  if (pctEncoded == StringPCTEncodedFlag::eDecoded)
-         *      Returns decoded (no PCT encoding etc) userInfo.
+         *  if (pctEncoded == StringPCTEncodedFlag::ePlainText)
+         *      Returns the plain user info (nothing percent-encoded).
          *  if (pctEncoded == StringPCTEncodedFlag::ePCTEncoded)
          *      Returns encoded result (%-encoding user-info after converting to UTF8).
          *
@@ -436,9 +444,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
-        [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::eDecoded)")]] String AsDecoded () const
+        [[deprecated ("Since Stroika v3.0d27 - use ePlainText")]] static constexpr auto eDecoded = StringPCTEncodedFlag::ePlainText;
+        [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::ePlainText)")]] String AsDecoded () const
         {
-            return As<String> (StringPCTEncodedFlag::eDecoded);
+            return As<String> (StringPCTEncodedFlag::ePlainText);
         }
         template <typename RESULT_TYPE = String>
         [[deprecated ("Since Stroika v3.0d5 - use As<String>(StringPCTEncodedFlag::ePCTEncoded)")]] RESULT_TYPE AsEncoded () const
@@ -462,7 +471,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
      */
     class Authority {
     public:
-        static constexpr auto eDecoded    = StringPCTEncodedFlag::eDecoded;
+        static constexpr auto ePlainText  = StringPCTEncodedFlag::ePlainText;
         static constexpr auto ePCTEncoded = StringPCTEncodedFlag::ePCTEncoded;
 
     public:
@@ -571,6 +580,10 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
         optional<Host>     fHost_;
         optional<PortType> fPort_;
         optional<UserInfo> fUserInfo_;
+
+    public:
+        // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d27 - use ePlainText")]] static constexpr auto eDecoded = StringPCTEncodedFlag::ePlainText;
     };
 
     /**

@@ -75,7 +75,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         if constexpr (same_as<T, String>) {
             switch (pctEncoded) {
-                case StringPCTEncodedFlag::eDecoded: {
+                case StringPCTEncodedFlag::ePlainText: {
                     if (fRegisteredName_) {
                         return *fRegisteredName_;
                     }
@@ -140,7 +140,7 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     {
         if constexpr (same_as<T, String>) {
             switch (pctEncoded) {
-                case StringPCTEncodedFlag::eDecoded:
+                case StringPCTEncodedFlag::ePlainText:
                     return fUserInfo_;
                 case StringPCTEncodedFlag::ePCTEncoded:
                     return fEncodedUserInfo_;
@@ -159,11 +159,11 @@ namespace Stroika::Foundation::IO::Network::UniformResourceIdentification {
     }
     inline bool UserInfo::operator== (const UserInfo& rhs) const
     {
-        return As (eDecoded) == rhs.As (eDecoded);
+        return As (ePlainText) == rhs.As (ePlainText);
     }
     inline weak_ordering UserInfo::TWC_ (const UserInfo& lhs, const UserInfo& rhs)
     {
-        return lhs.As (eDecoded) <=> rhs.As (eDecoded);
+        return lhs.As (ePlainText) <=> rhs.As (ePlainText);
     }
 
     /*

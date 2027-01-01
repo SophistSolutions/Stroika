@@ -236,7 +236,7 @@ namespace {
                 {
                     URI u{" "};
                     EXPECT_EQ (u.As<String> (URI::ePCTEncoded), "%20"); // @todo REVIEW SPEC- urlparse(' ').geturl () produces space, but I think this makes more sense
-                    EXPECT_EQ (u.As<String> (URI::eDecoded), " ");
+                    EXPECT_EQ (u.As<String> (URI::ePlainText), " ");
                     EXPECT_EQ (u.GetPath (), " ");
                 }
             }
@@ -775,7 +775,7 @@ GTEST_TEST (Foundation_IO_Network, URI_EncodedRoundTrip_)
     EXPECT_EQ (u.LookupQueryArg ("y"sv), "c=d e+f"sv);
     EXPECT_EQ (u.GetQuery ()->ComputeQueryString (), "name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf"sv); // percent-encoded
     EXPECT_EQ (u.GetFragment (URI::ePCTEncoded), "s%20t"sv);
-    EXPECT_EQ (u.GetFragment (URI::eDecoded), "s t"sv);
+    EXPECT_EQ (u.GetFragment (URI::ePlainText), "s t"sv);
     // what an HTTP request line has: no scheme, authority or fragment
     EXPECT_EQ (u.GetAuthorityRelativeResource (), "/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf"sv);
     EXPECT_EQ (u.GetAuthorityRelativeResource<string> (), "/a%20page?name=%C3%A9&x=a%26b&y=c%3Dd+e%2Bf");
@@ -813,7 +813,7 @@ GTEST_TEST (Foundation_IO_Network, URI_EncodedFromParts_)
     URI viaSetters{"http"sv, kHost_};
     viaSetters.SetPath (back.GetPath ());
     viaSetters.SetQuery (back.GetQuery ());
-    for (auto form : {URI::ePCTEncoded, URI::eDecoded}) {
+    for (auto form : {URI::ePCTEncoded, URI::ePlainText}) {
         viaSetters.SetFragment (back.GetFragment (form), form);
         EXPECT_EQ (viaSetters, back);
         EXPECT_EQ (URI{viaSetters.As<string> ()}, back);
@@ -822,15 +822,15 @@ GTEST_TEST (Foundation_IO_Network, URI_EncodedFromParts_)
     EXPECT_EQ (viaSetters.GetQuery (), nullopt);
     // a fragment's text means different things in the two forms
     URI f{"http://example.com/p"sv};
-    f.SetFragment ("section 2 #1 100%25"sv, URI::eDecoded);
+    f.SetFragment ("section 2 #1 100%25"sv, URI::ePlainText);
     EXPECT_EQ (f.As<string> (), "http://example.com/p#section%202%20%231%20100%2525");
-    EXPECT_EQ (f.GetFragment (URI::eDecoded), "section 2 #1 100%25"sv);
+    EXPECT_EQ (f.GetFragment (URI::ePlainText), "section 2 #1 100%25"sv);
     f.SetFragment ("state=a%26b&x=1"sv, URI::ePCTEncoded);
     EXPECT_EQ (f.As<string> (), "http://example.com/p#state=a%26b&x=1");
     EXPECT_EQ (f.GetFragment (URI::ePCTEncoded), "state=a%26b&x=1"sv);
-    EXPECT_EQ (f.GetFragment (URI::eDecoded), "state=a&b&x=1"sv);
-    f.SetFragment (nullopt, URI::eDecoded);
-    EXPECT_EQ (f.GetFragment (URI::eDecoded), nullopt);
+    EXPECT_EQ (f.GetFragment (URI::ePlainText), "state=a&b&x=1"sv);
+    f.SetFragment (nullopt, URI::ePlainText);
+    EXPECT_EQ (f.GetFragment (URI::ePlainText), nullopt);
     // a Query encodes its fields itself: whatever they hold comes back
     URI::Query q{"lang=en"sv};
     q.AddField ("a&b"sv, String{u"c=d&e+f 100% %41 \u00E9"});
@@ -842,25 +842,25 @@ GTEST_TEST (Foundation_IO_Network, URI_EncodedFromParts_)
 }
 
 /*
- *  A URI's text with its path and host decoded - As<String> (eDecoded) - may hold any character. It is given only if asked for:
+ *  A URI's text with its path and host decoded - As<String> (ePlainText) - may hold any character. It is given only if asked for:
  *  a URI's text, and an Authority's, is percent-encoded by default, as a String or a string
  */
 GTEST_TEST (Foundation_IO_Network, URI_DecodedText_)
 {
     URI u{"http://caf%C3%A9.example.com/caf%C3%A9%20menu?q=%C3%A9#%C3%A9"};
-    EXPECT_EQ (u.As<String> (URI::eDecoded), String{u"http://caf\u00E9.example.com/caf\u00E9 menu?q=%C3%A9#%C3%A9"});
+    EXPECT_EQ (u.As<String> (URI::ePlainText), String{u"http://caf\u00E9.example.com/caf\u00E9 menu?q=%C3%A9#%C3%A9"});
     EXPECT_EQ (u.As<String> (), "http://caf%C3%A9.example.com/caf%C3%A9%20menu?q=%C3%A9#%C3%A9"sv);
     const URI::Authority authority{URI::Host{String{u"caf\u00E9"}}, PortType{80}, UniformResourceIdentification::UserInfo{String{u"jos\u00E9"}}};
     EXPECT_EQ (authority.As<String> (), "jos%C3%A9@caf%C3%A9:80"sv);
     EXPECT_EQ (authority.As<string> (), "jos%C3%A9@caf%C3%A9:80");
-    EXPECT_EQ (authority.As<String> (URI::eDecoded), String{u"jos\u00E9@caf\u00E9:80"});
+    EXPECT_EQ (authority.As<String> (URI::ePlainText), String{u"jos\u00E9@caf\u00E9:80"});
     // a Host's and a UserInfo's text: percent-encoded for Parse (), decoded for the constructor
     auto bothForms = [] (const auto& part, const String& decoded, const string& encoded) {
         using PART = remove_cvref_t<decltype (part)>;
-        EXPECT_EQ (part.template As<String> (URI::eDecoded), decoded);
+        EXPECT_EQ (part.template As<String> (URI::ePlainText), decoded);
         EXPECT_EQ (part.template As<String> (URI::ePCTEncoded), String{encoded});
         EXPECT_EQ (part.template As<string> (URI::ePCTEncoded), encoded);
-        EXPECT_EQ (PART{part.template As<String> (URI::eDecoded)}, part);
+        EXPECT_EQ (PART{part.template As<String> (URI::ePlainText)}, part);
         EXPECT_EQ (PART::Parse (part.template As<String> (URI::ePCTEncoded)), part);
     };
     bothForms (*authority.GetHost (), String{u"caf\u00E9"}, "caf%C3%A9");
