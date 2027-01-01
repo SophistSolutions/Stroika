@@ -154,6 +154,51 @@ namespace {
 }
 
 namespace {
+    /*
+     *  WaitForStarted () returns once there is a child process; it throws if the program could not be started, or on timeout
+     */
+    GTEST_TEST (Foundation_Execution_ProcessRunner, WaitForStarted_)
+    {
+        Debug::TraceContextBumper ctx{"WaitForStarted_"};
+        {
+            // no such program: this throws what stopped it, as Join () does - long before the timeout
+            ProcessRunner::BackgroundProcess bp = ProcessRunner{"/no/such/program"}.RunInBackground ();
+            try {
+                bp.WaitForStarted (30s);
+                ADD_FAILURE () << "a program that could not be started must throw";
+            }
+            catch (const system_error& e) {
+                EXPECT_TRUE (IsA (e, errc::no_such_file_or_directory)) << Characters::ToString (e).AsNarrowSDKString ();
+            }
+            EXPECT_EQ (bp.GetChildProcessID (), nullopt);
+            EXPECT_ANY_THROW (bp.WaitForStarted (30s)); // asked again: again
+        }
+        {
+            // a program that fails once started: that is no failure to start it, even if it has ended already
+            ProcessRunner::BackgroundProcess bp = ProcessRunner{"bash -c \"exit 3\""}.RunInBackground ();
+            EXPECT_NO_THROW (bp.WaitForStarted (60s));
+            EXPECT_TRUE (bp.GetChildProcessID ().has_value ());
+            EXPECT_NO_THROW (bp.WaitForDone (60s));
+            EXPECT_NO_THROW (bp.WaitForStarted (0s)); // started already, so there is nothing to wait for
+        }
+        {
+            // it returns only if there is a child process: a timeout too short for one to start throws
+            ProcessRunner::BackgroundProcess bp = ProcessRunner{"sleep 60"}.RunInBackground ();
+            try {
+                bp.WaitForStarted (0s);
+                EXPECT_TRUE (bp.GetChildProcessID ().has_value ());
+            }
+            catch (const system_error& e) {
+                EXPECT_TRUE (IsA (e, errc::timed_out)) << Characters::ToString (e).AsNarrowSDKString ();
+            }
+            bp.WaitForStarted (60s);
+            EXPECT_TRUE (bp.GetChildProcessID ().has_value ());
+            bp.Terminate ();
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_Execution_ProcessRunner, ChildHoldsNoOtherHandle)
     {
         // A child gets its stdin, stdout and stderr - no other handle of this process, inheritable or not. Here, a pipe's

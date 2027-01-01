@@ -421,14 +421,16 @@ void ProcessRunner::BackgroundProcess::PropagateIfException () const
 
 void ProcessRunner::BackgroundProcess::WaitForStarted (Time::DurationSeconds timeout) const
 {
-    // tmphack impl
-    Time::TimePointSeconds runUntil = Time::GetTickCount () + timeout;
-    do {
-        if (auto pr = GetChildProcessID ()) {
-            return;
-        }
-        Sleep (1);
-    } while (runUntil > Time::GetTickCount ());
+    AssertExternallySynchronizedChecker::ReadContext declareContext{fThisAssertExternallySynchronized_};
+    if (GetChildProcessID ()) {
+        return; // no waiting, so not timing out either, however short the timeout
+    }
+    Time::TimePointSeconds timeoutAt = Time::GetTickCount () + timeout;
+    fRep_->fDetailedRunnableRep_->fStartedOrFailed.WaitUntil (timeoutAt);
+    if (not GetChildProcessID ()) {
+        JoinUntil (timeoutAt); // the thread that could not start it is ending: this throws what stopped it
+    }
+    Ensure (GetChildProcessID ().has_value ());
 }
 
 void ProcessRunner::BackgroundProcess::WaitForDone (Time::DurationSeconds timeout) const
@@ -1003,6 +1005,7 @@ void ProcessRunner::Process_Runner_ (const shared_ptr<DetailedRunnableRep_>& run
         }
         if (runneeDetails != nullptr) {
             runneeDetails->rwget ()->fRunningPID = childPID;
+            runneeDetails->fStartedOrFailed.Set ();
         }
         /*
          * WE ARE PARENT
@@ -1426,6 +1429,7 @@ void ProcessRunner::Process_Runner_ (const shared_ptr<DetailedRunnableRep_>& run
 
         if (runneeDetails != nullptr) {
             runneeDetails->rwget ()->fRunningPID = processInfo.dwProcessId;
+            runneeDetails->fStartedOrFailed.Set ();
         }
 
         {
@@ -1659,6 +1663,8 @@ ProcessRunner::CreateDetailedRunnable_ (const InputStream::Ptr<byte>& in, const 
 #endif
             auto            activity = LazyEvalActivity{[&] () { return "executing '{}'"_f(cmdLine); }};
             DeclareActivity currentActivity{&activity};
+            // set already if the child started; if it could not be started, Process_Runner_ throws
+            [[maybe_unused]] auto&& cleanup = Finally ([&] () noexcept { resultDetails->fStartedOrFailed.Set (); });
             Process_Runner_ (resultDetails, exe, cmdLine, options, in, out, err);
         },
         resultDetails);

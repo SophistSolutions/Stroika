@@ -18,6 +18,7 @@
 #include "Stroika/Foundation/Execution/CommandLine.h"
 #include "Stroika/Foundation/Execution/Process.h"
 #include "Stroika/Foundation/Execution/Signals.h"
+#include "Stroika/Foundation/Execution/WaitableEvent.h"
 #include "Stroika/Foundation/Memory/BLOB.h"
 #include "Stroika/Foundation/Streams/InputStream.h"
 #include "Stroika/Foundation/Streams/OutputStream.h"
@@ -337,7 +338,7 @@ namespace Stroika::Foundation::Execution {
     private:
         /*
          *  The child process's state: set by the thread running it, read by every BackgroundProcess on it - so all of it under one
-         *  lock (DetailedRunnableRep_ is Synchronized).
+         *  lock (DetailedRunnableRep_ is a Synchronized).
          */
         struct DetailedRunnableState_ {
             optional<ProcessResultType> fProcessResult;
@@ -349,7 +350,12 @@ namespace Stroika::Foundation::Execution {
              */
             bool fChildGone{false};
         };
-        using DetailedRunnableRep_ = Synchronized<DetailedRunnableState_>;
+        struct DetailedRunnableRep_ : Synchronized<DetailedRunnableState_> {
+            /*
+             *  Set once the child has started (after fRunningPID), and also if it could not be: what WaitForStarted () waits for.
+             */
+            WaitableEvent fStartedOrFailed;
+        };
 
     private:
         /*
@@ -504,8 +510,17 @@ namespace Stroika::Foundation::Execution {
 
     public:
         /**
-         *  \brief wait until GetChildProcessID () returns a valid answer, or until the process failed to start
-         *         (in which case calls PropagateIfException).
+         *  \brief wait until the child process has started, so GetChildProcessID () returns its ID - throwing if it could not be started, or on timeout
+         *
+         *  If it could not be started (e.g. there is no such program), this throws what stopped it, as Join () does. How a program
+         *  that did start then ends makes no difference here: it may have ended, or failed, before this returns.
+         *
+         *  \note Before Stroika v3.0d27, this never threw: for a program that could not be started it waited for the whole timeout -
+         *        by default, for ever - and on timeout it returned.
+         *
+         *  \note   ***Cancellation Point***
+         *
+         *  \ensure GetChildProcessID ().has_value ()
          */
         nonvirtual void WaitForStarted (Time::DurationSeconds timeout = Time::kInfinity) const;
 
