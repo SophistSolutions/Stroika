@@ -20,6 +20,7 @@
 #endif
 
 #include "Stroika/Foundation/Characters/ToString.h"
+#include "Stroika/Foundation/Containers/Sequence.h"
 #include "Stroika/Foundation/Cryptography/Encoding/Algorithm/Base64.h"
 #include "Stroika/Foundation/DataExchange/InternetMediaTypeRegistry.h"
 #include "Stroika/Foundation/DataExchange/Variant/JSON/Reader.h"
@@ -27,6 +28,7 @@
 #include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Activity.h"
+#include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/OperationNotSupportedException.h"
 #include "Stroika/Foundation/Execution/RequiredComponentMissingException.h"
 #include "Stroika/Foundation/Execution/Sleep.h"
@@ -179,13 +181,14 @@ namespace {
     }
 
     /*
-     *  Fetch from badssl.com, trying again - some seconds apart - while it is unavailable (IsBadSSLUnavailable_); but not after
-     *  a timeout: a connect timeout alone takes minutes
+     *  Fetch from badssl.com, trying again while it is unavailable (IsBadSSLUnavailable_) - soon, and often: at times it resets
+     *  half of all connections, however far apart they are, so what helps is one more try, not a longer pause. But not after a
+     *  timeout: a connect timeout alone takes minutes
      */
     template <invocable F>
     auto RetryWhileBadSSLUnavailable_ (F&& f)
     {
-        constexpr unsigned int kMaxTries_{5};
+        constexpr unsigned int kMaxTries_{10};
         for (unsigned int tries = 1;; ++tries) {
             try {
                 return f ();
@@ -195,7 +198,7 @@ namespace {
                     ReThrow ();
                 }
                 DbgTrace ("trying again, after: {}"_f, current_exception ());
-                Execution::Sleep (2s * tries);
+                Execution::Sleep (0.25s * tries);
             }
         }
     }
@@ -214,6 +217,24 @@ namespace {
         }
         else {
             ADD_FAILURE () << "{}: {}"_f(check, current_exception ());
+        }
+    }
+
+    /*
+     *  Make all these checks at the same time, each on a thread of its own: for checks that do not depend on each other, and
+     *  mostly wait for badssl.com. What a check throws, this throws - once all are done.
+     */
+    void AllAtOnce_ (const Containers::Sequence<function<void ()>>& checks)
+    {
+        Containers::Sequence<Execution::Thread::Ptr> threads;
+        // however this ends, no check outlives what it refers to
+        [[maybe_unused]] auto&& cleanup = Execution::Finally ([&] () noexcept { Execution::Thread::AbortAndWaitForDone (threads); });
+        for (const function<void ()>& check : checks) {
+            threads += Execution::Thread::New (check, Execution::Thread::eAutoStart);
+        }
+        Execution::Thread::WaitForDone (threads);
+        for (const Execution::Thread::Ptr& t : threads) {
+            t.Join (); // throws what its check threw
         }
     }
 }
@@ -662,46 +683,52 @@ namespace {
             GTEST_SKIP () << "libcurl built without TLS: no https";
         }
 
-        constexpr Activity  kActivity_{"running Test_5_SSLCertCheckTests_"sv};
-        DeclareActivity     declareActivity{&kActivity_};
-        Connection::Options o = kDefaultTestOptions_;
+        constexpr Activity kActivity_{"running Test_5_SSLCertCheckTests_"sv};
+        DeclareActivity    declareActivity{&kActivity_};
 
         // GOOD SSL SITE
         const URI kGoodSite_{"https://badssl.com/"}; // ironically this is a site with good SSL cert
-        try {
-            o.fCheckServerCertificate = true;
-            RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
-        }
-        catch (const RequiredComponentMissingException&) {
+        auto      goodVerified = [&] () {
+            try {
+                Connection::Options o     = kDefaultTestOptions_;
+                o.fCheckServerCertificate = true;
+                RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
+            }
+            catch (const RequiredComponentMissingException&) {
 #if !qStroika_HasComponent_libcurl && !qStroika_HasComponent_WinHTTP
-            // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
-            // This is more like the absence of a feature beacuse of the missing component.
-            SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+                // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
+                // This is more like the absence of a feature beacuse of the missing component.
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
 #endif
-        }
-        catch (...) {
-            SkipIfUnavailableElseFail_ ("badssl.com, verifying its good certificate"sv);
-        }
-        try {
-            o.fCheckServerCertificate = false;
-            RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
-        }
-        catch (const RequiredComponentMissingException&) {
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ ("badssl.com, verifying its good certificate"sv);
+            }
+        };
+        auto goodNotVerified = [&] () {
+            try {
+                Connection::Options o     = kDefaultTestOptions_;
+                o.fCheckServerCertificate = false;
+                RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kGoodSite_); });
+            }
+            catch (const RequiredComponentMissingException&) {
 #if !qStroika_HasComponent_libcurl && !qStroika_HasComponent_WinHTTP
-            // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
-            // This is more like the absence of a feature beacuse of the missing component.
-            SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+                // OK to ignore. We don't want to call this failing a test, because there is nothing to fix.
+                // This is more like the absence of a feature beacuse of the missing component.
+                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
 #endif
-        }
-        catch (...) {
-            SkipIfUnavailableElseFail_ ("badssl.com, not verifying its certificate"sv);
-        }
+            }
+            catch (...) {
+                SkipIfUnavailableElseFail_ ("badssl.com, not verifying its certificate"sv);
+            }
+        };
 
         // BAD SSL SITE
         const URI kBad_Expired_Site_{"https://expired.badssl.com/"}; // see https://badssl.com/ - there are several other bads I could try
 
-        {
+        auto expiredRefused = [&] () {
             try {
+                Connection::Options o     = kDefaultTestOptions_;
                 o.fCheckServerCertificate = true;
                 RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kBad_Expired_Site_); });
                 EXPECT_TRUE (false); // getting here means our check for invalid cert didn't work, so thats bad
@@ -734,7 +761,10 @@ namespace {
             catch (...) {
                 SkipIfUnavailableElseFail_ ("expired.badssl.com, refusing its expired certificate"sv);
             }
+        };
+        auto expiredAccepted = [&] () {
             try {
+                Connection::Options o     = kDefaultTestOptions_;
                 o.fCheckServerCertificate = false;
                 RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (o, kBad_Expired_Site_); });
                 // Getting here is fine - we should be able to ignore the invalid CERT
@@ -749,8 +779,10 @@ namespace {
             catch (...) {
                 SkipIfUnavailableElseFail_ ("expired.badssl.com, accepting its expired certificate"sv);
             }
+        };
 
-            // refused by default too - with every backend
+        // refused by default too - with every backend
+        auto expiredRefusedByDefault = [&] () {
             try {
                 RetryWhileBadSSLUnavailable_ ([&] () { T1_get_ignore_SSLNotConfigured (kDefaultTestOptions_, kBad_Expired_Site_); });
                 ADD_FAILURE () << "expired.badssl.com, refusing its expired certificate by default: accepted it";
@@ -771,7 +803,9 @@ namespace {
             catch (...) {
                 SkipIfUnavailableElseFail_ ("expired.badssl.com, refusing its expired certificate by default"sv);
             }
-        }
+        };
+
+        AllAtOnce_ ({goodVerified, goodNotVerified, expiredRefused, expiredAccepted, expiredRefusedByDefault});
     }
 
     /*
@@ -801,45 +835,48 @@ namespace {
             URI              fURI;
             ValidationStatus fVerdict;
         };
+        Containers::Sequence<function<void ()>> checks;
         for (const Site_& site : initializer_list<Site_>{{URI{"https://badssl.com/"}, ValidationStatus::eSSLOK},
                                                          {URI{"https://expired.badssl.com/"}, ValidationStatus::eCertExpired},
                                                          {URI{"https://wrong.host.badssl.com/"}, ValidationStatus::eHostnameMismatch},
                                                          {URI{"https://self-signed.badssl.com/"}, ValidationStatus::eSSLFailure}}) {
-            const String                      check = "{}, accepted by a function"_f(site.fURI);
-            optional<Response::SSLResultInfo> given;
-            Connection::Options               o = kDefaultTestOptions_;
-            o.fReturnSSLInfo                    = true;
-            o.fCheckServerCertificate           = [&] (const Response::SSLResultInfo& serverCertificate) {
-                given = serverCertificate;
-                return true;
-            };
-            try {
-                Response r = RetryWhileBadSSLUnavailable_ ([&] () { return Connection::New (o).GET (site.fURI); });
-                if (given) {
-                    EXPECT_EQ (given->fValidationStatus, site.fVerdict) << check << ": " << Characters::ToString (*given);
-                    EXPECT_EQ (given->fSHA256Fingerprint.size (), 32u) << check;
-                    EXPECT_FALSE (given->fSubjectCommonName.empty ()) << check;
-                    EXPECT_TRUE (r.GetSSLResultInfo () and r.GetSSLResultInfo ()->fSHA256Fingerprint == given->fSHA256Fingerprint) << check;
+            checks += [site] () {
+                const String                      check = "{}, accepted by a function"_f(site.fURI);
+                optional<Response::SSLResultInfo> given;
+                Connection::Options               o = kDefaultTestOptions_;
+                o.fReturnSSLInfo                    = true;
+                o.fCheckServerCertificate           = [&] (const Response::SSLResultInfo& serverCertificate) {
+                    given = serverCertificate;
+                    return true;
+                };
+                try {
+                    Response r = RetryWhileBadSSLUnavailable_ ([&] () { return Connection::New (o).GET (site.fURI); });
+                    if (given) {
+                        EXPECT_EQ (given->fValidationStatus, site.fVerdict) << check << ": " << Characters::ToString (*given);
+                        EXPECT_EQ (given->fSHA256Fingerprint.size (), 32u) << check;
+                        EXPECT_FALSE (given->fSubjectCommonName.empty ()) << check;
+                        EXPECT_TRUE (r.GetSSLResultInfo () and r.GetSSLResultInfo ()->fSHA256Fingerprint == given->fSHA256Fingerprint) << check;
+                    }
+                    else {
+                        ADD_FAILURE () << check << ": the function was not called";
+                    }
                 }
-                else {
-                    ADD_FAILURE () << check << ": the function was not called";
-                }
-            }
-            catch (const RequiredComponentMissingException&) {
+                catch (const RequiredComponentMissingException&) {
 #if not qStroika_HasComponent_libcurl and not qStroika_HasComponent_WinHTTP
-                SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
-                return;
+                    SkipTestPart ("no HTTP client built in (neither libcurl nor WinHTTP)");
+                    return;
 #else
-                ReThrow ();
+                    ReThrow ();
 #endif
-            }
-            catch (...) {
-                SkipIfUnavailableElseFail_ (check);
-            }
+                }
+                catch (...) {
+                    SkipIfUnavailableElseFail_ (check);
+                }
+            };
         }
 
         // refused, the request fails as for a bad certificate - though this one is good
-        {
+        checks += [] () {
             const String        check = "badssl.com, refused by a function"sv;
             Connection::Options o     = kDefaultTestOptions_;
             o.fCheckServerCertificate = [] (const Response::SSLResultInfo&) { return false; };
@@ -862,10 +899,10 @@ namespace {
             catch (...) {
                 SkipIfUnavailableElseFail_ (check);
             }
-        }
+        };
 
         // its exception is the request's
-        {
+        checks += [] () {
             struct Refused_ {};
             const String        check = "badssl.com, refused by a function's exception"sv;
             Connection::Options o     = kDefaultTestOptions_;
@@ -886,7 +923,9 @@ namespace {
             catch (...) {
                 SkipIfUnavailableElseFail_ (check);
             }
-        }
+        };
+
+        AllAtOnce_ (checks);
     }
 }
 

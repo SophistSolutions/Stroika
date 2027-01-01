@@ -55,3 +55,10 @@ race:walTryBeginRead
 # built without -fsanitize (ThirdPartyComponents/openssl/CMakeLists.txt), so ThreadSanitizer cannot see those atomic operations: it
 # sees the reader's strcmp, which it does intercept, touch memory that another thread's malloc wrote, with nothing between them.
 race:ossl_method_store_atomic_find_in_list
+
+# OpenSSL's hash table, where it keeps its algorithms' names - seen 2026-12-31 on Ubuntu 26.04 (g++ 15, OpenSSL 4.1.1), in the Transfer
+# test, when two threads each make a first TLS connection at once. Not a bug, and for the same reason: ossl_ht_insert fills in an entry,
+# then publishes it with an atomic store (ossl_rcu_assign_ptr); ossl_ht_get reads it with an atomic load, before match_key's memcmp
+# touches it (crypto/hashtable/hashtable.c). Where OpenSSL is itself built with -fsanitize=thread, ThreadSanitizer reports neither this
+# nor the one above.
+race:match_key
