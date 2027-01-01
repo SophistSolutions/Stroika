@@ -2376,8 +2376,10 @@ namespace {
         using namespace XML::DOM;
         auto occurrences = [] (const String& in, const String& what) {
             size_t n = 0;
-            for (size_t i = 0; optional<size_t> at = in.Find (what, i); i = *at + what.size ()) {
+            size_t i = 0;
+            while (optional<size_t> at = in.Find (what, i)) {
                 ++n;
+                i = *at + what.size ();
             }
             return n;
         };
