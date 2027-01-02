@@ -124,8 +124,9 @@ namespace Stroika::Foundation::Streams {
 
     template <typename ELEMENT_TYPE>
     StreamReader<ELEMENT_TYPE>::StreamReader (const typename Streams::InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted,
-                                              const StreamReaderSupport::Options&                    options)
+                                              StreamReaderSupport::UnreadFlag unread, const StreamReaderSupport::Options& options)
         : fStrm_{underlyingReadFromStreamAdopted}
+        , fUnread_{unread}
         , fOptions_{options}
         , fOffset_{underlyingReadFromStreamAdopted.GetOffset ()}
         , fStartOffset_{fOffset_}
@@ -133,14 +134,19 @@ namespace Stroika::Foundation::Streams {
                              ? kMaxBufferedChunkSize_
                              : clamp<size_t> (options.fLookBack.value_or (numeric_limits<size_t>::max ()) / 4, kMaxBufferedChunkSize_, 16 * kMaxBufferedChunkSize_)}
     {
-        Require (underlyingReadFromStreamAdopted.IsSeekable () or not options.fSynchronizeToUnderlyingStream);
+        Require (underlyingReadFromStreamAdopted.IsSeekable () or unread == eDiscardUnread);
     }
     template <typename ELEMENT_TYPE>
     StreamReader<ELEMENT_TYPE>::~StreamReader ()
     {
-        if (fOptions_.fSynchronizeToUnderlyingStream and fStrm_.IsOpen ()) { // a closed stream cannot be sought, and there is nothing left to synchronize
+        if (fUnread_ == eGiveBackUnread and fStrm_.IsOpen ()) { // a closed stream cannot be sought, and there is nothing left to synchronize
             IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
         }
+    }
+    template <typename ELEMENT_TYPE>
+    inline StreamReaderSupport::UnreadFlag StreamReader<ELEMENT_TYPE>::GetUnreadFlag () const
+    {
+        return fUnread_;
     }
     template <typename ELEMENT_TYPE>
     inline const StreamReaderSupport::Options& StreamReader<ELEMENT_TYPE>::GetOptions () const
@@ -422,7 +428,7 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline void StreamReader<ELEMENT_TYPE>::SynchronizeToUnderlyingStream ()
     {
-        Require (fOptions_.fSynchronizeToUnderlyingStream);
+        Require (fUnread_ == eGiveBackUnread);
         fStrm_.SeekBlocking (GetOffset ());
     }
     template <typename ELEMENT_TYPE>
@@ -675,6 +681,12 @@ namespace Stroika::Foundation::Streams {
      ***************************** DEPRECATED BELOW *********************************
      ********************************************************************************
      */
+
+    template <typename ELEMENT_TYPE>
+    inline StreamReader<ELEMENT_TYPE>::StreamReader (const typename Streams::InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted)
+        : StreamReader{underlyingReadFromStreamAdopted, eGiveBackUnread}
+    {
+    }
 
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::ReadOrThrow (span<ElementType> intoBuffer, NoDataAvailableHandling blockFlag) -> span<ElementType>

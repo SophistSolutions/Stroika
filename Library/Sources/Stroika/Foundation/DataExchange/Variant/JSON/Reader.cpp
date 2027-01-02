@@ -68,7 +68,7 @@ namespace {
     // use StreamReader to get buffering of input data (performance tweak), and a couple helper methods
     struct MyBufferedStreamReader_ final : StreamReader<Character> {
         MyBufferedStreamReader_ (const InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted)
-            : StreamReader<Character>{underlyingReadFromStreamAdopted}
+            : StreamReader<Character>{underlyingReadFromStreamAdopted, eGiveBackUnread}
         {
         }
         [[nodiscard]] inline char32_t NextChar ()

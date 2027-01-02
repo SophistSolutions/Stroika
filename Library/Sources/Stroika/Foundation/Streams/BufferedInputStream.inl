@@ -17,7 +17,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
         public:
             Rep_Seekable_FromSeekable_ (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn)
                 : fRealIn_{realIn}
-                , fReader_{realIn}
+                , fReader_{realIn, eGiveBackUnread}
             {
                 Require (realIn.IsSeekable ());
             }
@@ -76,7 +76,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
             Stroika_ATTRIBUTE_NO_UNIQUE_ADDRESS Debug::AssertExternallySynchronizedChecker fThisAssertExternallySynchronized_;
         };
 
-        // a StreamReader that does not synchronize does the work: over a source that cannot seek, it keeps what it read - all of it,
+        // a StreamReader with eDiscardUnread does the work: over a source that cannot seek, it keeps what it read - all of it,
         // or as far back as Options::fLookBack says. The reader's offsets are the source's; this stream's count from 0 where the
         // source was when wrapped, where the reader started
         template <typename ELEMENT_TYPE>
@@ -84,7 +84,7 @@ namespace Stroika::Foundation::Streams::BufferedInputStream {
         public:
             Rep_Seekable_FromUnSeekable_ (const typename InputStream::Ptr<ELEMENT_TYPE>& realIn, const Options& options)
                 : fRealIn_{realIn}
-                , fReader_{realIn, StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false, .fLookBack = options.fLookBack}}
+                , fReader_{realIn, eDiscardUnread, {.fLookBack = options.fLookBack}}
                 , fStart_{fReader_.GetOffset ()}
             {
                 Require (not realIn.IsSeekable ());

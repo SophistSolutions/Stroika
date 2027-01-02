@@ -41,10 +41,10 @@ public:
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"DataExchange::INI::Reader::Rep_::Read"};
 #endif
-        Profile          p;
-        optional<String> readingSection;
-        Section          currentSection;
-        StreamReader<Character> reader{in, {.fSynchronizeToUnderlyingStream = false}}; // reads to the end, so there is no read-ahead to give back
+        Profile                 p;
+        optional<String>        readingSection;
+        Section                 currentSection;
+        StreamReader<Character> reader{in, eDiscardUnread}; // reads to the end, so there is no read-ahead to give back
         for (String line : reader.ReadLines ()) {
             line = line.Trim ();
             if (line.StartsWith ("["sv) and line.EndsWith ("]"sv)) {

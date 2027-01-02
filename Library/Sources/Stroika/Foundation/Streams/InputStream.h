@@ -457,9 +457,9 @@ namespace Stroika::Foundation::Streams::InputStream {
          *  \note    PeekBlocking will block if no data available
          * 
          *  PeekBlocking () requires a stream that can seek. To look ahead in a stream that cannot seek (e.g. a SocketStream), a
-         *  caller can read it through a StreamReader constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
-         *  false: that StreamReader's Peek () works on any stream, because it peeks into what the reader has already read ahead.
-         *  Or the caller can wrap the stream with ToSeekableInputStream::New (), which makes it seekable by keeping what it reads.
+         *  caller can read it through a StreamReader constructed with eDiscardUnread: that StreamReader's Peek () works on any
+         *  stream, because it peeks into what the reader has already read ahead. Or the caller can wrap the stream with
+         *  ToSeekableInputStream::New (), which makes it seekable by keeping what it reads.
          *
          *      \pre IsSeekable ()
          */
@@ -537,8 +537,8 @@ namespace Stroika::Foundation::Streams::InputStream {
          *      \pre IsSeekable () to implement read-ahead required for CRLF mapping support 
          *
          *  To read lines from a stream that cannot seek (e.g. a SocketStream), a caller can read it through a
-         *  StreamReader<Character> constructed with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false, and call
-         *  that reader's ReadLine (). Or, to keep using this API, the caller can wrap the stream with ToSeekableInputStream::New ().
+         *  StreamReader<Character> constructed with eDiscardUnread, and call that reader's ReadLine (). Or, to keep using this
+         *  API, the caller can wrap the stream with ToSeekableInputStream::New ().
          *
          *  \note StreamReader<Character>::ReadLine () does the same, with significantly better performance.
          *
@@ -567,7 +567,7 @@ namespace Stroika::Foundation::Streams::InputStream {
          *        see whether it is an LF.
          *
          *  \note StreamReader<Character>::ReadLines () does the same, with significantly better performance. It too can read a stream that
-         *        cannot seek (with StreamReaderSupport::Options::fSynchronizeToUnderlyingStream false).
+         *        cannot seek (constructed with eDiscardUnread).
          *
          *  This API is always blocking.
          */

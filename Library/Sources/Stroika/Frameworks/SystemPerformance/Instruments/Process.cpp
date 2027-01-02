@@ -1008,8 +1008,7 @@ namespace {
             }
             ProcessType::TCPStats   stats;
             StreamReader<Character> reader{
-                BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (fullPath, IO::FileSystem::FileInputStream::eNotSeekable)),
-                {.fSynchronizeToUnderlyingStream = false}};
+                BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (fullPath, IO::FileSystem::FileInputStream::eNotSeekable)), eDiscardUnread};
             (void)reader.ReadLine (); // the header
             for (const String& i : reader.ReadLines ()) {
                 Sequence<String> splits = i.Tokenize ({' '});

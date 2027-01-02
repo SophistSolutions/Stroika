@@ -25,21 +25,40 @@ namespace Stroika::Foundation::Streams {
 
     namespace StreamReaderSupport {
         /**
+         *  \brief What a StreamReader does, when it is done, with what it read from its stream but its caller did not read from it
+         *
+         *  For speed, a StreamReader reads ahead of its caller, so the stream is usually further on than the reader's offset. What lies
+         *  between the two is unread. That does not matter while the reader is in use, but it does to a caller that goes on reading the
+         *  stream itself afterwards.
+         *
+         *  There is no default, because only the caller knows whether the stream will be read on.
+         */
+        enum class UnreadFlag {
+            /**
+             *  When the reader is done, it gives what is unread back to the stream: it seeks the stream back to the reader's offset. So
+             *  the caller can go on reading the stream itself, as if the reader had read only what the caller took from it: e.g. a JSON
+             *  value, with another after it in the same stream. That needs a stream that can seek.
+             * 
+             *  This is the safest choice, but may waste time needlessly, and requires a seekable stream.
+             *
+             *  @see StreamReader::SynchronizeToUnderlyingStream (), which the StreamReader destructor calls
+             */
+            eGiveBackUnread,
+
+            /**
+             *  When the reader is done, what is unread is lost: the reader leaves the stream wherever its read-ahead got to, so nobody
+             *  should read on from there. The stream need not be seekable: it can be a socket, or a pipe. This suits a reader that reads
+             *  to the end, or one whose stream nobody else uses.
+             */
+            eDiscardUnread,
+        };
+        using UnreadFlag::eDiscardUnread;
+        using UnreadFlag::eGiveBackUnread;
+
+        /**
          *  \brief how a StreamReader treats the stream it reads - @see StreamReader::GetOptions ()
          */
         struct Options {
-            /**
-             *  true (the default): when the reader is done, the stream it read is left at the reader's offset - so the caller can
-             *  go on reading the stream itself, as if the reader had read only what the caller took from it. That needs a stream
-             *  that can seek: StreamReader::SynchronizeToUnderlyingStream () (which the destructor calls) seeks the stream back over
-             *  what the reader read ahead.
-             *
-             *  false: the reader also takes a stream that cannot seek (e.g. a socket, a pipe). It leaves that stream wherever its
-             *  read-ahead got to, so the caller should not read the stream itself afterwards. On such a stream the reader serves a
-             *  seek back from what it has cached (@see StreamReader::Seek ()).
-             */
-            bool fSynchronizeToUnderlyingStream{true};
-
             /**
              *  fLookBack says how far back from the farthest point read (the farthest the reader's offset has been) the reader keeps
              *  what it read; nullopt keeps all of it.
@@ -53,6 +72,8 @@ namespace Stroika::Foundation::Streams {
             optional<size_t> fLookBack{1024};
         };
     }
+    using StreamReaderSupport::UnreadFlag::eDiscardUnread;
+    using StreamReaderSupport::UnreadFlag::eGiveBackUnread;
 
     /**
      *  \brief Read an InputStream through the same API that InputStream::Ptr has, but with significantly better performance, and always seekable
@@ -64,10 +85,18 @@ namespace Stroika::Foundation::Streams {
      * \see also https://learn.microsoft.com/en-us/dotnet/api/system.io.streamreader?view=net-8.0 - similar idea, except there you specify conversion from
      *      binary stream.
      *
-     *  \note A StreamReader is always seekable - over a stream that cannot seek, within limits (@see Seek ()). By default it
-     *        requires the stream it reads to be seekable as well. With StreamReaderSupport::Options::fSynchronizeToUnderlyingStream
-     *        false, it also reads a stream that cannot seek (e.g. a SocketStream): it reads ahead of the caller, and leaves the
-     *        stream wherever that read-ahead got to.
+     *  \par Example Usage
+     *      \code
+     *          // this reads 'in' to its end, so it does not matter where the reader leaves it
+     *          StreamReader<Character> reader{in, eDiscardUnread};
+     *          for (const String& line : reader.ReadLines ()) {
+     *              DbgTrace ("line={}"_f, line);
+     *          }
+     *      \endcode
+     *
+     *  \note A StreamReader is always seekable - over a stream that cannot seek, within limits (@see Seek ()). Constructed with
+     *        eGiveBackUnread, it requires the stream it reads to be seekable as well. With eDiscardUnread, it also reads a stream that
+     *        cannot seek (e.g. a SocketStream). @see StreamReaderSupport::UnreadFlag
      * 
      *  \note Similar to BufferedInputStream - but that provides an actual Stream object, and is slightly less performant for direct use.
      * 
@@ -87,20 +116,28 @@ namespace Stroika::Foundation::Streams {
          *        StreamReader, or grave disorder may result. StreamReader assumes its the only one seeking and reading
          *        through the input stream. See SynchronizeToUnderlyingStream ().
          * 
-         *  \note At destruction, StreamReader automatically calls SynchronizeToUnderlyingStream - but only if
-         *        options.fSynchronizeToUnderlyingStream is true (the default).
-         * 
-         *  \pre underlyingReadFromStreamAdopted.IsSeekable () or not options.fSynchronizeToUnderlyingStream     // so it can read ahead and synchronize back in dtor
+         *  \note At destruction, StreamReader automatically calls SynchronizeToUnderlyingStream - but only if unread is eGiveBackUnread.
+         *
+         *  \note Before Stroika v3.0d27, unread was Options::fSynchronizeToUnderlyingStream: true, the default, was eGiveBackUnread.
+         *
+         *  \pre underlyingReadFromStreamAdopted.IsSeekable () or unread == eDiscardUnread     // so it can read ahead and synchronize back in dtor
          */
-        StreamReader (const typename InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted, const StreamReaderSupport::Options& options = {});
+        StreamReader (const typename InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted, StreamReaderSupport::UnreadFlag unread,
+                      const StreamReaderSupport::Options& options = {});
         StreamReader ()                    = delete;
         StreamReader (const StreamReader&) = delete;
 
     public:
         /**
-         *  \note with GetOptions ().fSynchronizeToUnderlyingStream this does IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
+         *  \note if GetUnreadFlag () == eGiveBackUnread, this does IgnoreExceptionsForCall (this->SynchronizeToUnderlyingStream ())
          */
         ~StreamReader ();
+
+    public:
+        /**
+         *  \brief what this reader does with what is unread when it is done - as it was constructed
+         */
+        nonvirtual StreamReaderSupport::UnreadFlag GetUnreadFlag () const;
 
     public:
         /**
@@ -188,8 +225,8 @@ namespace Stroika::Foundation::Streams {
          *  A seek moves this reader's offset (@see GetOffset ()), not the underlying stream's. An offset outside the stream
          *  throws range_error, leaving the offset unchanged (@see Stream.h, "Seeking").
          *
-         *  A reader reads a stream that cannot seek only if it was constructed with options.fSynchronizeToUnderlyingStream false:
-         *  otherwise its constructor requires a seekable stream. Over such a stream, the reader seeks over what it has read and
+         *  A reader reads a stream that cannot seek only if it was constructed with eDiscardUnread: with eGiveBackUnread, its
+         *  constructor requires a seekable stream. Over a stream that cannot seek, the reader seeks over what it has read and
          *  kept, reading on to a target ahead of it - for a seek from the end (eFromEnd), on to the end, which on a socket waits
          *  until the peer closes. It keeps all it reads until it gets there, and after that at least GetOptions ().fLookBack
          *  elements behind the farthest point read (the farthest the offset has been): a seek back further than that is a
@@ -306,19 +343,29 @@ namespace Stroika::Foundation::Streams {
 
     public:
         /**
+         *  \brief Seek the underlying stream to this reader's offset
+         *
          *  If you must use the underlying stream along-side StreamReader, you can use
          *  SynchronizeToUnderlyingStream and SynchronizeFromUnderlyingStream to allow each class to update
          *  each other.
          *
-         *  \pre GetOptions ().fSynchronizeToUnderlyingStream     // else the underlying stream cannot seek back to this reader's offset
+         *  \pre GetUnreadFlag () == eGiveBackUnread     // else the underlying stream may not be able to seek back to this reader's offset
          */
         nonvirtual void SynchronizeToUnderlyingStream ();
 
     public:
         /**
+         *  \brief Move this reader's offset to where the underlying stream's offset is now
+         *
          *  If you must use the underlying stream along-side StreamReader, you can use
          *  SynchronizeToUnderlyingStream and SynchronizeFromUnderlyingStream to allow each class to update
          *  each other.
+         *
+         *  Call SynchronizeToUnderlyingStream () before using the underlying stream, and this after. Without that first call, the
+         *  underlying stream is wherever this reader's read-ahead got to, so this skips what is unread.
+         *
+         *  This changes only the offset: it neither empties nor refills what this reader has cached. So if the stream's content was
+         *  changed meanwhile (e.g. a file, written to), this reader can still return the old content.
          */
         nonvirtual void SynchronizeFromUnderlyingStream ();
 
@@ -372,6 +419,7 @@ namespace Stroika::Foundation::Streams {
 
     private:
         typename InputStream::Ptr<ElementType> fStrm_;
+        StreamReaderSupport::UnreadFlag        fUnread_;
         StreamReaderSupport::Options           fOptions_;
         SeekOffsetType                         fOffset_{0};
         SeekOffsetType                         fFarthestReadInUnderlyingStream_{0};
@@ -417,6 +465,8 @@ namespace Stroika::Foundation::Streams {
 
     public:
         // DEPRECATED - kept only so code written for older Stroika versions keeps compiling
+        [[deprecated ("Since Stroika v3.0d27 use StreamReader{in, eGiveBackUnread} - or eDiscardUnread, if nobody reads on from 'in' "
+                      "afterwards")]] StreamReader (const typename InputStream::Ptr<ElementType>& underlyingReadFromStreamAdopted);
         [[deprecated ("Since Stroika v3.0d26 use ThrowIfFailed (Read (...))")]] span<ElementType> ReadOrThrow (span<ElementType> intoBuffer,
                                                                                                                NoDataAvailableHandling blockFlag);
         [[deprecated ("Since Stroika v3.0d26 use SeekBlocking ()")]] SeekOffsetType Seek (SeekOffsetType offset);

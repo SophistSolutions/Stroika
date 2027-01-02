@@ -71,7 +71,7 @@ public:
 #endif
         SequencedAssociation<String, String> result;
         // reads to the end, so there is no read-ahead to give back: 'in' need not be seekable
-        Streams::StreamReader<byte> streamReader{in, {.fSynchronizeToUnderlyingStream = false}};
+        Streams::StreamReader<byte> streamReader{in, Streams::eDiscardUnread};
         auto                        toString = [] (span<byte> bytes) {
             // https://url.spec.whatwg.org/#application/x-www-form-urlencoded says map '+' to space, but thats not part of URL-encode apparently
             for (auto&& c : bytes) {

@@ -650,7 +650,7 @@ namespace {
         }
         void ByteAtATime_StreamReader_ ()
         {
-            StreamReader<byte> in{MemoryStream::New<byte> (as_bytes (span{Bytes64K_ ()}))};
+            StreamReader<byte> in{MemoryStream::New<byte> (as_bytes (span{Bytes64K_ ()})), eGiveBackUnread};
             size_t             n = 0;
             while (in.ReadBlocking ()) {
                 ++n;
@@ -678,7 +678,7 @@ namespace {
         }
         void FourKAtATime_StreamReader_ ()
         {
-            StreamReader<byte>                   in{MemoryStream::New<byte> (as_bytes (span{Bytes1M_ ()}))};
+            StreamReader<byte>                   in{MemoryStream::New<byte> (as_bytes (span{Bytes1M_ ()})), eGiveBackUnread};
             Stroika_ATTRIBUTE_INDETERMINATE byte buf[4 * 1024];
             size_t                               n = 0;
             for (span<byte> r; not(r = in.ReadBlocking (span{buf})).empty ();) {
@@ -716,7 +716,7 @@ namespace {
         }
         void LineAtATime_StreamReader_ ()
         {
-            StreamReader<Character> in{MemoryStream::New<Character> (span{TextAsCharacters_ ()})};
+            StreamReader<Character> in{MemoryStream::New<Character> (span{TextAsCharacters_ ()}), eGiveBackUnread};
             size_t                  nLines = 0;
             while (not in.ReadLine ().empty ()) {
                 ++nLines;

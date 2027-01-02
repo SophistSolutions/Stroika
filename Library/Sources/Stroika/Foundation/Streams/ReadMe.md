@@ -79,7 +79,7 @@ two quite different ways - which look the same in code, so code written for one 
 - `AvailableToRead ()`: how many elements a read can return without blocking - 0 at EOF, nullopt if not known.
   `RemainingLength ()`: elements left to the end, where that is known.
 - For many small reads, `StreamReader` buffers ahead and is much faster. To read a stream that cannot seek (e.g. a socket)
-  through a `StreamReader`, construct it with `StreamReaderSupport::Options{.fSynchronizeToUnderlyingStream = false}`. The
+  through a `StreamReader`, construct it with `eDiscardUnread`: `StreamReader<byte> reader{in, eDiscardUnread}`. The
   reader can then peek, seek back a short way (up to `fLookBack` elements), and read lines (`ReadLine ()`), all from what
   it has already read ahead; it leaves the stream wherever that read-ahead got to.
 

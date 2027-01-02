@@ -48,7 +48,7 @@ namespace {
         RowReader_ (const InputStream::Ptr<Character>& in, const CharacterDelimitedLines::Reader::Options& options)
             : fOptions_{options} // A StreamReader, as in.ReadLine () reads a character at a time. What it reads ahead is not given back to 'in', which may not be
             // seekable.
-            , fReader_{in, {.fSynchronizeToUnderlyingStream = false}}
+            , fReader_{in, eDiscardUnread}
         {
         }
 

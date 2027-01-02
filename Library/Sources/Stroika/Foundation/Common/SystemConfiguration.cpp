@@ -377,7 +377,7 @@ SystemConfiguration::CPU Common::GetSystemConfiguration_CPU ()
 
         StreamReader<Character> reader{
             BinaryToText::Reader::New (IO::FileSystem::FileInputStream::New (kProcCPUInfoFileName_, IO::FileSystem::FileInputStream::eNotSeekable)),
-            {.fSynchronizeToUnderlyingStream = false}};
+            eDiscardUnread};
         for (const String& line : reader.ReadLines ()) {
             if constexpr (USE_NOISY_TRACE_IN_THIS_MODULE_) {
                 DbgTrace ("in Configuration::GetSystemConfiguration_CPU capture_ line={}"_f, line);
