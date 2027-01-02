@@ -21,9 +21,6 @@ Generally will track stuff here between releases
        - several runs at once oversubscribe medusa.
      Next: time one platform alone, with the cache warm, to see what remains.
    - Windows-Cygwin's Dockerfile: back to its commented-out nodejs-lts line - Chocolatey's nodejs-lts is 26 now (26.15.1).
-   - Performance test: "Read bytes one at a time" warns on every 64-bit VS2022 run (2.05-2.20 times istringstream's time, limit
-     1.3; VS2026 0.50). First try StreamReader's own Read1FromCache_, which nothing has called since 7381473ce9, in ReadBlocking
-     ()/0 - and delete it if it does not help; then set the limits, provisional now, from the MSVC numbers.
    - Tests:
        - `Frameworks_WebServer.HTTPS_ClosedSocketsStreamSendsNothingToANewConnection_` (#1382) checks nothing on macOS, and at
          times on Windows: it skips itself where a new connection does not get the descriptor just closed. Idea: accept a few.

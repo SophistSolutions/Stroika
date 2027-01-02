@@ -3129,8 +3129,9 @@ namespace {
                 Test_SimpleStringAppends1_<String>, "Characters::String", 1350000, 2.5, &failedTests);
         Tester ("Simple String append test (+=wchar_t[]) 10x", Test_SimpleStringAppends2_<wstring>, "wstring",
                 Test_SimpleStringAppends2_<String>, "Characters::String", 1500000, 5.86, &failedTests);
+        // a lower run count than the others': see the cases reading streams, below
         Tester ("Simple String append test (+=wchar_t[]) 100x", Test_SimpleStringAppends3_<wstring>, "wstring",
-                Test_SimpleStringAppends3_<String>, "Characters::String", 360000, 10, &failedTests);
+                Test_SimpleStringAppends3_<String>, "Characters::String", 72000, 10, &failedTests);
         Tester ("String a + b", Test_SimpleStringConCat1_<wstring>, "wstring", Test_SimpleStringConCat1_<String>, "String", 2200000, 2.6, &failedTests);
         Tester ("wstringstream << test", Test_OperatorINSERT_ostream_<wstring>, "wstring", Test_OperatorINSERT_ostream_<String>,
                 "Characters::String", 6000, 1.7, &failedTests);
@@ -3159,17 +3160,18 @@ namespace {
          *  Reading an in-memory stream to its end (@see namespace Test_StreamReading_). The text case reads a MemoryStream<Character>,
          *  the analog of a wistringstream: each holds its own copy of the characters.
          *
-         *  These thresholds are provisional, as the MSVC numbers they are for are not yet seen. Each is about 1.5 times the worst
-         *  median measured on Linux (g++-16 and clang++-22 Release, six runs each), and above every run measured there.
+         *  Their run counts are lower than this file's baseline-should-take-about-1-second convention gives on Linux, as MSVC takes
+         *  several times as long for them: with that convention's counts, these cases and the += one above took about half of the
+         *  time of the whole test there. Their scores are as steady with these.
          */
         Tester ("Read bytes one at a time", Test_StreamReading_::ByteAtATime_istringstream_, "istringstream::get ()",
-                Test_StreamReading_::ByteAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking ()", 5500, 1.3, &failedTests);
+                Test_StreamReading_::ByteAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking ()", 1500, 0.85, &failedTests);
         Tester ("Read bytes one at a time, without a StreamReader", Test_StreamReading_::ByteAtATime_istringstream_, "istringstream::get ()",
-                Test_StreamReading_::ByteAtATime_InputStream_, "InputStream::Ptr<byte>::ReadBlocking ()", 5500, 1.4, &failedTests);
+                Test_StreamReading_::ByteAtATime_InputStream_, "InputStream::Ptr<byte>::ReadBlocking ()", 1500, 1.7, &failedTests);
         Tester ("Read bytes 4K at a time", Test_StreamReading_::FourKAtATime_istringstream_, "istringstream::read ()",
-                Test_StreamReading_::FourKAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking (span)", 36000, 2.8, &failedTests);
+                Test_StreamReading_::FourKAtATime_StreamReader_, "StreamReader<byte>::ReadBlocking (span)", 6000, 1.4, &failedTests);
         Tester ("Read text a line at a time", Test_StreamReading_::LineAtATime_getline_, "getline (wistringstream)",
-                Test_StreamReading_::LineAtATime_StreamReader_, "StreamReader<Character>::ReadLine ()", 40000, 3.3, &failedTests);
+                Test_StreamReading_::LineAtATime_StreamReader_, "StreamReader<Character>::ReadLine ()", 8000, 0.7, &failedTests);
         Tester ("Sequence<int> basics", Test_SequenceVectorAdditionsAndCopies_<vector<int>>, "vector<int>",
                 Test_SequenceVectorAdditionsAndCopies_<Sequence<int>>, "Sequence<int>", 125000, 1.9, &failedTests);
         /*
