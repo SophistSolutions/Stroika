@@ -871,6 +871,63 @@ namespace {
 }
 
 namespace {
+    // a form is often read from a stream that cannot seek, as a WebServer request's body is
+    GTEST_TEST (Foundation_DataExchange_ReaderWriters, FormURLEncoded_StreamThatCannotSeek_)
+    {
+        Debug::TraceContextBumper ctx{"FormURLEncoded_StreamThatCannotSeek_"};
+        using Characters::Character;
+        using Containers::SequencedAssociation;
+        using Traversal::Iterable;
+        auto unseekable = [] (const string& form) {
+            InputStream::Ptr<byte> result = Streams::BufferedInputStream::New<byte> (Streams::MemoryStream::New<byte> (as_bytes (span{form})),
+                                                                                     Streams::SeekableFlag::eNotSeekable);
+            EXPECT_FALSE (result.IsSeekable ());
+            return result;
+        };
+        const string kForm_ = "name=John+Doe&email=john%40example.com&topping=cheese&topping=olives";
+        {
+            // the example in FormURLEncoded::Reader's docs
+            SequencedAssociation<String, String> form     = Variant::FormURLEncoded::Reader{}.ReadAssociation (unseekable (kForm_));
+            String                               name     = form.LookupOneValue ("name");
+            String                               email    = form.LookupOneValue ("email");
+            Iterable<String>                     toppings = form.Lookup ("topping");
+            EXPECT_EQ (name, "John Doe");
+            EXPECT_EQ (email, "john@example.com");
+            EXPECT_EQ (Sequence<String>{toppings}, (Sequence<String>{"cheese", "olives"}));
+        }
+        {
+            // Read () too; and as text, from a stream of Characters that cannot seek
+            const VariantValue kExpected_ = Variant::FormURLEncoded::Reader{}.Read (Memory::BLOB{as_bytes (span{kForm_})});
+            EXPECT_EQ (Variant::FormURLEncoded::Reader{}.Read (unseekable (kForm_)), kExpected_);
+            auto unseekableText = [&] () {
+                InputStream::Ptr<Character> result = Streams::BinaryToText::Reader::New (unseekable (kForm_));
+                EXPECT_FALSE (result.IsSeekable ());
+                return result;
+            };
+            EXPECT_EQ (Variant::FormURLEncoded::Reader{}.Read (unseekableText ()), kExpected_);
+            EXPECT_EQ (Variant::FormURLEncoded::Reader{}.ReadAssociation (unseekableText ()).size (), 4u);
+        }
+        {
+            // the example in FormURLEncoded::Writer's docs, and its output read back
+            SequencedAssociation<String, String> form{{"name", "John Doe"}, {"topping", "cheese"}, {"topping", "olives"}};
+            Memory::BLOB                         body = Variant::FormURLEncoded::Writer{}.WriteAsBLOB (form);
+            EXPECT_EQ (body.As<string> (), "name=John%20Doe&topping=cheese&topping=olives");
+            EXPECT_EQ (Variant::FormURLEncoded::Reader{}.ReadAssociation (unseekable (body.As<string> ())), form);
+        }
+        {
+            // a value far longer than what is read ahead at once
+            const string                         kLong_ (300 * 1000, 'x');
+            SequencedAssociation<String, String> form =
+                Variant::FormURLEncoded::Reader{}.ReadAssociation (unseekable ("before=1&long=" + kLong_ + "&after=2"));
+            EXPECT_EQ (form.size (), 3u);
+            EXPECT_EQ (form.LookupOneValue ("before"), "1");
+            EXPECT_EQ (form.LookupOneValue ("long").size (), kLong_.size ());
+            EXPECT_EQ (form.LookupOneValue ("after"), "2");
+        }
+    }
+}
+
+namespace {
     GTEST_TEST (Foundation_DataExchange_ReaderWriters, JSON_ONLY_Test_01_BasicWriterTests_)
     {
         Debug::TraceContextBumper ctx{"JSON_ONLY_::DoAll_"};

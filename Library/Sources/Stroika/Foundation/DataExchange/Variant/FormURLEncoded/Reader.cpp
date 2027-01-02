@@ -53,18 +53,26 @@ public:
     }
     virtual VariantValue Read (const InputStream::Ptr<Character>& in) const override
     {
-        // Treat a string as mapped to UTF-8 and interpret that, not sure if thats they best thing todo - maybe disallow/throw?
-        // Seekable, as ReadAssociation's StreamReader requires
-        return Read (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable));
+        return Read (Streams::TextToBinary::Reader::New (in)); // text is read as its UTF-8 bytes: ReadAssociation, below, says why
     }
+    /*
+     *  This reads bytes, and text is turned into bytes to be read - not bytes into text - because the format is defined on bytes
+     *  (https://url.spec.whatwg.org/#urlencoded-parsing): a parser splits the bytes into names and values, turns each %XX into one
+     *  byte, and only then decodes UTF-8. A character that is not ASCII is several bytes, usually each a %XX of its own (%C3%A9 is one
+     *  character), so a value is text only once those are decoded. That standard has text encoded as UTF-8 first too, and then
+     *  parsed as bytes.
+     *
+     *  A request's body comes as bytes, so this also saves converting them all to Characters, and back again to decode each %XX.
+     */
     nonvirtual SequencedAssociation<String, String> ReadAssociation (const InputStream::Ptr<byte>& in) const
     {
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
         Debug::TraceContextBumper ctx{"DataExchange::Variant::FormURLEncoded::Reader::Rep_::ReadMatrix"};
 #endif
         SequencedAssociation<String, String> result;
-        Streams::StreamReader<byte>          streamReader{in};
-        auto                                 toString = [] (span<byte> bytes) {
+        // reads to the end, so there is no read-ahead to give back: 'in' need not be seekable
+        Streams::StreamReader<byte> streamReader{in, {.fSynchronizeToUnderlyingStream = false}};
+        auto                        toString = [] (span<byte> bytes) {
             // https://url.spec.whatwg.org/#application/x-www-form-urlencoded says map '+' to space, but thats not part of URL-encode apparently
             for (auto&& c : bytes) {
                 if (c == static_cast<byte> ('+')) {
@@ -103,5 +111,5 @@ SequencedAssociation<String, String> FormURLEncoded::Reader::ReadAssociation (co
 
 SequencedAssociation<String, String> FormURLEncoded::Reader::ReadAssociation (const InputStream::Ptr<Character>& in) const
 {
-    return ReadAssociation (Streams::TextToBinary::Reader::New (in, Streams::SeekableFlag::eSeekable)); // the text as UTF-8, as Read takes it
+    return ReadAssociation (Streams::TextToBinary::Reader::New (in)); // the text as UTF-8, as Read takes it
 }

@@ -30,6 +30,9 @@ Generally will track stuff here between releases
    - ThreadPool's AbortTask, AbortTasks and Abort_ destroy pending tasks under the pool's lock, as it did a finished one (#1381).
    - Debug::AppearsDuringMainLifetime () is false both before and after main, so code allowed only before it (a constinit sThe)
      cannot assert that. An "after main" test beside it would let each such sThe check - if LGP wants it.
+   - Streams::TextToBinary::Reader::New takes an encoding, as its Writer's New does (its @todo, in TextToBinary.h) - in a commit of
+     its own. Then FormURLEncoded::Reader, XML::Reader and XML::DOM can say UTF-8 explicitly. Today they count on its being the only
+     encoding it has.
 
 ## Watching
 

@@ -33,7 +33,9 @@ namespace Stroika::Foundation::DataExchange::Variant::FormURLEncoded {
      * 
      *  \par Example Usage
      *      \code
-     *         
+     *          SequencedAssociation<String, String> form{{"name", "John Doe"}, {"topping", "cheese"}, {"topping", "olives"}};
+     *          Memory::BLOB                         body = Variant::FormURLEncoded::Writer{}.WriteAsBLOB (form);
+     *          // body is: name=John%20Doe&topping=cheese&topping=olives
      *      \endcode
      */
     class Writer : public Variant::Writer {
@@ -50,18 +52,14 @@ namespace Stroika::Foundation::DataExchange::Variant::FormURLEncoded {
 
     public:
         /**
-         *  @See Variant::Writer::Write, but overloaded to also take array of array of strings to write.
-         * 
-         *  \note Could have been called WriteMatrix (additional overloads) - but seemed best to emphasize connection
-         *        to other Writers instead of similarity to Reader (where we call it ReadMatrix due to not being
-         *        able to overload on return type).
+         *  \brief As Variant::Writer::Write (), and also overloaded to take the fields as an Association, as Reader::ReadAssociation () gives them
          */
         using inherited::Write;
         nonvirtual void Write (const Association<String, String>& m, const Streams::OutputStream::Ptr<byte>& out) const;
 
     public:
         /**
-         *  @See Variant::Writer::WriteAsBLOB, but overloaded to also take array of array of strings to write.
+         *  \brief As Variant::Writer::WriteAsBLOB (), and also overloaded to take the fields as an Association, as Reader::ReadAssociation () gives them
          */
         using inherited::WriteAsBLOB;
         [[nodiscard]] nonvirtual Memory::BLOB WriteAsBLOB (const Association<String, String>& m) const;
