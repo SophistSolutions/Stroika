@@ -18,6 +18,7 @@
 #include "Stroika/Foundation/Characters/Format.h"
 #include "Stroika/Foundation/Containers/Concrete/Mapping_Array.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Finally.h"
 #include "Stroika/Foundation/Execution/ProcessRunner.h"
@@ -160,7 +161,8 @@ namespace {
     GTEST_TEST (Foundation_Execution_ProcessRunner, WaitForStarted_)
     {
         Debug::TraceContextBumper ctx{"WaitForStarted_"};
-        {
+        // Under valgrind (3.26), glibc's posix_spawn reports success even if there is no such program: its child then exits with 127
+        if (not Debug::IsRunningUnderValgrind ()) {
             // no such program: this throws what stopped it, as Join () does - long before the timeout
             ProcessRunner::BackgroundProcess bp = ProcessRunner{"/no/such/program"}.RunInBackground ();
             try {

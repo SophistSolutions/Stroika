@@ -19,6 +19,7 @@
 #include "Stroika/Foundation/DataExchange/OptionsFile.h"
 #include "Stroika/Foundation/Debug/Assertions.h"
 #include "Stroika/Foundation/Debug/Trace.h"
+#include "Stroika/Foundation/Debug/Valgrind.h"
 #include "Stroika/Foundation/Debug/Visualizations.h"
 #include "Stroika/Foundation/Execution/Async.h"
 #include "Stroika/Foundation/Execution/CPUAffinity.h"
@@ -1534,7 +1535,10 @@ namespace {
 #else
         filesystem::remove (standIn); // no xdg-open
 #endif
-        EXPECT_ANY_THROW (Execution::OpenInDefaultApplication (filesystem::path{"document.txt"}));
+        // Under valgrind (3.26), glibc's posix_spawn reports success even if there is no such program: its child then exits with 127
+        if (not Debug::IsRunningUnderValgrind ()) {
+            EXPECT_ANY_THROW (Execution::OpenInDefaultApplication (filesystem::path{"document.txt"}));
+        }
     }
 }
 #elif qStroika_Platform_Windows
