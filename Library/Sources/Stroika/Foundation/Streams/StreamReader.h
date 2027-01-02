@@ -391,7 +391,6 @@ namespace Stroika::Foundation::Streams {
     private:
         nonvirtual optional<ElementType> Peek1FromCache_ () const;
         nonvirtual bool                  IsInCache_ (SeekOffsetType offset) const;
-        nonvirtual optional<ElementType> Read1FromCache_ ();
         nonvirtual optional<size_t> ReadFromCache_ (span<ElementType> into);
         nonvirtual void             FillCacheWith_ (SeekOffsetType s, span<InlineBufferElementType_> into);
         nonvirtual optional<size_t> FillCacheFromStream_ (SeekOffsetType at, NoDataAvailableHandling blockFlag);

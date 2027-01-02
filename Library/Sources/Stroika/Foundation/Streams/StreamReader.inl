@@ -166,6 +166,11 @@ namespace Stroika::Foundation::Streams {
     template <typename ELEMENT_TYPE>
     inline auto StreamReader<ELEMENT_TYPE>::ReadBlocking () -> optional<ElementType>
     {
+        // It is nearly always in the block last filled. Looking in just that one lets every compiler make this fast (a loop over the blocks
+        // does not); and the full read, below, looks in them all.
+        if (auto r = fCacheBlocks_[fCacheBlockLastFilled_].Read1FromCache (&fOffset_)) [[likely]] {
+            return r;
+        }
         ElementType       e{};
         span<ElementType> r = ReadBlocking (span{&e, 1});
         return r.empty () ? optional<ElementType>{} : e;
@@ -477,22 +482,6 @@ namespace Stroika::Foundation::Streams {
             }
         }
         return FindOlderBlock_ (offset) != nullptr;
-    }
-    template <typename ELEMENT_TYPE>
-    inline auto StreamReader<ELEMENT_TYPE>::Read1FromCache_ () -> optional<ElementType>
-    {
-        // first try last filled - generally will be the right one
-        for (size_t i = fCacheBlockLastFilled_; i < std::size (fCacheBlocks_); ++i) {
-            if (auto r = fCacheBlocks_[i].Read1FromCache (&this->fOffset_)) [[likely]] {
-                return r;
-            }
-        }
-        for (size_t i = 0; i < fCacheBlockLastFilled_; ++i) {
-            if (auto r = fCacheBlocks_[i].Read1FromCache (&this->fOffset_)) {
-                return r;
-            }
-        }
-        return nullopt;
     }
     template <typename ELEMENT_TYPE>
     optional<size_t> StreamReader<ELEMENT_TYPE>::ReadFromCache_ (span<ElementType> into)
