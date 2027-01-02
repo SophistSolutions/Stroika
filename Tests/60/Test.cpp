@@ -593,6 +593,22 @@ namespace {
         return nullopt;
     }
 
+    // everything the test server sends, for these requests on one connection: the last of them must ask to close it
+    string AskTestServer_ (const string& requests)
+    {
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span<const char>{requests}));
+        return ReadUntilClosed_ (client).value_or ("(the connection was left open)");
+    }
+
+    // does the Content-Length of this one response count just what follows its header?
+    bool ContentLengthIsRight_ (const string& response)
+    {
+        const size_t headerEnd = response.find ("\r\n\r\n");
+        return headerEnd != string::npos and
+               response.find ("\r\nContent-Length: " + to_string (response.length () - (headerEnd + 4)) + "\r\n") < headerEnd;
+    }
+
 #if qStroika_HasComponent_OpenSSL
     // the test server's TLS: a self-signed certificate for localhost, made once
     Cryptography::SSL::ServerContext::Options TestServerTLS_ ()
@@ -873,6 +889,28 @@ namespace {
             ASSERT_TRUE (response) << "the server left the connection open, after: " << request;
             EXPECT_TRUE (String::FromLatin1 (*response).Contains ("Connection: close"sv, eCaseInsensitive)) << *response;
             EXPECT_TRUE (response->ends_with ("FRED")) << *response;
+        }
+    }
+
+    /*
+     *  A response with no body says Content-Length: 0, also to a client that accepts compression, as browsers do: one that says more
+     *  than is sent leaves the client waiting for the rest
+     */
+    GTEST_TEST (Frameworks_WebServer, EmptyResponseBody_)
+    {
+        TraceContextBumper ctx{"EmptyResponseBody_"};
+        ConnectionManager  server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                  Sequence<Route>{kFRED_, Route{"empty"_RegEx, [] (Request&, Response&) {}}}};
+        for (string acceptEncoding : {"", "Accept-Encoding: gzip\r\n", "Accept-Encoding: deflate\r\n", "Accept-Encoding: gzip, deflate, br, zstd\r\n"}) {
+            string response = AskTestServer_ ("GET /empty HTTP/1.1\r\nHost: localhost\r\n" + acceptEncoding + "Connection: close\r\n\r\n");
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200 ")) << response;
+            EXPECT_TRUE (ContentLengthIsRight_ (response)) << response;
+            EXPECT_TRUE (response.ends_with ("\r\n\r\n")) << response;
+            EXPECT_EQ (response.find ("Content-Encoding:"), string::npos) << response;
+            // and a response with a body is right too, compressed or not
+            response = AskTestServer_ ("GET /FRED HTTP/1.1\r\nHost: localhost\r\n" + acceptEncoding + "Connection: close\r\n\r\n");
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 200 ")) << response;
+            EXPECT_TRUE (ContentLengthIsRight_ (response)) << response;
         }
     }
 

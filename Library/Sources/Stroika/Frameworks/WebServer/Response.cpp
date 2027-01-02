@@ -167,7 +167,9 @@ void Response::ApplyBodyEncodingIfNeeded_ ()
 #if USE_NOISY_TRACE_IN_THIS_MODULE_
     Debug::TraceContextBumper ctx{"Response::ApplyBodyEncodingIfNeeded_", "this->bodyEncoding={}"_f, fBodyEncoding_};
 #endif
-    if (fState_ == State::ePreparingHeaders and fBodyEncoding_ and fBodyCompressedStream_ == nullptr) {
+    // An empty body is sent as it is, as compressed it would not be empty. But in chunked mode, more may be written later.
+    const bool emptyBody = fBodyRawStreamLength_ == 0 and not chunkedTransferMode ();
+    if (fState_ == State::ePreparingHeaders and fBodyEncoding_ and fBodyCompressedStream_ == nullptr and not emptyBody) {
         auto applyBodyEncoding = [this] (HTTP::ContentEncoding ce) {
             if (this->chunkedTransferMode ()) {
                 if (kTransferEncodingCompressionDoesntAppearToWorkWithBrowsers_) {
