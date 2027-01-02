@@ -339,20 +339,10 @@ void Response::Redirect (const URI& url)
 {
     AssertExternallySynchronizedChecker::WriteContext declareContext{_fThisAssertExternallySynchronized};
     Require (this->headersCanBeSet ());
-    if (fBodyRawStream_ != nullptr) {
-        fBodyRawStream_.Close ();
-    }
-
-    // PERHAPS should clear some header values???
-    auto& updatableHeaders = this->rwHeaders ();
-    updatableHeaders.connection (IO::Network::HTTP::Headers::eClose);
-    updatableHeaders.location (url);
     this->status (HTTP::StatusCodes::kMovedPermanently);
-    if (fState_ == State::ePreparingHeaders) {
-        StateTransition_ (State::eHeadersSent); // this flushes the headers
-    }
-    Assert (fState_ >= State::eHeadersSent);
-    StateTransition_ (State::eCompleted);
+    this->location (url);
+    End ();
+    Ensure (this->responseCompleted ());
 }
 
 void Response::write (const span<const byte>& bytes)

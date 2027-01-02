@@ -410,7 +410,12 @@ namespace Stroika::Frameworks::WebServer {
         /**
          * \brief End processing of this response, and direct the client to retry the request at the given url.
          *
-         *  \pre this->headersCanBeSet
+         *  This sends status 301 (Moved Permanently), which a browser may remember. To send another status, such as 302 or 307, set the
+         *  properties status and location instead, and return from the handler.
+         *
+         *  Anything already written is sent as the body of the response. Browsers go to the url without showing it.
+         *
+         *  \pre this->headersCanBeSet ()
          *  \post this->responseCompleted ()
          */
         nonvirtual void Redirect (const URI& url);

@@ -997,6 +997,53 @@ namespace {
     }
 
     /*
+     *  Response::Redirect () answers the request, with what the handler already wrote as its body; and the connection goes on to
+     *  the next request
+     */
+    GTEST_TEST (Frameworks_WebServer, Redirect_)
+    {
+        TraceContextBumper ctx{"Redirect_"};
+        const URI          url{"http://localhost/FRED?x=a%26b"sv};
+        auto               redirect         = [&] (Request&, Response& response) { response.Redirect (url); };
+        auto               redirectWithBody = [&] (Request&, Response& response) {
+            response.contentType = DataExchange::InternetMediaTypes::kText_PLAIN;
+            response.write ("see FRED");
+            response.Redirect (url);
+        };
+        ConnectionManager server{SocketAddresses (InternetAddresses_Any (), kRouterTestPort_),
+                                 Sequence<Route>{kFRED_, Route{"moved"_RegEx, redirect}, Route{"moved-with-body"_RegEx, redirectWithBody}}};
+
+        auto expectRedirect = [] (const string& response) {
+            EXPECT_TRUE (response.starts_with ("HTTP/1.1 301 ")) << response;
+            EXPECT_NE (response.find ("\r\nLocation: http://localhost/FRED?x=a%26b\r\n"), string::npos) << response;
+            EXPECT_TRUE (ContentLengthIsRight_ (response)) << response;
+        };
+        const string kLast_ = "Host: localhost\r\nConnection: close\r\n\r\n";
+
+        string noBody = AskTestServer_ ("GET /moved HTTP/1.1\r\n" + kLast_);
+        expectRedirect (noBody);
+        EXPECT_TRUE (noBody.ends_with ("\r\n\r\n")) << noBody;
+
+        string withBody = AskTestServer_ ("GET /moved-with-body HTTP/1.1\r\n" + kLast_);
+        expectRedirect (withBody);
+        EXPECT_TRUE (withBody.ends_with ("\r\n\r\nsee FRED")) << withBody;
+
+        expectRedirect (AskTestServer_ ("GET /moved-with-body HTTP/1.1\r\nAccept-Encoding: gzip, deflate\r\n" + kLast_)); // its body compressed
+        expectRedirect (AskTestServer_ ("GET /moved HTTP/1.1\r\nAccept-Encoding: gzip, deflate\r\n" + kLast_));
+
+        // on a connection that stays open, the answer comes at once - not along with the next response - and then the next request is served
+        IO::Network::ConnectionOrientedStreamSocket::Ptr client = ConnectToTestServer_ ();
+        client.Write (as_bytes (span{"GET /moved HTTP/1.1\r\nHost: localhost\r\n\r\n"sv}));
+        optional<string> first = ReadUntilEndsWith_ (client, "\r\n\r\n");
+        ASSERT_TRUE (first) << "no answer, though the connection is open";
+        expectRedirect (*first);
+        EXPECT_EQ (first->find ("Connection: close"), string::npos) << *first;
+        client.Write (as_bytes (span<const char>{"GET /FRED HTTP/1.1\r\n" + kLast_}));
+        string second = ReadUntilClosed_ (client).value_or ("(the connection was left open)");
+        EXPECT_TRUE (second.starts_with ("HTTP/1.1 200 ") and second.ends_with ("FRED")) << second;
+    }
+
+    /*
      *  A request whose header arrives in pieces - over a slow link, or from a client that writes its request line and its
      *  header lines separately - is answered. Before Stroika v3.0d26 the pieces before the last were lost: the server read
      *  them, found the header incomplete, and on the next piece began a new request with it.
