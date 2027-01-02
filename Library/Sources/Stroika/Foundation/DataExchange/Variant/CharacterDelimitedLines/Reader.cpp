@@ -216,8 +216,9 @@ public:
         }
         // Every iteration reads from the same RowReader_, but counts for itself the rows it has had: if that differs, another iteration has
         // read on, and the row this one is to return next is gone.
+        [[maybe_unused]] size_t rowsSoFar{0}; // only the Require reads it
         return Traversal::CreateGenerator<Sequence<String>> (
-            [rows = MakeSharedPtr<RowReader_> (in, fOptions_), rowsSoFar = size_t{0}] () mutable -> optional<Sequence<String>> {
+            [rows = MakeSharedPtr<RowReader_> (in, fOptions_), rowsSoFar] () mutable -> optional<Sequence<String>> {
                 Require (rowsSoFar == rows->GetRowsRead ()); // rows iterated more than once: that needs Options::fMultiPass
                 ++rowsSoFar;
                 return rows->ReadRow ();
