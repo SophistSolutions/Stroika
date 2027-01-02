@@ -432,9 +432,19 @@ namespace Stroika::Foundation::Streams {
         fStrm_.SeekBlocking (GetOffset ());
     }
     template <typename ELEMENT_TYPE>
-    inline void StreamReader<ELEMENT_TYPE>::SynchronizeFromUnderlyingStream ()
+    void StreamReader<ELEMENT_TYPE>::SynchronizeFromUnderlyingStream ()
     {
         fOffset_ = fStrm_.GetOffset ();
+        // start afresh from there: what is cached may no longer be what the stream holds
+        for (CacheBlock_& b : fCacheBlocks_) {
+            CacheBlock_ emptied; // not CacheBlock_{}, which would first zero all its inline buffer
+            b = std::move (emptied);
+        }
+        fCacheBlockLastFilled_ = 0;
+        fOlderBlocks_.clear ();
+        fFarthestReadInUnderlyingStream_ = fOffset_;
+        fFarthestOffset_                 = fOffset_;
+        fStartOffset_                    = fOffset_; // a stream that cannot seek cannot give back what came before
     }
     template <typename ELEMENT_TYPE>
     inline bool StreamReader<ELEMENT_TYPE>::IsAtEOF ()

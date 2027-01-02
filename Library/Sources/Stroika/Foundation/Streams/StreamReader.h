@@ -364,8 +364,8 @@ namespace Stroika::Foundation::Streams {
          *  Call SynchronizeToUnderlyingStream () before using the underlying stream, and this after. Without that first call, the
          *  underlying stream is wherever this reader's read-ahead got to, so this skips what is unread.
          *
-         *  This changes only the offset: it neither empties nor refills what this reader has cached. So if the stream's content was
-         *  changed meanwhile (e.g. a file, written to), this reader can still return the old content.
+         *  This also empties this reader's cache. So if the stream's content was changed meanwhile (e.g. a file, written to), this
+         *  reader returns the new content. Over a stream that cannot seek, this reader can then no longer seek back before this offset.
          */
         nonvirtual void SynchronizeFromUnderlyingStream ();
 

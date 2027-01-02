@@ -1936,6 +1936,40 @@ namespace {
         return s;
     }
 
+    GTEST_TEST (Foundation_Streams, StreamReader_SynchronizeFromUnderlyingStream_)
+    {
+        Debug::TraceContextBumper ctx{"StreamReader_SynchronizeFromUnderlyingStream_"};
+        {
+            // the reader goes on from where the stream is, with what the stream holds now - not what the reader cached before
+            stringstream           backing{string (100, 'a')};
+            InputStream::Ptr<byte> source = InputStreamFromStdIStream::New<byte> (static_cast<istream&> (backing), eSeekable);
+            StreamReader<byte>     r{source, eGiveBackUnread};
+            EXPECT_EQ (r.ReadBlocking (), static_cast<byte> ('a'));
+            r.SynchronizeToUnderlyingStream ();
+            EXPECT_EQ (source.ReadBlocking (), static_cast<byte> ('a'));
+            SeekOffsetType sourceOffset = source.GetOffset ();
+            EXPECT_EQ (sourceOffset, 2u);
+            backing.seekp (0);
+            backing << string (100, 'b');
+            source.SeekBlocking (sourceOffset);
+            r.SynchronizeFromUnderlyingStream ();
+            EXPECT_EQ (r.GetOffset (), 2u);
+            EXPECT_EQ (r.ReadBlocking (), static_cast<byte> ('b'));
+            r.SeekBlocking (0); // what it read before the change, too
+            EXPECT_EQ (r.ReadBlocking (), static_cast<byte> ('b'));
+        }
+        {
+            // over a stream that cannot seek, what came before is gone
+            InputStream::Ptr<byte> source = MakeUnseekableBytes_ (as_bytes (span{kABCs_, kABCsLen_}));
+            StreamReader<byte>     r{source, eDiscardUnread};
+            EXPECT_EQ (r.ReadBlocking (), static_cast<byte> ('a'));
+            r.SynchronizeFromUnderlyingStream ();
+            SeekOffsetType offset = r.GetOffset ();
+            EXPECT_EQ (offset, source.GetOffset ());
+            EXPECT_THROW (r.SeekBlocking (0), range_error);
+            EXPECT_EQ (r.GetOffset (), offset);
+        }
+    }
     GTEST_TEST (Foundation_Streams, StreamReader_Options_GetOptionsReturnsWhatWasPassed_)
     {
         Debug::TraceContextBumper ctx{"StreamReader_Options_GetOptionsReturnsWhatWasPassed_"};
